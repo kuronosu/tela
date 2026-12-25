@@ -28,7 +28,8 @@ func mediaTestSession(t *testing.T) platform.MediaSession {
 	return platform.MediaSession{
 		AppName: "Tela test", Title: "Canción de prueba", Artist: "An artist", Album: "An album", Artwork: art.Bytes(),
 		State: platform.MediaPlaying, Duration: 3 * time.Minute, Position: 30 * time.Second, Rate: 1.5,
-		Actions: platform.MediaPlay | platform.MediaPause | platform.MediaStop | platform.MediaNext | platform.MediaSeekTo,
+		Actions: platform.MediaPlay | platform.MediaPause | platform.MediaStop | platform.MediaNext | platform.MediaSeekTo | platform.MediaSetShuffle | platform.MediaSetRepeat,
+		Repeat:  platform.MediaRepeatAll,
 	}
 }
 
@@ -57,6 +58,10 @@ func TestMediaSessionRequests(t *testing.T) {
 		{mediaRequest{seek: true, position: 600_000_000}, platform.MediaSessionEvent{Action: platform.MediaSeekTo, Position: time.Minute}, true},
 		{mediaRequest{seek: true, position: 1 << 62}, platform.MediaSessionEvent{Action: platform.MediaSeekTo, Position: 3 * time.Minute}, true},
 		{mediaRequest{seek: true, position: -5}, platform.MediaSessionEvent{Action: platform.MediaSeekTo}, true},
+		{mediaRequest{mode: platform.MediaSetShuffle, value: 1}, platform.MediaSessionEvent{Action: platform.MediaSetShuffle, Shuffle: true}, true},
+		{mediaRequest{mode: platform.MediaSetRepeat, value: 1}, platform.MediaSessionEvent{Action: platform.MediaSetRepeat, Repeat: platform.MediaRepeatOne}, true},
+		{mediaRequest{mode: platform.MediaSetRepeat}, platform.MediaSessionEvent{Action: platform.MediaSetRepeat}, true},
+		{mediaRequest{mode: platform.MediaSetRepeat, value: 7}, platform.MediaSessionEvent{}, false},
 	} {
 		if got, ok := m.event(tc.r); ok != tc.ok || ok && got != tc.want {
 			t.Errorf("%+v gave %+v, %v, want %+v, %v", tc.r, got, ok, tc.want, tc.ok)
@@ -100,6 +105,7 @@ function Await($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null,
 [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime] | Out-Null
 [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType=WindowsRuntime] | Out-Null
 [Windows.Storage.Streams.IInputStream, Windows.Storage.Streams, ContentType=WindowsRuntime] | Out-Null
+[Windows.Media.MediaPlaybackAutoRepeatMode, Windows.Media, ContentType=WindowsRuntime] | Out-Null
 $asStream = [System.IO.WindowsRuntimeStreamExtensions].GetMethod('AsStreamForRead', [type[]]@([Windows.Storage.Streams.IInputStream]))
 $man = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
 function Find { foreach ($s in $man.GetSessions()) { if ($s.SourceAppUserModelId -eq $env:TELA_MEDIA_APP) { return $s } } }
@@ -118,14 +124,17 @@ function Say($step) {
 	@{step=$step; title=$p.Title; artist=$p.Artist; album=$p.AlbumTitle; art=$sum; status="$($i.PlaybackStatus)"; rate=$i.PlaybackRate
 	  start=$t.StartTime.TotalSeconds; end=$t.EndTime.TotalSeconds; max=$t.MaxSeekTime.TotalSeconds; position=$t.Position.TotalSeconds
 	  play=$c.IsPlayEnabled; pause=$c.IsPauseEnabled; stop=$c.IsStopEnabled; next=$c.IsNextEnabled; previous=$c.IsPreviousEnabled
-	  forward=$c.IsFastForwardEnabled; seek=$c.IsPlaybackPositionEnabled} | ConvertTo-Json -Compress
+	  forward=$c.IsFastForwardEnabled; seek=$c.IsPlaybackPositionEnabled
+	  shuffle=[bool]$i.IsShuffleActive; repeat="$($i.AutoRepeatMode)"; canshuffle=$c.IsShuffleEnabled; canrepeat=$c.IsRepeatEnabled} | ConvertTo-Json -Compress
 }
 for ($n = 0; $n -lt 50 -and -not (Find); $n++) { Start-Sleep -Milliseconds 100 }
 Start-Sleep -Milliseconds 500
 Say 'first'
 $steps = [ordered]@{
 	pause = { (Find).TryPauseAsync() }; play = { (Find).TryPlayAsync() }; next = { (Find).TrySkipNextAsync() }
-	seek = { (Find).TryChangePlaybackPositionAsync([TimeSpan]::FromSeconds(90).Ticks) }; stop = { (Find).TryStopAsync() }
+	seek = { (Find).TryChangePlaybackPositionAsync([TimeSpan]::FromSeconds(90).Ticks) }
+	shuffle = { (Find).TryChangeShuffleActiveAsync($true) }; repeat = { (Find).TryChangeAutoRepeatModeAsync([Windows.Media.MediaPlaybackAutoRepeatMode]::Track) }
+	stop = { (Find).TryStopAsync() }
 }
 foreach ($k in $steps.Keys) {
 	if (-not (Await (& $steps[$k]) ([bool]))) { @{step=$k; refused=$true} | ConvertTo-Json -Compress; continue }
@@ -196,6 +205,10 @@ func TestLiveMediaSession(t *testing.T) {
 				s.Actions |= platform.MediaPrevious
 			case platform.MediaSeekTo:
 				s.Position = e.Position
+			case platform.MediaSetShuffle:
+				s.Shuffle = e.Shuffle
+			case platform.MediaSetRepeat:
+				s.Repeat = e.Repeat
 			case platform.MediaStop:
 				set(nil)
 				return
@@ -213,7 +226,8 @@ func TestLiveMediaSession(t *testing.T) {
 		Step, Title, Artist, Album, Art, Status                string
 		Rate, End, Max, Position                               float64
 		Play, Pause, Stop, Next, Previous, Forward, Seek, Gone bool
-		Refused                                                bool
+		Refused, Shuffle, CanShuffle, CanRepeat                bool
+		Repeat                                                 string
 	}
 	got := map[string]seen{}
 	for line := range strings.Lines(string(out)) {
@@ -234,7 +248,7 @@ func TestLiveMediaSession(t *testing.T) {
 		}
 	}
 	want := seen{Title: "Canción de prueba", Artist: "An artist", Album: "An album", Art: artSum, Status: "Playing", Rate: 1.5,
-		End: 180, Max: 180, Stop: true, Next: true, Seek: true}
+		End: 180, Max: 180, Stop: true, Next: true, Seek: true, CanShuffle: true, CanRepeat: true, Repeat: "List"}
 	check("first", want, 30)
 	want.Status = "Paused"
 	check("pause", want, 31)
@@ -243,6 +257,10 @@ func TestLiveMediaSession(t *testing.T) {
 	want.Title, want.Art, want.Previous = "The next one", "", true
 	check("next", want, 0)
 	check("seek", want, 90)
+	want.Shuffle = true
+	check("shuffle", want, 90)
+	want.Repeat = "Track"
+	check("repeat", want, 90)
 	if v := got["stop"]; !v.Gone {
 		t.Errorf("after the end the session is still there: %+v", v)
 	}
@@ -253,7 +271,8 @@ func TestLiveMediaSession(t *testing.T) {
 			t.Errorf("the seek asked for %v, want 1m30s", e.Position)
 		}
 	}
-	if !slices.Equal(asked, []platform.MediaAction{platform.MediaPause, platform.MediaPlay, platform.MediaNext, platform.MediaSeekTo, platform.MediaStop}) {
+	if !slices.Equal(asked, []platform.MediaAction{platform.MediaPause, platform.MediaPlay, platform.MediaNext, platform.MediaSeekTo,
+		platform.MediaSetShuffle, platform.MediaSetRepeat, platform.MediaStop}) {
 		t.Errorf("the events were %v", asked)
 	}
 }

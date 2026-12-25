@@ -20,6 +20,16 @@ const (
 	MPNowPlayingPlaybackStateStopped = 3
 )
 
+// MPShuffleType and MPRepeatType values, NSIntegers (MPRemoteControlTypes.h).
+const (
+	MPShuffleTypeOff   = 0
+	MPShuffleTypeItems = 1
+
+	MPRepeatTypeOff = 0
+	MPRepeatTypeOne = 1
+	MPRepeatTypeAll = 2
+)
+
 // MPRemoteCommandHandlerStatusSuccess is what a command's handler returns
 // (an NSInteger, MPRemoteCommand.h).
 const MPRemoteCommandHandlerStatusSuccess = 0

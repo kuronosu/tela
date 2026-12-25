@@ -28,7 +28,38 @@ type MediaSession struct {
 	// the next or the previous one. A nil one is a button that the system
 	// does not offer.
 	OnNext, OnPrevious func()
+	// Shuffle and Repeat are the modes of the app's list, for the system to show,
+	// and OnShuffle and OnRepeat are called, on the UI thread, when the user asks
+	// for another. A nil one is a control that the system does not offer.
+	//
+	// They only tell and ask: the order of the list is the app's, in OnNext and
+	// OnEnded, and RepeatOne is [Loop].
+	//
+	//	player := audio.UsePlayer(src, audio.Loop(repeat == audio.RepeatOne), audio.OnEnded(next))
+	//	audio.UseMediaSession(player, audio.MediaSession{
+	//	    OnNext: next, OnPrevious: previous,
+	//	    Shuffle: shuffle, OnShuffle: setShuffle.Set,
+	//	    Repeat: repeat, OnRepeat: setRepeat.Set,
+	//	})
+	//
+	// A browser has no such controls.
+	Shuffle   bool
+	OnShuffle func(shuffle bool)
+	Repeat    RepeatMode
+	OnRepeat  func(mode RepeatMode)
 }
+
+// RepeatMode is what an app plays again at the end, in a [MediaSession].
+type RepeatMode int
+
+const (
+	// RepeatOff stops at the end of the list.
+	RepeatOff RepeatMode = iota
+	// RepeatOne plays the same sound again.
+	RepeatOne
+	// RepeatAll goes on with the start of the list.
+	RepeatAll
+)
 
 // seekStep is how far the seek buttons go, as the web's default.
 const seekStep = 10 * time.Second
@@ -51,8 +82,8 @@ const seekStep = 10 * time.Second
 // (a play, a pause, a seek, a new source), not as the sound goes on: it counts
 // the time itself. So the session costs nothing while the sound plays. The
 // actions are Play, Pause, Stop (a pause and the start), the seeks for a sound
-// that has an end, Next and Previous if there are functions for them, the
-// player's volume and raising the app's main window.
+// that has an end, Next, Previous, shuffle and repeat if there are functions
+// for them, the player's volume and raising the app's main window.
 //
 // An app has one session. With several components, those of videos too, it is
 // that of the player that was started last, and it goes back to another when it
@@ -298,6 +329,14 @@ func (e *mediaEntry) session(app string, now time.Duration) (s platform.MediaSes
 	if e.spec.OnPrevious != nil {
 		s.Actions |= platform.MediaPrevious
 	}
+	if e.spec.OnShuffle != nil {
+		s.Actions |= platform.MediaSetShuffle
+		s.Shuffle = e.spec.Shuffle
+	}
+	if e.spec.OnRepeat != nil {
+		s.Actions |= platform.MediaSetRepeat
+		s.Repeat = platform.MediaRepeat(min(max(e.spec.Repeat, RepeatOff), RepeatAll)) // in the same order
+	}
 	return s, true
 }
 
@@ -364,6 +403,14 @@ func (m *sessions) event(e platform.Event) {
 	case platform.MediaPrevious:
 		if spec.OnPrevious != nil {
 			spec.OnPrevious()
+		}
+	case platform.MediaSetShuffle:
+		if spec.OnShuffle != nil {
+			spec.OnShuffle(ev.Shuffle)
+		}
+	case platform.MediaSetRepeat:
+		if spec.OnRepeat != nil {
+			spec.OnRepeat(RepeatMode(ev.Repeat))
 		}
 	case platform.MediaRaise:
 		m.d.Raise(m.d.MainWindow(), "")

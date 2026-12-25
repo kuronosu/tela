@@ -25,6 +25,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type Output`](#type-output): [`OpenOutput`](#func-openoutput) · [`Close`](#func-output-close) · [`Flush`](#func-output-flush) · [`Format`](#func-output-format) · [`Latency`](#func-output-latency) · [`Start`](#func-output-start) · [`Stop`](#func-output-stop) · [`Time`](#func-output-time) · [`Underruns`](#func-output-underruns)
   - [`type Player`](#type-player): [`UsePlayer`](#func-useplayer) · [`Pause`](#func-player-pause) · [`Play`](#func-player-play) · [`Seek`](#func-player-seek) · [`SetMuted`](#func-player-setmuted) · [`SetVolume`](#func-player-setvolume) · [`Time`](#func-player-time) · [`Toggle`](#func-player-toggle)
   - [`type PlayerOption`](#type-playeroption): [`Autoplay`](#func-autoplay) · [`InitialVolume`](#func-initialvolume) · [`Latency`](#func-latency) · [`Loop`](#func-loop) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice)
+  - [`type RepeatMode`](#type-repeatmode)
   - [`type Source`](#type-source): [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`IsZero`](#func-source-iszero) · [`String`](#func-source-string)
   - [`type StreamOptions`](#type-streamoptions)
   - [`type Tags`](#type-tags)
@@ -227,7 +228,7 @@ func Song(p SongProps) tela.Node {
 }
 ```
 
-The system gets the state, the position and the duration when they change (a play, a pause, a seek, a new source), not as the sound goes on: it counts the time itself. So the session costs nothing while the sound plays. The actions are Play, Pause, Stop (a pause and the start), the seeks for a sound that has an end, Next and Previous if there are functions for them, the player's volume and raising the app's main window.
+The system gets the state, the position and the duration when they change (a play, a pause, a seek, a new source), not as the sound goes on: it counts the time itself. So the session costs nothing while the sound plays. The actions are Play, Pause, Stop (a pause and the start), the seeks for a sound that has an end, Next, Previous, shuffle and repeat if there are functions for them, the player's volume and raising the app's main window.
 
 An app has one session. With several components, those of videos too, it is that of the player that was started last, and it goes back to another when it is unmounted. On a system without sessions, or in a picture of the app (tela snapshot), it does nothing. Tests read the session with telatest's App.MediaSession and use the keys with SendMediaAction.
 
@@ -606,6 +607,25 @@ type MediaSession struct {
     // the next or the previous one. A nil one is a button that the system
     // does not offer.
     OnNext, OnPrevious func()
+    // Shuffle and Repeat are the modes of the app's list, for the system to show,
+    // and OnShuffle and OnRepeat are called, on the UI thread, when the user asks
+    // for another. A nil one is a control that the system does not offer.
+    //
+    // They only tell and ask: the order of the list is the app's, in OnNext and
+    // OnEnded, and RepeatOne is [Loop].
+    //
+    //	player := audio.UsePlayer(src, audio.Loop(repeat == audio.RepeatOne), audio.OnEnded(next))
+    //	audio.UseMediaSession(player, audio.MediaSession{
+    //	    OnNext: next, OnPrevious: previous,
+    //	    Shuffle: shuffle, OnShuffle: setShuffle.Set,
+    //	    Repeat: repeat, OnRepeat: setRepeat.Set,
+    //	})
+    //
+    // A browser has no such controls.
+    Shuffle   bool
+    OnShuffle func(shuffle bool)
+    Repeat    RepeatMode
+    OnRepeat  func(mode RepeatMode)
 }
 ```
 
@@ -1039,6 +1059,25 @@ func OutputDevice(id string) PlayerOption
 ```
 
 OutputDevice plays on the device with the ID, one of [`Devices`](#func-devices), instead of on the default one. "" is the default, which the player follows when the user changes it.
+
+### type RepeatMode
+
+```go
+type RepeatMode int
+```
+
+RepeatMode is what an app plays again at the end, in a [`MediaSession`](#type-mediasession).
+
+```go
+const (
+    // RepeatOff stops at the end of the list.
+    RepeatOff RepeatMode = iota
+    // RepeatOne plays the same sound again.
+    RepeatOne
+    // RepeatAll goes on with the start of the list.
+    RepeatAll
+)
+```
 
 ### type Source
 

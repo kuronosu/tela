@@ -865,6 +865,9 @@
 // answer [PointerLockEvent], and [PointerEvent].Motion. Remote protocol 28
 // carries them.
 //
+// Contract v28 (ADR-408) adds [MediaSession].Shuffle and Repeat, with the actions
+// that set them. Remote protocol 30 carries them.
+//
 // # Drag and drop and the clipboard
 //
 // One data type, [Data], carries a drag and the clipboard: an ordered set
@@ -1213,6 +1216,9 @@
 //     [MediaSession.SeekTo]: a play/pause key reaches an app that handles
 //     MediaPlay and MediaPause only, a dragged position one that only
 //     seeks by steps.
+//   - Shuffle and Repeat are the app's modes: every OS but the web shows
+//     them, each while its action (MediaSetShuffle, MediaSetRepeat) is among
+//     those the app handles.
 //   - Linux (Wayland and X11, freedesktop): an MPRIS 2 player on the
 //     session bus. The only one with MediaRaise, MediaSetVolume and the
 //     volume. No session bus: ErrUnsupported.

@@ -156,6 +156,8 @@ func (e *enc) mediaSession(s *platform.MediaSession, sameArt bool) {
 	e.u16(uint16(s.Actions))
 	e.boolean(s.HasVolume)
 	e.f64(s.Volume)
+	e.boolean(s.Shuffle)
+	e.u8(uint8(s.Repeat))
 	e.boolean(sameArt)
 	if !sameArt {
 		e.blob(s.Artwork)
@@ -179,6 +181,8 @@ func (d *dec) mediaSession() (s *platform.MediaSession, sameArt bool) {
 		Actions:   platform.MediaAction(d.u16()),
 		HasVolume: d.boolean(),
 		Volume:    d.f64(),
+		Shuffle:   d.boolean(),
+		Repeat:    platform.MediaRepeat(d.u8()),
 	}
 	if sameArt = d.boolean(); !sameArt {
 		s.Artwork = d.blob()

@@ -71,6 +71,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - On Linux, what the user selects goes to the primary selection, and a middle click pastes it in a text field, on X11 and on a Wayland compositor that has it. A password never goes there.
 - A double click on Windows selects the spaces after the word too, and a right click on a Mac selects the word under it, or the text of its link, before `OnContextMenu`.
 - `video.UseMediaSession`: a video in the system's media controls, with the media keys, as a sound has with `audio.UseMediaSession`. `examples/player` has both (ADR-408).
+- Shuffle and repeat in the system's media controls on Linux, Windows and macOS: `Shuffle` with `OnShuffle` and `Repeat` with `OnRepeat` in `audio.MediaSession`. In `telatest`, `App.SetMediaShuffle` and `App.SetMediaRepeat` (ADR-408).
 
 ### Breaking
 

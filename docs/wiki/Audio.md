@@ -170,8 +170,22 @@ audio.UseMediaSession(p, audio.MediaSession{
 - A [video](Video#media-keys) has the same with `video.UseMediaSession`, and takes
   turns with the sounds. `video.MediaSession` is the same type, so an app that
   plays both, such as `examples/player`, makes one and gives it to the two hooks.
+- `Shuffle` with `OnShuffle`, and `Repeat` with `OnRepeat`, put those two controls
+  in the system's, but not in a browser's, which have none. They only tell and
+  ask: the order of the list is the app's, and `RepeatOne` is `audio.Loop`.
 - Every action runs on the UI thread. Where the system has no sessions (a Linux
   without a session bus), the hook does nothing.
+
+```go
+shuffle, setShuffle := tela.UseState(false)
+repeat, setRepeat := tela.UseState(audio.RepeatOff)
+p := audio.UsePlayer(src, audio.Loop(repeat == audio.RepeatOne), audio.OnEnded(next))
+audio.UseMediaSession(p, audio.MediaSession{
+	OnNext:  next, // by shuffle, and by repeat at the end of the list
+	Shuffle: shuffle, OnShuffle: setShuffle.Set,
+	Repeat:  repeat, OnRepeat: setRepeat.Set, // audio.RepeatOff, RepeatOne or RepeatAll
+})
+```
 
 ## Synthesizing: `OpenOutput`
 

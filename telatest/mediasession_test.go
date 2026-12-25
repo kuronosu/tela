@@ -19,7 +19,7 @@ func mediaApp() tela.Node {
 		d, _ := core.DesktopOf(w)
 		s := platform.MediaSession{
 			Title: "A song", Artist: "Someone", State: platform.MediaPaused, Duration: time.Minute,
-			Actions: platform.MediaPlay | platform.MediaPause | platform.MediaSeekTo,
+			Actions: platform.MediaPlay | platform.MediaPause | platform.MediaSeekTo | platform.MediaSetRepeat,
 		}
 		_ = d.Services().SetMediaSession(&s)
 		stop := d.Listen(func(e platform.Event) {
@@ -33,6 +33,8 @@ func mediaApp() tela.Node {
 				s.State = platform.MediaPaused
 			case ev.Action == platform.MediaSeekTo:
 				s.Position = ev.Position
+			case ev.Action == platform.MediaSetRepeat:
+				s.Repeat = ev.Repeat
 			}
 			_ = d.Services().SetMediaSession(&s)
 		})
@@ -49,7 +51,7 @@ func mediaApp() tela.Node {
 func TestMediaSession(t *testing.T) {
 	a := telatest.Mount(t, tela.C(mediaApp))
 	m := a.MediaSession()
-	if m == nil || m.Title != "A song" || m.Artist != "Someone" || m.State != "paused" || m.Duration != time.Minute || len(m.Actions) != 3 {
+	if m == nil || m.Title != "A song" || m.Artist != "Someone" || m.State != "paused" || m.Duration != time.Minute || len(m.Actions) != 4 || m.Shuffle || m.Repeat != "off" {
 		t.Fatalf("the session is %+v", m)
 	}
 	a.SendMediaAction("toggle")
@@ -61,9 +63,15 @@ func TestMediaSession(t *testing.T) {
 	if m = a.MediaSession(); m.State != "paused" || m.Position != 30*time.Second {
 		t.Errorf("after a seek and a pause: %q at %v, want paused at 30s", m.State, m.Position)
 	}
+	a.SetMediaRepeat("all")
+	if m = a.MediaSession(); m.Repeat != "all" {
+		t.Errorf("Repeat is %q, want all", m.Repeat)
+	}
 	mustFail(t, func(tb testing.TB) {
 		telatest.Mount(tb, tela.C(mediaApp)).SendMediaAction("nexttrack")
 	}, "nexttrack")
+	mustFail(t, func(tb testing.TB) { telatest.Mount(tb, tela.C(mediaApp)).SetMediaShuffle(true) }, "setshuffle")
+	mustFail(t, func(tb testing.TB) { telatest.Mount(tb, tela.C(mediaApp)).SetMediaRepeat("album") }, "off, one, all")
 	mustFail(t, func(tb testing.TB) {
 		telatest.Mount(tb, tela.C(func() tela.Node { return h.Div() })).SendMediaAction("play")
 	}, "no media session")

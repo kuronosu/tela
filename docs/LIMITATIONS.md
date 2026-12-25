@@ -70,7 +70,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Audio (ADR-338 to ADR-340):**
   - AAC plays only in a browser. There is no WMA, and encoders write no tags.
   - A damaged MP3 with LAME's tag tells a longer `Duration` up to the damage.
-  - A paused network radio goes on with old data: turn its source off instead (`audio.Stream`). MPRIS has no shuffle or repeat.
+  - A paused network radio goes on with old data: turn its source off instead (`audio.Stream`).
   - An idle PulseAudio null sink plays the first sound up to 2 s late, and its clock can jump at the start (2 to 4 video frames dropped).
 - **Video files (ADR-341):**
   - An MP4 whose codec or its configuration changes midway stops there. Of a fragmented one only the first edit counts. A source that cannot seek plays no MP4 with `moov` after `mdat`.

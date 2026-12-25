@@ -11,6 +11,8 @@ const (
 	mediaTimelineRuntimeClass      = "Windows.Media.SystemMediaTransportControlsTimelineProperties"
 	mediaButtonArgsRuntimeClass    = "Windows.Media.SystemMediaTransportControlsButtonPressedEventArgs"
 	mediaPositionArgsRuntimeClass  = "Windows.Media.PlaybackPositionChangeRequestedEventArgs"
+	mediaShuffleArgsRuntimeClass   = "Windows.Media.ShuffleEnabledChangeRequestedEventArgs"
+	mediaRepeatArgsRuntimeClass    = "Windows.Media.AutoRepeatModeChangeRequestedEventArgs"
 	randomAccessStreamRefRuntClass = "Windows.Storage.Streams.RandomAccessStreamReference"
 
 	iidStrMediaControlsInterop     = "ddb0472d-c911-4a1f-86d9-dc3d71a95f5a" // ISystemMediaTransportControlsInterop
@@ -20,10 +22,14 @@ const (
 	iidStrMediaTimeline            = "5125316a-c3a2-475b-8507-93534dc88f15" // ISystemMediaTransportControlsTimelineProperties
 	iidStrMediaButtonArgs          = "b7f47116-a56f-4dc8-9e11-92031f4a87c2" // ISystemMediaTransportControlsButtonPressedEventArgs
 	iidStrMediaPositionArgs        = "b4493f88-eb28-4961-9c14-335e44f3e125" // IPlaybackPositionChangeRequestedEventArgs
+	iidStrMediaShuffleArgs         = "49b593fe-4fd0-4666-a314-c0e01940d302" // IShuffleEnabledChangeRequestedEventArgs
+	iidStrMediaRepeatArgs          = "ea137efa-d852-438e-882b-c990109a78f4" // IAutoRepeatModeChangeRequestedEventArgs
 	iidStrRandomAccessStream       = "905a0fe1-bc53-11df-8c49-001e4fc686da" // IRandomAccessStream
 	iidStrRandomAccessStreamRefNew = "857309dc-3fbf-4e7d-986f-ef3b1a07a964" // IRandomAccessStreamReferenceStatics
 	iidStrMediaButtonHandler       = "0557e996-7b23-5bae-aa81-ea0d671143a4" // TypedEventHandler<SystemMediaTransportControls, ...ButtonPressedEventArgs>
 	iidStrMediaPositionHandler     = "44e34f15-bdc0-50a7-ace4-39e91fb753f1" // TypedEventHandler<SystemMediaTransportControls, PlaybackPositionChangeRequestedEventArgs>
+	iidStrMediaShuffleHandler      = "17ecea80-27e4-5dae-abb4-c858ad1c5307" // TypedEventHandler<SystemMediaTransportControls, ShuffleEnabledChangeRequestedEventArgs>
+	iidStrMediaRepeatHandler       = "a6214bde-02d5-55b3-ab0d-c6031be70da1" // TypedEventHandler<SystemMediaTransportControls, AutoRepeatModeChangeRequestedEventArgs>
 )
 
 // mediaPlaybackStatus is the MediaPlaybackStatus of each MediaState: the

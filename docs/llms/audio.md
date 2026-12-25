@@ -67,6 +67,7 @@ func useSession(p *audio.Player, cover []byte, next, previous func()) {
 		Title: "Midnight Drive", Artist: "Neon Harbor", // empty: the file's Tags, then the app's title
 		Artwork: cover,                      // PNG or JPEG; empty: the Tags' cover
 		OnNext: next, OnPrevious: previous, // nil: no such button
+		// Shuffle, OnShuffle func(bool); Repeat, OnRepeat func(audio.RepeatMode): RepeatOff, RepeatOne (use audio.Loop), RepeatAll
 	})
 }
 ```
@@ -113,7 +114,7 @@ func TestSong(t *testing.T) {
 }
 ```
 
-`Sounds()` (`Samples`, `Duration()`, `Peak()`), `Speak(samples)`, `Devices`, `AddDevice`, `RemoveDevice`, `SetDefaultDevice`, `DenyMicrophone(true)`, `telatest.WithAudioDevices(...)`. `app.MediaSession()` (`Title`, `Artist`, `Artwork`, `State`, `Position`, `Actions`, `Updates`), `app.SendMediaAction("toggle"|"nexttrack"|...)`, `app.SeekMedia(d)`, `app.SetMediaVolume(v)`, `app.Unsupported(telatest.MediaSessions)`.
+`Sounds()` (`Samples`, `Duration()`, `Peak()`), `Speak(samples)`, `Devices`, `AddDevice`, `RemoveDevice`, `SetDefaultDevice`, `DenyMicrophone(true)`, `telatest.WithAudioDevices(...)`. `app.MediaSession()` (`Title`, `Artist`, `Artwork`, `State`, `Position`, `Actions`, `Updates`), `app.SendMediaAction("toggle"|"nexttrack"|...)`, `app.SeekMedia(d)`, `app.SetMediaVolume(v)`, `app.SetMediaShuffle(true)`, `app.SetMediaRepeat("one")`, `app.Unsupported(telatest.MediaSessions)`.
 
 **Not there:** AAC on a desktop, effects, playback rate, ALSA without a server.
 

@@ -83,7 +83,9 @@ import (
 //     PointerLockEvent and PointerEvent.Motion.
 //   - 29: the primary selection (platform.PrimarySelection): a flag in
 //     msgClipRead and msgClipWrite.
-const ProtocolVersion = 29
+//   - 30: platform contract v28 (ADR-408): the shuffle and repeat of
+//     MediaSession and MediaSessionEvent.
+const ProtocolVersion = 30
 
 // magic opens the hello message.
 const magic = "TELA"
@@ -582,6 +584,8 @@ func (e *enc) event(ev platform.Event) {
 		e.dur(ev.Position)
 		e.dur(ev.Offset)
 		e.f64(ev.Volume)
+		e.boolean(ev.Shuffle)
+		e.u8(uint8(ev.Repeat))
 	default:
 		panic(fmt.Sprintf("remote: no wire encoding for event %T; add one to protocol.go", ev))
 	}
@@ -716,7 +720,8 @@ func (d *dec) event() platform.Event {
 	case evCaptionClick:
 		return platform.CaptionClickEvent{Pos: d.point(), Time: d.dur()}
 	case evMediaSession:
-		return platform.MediaSessionEvent{Action: platform.MediaAction(d.u16()), Position: d.dur(), Offset: d.dur(), Volume: d.f64()}
+		return platform.MediaSessionEvent{Action: platform.MediaAction(d.u16()), Position: d.dur(), Offset: d.dur(), Volume: d.f64(),
+			Shuffle: d.boolean(), Repeat: platform.MediaRepeat(d.u8())}
 	default:
 		if d.err == nil {
 			d.err = fmt.Errorf("remote: unknown event tag %d", tag)

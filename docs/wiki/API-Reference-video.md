@@ -151,6 +151,25 @@ type MediaSession struct {
     // the next or the previous one. A nil one is a button that the system
     // does not offer.
     OnNext, OnPrevious func()
+    // Shuffle and Repeat are the modes of the app's list, for the system to show,
+    // and OnShuffle and OnRepeat are called, on the UI thread, when the user asks
+    // for another. A nil one is a control that the system does not offer.
+    //
+    // They only tell and ask: the order of the list is the app's, in OnNext and
+    // OnEnded, and RepeatOne is [Loop].
+    //
+    //	player := audio.UsePlayer(src, audio.Loop(repeat == audio.RepeatOne), audio.OnEnded(next))
+    //	audio.UseMediaSession(player, audio.MediaSession{
+    //	    OnNext: next, OnPrevious: previous,
+    //	    Shuffle: shuffle, OnShuffle: setShuffle.Set,
+    //	    Repeat: repeat, OnRepeat: setRepeat.Set,
+    //	})
+    //
+    // A browser has no such controls.
+    Shuffle   bool
+    OnShuffle func(shuffle bool)
+    Repeat    RepeatMode
+    OnRepeat  func(mode RepeatMode)
 }
 ```
 

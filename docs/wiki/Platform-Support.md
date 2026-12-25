@@ -131,6 +131,7 @@ Wayland and X11 are the same here, except where a note says so.
 | AAC | No | No | No | Partly |
 | Recording | Yes | Yes | Yes | Yes |
 | Media keys and "now playing" | Yes | Yes | Yes | Yes |
+| Shuffle and repeat in "now playing" | Yes | Yes | Yes | No |
 | [Video](Video): VP8, VP9, AV1 | Yes | Yes | Yes | Yes |
 | H.264, HEVC | No | No | No | Partly |
 | [Camera](Camera) | No | No | No | Yes |

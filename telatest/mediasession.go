@@ -32,6 +32,10 @@ type MediaSession struct {
 	// Volume is the app's volume, from 0 to 1, when HasVolume.
 	HasVolume bool
 	Volume    float64
+	// Shuffle and Repeat ("off", "one" or "all") are the modes the app tells.
+	// The OS shows them when Actions has "setshuffle" and "setrepeat".
+	Shuffle bool
+	Repeat  string
 	// Updates counts the changes the app sent to the OS since the session
 	// began. Playing on is none.
 	Updates int
@@ -50,6 +54,7 @@ func (a *App) MediaSession() *MediaSession {
 		AppName: s.AppName, Title: s.Title, Artist: s.Artist, Album: s.Album, Artwork: s.Artwork,
 		State: s.State.String(), Duration: s.Duration, Position: s.PositionAt(a.backend.Now()), Rate: s.Speed(),
 		HasVolume: s.HasVolume, Volume: s.Volume, Updates: updates,
+		Shuffle: s.Shuffle, Repeat: s.Repeat.String(),
 	}
 	if s.Actions != 0 {
 		m.Actions = strings.Split(s.Actions.String(), "|")
@@ -99,6 +104,33 @@ func (a *App) SetMediaVolume(volume float64) {
 	a.mediaEvent("SetMediaVolume", func(s *platform.MediaSession) (platform.MediaSessionEvent, bool) {
 		return platform.MediaSessionEvent{Action: platform.MediaSetVolume, Volume: volume}, s.HasVolume && s.Can(platform.MediaSetVolume)
 	}, "setvolume")
+}
+
+// SetMediaShuffle asks the app to turn shuffle on or off, as the user does with
+// the OS's media controls, and settles the app. It fails the test when the app
+// has no session or its session has no shuffle.
+func (a *App) SetMediaShuffle(shuffle bool) {
+	a.tb.Helper()
+	a.mediaEvent("SetMediaShuffle", func(s *platform.MediaSession) (platform.MediaSessionEvent, bool) {
+		return platform.MediaSessionEvent{Action: platform.MediaSetShuffle, Shuffle: shuffle}, s.Can(platform.MediaSetShuffle)
+	}, "setshuffle")
+}
+
+// SetMediaRepeat asks the app to repeat nothing, the track or the list ("off",
+// "one", "all"), as the user does with the OS's media controls, and settles the
+// app. It fails the test when the app has no session or its session has no
+// repeat.
+func (a *App) SetMediaRepeat(mode string) {
+	a.tb.Helper()
+	a.mediaEvent("SetMediaRepeat", func(s *platform.MediaSession) (platform.MediaSessionEvent, bool) {
+		for r := platform.MediaRepeatOff; r <= platform.MediaRepeatAll; r++ {
+			if r.String() == mode {
+				return platform.MediaSessionEvent{Action: platform.MediaSetRepeat, Repeat: r}, s.Can(platform.MediaSetRepeat)
+			}
+		}
+		a.fatalf("SetMediaRepeat(%q): no such mode (off, one, all)", mode)
+		return platform.MediaSessionEvent{}, false
+	}, "setrepeat")
 }
 
 func (a *App) mediaEvent(what string, event func(*platform.MediaSession) (platform.MediaSessionEvent, bool), action string) {

@@ -239,6 +239,44 @@ func TestMediaSessionActions(t *testing.T) {
 	}
 }
 
+func TestMediaSessionModes(t *testing.T) {
+	src := jingle(t)
+	app := telatest.Mount(t, tela.C(func() tela.Node {
+		shuffle, setShuffle := tela.UseState(false)
+		repeat, setRepeat := tela.UseState(audio.RepeatAll)
+		p := audio.UsePlayer(src, audio.Loop(repeat == audio.RepeatOne))
+		audio.UseMediaSession(p, audio.MediaSession{
+			Shuffle: shuffle, OnShuffle: setShuffle.Set,
+			Repeat: repeat, OnRepeat: setRepeat.Set,
+		})
+		return Div(Textf("shuffle %v, repeat %d", shuffle, repeat))
+	}))
+	m := app.MediaSession()
+	if m.Shuffle || m.Repeat != "all" || !slices.Contains(m.Actions, "setshuffle") || !slices.Contains(m.Actions, "setrepeat") {
+		t.Errorf("session %+v", m)
+	}
+	app.SetMediaShuffle(true)
+	app.SetMediaRepeat("one")
+	app.ExpectText("shuffle true, repeat 1")
+	if m := app.MediaSession(); !m.Shuffle || m.Repeat != "one" {
+		t.Errorf("after the user's: %+v", m)
+	}
+	app.SendMediaAction("play")
+	app.Advance(2*time.Minute + time.Second)
+	if m := app.MediaSession(); m.State != "playing" || m.Position > 2*time.Second {
+		t.Errorf("RepeatOne with Loop: %q at %v", m.State, m.Position)
+	}
+	app.SetMediaShuffle(false)
+	app.SetMediaRepeat("off")
+	app.ExpectText("shuffle false, repeat 0")
+
+	// Without the functions the system offers no control, and shows no mode.
+	r := session(t, src, audio.MediaSession{Shuffle: true, Repeat: audio.RepeatOne})
+	if m := r.app.MediaSession(); m.Shuffle || m.Repeat != "off" || slices.Contains(m.Actions, "setshuffle") || slices.Contains(m.Actions, "setrepeat") {
+		t.Errorf("session %+v", m)
+	}
+}
+
 func TestMediaSessionFollowsThePlayer(t *testing.T) {
 	r := session(t, jingle(t), audio.MediaSession{})
 	// Whoever drives the player, the session follows: a seek of the app, the end.
