@@ -7,6 +7,7 @@ import (
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/layout"
 	"github.com/kuronosu/tela/internal/style"
+	"github.com/kuronosu/tela/internal/text"
 )
 
 // Hit-testing (ARCHITECTURE section 14) finds the element under a point:
@@ -27,7 +28,7 @@ import (
 //     itself, but its descendants may be (both inherit, and a descendant
 //     may set them back, as in CSS);
 //   - inside a paragraph, a point on text hits the inline element (Span,
-//     Strong, A...) whose text it is (text.Layout.HitTestCluster), or the
+//     Strong, A...) whose text it is (text.Layout.HitTestLayer), or the
 //     paragraph's element; a point on the border box of an inline
 //     element's fragment (its padding, inline.go) hits that element; an
 //     atomic inline (a button in the text) is hit as a box, a child of the
@@ -206,19 +207,39 @@ func (h *hitter) stacked(bx *Box, p gfx.Point) *Element {
 // whose descendants are under bx that may be hit at p (in bx's scroll
 // space): painter.collect, without the subtrees whose bounds miss p.
 func (h *hitter) collectAt(bx *Box, p gfx.Point) {
-	for _, k := range bx.kids {
-		pk := toSpace(p, bx.space, k.space)
-		if !k.hitBounds.Contains(pk) || k.ls.Display == layout.DisplayNone || k.pcs == nil || k.hiddenAtom {
-			continue
-		}
-		if participant(k) {
-			h.items = append(h.items, paintItem{k, zIndex(k)})
-			if stacking(k) {
-				continue
+	if bx.ilay {
+		h.collectInlines(bx, func(k *Box) {
+			s := bx.space
+			if k.parent != bx {
+				s = bx.parent.space // an out-of-flow box of its content, its sibling
 			}
-		}
-		h.collectAt(k, pk)
+			h.collectBoxAt(k, toSpace(p, bx.space, s), s)
+		})
+		return
 	}
+	for _, k := range bx.kids {
+		if !k.withAnchor() {
+			h.collectBoxAt(k, p, bx.space)
+		}
+	}
+}
+
+// collectBoxAt is collectAt for child k of a box in scroll space s, and p
+// in s.
+func (h *hitter) collectBoxAt(k *Box, p gfx.Point, s *scroller) {
+	pk := toSpace(p, s, k.space)
+	// (The out-of-flow boxes collected with a paragraph can be outside its
+	// bounds.)
+	if !k.ilay && !k.hitBounds.Contains(pk) || k.ls.Display == layout.DisplayNone || k.pcs == nil || k.hiddenAtom {
+		return
+	}
+	if participant(k) {
+		h.items = append(h.items, paintItem{k, zIndex(k), 0})
+		if stacking(k) {
+			return
+		}
+	}
+	h.collectAt(k, pk)
 }
 
 // stackedOrder walks the layers of stacking context bx from the top:
@@ -232,7 +253,7 @@ func (h *hitter) stackedOrder(bx *Box, items []paintItem, p gfx.Point) *Element 
 	}
 	i := len(items) - 1
 	for ; i >= 0 && items[i].z >= 0; i-- {
-		if el := h.hoisted(bx, items[i].bx, p); el != nil {
+		if el := h.hoisted(bx, items[i], p); el != nil {
 			return el
 		}
 	}
@@ -240,7 +261,7 @@ func (h *hitter) stackedOrder(bx *Box, items []paintItem, p gfx.Point) *Element 
 		return el
 	}
 	for ; i >= 0; i-- {
-		if el := h.hoisted(bx, items[i].bx, p); el != nil {
+		if el := h.hoisted(bx, items[i], p); el != nil {
 			return el
 		}
 	}
@@ -251,16 +272,20 @@ func (h *hitter) stackedOrder(bx *Box, items []paintItem, p gfx.Point) *Element 
 	return nil
 }
 
-// hoisted hit-tests participant e of stacking context root, inside the
+// hoisted hit-tests participant it of stacking context root, inside the
 // overflow clips of its containing-block chain (paintHoisted's clips); p
 // is in root's scroll space.
-func (h *hitter) hoisted(root, e *Box, p gfx.Point) *Element {
+func (h *hitter) hoisted(root *Box, it paintItem, p gfx.Point) *Element {
+	e := it.bx
 	pe := toSpace(p, root.space, e.space)
 	if !e.hitBounds.Contains(pe) || !h.takes(e) {
 		return nil
 	}
+	if it.piece > 0 && clipsOverflow(e.pcs) && !h.inClip(e, pe) {
+		return nil
+	}
 	cb := containingBlock(e)
-	for a := e.parent; a != nil; a = a.parent {
+	for a := e.parent; a != nil && e != root; a = a.parent {
 		if a == cb {
 			if clipsOverflow(a.pcs) && !h.inClip(a, toSpace(p, root.space, a.space)) {
 				return nil
@@ -271,7 +296,10 @@ func (h *hitter) hoisted(root, e *Box, p gfx.Point) *Element {
 			break
 		}
 	}
-	if stacking(e) {
+	switch {
+	case it.piece > 0:
+		return h.content(e, pe, int(it.piece-1))
+	case stacking(e):
 		return h.stacked(e, pe)
 	}
 	return h.flowBox(e, pe)
@@ -301,8 +329,22 @@ func (h *hitter) inner(bx *Box, p gfx.Point) *Element {
 	if clipsOverflow(bx.pcs) && !h.inClip(bx, p) {
 		return nil
 	}
+	layer := text.AllLayers
+	if bx.ilay {
+		layer = -1
+	}
+	return h.content(bx, p, layer)
+}
+
+// content hit-tests the in-flow children and the content of bx, or, of a
+// paragraph whose positioned inline elements are painted by its stacking
+// context (Box.ilay), those in layer (text.Layout.InlineLayer).
+func (h *hitter) content(bx *Box, p gfx.Point, layer int) *Element {
 	for i := len(bx.kids) - 1; i >= 0; i-- {
 		k := bx.kids[i]
+		if layer != text.AllLayers && bx.atomLayer(i) != layer {
+			continue
+		}
 		pk := toSpace(p, bx.space, k.space)
 		if !k.hitBounds.Contains(pk) || k.ls.Display == layout.DisplayNone || !h.takes(k) || participant(k) || k.hiddenAtom {
 			continue
@@ -312,7 +354,7 @@ func (h *hitter) inner(bx *Box, p gfx.Point) *Element {
 		}
 	}
 	if bx.mode == modeParagraph && bx.pcs.Visibility == style.VisibilityVisible {
-		if el := h.text(bx, toSpace(p, bx.space, contentSpace(bx))); el != nil {
+		if el := h.text(bx, toSpace(p, bx.space, contentSpace(bx)), layer); el != nil {
 			h.box = bx
 			return el
 		}
@@ -359,8 +401,8 @@ func (h *hitter) inClip(bx *Box, p gfx.Point) bool {
 // text returns the inline element whose text of paragraph box bx is under
 // p (in the scroll space of bx's content), or nil for a point off the text
 // or on text of the paragraph's own element (the caller hit-tests the box
-// itself next).
-func (h *hitter) text(bx *Box, p gfx.Point) *Element {
+// itself next). layer is content's.
+func (h *hitter) text(bx *Box, p gfx.Point, layer int) *Element {
 	para := bx.para
 	if para == nil || para.lay == nil || para.empty {
 		return nil
@@ -371,7 +413,7 @@ func (h *hitter) text(bx *Box, p gfx.Point) *Element {
 	if len(para.inl) > 0 {
 		// The decorations of inline elements (inline.go): under the text
 		// of their line, over the lines before.
-		fk, fline = para.fragmentAt(lp)
+		fk, fline = para.fragmentAt(lp, layer)
 	}
 	frag := func() *Element {
 		if fk >= 0 && para.inl[fk].mounted {
@@ -379,7 +421,7 @@ func (h *hitter) text(bx *Box, p gfx.Point) *Element {
 		}
 		return nil
 	}
-	hit, ok := para.lay.HitTestCluster(lp.X, lp.Y)
+	hit, ok := para.lay.HitTestLayer(lp.X, lp.Y, layer)
 	if ok && hit.Box < 0 {
 		h.onText = bx // on its text or its ellipsis (the auto cursor)
 	}

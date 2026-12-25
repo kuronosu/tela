@@ -37,14 +37,12 @@ A phase that works in the area, or an application that needs one, moves it into 
   - Images in a selection get no tint, and the copy is plain text only.
   - There is no Linux PRIMARY selection, no trailing space on a Windows double click and no word selection on a Mac right click.
   - A selection is cleared when the `VirtualList` row of one of its ends unmounts, and an app cannot cancel its drag.
-  - In a `relative` span with insets the selection is painted under the span's background, and hit testing ignores the vertical offset. The highlight of a line break uses the paragraph's own text even when a positioned span ends the line.
+  - In a `relative` span with insets the selection is painted under the span's background, and placing the caret ignores the vertical offset. The highlight of a line break uses the paragraph's own text even when a positioned span ends the line.
 - **i18n (ADR-266):** plural rules are CLDR 32's, from x/text, so Icelandic and Macedonian pick other compact and currency-name forms than ICU for some numbers. Compact percentages use the percent pattern (ICU: the percent unit's). Currency names and compact patterns cover the 113 generated locales, and a currency that no region uses today shows its code. Skeletons have no rounding increments, cash digits, integer width, units, per mille, nor options after `scientific/`. ICU 78.3 and cldr-json 48 differ in a few places (fr-CH grouping, currency formats of the new European English locales, currency names in `my`).
 
 ### Layout, drawing and input
 
-- **Layout against Chromium (ADR-268):**
-  - A line that holds only out-of-flow anchors after a forced break makes a line box of its own.
-  - Positioned spans are painted after their paragraph, not among the stacking context's other boxes. `top-[N%]` on a span counts as 0.
+- **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted.
 - **Outlines:** a negative `outline-offset` past half the box draws outside it.
 - **Floating elements:** a menu limited to the room there is can end half a device pixel past the window at x1.5.
 - **Menus (ADR-260):** drawn menus do not read Windows' "always underline access keys" setting (the native menu bar does), menus opened by a long press show the underlines, and a submenu wider than the window overflows on one side.

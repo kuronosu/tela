@@ -208,3 +208,41 @@ func TestAnchorCaretStops(t *testing.T) {
 		}
 	}
 }
+
+// An anchor after a forced break that ends the text is where the next line
+// would start, and makes no line.
+func TestAnchorAfterLastBreak(t *testing.T) {
+	coll := layoutCollection(t)
+	for _, tc := range []struct {
+		name          string
+		before, after string
+		dir           Direction
+		align         TextAlign
+		x, top        float32
+		height        float32
+	}{
+		{"end", "aa\n", "", DirectionLTR, AlignStart, 0, 24, 24},
+		{"after an empty line", "aa\n\n", "", DirectionLTR, AlignStart, 0, 48, 48},
+		{"rtl", "aa\n", "", DirectionRTL, AlignStart, 400, 24, 24},
+		{"center", "aa\n", "", DirectionLTR, AlignCenter, 200, 24, 24},
+		{"right", "aa\n", "", DirectionLTR, AlignRight, 400, 24, 24},
+		{"justify", "aa\n", "", DirectionLTR, AlignJustify, 0, 24, 24},
+		{"a break after it", "aa\n", "\n", DirectionLTR, AlignStart, 0, 24, 48},
+		{"text after it", "aa\n", "b", DirectionLTR, AlignStart, 0, 24, 48},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := anchorPara(tc.dir, tc.before, tc.after)
+			p.Style.WhiteSpace, p.Style.Align = WhiteSpacePre, tc.align
+			l := NewLayout(coll, p)
+			l.BreakLines(400)
+			l.AlignTo(400)
+			ap, ok := l.AnchorPosition(0)
+			if !ok || !near(ap.X, tc.x) || !near(ap.Top, tc.top) || ap.AfterContent {
+				t.Errorf("anchor at %g, %g (after content %v, found %v), want %g, %g", ap.X, ap.Top, ap.AfterContent, ok, tc.x, tc.top)
+			}
+			if !near(l.Height(), tc.height) {
+				t.Errorf("height %g, want %g", l.Height(), tc.height)
+			}
+		})
+	}
+}

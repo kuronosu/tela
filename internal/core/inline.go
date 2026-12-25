@@ -1,7 +1,9 @@
 package core
 
 import (
+	"cmp"
 	"math"
+	"slices"
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/layout"
@@ -53,14 +55,20 @@ import (
 // A relative (or sticky) inline element is positioned: its content (its
 // decorations, text with the highlight of the static selection over it,
 // and atomic inlines, with the inline elements inside it) is painted
-// after the rest of the paragraph, in tree order, as CSS paints
-// positioned descendants after in-flow content (appendix E, step 8), and
-// a relative one is moved by its insets with everything it holds (box.go:
-// offsetInlines; text.Layout.SetInlineOffset, ADR-268).
+// by the paragraph's stacking context among its other participants
+// (paint.go, "Stacking"; collectInlines), as CSS paints positioned
+// descendants after in-flow content (appendix E, step 8): in tree order
+// with the atomic inlines and the out-of-flow boxes of the paragraph's
+// content, by its z-index, which makes it the stacking context of what it
+// holds. It is under the overflow clip of the paragraph. On pages it is
+// painted after the rest of its paragraph instead. A relative one is moved
+// by its insets with everything it holds (box.go: offsetInlines;
+// text.Layout.SetInlineOffset, ADR-268).
 //
 // # Hit-testing
 //
-// Hit-testing mirrors the painting order: atomic inlines (as boxes, the
+// Hit-testing mirrors the painting order, the positioned inline elements
+// first; in each part of the paragraph (text.Layout.InlineLayer), atomic inlines (as boxes, the
 // paragraph box's children), then, on the text, the innermost element of
 // the cluster under the point unless a fragment of a later line covers it,
 // then the topmost fragment under the point (border box, corners not
@@ -88,9 +96,13 @@ func (p *paragraph) fragments() []text.InlineFragment {
 func (p *paragraph) decorated() bool { return len(p.inl) > 0 || len(p.atoms) > 0 }
 
 // outlinedInline reports whether an inline element of the paragraph paints
-// an outline.
-func (p *paragraph) outlinedInline() bool {
+// an outline; with ilay, one outside its positioned ones, which paint
+// theirs.
+func (p *paragraph) outlinedInline(ilay bool) bool {
 	for k := range p.inl {
+		if ilay && p.lay.InlineLayer(k) >= 0 {
+			continue
+		}
 		if cs := p.inlineStyle(k); cs != nil && hasOutline(cs) {
 			return true
 		}
@@ -223,8 +235,13 @@ func (p *paragraph) stitched(frags []text.InlineFragment, i int, cs *style.Compu
 // inlines of paragraph box bx whose content box is at origin, line by
 // line (see the top of this file); text reports whether the paragraph's
 // own text and decorations are visible.
-func (p *painter) paintParagraph(bx *Box, origin gfx.Point, visible bool) {
+//
+// When its stacking context paints its positioned inline elements
+// (Box.ilay), it paints only the content whose innermost one is part (-1:
+// the content outside them), else all of it.
+func (p *painter) paintParagraph(bx *Box, origin gfx.Point, part int) {
 	para := bx.para
+	visible := bx.pcs.Visibility == style.VisibilityVisible
 	l := para.lay
 	frags := para.fragments()
 	paints := p.textPaints(bx)
@@ -271,24 +288,31 @@ func (p *painter) paintParagraph(bx *Box, origin gfx.Point, visible bool) {
 			}
 		}
 	}
-	paintLayer(-1)
-	for _, k := range para.posInl {
-		paintLayer(k)
+	paintLayer(part)
+	if !bx.ilay {
+		for _, k := range para.posInl {
+			paintLayer(k)
+		}
 	}
-	if !visible || bx.ioutl && !outlineRoot(bx) {
+	if !visible || part < 0 && bx.ioutl && !outlineRoot(bx) {
 		// The outlines of a paragraph painted in flow are painted by its
 		// outline root, after its in-flow content (paint.go, "Outlines").
 		return
 	}
-	p.paintInlineOutlines(para, origin)
+	p.paintInlineOutlines(bx, origin, part)
 }
 
 // paintInlineOutlines paints the outlines of the inline elements of
-// paragraph para whose content box is at origin.
-func (p *painter) paintInlineOutlines(para *paragraph, origin gfx.Point) {
+// paragraph box bx, whose content box is at origin: with Box.ilay, those
+// that paintParagraph paints with part.
+func (p *painter) paintInlineOutlines(bx *Box, origin gfx.Point, part int) {
+	para := bx.para
 	frags := para.fragments()
 	for i := range frags {
 		f := &frags[i]
+		if bx.ilay && para.lay.InlineLayer(f.Inline) != part {
+			continue
+		}
 		cs := p.inlinePaintStyle(para, f.Inline)
 		if cs == nil || cs.Visibility != style.VisibilityVisible || cs.Outline.Width <= 0 || cs.Outline.Color.A == 0 ||
 			cs.Outline.Style == style.BorderNone || cs.Outline.Style == style.BorderHidden {
@@ -406,12 +430,16 @@ func (p *paragraph) fragmentsBox(c gfx.Point) gfx.Rect {
 }
 
 // fragmentAt returns the topmost fragment whose border box holds the
-// point (content box coordinates) and whose element takes pointer events,
-// with its line, or -1.
-func (p *paragraph) fragmentAt(pt gfx.Point) (k, line int) {
+// point (content box coordinates) and whose element takes pointer events
+// and is in layer (text.Layout.InlineLayer, or text.AllLayers), with its
+// line, or -1.
+func (p *paragraph) fragmentAt(pt gfx.Point, layer int) (k, line int) {
 	frags := p.fragments()
 	for i := len(frags) - 1; i >= 0; i-- {
 		f := &frags[i]
+		if layer != text.AllLayers && p.lay.InlineLayer(f.Inline) != layer {
+			continue
+		}
 		cs := p.inlineStyle(f.Inline)
 		if cs == nil || cs.PointerEvents != style.PointerEventsAuto || cs.Visibility != style.VisibilityVisible {
 			continue
@@ -479,6 +507,7 @@ func (b *Box) anchoredIn(c layout.Node, w float32) (*Box, *paragraph) {
 	}
 	// An anonymous paragraph box has no edges: its content box is its
 	// border box.
+	p.setHeight(layout.InlineHeight(b))
 	p.prepare(b.tree, w)
 	return cb, p
 }
@@ -569,4 +598,159 @@ func (b *Box) ContainingBlock(c layout.Node, w float32) (gfx.Rect, bool) {
 	}
 	r.X1 = max(right, r.X0)
 	return r, true
+}
+
+// Positioned inline elements among the participants of their stacking
+// context (Box.ilay).
+
+// inlineStacks reports whether a positioned inline element with style cs
+// is a stacking context.
+func inlineStacks(cs *style.ComputedStyle) bool {
+	return cs.ZIndex.Explicit || cs.Position == style.PositionSticky
+}
+
+// inlineLayer is positioned inline element k of a paragraph, its z-index
+// (0 for auto) and whether it is a stacking context.
+type inlineLayer struct {
+	k      int
+	z      int32
+	stacks bool
+}
+
+// noteLayers notes the positioned inline elements and their z-indexes.
+func (p *paragraph) noteLayers() {
+	old := p.layers
+	same := len(old) == len(p.posInl)
+	p.layers = p.layers[:0]
+	for i, k := range p.posInl {
+		cs := p.inlineStyle(k)
+		l := inlineLayer{k: k, stacks: inlineStacks(cs)}
+		if cs.ZIndex.Explicit {
+			l.z = cs.ZIndex.Value
+		}
+		same = same && old[i] == l // read before the append writes index i
+		p.layers = append(p.layers, l)
+	}
+	if !same {
+		p.zver++
+	}
+}
+
+// withAnchor reports whether bx is an out-of-flow box that the stacking
+// context collects with the paragraph whose content holds it
+// (collectInlines).
+func (bx *Box) withAnchor() bool {
+	a := bx.anchor
+	return a != nil && a.ilay && a.parent == bx.parent && a.kidIdx < bx.kidIdx
+}
+
+// collectInlines appends to p.items the positioned inline elements of
+// paragraph box bx, which are painted by its stacking context (Box.ilay),
+// and calls add for its atomic inlines and for the out-of-flow boxes of its
+// content, its siblings after it, to append theirs: all in tree order. What
+// is inside an element that is a stacking context goes with it, sorted by
+// z-index around it.
+func (p *painter) collectInlines(bx *Box, add func(k *Box)) {
+	pa := bx.para
+	var oof []*Box
+	if bx.parent != nil {
+		oof = bx.parent.kids[bx.kidIdx+1:]
+		n := 0
+		for n < len(oof) && oof[n].anchor == bx {
+			n++
+		}
+		oof = oof[:n]
+	}
+	// open are the stacking contexts around what comes next: the last
+	// inline inside each, the end of its boxes and its item.
+	type context struct {
+		last, boxEnd, item int
+	}
+	var buf [4]context
+	open := buf[:0]
+	// leave ends the contexts that do not hold inline k (or, for k < 0,
+	// box b of the paragraph).
+	leave := func(k, b int) {
+		for n := len(open) - 1; n >= 0; n-- {
+			c := open[n]
+			if k >= 0 && k <= c.last || k < 0 && b < c.boxEnd {
+				return
+			}
+			open = open[:n]
+			own, in := p.items[c.item], p.items[c.item+1:]
+			slices.SortStableFunc(in, func(a, b paintItem) int { return cmp.Compare(a.z, b.z) })
+			neg := 0
+			for neg < len(in) && in[neg].z < 0 {
+				neg++
+			}
+			copy(p.items[c.item:], in[:neg])
+			p.items[c.item+neg] = own
+			for i := c.item; i < len(p.items); i++ {
+				p.items[i].z = own.z
+			}
+		}
+	}
+	// boxes adds the atomic inlines and out-of-flow boxes before box end
+	// of the paragraph.
+	i, j := 0, 0
+	boxes := func(end int) {
+		for {
+			atom, out := math.MaxInt, math.MaxInt
+			if i < len(pa.atoms) {
+				atom = pa.atomBox[i]
+			}
+			if j < len(oof) {
+				out = int(oof[j].anchorBox)
+			}
+			b := min(atom, out)
+			if b >= end {
+				return
+			}
+			leave(-1, b)
+			if b == atom {
+				if k := pa.atoms[i]; k.parent == bx {
+					add(k)
+				}
+				i++
+				continue
+			}
+			add(oof[j])
+			j++
+		}
+	}
+	for _, l := range pa.layers {
+		in := &pa.inlines[l.k]
+		boxes(in.BoxStart)
+		leave(l.k, 0)
+		p.items = append(p.items, paintItem{bx, l.z, boxPiece(l.k + 1)})
+		if !l.stacks {
+			continue
+		}
+		last := l.k
+		for last+1 < len(pa.inlines) && pa.inlines[last+1].Depth > in.Depth {
+			last++
+		}
+		open = append(open, context{last, in.BoxEnd, len(p.items) - 1})
+	}
+	boxes(math.MaxInt)
+	leave(-1, math.MaxInt)
+}
+
+// inlineBody paints positioned inline element k of paragraph box bx in the
+// list being recorded, with the content of the paragraph that is in no
+// other one inside it.
+func (p *painter) inlineBody(bx *Box, k int) {
+	p.dep(bx)
+	c := p.textRect(bx)
+	bx.para.prepare(p.t, max(c.Width(), 0))
+	p.paintParagraph(bx, c.Origin(), k)
+}
+
+// atomLayer returns the part of paragraph box bx with atomic inline i,
+// bx.kids[i] (text.Layout.BoxLayer).
+func (bx *Box) atomLayer(i int) int {
+	if pa := bx.para; i < len(pa.atomBox) {
+		return pa.lay.BoxLayer(pa.atomBox[i])
+	}
+	return -1
 }

@@ -312,6 +312,11 @@ type Style struct {
 	// Textarea without field-sizing: content), which compresses when its
 	// width is a percentage (compress.go).
 	Field bool
+	// Anonymous marks an anonymous block box whose inline content can have
+	// heights or insets in percent: they are of the height of its
+	// containing block, as if the box were not there (CSS 2.1 section
+	// 9.2.1.1).
+	Anonymous bool
 	// NoNaturalSize marks a replaced element with a natural ratio but
 	// neither a natural width nor a natural height (an SVG with only a
 	// viewBox): the size it measures says only the ratio. An auto width is
@@ -463,7 +468,7 @@ func (d Dim) hasPercent() bool {
 // and borders resolve against the width; the children get the node's
 // own size).
 func (s *Style) usesParentHeight() bool {
-	return s.Height.hasPercent() || s.MinHeight.hasPercent() || s.MaxHeight.hasPercent()
+	return s.Height.hasPercent() || s.MinHeight.hasPercent() || s.MaxHeight.hasPercent() || s.Anonymous
 }
 
 // isSizingKeyword reports whether d is one of the intrinsic or stretch

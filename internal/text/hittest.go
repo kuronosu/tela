@@ -284,13 +284,22 @@ type ClusterHit struct {
 // text, between lines' content and the alignment edges, and on clusters
 // without advance.
 func (l *Layout) HitTestCluster(x, y float32) (ClusterHit, bool) {
-	if !(y >= 0 && y < l.height) || isNaN32(x) {
+	return l.HitTestLayer(x, y, AllLayers)
+}
+
+// HitTestLayer is HitTestCluster for the content of paint layer layer only
+// (AllLayers, or a layer of InlineLayer), where the offsets of the layer's
+// inlines move it. The ellipses are in layer -1.
+func (l *Layout) HitTestLayer(x, y float32, layer int) (ClusterHit, bool) {
+	_, dy := l.inlineOff(int32(layer)) // 0 for no inline
+	ly := y - dy
+	if !(ly >= 0 && ly < l.height) || isNaN32(x) {
 		return ClusterHit{}, false
 	}
-	li := l.lineAtY(y)
+	li := l.lineAtY(ly)
 	var buf [lineElemsBuf]velem
 	for _, el := range l.lineElems(li, buf[:0]) {
-		if !(x >= el.x0 && x < el.x1) {
+		if !(x >= el.x0 && x < el.x1) || layer != AllLayers && l.clusterLayer(el.ci) != int32(layer) {
 			continue
 		}
 		hit := ClusterHit{Cluster: int(el.ci), Line: li, Box: -1}

@@ -145,6 +145,9 @@ type Box struct {
 	// (painter.collect skips subtrees without them).
 	ink     gfx.Rect
 	hasPart bool
+	// ilay reports a paragraph whose positioned inline elements are
+	// painted by its stacking context (inline.go, "Painting").
+	ilay bool
 	// Outlines (paint.go, "Outlines"): oitem reports that the box paints
 	// an outline, which its outline root paints after its in-flow
 	// content when the box is painted in flow, ioutl that its inline
@@ -471,6 +474,14 @@ type paragraph struct {
 	// ones (relative or sticky), painted after the rest (inline.go).
 	relOff float32
 	posInl []int
+	// layers are those of posInl at the last place with their z-indexes,
+	// and zver counts the changes of their order among the boxes of the
+	// stacking context (noteLayers).
+	layers []inlineLayer
+	zver   uint32
+	// height is the height that insets of its inline elements in percent
+	// refer to, NaN if it is not definite (layout.InlineHeight).
+	height float32
 	// positions are the positions and insets of its inline elements at
 	// the last commit (samePositions).
 	positions []inlinePosition
@@ -616,9 +627,8 @@ func (p *paragraph) prepare(t *Tree, w float32) {
 // section 9.4.3, as Chromium moves a relative span with its content):
 // left wins over right in a left-to-right paragraph, right in a
 // right-to-left one, top over bottom. Percentages of left and right are of
-// w; those of top and bottom count as 0 (the containing block's height,
-// which the paragraph does not know, is mostly auto). It forgets the
-// fragments and the ink when an offset changes.
+// w, those of top and bottom of p.height, and auto without one. It forgets
+// the fragments and the ink when an offset changes.
 func (p *paragraph) offsetInlines(w float32) {
 	if p.lay == nil || len(p.inl) == 0 {
 		return
@@ -633,7 +643,7 @@ func (p *paragraph) offsetInlines(w float32) {
 		if pos {
 			p.posInl = append(p.posInl, k)
 			if cs.Position == style.PositionRelative {
-				dx, dy = inlineRelative(cs, w, p.lay.RTL())
+				dx, dy = inlineRelative(cs, w, p.height, p.lay.RTL())
 			}
 		}
 		maxOff = max(maxOff, float32(math.Abs(float64(dx))), float32(math.Abs(float64(dy))))
@@ -654,10 +664,28 @@ func (p *paragraph) offsetInlines(w float32) {
 	}
 }
 
+// setHeight sets p.height, from layout.InlineHeight.
+func (p *paragraph) setHeight(h float32, ok bool) {
+	if !ok {
+		h = float32(math.NaN())
+	}
+	p.height = h
+}
+
+// percentHeights reports whether the heights or vertical insets of the
+// inline content of p can be in percent (layout.Style.Anonymous): it has
+// atomic inlines, or a relative inline element with such an inset.
+func (p *paragraph) percentHeights() bool {
+	return len(p.atoms) > 0 || slices.ContainsFunc(p.positions, func(ip inlinePosition) bool {
+		return ip.pos == style.PositionRelative && (ip.inset.Top.LP.Pct != 0 || ip.inset.Bottom.LP.Pct != 0)
+	})
+}
+
 // inlineRelative returns the relative offset of an inline element with
-// style cs in a containing block of width w (offsetInlines).
-func inlineRelative(cs *style.ComputedStyle, w float32, rtl bool) (dx, dy float32) {
+// style cs in a containing block of width w and height h (offsetInlines).
+func inlineRelative(cs *style.ComputedStyle, w, h float32, rtl bool) (dx, dy float32) {
 	set := func(d style.Dim) bool { return d.Kind == style.DimLength }
+	setY := func(d style.Dim) bool { return set(d) && (d.LP.Pct == 0 || h == h) }
 	in := &cs.Inset
 	l, r := set(in.Left), set(in.Right)
 	switch {
@@ -667,10 +695,16 @@ func inlineRelative(cs *style.ComputedStyle, w float32, rtl bool) (dx, dy float3
 		dx = -in.Right.LP.Resolve(w)
 	}
 	switch {
-	case set(in.Top):
+	case setY(in.Top):
 		dy = in.Top.LP.Px
-	case set(in.Bottom):
+		if in.Top.LP.Pct != 0 {
+			dy = in.Top.LP.Resolve(h)
+		}
+	case setY(in.Bottom):
 		dy = -in.Bottom.LP.Px
+		if in.Bottom.LP.Pct != 0 {
+			dy = -in.Bottom.LP.Resolve(h)
+		}
 	}
 	if !finite32(dx) {
 		dx = 0
@@ -800,6 +834,7 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 	if full {
 		l.AlignTo(w)
 		p.alignedAt = w
+		p.setHeight(a.Height())
 		p.offsetInlines(w)
 		for i, bi := range p.atomBox {
 			r, ok := l.BoxRect(bi)
@@ -1041,6 +1076,7 @@ func (t *Tree) commitParagraph(b *Box, a *paraAssembler) bool {
 		// A relative inline element moved: its absolute children are laid
 		// out again (offsetInlines).
 		t.engine.MarkDirty(b)
+		b.queueRemap() // percentHeights
 		t.dirty()
 	}
 	if p != nil && p.text == s && p.pstyle == pstyle && sameTextStyle(&p.def, &def) &&
@@ -1066,13 +1102,17 @@ func (t *Tree) commitParagraph(b *Box, a *paraAssembler) bool {
 		return !p.empty
 	}
 	if p == nil {
-		p = &paragraph{edgeK: t.scale}
+		p = &paragraph{edgeK: t.scale, height: float32(math.NaN())}
 		b.para = p
 		p.samePositions(a)
+		if b.el == nil {
+			b.queueRemap() // percentHeights
+		}
 	}
 	a.setTargets(p)
 	a.setSources(b)
 	p.setElements(a)
+	p.zver++ // the order of its inline elements and boxes (collectInlines)
 	p.inlines = slices.Clone(a.inlines)
 	p.text, p.pstyle, p.def, p.empty = s, pstyle, def, empty
 	p.em = def.Size

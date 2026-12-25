@@ -30,9 +30,11 @@ type InlineContainer interface {
 
 // Atoms gives MeasureInline access to the children of an inline container.
 type Atoms struct {
-	e    *Engine
-	n    Node
-	full bool // a full layout: Size lays the children out, Place positions them
+	e *Engine
+	n Node
+	// height is the height that percentages of the children refer to.
+	height opt
+	full   bool // a full layout: Size lays the children out, Place positions them
 	// off is the content box's offset in the container's border box.
 	off   point
 	items []atomItem
@@ -65,6 +67,39 @@ func (a *Atoms) Len() int { return len(a.items) }
 // Full reports a full layout: the last MeasureInline of a layout pass,
 // whose sizes and placements are the children's layouts.
 func (a *Atoms) Full() bool { return a.full }
+
+// Height returns the height that percentages of the inline content refer
+// to, false if it is not definite (InlineHeight).
+func (a *Atoms) Height() (float32, bool) { return a.height.v, a.height.ok }
+
+// InlineHeight returns the height that percentages of the inline content of
+// n refer to, as last laid out: that of its content box or, if n is
+// Anonymous, of the one around it. It is false if it is not definite, an
+// auto height among them: a percentage is then auto (CSS 2.1 sections 9.3.2
+// and 10.5).
+func InlineHeight(n Node) (float32, bool) {
+	d := n.LayoutData()
+	if !d.hasLast {
+		return 0, false
+	}
+	h := inlineHeight(n.LayoutStyle(), &d.last)
+	return h.v, h.ok
+}
+
+func inlineHeight(st *Style, in *input) opt {
+	if st.Anonymous {
+		return in.parent.h
+	}
+	var h opt
+	if in.knownDefinite.h {
+		h = in.known.h
+	}
+	if !h.ok && in.sizing == inherentSize {
+		h = st.Height.resolveSize(in.parent.h).maybeClamp(st.MinHeight.resolveSize(in.parent.h), st.MaxHeight.resolveSize(in.parent.h))
+	}
+	pb := st.Padding.resolveOrZero(in.parent.w).add(st.Border.resolveOrZero(in.parent.w)).vsum()
+	return h.subF(pb + st.scrollbarGutter().y).maxF(0)
+}
 
 // Intrinsic returns the min-content and max-content contributions of
 // child i: its margin box widths (percentage margins count as zero).
@@ -101,7 +136,7 @@ func (a *Atoms) Size(i int, avail float32) AtomSize {
 	st := c.LayoutStyle()
 	it := &a.items[i]
 	basis := some(avail)
-	parent := optSize{w: basis}
+	parent := optSize{basis, a.height}
 	// Auto margins of inline-level boxes are 0 (CSS 2.1 10.3.9, 10.6.2).
 	margin := st.Margin.resolveMargins(basis).or0()
 	padding := st.Padding.resolveOrZero(basis)
@@ -179,7 +214,7 @@ func (a *Atoms) Place(i int, x, y float32) {
 // its measure, then, in a full layout, MeasureInline again in the final
 // content box with the children laid out and placed.
 func (e *Engine) inline(n Node, ic InlineContainer, st *Style, in input) output {
-	a := &Atoms{e: e, n: n, items: make([]atomItem, n.LayoutChildCount())} // perf: reuse
+	a := &Atoms{e: e, n: n, height: inlineHeight(st, &in), items: make([]atomItem, n.LayoutChildCount())} // perf: reuse
 	fills := false
 	for i := range a.items {
 		c := n.LayoutChild(i)

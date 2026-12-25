@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -381,6 +382,95 @@ var posScenes = []*posScene{
 		geom:  0.02,
 		mean:  [2]float64{0.5, 0.5}, maxd: [2]int{255, 255},
 	},
+}
+
+// spanCells are the cells of the scene of positioned spans. The first ones
+// overlap a span with other boxes of its stacking context.
+var spanCells = []inode{
+	// Over an in-flow box after its paragraph.
+	iel("div", "", iel("p", "", itext("aa "), iel("span", "relative top-3 bg-[#f87171]", itext("span"))), iel("div", "h-6 w-20 bg-[#60a5fa]")),
+	// Over an absolute box before it, under one after it.
+	iel("div", "relative", iel("div", "absolute top-2 left-2 h-4 w-20 bg-[#34d399]"),
+		iel("p", "", itext("aa "), iel("span", "relative bg-[#f87171]", itext("span span"))),
+		iel("div", "absolute top-3 left-12 h-4 w-20 bg-[#60a5fa]")),
+	// With a z-index, over that one too; with a negative one, under the text's block.
+	iel("div", "relative", iel("p", "", itext("aa "), iel("span", "relative z-10 bg-[#f87171]", itext("span span"))),
+		iel("div", "absolute top-3 left-12 h-4 w-20 bg-[#60a5fa]")),
+	iel("div", "", iel("p", "", itext("aa "), iel("span", "relative -z-10 top-2 bg-[#f87171]", itext("span span"))),
+		iel("div", "h-6 w-20 bg-[#60a5fa]")),
+	// Nested: the inner one in the stacking context of the outer one, or not.
+	iel("div", "relative", iel("p", "", itext("a "), iel("span", "relative z-0 bg-[#f87171]", itext("out "), iel("span", "relative z-10 top-2 bg-[#fbbf24]", itext("inner")))),
+		iel("div", "absolute top-3 left-8 h-3 w-20 bg-[#60a5fa]")),
+	iel("div", "relative", iel("p", "", itext("a "), iel("span", "relative bg-[#f87171]", itext("out "), iel("span", "relative z-10 top-2 bg-[#fbbf24]", itext("inner")))),
+		iel("div", "absolute top-3 left-8 h-3 w-20 bg-[#60a5fa]")),
+	// Atomic inlines in a positioned span, one of them positioned.
+	iel("div", "", iel("p", "", itext("a "), iel("span", "relative top-2 bg-[#f87171]", itext("x "), iel("span", "inline-block size-4 bg-[#fbbf24]"), itext(" "),
+		iel("span", "relative top-1 inline-block size-4 bg-[#a78bfa]"))), iel("div", "h-6 w-20 bg-[#60a5fa]")),
+	// An absolute box held by a span, before and after another one.
+	iel("div", "", iel("p", "", iel("span", "relative bg-[#f87171]", itext("aaaa"), iel("span", "absolute top-2 left-2 size-4 bg-[#fbbf24]")),
+		iel("span", "relative -ml-4 bg-[#a78bfa]", itext("bbb"))), iel("div", "h-6 w-20 bg-[#60a5fa]")),
+	iel("div", "", iel("p", "", iel("span", "relative z-10 bg-[#f87171]", itext("aaaa"), iel("span", "absolute -z-10 top-2 left-2 h-6 w-4 bg-[#fbbf24]"),
+		iel("span", "absolute top-3 left-4 size-4 bg-[#34d399]")), iel("span", "relative z-0 -ml-4 bg-[#a78bfa]", itext("bbb"))), iel("div", "h-6 w-20 bg-[#60a5fa]")),
+	// Clipped by its paragraph, and by a scroll container around it.
+	iel("div", "", iel("p", "h-6 overflow-hidden", itext("aa "), iel("span", "relative top-3 bg-[#f87171]", itext("span"))), iel("div", "h-6 w-20 bg-[#60a5fa]")),
+	iel("div", "", iel("div", "h-10 overflow-auto", iel("p", "w-20", itext("aa "), iel("span", "relative top-3 bg-[#f87171]", itext("span"))), iel("div", "h-10 w-20")),
+		iel("div", "-mt-4 h-6 w-20 bg-[#60a5fa]")),
+	// In a flex item, under the next one that covers it.
+	iel("div", "flex", iel("div", "", itext("aa "), iel("span", "relative bg-[#f87171]", itext("span"))), iel("div", "-ml-4 size-6 bg-[#60a5fa]")),
+	iel("div", "", iel("span", "inline-block", itext("aa "), iel("span", "relative top-2 bg-[#f87171]", itext("span"))), iel("div", "h-6 w-20 bg-[#60a5fa]")),
+	// With an outline, and with an outline around it.
+	iel("div", "", iel("p", "", itext("aa "), iel("span", "relative top-3 bg-[#f87171] outline-2 outline-[#111827]", itext("span"))), iel("div", "h-6 w-20 bg-[#60a5fa]")),
+	iel("div", "", iel("p", "outline-2 outline-[#111827]", itext("aa "), iel("span", "relative top-3 bg-[#f87171]", itext("span"))), iel("div", "h-6 w-20 bg-[#60a5fa]")),
+
+	// Insets in percent of a height: a definite one, that of the block
+	// around an anonymous one, one that stretches, and an auto one.
+	iel("div", "h-16 bg-[#e5e7eb]", itext("aa "), iel("span", "relative top-1/2 bg-[#f87171]", itext("top"))),
+	iel("p", "h-16 p-2 bg-[#e5e7eb]", itext("aa "), iel("span", "relative bottom-[-25%] bg-[#f87171]", itext("bottom"))),
+	iel("div", "h-16 bg-[#e5e7eb]", iel("div", "h-4 bg-[#60a5fa]"), itext("aa "), iel("span", "relative top-1/2 bg-[#f87171]", itext("top"))),
+	iel("div", "h-16 bg-[#e5e7eb]", iel("p", "h-1/2 bg-[#d1d5db]", itext("aa "), iel("span", "relative top-1/2 bg-[#f87171]", itext("top")))),
+	iel("div", "flex h-16 bg-[#e5e7eb]", iel("p", "", itext("aa "), iel("span", "relative top-1/2 bg-[#f87171]", itext("top")))),
+	iel("div", "flex h-16 bg-[#e5e7eb]", itext("aa "), iel("span", "size-4 bg-[#fbbf24]")),
+	iel("div", "flex h-16 bg-[#e5e7eb]", iel("div", "", iel("div", "h-4 bg-[#60a5fa]"), itext("aa "), iel("span", "relative top-1/2 bg-[#f87171]", itext("top")))),
+	iel("div", "min-h-16 bg-[#e5e7eb]", itext("aa "), iel("span", "relative top-1/2 bg-[#f87171]", itext("top"))),
+	iel("div", "h-16 bg-[#e5e7eb]", itext("aa "), iel("span", "relative top-1/2 inline-block size-4 bg-[#f87171]"), iel("span", "inline-block h-1/2 w-4 bg-[#fbbf24]")),
+	iel("div", "h-16 bg-[#e5e7eb]", itext("aa "), iel("span", "relative top-1/4 bg-[#f87171]", itext("s "), iel("span", "inline-block h-1/4 w-4 bg-[#fbbf24]"), iel("span", "absolute top-1/2 left-1/2 size-3 bg-[#60a5fa]"))),
+
+	// Lines of out-of-flow boxes only, after a forced break.
+	iel("div", "bg-[#e5e7eb]", iel("p", "whitespace-pre-line bg-[#d1d5db]", itext("aa\n"), iel("span", "absolute size-3 bg-[#f87171]")), iel("p", "", itext("bb"))),
+	iel("div", "bg-[#e5e7eb]", iel("p", "whitespace-pre-line bg-[#d1d5db]", itext("aa\n"), iel("span", "absolute size-3 bg-[#f87171]"), itext("\nbb"))),
+	iel("div", "bg-[#e5e7eb]", iel("p", "whitespace-pre-line bg-[#d1d5db]", itext("aa\n"), iel("span", "absolute block size-3 bg-[#f87171]"), iel("span", "absolute size-2 bg-[#60a5fa]"))),
+	iel("div", "bg-[#e5e7eb]", iel("p", "whitespace-pre-line bg-[#d1d5db]", iel("span", "absolute size-3 bg-[#f87171]"), itext("\naa"))),
+	iel("div", "bg-[#e5e7eb]", iel("p", "whitespace-pre-line bg-[#d1d5db]", itext("aa\n"), iel("span", "relative", iel("span", "absolute size-3 bg-[#f87171]")))),
+	iel("div", "bg-[#e5e7eb]", iel("p", "whitespace-pre bg-[#d1d5db]", itext("aa\n"), iel("span", "absolute size-3 bg-[#f87171]")), iel("p", "", itext("bb"))),
+	iel("div", "bg-[#e5e7eb]", iel("p", "whitespace-pre bg-[#d1d5db]", itext("aa\n"), iel("span", "absolute size-3 bg-[#f87171]"), itext("\n")), iel("p", "", itext("bb"))),
+	iel("div", "bg-[#e5e7eb]", iel("p", "whitespace-pre bg-[#d1d5db]", itext("aa\n\n"), iel("span", "absolute size-3 bg-[#f87171]")), iel("p", "", itext("bb"))),
+	iel("div", "whitespace-pre bg-[#e5e7eb]", iel("div", "h-2 bg-[#60a5fa]"), iel("span", "", itext("aa\n"), iel("span", "absolute size-3 bg-[#f87171]"))),
+	iel("div", "bg-[#e5e7eb]", iel("p", "whitespace-pre-line text-center bg-[#d1d5db]", itext("aa\n"), iel("span", "absolute size-3 bg-[#f87171]"), itext(" "))),
+}
+
+func init() {
+	// Inline elements have no box of their own to compare.
+	var inlines func(n inode) inode
+	inlines = func(n inode) inode {
+		n.kids = slices.Clone(n.kids)
+		for i, k := range n.kids {
+			n.kids[i] = inlines(k)
+		}
+		n.noGeom = n.tag == "span" && !strings.Contains(n.class, "absolute") && !strings.Contains(n.class, "inline-block")
+		return n
+	}
+	cells := make([]inode, len(spanCells))
+	for i, c := range spanCells {
+		c = inlines(c)
+		cells[i] = iel("div", "isolate h-20 w-[110px] shrink-0 bg-[#f3f4f6]", c)
+	}
+	posScenes = append(posScenes, &posScene{
+		name: "spans", w: 750, h: 600,
+		root:  iel("div", "flex flex-wrap items-start gap-3 p-2 text-sm", cells...),
+		steps: [][]posScroll{{}},
+		geom:  0.03,
+		mean:  [2]float64{0.4, 0.38}, maxd: [2]int{205, 250},
+	})
 }
 
 func TestChromiumPositioned(t *testing.T) {

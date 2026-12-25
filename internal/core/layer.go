@@ -140,9 +140,9 @@ type layer struct {
 	// clipping ancestor), sc the stacking context that painted it; nil for
 	// other layers.
 	hoist, sc *Box
-	// outl reports a chunk opened for an outline item (hoist: its box)
-	// by its outline root (sc) (paint.go, "Outlines").
-	outl bool
+	// piece is, for a chunk, the piece of its hoisted box that it paints:
+	// for an outline item, sc is its outline root (paint.go, "Outlines").
+	piece boxPiece
 	// upright reports a group of a printed tree that no transform applies
 	// to: the pages it is not on skip it (print.go: appendPrinted).
 	upright bool
@@ -474,10 +474,13 @@ func (p *painter) openLayer(kind layerKind, box *Box, space *scroller, lead, hoi
 		interest = p.interestOf(space)
 	}
 	cull := p.cull && kind != layerDeferred // everything in a deferred layer is recorded
-	outl := p.outlining && kind == layerChunk
+	var piece boxPiece
+	if kind == layerChunk && hoist != nil {
+		piece = p.piece
+	}
 	var l *layer
 	if up != nil && len(up.pool) > 0 {
-		l = up.take(kind, box, space, lead, hoist, outl)
+		l = up.take(kind, box, space, lead, hoist, piece)
 	}
 	if l == nil && kind == layerGroup {
 		l = p.adopt(box, space)
@@ -495,7 +498,7 @@ func (p *painter) openLayer(kind layerKind, box *Box, space *scroller, lead, hoi
 			box.glayer = l
 		}
 	}
-	l.parent, l.lead, l.hoist, l.up, l.outl = p.space, lead, hoist, up, outl
+	l.parent, l.lead, l.hoist, l.up, l.piece = p.space, lead, hoist, up, piece
 	l.upright = p.t.pr != nil && kind == layerGroup && box.parent.upright()
 	if up != nil {
 		up.kids = append(up.kids, l)

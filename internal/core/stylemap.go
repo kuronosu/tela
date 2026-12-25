@@ -578,6 +578,7 @@ func mapLayoutStyle(b *Box, parent *Box, spaceAfter bool) layout.Style {
 		// a browser does whatever its align-content.
 		ls.AlignContent = layout.AlignNormal
 	}
+	ls.Anonymous = b.el == nil && b.mode == modeParagraph && b.para != nil && b.para.percentHeights()
 	if v := b.virtMark(); v != nil {
 		v.layoutStyle(&ls) // the boxes of a VirtualList (virtual.go)
 	}
