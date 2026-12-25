@@ -15,7 +15,7 @@ import (
 	"github.com/kuronosu/tela/internal/video/planes"
 )
 
-// fake is a phone with two cameras.
+// fake is a phone with three cameras.
 type fake struct {
 	allow   func(ctx context.Context) error
 	refuse  error
@@ -27,7 +27,7 @@ type fake struct {
 }
 
 func (f *fake) Devices() ([]device.Info, error) {
-	return []device.Info{{ID: "0", Name: "Back", Side: device.Back}, {ID: "1", Name: "Front", Side: device.Front}}, nil
+	return []device.Info{{ID: "1", Name: "Front", Side: device.Front}, {ID: "0", Name: "Back", Side: device.Back}, {ID: "2", Name: "Wide", Side: device.Back}}, nil
 }
 
 func (f *fake) Allow(ctx context.Context) error {

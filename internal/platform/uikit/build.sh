@@ -12,7 +12,8 @@
 #
 # MICROPHONE is why the app listens, in the words of the question that iOS asks
 # the user: without it an app cannot capture (NSMicrophoneUsageDescription).
-# LOCATION is the same for the location (NSLocationWhenInUseUsageDescription).
+# CAMERA and LOCATION are the same for the camera (NSCameraUsageDescription) and
+# the location (NSLocationWhenInUseUsageDescription).
 # BACKGROUND=audio is for an app that is there to be listened to: it plays on in
 # the background, which Apple allows to nobody else (UIBackgroundModes).
 #
@@ -54,6 +55,7 @@ why() {
 	if [ -n "$2" ]; then add "$1" "<string>$(printf %s "$2" | sed 's/&/\&amp;/g; s/</\&lt;/g')</string>"; fi
 }
 why NSMicrophoneUsageDescription "${MICROPHONE-}"
+why NSCameraUsageDescription "${CAMERA-}"
 why NSLocationWhenInUseUsageDescription "${LOCATION-}"
 # Nothing else counts: terminals export a BACKGROUND of their own, a color.
 if [ "${BACKGROUND-}" = audio ]; then add UIBackgroundModes "<array><string>audio</string></array>"; fi

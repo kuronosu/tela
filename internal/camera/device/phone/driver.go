@@ -31,7 +31,8 @@ const (
 // System is the cameras of a phone. The methods may block, and Start and the
 // Stop of what it returns are called one at a time.
 type System interface {
-	// Devices lists the cameras, the main one first, without the permission.
+	// Devices lists the cameras, the main one of each side before the others of
+	// it, without the permission.
 	Devices() ([]device.Info, error)
 	// Allow returns nil when the app may use the camera, once the user
 	// answered, or until ctx is done.
@@ -113,8 +114,14 @@ func (d *Driver) Changed() {
 }
 
 // Devices implements device.Driver. A phone tells the names and the IDs without
-// the permission.
-func (d *Driver) Devices() ([]device.Info, error) { return d.sys.Devices() }
+// the permission. Those of the back come first: the first one is what an app
+// gets that asks for none.
+func (d *Driver) Devices() ([]device.Info, error) {
+	all, err := d.sys.Devices()
+	order := []device.Side{device.Back, device.Front, device.AnySide}
+	slices.SortStableFunc(all, func(a, b device.Info) int { return slices.Index(order, a.Side) - slices.Index(order, b.Side) })
+	return all, err
+}
 
 // Watch implements device.Driver.
 func (d *Driver) Watch(changed func()) (stop func()) {
@@ -139,7 +146,7 @@ func (d *Driver) Open(ctx context.Context, cfg device.Config) (device.Stream, er
 	if err := d.sys.Allow(ctx); err != nil {
 		return nil, err
 	}
-	all, err := d.sys.Devices()
+	all, err := d.Devices()
 	if err != nil {
 		return nil, err
 	}

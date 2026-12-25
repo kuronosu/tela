@@ -37,6 +37,9 @@
 // PickFolder, MoveToTrash, the tray, global shortcuts, menus, message boxes,
 // printing and what registers an app with a desktop answer ErrUnsupported.
 //
+// The camera is a driver of its own, which does not need the backend
+// (internal/camera/device/avcapture).
+//
 // The app draws the handles of a selection, and the system its edit menu
 // (editmenu_ios.go, ADR-388), from iOS 16. The settings are the scheme, the
 // text size, reduced motion and high contrast (readSettings).

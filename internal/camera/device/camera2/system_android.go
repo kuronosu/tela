@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"runtime/cgo"
-	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -146,8 +145,7 @@ func values[T uint8 | int32 | int64](c sheet, tag uint32) []T {
 	return unsafe.Slice((*T)(e.data), e.count)
 }
 
-// Devices implements phone.System. The main camera is the first one of the back,
-// whatever the order of the IDs.
+// Devices implements phone.System.
 func (s *system) Devices() ([]device.Info, error) {
 	out := new(unsafe.Pointer)
 	if code := s.lib.idList(s.manager, unsafe.Pointer(out)); code != 0 {
@@ -182,10 +180,6 @@ func (s *system) Devices() ([]device.Info, error) {
 			seen[side]++
 		}
 	}
-	order := func(i device.Info) int {
-		return slices.Index([]device.Side{device.Back, device.Front, device.AnySide}, i.Side)
-	}
-	slices.SortStableFunc(all, func(a, b device.Info) int { return order(a) - order(b) })
 	return all, nil
 }
 

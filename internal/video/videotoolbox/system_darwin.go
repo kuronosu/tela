@@ -12,6 +12,7 @@ import (
 	"github.com/ebitengine/purego"
 
 	"github.com/kuronosu/tela/internal/darwin"
+	"github.com/kuronosu/tela/internal/video/corevideo"
 	"github.com/kuronosu/tela/internal/video/media"
 	"github.com/kuronosu/tela/internal/video/planes"
 )
@@ -21,7 +22,8 @@ func init() { media.SetPlatform(platform{toolbox{}}) }
 
 // The functions, checked with the headers of the SDK of iOS 18.0: CoreFoundation
 // (CFString.h, CFNumber.h, CFDictionary.h), CoreMedia (CMFormatDescription.h,
-// CMBlockBuffer.h, CMSampleBuffer.h), CoreVideo (CVPixelBuffer.h) and VideoToolbox (VTDecompressionSession.h, VTUtilities.h).
+// CMBlockBuffer.h, CMSampleBuffer.h) and VideoToolbox (VTDecompressionSession.h,
+// VTUtilities.h).
 // An int32 result is an OSStatus or a CVReturn, 0 for success. A Boolean is an
 // unsigned char, of which the rest of the register says nothing.
 //
@@ -37,16 +39,6 @@ var (
 	cmBlockBufferCreateWithMemoryBlock func(allocator, memory uintptr, length int, blockAllocator, source uintptr, offset, n int, flags uint32, out *uintptr) int32
 	cmBlockBufferReplaceDataBytes      func(src *byte, buffer uintptr, offset, n int) int32
 	cmSampleBufferCreateReady          func(allocator, data, format uintptr, samples, timings int, timing uintptr, sizes int, size *int, out *uintptr) int32
-
-	cvPixelBufferLockBaseAddress       func(buffer uintptr, flags uint64) int32
-	cvPixelBufferUnlockBaseAddress     func(buffer uintptr, flags uint64) int32
-	cvPixelBufferGetWidth              func(buffer uintptr) int
-	cvPixelBufferGetHeight             func(buffer uintptr) int
-	cvPixelBufferGetPixelFormatType    func(buffer uintptr) uint32
-	cvPixelBufferGetPlaneCount         func(buffer uintptr) int
-	cvPixelBufferGetBaseAddressOfPlane func(buffer uintptr, plane int) unsafe.Pointer
-	cvPixelBufferGetBytesPerRowOfPlane func(buffer uintptr, plane int) int
-	cvPixelBufferGetHeightOfPlane      func(buffer uintptr, plane int) int
 
 	vtDecompressionSessionCreate              func(allocator, format, specification, attributes uintptr, callback *callbackRecord, out *uintptr) int32
 	vtDecompressionSessionDecodeFrame         func(session, sample uintptr, flags uint32, frame uintptr, info *uint32) int32
@@ -75,11 +67,6 @@ const (
 	numberInt32    = 3          // kCFNumberSInt32Type
 	memoryNow      = 1          // kCMBlockBufferAssureMemoryNowFlag
 	asynchronously = 1          // kVTDecodeFrame_EnableAsynchronousDecompression
-	readOnly       = 1          // kCVPixelBufferLock_ReadOnly
-	videoRange8    = '4'<<24 | '2'<<16 | '0'<<8 | 'v'
-	fullRange8     = '4'<<24 | '2'<<16 | '0'<<8 | 'f'
-	videoRange10   = 'x'<<24 | '4'<<16 | '2'<<8 | '0'
-	fullRange10    = 'x'<<24 | 'f'<<16 | '2'<<8 | '0'
 )
 
 var loaded struct {
@@ -95,6 +82,9 @@ func load() error {
 
 func loadFrameworks() (err error) {
 	if err := darwin.Load(); err != nil {
+		return err
+	}
+	if err := corevideo.Load(); err != nil {
 		return err
 	}
 	defer func() { // purego panics when a symbol is missing
@@ -123,15 +113,6 @@ func loadFrameworks() (err error) {
 		{cm, &cmBlockBufferCreateWithMemoryBlock, "CMBlockBufferCreateWithMemoryBlock"},
 		{cm, &cmBlockBufferReplaceDataBytes, "CMBlockBufferReplaceDataBytes"},
 		{cm, &cmSampleBufferCreateReady, "CMSampleBufferCreateReady"},
-		{cv, &cvPixelBufferLockBaseAddress, "CVPixelBufferLockBaseAddress"},
-		{cv, &cvPixelBufferUnlockBaseAddress, "CVPixelBufferUnlockBaseAddress"},
-		{cv, &cvPixelBufferGetWidth, "CVPixelBufferGetWidth"},
-		{cv, &cvPixelBufferGetHeight, "CVPixelBufferGetHeight"},
-		{cv, &cvPixelBufferGetPixelFormatType, "CVPixelBufferGetPixelFormatType"},
-		{cv, &cvPixelBufferGetPlaneCount, "CVPixelBufferGetPlaneCount"},
-		{cv, &cvPixelBufferGetBaseAddressOfPlane, "CVPixelBufferGetBaseAddressOfPlane"},
-		{cv, &cvPixelBufferGetBytesPerRowOfPlane, "CVPixelBufferGetBytesPerRowOfPlane"},
-		{cv, &cvPixelBufferGetHeightOfPlane, "CVPixelBufferGetHeightOfPlane"},
 		{vt, &vtDecompressionSessionCreate, "VTDecompressionSessionCreate"},
 		{vt, &vtDecompressionSessionDecodeFrame, "VTDecompressionSessionDecodeFrame"},
 		{vt, &vtDecompressionSessionFinishDelayedFrames, "VTDecompressionSessionFinishDelayedFrames"},
@@ -237,14 +218,14 @@ func (toolbox) open(c config, out func(uintptr, picture, int32)) (session, error
 	}()
 	box := own(darwin.CFDataCreate(0, &c.box[0], len(c.box)))
 	name := own(cfStringCreateWithCString(0, c.atom, utf8))
-	want := uint32(videoRange8)
+	want := uint32(corevideo.VideoRange8)
 	switch {
 	case c.depth > 8 && c.fullRange:
-		want = fullRange10
+		want = corevideo.FullRange10
 	case c.depth > 8:
-		want = videoRange10
+		want = corevideo.VideoRange10
 	case c.fullRange:
-		want = fullRange8
+		want = corevideo.FullRange8
 	}
 	number := own(cfNumberCreate(0, numberInt32, unsafe.Pointer(&want)))
 	if box == 0 || name == 0 || number == 0 {
@@ -325,41 +306,10 @@ type pixelBuffer uintptr
 
 func (b pixelBuffer) release() { darwin.CFRelease(uintptr(b)) }
 
+// copy leaves the matrix, which is what the stream says (config.matrix), and not
+// what the buffer does: an iPhone writes BT.601 there whatever the stream says,
+// as the format description has no matrix.
 func (b pixelBuffer) copy(m *media.Frame, memory *planes.Pool) error {
 	defer pool()()
-	ref := uintptr(b)
-	r := planes.Raw{Depth: 8}
-	switch kind := cvPixelBufferGetPixelFormatType(ref); kind {
-	case videoRange8, videoRange10, fullRange8, fullRange10:
-		if kind == videoRange10 || kind == fullRange10 {
-			r.Depth = 10
-		}
-		m.FullRange = kind == fullRange8 || kind == fullRange10
-	default:
-		return fmt.Errorf("a picture whose pixels are %q", []byte{byte(kind >> 24), byte(kind >> 16), byte(kind >> 8), byte(kind)})
-	}
-	// The matrix is what the stream says (config.matrix), and not the attachment
-	// kCVImageBufferYCbCrMatrixKey: an iPhone writes BT.601 there whatever the
-	// stream says, as the format description has no matrix.
-	m.Width, m.Height = min(m.Width, cvPixelBufferGetWidth(ref)), min(m.Height, cvPixelBufferGetHeight(ref))
-	if code := cvPixelBufferLockBaseAddress(ref, readOnly); code != 0 {
-		return &status{"CVPixelBufferLockBaseAddress", code}
-	}
-	defer cvPixelBufferUnlockBaseAddress(ref, readOnly)
-	plane := func(i int) ([]byte, int) {
-		base, stride := cvPixelBufferGetBaseAddressOfPlane(ref, i), cvPixelBufferGetBytesPerRowOfPlane(ref, i)
-		n := stride * cvPixelBufferGetHeightOfPlane(ref, i)
-		if base == nil || n <= 0 {
-			return nil, 0
-		}
-		return unsafe.Slice((*byte)(base), n), stride
-	}
-	if cvPixelBufferGetPlaneCount(ref) == 2 {
-		r.Y, r.YStride = plane(0)
-		r.U, r.UStride = plane(1)
-	}
-	if !r.Copy(m, memory) {
-		return errors.New("a picture whose planes are too small")
-	}
-	return nil
+	return corevideo.Buffer(b).Copy(m, memory)
 }
