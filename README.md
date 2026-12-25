@@ -134,7 +134,7 @@ AppImage, a deb or a flatpak, a zip or an MSIX, a macOS application or a web app
 | [`kit`](docs/wiki/Kit.md) | Ready-made components in the look of shadcn/ui, from buttons to date pickers, that you restyle with data |
 | [`aria`](docs/wiki/Aria.md) | The behavior of components with no look, in React Aria's model: overlays, menus, lists, tabs, positioning |
 | [Text input](docs/wiki/Forms-and-Text-Input.md) and [i18n](docs/wiki/Internationalization.md) | Fields with undo and IME, message catalogs, plurals, dates and numbers, right-to-left layout |
-| [Accessibility](docs/wiki/Accessibility.md) | Screen readers on Linux, Windows and macOS, and checks for contrast, targets and focus |
+| [Accessibility](docs/wiki/Accessibility.md) | Screen readers on every system and in browsers, and checks for contrast, targets and focus |
 | [Windows and desktop](docs/wiki/Windows-and-Desktop.md) | Several windows, custom title bars, dialogs, tray, notifications, menus, shortcuts, deep links, secrets, [updates](docs/wiki/Updates.md) |
 | [Web apps](docs/wiki/Web-Apps.md) | The same app in a browser, pages rendered on the server, and typed calls between the two |
 | [Canvas](docs/wiki/Canvas.md), [icons](docs/wiki/Icons.md), PDF | The browser's 2D drawing API, SVG, printing |

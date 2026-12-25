@@ -90,7 +90,7 @@ func Counter() tela.Node {
 
 ## API reference
 
-Every symbol is documented on pkg.go.dev. The wiki also carries the same doc
+Every symbol is documented on pkg.go.dev. These docs also carry the same doc
 comments as generated pages, which in addition list the fields and
 methods of the event, state and element-handle types (pkg.go.dev shows only
 the aliases for those).

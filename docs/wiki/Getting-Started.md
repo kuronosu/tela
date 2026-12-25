@@ -149,8 +149,8 @@ reloads it on every save, with its state.
 
 ```yaml
 - text: COUNT
-- heading "0" [level=1]
-- button "Increment"
+- heading "0" [level=1] [src=main.go:18]
+- button "Increment" [src=main.go:19]
 ```
 
 The commands render the package's `var App`. For other screens, declare a
@@ -203,7 +203,8 @@ checkout) and in every `telatest` test, and off in release builds (built with
   `telatest`): a list without keys, props
   that a [`tela.CP`](https://pkg.go.dev/github.com/kuronosu/tela#CP) component cannot compare, a `Value.Get` that misses queued
   changes (use `Latest`), a context without a Provider whose default would
-  panic, a `Label` that labels nothing.
+  panic, a `Label` that labels nothing, a `kit` control whose change nothing
+  stores.
 
 `telatest.NoDev()` tests what a release build does.
 

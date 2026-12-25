@@ -230,7 +230,7 @@ func TestCounterLike(t *testing.T) {
 
 ## Recipes
 
-Recipes are at `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -m -f '{{.Dir}}' github.com/kuronosu/tela)/docs/llms/<name>.md`. Read those your task touches. `https://telaui.dev/llms-full.txt` has all. What each system has: https://telaui.dev/docs/platform-support/. Wiki and examples: https://github.com/kuronosu/tela.
+Recipes are at `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -m -f '{{.Dir}}' github.com/kuronosu/tela)/docs/llms/<name>.md`. Read those your task touches. `https://telaui.dev/llms-full.txt` has all. Guides: https://telaui.dev/docs/ (`platform-support/`: what each system has). Examples: https://github.com/kuronosu/tela.
 
 - [kit](llms/kit.md): the fields of every kit component, forms with errors, radio cards, selects, dialogs, menus, tables, toasts, calendars, customizing its look.
 - [settings-screen](llms/settings-screen.md): a whole settings screen to copy: sidebar, switch rows, radio cards, select, Save with a toast.

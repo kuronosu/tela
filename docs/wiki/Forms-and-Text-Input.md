@@ -91,7 +91,7 @@ a binding of any type in their `Bind`.
 | [`ReadOnly`](https://pkg.go.dev/github.com/kuronosu/tela/h#ReadOnly) | Focusable, selectable and copyable, but not editable; matches `read-only:` |
 | [`MaxLength`](https://pkg.go.dev/github.com/kuronosu/tela/h#MaxLength) | Limits typed and pasted text to n UTF-16 code units (HTML's `maxlength`) |
 | [`Name`](https://pkg.go.dev/github.com/kuronosu/tela/h#Name) | Names a field or button in its form |
-| [`AutoComplete`](https://pkg.go.dev/github.com/kuronosu/tela/h#AutoComplete), [`SpellCheck`](https://pkg.go.dev/github.com/kuronosu/tela/h#SpellCheck) | Accepted for familiarity; Tela has no autofill or spell checker |
+| [`AutoComplete`](https://pkg.go.dev/github.com/kuronosu/tela/h#AutoComplete), [`SpellCheck`](https://pkg.go.dev/github.com/kuronosu/tela/h#SpellCheck) | Accepted for familiarity; Tela has no autofill or spell checker. In a browser, password managers go by the field's `Type` |
 
 A `Textarea` also wraps its text, scrolls when the text is taller than it, and
 Enter inserts a line break; with `text-nowrap` (or `whitespace-pre`) its lines

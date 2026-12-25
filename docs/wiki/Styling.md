@@ -305,6 +305,7 @@ Variants combine (`dark:md:hover:bg-slate-700`); every part must hold.
 | Text fields | `read-only:` `placeholder-shown:` `invalid:` `placeholder:` (style the placeholder text) `selection:` (style the selected text) |
 | Ancestors and siblings | `group-hover:` and the other state variants after `group-`, on a descendant of an element with the class `group`; `peer-*` for the following siblings of an element with the class `peer` (named groups and peers are not supported) |
 | Environment | `dark:` `motion-reduce:` `motion-safe:` `contrast-more:` (the system asks for high contrast; see [below](#high-contrast-and-the-text-scale)), `pointer-coarse:` `pointer-fine:` `any-pointer-coarse:` `any-pointer-fine:` (a finger or a mouse; see [below](#fingers-and-mice)), `print:` (laid out on pages by `tela.ExportPDF` or `desktop.Print`: see [Printing and PDF](Windows-and-Desktop#printing-and-pdf)) and the breakpoints `sm:` `md:` `lg:` `xl:` `2xl:` (window width at least), `max-sm:` … `max-2xl:` (window width below the breakpoint), `min-[600px]:` and `max-[40rem]:` (px, rem or em); they stack: `md:max-xl:flex-row` applies from 768 to 1279 px |
+| Entrance | `starting:`: the style an element that appears starts from (see [Animation](Animation)) |
 | Direction | `rtl:` `ltr:`: the element's direction, set with [`Dir`](https://pkg.go.dev/github.com/kuronosu/tela/h#Dir) on it or an ancestor (see [Right to left](#right-to-left)) |
 
 ```go
