@@ -106,7 +106,7 @@ func (f *Finger) press(p platform.Point) {
 }
 
 func (f *Finger) inject(act platform.PointerAction, button platform.PointerButton, held platform.Buttons) {
-	f.a.win.Inject(platform.PointerEvent{Action: act, Kind: platform.PointerTouch, ID: f.id, Pos: f.at, Button: button, Buttons: held})
+	f.a.win.Inject(platform.PointerEvent{Action: act, Kind: platform.PointerTouch, ID: f.id, Pos: f.at, Button: button, Buttons: held, Mods: f.a.mods})
 }
 
 // pinchNear is how far from the middle the fingers of a pinch are at their

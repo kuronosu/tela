@@ -191,7 +191,7 @@ func (a *App) moveTo(p platform.Point) {
 	if locked, in := a.tree.LockedAt(p.X, p.Y); locked {
 		if !in {
 			a.fatalf("the mouse cannot go to (%g, %g): another element has it locked (RequestPointerLock) and gets all its events. "+
-				"Release it as a user does, with app.Press(\"Escape\"), or move it with app.MoveMouseBy", p.X, p.Y)
+				"Release it as a user does, with app.Press(\"Escape\"), or move it with app.MouseMoveBy", p.X, p.Y)
 		}
 		return
 	}
@@ -470,7 +470,7 @@ func (a *App) Scroll(l Locator, dx, dy float32) {
 	a.tb.Helper()
 	_, p := a.target(l, "scroll", false)
 	a.moveTo(p)
-	a.win.Inject(platform.ScrollEvent{Pos: p, Delta: platform.Point{X: dx, Y: dy}})
+	a.win.Inject(platform.ScrollEvent{Pos: p, Delta: platform.Point{X: dx, Y: dy}, Mods: a.mods})
 	a.settleAfter()
 }
 
@@ -486,7 +486,7 @@ func (a *App) ScrollAt(x, y, dx, dy float32) {
 	a.tb.Helper()
 	p := a.windowPoint("ScrollAt", x, y)
 	a.moveTo(p)
-	a.win.Inject(platform.ScrollEvent{Pos: p, Delta: platform.Point{X: dx, Y: dy}})
+	a.win.Inject(platform.ScrollEvent{Pos: p, Delta: platform.Point{X: dx, Y: dy}, Mods: a.mods})
 	a.settleAfter()
 }
 
@@ -498,15 +498,15 @@ func (a *App) MouseMove(x, y float32) {
 	a.moveTo(platform.Point{X: x, Y: y})
 }
 
-// MoveMouseBy moves the mouse by (dx, dy) logical pixels. While an element has
+// MouseMoveBy moves the mouse by (dx, dy) logical pixels. While an element has
 // it locked (RequestPointerLock) that is the motion the element gets, in
 // MovementX and MovementY and in tela.GameInput, and the pointer stays; else the
 // pointer moves that far from where it is.
 //
 //	app.Click(telatest.ByRole("img", "Level 1")) // its OnClick locks the mouse
-//	app.MoveMouseBy(40, 0)                       // turns the camera
+//	app.MouseMoveBy(40, 0)                       // turns the camera
 //	app.Press("Escape")                          // releases it, as the user does
-func (a *App) MoveMouseBy(dx, dy float32) {
+func (a *App) MouseMoveBy(dx, dy float32) {
 	a.tb.Helper()
 	a.mustBeOpen()
 	if a.win.PointerLocked() {

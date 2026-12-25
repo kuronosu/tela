@@ -69,7 +69,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
   - `MovementX` and `MovementY` in `tela.MouseEvent` and `tela.PointerEvent`, as in the DOM.
   - `tela.UseGameInput(view)`: the mouse, the keys and the gamepads as state, read once a frame from any goroutine: `f.Mouse.MovementX`, `f.Keys.Down("KeyW")`, `f.Pad(0).LeftX`, with `Pressed`, `Released` and `Axis`. A quick press is not missed. A loop that rests waits in `Wait`, and a canvas that reads it is drawn again by itself.
   - Gamepads on every system, by the place of their buttons, with their sticks, triggers and rumble.
-  - `telatest`: `App.MoveMouseBy` and `App.RefusePointerLock`; `App.KeyDown` and `App.KeyUp`, a button for `App.MouseDown` and `App.MouseUp`, and `App.ConnectGamepad`.
+  - `telatest`: `App.MouseMoveBy` and `App.RefusePointerLock`; `App.KeyDown` and `App.KeyUp` (a modifier held so counts for the clicks, moves and keys that follow), a button for `App.MouseDown` and `App.MouseUp`, and `App.ConnectGamepad`.
   - `examples/texture` has a camera: a click on the planet or the mountains, then the mouse, W A S D, the arrows, the wheel or a gamepad.
 - `kit.App(tela.App{...})` gives the window what the kit needs: its theme, unless the app sets one, and `bg-background text-foreground` under its `RootClass` (ADR-382). The apps of `tela new -template web` had no kit theme: their corners are now those of the kit.
 - `web.UseStream` listens to a `web.Stream` while its component is mounted: `price := web.UseStream(Prices, symbol)` has the last event, the error and whether it is connected, and a function after them gets each event. It calls again after a lost connection (ADR-384).

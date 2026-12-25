@@ -68,7 +68,9 @@ type App struct {
 	held   platform.Buttons
 	// keys are those that KeyDown holds.
 	keys map[platform.KeyCode]bool
-	mods platform.Modifiers // held by Modifiers during a click or a drag
+	// mods are the modifiers among them, or those of Modifiers during a click or a
+	// drag.
+	mods platform.Modifiers
 
 	fingers int // handed out by Finger
 

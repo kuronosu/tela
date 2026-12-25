@@ -56,7 +56,7 @@ func unknownKey(name string) string {
 func (a *App) Press(combo string) {
 	a.tb.Helper()
 	a.mustBeOpen()
-	evs := a.comboEvents("Press", combo, keycombo.Press)
+	evs := a.withHeld(a.comboEvents("Press", combo, keycombo.Press))
 	for _, e := range evs {
 		if e.Action == platform.KeyPress && a.keys[e.Code] {
 			a.fatalf("Press(%q): %s is held; let it go first with KeyUp", combo, e.Code)
@@ -77,13 +77,19 @@ func (a *App) Press(combo string) {
 //	app.Advance(time.Second)
 //	app.KeyUp("w")
 //
-// Several keys may be held at once, each with its KeyDown. A modifier that is
-// held this way does not change what the other keys send: "Shift+w" does. A key
-// that is held does not repeat.
+// Several keys may be held at once, each with its KeyDown. A modifier counts for
+// the clicks, the moves, the turns of the wheel and the keys that follow, as in
+// Playwright, but not for [App.Type]:
+//
+//	app.KeyDown("Shift")
+//	app.Click(telatest.ByRole("option", "Banana")) // extends the selection
+//	app.KeyUp("Shift")
+//
+// A key that is held does not repeat.
 func (a *App) KeyDown(combo string) {
 	a.tb.Helper()
 	a.mustBeOpen()
-	evs := a.comboEvents("KeyDown", combo, keycombo.Down)
+	evs := a.withHeld(a.comboEvents("KeyDown", combo, keycombo.Down))
 	for _, e := range evs {
 		if a.keys[e.Code] {
 			a.fatalf("KeyDown(%q): %s is held already; let it go first with KeyUp", combo, e.Code)
@@ -96,6 +102,7 @@ func (a *App) KeyDown(combo string) {
 		a.keys[e.Code] = true
 		a.sendKey(e)
 	}
+	a.mods = a.heldModifiers()
 }
 
 // KeyUp lets go what [App.KeyDown] holds. The app hears nothing of it when the
@@ -111,10 +118,38 @@ func (a *App) KeyUp(combo string) {
 	}
 	for _, e := range evs {
 		delete(a.keys, e.Code)
+	}
+	a.mods = a.heldModifiers()
+	for _, e := range a.withHeld(evs) {
 		if !a.sh.closed && !a.win.Closed() && a.win.KeyHeld(e.Code) {
 			a.sendKey(e)
 		}
 	}
+}
+
+// heldModifiers returns the modifiers that KeyDown holds.
+func (a *App) heldModifiers() (mods platform.Modifiers) {
+	for _, name := range [...]string{"Shift", "Control", "Alt", "Meta"} {
+		if m, _ := modifierNamed(name, a.cfg.flavor); a.keys[m.Code] {
+			mods |= m.Mod
+		}
+	}
+	return mods
+}
+
+// withHeld adds to the events of a combination the modifiers that KeyDown holds.
+func (a *App) withHeld(evs []platform.KeyEvent) []platform.KeyEvent {
+	for i := range evs {
+		e := &evs[i]
+		e.Mods |= a.mods
+		if k, _, ok := keycombo.Lookup(e.Code.String()); ok && a.mods&platform.ModShift != 0 {
+			e.Key = k.ShiftKey
+			if e.Text != "" {
+				e.Text = k.ShiftText
+			}
+		}
+	}
+	return evs
 }
 
 // comboEvents returns the events of combo for the method that f does.

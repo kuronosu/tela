@@ -52,8 +52,8 @@ func TestPointerLock(t *testing.T) {
 	app.Click(level)
 	app.ExpectText("Playing")
 	got = tela.GameFrame{}
-	app.MoveMouseBy(400, -3)
-	app.MoveMouseBy(400, 0)
+	app.MouseMoveBy(400, -3)
+	app.MouseMoveBy(400, 0)
 	app.Press("Space")
 	app.Click(level) // the view has it
 	app.Advance(100e6)
@@ -68,13 +68,13 @@ func TestPointerLock(t *testing.T) {
 }
 
 // Without a lock the pointer moves by the distance.
-func TestMoveMouseBy(t *testing.T) {
+func TestMouseMoveBy(t *testing.T) {
 	var got []string
 	app := telatest.Mount(t, Div(Class("size-full"), OnMouseMove(func(e tela.MouseEvent) {
 		got = append(got, fmt.Sprintf("%g,%g by %g,%g", e.X, e.Y, e.MovementX, e.MovementY))
 	})))
 	app.MouseMove(50, 60)
-	app.MoveMouseBy(5, -10)
+	app.MouseMoveBy(5, -10)
 	if want := "50,60 by 0,0; 55,50 by 5,-10"; strings.Join(got, "; ") != want {
 		t.Errorf("%q, want %q", strings.Join(got, "; "), want)
 	}

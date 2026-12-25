@@ -116,7 +116,7 @@ func TestCameraMouse(t *testing.T) {
 		still("the mouse at rest")
 
 		var cam camera
-		oneFrame(t, a, scene(s), "a motion", func() { a.MoveMouseBy(200, 30) })
+		oneFrame(t, a, scene(s), "a motion", func() { a.MouseMoveBy(200, 30) })
 		cam.turn(s, 200*mouseTurn, 30*mouseTurn)
 		expectCamera(t, a, s, cam)
 		oneFrame(t, a, scene(s), "the wheel", func() { a.Scroll(scene(s), 0, -53) })
@@ -208,7 +208,7 @@ func TestCameraReducedMotion(t *testing.T) {
 	a := mount(t, Demo{At: 4 * time.Second}, telatest.ReducedMotion())
 	a.Click(scene(Planet))
 	a.ExpectText(heldHint)
-	a.MoveMouseBy(-120, 40)
+	a.MouseMoveBy(-120, 40)
 	var cam camera
 	cam.turn(Planet, -120*mouseTurn, 40*mouseTurn)
 	expectCamera(t, a, Planet, cam)

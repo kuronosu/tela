@@ -70,10 +70,10 @@ func TestHoldKeysAndButtons(t *testing.T) {
 	app.MouseMove(50, 50)
 	app.MouseDown()
 	app.MouseDown(tela.MouseButtonRight)
-	app.MoveMouseBy(30, 0)
+	app.MouseMoveBy(30, 0)
 	app.MouseUp(tela.MouseButtonRight)
 	app.MouseUp()
-	app.MoveMouseBy(30, 0)
+	app.MouseMoveBy(30, 0)
 	app.Advance(100 * time.Millisecond)
 	if w.shots != 1 || w.turned != 30 || w.drops != 2 {
 		t.Errorf("%d shots, turned %g, let go %d times", w.shots, w.turned, w.drops)
