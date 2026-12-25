@@ -27,11 +27,9 @@ const (
 	// be a long press (Flutter's kLongPressTimeout, Android's default).
 	LongPressTimeout = 500 * time.Millisecond
 
-	// DoubleTapTime and DoubleTapSlop are the double-click limits of
-	// touch (Flutter's kDoubleTapTimeout and kDoubleTapSlop), whatever
-	// the OS's double-click time for mice.
-	DoubleTapTime = 300 * time.Millisecond
-	DoubleTapSlop = 100
+	// DoubleTapTime and DoubleTapSlop are the double-click limits of touch.
+	DoubleTapTime = platform.DoubleTapTime
+	DoubleTapSlop = platform.DoubleTapSlop
 )
 
 // DragSlop returns the distance a pointer of kind k must move from the

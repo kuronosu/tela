@@ -598,7 +598,7 @@ func CheckSystemSettings(s SystemSettings) {
 // themselves (CaptionClicks): two presses count as a double click when the
 // second comes at most the double-click time after the first and at most
 // DoubleClickSlop logical pixels away from it. Touch has its own, larger
-// limits in the gesture layer.
+// limits.
 const (
 	// DefaultDoubleClickInterval is the double-click time when the OS
 	// does not report one: the default of Windows (GetDoubleClickTime)
@@ -608,6 +608,12 @@ const (
 	// press of a double click may be from the first (GTK's
 	// gtk-double-click-distance; Windows uses a 4x4 rectangle).
 	DoubleClickSlop = 5
+
+	// DoubleTapTime and DoubleTapSlop are the double-click limits of
+	// touch (Flutter's kDoubleTapTimeout and kDoubleTapSlop), whatever
+	// the OS's double-click time for mice.
+	DoubleTapTime = 300 * time.Millisecond
+	DoubleTapSlop = 100
 )
 
 // DoubleClickTime returns the double-click time of s: DoubleClickInterval,

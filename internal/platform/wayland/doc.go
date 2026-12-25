@@ -8,6 +8,8 @@
 //     preferred_buffer_scale), wl_shm (memfd buffers), xdg_wm_base and
 //     xdg_toplevel: required.
 //   - wl_seat + wl_pointer: pointer input, grouped by wl_pointer.frame.
+//   - wl_seat + wl_touch: the fingers on a touch screen (touch.go), grouped
+//     by wl_touch.frame, as the contract's "Touch screens" says.
 //   - wl_seat + wl_keyboard: key input. The compositor's XKB keymap is
 //     parsed by internal/xkb (pure Go, no libxkbcommon); dead keys and
 //     the Compose key use the user's or locale's Compose file; key repeat
@@ -222,9 +224,10 @@
 // the window holds after handling it (none: destroyed without finish).
 // The leave compositors send after a drop is not reported. StartDrag
 // offers the data like Write, with set_actions(Allowed), and calls
-// start_drag with the serial of the seat's held press (else ErrNoGrab)
-// and an icon surface (ARGB8888 at the window's scale, offset by
-// -Hotspot); the window gets PointerCancel and PointerLeave at once, and
+// start_drag with the serial of the seat's held press or finger (else
+// ErrNoGrab) and an icon surface (ARGB8888 at the window's scale, offset by
+// -Hotspot); the window gets PointerCancel, and PointerLeave for a mouse,
+// at once, and
 // DragDoneEvent when the source gets dnd_finished (the last action) or
 // cancelled (DropNone). Drags of our own are FromApp on the target side,
 // and their drops read the data from memory.
@@ -338,7 +341,9 @@
 // same), so a click that does not move never starts a compositor grab;
 // such a click (no other button pressed with it) is delivered at its
 // release as a CaptionClickEvent (ADR-252).
-// Secondary: show_window_menu at the pointer. HitResize… regions (the
+// Secondary: show_window_menu at the pointer. A finger does what the primary
+// button does, with the serial of its down and the limits of a double tap.
+// HitResize… regions (the
 // app's resize handles, ADR-257) act as the band does, after it and on any
 // mapped window that can be resized (not maximized, fullscreen or
 // FixedSize), tiled sides included. Other regions, the window button

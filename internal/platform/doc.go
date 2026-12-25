@@ -141,6 +141,33 @@
 // Cocoa from magnifyWithEvent:, Win32 as WM_MOUSEWHEEL with MK_CONTROL (in
 // Steps), the browser as its wheel event.
 //
+// # Touch screens
+//
+// A finger is a pointer of its own ([PointerTouch]), from the moment it comes
+// down to its up or its cancel (ADR-410):
+//
+//   - PointerDown (Button and Buttons: the primary), with no PointerEnter
+//     before; PointerMove with Buttons held, also outside the window; then
+//     PointerUp (Button primary, Buttons empty), or PointerCancel when the
+//     system takes the finger: a gesture of its own, a drag, the touch screen
+//     that goes away, the window that hides. Nothing follows either.
+//   - ID tells the fingers of the window that are down from each other. The
+//     mouse and the fingers are apart: a finger moves no mouse, and the mouse
+//     that rests on the window stays where it is.
+//   - The mouse events that a system makes up from a finger (X11's emulated
+//     pointer, Windows' promoted mouse messages) never reach the app, or it
+//     would press twice. Neither do its own gestures: a long press, a double
+//     tap, a scroll and a zoom are found by the layers above, from these
+//     events.
+//   - The events that the system groups are queued together, with
+//     Loop.QueuePointer, which keeps one move for each finger.
+//   - A finger on a resize edge or in a HitCaption region does what a primary
+//     press does there (see "Custom title bars"), and the app hears nothing of
+//     it but the CaptionClickEvent. Two taps maximize within the limits of a
+//     finger ([CaptionClicks.Tap]).
+//   - StartDrag works while a finger is down, and gives PointerCancel for it.
+//     Where the system cannot drag with a finger it returns ErrNoGrab.
+//
 // # Keyboard
 //
 // Key input arrives as [KeyEvent]s for the window that has keyboard focus.

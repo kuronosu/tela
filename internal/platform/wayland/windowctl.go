@@ -271,6 +271,9 @@ func (w *Window) unmap() {
 	// activated; the keyboard's leave comes on its own.
 	w.activated = false
 	w.updateFocus()
+	for _, s := range w.b.seats {
+		s.cancelTouch(w)
+	}
 }
 
 // mapRetained maps the window with its last presented frame, when it is

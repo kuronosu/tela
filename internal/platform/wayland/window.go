@@ -766,6 +766,7 @@ func (w *Window) Close() {
 		if s.ptr.focus == w {
 			s.ptr = pointerState{mods: s.ptr.mods}
 		}
+		s.cancelTouch(w) // nothing is delivered: w is closed
 		if s.kbd != nil {
 			s.kbd.dropWindow(w)
 		}

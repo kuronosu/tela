@@ -9,8 +9,8 @@ import (
 	"github.com/kuronosu/tela/internal/platform/wayland/protocols"
 )
 
-// seat is a bound wl_seat: its pointer (this file) and its keyboard
-// (keyboard.go).
+// seat is a bound wl_seat: its pointer (this file), its keyboard
+// (keyboard.go) and its touch screen (touch.go).
 type seat struct {
 	b       *Backend
 	name    uint32 // registry name
@@ -20,11 +20,13 @@ type seat struct {
 	shape   *protocols.WpCursorShapeDeviceV1 // nil without wp_cursor_shape_v1
 	ptr     pointerState
 	pinch   pinchGesture // pinch.go
+	touch   touchState   // touch.go
 	// enterSerial is the serial of the latest wl_pointer.enter, required
 	// by set_cursor and set_shape.
 	enterSerial uint32
 	// serial is the serial of the seat's latest input event (pointer
-	// enter, leave and button; keyboard enter, leave and key), used by
+	// enter, leave and button; keyboard enter, leave and key; touch down
+	// and up), used by
 	// wl_data_device.set_selection. Compositors accept a selection from
 	// the client with keyboard focus whose serial is not older than the
 	// current selection's (wlroots, Mutter), so the newest serial is the
@@ -75,6 +77,13 @@ func (s *seat) onCapabilities(e protocols.WlSeatCapabilitiesEvent) {
 		s.kbd = nil
 		s.ptr.mods = 0
 	}
+	hasTouch := e.Capabilities.Has(protocols.WlSeatCapabilityTouch)
+	switch {
+	case hasTouch && s.touch.wl == nil:
+		s.bindTouch()
+	case !hasTouch && s.touch.wl != nil:
+		s.releaseTouch()
+	}
 }
 
 // attachCursorShape creates the cursor shape device for the pointer, once
@@ -106,6 +115,9 @@ func (s *seat) releasePointer() {
 func (s *seat) destroy() {
 	if s.pointer != nil {
 		s.releasePointer()
+	}
+	if s.touch.wl != nil {
+		s.releaseTouch()
 	}
 	if s.kbd != nil {
 		s.kbd.release()

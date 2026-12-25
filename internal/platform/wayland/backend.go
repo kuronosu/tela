@@ -130,6 +130,7 @@ type Backend struct {
 	// move and resize the serial of their press).
 	lastSerial uint32
 	lastSeat   *seat
+	lastTouch  platform.PointerID // the latest finger's (touch.go)
 
 	// drag is the drag this app started (dnd.go), nil when none.
 	drag *dragSource
