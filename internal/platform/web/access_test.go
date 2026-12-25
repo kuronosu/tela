@@ -436,3 +436,39 @@ func TestClickOf(t *testing.T) {
 		}
 	}
 }
+
+// countDOM is an accessDOM that only counts what is done to it.
+type countDOM struct{ ops int }
+
+func (d *countDOM) create(platform.AccessID, string)                               { d.ops++ }
+func (d *countDOM) setAttr(platform.AccessID, string, string)                      { d.ops++ }
+func (d *countDOM) setText(platform.AccessID, string)                              { d.ops++ }
+func (d *countDOM) setSelection(platform.AccessID, textRange)                      { d.ops++ }
+func (d *countDOM) setPlace(platform.AccessID, place)                              { d.ops++ }
+func (d *countDOM) setExtent(platform.AccessID, point)                             { d.ops++ }
+func (d *countDOM) scrollTo(platform.AccessID, point)                              { d.ops++ }
+func (d *countDOM) selectText(platform.AccessID, int, platform.AccessID, int)      { d.ops++ }
+func (d *countDOM) insert(platform.AccessID, platform.AccessID, platform.AccessID) { d.ops++ }
+func (d *countDOM) remove(platform.AccessID)                                       { d.ops++ }
+
+// BenchmarkAccessNotch takes a wheel notch over a list of 8,600 nodes. ops is
+// what it does to the page.
+func BenchmarkAccessNotch(b *testing.B) {
+	l := platformtest.NewAccessList(1428)
+	first := l.First()
+	t, d := &accessTree{win: "w"}, &countDOM{}
+	t.merge(&first)
+	t.flush(d)
+	d.ops = 0
+	b.ReportAllocs()
+	n := 0
+	for b.Loop() {
+		b.StopTimer()
+		u := l.Notch()
+		b.StartTimer()
+		t.merge(&u)
+		t.flush(d)
+		n++
+	}
+	b.ReportMetric(float64(d.ops)/float64(n), "ops/op")
+}

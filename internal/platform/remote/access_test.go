@@ -10,6 +10,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/headless"
+	"github.com/kuronosu/tela/internal/platform/platformtest"
 )
 
 // TestAccessUpdateRoundTrip: an update with every field set, and random
@@ -273,4 +274,27 @@ func randomLayout(r *rand.Rand, n *platform.AccessNode) *platform.AccessTextLayo
 		lines, chars = append(lines, ln), append(chars, cs)
 	}
 	return platform.FixedAccessText(lines, chars)
+}
+
+// BenchmarkAccessNotch writes and reads a wheel notch over a list of 8,600
+// nodes, as tela dev does.
+func BenchmarkAccessNotch(b *testing.B) {
+	l := platformtest.NewAccessList(1428)
+	b.ReportAllocs()
+	size := 0
+	for b.Loop() {
+		b.StopTimer()
+		u := l.Notch()
+		b.StartTimer()
+		e := newMsg(msgSetAccessibility)
+		e.accessUpdate(&u)
+		buf := e.bytes()
+		size = len(buf)
+		d := &dec{b: buf[5:]}
+		d.accessUpdate()
+		if err := d.end(); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportMetric(float64(size), "bytes/op")
 }

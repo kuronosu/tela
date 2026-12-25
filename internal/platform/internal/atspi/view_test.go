@@ -124,3 +124,39 @@ func BenchmarkViewChange10k(b *testing.B) { benchViewChange(b, true) }
 // BenchmarkViewBuild10k: Apply and buildView (ADR-246's rebuild) for the
 // same change.
 func BenchmarkViewBuild10k(b *testing.B) { benchViewChange(b, false) }
+
+// BenchmarkAccessNotch takes a wheel notch over a list of 8,600 nodes, once
+// applied to the tree: the view and its events, with an AT that listens to all
+// of them (events) or none to the bounds.
+func BenchmarkAccessNotch(b *testing.B) {
+	for _, bounds := range []bool{false, true} {
+		b.Run(fmt.Sprint("bounds=", bounds), func(b *testing.B) {
+			l := platformtest.NewAccessList(1428)
+			first := l.First()
+			tree, _, err := (*platform.AccessTree)(nil).Apply(&first)
+			if err != nil {
+				b.Fatal(err)
+			}
+			br, w := &Bridge{}, &Window{path: "/w1"}
+			br.wk.listeners.known = true
+			br.wk.listeners.add("", "object:state-changed")
+			if bounds {
+				br.wk.listeners.add("", "object:bounds-changed")
+			}
+			s := &snapshot{view: buildView(tree), scale: 1}
+			b.ReportAllocs()
+			for b.Loop() {
+				b.StopTimer()
+				u := l.Notch()
+				next, removed, _ := tree.Apply(&u)
+				ids := l.IDs(&u)
+				b.StartTimer()
+				cur := &snapshot{scale: 1}
+				var ch viewChanges
+				cur.view, ch = updateView(s.view, next, ids, removed)
+				br.treeEvents(w, s, cur, ch, false)
+				tree, s = next, cur
+			}
+		})
+	}
+}
