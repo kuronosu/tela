@@ -10,7 +10,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/video/container"
 	"github.com/kuronosu/tela/internal/video/container/internal/probetest"
-	"github.com/kuronosu/tela/internal/video/container/ivf"
+	"github.com/kuronosu/tela/internal/video/head"
 	"github.com/kuronosu/tela/internal/video/media"
 )
 
@@ -110,7 +110,7 @@ func TestKeyFrames(t *testing.T) {
 			if !ok {
 				continue
 			}
-			if got := ivf.IsKey(c, p.Data); got != p.Key {
+			if got := head.IsKey(c, p.Data); got != p.Key {
 				t.Errorf("%s: a frame at %v: key %v, the container says %v", path, p.PTS, got, p.Key)
 			}
 			if p.Key {

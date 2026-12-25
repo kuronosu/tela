@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela/internal/video/container/internal/cio"
+	"github.com/kuronosu/tela/internal/video/head"
 	"github.com/kuronosu/tela/internal/video/media"
 )
 
@@ -146,7 +147,7 @@ func (d *demuxer) ReadPacket() (media.Packet, error) {
 		Track: TrackID,
 		PTS:   t,
 		DTS:   t,
-		Key:   IsKey(d.track.Codec, data),
+		Key:   head.IsKey(d.track.Codec, data),
 		Data:  data,
 	}, nil
 }
@@ -208,8 +209,8 @@ func (d *demuxer) peekFrame() (size, pts int64, key bool, err error) {
 	if size > d.r.Remaining() {
 		return 0, 0, false, io.EOF
 	}
-	head, _ := d.r.Peek(int(min(size, keyBytes)))
-	return size, pts, IsKey(d.track.Codec, head), nil
+	start, _ := d.r.Peek(int(min(size, keyBytes)))
+	return size, pts, head.IsKey(d.track.Codec, start), nil
 }
 
 // buildIndex reads every frame header once and keeps the key frames.

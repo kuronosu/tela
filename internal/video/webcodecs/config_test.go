@@ -38,22 +38,3 @@ func TestCodecString(t *testing.T) {
 		}
 	}
 }
-
-func TestVP9Key(t *testing.T) {
-	for _, c := range []struct {
-		b              []byte
-		profile, depth int
-		ok             bool
-	}{
-		{[]byte{0x82, 0x49, 0x83, 0x42, 0x00}, 0, 8, true},
-		{[]byte{0x92, 0x49, 0x83, 0x42, 0x00}, 2, 10, true},
-		{[]byte{0x92, 0x49, 0x83, 0x42, 0x80}, 2, 12, true},
-		{[]byte{0x86, 0x49, 0x83, 0x42, 0x00}, 0, 0, false},
-		{[]byte{0x82}, 0, 0, false},
-	} {
-		profile, depth, ok := vp9Key(c.b)
-		if profile != c.profile || depth != c.depth || ok != c.ok {
-			t.Errorf("%x: %d %d %v", c.b, profile, depth, ok)
-		}
-	}
-}
