@@ -567,3 +567,24 @@ func TestAccessBeforeTheFirstFrame(t *testing.T) {
 		t.Errorf("with the first frame: %d nodes of %d, root %d, %+v", len(us[1].Nodes), w.AccessTree().Len(), us[1].Root, us[1].Announcements)
 	}
 }
+
+// TestCutFieldThatGoes: a field that its own select handler takes away can be
+// cut.
+func TestCutFieldThatGoes(t *testing.T) {
+	var gone func(bool)
+	x := newAccess(t, Component(func() Node {
+		g, set := UseStateSet(false)
+		gone = set
+		if g {
+			return div(Text("no field"))
+		}
+		return div(input(AriaLabel("f"), DefaultValue("hello"), On("select", func(SelectEvent) { gone(true) })))
+	}))
+	x.on()
+	x.act(platform.AccessActionEvent{Node: x.node("textbox", "f").ID, Action: platform.AccessActionCut, HasSelection: true,
+		Selection: platform.AccessSelection{Focus: 3}})
+	x.node("text", "no field")
+	if len(x.logs) != 0 {
+		t.Errorf("logged %q", x.logs)
+	}
+}
