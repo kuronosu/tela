@@ -20,6 +20,9 @@ import (
 //	pick    id, folder, "1" for several files, extensions...
 //	create  id, folder, name
 //	write   id (of the create), path
+//	ask     "1" to only look whether the user allows notifications
+//	note    name, title, body, icon's path, ID and label of each action...
+//	unnote  name
 //	seal    id, what it is about, data (both in base 64)
 //	unseal  the same
 func request(parts ...string) []uint16 {

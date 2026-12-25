@@ -15,7 +15,7 @@ import (
 )
 
 // desktop is what Android has of the desktop's services. All of it is Java's
-// (Services.java, Share.java), so Go leaves a request for the Activity.
+// (Services.java and its neighbors), so Go leaves a request for the Activity.
 type desktop struct {
 	platform.UnsupportedDesktop
 	b *Backend

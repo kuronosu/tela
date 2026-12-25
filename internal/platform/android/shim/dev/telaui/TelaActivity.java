@@ -103,6 +103,13 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
                     onSignal();
                     return MessageQueue.OnFileDescriptorEventListener.EVENT_INPUT;
                 });
+        Notes.opened(this, getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        Notes.opened(this, i);
     }
 
     /** Back before Android 13. */
@@ -119,6 +126,18 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        Notes.front(this, true);
+    }
+
+    @Override
+    protected void onPause() {
+        Notes.front(this, false);
+        super.onPause();
+    }
+
+    @Override
     protected void onStop() {
         Shim.sound(Sound.HIDDEN);
         super.onStop();
@@ -126,7 +145,11 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
 
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
-        Sound.answered(results);
+        if (request == Notes.CODE) {
+            Notes.answered(results);
+        } else {
+            Sound.answered(results);
+        }
     }
 
     @Override

@@ -84,6 +84,8 @@ type Backend struct {
 	dialog  fileDialog
 	saved   savedFiles
 
+	notes noteCenter // notify_ios.go
+
 	laterMu sync.Mutex
 	later   []func() // onMain
 }

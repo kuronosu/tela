@@ -38,6 +38,8 @@ final class Shim {
     static native int request();
     static native void shared(int id, int how);
     static native void picked(int id, int how);
+    static native void noteAnswer(int answer);
+    static native void noted(int how);
     static native void ciphered(int id, int how);
     static native void network(int online);
     static native void access(int on);

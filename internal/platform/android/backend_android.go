@@ -4,6 +4,7 @@ package android
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/kuronosu/tela/internal/platform/internal/keyboard"
 	"github.com/kuronosu/tela/internal/platform/internal/loop"
 	"github.com/kuronosu/tela/internal/platform/internal/network"
+	"github.com/kuronosu/tela/internal/platform/internal/notes"
 	"github.com/kuronosu/tela/internal/platform/internal/userfiles"
 )
 
@@ -31,6 +33,8 @@ type Backend struct {
 	copies  *userfiles.Place // dialogs_android.go
 	dialog  dialog
 	saved   saved
+	notes   notes.State // notify_android.go
+	noted   string      // the prefix of their names, of this run
 
 	// back is how far a Back is (goBack): 0 for none, else the next event
 	// of backKeys, a press and a release for each; backUsed: the app used
@@ -62,6 +66,8 @@ func New() (platform.Backend, error) {
 	host.mu.Unlock()
 	b.clip.b = b
 	b.copies = userfiles.NewPlace(os.TempDir())
+	b.notes = notes.State{Ask: b.askNotes, Event: func(e platform.NotificationEvent) { b.loop.Enqueue(nil, e) }}
+	b.noted = fmt.Sprintf("tela.%d.", b.start.UnixNano())
 	b.loop = loop.New(loop.Options[*Window]{
 		Now:     b.Now,
 		Notify:  host.signal,

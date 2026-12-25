@@ -40,6 +40,15 @@ final class Services {
                 case "write":
                     Documents.write(a, Integer.parseInt(r[1]), r[2]);
                     break;
+                case "ask":
+                    Notes.ask(a, r[1].equals("1"));
+                    break;
+                case "note":
+                    Notes.show(a, r);
+                    break;
+                case "unnote":
+                    Notes.close(a, r[1]);
+                    break;
                 case "seal":
                 case "unseal":
                     Secrets.run(r[0].equals("seal"), Integer.parseInt(r[1]), r[2], r[3]);
