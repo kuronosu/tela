@@ -6,7 +6,9 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/kuronosu/tela/internal/vk"
 )
@@ -74,6 +76,29 @@ func TestPipelineFile(t *testing.T) {
 		}
 		x.Close()
 	})
+}
+
+// TestPipelineFileLeft: a write removes what one that never ended left long
+// ago, and not the file that another program is writing.
+func TestPipelineFileLeft(t *testing.T) {
+	dir := t.TempDir()
+	for name, age := range map[string]time.Duration{"tmp-1": 2 * time.Hour, "tmp-2": time.Minute, "pipelines-1-1": 2 * time.Hour} {
+		file := filepath.Join(dir, name)
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(file, time.Time{}, time.Now().Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writePipelines(filepath.Join(dir, "pipelines-2-2"), []byte("data"))
+	files, _ := filepath.Glob(filepath.Join(dir, "*"))
+	for i := range files {
+		files[i] = filepath.Base(files[i])
+	}
+	if want := []string{"pipelines-1-1", "pipelines-2-2", "tmp-2"}; !slices.Equal(files, want) {
+		t.Errorf("the folder has %q, want %q", files, want)
+	}
 }
 
 // TestDriver loads the driver and ends it without a device, and refuses a

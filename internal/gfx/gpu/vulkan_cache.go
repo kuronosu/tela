@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 )
 
 // The compiled pipelines, kept on disk (Config.CacheDir): a file per device,
@@ -96,6 +98,13 @@ func writePipelines(file string, data []byte) {
 	dir := filepath.Dir(file)
 	if os.MkdirAll(dir, 0o700) != nil {
 		return
+	}
+	// What a program that ended while it wrote left.
+	files, _ := os.ReadDir(dir)
+	for _, e := range files {
+		if i, err := e.Info(); err == nil && strings.HasPrefix(e.Name(), "tmp-") && time.Since(i.ModTime()) > time.Hour {
+			os.Remove(filepath.Join(dir, e.Name()))
+		}
 	}
 	f, err := os.CreateTemp(dir, "tmp-*")
 	if err != nil {
