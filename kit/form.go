@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/kuronosu/tela"
@@ -21,7 +22,7 @@ import (
 // which of its fields have an error to show. [UseForm] makes it.
 type Form[T any] struct {
 	value *tela.Value[formState[T]]
-	check func(*T, *form.Errors) // changes under mu
+	rules func(*T, *form.Errors) // changes under mu
 	formCore
 }
 
@@ -42,22 +43,35 @@ type formCore struct {
 	shown *tela.Value[*map[fieldKey]string]
 	warn  func(key string, msg func() string)
 
-	// What follows changes under mu: a value may be set from any goroutine.
-	mu     sync.Mutex
-	fields map[fieldKey]formEntry
-	lists  map[string]formList // by their path
-	last   map[fieldKey]string // what shown has, or will have
-	rows   *listKeys           // those of the values when last was made
+	// turn is held by what changes the form, which may be on any goroutine, also
+	// while it runs the functions of the app. What follows changes with it.
+	turn core.Turn
 	// tried says that the user tried to send the form, so that every error
 	// shows; states has what a field needs to show its own before that.
 	tried  bool
-	states map[fieldKey]fieldState // each of its keys is one of fields
-	// sent is what was sent last, until its answer: an answer has the rows by
-	// the index that they had then.
-	sent *formView
+	states map[fieldKey]fieldState
+	edits  int       // how many times the user edited it
+	rows   *listKeys // those of the values when last was made
+
+	// mu is for what a build reads and adds to, and no function of the app runs
+	// under it.
+	mu     sync.Mutex
+	fields map[fieldKey]formField
+	lists  map[string]formList // by their path
+	last   map[fieldKey]string // what shown has, or will have
+
+	// sent is what was sent last, until its answer.
+	sent atomic.Pointer[sentForm]
 
 	// inside is the field that has the focus. For the UI thread.
 	inside *focusedField
+}
+
+// sentForm is what was sent. An answer has the rows by the index that they had
+// then, and knows nothing of what was edited since.
+type sentForm struct {
+	view  *formView
+	edits int // formCore.edits then
 }
 
 // formView is a copy of the values of a form, and which row is which in it. The
@@ -75,7 +89,8 @@ type formValues interface {
 	seen() *formView
 	latest() *formView
 	set(*formView)
-	// errors returns what add says, or the check of the form when it is nil.
+	// check returns what the rules of the form say, and errors what add does.
+	check(*formView) *form.Errors
 	errors(v *formView, add func(*form.Errors)) *form.Errors
 }
 
@@ -89,12 +104,15 @@ func (f *Form[T]) set(v *formView) {
 	f.value.Set(formState[T]{Values: *v.values.(*T), Rows: v.rows})
 }
 
+func (f *Form[T]) check(v *formView) *form.Errors {
+	f.mu.Lock()
+	rules := f.rules
+	f.mu.Unlock()
+	return form.Check(v.values.(*T), rules)
+}
+
 func (f *Form[T]) errors(v *formView, add func(*form.Errors)) *form.Errors {
-	check := f.check
-	if add != nil {
-		check = func(_ *T, e *form.Errors) { add(e) }
-	}
-	return form.Check(v.values.(*T), check)
+	return form.Check(v.values.(*T), func(_ *T, e *form.Errors) { add(e) })
 }
 
 // fieldKey is a field of the struct, or of a row of a list: where it is, and its
@@ -106,23 +124,65 @@ type fieldKey struct {
 }
 
 type fieldState struct {
-	edited, left bool
-	refused      string // what a server said of the value
+	// edited is which of the edits of the form was the last one of the field, 0
+	// for none.
+	edited  int
+	left    bool   // the user left it, edited
+	tried   bool   // as formCore.tried, for this one
+	refused string // what a server said of the value
 }
 
 type focusedField struct {
-	key     fieldKey
+	field   *fieldCore
 	control tela.ElementRef
 }
 
-// formEntry is a [FormField], of any type.
-type formEntry struct {
-	field any
-	add   func(v *formView, e *form.Errors, message string)
-	// of returns its error, and false when its row is gone.
-	of      func(v *formView, e *form.Errors) (string, bool)
-	control *tela.ElementRef // the component of its control
-	asked   *bool            // something shows its error
+// AnyField is a [FormField] or a [FormList], of any type, for [Form.Validate].
+type AnyField interface{ formField() formField }
+
+// formField is a [FormField], of any type.
+type formField interface {
+	core() *fieldCore
+	// add and of are those of form.Errors for the field in v: nothing, and
+	// false, when its row is gone.
+	add(v *formView, e *form.Errors, message string)
+	of(v *formView, e *form.Errors) (string, bool)
+}
+
+// fieldCore is what a field has that does not depend on its type.
+type fieldCore struct {
+	f   *formCore
+	key fieldKey
+
+	// What follows changes under f.mu.
+	asked bool // something shows its error
+	// controls are the components of its controls that are on the screen: nil when
+	// it never had one, as with a control of the app's own.
+	controls []tela.ElementRef
+}
+
+func (x *fieldCore) core() *fieldCore { return x }
+
+// shows reports whether the screen has a place for the error of the field. f.mu is
+// held.
+func (x *fieldCore) shows() bool { return x.asked && (x.controls == nil || len(x.controls) > 0) }
+
+// control is told of a control that comes to the screen or leaves it.
+func (x *fieldCore) control(c tela.ElementRef, mounted bool) {
+	x.f.mu.Lock()
+	defer x.f.mu.Unlock()
+	if mounted {
+		x.controls = append(x.controls, c)
+	} else {
+		x.controls = slices.DeleteFunc(x.controls, func(o tela.ElementRef) bool { return o == c })
+	}
+}
+
+// has reports whether the element of r is in a control of the field.
+func (x *fieldCore) has(r tela.ElementRef) bool {
+	x.f.mu.Lock()
+	defer x.f.mu.Unlock()
+	return slices.ContainsFunc(x.controls, func(c tela.ElementRef) bool { return core.Inside(r, c) })
 }
 
 // UseForm returns a form for a struct of values, which starts as initial. check
@@ -168,12 +228,12 @@ func UseForm[T any](initial T, check func(*T, *form.Errors)) *Form[T] {
 	shown := tela.UseValue(&map[fieldKey]string{})
 	f := tela.UseOnce(func() *Form[T] {
 		f := &Form[T]{value: value, formCore: formCore{shown: shown, warn: core.DevWarning(),
-			fields: map[fieldKey]formEntry{}, lists: map[string]formList{}, states: map[fieldKey]fieldState{}}}
+			fields: map[fieldKey]formField{}, lists: map[string]formList{}, states: map[fieldKey]fieldState{}}}
 		f.values = f
 		return f
 	})
 	f.mu.Lock()
-	f.check = check
+	f.rules = check
 	f.mu.Unlock()
 	// What check captured may be other, such as the language.
 	tela.UseEffectDo(func() { f.change(func() {}) })
@@ -211,7 +271,8 @@ func (f *Form[T]) Update(change func(T) T) {
 func (f *Form[T]) Reset(values T) {
 	f.change(func() {
 		f.put(&formView{&values, f.latest().rows}, "")
-		f.tried, f.sent = false, nil
+		f.tried = false
+		f.sent.Store(nil)
 		clear(f.states)
 	})
 }
@@ -220,6 +281,8 @@ func (f *Form[T]) Reset(values T) {
 // keys by index, and those that are new get new ones; but for the list at the
 // path own, whose keys v has.
 func (f *formCore) put(v *formView, own string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	was := f.values.latest()
 	for path, l := range f.lists {
 		switch from, to := l.size(was), l.size(v); {
@@ -234,16 +297,24 @@ func (f *formCore) put(v *formView, own string) {
 }
 
 // change does do and then shows the errors there are to show, which it returns
-// all in e, for the values in v.
+// all in e, for the values in v. Inside a function that the app gave to the form
+// it does nothing, and e is nil.
 func (f *formCore) change(do func()) (v *formView, e *form.Errors) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+	if !f.turn.Take() {
+		if devMode() {
+			panic("kit: a function given to a Form changed the Form: the one of Update gets the values and returns the new ones, and the check of UseForm only looks at them. Change what the function returns, or call the method of the Form after it")
+		}
+		return f.values.latest(), nil
+	}
+	defer f.turn.Leave()
 	do()
 	v = f.values.latest()
-	e = f.values.errors(v, nil)
+	e = f.values.check(v)
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	show := map[fieldKey]string{}
-	for k, entry := range f.fields {
-		message, ok := entry.of(v, e)
+	for k, x := range f.fields {
+		message, ok := x.of(v, e)
 		if !ok {
 			delete(f.fields, k)
 			delete(f.states, k)
@@ -252,7 +323,7 @@ func (f *formCore) change(do func()) (v *formView, e *form.Errors) {
 		switch s := f.states[k]; {
 		case s.refused != "":
 			show[k] = s.refused
-		case message != "" && (f.tried || s.left):
+		case message != "" && (f.tried || s.tried || s.left):
 			show[k] = message
 		}
 	}
@@ -263,12 +334,60 @@ func (f *formCore) change(do func()) (v *formView, e *form.Errors) {
 	return v, e
 }
 
-// Validate shows every error, as trying to send the form does, and reports
-// whether there is none: for the Next of a form in steps, or a form that opens
-// with values that may be wrong.
-func (f *Form[T]) Validate() bool {
-	_, e := f.change(func() { f.tried = true })
-	return e.Len() == 0
+// Validate shows the errors of these fields, or every one without any, and reports
+// whether there is none. It is for the Next of a form in steps, with the fields of
+// the step, or for a form that opens with values that may be wrong:
+//
+//	kit.Button{Type: "button", Text: "Next", OnClick: func() {
+//	    if f.Validate(email, password) {
+//	        setStep.Set(1)
+//	    }
+//	}}
+//
+// Give the elements of each step another Key, or its submit button takes the place
+// of that Next in the middle of the click, which then sends the form. A list counts
+// with its rows, and a struct with its fields. The focus stays where it is.
+func (f *Form[T]) Validate(fields ...AnyField) bool {
+	var names []string
+	of := func(name string) bool {
+		return len(fields) == 0 || slices.ContainsFunc(names, func(n string) bool {
+			return n == "" || n == name || strings.HasPrefix(name, n+".")
+		})
+	}
+	_, e := f.change(func() {
+		if len(fields) == 0 {
+			f.tried = true
+			return
+		}
+		v := f.latest()
+		for _, a := range fields {
+			x := a.formField()
+			if x.core().f != &f.formCore {
+				panic("kit: Form.Validate got a field of another Form: pass those that Field and List of this one return")
+			}
+			if name, ok := f.nameIn(v, x); ok {
+				names = append(names, name)
+			}
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for k, x := range f.fields {
+			if name, ok := f.nameIn(v, x); ok && of(name) {
+				s := f.states[k]
+				s.tried = true
+				f.states[k] = s
+			}
+		}
+	})
+	if e == nil {
+		return false
+	}
+	for name := range e.Fields() {
+		if of(name) {
+			return false
+		}
+	}
+	return true
 }
 
 // OnSubmit is the prop of the h.Form that has the fields. When the user sends
@@ -282,28 +401,33 @@ func (f *Form[T]) Validate() bool {
 //	        }
 //	    })
 //	}), ...)
+//
+// While the answer has not come, give the submit button [Button].Loading: a second
+// send makes the form forget the first, and [Form.Refuse] takes the answer that comes
+// before for that of the last.
 func (f *Form[T]) OnSubmit(send func(T)) tela.Prop {
 	if send == nil {
 		panic("kit: Form.OnSubmit(nil): pass the function that sends the values")
 	}
 	return tela.MergeProps(
 		h.OnSubmit(func() {
+			var edits int
 			v, e := f.change(func() {
-				f.tried = true
+				f.tried, edits = true, f.edits
 				for k, s := range f.states {
 					s.refused = "" // who sends them again asks again
 					f.states[k] = s
 				}
 			})
-			if e.Len() == 0 {
-				f.mu.Lock()
-				f.sent = v
-				f.mu.Unlock()
+			switch {
+			case e == nil:
+			case e.Len() == 0:
+				f.sent.Store(&sentForm{v, edits})
 				send(*v.values.(*T))
-				return
+			default:
+				f.warnUnseen(v, e)
+				f.focusFirst()
 			}
-			f.warnUnseen(v, e)
-			f.focusFirst()
 		}),
 		h.OnFocus(func() {
 			if f.inside == nil || !core.ContainsFocus(f.inside.control) {
@@ -314,32 +438,33 @@ func (f *Form[T]) OnSubmit(send func(T)) tela.Prop {
 			if f.inside == nil {
 				return
 			}
-			k, at := f.inside.key, f.inside.control
-			if to, ok := core.RelatedTarget(e); ok && core.Inside(to, at) || !ok && core.ContainsFocus(at) {
-				return // in the same control, or the window lost the focus and not the field
+			x, at := f.inside.field, f.inside.control
+			if to, ok := core.RelatedTarget(e); ok && x.has(to) || !ok && core.ContainsFocus(at) {
+				return // in the same field, or the window lost the focus and not the field
 			}
 			f.inside = nil
 			core.AfterPress(at, func() {
 				f.change(func() {
-					if _, ok := f.fields[k]; !ok {
-						return // its row is gone, maybe by that press
+					if s := f.states[x.key]; s.edited > 0 {
+						s.left = true
+						f.states[x.key] = s
 					}
-					s := f.states[k]
-					s.left = s.edited
-					f.states[k] = s
 				})
 			})
 		}),
 	)
 }
 
-// focused returns the field whose control has the focus, nil for none.
+// focused returns the field that has the focus in one of its controls, nil for
+// none.
 func (f *formCore) focused() *focusedField {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for k, entry := range f.fields {
-		if core.ContainsFocus(*entry.control) {
-			return &focusedField{k, *entry.control}
+	for _, x := range f.fields {
+		for _, c := range x.core().controls {
+			if core.ContainsFocus(c) {
+				return &focusedField{x.core(), c}
+			}
 		}
 	}
 	return nil
@@ -350,9 +475,7 @@ func (f *formCore) focusFirst() {
 	f.mu.Lock()
 	var controls []tela.ElementRef
 	for k := range f.last {
-		if c := *f.fields[k].control; c != (tela.ElementRef{}) {
-			controls = append(controls, c)
-		}
+		controls = append(controls, f.fields[k].core().controls...)
 	}
 	f.mu.Unlock()
 	for i := core.FirstOf(controls); i >= 0; i = core.FirstOf(controls) {
@@ -366,70 +489,75 @@ func (f *formCore) focusFirst() {
 // warnUnseen says, in dev mode, which errors kept the form from being sent with
 // nothing on the screen that says so.
 func (f *formCore) warnUnseen(v *formView, e *form.Errors) {
+	if !devMode() {
+		return
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	unseen := e.Fields()
-	for _, entry := range f.fields {
-		if message, _ := entry.of(v, e); message != "" && *entry.asked {
-			name, _ := f.nameIn(v, entry)
+	for _, x := range f.fields {
+		if message, _ := x.of(v, e); message != "" && x.core().shows() {
+			name, _ := f.nameIn(v, x)
 			delete(unseen, name)
 		}
 	}
 	for name, message := range unseen {
 		f.warn("kit.Form:"+name, func() string {
-			return fmt.Sprintf("kit: the form was not sent because of %s (%q), and nothing shows it: give its kit.Field the Error of the field, as in name := f.Field(...); kit.Field{Error: name.Error(), ...}", name, message)
+			return fmt.Sprintf("kit: the form was not sent because of %s (%q), and nothing shows it: give its kit.Field the Error of the field, as in name := f.Field(...); kit.Field{Error: name.Error(), ...}. If the field is in another step or tab, check it before the user leaves that one, with Validate(name)", name, message)
 		})
 	}
 }
 
 // nameIn returns the name in form.Errors.Fields that a field has in v, and false
 // when v does not have its row.
-func (f *formCore) nameIn(v *formView, entry formEntry) (string, bool) {
-	for name := range f.values.errors(v, func(e *form.Errors) { entry.add(v, e, "x") }).Fields() {
+func (f *formCore) nameIn(v *formView, x formField) (string, bool) {
+	for name := range f.values.errors(v, func(e *form.Errors) { x.add(v, e, "x") }).Fields() {
 		return name, true
 	}
 	return "", false
 }
 
 // Refuse shows what a server said of the values, each message at its field until
-// the user edits it or sends the form again. It returns what there is still to say: nil for a nil error
-// and for one whose messages were all shown, otherwise err.
+// the user edits it or sends the form again. A field that was edited since the form
+// was sent shows nothing: the message was about another value. It returns what there
+// is still to say: nil for a nil error and for one whose messages are all of fields
+// on the screen, otherwise err. Safe from any goroutine.
 //
 // The error, or one that it wraps, has the messages by the name of the field in
 // the JSON, in letters of any case: a *web.Error does, in its Fields. A row of a
 // list goes by its index in the values that were sent, as in "lines.2.qty", and
 // the message finds it where it is now.
 func (f *Form[T]) Refuse(err error) error {
-	f.mu.Lock()
-	sent := f.sent
-	f.sent = nil
-	f.mu.Unlock()
+	sent := f.sent.Swap(nil)
 	var by interface{ FieldErrors() map[string]string }
 	if !errors.As(err, &by) {
 		return err
 	}
-	said := by.FieldErrors()
-	rest := len(said)
+	messages, said := by.FieldErrors(), map[string]bool{}
 	f.change(func() {
 		if sent == nil {
-			sent = f.latest()
+			sent = &sentForm{f.latest(), f.edits}
 		}
-		for k, entry := range f.fields {
-			if !*entry.asked {
-				continue // it would show nowhere
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for k, x := range f.fields {
+			if !x.core().shows() {
+				continue
 			}
-			own, ok := f.nameIn(sent, entry)
-			for name, message := range said {
-				if ok && strings.EqualFold(name, own) && message != "" {
-					s := f.states[k]
+			own, ok := f.nameIn(sent.view, x)
+			for name, message := range messages {
+				if !ok || !strings.EqualFold(name, own) || message == "" {
+					continue
+				}
+				said[name] = true
+				if s := f.states[k]; s.edited <= sent.edits {
 					s.refused = message
 					f.states[k] = s
-					rest--
 				}
 			}
 		}
 	})
-	if len(said) > 0 && rest == 0 {
+	if len(messages) > 0 && len(said) == len(messages) {
 		return nil
 	}
 	return err
@@ -463,31 +591,16 @@ func fieldOf[E, V any](p formPart[E], method string, at func(*E) *V) *FormField[
 	f, k := p.f, fieldKey{p.path, offsetOf(method, at), reflect.TypeFor[V]()}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if entry, ok := f.fields[k]; ok {
-		return entry.field.(*FormField[V])
+	if x, ok := f.fields[k]; ok {
+		return x.(*FormField[V])
 	}
-	x := &FormField[V]{f: f, key: k, in: func(v *formView, own bool) *V {
+	x := &FormField[V]{fieldCore: fieldCore{f: f, key: k}, in: func(v *formView, own bool) *V {
 		if part := p.in(v, own); part != nil {
-			return core.FieldIn(method, part, at)
+			return (*V)(unsafe.Add(unsafe.Pointer(part), k.offset))
 		}
 		return nil
 	}}
-	f.fields[k] = formEntry{
-		field: x,
-		add: func(v *formView, e *form.Errors, message string) {
-			if at := x.in(v, false); at != nil {
-				e.Add(at, message)
-			}
-		},
-		of: func(v *formView, e *form.Errors) (string, bool) {
-			if at := x.in(v, false); at != nil {
-				return e.Of(at), true
-			}
-			return "", false
-		},
-		control: &x.control,
-		asked:   &x.asked,
-	}
+	f.fields[k] = x
 	return x
 }
 
@@ -513,11 +626,23 @@ func offsetOf[S, V any](method string, at func(*S) *V) uintptr {
 // leaves the controls of this package, and focuses them; what is wrong with
 // another one shows when the form is sent.
 type FormField[V any] struct {
-	f       *formCore
-	key     fieldKey
-	in      func(v *formView, own bool) *V // as that of formPart
-	control tela.ElementRef
-	asked   bool
+	fieldCore
+	in func(v *formView, own bool) *V // as that of formPart
+}
+
+func (x *FormField[V]) formField() formField { return x }
+
+func (x *FormField[V]) add(v *formView, e *form.Errors, message string) {
+	if at := x.in(v, false); at != nil {
+		e.Add(at, message)
+	}
+}
+
+func (x *FormField[V]) of(v *formView, e *form.Errors) (string, bool) {
+	if at := x.in(v, false); at != nil {
+		return e.Of(at), true
+	}
+	return "", false
 }
 
 // Get returns the value, and subscribes the component that builds to the form. Of
@@ -533,30 +658,29 @@ func (x *FormField[V]) Get() (value V) {
 // shows. Safe from any goroutine. For a row that is no longer in its list it does
 // nothing, and warns in dev mode.
 func (x *FormField[V]) Set(value V) {
-	x.edit("", func(v *formView) bool {
+	x.edit(func(v *formView, s *fieldState) {
 		*x.in(v, true) = value
-		x.f.put(v, "")
-		return true
+		x.f.edited(s, v, "")
 	})
 }
 
 // Error returns the error to show now, "" for none, for the Error of a [Field].
 // It subscribes the component that builds.
 func (x *FormField[V]) Error() string {
+	x.f.mu.Lock()
 	x.asked = true
+	x.f.mu.Unlock()
 	return (*x.f.shown.Get())[x.key]
 }
 
 // Refuse shows a message at the field until the user edits it, such as that a
 // name is taken. For the answer of a server see [Form.Refuse].
 func (x *FormField[V]) Refuse(message string) {
-	x.edit(message, func(*formView) bool { return true })
+	x.edit(func(_ *formView, s *fieldState) { s.refused = message })
 }
 
-// edit does an edit of the user, given the latest values, unless the row of the
-// field is gone. do reports whether it did something, and then refused is what a
-// server says of the field.
-func (x *FormField[V]) edit(refused string, do func(v *formView) bool) {
+// edit changes the latest values or the state of the field, unless its row is gone.
+func (x *FormField[V]) edit(do func(v *formView, s *fieldState)) {
 	f := x.f
 	f.change(func() {
 		v := f.values.latest()
@@ -566,21 +690,26 @@ func (x *FormField[V]) edit(refused string, do func(v *formView) bool) {
 			})
 			return
 		}
-		if do(v) {
-			f.states[x.key] = fieldState{edited: true, left: f.states[x.key].left, refused: refused}
-		}
+		s := f.states[x.key]
+		do(v, &s)
+		f.states[x.key] = s
 	})
 }
 
-// mounted is called by the control in each build, with the ref of its component.
-func (x *FormField[V]) mounted(control tela.ElementRef) { x.control = control }
+// edited puts the values that the user made (see put) by editing the field of s.
+func (f *formCore) edited(s *fieldState, v *formView, own string) {
+	f.put(v, own)
+	f.edits++
+	s.edited, s.refused = f.edits, ""
+}
 
 // useFormControl tells the form of b, if it is of one, that the component that
-// is being built is its control.
+// is being built is its control. It is a hook.
 func useFormControl(b any) {
-	ref := tela.UseElementRef()
-	if x, ok := b.(interface{ mounted(tela.ElementRef) }); ok {
-		core.RefComponent(ref)
-		x.mounted(ref)
+	if x, ok := b.(AnyField); ok {
+		c := x.formField().core()
+		core.UseControlOf(c, c.control)
+	} else {
+		core.UseControlOf(nil, nil)
 	}
 }

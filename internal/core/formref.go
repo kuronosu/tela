@@ -1,12 +1,72 @@
 package core
 
+import (
+	"sync"
+	"sync/atomic"
+)
+
 // What kit.UseForm needs to know of the controls of a form, which are
 // components: a component has no element of its own for an h.Ref.
 
-// RefComponent attaches r to the component that is being built, for the
-// functions of this package that take a scope (FocusFirst, ContainsFocus,
-// Inside, FirstOf). For package kit, in every build of the component.
-func RefComponent(r ElementRef) { r.r.el = currentElement("RefComponent") }
+// controlSlot is the slot of UseControlOf.
+type controlSlot struct {
+	ref  ElementRef // the component
+	of   any
+	tell func(control ElementRef, mounted bool)
+}
+
+func (s *controlSlot) unmount(*Tree) {
+	if s.tell != nil {
+		s.tell(s.ref, false)
+	}
+}
+
+// UseControlOf tells what of names, nil for nothing, that the component that is
+// being built is its control, and that it no longer is when it unmounts or a build
+// names another. The ref is for the functions of this package that take a scope
+// (FocusFirst, ContainsFocus, Inside, FirstOf). It is a hook, for package kit, and
+// not an effect: a page without a program may have it.
+func UseControlOf(of any, tell func(control ElementRef, mounted bool)) {
+	el, i := nextSlot(hookElementRef)
+	s, ok := existingSlot[*controlSlot](el, i, "UseControlOf")
+	if !ok {
+		s = &controlSlot{ref: ElementRef{&elemRef{el: el}}}
+		el.hooks = append(el.hooks, s)
+	}
+	if of == s.of {
+		return
+	}
+	s.unmount(el.tree)
+	if s.of, s.tell = of, tell; tell != nil {
+		tell(s.ref, true)
+	}
+}
+
+// Turn is a lock for who runs functions of the app while they have it: a function
+// that asks for the turn of its own goroutine is told so, and does not wait for
+// ever.
+type Turn struct {
+	mu sync.Mutex
+	g  atomic.Uint64 // the goroutine that has it, 0 for none
+}
+
+// Take waits for the turn. It returns false, at once, when the goroutine that
+// calls has it already.
+func (t *Turn) Take() bool {
+	g := goid()
+	if g != 0 && t.g.Load() == g {
+		return false
+	}
+	t.mu.Lock()
+	t.g.Store(g)
+	return true
+}
+
+// Leave ends the turn that Take gave.
+func (t *Turn) Leave() {
+	t.g.Store(0)
+	t.mu.Unlock()
+}
 
 // Inside reports whether the element of r is the one of scope or in its
 // subtree, where the content of its Portals is too.

@@ -198,6 +198,34 @@ func TestFormListSubmit(t *testing.T) {
 	}
 }
 
+// A list is checked with its rows, and leaves the rest of the form alone.
+func TestFormListValidate(t *testing.T) {
+	t.Parallel()
+	s := openOrder(t, purchase{Lines: []orderLine{{"a", 1}, {"bad", 1}}})
+	if s.f.Validate(s.lines) {
+		t.Error("a row is wrong, and Validate says that the list is right")
+	}
+	s.Advance(0)
+	s.invalid(t, "the list", "Product 2")
+	product := s.lines.Field(1, func(l *orderLine) *string { return &l.Product })
+	product.Set("b")
+	if !s.f.Validate(s.lines, product) || s.f.Validate(s.lines, s.f.Field(func(o *purchase) *string { return &o.Notes })) {
+		t.Error("the list is right now, and the notes are not")
+	}
+	s.Advance(0)
+	s.invalid(t, "the list and the notes", "Notes")
+	s.lines.Remove(1)
+	if !s.f.Validate(product) {
+		t.Error("a field of a row that is gone is wrong")
+	}
+	defer func() {
+		if r := fmt.Sprint(recover()); !strings.Contains(r, "another Form") {
+			t.Errorf("a field of another form: panic %q", r)
+		}
+	}()
+	s.f.Validate(openOrder(t, purchase{}).lines)
+}
+
 // Typing builds neither the component that has the rows nor any of them.
 func TestFormListBuilds(t *testing.T) {
 	t.Parallel()

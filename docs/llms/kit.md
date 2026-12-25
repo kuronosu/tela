@@ -99,7 +99,7 @@ func profile() tela.Node {
 }
 ```
 
-An error shows when the user leaves a field they changed, and all of them on submit, which focuses the first: keep the button enabled. A server's messages: `if err := person.Refuse(err); err != nil { toast.Error(err.Error()) }` (a `*web.Error`'s `Fields`), or `email.Refuse("taken")`. Also `Get`, `Latest`, `Update`, `Reset(values)`, `Validate()`.
+An error shows when the user leaves a field they changed, and all of them on submit, which focuses the first: keep the button enabled. A server's messages: `if err := person.Refuse(err); err != nil { toast.Error(err.Error()) }` (a `*web.Error`'s `Fields`), or `email.Refuse("taken")`. Also `Get`, `Latest`, `Update`, `Reset(values)`, `Validate(email, lines)` for the Next of a step (all without arguments).
 
 Rows of a slice: `lines := f.List(func(o *Order) *[]Line { return &o.Lines })`; `for i := range lines.Len()`, `Key(lines.Key(i))` (not `Range`) and `name := lines.Field(i, func(l *Line) *string { return &l.Name })`, a field as above; `lines.Error()`; `lines.Add(Line{})`, `lines.Remove(i)`, `lines.Move(from, to)`; a list in a row, `lines.List(i, func(l *Line) *[]Note { return &l.Notes })`. In `Check`: `e.Add(&o.Lines[i].Name, "...")`, never the variable of a range.
 

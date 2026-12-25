@@ -352,16 +352,35 @@ func signUp() tela.Node {
 - **The answer of a server** goes to `account.Refuse(err)`, which shows the messages of
   a `*web.Error` at their fields until they are edited, and returns the error when
   there is more to say. For one field, `email.Refuse("Somebody has this address.")`.
+  Give the submit button `Loading` while you wait, so that the form is sent once.
 - **The same rules in the server:** package [`form`](https://pkg.go.dev/github.com/kuronosu/tela/form) has nothing of a screen. See
   [Web Apps](Web-Apps#the-same-rules-in-the-page-and-the-server).
 - **Other values:** `Reset(values)` starts again, `Update` changes some,
-  `Latest()` reads them in a handler, and `Validate()` shows every error, for the
-  Next of a form in steps.
+  `Latest()` reads them in a handler.
 - **Typing builds** the controls and what reads `Get`; the component that called
   `UseForm` builds only when an error comes or goes.
 
 A control that is not of `kit` reads `Get` and calls `Set`, and its error shows when
 the form is sent.
+
+The Next of a form in steps is a `Validate` of the fields of the step: it shows their
+errors, and says whether there are none. A list counts with its rows, and `Validate()`
+is for the whole form.
+
+```go
+if step == 0 {
+	return Form(send, Key("who"),
+		kit.Field{Label: "E-mail", Error: email.Error(), Children: kit.Input{Bind: email}},
+		kit.Button{Type: "button", Text: "Next", OnClick: func() {
+			if account.Validate(email) {
+				setStep.Set(1)
+			}
+		}})
+}
+return Form(send, Key("password"), // another Key, or the Next becomes the submit button in the middle of its click
+	kit.Field{Label: "Password", Error: password.Error(), Children: kit.Input{Type: "password", Bind: password}},
+	kit.Button{Type: "submit", Text: "Create account"})
+```
 
 #### Rows: `Form.List`
 

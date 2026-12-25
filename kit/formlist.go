@@ -19,6 +19,8 @@ type FormList[E any] struct {
 	path  string // see listKeys
 }
 
+func (l *FormList[E]) formField() formField { return l.slice }
+
 // List returns the slice of the values that at points to, whose rows are fields
 // of the form too. It is not a hook, and it returns the same for the same slice.
 //
@@ -187,16 +189,13 @@ func moved[E any](s []E, from, to int) []E {
 // change sets the rows and their keys to what do returns, given copies of them.
 // Nil rows change nothing.
 func (l *FormList[E]) change(do func(rows []E, k rowKeys) ([]E, rowKeys)) {
-	l.slice.edit("", func(v *formView) bool {
+	l.slice.edit(func(v *formView, s *fieldState) {
 		at := l.slice.in(v, true)
-		rows, keys := do(slices.Clone(*at), v.rows.of(l.path).fit(len(*at)))
-		if rows == nil {
-			return false
+		if rows, keys := do(slices.Clone(*at), v.rows.of(l.path).fit(len(*at))); rows != nil {
+			*at = slices.Clip(rows)
+			v.rows = v.rows.with(l.path, keys)
+			l.slice.f.edited(s, v, l.path)
 		}
-		*at = slices.Clip(rows)
-		v.rows = v.rows.with(l.path, keys)
-		l.slice.f.put(v, l.path)
-		return true
 	})
 }
 

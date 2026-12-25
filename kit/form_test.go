@@ -313,8 +313,216 @@ func TestFormSetFromGoroutines(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 8 {
 		wg.Go(func() { email.Set(fmt.Sprint(i, "@")) })
+		wg.Go(func() { _ = s.f.Refuse(refusal{"email": "taken"}) })
 	}
+	s.redraw()
+	s.Advance(0)
 	wg.Wait()
+	email.Set("a@b")
 	s.Advance(0)
 	s.shows(t, "set", "short password", "no plan", "not accepted")
+}
+
+// stepForm is a form in two steps, with the control of the second in the place of
+// that of the first.
+type stepForm struct {
+	*telatest.App
+	f      *kit.Form[signUp]
+	logs   []string
+	sent   int
+	answer error // what the server says of what is sent
+	rest   error // what Refuse returned
+}
+
+func openSteps(t testing.TB, check func(*signUp, *checks.Errors)) *stepForm {
+	s := &stepForm{}
+	s.App = telatest.MountFunc(logTB{t, &s.logs}, func() tela.Node {
+		step, setStep := tela.UseState(0)
+		s.f = kit.UseForm(signUp{}, check)
+		email := s.f.Field(func(a *signUp) *string { return &a.Email })
+		password := s.f.Field(func(a *signUp) *string { return &a.Password })
+		send := s.f.OnSubmit(func(signUp) { s.sent, s.rest = s.sent+1, s.f.Refuse(s.answer) })
+		if step == 0 {
+			return h.Form(send, kit.Field{Label: "Email", Error: email.Error(), Children: kit.Input{Bind: email}},
+				kit.Button{Type: "button", Text: "Next", OnClick: func() {
+					if s.f.Validate(email) {
+						setStep.Set(1)
+					}
+				}},
+				kit.Button{Type: "button", Text: "Skip", OnClick: func() { setStep.Set(1) }})
+		}
+		return h.Form(send, kit.Field{Label: "Password", Error: password.Error(), Children: kit.Input{Bind: password}},
+			kit.Button{Type: "button", Text: "Back", OnClick: func() { setStep.Set(0) }},
+			// Not in the place of a button of the other step, which would become it
+			// in the middle of its click and send the form.
+			h.Div(kit.Button{Type: "submit", Text: "Send"}))
+	}, telatest.Theme(kit.Theme()))
+	return s
+}
+
+func emailAndPassword(a *signUp, e *checks.Errors) {
+	if a.Email == "" {
+		e.Add(&a.Email, "bad email")
+	}
+	if a.Password == "" {
+		e.Add(&a.Password, "short password")
+	}
+}
+
+func TestFormInSteps(t *testing.T) {
+	t.Parallel()
+	s := openSteps(t, emailAndPassword)
+	s.Click(button("Next"))
+	s.ExpectText("bad email")
+	s.Fill(box("Email"), "a@b")
+	s.ExpectNoText("bad email")
+	s.Click(button("Next"))
+	s.Expect(box("Password"), telatest.HasValue(""))
+	s.ExpectNoText("short password")
+	s.Click(button("Send"))
+	s.ExpectText("short password")
+	s.ExpectFocused(box("Password"))
+	s.Type("x")
+	s.Click(button("Send"))
+	if s.sent != 1 || len(s.logs) != 0 {
+		t.Errorf("sent %d times, logs %q", s.sent, s.logs)
+	}
+}
+
+// A field that was on the screen, and is not now, shows nothing.
+func TestFormFieldOfAnotherStep(t *testing.T) {
+	t.Parallel()
+	s := openSteps(t, emailAndPassword)
+	s.Click(button("Skip"))
+	s.Fill(box("Password"), "x")
+	s.Click(button("Send"))
+	if s.sent != 0 || len(s.logs) != 1 || !strings.Contains(s.logs[0], "email (\"bad email\")") {
+		t.Errorf("sent %d times, logs %q", s.sent, s.logs)
+	}
+
+	s = openSteps(t, nil)
+	s.answer = refusal{"email": "taken"}
+	s.Click(button("Skip"))
+	s.Click(button("Send"))
+	if s.sent != 1 || s.rest == nil {
+		t.Errorf("sent %d times, and Refuse said that a message shows", s.sent)
+	}
+	s.Click(button("Back"))
+	if err := s.f.Refuse(s.answer); err != nil {
+		t.Errorf("back at its step, Refuse = %v", err)
+	}
+	s.Advance(0)
+	s.ExpectText("taken")
+}
+
+func TestFormValidateAll(t *testing.T) {
+	t.Parallel()
+	s := openSignUp(t)
+	if s.f.Validate() {
+		t.Error("an empty form is right")
+	}
+	s.Advance(0)
+	s.shows(t, "all", "bad email", "short password", "no plan", "not accepted")
+}
+
+// The functions of the app may read the form, and may not change it.
+func TestFormChangedByItsFunctions(t *testing.T) {
+	t.Parallel()
+	var f *kit.Form[signUp]
+	var inCheck func()
+	telatest.MountFunc(t, func() tela.Node {
+		f = kit.UseForm(signUp{}, func(*signUp, *checks.Errors) {
+			if inCheck != nil {
+				inCheck()
+			}
+		})
+		return h.Div()
+	}, telatest.Theme(kit.Theme()))
+	email := func() *kit.FormField[string] { return f.Field(func(a *signUp) *string { return &a.Email }) }
+	refused := func(name string, do func()) {
+		t.Helper()
+		defer func() {
+			if r := fmt.Sprint(recover()); !strings.Contains(r, "a function given to a Form changed the Form") {
+				t.Errorf("%s: panic %q", name, r)
+			}
+		}()
+		do()
+	}
+	refused("Set in Update", func() { f.Update(func(a signUp) signUp { email().Set("x"); return a }) })
+	inCheck = func() { f.Validate() }
+	refused("Validate in the check", func() { email().Set("x") })
+	inCheck = func() { _ = email().Get() + email().Error() + f.Latest().Plan }
+	f.Update(func(a signUp) signUp { a.Plan = email().Get() + "pro"; return a })
+	if got := f.Latest().Plan; got != "pro" {
+		t.Errorf("plan %q after an Update that reads the form", got)
+	}
+}
+
+// What a server says is about what was sent.
+func TestFormRefuseAfterAnEdit(t *testing.T) {
+	t.Parallel()
+	s := openSignUp(t)
+	s.f.Reset(signUp{Email: "a@b", Password: "12345678", Repeat: "12345678", Terms: true, Plan: "pro"})
+	s.Click(button("Send"))
+	s.Fill(box("Email"), "eva@b")
+	if err := s.f.Refuse(refusal{"email": "taken"}); len(s.sent) != 1 || err != nil {
+		t.Errorf("sent %d times, Refuse = %v", len(s.sent), err)
+	}
+	s.Advance(0)
+	s.shows(t, "edited since it was sent")
+	s.Click(button("Send"))
+	_ = s.f.Refuse(refusal{"email": "taken"})
+	s.Advance(0)
+	s.shows(t, "sent again", "taken")
+}
+
+type embeddedName struct{ Name string }
+
+// Two fields with one name, and the message of another that nothing shows.
+func TestFormRefuseTwoOfAName(t *testing.T) {
+	t.Parallel()
+	type twice struct {
+		embeddedName
+		Name string `json:"name"`
+	}
+	var f *kit.Form[twice]
+	telatest.MountFunc(t, func() tela.Node {
+		f = kit.UseForm(twice{}, nil)
+		in := f.Field(func(a *twice) *string { return &a.embeddedName.Name })
+		out := f.Field(func(a *twice) *string { return &a.Name })
+		return h.Div(kit.Field{Label: "In", Error: in.Error(), Children: kit.Input{Bind: in}},
+			kit.Field{Label: "Out", Error: out.Error(), Children: kit.Input{Bind: out}})
+	}, telatest.Theme(kit.Theme()))
+	if err := f.Refuse(refusal{"name": "taken", "other": "unseen"}); err == nil {
+		t.Error("Refuse said that all shows, and the message of other does not")
+	}
+	if err := f.Refuse(refusal{"name": "taken"}); err != nil {
+		t.Errorf("Refuse = %v", err)
+	}
+}
+
+// A slider with its number is one field.
+func TestFormTwoControls(t *testing.T) {
+	t.Parallel()
+	type data struct{ Size float64 }
+	app := telatest.MountFunc(t, func() tela.Node {
+		f := kit.UseForm(data{10}, func(d *data, e *checks.Errors) {
+			if d.Size > 50 {
+				e.Add(&d.Size, "too big")
+			}
+		})
+		size := f.Field(func(d *data) *float64 { return &d.Size })
+		return h.Form(f.OnSubmit(func(data) {}),
+			kit.Field{Label: "Size", Error: size.Error(), Children: h.Div(
+				kit.NumberInput[float64]{Bind: size, AriaLabel: "Number"}, kit.Slider{Bind: size, AriaLabel: "Slider"})},
+			kit.Button{Type: "button", Text: "Other"})
+	}, telatest.Theme(kit.Theme()))
+	app.Click(telatest.ByRole("spinbutton", "Number"))
+	app.Press("Control+a")
+	app.Type("80")
+	app.Press("Tab")
+	app.ExpectFocused(telatest.ByRole("slider", "Slider"))
+	app.ExpectNoText("too big")
+	app.Press("Tab")
+	app.ExpectText("too big")
 }
