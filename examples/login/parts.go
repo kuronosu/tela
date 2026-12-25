@@ -209,7 +209,7 @@ type RememberRow struct {
 
 func (p RememberRow) Build() tela.Node {
 	on := p.On
-	return Div(Class("flex items-center justify-between gap-4"),
+	return Div(Class("flex flex-wrap items-center justify-between gap-x-4 gap-y-2"),
 		kit.Field{
 			Orientation: kit.Horizontal,
 			Label:       "Remember me",
@@ -247,11 +247,11 @@ type Alternatives struct {
 
 func (p Alternatives) Build() tela.Node {
 	option := func(icon tela.Icon, label string) tela.Node {
-		return kit.Button{Type: "button", Variant: kit.Outline, Icon: icon, Disabled: p.Disabled, Children: Text(label)}
+		return kit.Button{Type: "button", Variant: kit.Outline, Class: "flex-1", Icon: icon, Disabled: p.Disabled, Children: Text(label)}
 	}
 	return Div(Class("flex flex-col gap-5"),
 		kit.Separator{Caption: Text("Or continue with")},
-		Div(Class("grid grid-cols-3 gap-3"),
+		Div(Class("flex flex-wrap gap-3 md:grid md:grid-cols-3"),
 			option(icons.KeyRound, "Passkey"),
 			option(icons.Mail, "Magic link"),
 			option(icons.Building, "SSO"),
