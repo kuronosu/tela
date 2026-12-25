@@ -6,7 +6,8 @@ import (
 	"time"
 )
 
-// Max is how many pads are numbered; more are ignored until one goes.
+// Max is how many pads are numbered. One more is ignored, also when a number is
+// free later, until it is plugged in again.
 const Max = 8
 
 // maxRumble bounds a rumble, so that no forgotten one goes on.
