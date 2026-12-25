@@ -75,8 +75,9 @@ A phase that works in the area, or an application that needs one, moves it into 
   - No WMA. Fedora's `ffmpeg-free` is untried (ADR-416).
   - On macOS, HE-AAC that only the packets declare plays as plain AAC, without its highs.
 - **Video files (ADR-341):**
-  - On Windows, H.264 cropped at the left or top shows a few pixels off.
-  - An MP4 whose codec or its configuration changes midway stops there. Of a fragmented one only the first edit counts. A source that cannot seek plays no MP4 with `moov` after `mdat`.
+  - On Windows, H.264 cropped at the left or top shows a few pixels off, and AV1 of 4K decodes some 50 pictures a second.
+  - With `ffmpeg`, VP9 and AV1 whose size changes between key frames keep the first size. VP9 without a key frame shows nothing.
+  - An MP4 whose codec or its configuration changes midway stops there. Of a fragmented one only the first edit counts. Without seeks no MP4 with `moov` after `mdat` plays.
   - `Duration` is 0 for a file that does not say it when its last fragments or clusters take over 1 MB (an MP4 without `mfra`, a live Matroska).
 
 ### Web
@@ -84,19 +85,19 @@ A phase that works in the area, or an application that needs one, moves it into 
 - Ctrl+Enter on a link opens no new tab. A list's first frame is slow (0.15 s for 300 rows). Pages do not have the `tela.FontURL` fonts of files with `//go:build js`.
 - Two tabs that rewrite one big file may keep the earlier one; a hidden tab that is killed can lose the last change of a file over 100 KB.
 - A screen reader cannot select text of the page outside fields.
-- Sound uses the default output, and recording loses samples in frames over 85 ms. 1080p video needs WebGPU and https.
+- Sound uses the default output. 1080p video needs WebGPU and https.
 - In a server's pages `i18n.T` and Tela's own labels keep the server's language; `i18n.UseLocale` gives the visitor's. Forms without the program have no checkbox, select or files. Offline, an app with a server opens only the program's page.
 
 ### Tools and tests
 
 - **`tela dev` on Windows:** AF_UNIX sometimes misses that the other side ended, so a receive starts again every 250 ms.
-- **`tela mcp --attach` (ADR-308):** `test` cannot replay the app's state from before the recording: it mounts a fresh screen. The recording ends at an action that fails part-way, or on a window with another's title. `film` is timed by the wall clock. An action on an app that draws without end waits 5 s for it to stop.
+- **`tela mcp --attach` (ADR-308):** `test` cannot replay the app's state from before the recording: it mounts a fresh screen. The recording ends at an action that fails part-way, or on a window with another's title. `film` uses the wall clock. An action waits 5 s for an app that draws without end.
 - **`telatest`:** while a sound plays, only real time limits a wait.
-- **Codec tests:** the test vectors (65 files) are read from `~/.cache/tela/{vp8,vp9,av1}-vectors` and skipped without them, and a job of CI fetches them (ADR-386).
+- **Codec tests** skip the 65 test vectors missing from `~/.cache/tela/{vp8,vp9,av1}-vectors`; a CI job fetches them (ADR-386).
 
 ## Live checks (not blocking)
 
-They need hardware or a desktop the project lacks and never block a phase. Each list runs in one session when the owner can arrange it; results go to HISTORY.md.
+They need hardware or a desktop the project lacks and never block a phase. Each list is one session; results go to HISTORY.md.
 
 ### macOS: one session on a real Mac (rented or borrowed)
 

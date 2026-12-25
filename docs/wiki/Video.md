@@ -81,6 +81,10 @@ dropped.
 | [Linux](#on-linux) | With the `ffmpeg` program | With the `ffmpeg` program |
 | macOS | VP9 on Apple silicon and many Macs with Intel; AV1 only with hardware for it (M3 or later); not VP8 | Yes |
 
+The decoders of Windows, Linux and macOS take the usual video, of 4:2:0 in 8 or 10
+bits. For another VP9 or AV1 (4:4:4, 12 bits, one without color) the program needs
+[Tela's](#telas-decoders).
+
 Without a decoder a video sets `Err`, which says what is missing
 (`errors.Is(err, video.ErrUnsupported)`). Files of your own play on most machines
 as VP9: `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`.

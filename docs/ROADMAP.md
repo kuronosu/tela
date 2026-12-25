@@ -11,13 +11,13 @@
 
 ## Current status
 
-- **Done:** phases 1–35. The latest version prepared is `v0.14.17` (phase 35, Web, and what followed it); the tag does not exist yet. Work after it is in `Unreleased` of the changelog. Versions follow ADR-208.
-- **In progress:** nothing. What was open here and in the limitations is written (the branch `pending`, by the owner's decision of 2026-12-24), its code reviewed in twelve areas and its documents read again.
-- **Next step:** the owner's: the version, with what waits below. `Unreleased` has breaking entries, so by ADR-208 it is `v0.15.0`, unless the owner prefers a patch; `Since` of the last migrations in `internal/lint/migrations.go` follows it.
+- **Done:** phases 1–35. The next version is `v0.15.0`, by the owner's decision, with all since `v0.14.17` (phase 35), which has no tag. Versions follow ADR-208.
+- **In progress:** nothing. What was open here and in the limitations is written (ADR-383 to ADR-423), its code reviewed in twelve areas and its documents read again.
+- **Next step:** the owner's: the tag `v0.15.0`, and what waits below.
 
 ### Waits for the owner
 
-- [ ] Create the tag, `git tag -a v0.14.17 -m "Phase 35: Web"`, on the commit that closes that version, or move `Unreleased` into it first
+- [ ] Create the tag `v0.15.0` on the commit that closes the version
 - [ ] Approve ADR-345 (Direct3D textures), once it has run on Windows
 - [ ] Decide on the tests that are skipped, and look at the first runs of the two new CI jobs, `test-browser` and `codec-vectors` (ADR-386), which have run on this machine only
 - [ ] Listen to the three accessibility bridges with Orca, NVDA and VoiceOver: only tests have read them since ADR-376
