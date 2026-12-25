@@ -75,7 +75,8 @@ type handler struct {
 //   - A page of another origin cannot call the functions, reads and sockets
 //     included, with the user's cookies ([TrustOrigins] makes exceptions).
 //   - A request has a limit of size and of time ([MaxRequest], [Timeout]); its
-//     body must be JSON, or a form that a page of this server has ([SubmitTo]).
+//     body must be JSON, or a form that a page of this server has ([SubmitTo]),
+//     with the token that the page gave the visitor.
 //   - A client that sends nothing of its request, or takes nothing of an answer,
 //     for a minute is cut off. A slow one is not, nor a [Stream] that is quiet. A
 //     [Socket] whose client is gone without a word ends in less than a minute.

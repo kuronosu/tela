@@ -606,7 +606,11 @@ func (e *emitter) action(n *core.MarkupNode, tag string) *sentTo {
 	e.forms[a.Key]++
 	e.html.WriteString("<input type=\"hidden\"")
 	e.attr("name", core.FormKey) // the first one of its form
-	e.attr("value", a.Key+":"+strconv.Itoa(at))
+	value := a.Key + ":" + strconv.Itoa(at)
+	if t := e.r.opt.FormToken; t != "" {
+		value += ":" + t
+	}
+	e.attr("value", value)
 	e.html.WriteByte('>')
 	to := &sentTo{FormAction: a}
 	if s := e.sent; s != nil && s.Key == a.Key && s.At == at {

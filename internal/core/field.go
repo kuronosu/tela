@@ -307,7 +307,7 @@ type FormAction struct {
 
 // FormKey is the name of the field that says, in a form that the browser sends,
 // which one of the page it is: the FormAction's Key, and its place among those
-// with that Key.
+// with that Key, and the token of the visitor (ADR-420).
 const FormKey = "_tela"
 
 // FormField is what a field of a form that is submitted has.

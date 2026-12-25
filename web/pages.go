@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"container/list"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -90,6 +91,10 @@ type pages struct {
 	slots chan struct{}
 	files store[*pageFile]
 	kept  store[*madePage]
+	// mark is where the token of a visitor goes in the pages. It is random and
+	// never sent: a text of somebody else that had it, such as the address of an
+	// image, would get the token.
+	mark string
 	// said are the messages that the log has: every page makes the app anew.
 	said  sync.Map
 	spoke atomic.Int32
@@ -98,6 +103,7 @@ type pages struct {
 // start is called when the options of the handler are known.
 func (p *pages) start(h *handler) {
 	p.base = h.base
+	p.mark = rand.Text()
 	p.files.max, p.kept.max = fileBytes, keptBytes
 	p.root = core.NodeOf(p.app.Root)
 	theme, scheme := p.app.Theme, p.app.ColorScheme
@@ -127,7 +133,7 @@ func (p *pages) start(h *handler) {
 			IgnoreTextScale: p.app.IgnoreTextScale, Dev: core.ResolveDev(p.app.Dev), Debug: core.DebugOff, Fonts: coll,
 			Log: func(msg string) { p.say(slog.LevelError, msg) }, Warn: func(msg string) { p.say(slog.LevelWarn, msg) },
 		},
-		Fonts: fonts, Files: h.site.fsys(), Wait: p.wait, Base: p.base, Served: true, PageFonts: h.site.shell().fonts,
+		Fonts: fonts, Files: h.site.fsys(), Wait: p.wait, Base: p.base, Served: true, FormToken: p.mark, PageFonts: h.site.shell().fonts,
 	})
 	for _, f := range p.r.Fonts() {
 		if f.Data == nil {
@@ -165,6 +171,8 @@ type madePage struct {
 	doc    []byte
 	gz     []byte
 	tag    string
+	// form says that doc has a form that the browser sends, with pages.mark.
+	form   bool
 	policy string // the Content-Security-Policy
 	needs  []string
 	data   []byte
@@ -261,7 +269,9 @@ func (p *pages) keep(key string, m *madePage) {
 		p.kept.drop(key)
 		return
 	}
-	m.gz = gzipped(m.doc)
+	if !m.form { // else each visitor gets another text
+		m.gz = gzipped(m.doc)
+	}
 	p.kept.put(key, m, len(m.doc)+len(m.gz)+len(key)+1<<10)
 }
 
@@ -275,7 +285,8 @@ func (m *madePage) serve(w http.ResponseWriter, r *http.Request, h *handler) {
 	}
 	cache := "no-cache"
 	switch {
-	case m.personal != "":
+	case m.personal != "" || m.form:
+		// Not no-store: going back to it would lose what was typed.
 		cache = "private, no-cache"
 		hd.Add("Vary", "Cookie")
 	case m.age > 0:
@@ -292,15 +303,27 @@ func (m *madePage) serve(w http.ResponseWriter, r *http.Request, h *handler) {
 	}
 	h.pageHeaders(hd, m.policy)
 	hd.Set("Content-Type", types[".html"])
-	hd.Set("ETag", m.tag)
-	if m.status == http.StatusOK && hasTag(r.Header.Get("If-None-Match"), m.tag) {
+	tag, doc := m.tag, m.doc
+	var secret []byte
+	if m.form {
+		if secret = h.formSecret(r); secret == nil {
+			secret = h.newFormSecret(w, r)
+		}
+		// The page that the browser has is good while its cookie is the same.
+		tag = `W/"` + hash(append([]byte(tag), secret...)) + `"`
+	}
+	hd.Set("ETag", tag)
+	if m.status == http.StatusOK && hasTag(r.Header.Get("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
+	}
+	if m.form {
+		doc = bytes.ReplaceAll(doc, []byte(h.pages.mark), []byte(formToken(secret)))
 	}
 	if m.personal != "" {
 		r = forOne(r)
 	}
-	writeText(w, r, m.status, m.doc, m.gz)
+	writeText(w, r, m.status, doc, m.gz)
 }
 
 // newPageExchange returns the exchange of the request of a page, whose cookies
@@ -426,7 +449,8 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at, lang string, x 
 		slog.Error("web: the page "+at+" failed", "error", err)
 		return p.without(h, sh, http.StatusInternalServerError)
 	}
-	m.tag = `W/"` + hash(m.doc) + `"`
+	m.form = bytes.Contains(m.doc, []byte(p.mark))
+	m.tag = `W/"` + hash(bytes.ReplaceAll(m.doc, []byte(p.mark), nil)) + `"`
 	m.policy = h.securityPolicy(scripts)
 	return m
 }

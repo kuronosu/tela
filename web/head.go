@@ -49,7 +49,8 @@ type Head struct {
 	// MaxAge says that the page is the same for everyone and may be this old:
 	// the server makes it once in that time and not for each visitor, and
 	// caches on the way keep it too. A page whose functions look at who asks
-	// ([Request], [Sessions]) is not kept whatever this says.
+	// ([Request], [Sessions]) is not kept whatever this says, and one with a
+	// form of [SubmitTo] is kept by the server alone.
 	MaxAge time.Duration
 }
 

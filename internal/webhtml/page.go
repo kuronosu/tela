@@ -69,6 +69,10 @@ type Options struct {
 	// Served is for the pages of a server, which does not know before it
 	// made one whether a program takes it over: Still if so.
 	Served bool
+	// FormToken, with Served, is the end of the field that says what a form is
+	// (core.FormKey), without anything to escape: where the server puts the token
+	// of each visitor.
+	FormToken string
 	// Probe numbers the elements in a data-n attribute and lays the page
 	// out as a window does, for Page.Probes (tests).
 	Probe bool
