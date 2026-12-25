@@ -390,8 +390,9 @@ func (t *Tree) anonBox(owner *Box, i int, lines bool) *Box {
 	}
 	if a.anonFrom != owner.cs || a.anonLines != lines {
 		// An anonymous box inherits the owner's inherited properties and
-		// has the initial values of the others (CSS 2.1 section 9.2.1.1).
-		a.cs = style.Compute(&t.cx, style.Input{Kind: style.KindDiv, Parent: owner.cs})
+		// has the initial values of the others (CSS 2.1 section 9.2.1.1). It
+		// is no child element: as the last one, it has no line of divide-*.
+		a.cs = style.Compute(&t.cx, style.Input{Kind: style.KindDiv, Parent: owner.cs, State: style.StateLast})
 		if lines {
 			a.cs.TextOverflow, a.cs.LineClamp = owner.cs.TextOverflow, owner.cs.LineClamp
 		}

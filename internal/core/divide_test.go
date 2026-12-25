@@ -86,6 +86,24 @@ func TestDivideInComponents(t *testing.T) {
 	}
 }
 
+// A run of text beside elements is no child: no line follows it.
+func TestDivideSkipsText(t *testing.T) {
+	step := func(text, class string) func() Node {
+		return func() Node { return div(Class("w-40 "+class), Text(text), div(Class("h-6")), Text(text)) }
+	}
+	tr := newTestTree(t, 200, 100, step("a", "divide-x-4 divide-red-500")(), nil)
+	tr.Frame()
+	for _, k := range tr.rootBox.kids {
+		for _, k := range append([]*Box{k}, k.kids...) {
+			if b := k.ld.Layout().Border; k.el == nil && b.Left+b.Right+b.Top+b.Bottom != 0 {
+				t.Errorf("a run of text has the border %+v", b)
+			}
+		}
+	}
+	likeMounted(t, 200, 100, step("some", "divide-x-4"), step("some words", "divide-x-4"))
+	likeMounted(t, 200, 100, step("some", "divide-x-4"), step("some", "divide-x-2"))
+}
+
 // TestDivideChildBorderWins: a child's own border classes win over the
 // parent's lines (the lines are :where() rules in Tailwind).
 func TestDivideChildBorderWins(t *testing.T) {
