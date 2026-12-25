@@ -874,6 +874,18 @@ func TestFieldTypingPaintsOnly(t *testing.T) {
 	}
 }
 
+// The height of a Textarea follows its Rows.
+func TestTextareaRowsChange(t *testing.T) {
+	step := func(rows int, class string) func() Node {
+		return func() Node {
+			return div(textarea(Class("block w-20 "+class), Rows(rows)), div(Class("h-6 bg-green-500")))
+		}
+	}
+	likeMounted(t, 200, 300, step(2, ""), step(6, ""))
+	likeMounted(t, 200, 300, step(6, ""), step(2, ""))
+	likeMounted(t, 200, 300, step(2, "h-20"), step(6, "h-20"))
+}
+
 func TestFieldDefaultSizes(t *testing.T) {
 	root := div(
 		div(input(Key("i16"))),

@@ -625,6 +625,10 @@ func (t *Tree) updateField(el *Element, old *desc) {
 		t.fieldResized(f)
 		f.markPaint()
 	}
+	if ofp.rows != fp.rows {
+		t.markContent(f.bx) // its height, when its class gives none
+		t.dirty()
+	}
 	f.bindTo(fp.bind)
 	if fp.hasValue {
 		t.setFieldValue(f, fp.value)

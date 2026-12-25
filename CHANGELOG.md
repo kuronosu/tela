@@ -145,6 +145,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - An `absolute` element in a `Button`, or in any `inline-block`, of a `relative` element is placed in it: it had no size.
 - An element that starts to clip (`overflow-hidden`, `overflow-clip`) in a page that scrolls cuts its `relative` children, their shadows and the outlines in it at once.
 - A clip that comes or goes around a `blur-*` or a `drop-shadow-*` leaves nothing of it behind.
+- A `Textarea` whose `Rows` change takes its new height.
 - `hyphens-auto`: a word that spans split breaks as in a browser, each part in its own language and never between two parts, and the hyphen is selected with the letter before it.
 - Two elements with `Dir` side by side and nothing between them are in the order of the text around them.
 - Installed fonts: a variable font counts with every weight that it has, so it is no longer passed over, or drawn emboldened, for a family with a file of that weight. Text whose language is Chinese, Japanese or Korean is in a font of that region, also when it has some characters that only another one has.
