@@ -308,13 +308,13 @@ func TestSlideTo(t *testing.T) {
 
 // scrollList is a list of 10 rows of 20 pixels in a view of 40, scrolled to y.
 func scrollList(y float32) []platform.AccessNode {
-	list := platform.AccessNode{ID: 2, Role: "list", States: platform.AccessScrollable, Bounds: platform.Rect{X: 5, Y: 5, W: 100, H: 40},
+	list := platform.AccessNode{ID: 2, Role: "list", States: platform.AccessScrollable, Bounds: platform.Rect{X: 5, Y: 5, W: 100, H: 40}, Origin: platform.Point{X: 5, Y: 5 - y},
 		Scroll: platform.AccessScroll{Y: y, ViewW: 100, ViewH: 40, ContentW: 100, ContentH: 200}}
 	out := []platform.AccessNode{{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2}}, {}}
 	for i := range 10 {
 		id := platform.AccessID(3 + i)
 		list.Children = append(list.Children, id)
-		out = append(out, platform.AccessNode{ID: id, Role: "listitem", Bounds: platform.Rect{X: 5, Y: 5 + float32(i)*20 - y, W: 100, H: 20}})
+		out = append(out, platform.AccessNode{ID: id, Role: "listitem", Scroller: 2, Bounds: platform.Rect{Y: float32(i) * 20, W: 100, H: 20}})
 	}
 	out[1] = list
 	return out
@@ -334,17 +334,47 @@ func TestAccessScroll(t *testing.T) {
 	if d.elems[2].at.Y != 33.3 || d.elems[5].place.Y != 40 || d.ops > 2 {
 		t.Errorf("scrolled to %v with the third row at %v, in %d operations", d.elems[2].at, d.elems[5].place, d.ops)
 	}
-	if e, ok := tr.scrolled(2, point{0, 33}); ok {
+	if e, ok := tr.scrolledTo(2, point{0, 33}); ok {
 		t.Errorf("the browser's rounding is %+v", e)
 	}
 	d.elems[2].at = point{0, 93.25}
-	e, ok := tr.scrolled(2, point{0, 93.25})
+	e, ok := tr.scrolledTo(2, point{0, 93.25})
 	if want := (platform.AccessActionEvent{Node: 2, Action: platform.AccessActionScrollBy, DY: 93.25 - 33.3}); !ok || e != want {
 		t.Errorf("a reader's scroll is %+v", e)
 	}
 	tr.flush(d)
 	if d.elems[2].at.Y != 33.3 {
 		t.Errorf("the app stays at 33.3 and the element at %v", d.elems[2].at)
+	}
+}
+
+// TestAccessScrollStrays: what a scroll container holds and does not move stays
+// where it is, though its element is in the content of the container's.
+func TestAccessScrollStrays(t *testing.T) {
+	d := newFakeDOM(t, 1)
+	tr := &accessTree{win: "w"}
+	nodes := scrollList(0)
+	nodes[1].Children = append(nodes[1].Children, 20)
+	nodes = append(nodes, platform.AccessNode{ID: 20, Role: "button", Bounds: platform.Rect{X: 80, Y: 30, W: 20, H: 10}})
+	tr.merge(&platform.AccessUpdate{Root: 1, Focus: 1, Nodes: nodes})
+	tr.flush(d)
+	if p := d.elems[20].place; p != (place{75, 25, 20, 10}) {
+		t.Errorf("the button is at %v", p)
+	}
+	d.ops = 0
+	list := nodes[1].Clone()
+	list.Scroll.Y, list.Origin.Y = 60, -55
+	tr.merge(&platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{list}})
+	tr.flush(d)
+	if p := d.elems[20].place; p != (place{75, 85, 20, 10}) || d.elems[2].at.Y != 60 || d.elems[4].place.Y != 20 || d.ops > 3 {
+		t.Errorf("scrolled to %v, the button is at %v and the second row at %v, in %d operations", d.elems[2].at, p, d.elems[4].place, d.ops)
+	}
+	// Under a scale of 1/2 the content moves half of what it scrolls.
+	list.Scroll.Y, list.Origin.Y = 80, -65
+	tr.merge(&platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{list}})
+	tr.flush(d)
+	if p := d.elems[4].place; p.Y-d.elems[2].at.Y != 20-65-5 {
+		t.Errorf("under a scale, scrolled to %v, the second row is at %v", d.elems[2].at, p)
 	}
 }
 

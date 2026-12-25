@@ -98,7 +98,7 @@ func (a *access) start() {
 	})
 	a.ls.capture(a.box, "scroll", func(e js.Value) {
 		id, el := a.target(e)
-		a.did(a.tree.scrolled(id, point{float32(el.Get("scrollLeft").Float()), float32(el.Get("scrollTop").Float())}))
+		a.did(a.tree.scrolledTo(id, point{float32(el.Get("scrollLeft").Float()), float32(el.Get("scrollTop").Float())}))
 	})
 	a.w.b.loop.Enqueue(a.w, platform.AccessibilityEvent{Active: true})
 	a.w.b.pump()

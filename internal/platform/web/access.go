@@ -279,15 +279,28 @@ func ownText(n *platform.AccessNode) string {
 type place struct{ X, Y, W, H float32 }
 
 // placeOf returns the place of a node with the bounds r in the element of the
-// node p: in its content, if it scrolls. It is rounded, so that a scroll far
-// down does not move what stays where it was.
-func placeOf(r platform.Rect, p *platform.AccessNode) place {
-	at := point{r.X - p.Bounds.X, r.Y - p.Bounds.Y}
+// node p, with the bounds in: in its content, if it scrolls. It is rounded, so
+// that a scroll far down does not move what stays where it was.
+func placeOf(r, in platform.Rect, p *platform.AccessNode) place {
+	at := point{r.X - in.X, r.Y - in.Y}
 	if scrolls(p) {
 		at.X, at.Y = at.X+p.Scroll.X, at.Y+p.Scroll.Y
 	}
 	round := func(v float32) float32 { return float32(math.Round(float64(v)*32) / 32) }
 	return place{round(at.X), round(at.Y), r.W, r.H}
+}
+
+// rolled reports whether n is o scrolled to another place and nothing else: its
+// element's scroll offset is all that changes, as what it holds is placed in
+// its content.
+func rolled(o, n *platform.AccessNode) bool {
+	near := func(a, b float32) bool { return math.Abs(float64(a-b)) < 1.0/32 }
+	if !scrolls(n) || !near(o.Origin.X+o.Scroll.X, n.Origin.X+n.Scroll.X) || !near(o.Origin.Y+o.Scroll.Y, n.Origin.Y+n.Scroll.Y) {
+		return false // under a scale they do not go together
+	}
+	was := *o
+	was.Scroll.X, was.Scroll.Y, was.Origin = n.Scroll.X, n.Scroll.Y, n.Origin
+	return was.Equal(n)
 }
 
 // point is a position in an element, or the size of its content.
@@ -359,9 +372,13 @@ type accessTree struct {
 	selShown     textEnds
 	reselect     bool
 	// scrollers are the elements that scroll. rescroll: one was moved, which
-	// takes it, and those inside, back to the start.
+	// takes it, and those inside, back to the start. strays are the nodes that a
+	// scroll moves in the element that holds them, as a fixed one inside a
+	// scroll container.
 	scrollers map[platform.AccessID]struct{}
 	rescroll  bool
+	strays    map[platform.AccessID]struct{}
+	scrolled  bool // a node only scrolled since the last flush
 }
 
 // textEnds is a selection from the UTF-16 offset i of the text a to j of b.
@@ -395,6 +412,7 @@ func (t *accessTree) merge(u *platform.AccessUpdate) {
 		t.nodes = make(map[platform.AccessID]*accessElem, len(u.Nodes))
 		t.changed = make(map[platform.AccessID]struct{}, len(u.Nodes))
 		t.scrollers = map[platform.AccessID]struct{}{}
+		t.strays = map[platform.AccessID]struct{}{}
 	}
 	for i := range u.Nodes {
 		n := &u.Nodes[i]
@@ -403,6 +421,10 @@ func (t *accessTree) merge(u *platform.AccessUpdate) {
 			e = &accessElem{}
 			t.nodes[n.ID] = e
 			t.moved = true
+		} else if rolled(&e.n, n) {
+			e.n.Scroll, e.n.Origin = n.Scroll, n.Origin
+			t.scrolled = true
+			continue
 		} else if !slices.Equal(e.n.Children, n.Children) {
 			t.moved = true
 		}
@@ -447,9 +469,9 @@ func (t *accessTree) selected(id platform.AccessID, r textRange) (a platform.Acc
 	return platform.AccessActionEvent{Node: id, Action: platform.AccessActionSetSelection, Selection: r.codePoints(e.text)}, true
 }
 
-// scrolled is wrote for the place an element is scrolled to. The browser
+// scrolledTo is wrote for the place an element is scrolled to. The browser
 // rounds it to its pixels.
-func (t *accessTree) scrolled(id platform.AccessID, at point) (a platform.AccessActionEvent, ok bool) {
+func (t *accessTree) scrolledTo(id platform.AccessID, at point) (a platform.AccessActionEvent, ok bool) {
 	e := t.nodes[id]
 	if e == nil || e.extent == (point{}) {
 		return a, false
@@ -508,7 +530,7 @@ func (t *accessTree) expand(dst, ids []platform.AccessID) []platform.AccessID {
 
 // flush shows what the updates changed.
 func (t *accessTree) flush(d accessDOM) {
-	if len(t.changed) == 0 && t.sel == t.selDone {
+	if len(t.changed) == 0 && !t.scrolled && t.sel == t.selDone {
 		return
 	}
 	if t.moved {
@@ -528,7 +550,7 @@ func (t *accessTree) flush(d accessDOM) {
 		}
 	}
 	clear(t.changed)
-	t.moved = false
+	t.moved, t.scrolled = false, false
 	// In the order of the IDs, which follows that of the tree closely, for
 	// the same operations at every run.
 	list := make([]platform.AccessID, 0, len(owners))
@@ -541,6 +563,9 @@ func (t *accessTree) flush(d accessDOM) {
 	}
 	for _, id := range list {
 		t.relist(d, id)
+	}
+	for id := range t.strays {
+		t.put(d, id, t.nodes[id].in)
 	}
 	// Last, when everything is in its place: a write of a scroll offset has the
 	// browser lay the elements out.
@@ -689,6 +714,38 @@ func (t *accessTree) drop(d accessDOM, id platform.AccessID) {
 	}
 	*e = accessElem{n: e.n, parent: e.parent}
 	delete(t.scrollers, id)
+	delete(t.strays, id)
+}
+
+// window returns where n is in the window, as platform.AccessTree.Bounds.
+func (t *accessTree) window(n *platform.AccessNode) platform.Rect {
+	r := n.Bounds
+	if r == (platform.Rect{}) {
+		return r
+	}
+	for i := len(t.nodes); n.Scroller != 0 && i > 0; i-- {
+		e := t.nodes[n.Scroller]
+		if e == nil {
+			break
+		}
+		n = &e.n
+		r.X, r.Y = r.X+n.Origin.X, r.Y+n.Origin.Y
+	}
+	return r
+}
+
+// put gives the element of k its place in that of p.
+func (t *accessTree) put(d accessDOM, k, p platform.AccessID) {
+	ke, e := t.nodes[k], t.nodes[p]
+	if at := placeOf(t.window(&ke.n), t.window(&e.n), &e.n); at != ke.place {
+		ke.place = at
+		d.setPlace(k, at)
+	}
+	if s := ke.n.Scroller; s == p || s == e.n.Scroller && !scrolls(&e.n) {
+		delete(t.strays, k)
+	} else {
+		t.strays[k] = struct{}{}
+	}
 }
 
 func without(ids []platform.AccessID, id platform.AccessID) []platform.AccessID {
@@ -719,10 +776,7 @@ func (t *accessTree) relist(d accessDOM, id platform.AccessID) {
 			t.show(d, k)
 			t.relist(d, k)
 		}
-		if p := placeOf(ke.n.Bounds, &e.n); p != ke.place {
-			ke.place = p
-			d.setPlace(k, p)
-		}
+		t.put(d, k, id)
 		if l := t.langIn(k, id); l != ke.lang {
 			ke.lang = l
 			d.setAttr(k, "lang", l)
@@ -783,6 +837,7 @@ func (t *accessTree) sweep(d accessDOM) {
 		delete(t.nodes, id)
 		delete(t.changed, id)
 		delete(t.scrollers, id)
+		delete(t.strays, id)
 	}
 	for _, e := range t.nodes {
 		e.kids = slices.DeleteFunc(e.kids, func(k platform.AccessID) bool { return t.nodes[k] == nil })
