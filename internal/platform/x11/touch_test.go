@@ -88,6 +88,11 @@ func TestTouch(t *testing.T) {
 		xiEv{evtype: xiButtonPress, source: aMouse, detail: 5, flags: xiPointerEmulated, x: 51, y: 50}.bytes())
 	g.expect("a touchpad's touches", "", "", atRoot(xiEv{evtype: xiTouchBegin, source: aTouchpad, detail: 9, x: 5, y: 5}))
 
+	// The finger drives the server's pointer again, which has no touch class.
+	g.expect("a tap after the mouse", "pointer down 10,20 btn=1 held=1 mods=0 touch 1; pointer up 10,20 btn=1 held=0 mods=0 touch 1", "",
+		deviceChanged(aTouchscreen, buttonClass(), valuatorClass(0, 0), valuatorClass(1, 0)),
+		touch(xiTouchBegin, 1, 10, 20), touch(xiTouchEnd, 1, 10, 20))
+
 	// Two fingers that move together, one move for each.
 	g.expect("two fingers", "pointer down 10,20 btn=1 held=1 mods=0 touch 1; pointer down 60,20 btn=1 held=1 mods=0 touch 2; "+
 		"pointer move 12,20 btn=0 held=1 mods=0 touch 1; pointer move 58,20 btn=0 held=1 mods=0 touch 2", "",
@@ -107,7 +112,7 @@ func TestTouch(t *testing.T) {
 	}
 }
 
-// A device is a touch screen by its class, which may change.
+// A device is a touch screen by its class in XIQueryDevice.
 func TestTouchDevices(t *testing.T) {
 	class := func(mode byte) []byte { return []byte{xiTouchClass, 0, 2, 0, aTouchscreen, 0, mode, 10} }
 	devs := parseXIDevices(queryDeviceReply(
@@ -115,13 +120,6 @@ func TestTouchDevices(t *testing.T) {
 		devSpec{aTouchpad, "SynPS/2 Synaptics TouchPad", [][]byte{class(2)}}))
 	if len(devs) != 2 || !devs[0].touchscreen || devs[1].touchscreen {
 		t.Fatalf("devices %+v", devs)
-	}
-	b := fakeEmpty(1)
-	withTouch(b)
-	b.translate(xevent{ev: deviceChanged(aTouchscreen, class(2))})
-	b.translate(xevent{ev: deviceChanged(aTouchpad, class(xiDirectTouch))})
-	if b.xi.devices[aTouchscreen].touchscreen || !b.xi.devices[aTouchpad].touchscreen {
-		t.Error("the classes of a changed device were not read")
 	}
 }
 

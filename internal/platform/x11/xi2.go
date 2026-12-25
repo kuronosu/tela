@@ -375,12 +375,14 @@ func parseXIDevices(r []byte) []*xiDevice {
 
 // setClasses decodes n device classes (XIQueryDevice, XI_DeviceChanged)
 // into the scroll axes, with the valuator values as their baselines, the
-// x and y axes and whether it is a touch screen. It returns the bytes
-// consumed; ok is false if the data is short, and d is as it was.
+// x and y axes and whether it is a touch screen, which an XI_DeviceChanged
+// does not say: a server sends no touch class in one (Xorg's
+// eventToDeviceChanged). It returns the bytes consumed; ok is false if the
+// data is short, and d is as it was.
 func (d *xiDevice) setClasses(data []byte, n int) (size int, ok bool) {
 	var axes []*scrollAxis
 	var pos [2]posAxis
-	touchscreen := false
+	touchscreen := d.touchscreen
 	values := map[uint16]float64{}
 	off := 0
 	for range n {
