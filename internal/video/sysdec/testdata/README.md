@@ -1,0 +1,31 @@
+# Clips of the systems' decoders
+
+What `sysdectest` decodes with the decoder of each system, against the MD5 of ffmpeg's
+planes (in `sysdectest.Clips`). 130x74 is no multiple of 16. Made with ffmpeg 9.1:
+
+```bash
+src="-f lavfi -i testsrc2=size=130x74:rate=10 -frames:v 24"
+o="-fflags +bitexact -flags +bitexact -pix_fmt yuv420p"
+ffmpeg $src $o -c:v libx264 -profile:v baseline -crf 34 -g 8 -color_range pc -colorspace smpte170m \
+	-vf scale=out_range=pc:out_color_matrix=smpte170m h264-baseline.mp4
+ffmpeg $src $o -c:v libx264 -profile:v high -crf 34 -g 8 -bf 3 -refs 4 -x264-params b-pyramid=normal:open-gop=1 h264-high.mp4
+ffmpeg -i h264-high.mp4 -c copy -bsf:v h264_metadata=crop_left=6:crop_top=4 h264-corner.mp4
+ffmpeg -f lavfi -i testsrc2=size=130x76:rate=10 -frames:v 16 -fflags +bitexact -pix_fmt yuv420p -c:v libx264 \
+	-crf 36 -g 8 -flags +ildct+ilme+bitexact h264-interlaced.mp4
+ffmpeg $src $o -c:v libx265 -crf 34 -g 8 -tag:v hvc1 -colorspace bt709 \
+	-x265-params log-level=none:info=0:bframes=3:open-gop=1:keyint=8:min-keyint=8 h265-main.mp4
+ffmpeg -i h265-main.mp4 -c copy -bsf:v hevc_metadata=crop_left=6:crop_top=4 -tag:v hvc1 h265-corner.mp4
+ffmpeg $src $o -pix_fmt yuv420p10le -c:v libx265 -crf 34 -g 8 -tag:v hvc1 \
+	-x265-params log-level=none:info=0:keyint=8:min-keyint=8 h265-main10.mp4
+
+# The size changes at the packet 8, with the parameters in the packets.
+ffmpeg -t 0.8 -i h264-baseline.mp4 -c copy -bsf:v h264_mp4toannexb a.h264
+ffmpeg -f lavfi -i testsrc2=size=98x66:rate=10 -frames:v 8 $o -c:v libx264 -profile:v high -bf 0 -crf 34 -g 8 b.h264
+cat a.h264 b.h264 > ab.h264
+ffmpeg -r 10 -f h264 -i ab.h264 -c copy h264-sizes.mp4
+
+ffmpeg -flags unaligned -i CLIP -fps_mode passthrough -f rawvideo -pix_fmt yuv420p - | md5sum # yuv420p10le for main10
+```
+
+`h264-unsaid.mp4` is `h264-high.mp4` with an SPS without its VUI, which says how many
+pictures wait for another: the bytes that it had are zeros after the SPS.

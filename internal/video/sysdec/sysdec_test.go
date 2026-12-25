@@ -2,6 +2,7 @@ package sysdec
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -22,7 +23,7 @@ var (
 // later.
 type fake struct {
 	delay  int
-	order  func(id int64) time.Duration // that of the pictures, nil for that of the packets
+	sorted bool // the pictures come in the order they are shown, and else in that of the packets
 	noOpen error
 	fail   map[int]error   // what the nth packet fails with, once
 	always map[string]bool // the packets that fail always
@@ -51,7 +52,7 @@ type fakeCodec struct {
 	has []int64
 }
 
-func (c *fakeCodec) Decode(id int64, data []byte) ([]Picture, error) {
+func (c *fakeCodec) Decode(at int64, data []byte) ([]Picture, error) {
 	c.f.packets++
 	c.f.datas = append(c.f.datas, bytes.Clone(data))
 	if err := c.f.fail[c.f.packets]; err != nil {
@@ -62,21 +63,21 @@ func (c *fakeCodec) Decode(id int64, data []byte) ([]Picture, error) {
 			return nil, errBroken
 		}
 	}
-	c.has = append(c.has, id)
+	c.has = append(c.has, at)
 	return c.give(c.f.delay), nil
 }
 
 func (c *fakeCodec) give(but int) (out []Picture) {
 	for len(c.has) > but {
 		i := 0
-		if c.f.order != nil {
+		if c.f.sorted {
 			for j := range c.has {
-				if c.f.order(c.has[j]) < c.f.order(c.has[i]) {
+				if c.has[j] < c.has[i] {
 					i = j
 				}
 			}
 		}
-		p := Picture{ID: c.has[i]}
+		p := Picture{At: c.has[i]}
 		p.Width, p.Height = c.f.stream.Width, c.f.stream.Height
 		c.f.held++
 		p.Release = func() { c.f.held-- }
@@ -170,11 +171,10 @@ func TestOrder(t *testing.T) {
 	track, ps := clip(t)
 	for _, sorted := range []bool{false, true} {
 		for _, delay := range []int{0, 5} {
-			f := &fake{delay: delay}
+			f := &fake{delay: delay, sorted: sorted}
 			driver := f.driver()
 			if driver.Sorted = sorted; sorted {
 				f.delay += 4
-				f.order = func(id int64) time.Duration { return ps[(id-1)%int64(len(ps))].PTS }
 			}
 			if err := driver.Platform().Supports(track); err != nil {
 				t.Fatal(err)
@@ -189,9 +189,6 @@ func TestOrder(t *testing.T) {
 					t.Fatalf("sorted %v, delay %d: %v, want %v", sorted, delay, at, shown(ps))
 				}
 				d.Reset()
-				if sorted {
-					continue // the numbers are those of the clip
-				}
 				for _, p := range ps[:i+2] {
 					frames, err := d.Decode(p)
 					if err != nil {
@@ -223,18 +220,78 @@ func TestOrder(t *testing.T) {
 	}
 }
 
-// The packets of an edit that are only decoded have one time, which is none.
-func TestHidden(t *testing.T) {
-	track, ps := clip(t)
-	for i := range ps {
-		if ps[i].PTS < 200*time.Millisecond {
-			ps[i].PTS = media.Hidden
+// The frames that an edit does not show have their place among the others, and those
+// of the next edit, whose times go back, come after the ones before.
+func TestEdits(t *testing.T) {
+	track, clip := clip(t)
+	const from, length = 300 * time.Millisecond, 500 * time.Millisecond
+	var ps []media.Packet
+	var want []time.Duration
+	for part := range 2 {
+		at := time.Duration(part) * length
+		for _, p := range clip {
+			p.Place = p.PTS - from + at
+			if p.PTS = p.Place; p.PTS < at || p.PTS >= at+length {
+				p.PTS = media.Hidden
+			}
+			ps = append(ps, p)
+		}
+		part := ps[len(ps)-len(clip):]
+		for _, p := range slices.SortedFunc(slices.Values(part), func(p, q media.Packet) int { return cmp.Compare(p.Place, q.Place) }) {
+			want = append(want, p.PTS)
 		}
 	}
-	f := &fake{delay: 2}
-	d := open(t, f.driver(), track)
-	if got := times(decodeAll(t, d, ps)); !slices.Equal(got, shown(ps)) {
-		t.Errorf("%v, want %v", got, shown(ps))
+	for _, sorted := range []bool{false, true} {
+		f := &fake{delay: 5, sorted: sorted}
+		driver := f.driver()
+		driver.Sorted = sorted
+		d := open(t, driver, track)
+		if got := times(decodeAll(t, d, ps)); !slices.Equal(got, want) {
+			t.Errorf("sorted %v: %v, want %v", sorted, got, want)
+		}
+		d.Close()
+		f.idle(t)
+	}
+}
+
+// A system that sorts the pictures and loses the count of their times is changed at the
+// next key frame, after all that it had.
+func TestAstray(t *testing.T) {
+	track, ps := clip(t)
+	f := &fake{delay: 3, sorted: true}
+	driver := f.driver()
+	driver.Sorted = true
+	d := open(t, driver, track)
+	decode := func(ps []media.Packet) (n int) {
+		for _, p := range ps {
+			frames, err := d.Decode(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range frames {
+				f.Done()
+				n++
+			}
+		}
+		return n
+	}
+	x := d.(*decoder)
+	decode(ps[:6])
+	x.shown = 1 << 50 // as if a later picture had come
+	decode(ps[6:7])
+	if !x.astray {
+		t.Fatal("a time that goes back is not seen")
+	}
+	n := slices.IndexFunc(ps[7:], func(p media.Packet) bool { return p.Key }) + 7
+	decode(ps[7:n])
+	if got := decode(ps[n : n+1]); got != 3 || x.astray {
+		t.Errorf("%d frames at the key frame, want the 3 that waited; astray %v", got, x.astray)
+	}
+	if f.made != 2 {
+		t.Errorf("%d codecs, want another", f.made)
+	}
+	if got := times(decodeAll(t, d, ps[n+1:])); len(got) != len(ps)-n {
+		t.Errorf("%d frames after it, want %d", len(got), len(ps)-n)
 	}
 	d.Close()
 	f.idle(t)

@@ -542,7 +542,7 @@ func TestEdits(t *testing.T) {
 	for i := range 15 {
 		want = append(want, shown{40 * i, i})
 	}
-	hidden := int(media.Hidden / time.Millisecond)
+	const hidden = -1          // for media.Hidden, which is no int of 32 bits in ms
 	for i := 30; i < 32; i++ { // from the key frame at 1200 ms
 		want = append(want, shown{hidden, i})
 	}
@@ -555,7 +555,16 @@ func TestEdits(t *testing.T) {
 		var got []shown
 		for _, p := range ps {
 			if p.Track == 1 {
-				got = append(got, shown{int(p.PTS / time.Millisecond), int(p.Data[1])})
+				frame := int(p.Data[1])
+				if p.PTS != media.Hidden {
+					got = append(got, shown{int(p.PTS / time.Millisecond), frame})
+					continue
+				}
+				got = append(got, shown{hidden, frame})
+				// Their place is before the first frame of the edit.
+				if place := ms(40*frame - 500); p.Place != place {
+					t.Errorf("%s: the place of the frame %d is %v, want %v", what, frame, p.Place, place)
+				}
 				continue
 			}
 			// The sound is that of its place in the media.

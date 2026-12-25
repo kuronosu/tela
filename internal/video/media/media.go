@@ -110,8 +110,9 @@ type Packet struct {
 	Track int
 	// PTS is when it is shown, DTS when it is decoded; they differ only for
 	// codecs that reorder frames. Both count from the start of the file. A PTS
-	// of Hidden is a frame that others need and that is not shown.
-	PTS, DTS time.Duration
+	// of Hidden is a frame that others need and that is not shown: Place is then
+	// the PTS that it would have.
+	PTS, DTS, Place time.Duration
 	// Duration is how long it lasts, 0 when unknown.
 	Duration time.Duration
 	// Key is whether it can be decoded alone.

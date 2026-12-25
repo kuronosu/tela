@@ -45,9 +45,14 @@ type Stream struct {
 // Codec is a decoder of the system. It is used by one goroutine at a time, but not
 // always the same.
 type Codec interface {
-	// Decode takes the packet of a number, and returns the pictures that are ready,
-	// of any packet. After an error the codec is closed.
-	Decode(id int64, data []byte) ([]Picture, error)
+	// Decode takes a packet, and returns the pictures that are ready, of any packet.
+	// After an error the codec is closed.
+	//
+	// at is the time of the packet in units of 100 ns, from a start of its own: no
+	// other has the same, and they are in the order the pictures are shown, for the
+	// systems that sort them (some sort only the times, and give the first of them to
+	// the first picture).
+	Decode(at int64, data []byte) ([]Picture, error)
 	// Flush returns the pictures that are left. Afterwards, as after Reset, the
 	// next packet is a key frame, with the parameter sets.
 	Flush() ([]Picture, error)
@@ -56,10 +61,10 @@ type Codec interface {
 	Close()
 }
 
-// Picture is what came of the packet of a number: a frame without its time, and
-// without its matrix and range, which are those of the stream.
+// Picture is what came of the packet of a time: a frame without its PTS, matrix and
+// range, which are known here.
 type Picture struct {
-	ID int64
+	At int64
 	media.Frame
 }
 
@@ -90,7 +95,7 @@ func (p platform) New(t media.Track) (media.Decoder, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &decoder{Driver: p.Driver, codec: t.Codec, box: t.CodecPrivate, params: params, key: true, waiting: map[int64]waiting{}}
+	d := &decoder{Driver: p.Driver, codec: t.Codec, box: t.CodecPrivate, params: params, from: start, key: true, waiting: map[int64]waiting{}}
 	switch {
 	case params.Chroma != 1 || params.BitDepth != 8 && params.BitDepth != 10:
 		return nil, media.ErrPlatform{Why: fmt.Sprintf("this computer has no decoder for %v but in 4:2:0 of 8 or 10 bits", t.Codec)}
@@ -126,15 +131,46 @@ type decoder struct {
 	losses  codec.Losses
 	data    []byte
 
-	last    int64 // the number of the last packet
-	waiting map[int64]waiting
-	ready   frames
+	from, most int64 // the time of a PTS of 0, and the last one there was
+	shown      int64 // the time of the last picture
+	astray     bool  // the times of the pictures are not theirs any more (show)
+	waiting    map[int64]waiting
+	ready      pictures
 }
 
 // waiting is a packet whose picture did not come.
 type waiting struct {
 	pts    time.Duration
 	params nal.Params
+}
+
+// gap is what goes between the pictures of a file whose times go back, as the parts of
+// an edit do, for those that come after a key frame and are shown before it: 2 s.
+const gap = 2e7
+
+// start keeps the times above 0, which is where some systems expect them: the first
+// packets of a file may be before it.
+const start = 1 << 40
+
+// place returns the time of a packet for the codec.
+func (d *decoder) place(p media.Packet) int64 {
+	t := p.PTS
+	if t == media.Hidden {
+		t = p.Place
+	}
+	at := int64(t/100) + d.from
+	if p.Key && at <= d.most { // a key frame comes after all that is before it in the file
+		d.from += d.most + gap - at
+		at = d.most + gap
+	}
+	for {
+		if _, taken := d.waiting[at]; !taken {
+			break
+		}
+		at++
+	}
+	d.most = max(d.most, at)
+	return at
 }
 
 func (d *decoder) gone(err error) bool { return d.Gone != nil && d.Gone(err) }
@@ -154,6 +190,13 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 	if d.key && !p.Key || len(p.Data) == 0 {
 		return nil, nil
 	}
+	var before []media.Frame
+	if p.Key && d.astray {
+		var err error
+		if before, err = d.Flush(); err != nil {
+			return before, err
+		}
+	}
 	if p.Key {
 		d.params = d.params.Update(d.codec, p.Data)
 		d.leading = d.key
@@ -162,7 +205,7 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 	}
 	if d.c == nil {
 		if err := d.open(); err != nil {
-			return d.failure(nil, p.PTS, err)
+			return d.failure(before, p.PTS, err)
 		}
 	}
 	data := p.Data
@@ -175,15 +218,15 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 		}
 		var ok bool
 		if d.data, ok = nal.AnnexB(d.data, p.Data, d.params.LengthSize); !ok {
-			return d.failure(nil, p.PTS, errors.New("a packet with NAL units that do not add up"))
+			return d.failure(before, p.PTS, errors.New("a packet with NAL units that do not add up"))
 		}
 		data = d.data
 	}
 	d.key = false
-	d.last++
-	d.waiting[d.last] = waiting{p.PTS, d.params}
-	pictures, err := d.c.Decode(d.last, data)
-	frames := d.sort(pictures, d.params.Reorder)
+	at := d.place(p)
+	d.waiting[at] = waiting{p.PTS, d.params}
+	pictures, err := d.c.Decode(at, data)
+	frames := append(before, d.sort(pictures, d.params.Reorder)...)
 	if err != nil {
 		return d.failure(frames, p.PTS, err)
 	}
@@ -198,46 +241,61 @@ func (d *decoder) Flush() ([]media.Frame, error) {
 		return nil, nil
 	}
 	d.key = true
-	at := d.waiting[d.last].pts
+	last := d.waiting[d.most].pts
 	pictures, err := d.c.Flush()
 	frames := d.sort(pictures, 0)
 	clear(d.waiting)
+	if d.astray {
+		d.shut()
+	}
+	d.astray, d.shown = false, 0
 	if err != nil {
-		return d.failure(frames, at, err)
+		return d.failure(frames, last, err)
 	}
 	return frames, nil
 }
 
-// sort gives the pictures their times and returns the frames that are ready, all
-// but the last so many if they come out in the order of the packets.
-func (d *decoder) sort(pictures []Picture, but int) (out []media.Frame) {
-	for _, p := range pictures {
-		w, ok := d.waiting[p.ID]
-		if !ok { // one shown twice, or before others that were
-			p.Done()
-			continue
+// sort returns the frames that are ready, with their times: all the pictures, or, if
+// they come out in the order of the packets, all but the last so many.
+func (d *decoder) sort(came []Picture, but int) (out []media.Frame) {
+	if d.Sorted {
+		for _, p := range came {
+			out = d.show(out, p)
 		}
-		delete(d.waiting, p.ID)
-		p.PTS, p.Matrix, p.FullRange = w.pts, w.params.Matrix, w.params.FullRange
-		if d.Sorted {
-			out = append(out, p.Frame)
-			continue
-		}
-		heap.Push(&d.ready, p.Frame)
+		return out
+	}
+	for _, p := range came {
+		heap.Push(&d.ready, p)
 	}
 	for len(d.ready) > but {
-		out = append(out, heap.Pop(&d.ready).(media.Frame))
-	}
-	for _, f := range out {
-		d.losses.Frame(f.PTS)
-		// Those of before that are missing do not come any more.
-		for id, w := range d.waiting {
-			if w.pts < f.PTS {
-				delete(d.waiting, id)
-			}
-		}
+		out = d.show(out, heap.Pop(&d.ready).(Picture))
 	}
 	return out
+}
+
+// show appends the frame of a picture.
+//
+// Times that go back in a system that sorts them are of one that lost the count, as that
+// of HEVC of Windows does after some damage, for ever: another one goes on at the next
+// key frame.
+func (d *decoder) show(out []media.Frame, p Picture) []media.Frame {
+	if p.At < d.shown {
+		d.astray = d.astray || d.Sorted
+	}
+	d.shown = p.At
+	w, ok := d.waiting[p.At]
+	if !ok { // one more of the same packet, or one after its place
+		p.Done()
+		return out
+	}
+	for at := range d.waiting { // those before it do not come any more
+		if at <= p.At {
+			delete(d.waiting, at)
+		}
+	}
+	d.losses.Frame(w.pts)
+	p.PTS, p.Matrix, p.FullRange = w.pts, w.params.Matrix, w.params.FullRange
+	return append(out, p.Frame)
 }
 
 // failure ends the codec, which failed at the packet of a time.
@@ -258,6 +316,8 @@ func (d *decoder) drop() {
 		d.ready[i].Done()
 	}
 	d.ready, d.key = nil, true
+	d.from, d.most = start, 0
+	d.astray, d.shown = false, 0
 }
 
 func (d *decoder) shut() {
@@ -269,7 +329,7 @@ func (d *decoder) shut() {
 
 func (d *decoder) Reset() {
 	// One that has nothing is as new.
-	if d.c != nil && !d.key && d.c.Reset() != nil {
+	if d.astray || d.c != nil && !d.key && d.c.Reset() != nil {
 		d.shut()
 	}
 	d.drop()
@@ -282,17 +342,17 @@ func (d *decoder) Close() error {
 	return nil
 }
 
-// frames is a heap of them by their time.
-type frames []media.Frame
+// pictures is a heap of them by their time.
+type pictures []Picture
 
-func (h frames) Len() int           { return len(h) }
-func (h frames) Less(i, j int) bool { return h[i].PTS < h[j].PTS }
-func (h frames) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
-func (h *frames) Push(x any)        { *h = append(*h, x.(media.Frame)) }
-func (h *frames) Pop() any {
+func (h pictures) Len() int           { return len(h) }
+func (h pictures) Less(i, j int) bool { return h[i].At < h[j].At }
+func (h pictures) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *pictures) Push(x any)        { *h = append(*h, x.(Picture)) }
+func (h *pictures) Pop() any {
 	old := *h
-	f := old[len(old)-1]
-	old[len(old)-1] = media.Frame{}
+	p := old[len(old)-1]
+	old[len(old)-1] = Picture{}
 	*h = old[:len(old)-1]
-	return f
+	return p
 }
