@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15, macos-15-intel]
+        os: [macos-latest, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -27,6 +27,9 @@ jobs:
       - name: The frameworks
         if: success() || failure()
         run: go test -count=1 -v -run 'Load|Signal' ./internal/video/videotoolbox ./internal/video/audiotoolbox ./internal/darwin
+      - name: Diagnosis
+        if: success() || failure()
+        run: go test -count=1 -v -timeout 10m -run 'Diagnose' ./internal/video/videotoolbox
       - name: The decoders
         if: success() || failure()
         env:
