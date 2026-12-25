@@ -7,15 +7,16 @@ import (
 	"strconv"
 
 	"github.com/kuronosu/tela/internal/video/codec"
+	"github.com/kuronosu/tela/internal/video/head"
 	"github.com/kuronosu/tela/internal/video/media"
 	"github.com/kuronosu/tela/internal/video/nal"
 	"github.com/kuronosu/tela/internal/video/planes"
 	"github.com/kuronosu/tela/internal/video/sysdec"
 )
 
-// Video returns the decoders of H.264 and HEVC.
+// Video returns the decoders of video.
 func Video() media.Platform {
-	return sysdec.Driver{Open: openVideo, Sorted: true}.Platform()
+	return sysdec.Driver{Open: openVideo, AnyPixels: true, Sorted: true}.Platform()
 }
 
 // maxThreads is how many pictures it decodes at once. Two more give a tenth more pictures
@@ -62,6 +63,18 @@ type sent struct {
 	width, height int
 }
 
+// units reports whether the packets are of NAL units.
+func (v *video) units() bool { return v.stream.Codec == media.H264 || v.stream.Codec == media.HEVC }
+
+// tracks are the names of the codecs in Matroska.
+var tracks = map[media.Codec]string{
+	media.H264: "V_MPEG4/ISO/AVC",
+	media.HEVC: "V_MPEGH/ISO/HEVC",
+	media.VP8:  "V_VP8",
+	media.VP9:  "V_VP9",
+	media.AV1:  "V_AV1",
+}
+
 func (v *video) start() error {
 	// Unaligned, or the crop at the left is not exact. Before 7, one of H.264 that starts at
 	// a key frame that is no IDR takes all for incomplete until it has given some pictures,
@@ -74,15 +87,20 @@ func (v *video) start() error {
 		in = append(in, "-strict", "1")
 	}
 	// On more threads the encoder, which only copies, would keep pictures too.
-	out := []string{"-c", "rawvideo", "-threads", "1", "-enc_time_base", "1:10000000", "-noautoscale"}
+	out := []string{"-c", "rawvideo", "-threads", "1", "-enc_time_base", "1:10000000"}
+	if v.units() {
+		// The packets say the size of each picture. In VP9 and AV1 that takes more than
+		// their headers, between key frames: those pictures come in the size of the first.
+		out = append(out, "-noautoscale")
+	}
 	if v.program.major >= 60 {
 		out = append(out, "-fps_mode", "passthrough")
 	} else {
 		out = append(out, "-vsync", "0")
 	}
-	t := input{codec: "V_MPEG4/ISO/AVC", private: v.stream.Box, width: v.stream.Width, height: v.stream.Height}
-	if v.stream.Codec == media.HEVC {
-		t.codec = "V_MPEGH/ISO/HEVC"
+	t := input{codec: tracks[v.stream.Codec], width: v.stream.Width, height: v.stream.Height}
+	if v.stream.Codec != media.VP9 { // whose box Matroska has in another form, for nothing
+		t.private = v.stream.Box
 	}
 	p, err := v.program.start(v.program.args(v.name, in, out), t.header(), &v.pool)
 	v.p, v.params = p, v.stream.Params
@@ -117,9 +135,13 @@ func (v *video) Decode(at int64, data []byte) ([]sysdec.Picture, error) {
 	if key {
 		v.from = at
 	}
-	v.params = v.params.Update(v.stream.Codec, data)
+	if v.units() {
+		v.params = v.params.Update(v.stream.Codec, data)
+	}
 	v.most = max(v.most, at)
-	v.sent = append(v.sent, sent{at, id, v.params.Width, v.params.Height})
+	if v.units() || head.Shown(v.stream.Codec, data) {
+		v.sent = append(v.sent, sent{at, id, v.params.Width, v.params.Height})
+	}
 	v.p.send(at, key, before, data)
 
 	waiting := 0
@@ -146,20 +168,17 @@ func (v *video) pictures(out []output, err error) (all []sysdec.Picture, _ error
 		// Those before it do not come any more.
 		v.sent = slices.DeleteFunc(v.sent, func(s sent) bool { return s.at <= o.at })
 		p := sysdec.Picture{At: s.id, Frame: media.Frame{Width: s.width, Height: s.height, Chroma: media.Chroma420, BitDepth: 8}}
-		w, cw := s.width, (s.width+1)/2
-		if n := w*s.height + 2*cw*((s.height+1)/2); len(o.data) == 2*n {
-			p.BitDepth = 10
-			w, cw = 2*w, 2*cw
-		} else if len(o.data) != n {
+		if !v.units() {
+			p.Width, p.Height, p.BitDepth = o.width, o.height, v.stream.BitDepth
+			p.Chroma = chromas[v.stream.Chroma]
+		}
+		if !split(&p.Frame, o.data, v.units()) {
 			v.pool.Put(o.data)
 			if err == nil {
-				err = fmt.Errorf("a picture of %d bytes, which is not of %dx%d in 4:2:0", len(o.data), s.width, s.height)
+				err = fmt.Errorf("a picture of %d bytes, which is not of %dx%d", len(o.data), p.Width, p.Height)
 			}
 			break
 		}
-		y, c := w*s.height, cw*((s.height+1)/2)
-		p.Planes = [3][]byte{o.data[:y], o.data[y : y+c], o.data[y+c:]}
-		p.Stride = [3]int{w, cw, cw}
 		p.Release = func() { v.pool.Put(o.data) }
 		all = append(all, p)
 	}
@@ -168,6 +187,41 @@ func (v *video) pictures(out []output, err error) (all []sysdec.Picture, _ error
 		v.p = nil
 	}
 	return all, err
+}
+
+var chromas = [...]media.Chroma{media.ChromaMono, media.Chroma420, media.Chroma422, media.Chroma444, head.C440: media.Chroma440}
+
+// split gives a frame its planes, which are one after the other in data. If deep, twice
+// the bytes are of 10 bits. It reports false if there are not as many.
+func split(f *media.Frame, data []byte, deep bool) bool {
+	w, h, cw, ch := f.Width, f.Height, f.Width, f.Height
+	switch f.Chroma {
+	case media.ChromaMono:
+		cw, ch = 0, 0
+	case media.Chroma420:
+		cw, ch = (w+1)/2, (h+1)/2
+	case media.Chroma422:
+		cw = (w + 1) / 2
+	case media.Chroma440:
+		ch = (h + 1) / 2
+	}
+	n := w*h + 2*cw*ch
+	if deep && len(data) == 2*n {
+		f.BitDepth = 10
+	}
+	if f.BitDepth > 8 {
+		w, cw, n = 2*w, 2*cw, 2*n
+	}
+	if len(data) != n {
+		return false
+	}
+	y, c := w*h, cw*ch
+	f.Planes[0], f.Stride[0] = data[:y], w
+	if c > 0 {
+		f.Planes[1], f.Planes[2] = data[y:y+c], data[y+c:]
+		f.Stride[1], f.Stride[2] = cw, cw
+	}
+	return true
 }
 
 func (v *video) Flush() ([]sysdec.Picture, error) {

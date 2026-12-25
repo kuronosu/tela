@@ -41,7 +41,9 @@ func (t input) header() []byte {
 	e = number(e, 0xD7, 1)   // TrackNumber
 	e = number(e, 0x73C5, 1) // TrackUID
 	e = element(e, 0x86, []byte(t.codec)...)
-	e = element(e, 0x63A2, t.private...)
+	if len(t.private) > 0 {
+		e = element(e, 0x63A2, t.private...)
+	}
 	if t.rate == 0 {
 		e = number(e, 0x83, 1) // TrackType
 		var v []byte

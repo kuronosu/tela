@@ -24,8 +24,9 @@ var limit = 10 * time.Second
 
 // output is a picture, or the samples of a packet.
 type output struct {
-	at   int64
-	data []byte // of the process' pool
+	at            int64
+	data          []byte // of the process' pool
+	width, height int    // that of the first picture, which the others are scaled to
 }
 
 // process is a running program. A goroutine writes what it is given and another reads
@@ -146,7 +147,7 @@ func (s *process) read(n *nut) (o output, err error) {
 	if err != nil {
 		return o, err
 	}
-	o = output{at, s.pool.Get(size)}
+	o = output{at, s.pool.Get(size), n.width, n.height}
 	copy(o.data, head)
 	_, err = io.ReadFull(n.r, o.data[len(head):])
 	return o, unexpected(err)
