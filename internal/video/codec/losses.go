@@ -11,7 +11,9 @@ type Losses struct {
 	at     time.Duration // the packet that failed last
 	failed bool
 	ever   bool // it gave a frame, some time
-	fresh  bool // and none since it was made or failed
+	fresh  bool // and none since it failed
+	far    time.Duration
+	mark   time.Duration // far when it failed
 	tries  int
 }
 
@@ -19,16 +21,25 @@ type Losses struct {
 // that may be in the file. The player tries at once, and then about once a second.
 const patience = 40
 
-// Frame says that a frame came.
-func (l *Losses) Frame() { l.ever, l.fresh, l.tries = true, false, 0 }
+// Frame says that the frame of a time came.
+func (l *Losses) Frame(pts time.Duration) {
+	if !l.ever || pts > l.far {
+		l.far = pts
+	}
+	l.ever, l.fresh, l.tries = true, false, 0
+}
 
 // Failed reports whether to try the packet of a time again (media.ErrLost),
 // with a decoder made again. gone is whether the system took the decoder, which
 // is no fault of the packet.
+//
+// The second failure at a place is the last. A decoder that works on several
+// packets at once tells of one at any of those that come after, so it is the
+// same place too when no frame went further than those before the first.
 func (l *Losses) Failed(at time.Duration, gone bool) (again bool) {
-	twice := l.failed && l.at == at
+	twice := l.failed && (l.at == at || l.fresh || l.far <= l.mark)
 	fresh := l.fresh
-	l.at, l.failed, l.fresh = at, true, true
+	l.at, l.failed, l.fresh, l.mark = at, true, true, l.far
 	switch {
 	case gone:
 		// The packet is not to blame.

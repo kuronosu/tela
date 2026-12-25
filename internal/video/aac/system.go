@@ -9,33 +9,6 @@ import (
 	"github.com/kuronosu/tela/internal/video/media"
 )
 
-// Codec is a decoder of the system for a track of AAC (audiotoolbox,
-// mediacodec). It is used by one goroutine at a time.
-//
-// It gives the samples of every packet, in order: it may keep some for later,
-// but it does not leave out those of its first packets, which come before the
-// sound (the delay of the encoder) and which the times of the file place before
-// the start.
-type Codec interface {
-	// Decode takes a packet and returns the samples that are ready,
-	// interleaved, in the order of WAV files, and valid until the next call.
-	Decode(packet []byte) ([]float32, error)
-	// Flush returns the rest, after which it is as new.
-	Flush() ([]float32, error)
-	Reset()
-	// Format is that of the samples, once there are some.
-	Format() (rate, channels int)
-	Close()
-}
-
-// Params are those of a track.
-type Params struct {
-	Config []byte // an AudioSpecificConfig
-	// Object is the audio object type: 2 is AAC-LC, 5 and 29 are HE-AAC.
-	Object         int
-	Rate, Channels int // of the sound, as far as the file says
-}
-
 // system makes the decoders of the system, nil where Tela uses none.
 var system func(Params) (Codec, error)
 

@@ -330,7 +330,7 @@ func (d *decoder) show(frames []media.Frame, but int) ([]media.Frame, error) {
 		if err != nil {
 			return d.failure(frames, r.pts, err)
 		}
-		d.losses.Frame()
+		d.losses.Frame(r.pts)
 		frames = append(frames, m)
 	}
 	return frames, nil

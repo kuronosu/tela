@@ -1,6 +1,6 @@
 // Package video plays video files: VP8, VP9 and AV1 in WebM,
 // Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. In a
-// browser also what it decodes: H.264, HEVC and AAC.
+// browser and on a phone also what the system decodes: H.264, HEVC and AAC.
 //
 // # Playing
 //
@@ -27,9 +27,18 @@
 //
 // A file of a codec that is not imported, or of one Tela does not decode
 // (H.264, HEVC), sets Err with an error that says so and wraps
-// [ErrUnsupported]. A sound that is not decoded (AAC, outside a browser) is
-// left out, with a dev warning, and the picture plays alone. Of several tracks of a kind, the
-// default one plays, else the first.
+// [ErrUnsupported]. A sound that is not decoded (AAC, on a desktop) is left
+// out, with a dev warning, and the picture plays alone. Of several tracks of a
+// kind, the default one plays, else the first.
+//
+// What plays where:
+//
+//	             VP8, VP9, AV1                H.264, HEVC      AAC
+//	a desktop    the imported decoders        no               no
+//	a browser    its own, then the imported   where it has it  where it has it
+//	an iPhone    VP9 and AV1 of the chip,     yes              yes
+//	             then the imported
+//	Android      the same                     yes              yes
 //
 // # In a browser
 //
@@ -47,6 +56,19 @@
 // each 1080p frame when WebGPU draws the app. Without WebGPU the picture is
 // converted and scaled by the CPU rasterizer, which takes about 90 ms for a
 // 1080p frame: show smaller videos there.
+//
+// # On a phone (experimental)
+//
+// H.264, HEVC and AAC play with the decoders of the phone, VideoToolbox and
+// AudioToolbox or MediaCodec, whatever the app imported: in 4:2:0, of 8 bits, and
+// of 10 where the phone has them. VP9 and AV1 play with the chip's decoder where
+// it has one, and else with the imported ones. A video that the phone has no
+// decoder for sets Err with the reason. An Android phone may tell only when it
+// decodes that it does not take a profile, such as 10 bits: then the sound plays
+// alone, with a dev warning.
+//
+// The system takes the decoder of an app that goes to the background. The player
+// asks for another one when it is back, and goes on at its place.
 //
 // # Sources
 //

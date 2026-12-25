@@ -8,18 +8,23 @@ import (
 func TestLosses(t *testing.T) {
 	const at = time.Second
 	var l Losses
-	if !l.Failed(at, false) || l.Failed(at, false) {
-		t.Error("a decoder that never worked is not tried twice, no more")
+	for i := range 3 { // it tells at one packet or another
+		if !l.Failed(at, false) || l.Failed(at+time.Duration(i), false) {
+			t.Error("a decoder that never worked is not tried twice, no more")
+		}
 	}
 	// A damaged packet in the middle: the frames before it come again.
-	l = Losses{}
-	l.Frame()
-	first := l.Failed(at, false)
-	l.Frame()
-	if second := l.Failed(at, false); !first || second {
-		t.Errorf("a packet that fails twice after frames: tried again %v, %v, want true, false", first, second)
+	for _, later := range []time.Duration{0, 1, -1} {
+		l = Losses{}
+		l.Frame(at / 2)
+		first := l.Failed(at, false)
+		l.Frame(at / 4)
+		l.Frame(at / 2)
+		if second := l.Failed(at+later, false); !first || second {
+			t.Errorf("a packet that fails twice after frames: tried again %v, %v, want true, false", first, second)
+		}
 	}
-	l.Frame()
+	l.Frame(at + 1)
 	if !l.Failed(2*at, false) {
 		t.Error("another packet is not tried again")
 	}
@@ -30,7 +35,7 @@ func TestLosses(t *testing.T) {
 		}
 	}
 	// It does not say so.
-	l.Frame()
+	l.Frame(at)
 	n := 0
 	for l.Failed(at, false) {
 		n++

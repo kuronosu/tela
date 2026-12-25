@@ -25,10 +25,11 @@ const (
 	Opus
 	Vorbis
 	// H264 and HEVC have no decoder of Tela's: they play where the platform
-	// decodes them (Platform), as a browser may (ADR-367).
+	// decodes them (Platform), as a browser may (ADR-367) and a phone does
+	// (ADR-387).
 	H264
 	HEVC
-	// AAC has none either: a browser may decode it (internal/video/aac, ADR-369).
+	// AAC has none either: a browser or a phone decodes it (internal/video/aac).
 	AAC
 )
 

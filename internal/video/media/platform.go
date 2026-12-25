@@ -6,7 +6,8 @@ import (
 )
 
 // Platform is the decoders of the platform that the program runs on, such as
-// those of a browser (internal/video/webcodecs, ADR-367). They come before the
+// those of a browser (internal/video/webcodecs, ADR-367) or a phone
+// (videotoolbox and mediacodec, ADR-387). They come before the
 // registered ones, which take over when one of them fails. Its methods may
 // block their goroutine: they are not for the UI thread.
 type Platform interface {

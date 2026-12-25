@@ -27,8 +27,9 @@
 // the click of a button, is a player too: Seek(0) and Play.
 //
 // WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play; WMA
-// does not ([ErrUnsupported]), and AAC (.m4a, .aac) only in a browser, with the
-// browser's decoder. The format is recognized by the content of the file.
+// does not ([ErrUnsupported]), and AAC (.m4a, .aac) only in a browser and on a
+// phone, with the decoder of the system. The format is recognized by the content
+// of the file.
 //
 // # Media keys
 //
@@ -83,6 +84,9 @@
 // headphones are taken out, or another app plays, a [Player] pauses, as the
 // user expects, without an error, and Play goes on from there. What plays here
 // stops the music of other apps.
+//
+// AAC plays with the phone's decoder, packet by packet, also from a [Stream]:
+// AAC-LC, and HE-AAC where the phone takes it.
 //
 // # In a browser
 //
