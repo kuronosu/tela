@@ -231,15 +231,14 @@ type TextureBuffer struct {
 // format and reaches its memory (Device), and its frames are drawn without
 // the CPU. Otherwise a Dmabuf with one linear plane (modifier 0) is mapped,
 // and copied by the CPU for every frame that becomes ready, on a goroutine of
-// Tela's. The GPU opens with the first window: a buffer imported before, in
-// the first build, stays a mapped one, so import in an effect or a goroutine.
-// An IOSurface is always copied so: no GPU of Tela's draws on macOS. A
+// Tela's. An IOSurface is always copied so: no GPU of Tela's draws on macOS. A
 // D3DTexture is imported by the GPU alone: without it Import returns an error
 // that wraps ErrTextureUnsupported.
 //
-// Import may be called from any goroutine, the UI thread included. It waits
-// for the GPU's frame being drawn, if there is one, and for nothing else: not
-// for the UI thread.
+// Import in a goroutine (UseGo). It waits for the GPU to open, as Device does,
+// and for the frame that it is drawing; it does not wait for the UI thread,
+// which may call it too, but whose window stops meanwhile. In the first build
+// nothing opens the GPU yet, and a buffer imported there stays a mapped one.
 //
 // A GPU may be lost while the app runs (its driver was reset). Nothing has to
 // be imported again for linear buffers: they are mapped from then on. The

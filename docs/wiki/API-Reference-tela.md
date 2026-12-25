@@ -3783,7 +3783,7 @@ buf, err := tex.Import(tela.D3DTexture{
 
 The texture is a 2D one of one mip level, one array slice and one sample, bound as D3D11_BIND_SHADER_RESOURCE. Width, Height and Format must be its own: Tela cannot check them against it. The handle stays the application's: Import keeps nothing of it, and it may be closed once Import returned; the memory stays imported until the buffer is closed.
 
-Only the GPU that draws the windows reads it (a build with -tags telagpu, and a Vulkan device with VK_KHR_external_memory_win32), sampling it where it lies; an \_SRGB texture is copied once per frame on the GPU. Without that GPU, of another adapter, and on other systems, Import returns an error that wraps [`ErrTextureUnsupported`](#variables): submit pixels with Texture.SubmitImage instead. Import in an effect or a goroutine: the GPU opens with the first window.
+Only the GPU that draws the windows reads it (a build with -tags telagpu, and a Vulkan device with VK_KHR_external_memory_win32), sampling it where it lies; an \_SRGB texture is copied once per frame on the GPU. Without that GPU, of another adapter, and on other systems, Import returns an error that wraps [`ErrTextureUnsupported`](#variables): submit pixels with Texture.SubmitImage instead. Device and Import wait for the GPU to open: call them in a goroutine ([`UseGo`](#func-usego)).
 
 With KeyedMutex, Tela acquires the texture's keyed mutex with Key before each of its reads and releases it with Key after them (VK_KHR_win32_keyed_mutex). The application releases it with Key (IDXGIKeyedMutex::ReleaseSync) once it drew the frame, before Submit, and acquires it again only after the frame's Release. Tela's GPU then waits for the application's, and so would the window's frame: the frame's [`Fence`](#type-fence) keeps it from waiting. A texture without a keyed mutex, and a Direct3D 12 resource, needs that Fence: Tela never reads its pixels before it signals. An ID3D11Fence or ID3D12Fence waited with an event does:
 
@@ -8574,7 +8574,7 @@ func (x *Texture) Device() TextureDevice
 
 Device describes the device that draws the app's windows. Without a GPU (a default build, or the CPU rasterizer chosen or fallen back to) it has no identity but MetalRegistryID, and its formats are those Import maps and copies: AR24, XR24, AB24 and XB24 in linear memory on Linux, 'BGRA' and 'RGBA' on macOS, none on Windows. A GPU that imports nothing has its identity alone.
 
-The GPU opens with the first window: call it in an effect or a goroutine, not in a build. The answer changes when the device is lost, or when the GPU failed for every window: ask again when Import or Submit returns an error that wraps ErrTextureUnsupported.
+The GPU opens beside the first frames, and Device waits for it: a tenth of a second, or a second or two when the driver never compiled Tela's shaders. Call it in a goroutine (UseGo), not in a build or an effect, where the window would stop for as long. The answer changes when the device is lost, or when the GPU failed for every window: ask again when Import or Submit returns an error that wraps ErrTextureUnsupported.
 
 #### func (*Texture) Import
 
@@ -8584,9 +8584,9 @@ func (x *Texture) Import(m TextureMemory) (*TextureBuffer, error)
 
 Import imports memory that the application allocated, to submit it as frames (Submit): once per buffer, not per frame. The memory stays the application's, and Import keeps its own reference to it until the buffer is closed.
 
-A Dmabuf is imported by the GPU that draws the windows when it takes its format and reaches its memory (Device), and its frames are drawn without the CPU. Otherwise a Dmabuf with one linear plane (modifier 0) is mapped, and copied by the CPU for every frame that becomes ready, on a goroutine of Tela's. The GPU opens with the first window: a buffer imported before, in the first build, stays a mapped one, so import in an effect or a goroutine. An IOSurface is always copied so: no GPU of Tela's draws on macOS. A D3DTexture is imported by the GPU alone: without it Import returns an error that wraps ErrTextureUnsupported.
+A Dmabuf is imported by the GPU that draws the windows when it takes its format and reaches its memory (Device), and its frames are drawn without the CPU. Otherwise a Dmabuf with one linear plane (modifier 0) is mapped, and copied by the CPU for every frame that becomes ready, on a goroutine of Tela's. An IOSurface is always copied so: no GPU of Tela's draws on macOS. A D3DTexture is imported by the GPU alone: without it Import returns an error that wraps ErrTextureUnsupported.
 
-Import may be called from any goroutine, the UI thread included. It waits for the GPU's frame being drawn, if there is one, and for nothing else: not for the UI thread.
+Import in a goroutine (UseGo). It waits for the GPU to open, as Device does, and for the frame that it is drawing; it does not wait for the UI thread, which may call it too, but whose window stops meanwhile. In the first build nothing opens the GPU yet, and a buffer imported there stays a mapped one.
 
 A GPU may be lost while the app runs (its driver was reset). Nothing has to be imported again for linear buffers: they are mapped from then on. The others, Direct3D textures included, show nothing any more, and Submit returns an error that wraps ErrTextureUnsupported for them: ask Device again, and import buffers of a format it has.
 

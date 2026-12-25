@@ -953,10 +953,12 @@ type TextureDevice struct {
 // 'RGBA' on macOS, none on Windows. A GPU that imports nothing has its
 // identity alone.
 //
-// The GPU opens with the first window: call it in an effect or a goroutine,
-// not in a build. The answer changes when the device is lost, or when the
-// GPU failed for every window: ask again when Import or Submit returns an
-// error that wraps ErrTextureUnsupported.
+// The GPU opens beside the first frames, and Device waits for it: a tenth of
+// a second, or a second or two when the driver never compiled Tela's shaders.
+// Call it in a goroutine (UseGo), not in a build or an effect, where the
+// window would stop for as long. The answer changes when the device is lost,
+// or when the GPU failed for every window: ask again when Import or Submit
+// returns an error that wraps ErrTextureUnsupported.
 func (x *Texture) Device() TextureDevice {
 	if imp := x.importer(); imp != nil {
 		return imp.textureDevice()

@@ -25,11 +25,13 @@ type choice struct {
 // changes; else a loop (stream) draws into tex until the component unmounts or
 // another renderer is chosen.
 func useFrames(tex *tela.Texture, in *tela.GameInput, ctl *controls, d Demo, c choice) *tela.Value[Status] {
-	status := tela.UseValue(Status{Still: d.Still})
+	status := tela.UseValue(Status{Still: d.Still, Device: deviceName(tela.TextureDevice{})})
 
 	drawn := func(size tela.TextureSize) {
 		if w, h, ok := drawStill(tex, size, ctl.picture(), d.At); ok {
-			status.Set(Status{Still: d.Still, Device: deviceName(tex.Device()), Painter: softwareName, Size: size, Width: w, Height: h})
+			status.Update(func(s Status) Status {
+				return Status{Still: d.Still, Device: s.Device, Painter: softwareName, Size: size, Width: w, Height: h}
+			})
 		}
 	}
 	tela.UseLayoutEffect(func() func() {
@@ -59,7 +61,12 @@ func useFrames(tex *tela.Texture, in *tela.GameInput, ctl *controls, d Demo, c c
 	tela.UseGo(func(ctx context.Context) {
 		if !c.still {
 			stream(ctx, tex, in, ctl, c.mode, status.Set)
+			return
 		}
+		// Not where the still is drawn, on the UI thread: Device waits for
+		// the GPU to open.
+		name := deviceName(tex.Device())
+		status.Update(func(s Status) Status { s.Device = name; return s })
 	}, c.mode, c.still)
 	return status
 }

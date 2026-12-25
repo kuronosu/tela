@@ -189,8 +189,8 @@ type IOSurface = core.IOSurface
 // it lies; an _SRGB texture is copied once per frame on the GPU. Without that
 // GPU, of another adapter, and on other systems, Import returns an error
 // that wraps [ErrTextureUnsupported]: submit pixels with
-// Texture.SubmitImage instead. Import in an effect or a goroutine: the GPU
-// opens with the first window.
+// Texture.SubmitImage instead. Device and Import wait for the GPU to open:
+// call them in a goroutine ([UseGo]).
 //
 // With KeyedMutex, Tela acquires the texture's keyed mutex with Key before
 // each of its reads and releases it with Key after them
