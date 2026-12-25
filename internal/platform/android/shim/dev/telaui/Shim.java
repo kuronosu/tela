@@ -4,7 +4,8 @@ package dev.telaui;
 final class Shim {
     static final int FRAME = 1, SHOW_KEYS = 2, HIDE_KEYS = 4, TEXT = 8, FINISH = 16, WRITE_CLIP = 32,
             READ_CLIP = 64, CLIP_TYPES = 128, BARS = 256, LEAVE = 512,
-            FOCUS = 1024, UNFOCUS = 2048, MICROPHONE = 4096;
+            FOCUS = 1024, UNFOCUS = 2048, MICROPHONE = 4096,
+            AWAKE = 8192, REQUEST = 16384, NETWORK = 32768;
     static final int UPDATE_LENGTH = 0, UPDATE_ANCHOR = 1, UPDATE_CURSOR = 2, UPDATE_MARK_START = 3,
             UPDATE_MARK_END = 4, UPDATE_RESTART = 5;
     static final int CLIP_NOTHING = 0, CLIP_OWN = 1, CLIP_TEXT = 2, CLIP_HAS_TEXT = 3;
@@ -30,6 +31,10 @@ final class Shim {
     static native int copied();
     static native void clip(int kind);
     static native void sound(int event);
+    static native int awake();
+    static native int request();
+    static native void shared(int id, int how);
+    static native void network(int online);
 
     /** Sends the units [from, to) of s, for the function called next. */
     static void send(CharSequence s, int from, int to) {

@@ -32,6 +32,9 @@ const (
 	flagFocus                  // ask for the audio focus
 	flagUnfocus                // give it back
 	flagMicrophone             // ask for the permission to record
+	flagAwake                  // take whether the screen stays on
+	flagRequest                // take the requests: a link, a sheet to share
+	flagNetwork                // tell whether there is a network, from now on
 )
 
 // hostState is what the Activity and the backend share. An Activity can come
@@ -50,6 +53,8 @@ type hostState struct {
 	update textUpdate // the last one for the copy of the text field
 	taken  int32      // the number of the last one it took
 	clip   []uint16   // the text for the clipboard
+	awake  bool       // the screen stays on
+	wants  [][]uint16 // the requests (request in desktop.go)
 	bars   [2]int32   // ARGB, what is under the bars at the top and at the bottom; 0 before the first frame
 
 	surface surfaceState

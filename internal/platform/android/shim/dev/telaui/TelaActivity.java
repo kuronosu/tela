@@ -2,6 +2,7 @@ package dev.telaui;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -87,6 +88,7 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         bars(getResources().getConfiguration());
+        awake();
         view.requestFocus();
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         if (Build.VERSION.SDK_INT >= 33) {
@@ -124,7 +126,15 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
     }
 
     @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        Share.closed();
+    }
+
+    @Override
     protected void onDestroy() {
+        if (isFinishing()) {
+            Share.closed(); // nobody would tell
+        }
         getMainLooper().getQueue().removeOnFileDescriptorEventListener(signal.getFileDescriptor());
         super.onDestroy();
     }
@@ -169,6 +179,11 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         getWindow().getInsetsController().setSystemBarsAppearance(
                 (light(top == 0 ? none : top) ? status : 0) | (light(bottom == 0 ? none : bottom) ? buttons : 0),
                 status | buttons);
+    }
+
+    private void awake() {
+        getWindow().setFlags(Shim.awake() != 0 ? WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON : 0,
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     /** platform.LightColor. */
@@ -264,6 +279,15 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         }
         if ((f & Shim.MICROPHONE) != 0) {
             Sound.microphone(this);
+        }
+        if ((f & Shim.AWAKE) != 0) {
+            awake();
+        }
+        if ((f & Shim.NETWORK) != 0) {
+            Services.network(this);
+        }
+        if ((f & Shim.REQUEST) != 0) {
+            Services.requests(this);
         }
         if ((f & Shim.FINISH) != 0) {
             finishAndRemoveTask();
