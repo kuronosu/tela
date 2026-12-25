@@ -520,7 +520,7 @@ type paragraph struct {
 	atomMax []float32
 	// frags caches the inline fragments for the lines of fragAt.
 	frags  []text.InlineFragment
-	fragAt [2]float32
+	fragAt [3]float32
 	// ver counts the changes of what painting the paragraph reads beyond
 	// its layout object and width: a commit, new paints, a new scale, a
 	// new style of an inline element, its part of the static selection
@@ -575,7 +575,7 @@ func (p *paragraph) rescale(t *Tree, b *Box) {
 	p.lay.SetScale(t.scale)
 	p.ver++
 	t.markPlace(b)
-	p.inkAt, p.fragAt = [3]float32{}, [2]float32{}
+	p.inkAt, p.fragAt = [3]float32{}, [3]float32{}
 	p.brokeAt = float32(math.NaN())
 	t.markContent(b)
 	t.dirty()
@@ -605,7 +605,7 @@ func (p *paragraph) prepare(t *Tree, w float32) {
 		for i, bi := range p.atomBox {
 			p.setAtom(bi, p.final[i])
 		}
-		p.sized, p.fragAt = true, [2]float32{}
+		p.sized, p.fragAt = true, [3]float32{}
 		p.brokeAt = float32(math.NaN())
 	}
 	if p.brokeAt == w && p.alignedAt == w {
@@ -662,7 +662,7 @@ func (p *paragraph) offsetInlines(w float32) {
 		p.inkAt = [3]float32{}
 	}
 	if changed {
-		p.fragAt = [2]float32{}
+		p.fragAt = [3]float32{}
 		p.ver++ // what painting reads (record.go)
 	}
 }
@@ -837,7 +837,7 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 		t.markPlace(b)
 		p.inkAt = [3]float32{}
 	}
-	p.sized, p.fragAt = full, [2]float32{}
+	p.sized, p.fragAt = full, [3]float32{}
 	p.brokeAt = float32(math.NaN())
 	if oneLine && !full {
 		p.breakAt(t, float32(math.Inf(1)))
@@ -1127,7 +1127,7 @@ func (t *Tree) commitParagraph(b *Box, a *paraAssembler) bool {
 // and forgets what depends on its layout: the lines are broken again and
 // b is laid out again.
 func (t *Tree) shapeParagraph(b *Box, p *paragraph) {
-	p.final, p.sized, p.fragAt = nil, false, [2]float32{}
+	p.final, p.sized, p.fragAt = nil, false, [3]float32{}
 	t.semGeomBox(b) // the bounds of its texts and inline elements
 	t.markPlace(b)
 	p.inkAt = [3]float32{}

@@ -80,7 +80,7 @@ func (p *paragraph) fragments() []text.InlineFragment {
 	if p.lay == nil || len(p.inl) == 0 {
 		return nil
 	}
-	key := [2]float32{p.brokeAt, p.alignedAt}
+	key := [3]float32{p.brokeAt, p.alignedAt, 1}
 	if p.fragAt != key || p.frags == nil {
 		p.frags = p.lay.InlineFragments(p.frags[:0])
 		if p.frags == nil {

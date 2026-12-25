@@ -364,3 +364,12 @@ func TestHitAreaOfInlineElements(t *testing.T) {
 		}
 	})
 }
+
+// TestInlineElementOfNoWidth: an inline element in a paragraph that is left 0
+// pixels wide does not keep the size it had.
+func TestInlineElementOfNoWidth(t *testing.T) {
+	likeMounted(t, 200, 100,
+		func() Node { return button(span(Key("s"), Class("bg-red-500"), input(Key("i")))) },
+		func() Node { return button(button(Key("b")), span(Key("s"), Class("bg-red-500"))) },
+	)
+}
