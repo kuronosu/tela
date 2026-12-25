@@ -166,7 +166,7 @@ func (r *robot) find(uid string) uint32 {
 	return 0
 }
 
-func index(input bool) int {
+func sideOf(input bool) int {
 	if input {
 		return 1
 	}
@@ -184,7 +184,7 @@ func (r *robot) describe(id uint32, input bool) (hardware, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	d := &r.side[index(input)]
+	d := &r.side[sideOf(input)]
 	if !d.probed || d.era != era {
 		d.h = r.probe(input)
 		d.probed, d.era = !input || r.mayIn, era
@@ -233,7 +233,7 @@ func (r *robot) setBuffer(id, frames uint32) uint32 {
 	input := id == r.byDefault(true)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	d := &r.side[index(input)]
+	d := &r.side[sideOf(input)]
 	if burst := d.h.bufferMin; burst > 0 {
 		frames = min(max((frames+burst/2)/burst, 1), maxSlice/burst) * burst
 	}
@@ -333,7 +333,7 @@ type track struct {
 
 func (r *robot) open(cfg unitConfig) (unit, error) {
 	r.mu.Lock()
-	d := &r.side[index(cfg.input)]
+	d := &r.side[sideOf(cfg.input)]
 	h := d.h
 	r.mu.Unlock()
 	if h.rate == 0 {
@@ -469,10 +469,11 @@ func (u *track) run(quit, done chan struct{}) {
 			}
 			n = u.cycle()
 		}
-		if err != nil {
-		} else if u.cfg.input {
+		switch {
+		case err != nil:
+		case u.cfg.input:
 			err = u.take(out[:n*u.s.Channels], in)
-		} else {
+		default:
 			err = u.give(in[:n*u.cfg.channels], out[:n*u.s.Channels])
 		}
 		if err == nil {
