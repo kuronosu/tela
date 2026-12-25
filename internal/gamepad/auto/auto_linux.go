@@ -2,6 +2,9 @@
 
 package auto
 
-import "github.com/kuronosu/tela/internal/gamepad"
+import (
+	"github.com/kuronosu/tela/internal/gamepad"
+	"github.com/kuronosu/tela/internal/gamepad/evdev"
+)
 
-func open(gamepad.Sink) gamepad.Driver { return nil }
+func open(sink gamepad.Sink) gamepad.Driver { return evdev.Open(sink) }
