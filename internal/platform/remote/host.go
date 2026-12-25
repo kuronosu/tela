@@ -231,6 +231,14 @@ func (h *Host) Addr() string { return h.addr }
 // Backend returns the backend of the real windows.
 func (h *Host) Backend() platform.Backend { return h.b }
 
+// Settings returns the system settings the children last saw, after
+// HostOptions.Settings. Safe from any goroutine.
+func (h *Host) Settings() platform.SystemSettings {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.settings
+}
+
 // Run runs the backend's event loop with the host as its handler.
 func (h *Host) Run() error { return h.b.Run(h) }
 

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -105,7 +106,6 @@ func generateTestSource(in testgenInput) ([]byte, error) {
 		for _, st := range seg.steps {
 			lines, t, tl := stepLines(st, seg)
 			usesTime, usesTela = usesTime || t, usesTela || tl
-			body = append(body, lines...)
 			steps++
 			ex := expectations(st.before, st.after)
 			for _, l := range ex {
@@ -113,7 +113,17 @@ func generateTestSource(in testgenInput) ([]byte, error) {
 					checks++
 				}
 			}
-			body = append(body, ex...)
+			lines = append(slices.Clone(lines), ex...)
+			if st.on != "" {
+				for i, l := range lines {
+					if rest, ok := strings.CutPrefix(l, "app."); ok {
+						lines[i] = st.on + "." + rest
+					}
+				}
+			}
+			body = append(body, st.pre...)
+			body = append(body, lines...)
+			body = append(body, st.post...)
 		}
 	}
 	if steps == 0 {
@@ -349,6 +359,9 @@ type sessionTest struct {
 	rec      *mcpRecorder
 	contract contract
 	hasApp   bool
+	// partial writes the steps up to an action that broke the recording,
+	// for a session that cannot mount its screen afresh.
+	partial bool
 	// touch makes a change to the test file (the headless server keeps the
 	// change from rebuilding its instance); nil runs it as is.
 	touch func(change func() error) error
@@ -467,8 +480,15 @@ func writeSessionTest(ctx context.Context, o *mcpOut, st sessionTest, fn, path s
 		return o.result()
 	}
 	if st.rec.interrupted() {
-		o.fail("nothing to write: an action was cancelled while it ran, or acted where a test of the screen cannot follow, so the recording after it would not match. Call open to mount the screen afresh (state reset) and act again, then call test")
-		return o.result()
+		switch {
+		case !st.partial:
+			o.fail("nothing to write: an action was cancelled while it ran, or acted where a test of the screen cannot follow, so the recording after it would not match. Call open to mount the screen afresh (state reset) and act again, then call test")
+			return o.result()
+		case st.rec.count() == 0:
+			o.fail("nothing to write: the first action was cancelled or failed part-way, or acted on a window a test cannot name (two with its title), so there is no recording to replay. Save a source file (tela dev builds the app again and the recording starts over) and act again, then call test")
+			return o.result()
+		}
+		o.notes = append(o.notes, "The test stops before an action that was cancelled or failed part-way, or acted on a window a test cannot name (two with its title): what was done from there on is not in it. Save a source file to record again.")
 	}
 	if st.rec.count() == 0 {
 		o.fail("nothing to write: no acting call (click, fill, press, hover, scroll, drag, wait, resize, prefer) has been made since the screen was mounted or the source was last rebuilt. Act on the screen, then call test")

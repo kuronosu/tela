@@ -108,8 +108,8 @@ type attachSession struct {
 	// one the logs tool listed.
 	logSeen, logRead uint64
 	logsInit         bool
-	// rec records the acting calls on the app's first window since the
-	// app was last built, for the test tool; filming, while the film tool
+	// rec records the acting calls on the app's windows since the app was
+	// last built, for the test tool; filming, while the film tool
 	// runs an acting tool, takes the frames after its input.
 	rec     mcpRecorder
 	filming *attachFilm

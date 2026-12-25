@@ -27,6 +27,12 @@ type mcpStep struct {
 	// lines are the Go lines of a step that has no request of its own
 	// (the preferences set live).
 	lines []string
+	// on is what the step's action and checks act on in place of app: the
+	// expression of another window ("" for the app's first one). pre and
+	// post are lines before the action and after its checks. All three are
+	// what --attach sees of the app's windows.
+	on        string
+	pre, post []string
 }
 
 // mcpSegment is a mount of the screen and what was done to it.
@@ -37,8 +43,15 @@ type mcpSegment struct {
 	// interrupted is set when a call was cancelled while it acted: part of
 	// its effect may have happened, so the steps after it would not follow
 	// what the screen does. Nothing more is recorded in the segment, and the
-	// test tool refuses it; a new mount (open) starts another.
+	// test tool refuses it; a new mount (open) starts another. Under
+	// --attach, which cannot mount afresh, the test tool writes the steps
+	// up to there.
 	interrupted bool
+	// sizes are the logical sizes of the windows, by on, and dark the
+	// color scheme at the last step: --attach writes what changed between
+	// two actions.
+	sizes map[string][2]float64
+	dark  bool
 }
 
 // mcpRecorder is the session's recording.

@@ -925,13 +925,49 @@ func fakeScreen() tela.Node {
 	if text, res := s.tool(t, "test", `{"name": "attached flow"}`); !res.IsError || !strings.Contains(text, "nothing to write") {
 		t.Errorf("test after a reload: %v %s", res.IsError, text)
 	}
-	// An action on another window: a test of the screen cannot follow.
+	// What a test cannot type fails before anything is sent.
+	s.mustTool(t, "click", `{"ref": "e1"}`)
+	if text, res := s.tool(t, "press", `{"ref": "e2", "key": "Nope"}`); !res.IsError || !strings.Contains(text, `key "Nope"`) {
+		t.Errorf("press of no key: %v %s", res.IsError, text)
+	}
+	// A window resized, the system gone dark, and actions on another
+	// window, which closes itself.
 	app.mu.Lock()
-	app.wins = append(app.wins, toolsWindow{ID: 2, Title: "Settings", Width: 300, Height: 200, Scale: 1, Visible: true, Active: true})
+	app.wins[0].Width, app.wins[0].Height, app.wins[0].Dark = 640, 480, true
+	app.wins = append(app.wins, toolsWindow{ID: 2, Title: "Settings", Width: 300, Height: 200, Scale: 1, Visible: true, Active: true, Dark: true})
+	app.mu.Unlock()
+	s.mustTool(t, "hover", `{"x": 5, "y": 5}`)
+	s.mustTool(t, "hover", `{"x": 5, "y": 5, "window": 2}`)
+	if len(s.rec.segs) != 1 || s.rec.interrupted() {
+		t.Fatalf("recording: %+v", s.rec.segs)
+	}
+	src, err := generateTestSource(testgenInput{Pkg: "mcpapp", Func: "TestWindows", Segments: s.rec.segs, Contract: contractPreview})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantIn(t, "two windows", string(src),
+		"app.SetDarkMode(true)\n\tapp.Resize(640, 480)\n\tapp.MouseMove(5, 5)",
+		"app.Window(\"Settings\").Resize(300, 200)\n\tapp.Window(\"Settings\").MouseMove(5, 5)")
+
+	// A window whose title another one has cannot be named: the test is
+	// written up to there.
+	app.mu.Lock()
+	app.wins = app.wins[:1]
+	app.wins[0].Width, app.wins[0].Height, app.wins[0].Dark = 480, 400, false
+	app.mu.Unlock()
+	app.reload()
+	s.mustTool(t, "hover", `{"x": 5, "y": 5}`)
+	app.mu.Lock()
+	app.wins = append(app.wins, toolsWindow{ID: 2, Title: "devapp", Width: 300, Height: 200, Scale: 1, Visible: true, Active: true})
 	app.mu.Unlock()
 	s.mustTool(t, "hover", `{"x": 5, "y": 5, "window": 2}`)
-	s.mustTool(t, "hover", `{"x": 5, "y": 5}`)
-	if text, res := s.tool(t, "test", `{"name": "attached flow"}`); !res.IsError || !strings.Contains(text, "another window") {
-		t.Errorf("test after an action on another window: %v %s", res.IsError, text)
+	s.mustTool(t, "hover", `{"x": 9, "y": 9}`)
+	app.mu.Lock()
+	app.wins = app.wins[:1]
+	app.mu.Unlock()
+	text = s.mustTool(t, "test", `{"name": "attached flow"}`)
+	wantIn(t, "test of a broken recording", text, "TestAttachedFlow passes", "The test stops before an action")
+	if strings.Contains(text, "MouseMove(9, 9)") {
+		t.Errorf("a step after the recording broke was written:\n%s", text)
 	}
 }
