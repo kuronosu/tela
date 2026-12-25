@@ -138,7 +138,7 @@ AppImage, a deb or a flatpak, a zip or an MSIX, a macOS application or a web app
 | [Windows and desktop](docs/wiki/Windows-and-Desktop.md) | Several windows, custom title bars, dialogs, tray, notifications, menus, shortcuts, deep links, secrets, [updates](docs/wiki/Updates.md) |
 | [Web apps](docs/wiki/Web-Apps.md) | The same app in a browser, pages rendered on the server, and typed calls between the two |
 | [Canvas](docs/wiki/Canvas.md), [icons](docs/wiki/Icons.md), PDF | The browser's 2D drawing API, SVG, printing |
-| [Audio](docs/wiki/Audio.md), [video](docs/wiki/Video.md), [camera](docs/wiki/Camera.md) | Players and recording with HTML's names; the camera not on macOS yet |
+| [Audio](docs/wiki/Audio.md), [video](docs/wiki/Video.md), [camera](docs/wiki/Camera.md) | Players, recording and photos, with HTML's names |
 | [Testing](docs/wiki/Testing.md) | Mount, click, expect and compare images, without a window |
 
 ## Examples
@@ -224,7 +224,7 @@ features and what each system has of them. In short:
   second.
 - **A browser** has no tray, global shortcuts, native menus or place for
   secrets.
-- **The camera** works on Linux, Windows and in a browser, not on macOS yet.
+- **The camera** was never tried on a Mac.
 
 The rest is in [known limitations](docs/LIMITATIONS.md), and what comes next in
 the [roadmap](docs/ROADMAP.md).

@@ -11,9 +11,9 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Platform and desktop
 
 - **Notifications (ADR-400):** on Linux and in the browser a click after the process ended, or the page closed, is lost, and `Notification.Open` with it. On Linux it takes the notification portal and D-Bus activation (`DBusActivatable` and a D-Bus service file in every package), and then the desktop does not tell that a notification closed. In the browser it takes a service worker. On Windows a click while the app starts, before `Run`, only raises the window.
-- **File watcher on Windows:** on FAT, which keeps no change time, the poller (it stands in for the native watcher) and `tela mcp` miss a write that keeps the size and puts back the modification time.
-- **Browser services (ADR-370 to ADR-375):** macOS has no camera, Linux no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`.
-- **Camera (ADR-409, ADR-411):** Linux has only V4L2: no laptop cameras that need libcamera, and no portal, so a Flatpak needs `--device=all`. Windows refuses one that gives only H.264 or RGB, and knows no side.
+- **File watcher on Windows:** on FAT, which keeps no change time, the poller and `tela mcp` miss a write that keeps the size and puts back the modification time.
+- **Browser services (ADR-370 to ADR-375):** Linux has no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`.
+- **Camera (ADR-409, ADR-411, ADR-413):** Linux has only V4L2: no laptop cameras that need libcamera, and no portal, so a Flatpak needs `--device=all`. Windows refuses one that gives only H.264 or RGB, and knows no side. The macOS driver was never run.
 - **Pointer lock (ADR-404):** on Wayland without `wp_cursor_shape_manager_v1` the cursor stays visible. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. When the system refuses a request later than a second, one made meanwhile is refused with it. `tela mcp` does not record the motion of a locked mouse.
 - **Gamepads (ADR-407):** on Linux one that does not follow the kernel's gamepad specification (some generic ones, a left Joy-Con alone) is missing or has its buttons elsewhere. On Windows only those of XInput, four at most: a PlayStation or a Switch pad needs something like Steam Input. On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
 - **AT-SPI (ADR-387):** no Hypertext, whose U+FFFC Orca's default script drops with the link's words.
@@ -27,7 +27,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 - **Hyphenation (ADR-270):** a word does not break inside a ligature (`of-fice` in Source Serif 4, where ffi is one glyph), but at its other points; Chromium shapes both halves again. There is no German dictionary: Chromium's patterns (hyph-utf8's de-1996, MIT license) are about 70 KB compressed.
 - **Fonts (ADR-269):** in text without a language, an installed CJK family that has every character wins over one that lacks some, so Japanese with a Chinese name in it may be all in a Chinese font. An installed family is emboldened by the @font-face rule (from 600, if it has nothing from 600); Chromium on Linux emboldens a named one more than 200 above its weight.
-- **Font memory (ADR-279):** go-text gets the full glyf and gvar of a variable font without HVAR or GPOS lookups, the outlines of any font with kerx, and always CFF2: it reads glyph extents and advances from its own copy of the tables, without functions of the caller as HarfBuzz has.
+- **Font memory (ADR-279):** go-text gets the full glyf and gvar of a variable font without HVAR or GPOS lookups, the outlines of any font with kerx, and always CFF2: it reads glyph extents and advances from its own copy of the tables.
 - **Selection (ADR-271):**
   - The copy is plain text only, and an app cannot cancel the drag of a selection.
   - A selection that covers more than 256 rows of a `VirtualList` is cleared when the row of one of its ends unmounts. One with both ends outside the list copies only the rows that are mounted.
@@ -37,7 +37,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 - **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted.
 - **Layout against Chromium:** a `min-h-*` over `h-fit` gives its height to a child in percent. A `w-min flex-wrap` row is too wide with an item whose basis is larger than its content. `width: stretch` does nothing on a canvas or a field in a flex container, a canvas with `min-w-0` widens a `w-min` grid, and fields with margins that are children of a block can differ in size.
-- **kit (ADR-263):** an `Input` whose `EndContent` is wider than an icon button, and an `Alert` whose `Action` is over 60 px, rebuild once after mount to make room for it, as Tela has no padding that follows a `Value`. The Chromium pages of Tela-only pieces need the Tailwind CLI.
+- **kit (ADR-263):** an `Input` whose `EndContent` is wider than an icon button, and an `Alert` whose `Action` is over 60 px, rebuild once after mount. The Chromium pages of Tela-only pieces need the Tailwind CLI.
 - **SVG (ADR-095, ADR-329):** in CSS, ignored are `min()`, `max()` and `clamp()`, the `translate`, `scale` and `rotate` properties, gradients and images in the root's `background`, and a `mask` with more than one layer or with a gradient (Chromium draws them). Text past 2^19 characters is not drawn.
 - **Printing against Chromium (ADR-330, ADR-334):**
   - Text that overflows a row's item sideways is torn after a break: each item would need a list of its own, which its positioned descendants leave.
@@ -81,7 +81,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 - Ctrl+Enter on a link opens no new tab. A list's first frame is slow (0.15 s for 300 rows). Pages do not have the `tela.FontURL` fonts of files with `//go:build js`.
 - Two tabs that rewrite one big file may keep the earlier one; a hidden tab that is killed can lose the last change of a file over 100 KB.
-- A screen reader cannot select text of the page outside fields: the platform contract has no action for it.
+- A screen reader cannot select text of the page outside fields.
 - Sound uses the default output, and recording loses samples in frames over 85 ms. 1080p video needs WebGPU and https.
 - In a server's pages `i18n.T` and Tela's own labels keep the server's language; `i18n.UseLocale` gives the visitor's. Forms without the program have no checkbox, select or files. Offline, an app with a server opens only the program's page.
 
@@ -127,6 +127,7 @@ This session gates v1.0's "macOS supported".
 - [ ] Gamepads (ADR-407), never run on a Mac: `go test -v ./internal/gamepad/gamecontroller` with a pad connected; an app sees the pads connected before and after its first `Pad`, also under `tela dev`; every button by its place, on a Nintendo pad too; Home, Menu and Options with and without the focus; the rumble; a pad that goes and comes back
 - [ ] Sound: `examples/player` on speakers and over Bluetooth, at 44.1 and 48 kHz (clicks, latency), a device unplugged, sleep, the microphone's prompt from the bundle and from the Terminal, Now Playing and the media keys
 - [ ] Video: the player and `kit.Video` in fullscreen
+- [ ] Camera (ADR-413), never run: the tests of `internal/camera/device/avf`, with `TestLiveCamera`; the prompt from a bundle, Terminal and an editor; the light goes out; unplugging, sleep, a closed lid, an iPhone
 - [ ] Browser services (ADR-375): the badge, a logout with unsaved changes, the share sheet, the location prompt
 
 ### Windows on real hardware
@@ -178,7 +179,7 @@ On Hyprland, a headless sway, GNOME or KDE.
 - [ ] Printing: `TestLivePrint` (`internal/platform/internal/freedesktop`) with a print portal (GTK, GNOME or KDE), to a file
 - [ ] Drag and drop, and clipboard data (images, files, rich text), with real apps on Wayland and X11: only a drop from Nautilus into a Wayland window has been tried; text dropped into a field; text drags within a window, between windows and apps (move, and Ctrl to copy)
 - [ ] The drag autoscroll of a scroll container and the drag image; static text selection with real presses (double and triple click, Ctrl+C into another app)
-- [ ] Camera (ADR-409), never turned on: `TELA_LIVE=1 go test -v -run LiveCamera ./internal/camera/device/v4l2`; the light goes out, and unplugging it while it is open
+- [ ] Camera (ADR-409), never turned on: `TELA_LIVE=1 go test -v -run LiveCamera ./internal/camera/device/v4l2`; the light goes out; unplugging
 - [ ] Sound: the media controls and keys of GNOME and KDE with `examples/player`, `playerctl`, PulseAudio on real hardware
 - [ ] Video: X11's pacing on a 144 Hz monitor (ADR-343), `kit.Video` in fullscreen on Wayland and X11
 - [ ] `examples/notes`: sign in through a real browser with its demo server and a real one, the Secret Service's unlock prompts, desktop entry actions in the launchers (the entry is `NoDisplay`)

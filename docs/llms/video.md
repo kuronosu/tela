@@ -1,6 +1,6 @@
 # Recipe: video
 
-Questions: how to play a video with controls; which formats and codecs play; how frames and sound stay in sync; how to size the picture; how to test a video; H.264 and AAC (in a browser only); the camera (not on macOS); what is not there (captions).
+Questions: how to play a video with controls; which formats and codecs play; how frames and sound stay in sync; how to size the picture; how to test a video; H.264 and AAC (in a browser only); the camera; what is not there (captions).
 
 Package `video` follows HTML's `<video>`. `video.UsePlayer` returns a `*video.Player` that works as `audio.Player` does (recipe audio): the same methods, and state in `tela.Value` fields that only it sets, plus `VideoWidth` and `VideoHeight`. `View(props...)` shows the frames. A paused player runs nothing.
 
@@ -66,7 +66,7 @@ func TestTrailer(t *testing.T) {
 }
 ```
 
-**Camera** (package `camera`): on Linux and Windows, and in browsers on a secure page; on macOS `Err` is `camera.ErrUnsupported`. `cam := camera.UseCamera()`, `cam.View(...)`, `cam.JPEG(85)`; mount it when the user asks for it.
+**Camera** (package `camera`): on the desktop, and in browsers on a secure page; on macOS (never tried on a Mac) `tela.App` says why: `Services: tela.Services{Camera: "Scan tickets"}`. `cam := camera.UseCamera()`, `cam.View(...)`, `cam.JPEG(85)`; mount it when the user asks for it.
 
 **Controls:** `kit.Video{Player: p}` (recipe kit): play, seek, volume, time, fullscreen, keys. **Not there:** H.264, HEVC and AAC on a desktop, captions, playback rate.
 

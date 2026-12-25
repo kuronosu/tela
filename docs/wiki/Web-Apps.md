@@ -430,7 +430,7 @@ browser:
 | Threads | Goroutines run on every core | All on one thread: a long computation freezes the page, so give it to the server |
 | Audio | Plays and records | The same, once the user clicked or pressed a key in the page; the microphone needs https ([more](Audio#in-a-browser)) |
 | Location | `desktop.CurrentLocation` and `UseLocation` | The same, on pages over https ([more](Desktop-Integration#location)). `web.Handler` lets its own pages ask; a frame of another site needs `allow="geolocation"` |
-| Camera | `camera.UseCamera` on Linux, and `camera.ErrUnsupported` on Windows and macOS | The same as on Linux, over https ([more](Camera)) |
+| Camera | `camera.UseCamera` | The same, over https ([more](Camera)) |
 | Other servers | Any | CORS, and the page's policy: `web.CSP("connect-src", ...)` |
 | Links | Your `OnClick` follows them, with `tela.OpenURL`; `router.Link` goes to a page of the app | The same, and in a page without a program the browser follows them. With Ctrl, Command or Shift, or the middle button, they open in another tab or window. An `OnClick` that takes the event keeps such a click with `PreventDefault` |
 | Keys | The app's | The browser keeps some, such as Ctrl+T and Ctrl+W |

@@ -1,9 +1,8 @@
 # Camera
 
 [Package `camera`](https://pkg.go.dev/github.com/kuronosu/tela/camera) shows what
-a camera sees, takes photos and gives the pictures to the app. It works on Linux, on
-Windows and in a browser. Tela has no camera driver for macOS yet: there `Err` is
-`camera.ErrUnsupported`, so the same code runs and can say so.
+a camera sees, takes photos and gives the pictures to the app. It works on Linux,
+Windows and macOS, and in a browser. On macOS it was never tried on a real Mac.
 
 ```go
 import "github.com/kuronosu/tela/camera"
@@ -40,7 +39,7 @@ fields that only the camera sets.
 
 | Option | |
 |---|---|
-| `Facing(camera.Front)`, `Facing(camera.Back)` | The camera on that side, if there is one. On Linux and Windows Tela does not know the side: any |
+| `Facing(camera.Front)`, `Facing(camera.Back)` | The camera on that side, if there is one. On Linux, on Windows and for a USB camera of a Mac Tela does not know the side: any |
 | `DeviceID(id)` | One of `camera.UseDevices()`, and no other |
 | `Size(w, h)`, `FrameRate(fps)` | Wishes: 1280 by 720 and 30 without them; the camera gives the nearest |
 | `Mirror(true)` | `View` shows it as a mirror, as people expect of a front camera. Photos and frames are never mirrored |
@@ -79,7 +78,7 @@ during the call; `f.Image()` is a copy to keep.
 
 | `errors.Is(err, ...)` | |
 |---|---|
-| `camera.ErrPermission` | The user said no, or took it back, or the page's `Permissions-Policy` forbids it. Most browsers do not ask again: the user allows it in the settings of the site. On Linux, the user may not open `/dev/video*`; on Windows, its privacy settings |
+| `camera.ErrPermission` | The user said no, or took it back, or the page's `Permissions-Policy` forbids it. Most browsers do not ask again: the user allows it in the settings of the site. On Linux, the user may not open `/dev/video*`; on Windows and macOS, its privacy settings |
 | `camera.ErrInsecure` | The page is not on https, nor on localhost |
 | `camera.ErrNoCamera` | There is none, or it was unplugged |
 | `camera.ErrInUse` | Another program has it |
@@ -131,6 +130,28 @@ that other programs make.
 - An N edition of Windows needs its Media Feature Pack, and a Windows Server the feature
   Server-Media-Foundation: without them `Err` is `camera.ErrUnsupported` and says so.
 - An [MSIX](CLI#msix) declares the camera with `tela.Services{Camera: "why"}`.
+
+## On macOS
+
+It uses AVFoundation: the Mac's camera, those of USB, an iPhone nearby (Continuity
+Camera) and the virtual ones that other programs make. It is written from Apple's
+documentation and was never run on a Mac.
+
+- Say why in `tela.App`: `Services: tela.Services{Camera: "Scan tickets"}`. `tela build`
+  and `tela package` write it as the `NSCameraUsageDescription`, with the entitlement.
+  macOS shows it when it asks the user, at the first `Open`.
+- macOS ends a program that asks without that text. Tela looks first: `Err` is then
+  `camera.ErrPermission` and says what is missing.
+- A program started from a terminal, as with `go run`, `tela run` or `tela dev`, asks in the name of
+  the terminal, with its text and its permission. Terminal and iTerm2 have one. The
+  terminal inside an editor may not: `Err` names the editor. Start it from Terminal.
+- macOS asks once. After a no, the user allows it in **System Settings > Privacy &
+  Security > Camera**. A profile or Screen Time may forbid it, and `Err` says so.
+- The size and the rate are chosen as on Linux, and macOS decodes MJPEG.
+- The first camera is the Mac's own. An iPhone, and the camera of a laptop whose lid is
+  closed, come last.
+- When the Mac sleeps, or macOS stops the camera, `Err` says so if no picture comes in
+  three seconds. `cam.Open()` turns it on again.
 
 ## In a browser
 

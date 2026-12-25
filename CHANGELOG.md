@@ -67,7 +67,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - A guide on the [structure of an app](docs/wiki/App-Structure.md): where the state goes, and how to split a screen that grows (ADR-381). The examples and the apps that `tela new` makes follow it.
 - Dev mode warns when Tab reaches an element with neither a role nor a name.
 - A click on a notification after its app exited says what to open: `Open: "notes:open?id=3"` in `desktop.Notification` and `NotificationAction` arrives in `desktop.UseLaunch`, with the source `desktop.LaunchNotification`, on Windows and macOS, in the app that the click started or in the one that runs. Without an `OnClick` it arrives there on every system while the app runs (ADR-400).
-- Package `camera` works on Linux and Windows too: with the cameras that the kernel has as `/dev/video*` (ADR-409), and with those of Media Foundation (ADR-411).
+- Package `camera` works on the desktop too: on Linux with the cameras that the kernel has as `/dev/video*` (ADR-409), on Windows with Media Foundation (ADR-411), and on macOS with AVFoundation, written without a Mac and never tried on one (ADR-413).
 - `tela dev` carries the location, the screen kept on, the network, the badge, unsaved changes and the share sheet, as in a plain run (ADR-375).
 - On Linux, what the user selects goes to the primary selection, and a middle click pastes it in a text field, on X11 and on a Wayland compositor that has it. A password never goes there.
 - A double click on Windows selects the spaces after the word too, and a right click on a Mac selects the word under it, or the text of its link, before `OnContextMenu`.
