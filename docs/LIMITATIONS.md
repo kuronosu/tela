@@ -73,11 +73,10 @@ A phase that works in the area, or an application that needs one, moves it into 
   - A paused network radio goes on with old data: turn its source off instead (`audio.Stream`). MPRIS has no shuffle or repeat.
   - An idle PulseAudio null sink plays the first sound up to 2 s late, and its clock can jump at the start (2 to 4 video frames dropped).
 - **Video files (ADR-341):**
-  - MP4 reads the first sample entry and the first real edit only, and `sidx` gives the duration but no seeks. A source that cannot seek plays no MP4 with `moov` after `mdat`.
+  - An MP4 whose codec or its configuration changes midway stops there. Of a fragmented one only the first edit counts. A source that cannot seek plays no MP4 with `moov` after `mdat`.
   - Matroska does not resync after a damaged cluster element.
-  - `Duration` is 0 for a fragmented MP4 without `sidx` and a Matroska file without `DURATION` tags.
-  - A file that does not say where its sound ends is read to the end when the sound is shorter (a cursor per MP4 track would fix it), and a seekable one twice.
-  - Offsets in an MP4 may overlap samples, so the packets can add up to more than the file (each one is bounded). Matroska's Opus with a zlib CodecPrivate reads PreSkip before inflating it.
+  - `Duration` is 0 for a fragmented MP4 without any index whose last fragments take over 1 MB, and a Matroska file without `DURATION` tags.
+  - Matroska's Opus with a zlib CodecPrivate reads PreSkip before inflating it.
 - **Video player (ADR-344):** `audio.UseMediaSession` takes an `*audio.Player`, so a video has no media keys nor "now playing". The timer that decodes ahead has no deterministic test.
 
 ### Web

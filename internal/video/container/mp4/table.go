@@ -34,6 +34,8 @@ type sample struct {
 	cto  int64
 	dur  uint32
 	key  bool
+	// entry is the index of its sample entry, from 1.
+	entry uint32
 }
 
 func (t *track) sizeOf(i uint32) uint32 {
@@ -133,7 +135,7 @@ func (t *track) next() (sample, bool) {
 		c.done = true
 		return sample{}, false
 	}
-	s := sample{t: t, off: c.off, size: t.sizeOf(c.sample), dts: c.dts, key: true}
+	s := sample{t: t, off: c.off, size: t.sizeOf(c.sample), dts: c.dts, key: true, entry: u32(t.stsc, c.stsc*12+8)}
 	if c.sttsLeft > 0 {
 		s.dur = u32(t.stts, c.stts*8+4)
 	}

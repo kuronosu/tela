@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -370,19 +372,306 @@ func TestFragmentsOneWay(t *testing.T) {
 func TestSidx(t *testing.T) {
 	v, a := video(1, 30), sound(2, 60)
 	b := fragmented(v, a, false, nil)
-	// A segment index after the movie box: 3 references of 400 ms at a
-	// scale of 1000, from 100 ms.
-	moov := bytes.Index(b, []byte("moof")) - 4
-	sidx := fullBox("sidx", 0, 0, u32(1), u32(1000), u32(100), u32(0), u16(0), u16(3),
-		u32(0), u32(400), u32(0x90000000), u32(0), u32(400), u32(0x90000000), u32(0), u32(400), u32(0x90000000))
-	b = cat(b[:moov], sidx, b[moov:])
-	// The fragments moved: their data offsets are from their moof, so
-	// nothing else changes.
-	d := open(t, b)
+	d := open(t, withSidx(b, 100, 400, false))
 	if d.Duration() != ms(1300) {
 		t.Errorf("duration %v", d.Duration())
 	}
 	same(t, probetest.ReadAll(t, d), expect(v), expect(a))
+	// One before each fragment, as ffmpeg's -movflags dash: none is of the
+	// whole file.
+	d = open(t, withSidx(b, 0, 400, true))
+	if d.Duration() != ms(1200) {
+		t.Errorf("duration %v with an index before each fragment", d.Duration())
+	}
+	same(t, probetest.ReadAll(t, d), expect(v), expect(a))
+	checkSeeks(t, d, seeks)
+	d, err := mp4.Open(probetest.OneWay(bytes.NewReader(withSidx(b, 0, 400, true))))
+	if err != nil || d.Duration() != 0 {
+		t.Errorf("duration %v of a stream with an index before each fragment, %v", d.Duration(), err)
+	}
+}
+
+// TestFragmentDuration finds how long a file lasts that does not say it, from
+// its end.
+func TestFragmentDuration(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		tables bool
+		size   int // of a video packet
+		more   func(b []byte) []byte
+		want   time.Duration
+	}{
+		{"last fragment", false, 10, nil, ms(1200)},
+		{"after samples in the movie box", true, 10, nil, ms(1200)},
+		{"long fragments", false, 10000, nil, ms(1200)},
+		{"fragments of 5 MB", false, 500000, nil, 0},
+		{"fragments of 5 MB and their index", false, 500000, func(b []byte) []byte { return withMfra(b, 400) }, ms(1200)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			v, a := video(1, 30), sound(2, 60)
+			for i := range v.samples {
+				v.samples[i].data = bytes.Repeat([]byte{byte(i)}, c.size)
+			}
+			b := fragmented(v, a, c.tables, nil)
+			if c.more != nil {
+				b = c.more(b)
+			}
+			r := &probetest.Counter{R: bytes.NewReader(b)}
+			d, err := mp4.Open(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.Duration() != c.want {
+				t.Errorf("duration %v, want %v", d.Duration(), c.want)
+			}
+			if r.N > 1300<<10 || c.more != nil && r.N > 200<<10 {
+				t.Errorf("%d bytes read of %d", r.N, len(b))
+			}
+			t.Logf("%d bytes read of %d", r.N, len(b))
+			same(t, probetest.ReadAll(t, d), expect(v), expect(a))
+		})
+	}
+	// Without the time of the fragments, there is nothing to tell.
+	v, a := video(1, 30), sound(2, 60)
+	b := fragmented(v, a, false, func(i int, tf []ftraf) { tf[0].tfdt, tf[1].tfdt = -1, -1 })
+	if d := open(t, b); d.Duration() != 0 {
+		t.Errorf("duration %v without times", d.Duration())
+	}
+}
+
+// TestSeekPoints seeks by what the file says of its fragments: to where the
+// index of all of them goes, reading a few.
+func TestSeekPoints(t *testing.T) {
+	v, a := video(1, 2000), sound(2, 4000)
+	for i := range v.samples {
+		v.samples[i].data = bytes.Repeat([]byte{1, byte(i)}, 5<<10)
+	}
+	plain := fragmented(v, a, false, nil)
+	for name, b := range map[string][]byte{"sidx": withSidx(plain, 0, 400, false), "mfra": withMfra(plain, 400)} {
+		c := &probetest.Counter{R: bytes.NewReader(b)}
+		d, err := mp4.Open(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.Duration() != ms(80000) {
+			t.Errorf("%s: duration %v", name, d.Duration())
+		}
+		all := open(t, plain)
+		for _, at := range []int{0, 39, 400, 799, 800, 40100, 79999, 80000, 100000, 399} {
+			c.N = 0
+			got, err := d.Seek(ms(at))
+			read := c.N
+			want, err2 := all.Seek(ms(at))
+			if err != nil || err2 != nil || got != want {
+				t.Fatalf("%s: seek to %d ms: %v %v, want %v %v", name, at, got, err, want, err2)
+			}
+			for i := range 60 {
+				p, err := d.ReadPacket()
+				q, err2 := all.ReadPacket()
+				if err != err2 || p.Track != q.Track || p.PTS != q.PTS || p.DTS != q.DTS || !bytes.Equal(p.Data, q.Data) {
+					t.Fatalf("%s: after a seek to %d ms, packet %d is of %d at %v, want of %d at %v", name, at, i, p.Track, p.PTS, q.Track, q.PTS)
+				}
+			}
+			if read > 100<<10 {
+				t.Errorf("%s: the seek to %d ms read %d bytes of %d", name, at, read, len(b))
+			}
+		}
+	}
+	// An index that lies: the fragments are read.
+	b := withSidx(plain, 30000, 400, false)
+	d := open(t, b)
+	if got, err := d.Seek(ms(70350)); err != nil || got != ms(70000) {
+		t.Errorf("seek with a wrong index: %v %v", got, err)
+	}
+}
+
+// TestSelect reads one track only, and the file only as far as it goes.
+func TestSelect(t *testing.T) {
+	v, a := video(1, 1000), sound(2, 100) // 40 s, 2 s
+	for i := range v.samples {
+		v.samples[i].data = bytes.Repeat([]byte{1, byte(i)}, 5<<10)
+	}
+	for name, b := range map[string][]byte{
+		"tables":    (&movie{tracks: []*mtrack{v, a}, timescale: 1000}).bytes(),
+		"fragments": fragmentedOf(v, a),
+	} {
+		c := &probetest.Counter{R: bytes.NewReader(b)}
+		d, err := mp4.Open(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.(media.Selector).Select(2)
+		ps := probetest.ReadAll(t, d)
+		same(t, ps, expect(a))
+		if len(ps) != len(a.samples) || c.N > int64(len(b))/10 {
+			t.Errorf("%s: %d packets, %d bytes read of %d", name, len(ps), c.N, len(b))
+		}
+		if got, err := d.Seek(ms(1500)); err != nil || got != ms(1500) {
+			t.Errorf("%s: seek: %v %v", name, got, err)
+		}
+		if p, err := d.ReadPacket(); err != nil || p.Track != 2 || p.PTS > ms(1500) || p.PTS+p.Duration <= ms(1500) {
+			t.Errorf("%s: after the seek: %d %v %v", name, p.Track, p.PTS, err)
+		}
+	}
+}
+
+// fragmentedOf is fragmented for a sound shorter than the picture.
+func fragmentedOf(v, a *mtrack) []byte {
+	all := a.samples
+	defer func() { a.samples = all }()
+	a.samples = append(all[:len(all):len(all)], make([]msample, 2*len(v.samples)-len(all))...)
+	return fragmented(v, a, false, func(i int, tf []ftraf) {
+		tf[1].samples = all[min(i*20, len(all)):min(i*20+20, len(all))]
+	})
+}
+
+// TestEdits reads tracks whose edits leave out a part of the media, and have
+// gaps between them.
+func TestEdits(t *testing.T) {
+	v, a := video(1, 50), sound(2, 100) // 2 s, a key frame every 400 ms
+	// 0 to 600 ms; a gap of 200 ms; 1300 to 1700 ms.
+	v.edits = []edit{{600, 0}, {200, -1}, {400, 1300}}
+	a.edits = []edit{{600, 0}, {200, -1}, {400, 1300 * 48}}
+	b := (&movie{tracks: []*mtrack{v, a}, timescale: 1000}).bytes()
+	d := open(t, b)
+	if tr := d.Tracks(); tr[0].Duration != ms(1200) || tr[1].Duration != ms(1200) {
+		t.Errorf("the tracks last %v, %v", tr[0].Duration, tr[1].Duration)
+	}
+	type shown struct{ pts, frame int }
+	var want []shown // of the picture, after 0 to 560 ms
+	for i := range 15 {
+		want = append(want, shown{40 * i, i})
+	}
+	hidden := int(media.Hidden / time.Millisecond)
+	for i := 30; i < 32; i++ { // from the key frame at 1200 ms
+		want = append(want, shown{hidden, i})
+	}
+	want = append(want, shown{800, 32}) // from 1280 to 1320 ms
+	for i := 33; i < 43; i++ {
+		want = append(want, shown{800 + 40*i - 1300, i})
+	}
+	check := func(what string, ps []media.Packet, want []shown) {
+		t.Helper()
+		var got []shown
+		for _, p := range ps {
+			if p.Track == 1 {
+				got = append(got, shown{int(p.PTS / time.Millisecond), int(p.Data[1])})
+				continue
+			}
+			// The sound is that of its place in the media.
+			at := time.Duration(int(p.Data[1])*20) * time.Millisecond
+			switch {
+			case p.PTS < ms(600):
+				if p.PTS != at {
+					t.Errorf("%s: the sound at %v plays at %v", what, at, p.PTS)
+				}
+			default:
+				if p.PTS != at-ms(500) || p.PTS < ms(680) || p.PTS >= ms(1200) {
+					t.Errorf("%s: the sound at %v plays at %v", what, at, p.PTS)
+				}
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: the picture is\n%v, want\n%v", what, got, want)
+		}
+	}
+	check("all", probetest.ReadAll(t, d), want)
+	for _, c := range []struct {
+		at, reached time.Duration
+		from        int
+	}{
+		{ms(100), 0, 0}, {ms(500), ms(400), 10}, {ms(700), ms(400), 10},
+		{ms(800), ms(800), 15}, {ms(850), ms(800), 15}, {ms(1150), ms(1100), 25}, {time.Hour, ms(1100), 25}, {0, 0, 0},
+	} {
+		got, err := d.Seek(c.at)
+		if err != nil || got != c.reached {
+			t.Fatalf("seek to %v: %v %v, want %v", c.at, got, err, c.reached)
+		}
+		check(fmt.Sprint("after a seek to ", c.at), probetest.ReadAll(t, d), want[c.from:])
+	}
+	// A source that cannot seek plays them too: they only go forward.
+	one, err := mp4.Open(probetest.OneWay(bytes.NewReader(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("forward", probetest.ReadAll(t, one), want)
+
+	// Edits that go back in the media: 1200 to 1400 ms, then 0 to 200 ms.
+	v.edits = []edit{{200, 1200}, {200, 0}}
+	b = (&movie{tracks: []*mtrack{v}, timescale: 1000}).bytes()
+	want = nil
+	for i := range 40 { // what is before the first edit has times before 0
+		want = append(want, shown{40 * (i - 30), i % 35})
+	}
+	d = open(t, b)
+	check("back", probetest.ReadAll(t, d), want)
+	if got, err := d.Seek(ms(300)); err != nil || got != ms(200) {
+		t.Errorf("seek after going back: %v %v", got, err)
+	}
+	check("back, after a seek", probetest.ReadAll(t, d), want[35:])
+	one, err = mp4.Open(probetest.OneWay(bytes.NewReader(b)))
+	for err == nil {
+		_, err = one.ReadPacket()
+	}
+	if !errors.Is(err, media.ErrNoSeek) {
+		t.Errorf("back in a source that cannot seek: %v", err)
+	}
+}
+
+// TestEntries reads tracks with several sample entries.
+func TestEntries(t *testing.T) {
+	av1C := func(b ...byte) []byte { return box("av1C", u8(0x81), zeros(3), b) }
+	for _, c := range []struct {
+		name          string
+		handler       string
+		first, second []byte
+		head          []byte // before the key frames of the second
+		ok            bool
+	}{
+		{"another size", "vide", visual("vp09", 64, 48, vpcC()), visual("vp09", 32, 24, vpcC()), nil, true},
+		{"another sequence header", "vide", visual("av01", 64, 48, av1C(1, 2)), visual("av01", 64, 48, av1C(3, 4)), []byte{3, 4}, true},
+		{"another codec", "vide", visual("vp09", 64, 48, vpcC()), visual("avc1", 64, 48, box("avcC", u8(1))), nil, false},
+		{"another configuration", "vide", visual("avc1", 64, 48, box("avcC", u8(1))), visual("avc1", 64, 48, box("avcC", u8(2))), nil, false},
+		{"another pre-skip", "soun", audio("Opus", 2, 48000, dOps(2, 312)), audio("Opus", 2, 48000, dOps(2, 0)), nil, true},
+		{"other channels", "soun", audio("Opus", 2, 48000, dOps(2, 312)), audio("Opus", 1, 48000, dOps(1, 312)), nil, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			v := video(1, 30)
+			v.handler, v.entry, v.entries = c.handler, c.first, [][]byte{c.second}
+			v.perChunk, v.entryOf = []int{10}, []int{1, 2, 2}
+			d := open(t, (&movie{tracks: []*mtrack{v}, timescale: 1000}).bytes())
+			for i := range 30 {
+				p, err := d.ReadPacket()
+				if i >= 10 && !c.ok {
+					if !errors.Is(err, media.ErrUnsupported) {
+						t.Fatalf("packet %d: %v", i, err)
+					}
+					break
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := v.samples[i].data
+				if i >= 10 && i%10 == 0 {
+					want = cat(c.head, want)
+				}
+				if !bytes.Equal(p.Data, want) {
+					t.Fatalf("packet %d is %x, want %x", i, p.Data, want)
+				}
+			}
+			// The track is that of the entry that it uses.
+			v.entryOf = []int{2, 2, 2}
+			d = open(t, (&movie{tracks: []*mtrack{v}, timescale: 1000}).bytes())
+			v.entry, v.entries, v.entryOf = c.second, nil, nil
+			want := open(t, (&movie{tracks: []*mtrack{v}, timescale: 1000}).bytes())
+			if got, want := fmt.Sprintf("%+v", d.Tracks()), fmt.Sprintf("%+v", want.Tracks()); got != want {
+				t.Errorf("the track is\n%s, want\n%s", got, want)
+			}
+			if n := len(probetest.ReadAll(t, d)); n != 30 {
+				t.Errorf("%d packets", n)
+			}
+		})
+	}
 }
 
 func TestCodecs(t *testing.T) {
@@ -932,6 +1221,12 @@ func FuzzOpen(f *testing.F) {
 			f.Add(b)
 		}
 	}
+	f.Add(withSidx(fragmented(video(1, 50), sound(2, 100), false, nil), 0, 400, false))
+	f.Add(withMfra(fragmented(video(1, 50), sound(2, 100), true, nil), 400))
+	v, a = video(1, 50), sound(2, 100)
+	v.edits, a.edits = []edit{{600, 0}, {200, -1}, {400, 1300}}, []edit{{600, 0}, {200, -1}, {400, 1300 * 48}}
+	v.entries, v.entryOf = [][]byte{v.entry, visual("avc1", 64, 48)}, []int{1, 1, 1, 1, 2, 2, 2, 2, 3}
+	f.Add((&movie{tracks: []*mtrack{v, a}, timescale: 1000}).bytes())
 	at := []time.Duration{ms(500), 0, time.Hour}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		probetest.Exercise(t, data, mp4.Open, at)

@@ -84,6 +84,7 @@ func OpenFile(r io.Reader) (*File, error) {
 	default:
 		return nil, fmt.Errorf("%w: an MP4 file without sound", media.ErrUnsupported)
 	}
+	media.Select(f.dmx, f.track.ID)
 	f.Tags = f.dmx.Tags()
 	length := f.track.Duration
 	if length <= 0 {

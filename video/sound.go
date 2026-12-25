@@ -89,6 +89,9 @@ type sound struct {
 // packets, unless they go to video.
 func newSound(ctx context.Context, dmx media.Demuxer, a *media.Track, video sink, g *gate) (*sound, error) {
 	s := &sound{dmx: dmx, track: -1, video: video, gate: g, ctx: ctx, next: -1, last: -1}
+	if a != nil && video == nil && dmx.Duration() > 0 {
+		media.Select(dmx, a.ID) // else the end of the other tracks is that of the file
+	}
 	switch {
 	case a != nil && a.Codec == media.AAC:
 		var err error

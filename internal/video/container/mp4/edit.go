@@ -1,0 +1,223 @@
+package mp4
+
+import (
+	"bytes"
+	"fmt"
+	"math"
+	"time"
+
+	"github.com/kuronosu/tela/internal/video/container/internal/cio"
+	"github.com/kuronosu/tela/internal/video/media"
+)
+
+const (
+	// maxEdits bounds the edits of a track, each of which walks its tables.
+	maxEdits = 1 << 8
+	// maxEntries bounds the sample entries of a track.
+	maxEntries = 1 << 8
+)
+
+// edit is a part of the media, from a tick up to another, and when it is shown.
+type edit struct {
+	at       time.Duration
+	from, to int64
+}
+
+// readEdits reads the edit list. The empty edits before a real one delay it.
+// The length of all of them is the track's, as ffmpeg reads it: an Opus
+// track's pre-skip is not part of it. Of a fragmented file only the first real
+// one counts, as in ffmpeg.
+func (t *track) readEdits(b []byte, m *movie) error {
+	p := buf{b: b}
+	v, _ := p.full()
+	n := p.u32()
+	var at time.Duration
+	for i := uint32(0); i < n && !p.bad; i++ {
+		var dur uint64
+		var mt int64
+		if v == 1 {
+			dur, mt = p.u64(), int64(p.u64())
+		} else {
+			dur, mt = uint64(p.u32()), int64(int32(p.u32()))
+		}
+		p.skip(4) // media rate
+		if p.bad {
+			break
+		}
+		length := cio.Time(int64(min(dur, math.MaxInt64)), 1, m.timescale)
+		if mt == -1 {
+			at = time.Duration(satAdd(int64(at), int64(length)))
+			continue
+		}
+		e := edit{at: at, from: max(mt, 0), to: math.MaxInt64}
+		if dur > 0 {
+			e.to = satAdd(e.from, cio.Ticks(length, 1, t.timescale))
+			at = time.Duration(satAdd(int64(at), int64(length)))
+			t.info.Duration = at
+		} else if t.info.Duration > 0 {
+			t.info.Duration = max(t.info.Duration-cio.Time(e.from, 1, t.timescale), 0)
+			if len(t.edits) > 0 {
+				t.info.Duration = time.Duration(satAdd(int64(t.info.Duration), int64(at)))
+			}
+		}
+		t.edits = append(t.edits, e)
+		if dur == 0 || m.frag {
+			break // to the end of the media
+		}
+		if len(t.edits) > maxEdits {
+			return fmt.Errorf("mp4: track %d has more than %d edits: %w", t.info.ID, maxEdits, media.ErrUnsupported)
+		}
+	}
+	if len(t.edits) == 0 {
+		t.empty = at
+		return nil
+	}
+	t.use(0)
+	if len(t.edits) == 1 {
+		t.edits = nil // it is all in empty and mediaTime
+	}
+	return nil
+}
+
+// use makes the times of the track those of an edit.
+func (t *track) use(i int) {
+	t.edit = i
+	t.empty, t.mediaTime = t.edits[i].at, t.edits[i].from
+}
+
+// seekEdit goes to the edit that shows the time d, or to the one before the
+// gap where d is, and returns d within it.
+func (t *track) seekEdit(d time.Duration) time.Duration {
+	if t.edits == nil {
+		return d
+	}
+	i := 0
+	for i+1 < len(t.edits) && t.edits[i+1].at <= d {
+		i++
+	}
+	t.use(i)
+	return min(d, t.time(t.edits[i].to)-1)
+}
+
+// preroll is how much sound is read before an edit: 80 ms are what Opus asks
+// for, the longest.
+const preroll = 100 * time.Millisecond
+
+// more reports whether the tables have another sample to read, going on to the
+// next edit at the end of one.
+func (t *track) more() bool {
+	for {
+		c := &t.cur
+		if c.done || c.sample >= t.n || c.chunk >= t.nchunks {
+			c.done = true
+			return false
+		}
+		if t.edits == nil || satAdd(c.dts, -t.early) < t.edits[t.edit].to {
+			return true
+		}
+		if t.edit+1 == len(t.edits) {
+			c.done = true
+			return false
+		}
+		t.use(t.edit + 1)
+		at := t.edits[t.edit].at
+		var k uint32
+		if t.info.Kind == media.KindVideo {
+			k, _, _ = t.keyAt(at)
+		} else {
+			k = t.sampleAt(at - preroll)
+		}
+		// What was read is decoded, and is not read again unless the edit goes
+		// back in the media: by more than the rounding of the times of the movie,
+		// which are coarser than the track's.
+		if k > c.sample || t.edits[t.edit].from < t.edits[t.edit-1].to-int64(t.timescale/10) {
+			t.cur = t.seekSample(k)
+		}
+	}
+}
+
+// shown is when a sample is shown: media.Hidden for a frame that no edit shows.
+// The sound before an edit has the times before it, which played.
+func (t *track) shown(s sample) time.Duration {
+	v := satAdd(s.dts, s.cto)
+	if t.edits != nil && t.info.Kind == media.KindVideo {
+		switch e := t.edits[t.edit]; {
+		case v >= e.to, t.edit > 0 && satAdd(v, int64(s.dur)) <= e.from:
+			return media.Hidden
+		case t.edit > 0 && v < e.from:
+			return e.at // the frame of its start
+		}
+	}
+	return t.time(v)
+}
+
+// entry is a sample entry other than the one that the track tells of.
+type entry struct {
+	err error // it cannot follow that one
+	// headers go before each key frame: the ones of AV1, which may not be in it.
+	headers []byte
+}
+
+// readEntries reads the sample entries of a track, the children of its stsd,
+// for the one that its first sample has.
+func (t *track) readEntries(b []byte) {
+	var all []box
+	_ = children(b, func(c box) error {
+		if len(all) < maxEntries {
+			all = append(all, c)
+		}
+		return nil
+	})
+	if len(all) == 0 {
+		return
+	}
+	first := t.trex.entry
+	if t.n > 0 && len(t.stsc) >= 12 {
+		first = u32(t.stsc, 8)
+	}
+	if first == 0 || uint64(first) > uint64(len(all)) {
+		first = 1
+	}
+	kind := t.info.Kind
+	t.readEntry(all[first-1])
+	for i, c := range all {
+		if i == int(first-1) {
+			continue
+		}
+		o := track{info: media.Track{ID: t.info.ID, Kind: kind}}
+		o.readEntry(c)
+		if e := t.follow(&o.info); e.err != nil || e.headers != nil {
+			if t.others == nil {
+				t.others = map[uint32]entry{}
+			}
+			t.others[uint32(i+1)] = e
+		}
+	}
+}
+
+// follow says how samples of another entry go on after those of the track's.
+// VP8 and VP9 say in each key frame all that changes.
+func (t *track) follow(o *media.Track) (e entry) {
+	if t.info.Codec == media.CodecUnknown {
+		return e // nobody decodes it
+	}
+	was, is := t.info.CodecPrivate, o.CodecPrivate
+	same := o.Codec == t.info.Codec && o.CodecName == t.info.CodecName
+	if same && !bytes.Equal(was, is) {
+		switch o.Codec {
+		case media.VP8, media.VP9:
+		case media.AV1:
+			if len(is) > 4 {
+				e.headers = is[4:]
+			}
+		case media.Opus: // but the pre-skip and the rate of the source
+			same = len(was) > 10 && len(is) > 10 && was[1] == is[1] && bytes.Equal(was[8:], is[8:])
+		default:
+			same = false
+		}
+	}
+	if !same {
+		e.err = fmt.Errorf("mp4: track %d goes on with other %s, of another configuration than its %s: %w", t.info.ID, o.CodecName, t.info.CodecName, media.ErrUnsupported)
+	}
+	return e
+}

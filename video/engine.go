@@ -474,6 +474,13 @@ func (e *engine) decodeNext(r *reel) (frames []media.Frame, end, lost, ok bool) 
 	default:
 		frames, err = r.dec.Decode(p)
 	}
+	frames = slices.DeleteFunc(frames, func(f media.Frame) bool {
+		if f.PTS > media.Hidden {
+			return false
+		}
+		f.Done()
+		return true
+	})
 	if errors.Is(err, media.ErrLost) && r.dmx != nil {
 		return frames, end, true, true
 	}
@@ -615,6 +622,7 @@ func (e *engine) open(gen int, src audio.Source, sess *session) (r *reel) {
 			return r
 		}
 		r.track = *c.video
+		media.Select(dmx, r.track.ID)
 	}
 	dec, err := media.DecoderFor(r.track)
 	if err != nil {

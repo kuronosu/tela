@@ -23,10 +23,20 @@ type track struct {
 	info      media.Track
 	idx       int // in movie.tracks
 	timescale uint64
-	// The edit list: the leading empty edits, and the media time the first
-	// real edit starts at.
+	// The edit being read: when it starts, after the empty ones before it, and
+	// the media time it starts at.
 	empty     time.Duration
 	mediaTime int64
+	// All of them, if there are several, and the one being read.
+	edits []edit
+	edit  int
+	// early is how long before its decode time a sample may be shown, in
+	// ticks, for the end of an edit.
+	early int64
+
+	off bool // not selected (media.Selector)
+	// others are the sample entries but the one of info, by index from 1.
+	others map[uint32]entry
 
 	stts, ctts, stsc, chunkOffs, stss []byte
 	hasStss                           bool
@@ -43,7 +53,7 @@ type track struct {
 }
 
 type trex struct {
-	duration, size, flags uint32
+	entry, duration, size, flags uint32
 }
 
 // time is when the track's tick v is, saturated as cio.Time is: an empty
@@ -63,6 +73,7 @@ type movie struct {
 	duration  time.Duration
 	tracks    []*track
 	frag      bool // mvex: the file has fragments
+	mehd      bool // the duration is that of the fragments too
 	tags      map[string]string
 }
 
@@ -97,8 +108,7 @@ func parseMoov(b []byte, size int64) (*movie, error) {
 			case "trex":
 				p.full()
 				id := p.u32()
-				p.skip(4) // sample description index
-				t := trex{p.u32(), p.u32(), p.u32()}
+				t := trex{p.u32(), p.u32(), p.u32(), p.u32()}
 				if !p.bad {
 					trexes[id] = t
 				}
@@ -110,8 +120,8 @@ func parseMoov(b []byte, size int64) (*movie, error) {
 				} else {
 					d = uint64(p.u32())
 				}
-				if !p.bad && m.duration == 0 {
-					m.duration = cio.Time(int64(min(d, math.MaxInt64)), 1, m.timescale)
+				if !p.bad && d > 0 {
+					m.duration, m.mehd = cio.Time(int64(min(d, math.MaxInt64)), 1, m.timescale), true
 				}
 			}
 			return nil
@@ -124,7 +134,7 @@ func parseMoov(b []byte, size int64) (*movie, error) {
 			if len(m.tracks) >= maxTracks {
 				return errf("more than %d tracks", maxTracks)
 			}
-			t, err := parseTrak(c.data, m.timescale, size)
+			t, err := parseTrak(c.data, m, trexes, size)
 			if err != nil {
 				return err
 			}
@@ -135,7 +145,6 @@ func parseMoov(b []byte, size int64) (*movie, error) {
 				return errf("two tracks %d", t.info.ID)
 			}
 			ids[t.info.ID] = true
-			t.trex = trexes[uint32(t.info.ID)]
 			t.idx = len(m.tracks)
 			m.tracks = append(m.tracks, t)
 		case "udta":
@@ -159,7 +168,7 @@ func parseMoov(b []byte, size int64) (*movie, error) {
 }
 
 // parseTrak reads a track; nil for one without a media box.
-func parseTrak(b []byte, movieScale uint64, size int64) (*track, error) {
+func parseTrak(b []byte, m *movie, trexes map[uint32]trex, size int64) (*track, error) {
 	t := &track{}
 	tkhd := find(b, "tkhd")
 	if tkhd == nil {
@@ -186,6 +195,7 @@ func parseTrak(b []byte, movieScale uint64, size int64) (*track, error) {
 			return nil, errf("short track header")
 		}
 		t.info.Default = flags&1 != 0
+		t.trex = trexes[uint32(t.info.ID)]
 	}
 	mdia := find(b, "mdia")
 	if mdia == nil {
@@ -230,7 +240,9 @@ func parseTrak(b []byte, movieScale uint64, size int64) (*track, error) {
 	}
 	if edts := find(b, "edts"); edts != nil {
 		if elst := find(edts, "elst"); elst != nil {
-			t.readEdits(elst, movieScale)
+			if err := t.readEdits(elst, m); err != nil {
+				return nil, err
+			}
 		}
 	}
 	stbl := find(find(mdia, "minf"), "stbl")
@@ -238,12 +250,7 @@ func parseTrak(b []byte, movieScale uint64, size int64) (*track, error) {
 		return nil, err
 	}
 	if stsd := find(stbl, "stsd"); len(stsd) >= 8 {
-		_ = children(stsd[8:], func(c box) error {
-			if t.info.CodecName == "" {
-				t.readEntry(c)
-			}
-			return nil
-		})
+		t.readEntries(stsd[8:])
 	}
 	if t.info.CodecName == "" {
 		t.info.CodecName = "unknown"
@@ -299,38 +306,6 @@ var iso639 = map[string]string{
 	"msa": "ms", "fil": "fil", "ben": "bn", "tam": "ta", "tel": "te", "urd": "ur",
 	"baq": "eu", "eus": "eu", "glg": "gl", "ice": "is", "isl": "is", "nob": "nb",
 	"nno": "nn",
-}
-
-func (t *track) readEdits(b []byte, movieScale uint64) {
-	p := buf{b: b}
-	v, _ := p.full()
-	n := p.u32()
-	for i := uint32(0); i < n && !p.bad; i++ {
-		var dur uint64
-		var mt int64
-		if v == 1 {
-			dur, mt = p.u64(), int64(p.u64())
-		} else {
-			dur, mt = uint64(p.u32()), int64(int32(p.u32()))
-		}
-		p.skip(4) // media rate
-		if p.bad {
-			return
-		}
-		if mt == -1 {
-			t.empty = time.Duration(satAdd(int64(t.empty), int64(cio.Time(int64(min(dur, math.MaxInt64)), 1, movieScale))))
-			continue
-		}
-		t.mediaTime = max(mt, 0)
-		// The edit's length is the track's, as ffmpeg reads it: an Opus
-		// track's pre-skip is not part of it.
-		if dur > 0 {
-			t.info.Duration = time.Duration(satAdd(int64(t.empty), int64(cio.Time(int64(min(dur, math.MaxInt64)), 1, movieScale))))
-		} else if t.info.Duration > 0 {
-			t.info.Duration = max(t.info.Duration-cio.Time(t.mediaTime, 1, t.timescale), 0)
-		}
-		return
-	}
 }
 
 func (t *track) readTables(stbl []byte, size int64) error {
@@ -413,6 +388,11 @@ func (t *track) readTables(stbl []byte, size int64) error {
 	if len(t.stts) > 0 && timed < uint64(t.n) {
 		t.n = uint32(timed)
 	}
+	if t.edits != nil {
+		for i := 0; i+8 <= len(t.ctts); i += 8 {
+			t.early = max(t.early, -int64(int32(u32(t.ctts, i+4))))
+		}
+	}
 	t.tabDTS = t.sumDTS()
 	t.cur = t.seekSample(0)
 	return nil
@@ -459,8 +439,8 @@ func (t *track) frameRate() float64 {
 	return float64(t.timescale) / float64(delta)
 }
 
-// readEntry reads the first sample entry of the track: its codec, size or
-// rate, and its configuration.
+// readEntry reads the sample entry of the track: its codec, size or rate, and
+// its configuration.
 func (t *track) readEntry(c box) {
 	fourcc := c.typ
 	t.info.CodecName = codecName(fourcc)

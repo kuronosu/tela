@@ -164,6 +164,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - The system's media controls stop counting the time while a player waits for data, and the play/pause key pauses it then.
 - A damaged MP3 whose tag counts more frames than are left has its right `Duration` once it plays, or seeks, past the damage, and not only at its end.
 - `audio.UseDevices` lists the devices on Linux also when the sound server starts, or comes back, after the component mounted.
+- Videos and MP4 sound: a file with several edits, or several sample entries, plays whole; seeks in a fragmented MP4 read only the fragments around the place when it has an index; its `Duration` is known without one; and the sound of a file no longer reads its picture too.
 
 ## [0.14.17] - 2026-12-24
 

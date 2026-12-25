@@ -9,7 +9,8 @@
 // composition offsets (ctts, both versions) and key frames (stss). The
 // tables stay as the raw bytes of their boxes and a cursor per track walks
 // them, so a file of millions of samples costs no memory per sample. The
-// packets of all tracks come in the order of their offsets in the file.
+// packets of all tracks come in the order of their offsets in the file, or
+// only those of the tracks that are selected ([media.Selector]).
 // A movie box after the media (mdat) needs a source that can seek; one
 // before it does not.
 //
@@ -18,24 +19,37 @@
 // A file with mvex has movie fragments (moof, traf, tfhd, tfdt, trun)
 // after the movie box, which may hold samples of its own (ffmpeg's
 // frag_keyframe writes the first fragment there). They are read as they
-// come. The first Seek reads every fragment box once, skipping the media
-// between them, and keeps where each starts and its key frames.
+// come. A Seek reads the boxes of the fragments around its time, where a
+// segment index (sidx) or the random access box at the end (mfra) says that
+// they are, if what it finds there is enough. Otherwise the first Seek reads
+// every fragment box once, skipping the media between them, and keeps where
+// each starts and its key frames.
+//
+// The duration of one that does not state it, or states that of the samples of
+// its movie box only, is that of its segment index, if this is of the whole
+// file, or else, in a source that can seek, the end of the last fragments:
+// those that the random access box tells of, or that start in the last
+// [maxTail] bytes.
 //
 // # Times
 //
 // The edit list moves a track: its leading empty edits delay it, and the
 // media time of its first edit is its start (ffmpeg's Opus tracks start at
-// their pre-skip, so their first packets have a negative time). The other
-// edits are not followed, and the first edit's length is the track's. A
-// segment index (sidx) gives the duration of a fragmented file that does
-// not state it. A video track's frame rate is that of its samples when all
+// their pre-skip, so their first packets have a negative time). The others
+// follow it, with their gaps, also back in the media, in a progressive file; in
+// a fragmented one, as in ffmpeg, only the first is read. An edit that starts
+// after a key frame needs the frames from it on, which have the time
+// [media.Hidden]. The rate of an edit is ignored. A video track's frame rate is that of its samples when all
 // but the last last as long (or of trex's default); MP4 does not state it.
 //
 // # Tracks and tags
 //
-// The first sample entry of a track names its codec; VP8, VP9, AV1, H.264 and
-// H.265 give their configuration box (vpcC, av1C, avcC, hvcC) as CodecPrivate, Opus its dOps (and
-// PreSkip), AAC the AudioSpecificConfig of its esds, and Vorbis, which ffmpeg
+// The sample entry of the first sample of a track names its codec. A sample of
+// another entry goes on with it if a decoder of the first one can take it, and
+// is an error if not: another codec, or another configuration of one that does
+// not give it with its key frames. VP8, VP9, AV1, H.264 and H.265 give
+// their configuration box (vpcC, av1C, avcC, hvcC) as CodecPrivate, Opus its
+// dOps (and PreSkip), AAC the AudioSpecificConfig of its esds, and Vorbis, which ffmpeg
 // writes in an mp4a entry, the headers there. Others are listed by name (AC-3...). The display size
 // is the track header's, or the pixel aspect ratio's (pasp). The tags are
 // the iTunes-style list of udta/meta/ilst, under ffmpeg's names.
@@ -48,7 +62,10 @@
 // samples up to [maxFragSamples]. A sample of a fragment takes four bytes
 // of its movie fragment box, or one of the media box that follows it when
 // its run gives nothing per sample, so the packets of the fragments and the
-// seek index grow with the file, not with what its counts claim. Boxes are
+// seek index grow with the file, not with what its counts claim. The samples of
+// the tables may overlap in the file, so all of them may come to more than it:
+// that costs the time of who plays it and no memory, since each packet is
+// smaller than the file and is read when it is asked for. Boxes are
 // walked to a fixed depth, never recursively.
 package mp4
 
@@ -56,6 +73,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/kuronosu/tela/internal/video/container/internal/cio"
@@ -76,7 +94,8 @@ type demuxer struct {
 	next    int
 	dts     []int64 // per track, for fragments without tfdt
 
-	trafs []int // the tracks of the last fragment parsed
+	trafs   []int // the tracks of the last fragment parsed
+	untimed bool  // a fragment had no tfdt, since it was set
 
 	filter cio.Filter
 	// The packets the filter let through, from queue[head]; the array is
@@ -84,8 +103,16 @@ type demuxer struct {
 	queue   []media.Packet
 	head    int
 	index   fragIndex
-	indexed bool
+	indexed bool // it is of all the fragments
 	closed  bool
+
+	// Where the fragments are, as the file says: its segment indexes, the
+	// random access box, and the points that seeks take from them. fragEnd is
+	// where the fragments end, known once mfraRead.
+	sidx, mfra           []segments
+	fragEnd              int64
+	mfraRead, pointsRead bool
+	points               []point
 }
 
 // Open reads the boxes of an ISO base media file up to its movie box.
@@ -141,22 +168,73 @@ func Open(src media.Source) (media.Demuxer, error) {
 	for i, t := range d.m.tracks {
 		d.dts[i] = t.tabDTS
 		tables = tables || t.n > 0
-		if t.info.Kind == media.KindVideo && (d.video < 0 ||
-			d.m.tracks[d.video].info.Codec == media.CodecUnknown && t.info.Codec != media.CodecUnknown) {
-			d.video = i
-		}
 	}
+	d.pickVideo()
 	if d.m.frag {
 		if err := d.afterMoov(tables); err != nil {
+			return nil, err
+		}
+		if err := d.findDuration(tables); err != nil {
 			return nil, err
 		}
 	}
 	return d, nil
 }
 
+// findDuration completes what the movie box of a fragmented file says of its
+// duration, which may be nothing, or that of its own samples only.
+func (d *demuxer) findDuration(tables bool) error {
+	if tables {
+		for _, t := range d.m.tracks {
+			t.info.Duration = 0
+		}
+	}
+	if d.m.duration > 0 && (d.m.mehd || !tables) {
+		return nil
+	}
+	back := d.r.Pos()
+	d.sidx = slices.DeleteFunc(d.sidx, func(x segments) bool { return !d.covers(&x) })
+	var end time.Duration
+	for _, x := range d.sidx {
+		end = max(end, x.duration)
+	}
+	if d.r.Seekable() {
+		if end == 0 {
+			end = d.lastEnd()
+		}
+		if err := d.r.SeekTo(back); err != nil {
+			return err
+		}
+		if end == 0 {
+			return nil // without fragments, it is as the movie box says
+		}
+	}
+	d.m.duration = end
+	return nil
+}
+
+// pickVideo sets the track that seeks find key frames in.
+func (d *demuxer) pickVideo() {
+	d.video = -1
+	for i, t := range d.m.tracks {
+		if !t.off && t.info.Kind == media.KindVideo && (d.video < 0 ||
+			d.m.tracks[d.video].info.Codec == media.CodecUnknown && t.info.Codec != media.CodecUnknown) {
+			d.video = i
+		}
+	}
+}
+
+// Select implements media.Selector.
+func (d *demuxer) Select(ids ...int) {
+	for _, t := range d.m.tracks {
+		t.off = !slices.Contains(ids, t.info.ID)
+	}
+	d.pickVideo()
+}
+
 // afterMoov reads the boxes that follow the movie box of a fragmented
-// file up to its first fragment: a segment index gives the duration, and
-// the media box of the movie's own samples is where fragments start after.
+// file up to its first fragment: the segment indexes, and the media box of the
+// movie's own samples, which fragments start after.
 // The reader stays where the samples that follow are, so a source that
 // cannot seek is read forward only.
 func (d *demuxer) afterMoov(tables bool) error {
@@ -169,8 +247,10 @@ func (d *demuxer) afterMoov(tables bool) error {
 		}
 		switch h.typ {
 		case "sidx":
-			if b, err := d.r.Bytes(h.size-(h.data-h.pos), 1<<20); err == nil && d.m.duration == 0 {
-				d.m.duration = sidxDuration(b)
+			if b, err := d.r.Bytes(h.size-(h.data-h.pos), 1<<20); err == nil {
+				if x, ok := parseSidx(b, h.end()); ok {
+					d.sidx = append(d.sidx, x)
+				}
 			}
 		case "moof":
 			d.ahead, d.fragPos = &h, h.pos
@@ -199,33 +279,6 @@ func (d *demuxer) afterMoov(tables bool) error {
 		d.fragPos, d.fragStart = h.end(), h.end()
 	}
 	return nil
-}
-
-func sidxDuration(b []byte) time.Duration {
-	p := buf{b: b}
-	v, _ := p.full()
-	p.skip(4)
-	scale := uint64(p.u32())
-	var ept uint64
-	if v == 0 {
-		ept = uint64(p.u32())
-		p.skip(4)
-	} else {
-		ept = p.u64()
-		p.skip(8)
-	}
-	p.skip(2)
-	n := int(p.u16())
-	total := ept
-	for i := 0; i < n && !p.bad; i++ {
-		p.skip(4)
-		total += uint64(p.u32())
-		p.skip(4)
-	}
-	if p.bad {
-		return 0
-	}
-	return cio.Time(int64(min(total, math.MaxInt64)), 1, scale)
 }
 
 func (d *demuxer) Tracks() []media.Track {
@@ -291,8 +344,7 @@ func (d *demuxer) ReadPacket() (media.Packet, error) {
 func (d *demuxer) nextTable() *track {
 	var best *track
 	for _, t := range d.m.tracks {
-		if t.cur.done || t.cur.sample >= t.n || t.cur.chunk >= t.nchunks {
-			t.cur.done = true
+		if t.off || !t.more() {
 			continue
 		}
 		if best == nil || t.cur.off < best.cur.off {
@@ -303,6 +355,11 @@ func (d *demuxer) nextTable() *track {
 }
 
 func (d *demuxer) read(s sample) (media.Packet, error) {
+	t := s.t
+	e := t.others[s.entry]
+	if e.err != nil {
+		return media.Packet{}, e.err
+	}
 	if int64(s.size) > cio.MaxPacket {
 		return media.Packet{}, errf("a sample of %d bytes", s.size)
 	}
@@ -319,10 +376,12 @@ func (d *demuxer) read(s sample) (media.Packet, error) {
 		}
 		return media.Packet{}, err
 	}
-	t := s.t
+	if s.key && e.headers != nil {
+		data = append(e.headers[:len(e.headers):len(e.headers)], data...)
+	}
 	return media.Packet{
 		Track:    t.info.ID,
-		PTS:      t.time(satAdd(s.dts, s.cto)),
+		PTS:      t.shown(s),
 		DTS:      t.time(s.dts),
 		Duration: cio.Time(int64(s.dur), 1, t.timescale),
 		Key:      s.key,
@@ -405,10 +464,15 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 	}
 	t = max(t, 0)
 	if d.m.frag && !d.indexed {
-		if err := d.buildIndex(); err != nil {
+		x, ok, err := d.near(t)
+		if err == nil && !ok {
+			x, err = d.readIndex(d.fragStart, -1, maxIndex)
+			d.indexed = err == nil
+		}
+		if err != nil {
 			return 0, err
 		}
-		d.indexed = true
+		d.index = x
 	}
 	// The key frame in the tables and the one in the fragments. A video
 	// track without any is sought as a file without video: at t, from the
@@ -419,7 +483,10 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 		var tk, fk time.Duration
 		tOK, fOK, tAny, fAny := false, false, v.n > 0, false
 		if tAny {
-			_, tk, tOK = v.keyAt(t)
+			_, tk, tOK = v.keyAt(v.seekEdit(t))
+			if v.edit > 0 {
+				tk = max(tk, v.empty) // the frames before the edit are hidden
+			}
 		}
 		fk, fOK, fAny = d.fragKey(t)
 		keyed = true
@@ -453,12 +520,12 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 	d.filter.Off()
 	if inTables {
 		for i, tr := range d.m.tracks {
-			k := tr.sampleAt(target)
+			k := tr.sampleAt(tr.seekEdit(target))
 			if target == 0 {
 				k = 0 // with what comes before the start, which a codec needs
 			}
 			if i == d.video && keyed {
-				k, _, _ = tr.keyAt(t)
+				k, _, _ = tr.keyAt(tr.seekEdit(t))
 			}
 			tr.cur = tr.seekSample(k)
 		}
