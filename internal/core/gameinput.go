@@ -459,7 +459,7 @@ func (t *Tree) gameKey(e platform.KeyEvent) {
 	}
 	for _, g := range t.games {
 		press := e.Action == platform.KeyPress
-		if press && !t.gameFocused(ElementRef{g.view}.element()) {
+		if press && !t.gameFocused(g.element()) {
 			continue
 		}
 		g.mu.Lock()
@@ -483,6 +483,9 @@ func (t *Tree) gameKey(e platform.KeyEvent) {
 	}
 }
 
+// element returns the element of the view, or nil while it is not mounted.
+func (g *GameInput) element() *Element { return ElementRef{g.view}.element() }
+
 func (g *GameInput) asks(c platform.KeyCode) bool {
 	return g.asked[c/64].Load()&(1<<(c%64)) != 0
 }
@@ -495,7 +498,7 @@ func (t *Tree) gameTakes(target *Element, c platform.KeyCode, e KeyboardEvent) b
 		return false
 	}
 	return slices.ContainsFunc(t.games, func(g *GameInput) bool {
-		return ElementRef{g.view}.element() == target && g.asks(c)
+		return g.element() == target && g.asks(c)
 	})
 }
 
@@ -510,7 +513,7 @@ func (t *Tree) gameLocked(view *Element) bool {
 // for the buttons of one with the lock.
 func (t *Tree) gameFocus() {
 	for _, g := range t.games {
-		view := ElementRef{g.view}.element()
+		view := g.element()
 		focused := t.gameFocused(view)
 		if focused && g.focusing != MouseButtonNone {
 			g.press(g.focusing)
@@ -557,7 +560,7 @@ func (t *Tree) gamePress(target *Element, b MouseButton) {
 		return
 	}
 	for _, g := range t.games {
-		view := ElementRef{g.view}.element()
+		view := g.element()
 		switch in := view != nil && isInside(target, view); {
 		case t.gameLocked(view) || in && t.gameFocused(view):
 			g.press(b)
@@ -603,7 +606,7 @@ func (t *Tree) gameHeld(held platform.Buttons, user bool, motion gfx.Point) {
 // that it drags, where it is.
 func (t *Tree) gamePoint(target *Element, p gfx.Point) {
 	for _, g := range t.games {
-		view := ElementRef{g.view}.element()
+		view := g.element()
 		if view == nil {
 			continue
 		}
@@ -632,7 +635,7 @@ func (t *Tree) gamePoint(target *Element, p gfx.Point) {
 // of the click that asked for it.
 func (t *Tree) gameLock() {
 	for _, g := range t.games {
-		locked := t.gameLocked(ElementRef{g.view}.element())
+		locked := t.gameLocked(g.element())
 		g.mu.Lock()
 		m := &g.next.Mouse
 		change := m.Locked != locked
@@ -653,7 +656,7 @@ func (t *Tree) gameLock() {
 // counts for.
 func (t *Tree) gameWheel(target *Element, d gfx.Point) {
 	for _, g := range t.games {
-		view := ElementRef{g.view}.element()
+		view := g.element()
 		if t.gameLocked(view) || !t.lock.on && t.gameFocused(view) && isInside(target, view) {
 			g.mu.Lock()
 			g.next.Mouse.WheelX += d.X
