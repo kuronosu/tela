@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"debug/buildinfo"
 	"encoding/json"
 	"errors"
@@ -26,8 +27,8 @@ import (
 const buildUsage = `Usage:
 
 	tela build [-o path] [-id ID] [-name NAME] [-version V] [-icon file]
-	           [-console] [-tags list] [-ldflags flags] [-gcflags flags]
-	           [-trimpath] [-v] [pkg]
+	           [-console] [-codecs] [-tags list] [-ldflags flags]
+	           [-gcflags flags] [-trimpath] [-v] [pkg]
 	tela build -web [-static[=false]] [-offline[=false]] [-codecs]
 	                [-server os/arch|none] [-size] [-o path] [-name NAME]
 	           [-version V] [-icon file] [build flags] [pkg]
@@ -114,12 +115,6 @@ build it once with -offline=false (or into the same folder without the flag),
 which writes in its place a worker that removes the former one and what it
 kept; publish that file for as long as former visitors may come back.
 
-Video plays with the browser's own decoders, which browsers have on https and
-on localhost only. With -codecs the program also has Tela's of VP8, VP9 and
-AV1, those that the app imports (video/codecs), about 0.5 MB compressed. They
-play where the browser's do not: on a page over plain http, in a browser
-without WebCodecs, or when the browser's fails. They are slow at 1080p.
-
 The title, the description and the icon are the App's (Title or -name,
 Description, icon.svg or icon.png). The page has the background of
 App.RootClass, in light and dark, until the first frame; without one it has
@@ -136,6 +131,13 @@ older browsers, set GOEXPERIMENT=nosimd.
 
 On any other target the output is the plain executable, like go build, and
 -id and -name are ignored.
+
+Video plays with the decoders of the platform: the browser's, on https and on
+localhost, or the system's. With -codecs the program also has Tela's of VP8,
+VP9 and AV1, though the app imports none, for where the platform has none:
+such as Linux without the ffmpeg program, or a page over plain http. They add
+about 2.3 MB to a desktop program and, compressed, 0.5 MB to a web app, where
+they are too slow for 1080p.
 
 The version of the app is the module's, as the go command stamps it from a
 version control tag (v1.2.3, or a pseudo-version after it), or the one -version
@@ -174,8 +176,8 @@ Flags:
 	               with it also when no page needs it
 	-offline       (with -web) a service worker, to open the app without a
 	               network; =false: the worker that removes it
-	-codecs        (with -web) Tela's own video decoders in the program too, for
-	               pages without https and browsers without WebCodecs
+	-codecs        Tela's own VP8, VP9 and AV1 decoders in the program too, for
+	               where the platform has none
 	-id ID         the app's ID (CFBundleIdentifier): letters, digits,
 	               hyphens and periods, such as com.example.notes
 	-name NAME     the app's name (CFBundleName and the bundle's file name; the
@@ -203,9 +205,9 @@ GOFLAGS applies as for any go command.
 
 const runUsage = `Usage:
 
-	tela run [-id ID] [-name NAME] [-version V] [-tags list] [-ldflags flags]
-	         [-gcflags flags] [-trimpath] [-v] [pkg [args...]]
-	tela run -web [-addr host:port] [-no-open] [-codecs] [build flags] [pkg]
+	tela run [-id ID] [-name NAME] [-version V] [-codecs] [-tags list]
+	         [-ldflags flags] [-gcflags flags] [-trimpath] [-v] [pkg [args...]]
+	tela run -web [-addr host:port] [-no-open] [build flags] [pkg]
 
 Builds the program of a package main (default ".") and runs it, like go
 run, with CGO_ENABLED=0. Everything after pkg goes to the program as its
@@ -254,8 +256,8 @@ Flags:
 	               every network of this machine (default: localhost and the
 	               first free port from 8080)
 	-no-open       with -web, only print the address
-	-codecs        with -web, Tela's own video decoders in the program too (see
-	               "tela help build")
+	-codecs        Tela's own video decoders in the program too (see "tela help
+	               build")
 
 Flags go before pkg: after it, everything belongs to the program.
 `
@@ -289,8 +291,8 @@ type buildOptions struct {
 	// Offline asks a web build for a service worker that keeps the site, or
 	// with -offline=false for the one that removes it.
 	Offline optBool
-	// Codecs puts the video decoders of Tela that the app imports in a program
-	// for the browser (-codecs, ADR-422).
+	// Codecs puts Tela's video decoders in the program, though the app imports
+	// none (-codecs, ADR-422).
 	Codecs bool
 	// Addr and NoOpen are of the server of tela run -web.
 	Addr   string
@@ -302,10 +304,11 @@ type buildOptions struct {
 	// Env is added to the go command's environment: tela package sets
 	// GOOS and GOARCH for each target there.
 	Env []string
-	// simd is added when that target is js (buildTarget.simd), where webTags
-	// take the place of Tags if there are any (buildTarget.webTags).
-	simd    []string
-	webTags string
+	// resolveBuildTarget fills these: simd is added to the environment when the
+	// target is js (simdEnv), and tagsWithCodecs, if there are any, take the
+	// place of Tags (-codecs).
+	simd           []string
+	tagsWithCodecs string
 }
 
 // env is the go command's environment for o.
@@ -318,11 +321,32 @@ func (o *buildOptions) env() []string {
 }
 
 // tags are the -tags of go build for o, "" for those of GOFLAGS.
-func (o *buildOptions) tags() string {
-	if o.webTags != "" && targetsJS(append(goEnv(), o.Env...)) {
-		return o.webTags
+func (o *buildOptions) tags() string { return cmp.Or(o.tagsWithCodecs, o.Tags) }
+
+// forServer are the options of the server of a web app whose page is built with
+// o: for another platform, and without Tela's video decoders, which are the
+// page's.
+func (o buildOptions) forServer(platform ...string) buildOptions {
+	o.Env = slices.Concat(o.Env, platform)
+	o.tagsWithCodecs = ""
+	return o
+}
+
+// codecsTag is the build tag that puts Tela's video decoders in a program that
+// uses package video (ADR-422).
+const codecsTag = "telacodecs"
+
+// codecTags are the build tags of a program with them: tags, or without any
+// those of goflags, which a -tags on the command line replaces, and codecsTag.
+func codecTags(tags, goflags string) string {
+	user := tagsValue(tags)
+	if tags == "" {
+		user = goflagsTags(goflags)
 	}
-	return o.Tags
+	if !slices.Contains(user, codecsTag) {
+		user = append(user, codecsTag)
+	}
+	return strings.Join(user, ",")
 }
 
 // targetsJS reports whether a program built with env is one for a browser: the
@@ -404,12 +428,8 @@ func parseRunArgs(args []string) (buildOptions, error) {
 			o.Args = rest[1:]
 		}
 	}
-	web := o.Web || os.Getenv("GOOS") == "js"
-	if err := checkServe(web, o.Addr, o.NoOpen); err != nil {
+	if err := checkServe(o.Web || os.Getenv("GOOS") == "js", o.Addr, o.NoOpen); err != nil {
 		return o, err
-	}
-	if o.Codecs && !web {
-		return o, errCodecs
 	}
 	err := o.validate("run") // changes o
 	return o, err
@@ -488,11 +508,6 @@ type buildTarget struct {
 	pkg          listedPackage
 	// goflags is the GOFLAGS the go command applies.
 	goflags string
-	// simd is what the environment of a build for the web needs besides its
-	// target (simdEnv).
-	simd []string
-	// webTags are the build tags of such a build with -codecs, "" for its own.
-	webTags string
 	// deps are the packages go list printed besides pkg, by import path
 	// (only when the app's source is read).
 	deps map[string]listedPackage
@@ -504,11 +519,11 @@ type buildTarget struct {
 const buildListFields = listFields + ",DepOnly,Imports"
 
 // resolveBuildTarget finds the package, checks it is a program and reads
-// the target platform. For a darwin target (the Info.plist), a js one (the
-// page) or a build for windows (the executable's version information), it
-// lists the dependencies too, for reading the App, as it does for tela
-// package.
-func resolveBuildTarget(goBin string, opts buildOptions, command string) (*buildTarget, error) {
+// the target platform, and fills in what the builds of opts need for it. For a
+// darwin target (the Info.plist), a js one (the page) or a build for windows
+// (the executable's version information), it lists the dependencies too, for
+// reading the App, as it does for tela package.
+func resolveBuildTarget(goBin string, opts *buildOptions, command string) (*buildTarget, error) {
 	t := &buildTarget{}
 	cmd := exec.Command(goBin, "env", "-json", "GOOS", "GOARCH", "GOFLAGS", "GOVERSION", "GOEXPERIMENT")
 	cmd.Env = opts.env()
@@ -522,11 +537,10 @@ func resolveBuildTarget(goBin string, opts buildOptions, command string) (*build
 	}
 	t.goos, t.goarch, t.goflags = env.GOOS, env.GOARCH, env.GOFLAGS
 	if t.goos == "js" {
-		t.simd = simdEnv(env.GOVERSION, env.GOEXPERIMENT)
-		if opts.Codecs {
-			t.webTags = codecTags(opts.Tags, t.goflags)
-			opts.webTags = t.webTags
-		}
+		opts.simd = simdEnv(env.GOVERSION, env.GOEXPERIMENT)
+	}
+	if opts.Codecs {
+		opts.tagsWithCodecs = codecTags(opts.Tags, t.goflags)
 	}
 
 	args := []string{"list", "-e", "-json=" + buildListFields}
@@ -767,7 +781,7 @@ func stageBundle(goBin string, opts buildOptions, t *buildTarget, id identity, b
 
 // buildProgram implements tela build and returns the path it wrote.
 func buildProgram(goBin string, opts buildOptions, stderr io.Writer) (string, error) {
-	t, err := resolveBuildTarget(goBin, opts, "build")
+	t, err := resolveBuildTarget(goBin, &opts, "build")
 	if err != nil {
 		return "", err
 	}
@@ -775,7 +789,6 @@ func buildProgram(goBin string, opts buildOptions, stderr io.Writer) (string, er
 		if err := checkWebFlags(opts); err != nil {
 			return "", err
 		}
-		opts.simd, opts.webTags = t.simd, t.webTags
 		return buildWeb(goBin, opts, t, stderr)
 	}
 	if opts.Size {
@@ -786,9 +799,6 @@ func buildProgram(goBin string, opts buildOptions, stderr io.Writer) (string, er
 	}
 	if opts.Offline.set {
 		return "", errors.New("-offline is about the pages of a web build; add -web")
-	}
-	if opts.Codecs {
-		return "", errCodecs
 	}
 	if opts.Server != "" {
 		return "", errors.New("-server is about the server of a web build; add -web")
@@ -868,12 +878,11 @@ func buildPlain(goBin string, opts buildOptions, t *buildTarget, stderr io.Write
 
 // runProgram implements tela run and returns the program's exit status.
 func runProgram(goBin string, opts buildOptions, stdout, stderr io.Writer) (int, error) {
-	probe, err := resolveBuildTarget(goBin, opts, "run")
+	probe, err := resolveBuildTarget(goBin, &opts, "run")
 	if err != nil {
 		return 1, err
 	}
 	if probe.goos == "js" {
-		opts.simd, opts.webTags = probe.simd, probe.webTags
 		return runWeb(goBin, opts, probe, stdout, stderr)
 	}
 	if probe.goos != runtime.GOOS || probe.goarch != runtime.GOARCH {

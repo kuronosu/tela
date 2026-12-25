@@ -56,11 +56,11 @@ func TestSimdEnv(t *testing.T) {
 // The page of an app has them, and the tags of -codecs, and its server, built with
 // the same options for another target, does not.
 func TestSimdEnvOfServer(t *testing.T) {
-	o := buildOptions{Env: webEnv, simd: []string{"GOEXPERIMENT=simd"}, Tags: "a", webTags: "a,telacodecs"}
+	o := buildOptions{Env: webEnv, simd: []string{"GOEXPERIMENT=simd"}, Tags: "a", tagsWithCodecs: "a,telacodecs"}
 	if env := o.env(); !slices.Contains(env, "GOEXPERIMENT=simd") || o.tags() != "a,telacodecs" {
 		t.Errorf("the page is built without, or with the tags %q", o.tags())
 	}
-	o.Env = slices.Concat(o.Env, hostPlatform())
+	o = o.forServer(hostPlatform()...)
 	if env := o.env(); slices.Contains(env, "GOEXPERIMENT=simd") || o.tags() != "a" {
 		t.Errorf("the server is built with them, or with the tags %q", o.tags())
 	}
@@ -82,7 +82,8 @@ func TestCodecTags(t *testing.T) {
 	}
 }
 
-// The page of tela dev -web -codecs has the tag, and the app's server does not.
+// The program of tela dev -codecs has the tag, and so does the page of tela dev
+// -web -codecs, but not the app's server.
 func TestDevCodecs(t *testing.T) {
 	skipShort(t)
 	goBin, err := exec.LookPath("go")
@@ -90,12 +91,14 @@ func TestDevCodecs(t *testing.T) {
 		t.Skip("the go command is not in PATH")
 	}
 	t.Setenv("GOFLAGS", "-tags=a")
-	target, err := resolveDevTarget(goBin, devOptions{Pkg: "../../examples/hello", Web: true, Codecs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if page, server := devTags(target.goflags), devTags(target.hostFlags); page != "teladev,a,telacodecs" || server != "teladev,a" {
-		t.Errorf("the tags of the page are %q, those of the server %q", page, server)
+	for _, web := range []bool{false, true} {
+		target, err := resolveDevTarget(goBin, devOptions{Pkg: "../../examples/hello", Web: web, Codecs: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if app, server := devTags(target.goflags), devTags(target.hostFlags); app != "teladev,a,telacodecs" || server != "teladev,a" {
+			t.Errorf("-web %v: the tags of the app are %q, those of its server %q", web, app, server)
+		}
 	}
 }
 
@@ -118,9 +121,7 @@ func TestParseWebArgs(t *testing.T) {
 	}{
 		{runErr, []string{"-addr", ":1"}, "add -web"},
 		{runErr, []string{"-web", "-addr", "8080"}, "not host:port"},
-		{runErr, []string{"-codecs"}, "add -web"},
 		{devErr, []string{"-no-open"}, "add -web"},
-		{devErr, []string{"-codecs"}, "add -web"},
 		{devErr, []string{"-web", "--size", "10x10"}, "--size does not apply"},
 		{devErr, []string{"-web", "--scale", "2"}, "--scale does not apply"},
 		{devErr, []string{"-web", "--dark"}, "--dark does not apply"},

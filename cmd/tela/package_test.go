@@ -35,6 +35,9 @@ func TestParsePackageArgs(t *testing.T) {
 	if !reflect.DeepEqual(o, want) {
 		t.Errorf("got %+v\nwant %+v", o, want)
 	}
+	if o, err := parsePackageArgs([]string{"-codecs", "./app"}); err != nil || !o.build.Codecs {
+		t.Errorf("-codecs: %+v, %v", o.build, err)
+	}
 	if o, _ := parsePackageArgs(nil); o.out != "dist" || o.build.Pkg != "." {
 		t.Errorf("defaults: %+v", o)
 	}

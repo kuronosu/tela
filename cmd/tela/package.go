@@ -31,8 +31,8 @@ const packageUsage = `Usage:
 	             [-codesign-identity ID] [-notary-profile profile]
 	             [-msix-publisher DN] [-appinstaller-url URL] [-cert-file f]
 	             [-cert-password-file f] [-cert-sha1 hash] [-timestamp-url URL]
-	             [-console] [-tags list] [-ldflags flags] [-gcflags flags]
-	             [-trimpath] [-v] [pkg]
+	             [-console] [-codecs] [-tags list] [-ldflags flags]
+	             [-gcflags flags] [-trimpath] [-v] [pkg]
 	tela package -web [-static] [-offline[=false]] [-codecs] [-os list]
 	             [-arch list] [-o dir] [-version V] [-icon file] [-name NAME] [pkg]
 
@@ -61,7 +61,7 @@ The formats (-format, comma-separated; default: each OS's defaults):
 	                   /Applications, made by hdiutil: on a Mac only
 
 With -web the package is one zip of what tela build -web writes, ready to
-upload (see "tela help build"; -static, -offline and -codecs are the same). For a site
+upload (see "tela help build"; -static and -offline are the same). For a site
 it is <name>-<version>-js-wasm.zip, with index.html at its root; without
 -version it is 0.0.0. For an app with a server it is
 <name>-<version>-<os>-<arch>-server.zip with the server's program, for each
@@ -297,8 +297,8 @@ func parsePackageArgs(args []string) (packageOptions, error) {
 	if err := o.validateWindows(); err != nil {
 		return o, err
 	}
-	if !o.build.Web && (o.build.Static.set || o.build.Offline.set || o.build.Codecs) {
-		return o, errors.New("-static, -offline and -codecs are about a web app; add -web")
+	if !o.build.Web && (o.build.Static.set || o.build.Offline.set) {
+		return o, errors.New("-static and -offline are about a web app; add -web")
 	}
 	return o, o.build.validate("package")
 }
@@ -493,7 +493,7 @@ func planPackages(goBin string, opts packageOptions, log io.Writer) ([]packagePl
 				}
 				o.Env = []string{"GOOS=darwin", "GOARCH=arm64"}
 			}
-			bt, err := resolveBuildTarget(goBin, o, "package")
+			bt, err := resolveBuildTarget(goBin, &o, "package")
 			if err != nil {
 				return nil, fmt.Errorf("%s: %v", t, err)
 			}

@@ -29,7 +29,7 @@ func init() {
 
 const devUsage = `Usage:
 
-	tela dev [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-v] [pkg [args...]]
+	tela dev [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-codecs] [-v] [pkg [args...]]
 	tela dev -web [-addr host:port] [-no-open] [-codecs] [--preview NAME] [--no-state] [-v] [pkg]
 
 Runs a package's app in a window that never closes, rebuilds it in the
@@ -124,8 +124,8 @@ Flags:
 	               every network of this machine (default: localhost and the
 	               first free port from 8080)
 	-no-open       with -web, only print the address
-	-codecs        with -web, Tela's own video decoders in the program too (see
-	               "tela help build")
+	-codecs        Tela's own video decoders in the program too (see "tela help
+	               build")
 
 Keys (when standard input is a terminal):
 
@@ -150,11 +150,11 @@ type devOptions struct {
 	Debug   bool
 	Verbose bool
 	// Web runs the app in the browser, served at Addr (dev_web.go), and
-	// NoOpen leaves opening the page to the person. Codecs is that of tela
-	// build -web.
+	// NoOpen leaves opening the page to the person.
 	Web    bool
 	Addr   string
 	NoOpen bool
+	// Codecs is that of tela build.
 	Codecs bool
 
 	noTerminal bool      // tests: leave standard input alone
@@ -198,9 +198,6 @@ func parseDevArgs(args []string) (devOptions, error) {
 	}
 	if err := checkServe(o.Web, o.Addr, o.NoOpen); err != nil {
 		return o, err
-	}
-	if o.Codecs && !o.Web {
-		return o, errCodecs
 	}
 	if o.Web {
 		if len(o.Args) > 0 {

@@ -103,9 +103,9 @@ type devTarget struct {
 	// contents (empty for a package main built as is).
 	overlay map[string][]byte
 	// goflags is the GOFLAGS the go command applies in modDir (readGoEnv),
-	// for the flags and tags of the builds and of go list. With tela dev -web
-	// -codecs the tag for them is in it, and hostFlags, those of the app's
-	// server, are without.
+	// for the flags and tags of the builds and of go list. With -codecs their
+	// tag is in it, and hostFlags, those of the server of a web app, are
+	// without.
 	goflags, hostFlags string
 	// gocache and gotmpdir are GOCACHE and the user's GOTMPDIR there (the
 	// slow-start hint and the builds' temporary files, dev_hint.go).
