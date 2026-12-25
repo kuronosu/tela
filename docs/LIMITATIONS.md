@@ -14,7 +14,6 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **File watcher on Windows:** the poller, which only stands in for the native watcher, and `tela mcp` miss a write that keeps the size and puts back the modification time. Stores and the native watcher see it.
 - **Browser services (ADR-370 to ADR-375):** desktops have no camera, Linux no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`. On Windows a badge ignores DPI changes, and a window in the tray does not hold a logout.
 - **AT-SPI (ADR-387):** no Hypertext, whose U+FFFC Orca's default script drops with the link's words.
-- **Linux startup:** only `tela.Run` reads the portal's settings ahead; other callers of `NewHost` wait for them. A backend that fails after that leaves its D-Bus connection open until exit.
 - **UI Automation (ADR-387):** two scrolls that a client asks for before the app answers the first count from the same offset. The window's text is made again after each update that a client asks it for (17 ms for 10,000 texts, off the UI thread).
 - **Packaging and updates (ADR-295, ADR-296):**
   - Delta updates are not written: a manifest's `patches` is read and ignored.

@@ -51,29 +51,42 @@ const EnvBackend = "TELA_BACKEND"
 // documentation for the selection rules.
 func New() (platform.Backend, error) {
 	name := strings.TrimSpace(os.Getenv(EnvBackend))
-	switch name {
-	case "":
-		return native()
-	case "headless":
+	if name == "headless" {
 		return newHeadless()
 	}
-	return named(name)
+	Prefetch() // nothing if the caller did
+	var b platform.Backend
+	var err error
+	if name == "" {
+		b, err = native()
+	} else {
+		b, err = named(name)
+	}
+	if err != nil {
+		DropPrefetch()
+	}
+	return b, err
 }
 
 // Prefetch starts, on other goroutines, the reads of system state that
 // the backend New returns needs before its first frame, so that they
 // overlap the work before it instead of following it on the UI thread
-// (core.Run calls it at its start). On Linux, unless TELA_BACKEND selects
+// (core.Run calls it at its start, New for its other callers). On Linux, unless TELA_BACKEND selects
 // the headless backend, that is the XDG Desktop Portal's settings
 // (freedesktop.PrefetchSettings), taken over by the Wayland or X11
-// backend's desktop services; elsewhere it does nothing. Safe from any
-// goroutine.
+// backend's desktop services, or given up by DropPrefetch; elsewhere it does
+// nothing. Safe from any goroutine.
 func Prefetch() {
 	name := strings.TrimSpace(os.Getenv(EnvBackend))
 	if name != "headless" {
 		prefetch(name)
 	}
 }
+
+// DropPrefetch gives up what Prefetch started and no backend took, such as
+// when none started: on Linux it closes the read's D-Bus connection. It does
+// nothing otherwise. Safe from any goroutine.
+func DropPrefetch() { dropPrefetch() }
 
 // errUnknown is the error for an invalid TELA_BACKEND value.
 func errUnknown(name string, valid []string) error {

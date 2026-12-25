@@ -19,7 +19,7 @@ import (
 // NameHasOwner, the interface's version, AddMatch and ReadAll, 3 to 9 ms
 // on a desktop with a portal, up to seconds while the bus starts the
 // portal. PrefetchSettings makes them on another goroutine from the start
-// of core.Run, so that they overlap the font index, the display
+// of core.Run (of auto.New for other programs, as tela dev), so that they overlap the font index, the display
 // connection and the window's creation instead of running after them on
 // the UI thread.
 //
@@ -110,6 +110,18 @@ func takePrefetch(d *Desktop) *prefetch {
 	return p
 }
 
+// DropPrefetch gives up the read PrefetchSettings started if no Desktop took
+// it (no backend started), closing its connection. Safe from any goroutine.
+func DropPrefetch() {
+	pending.mu.Lock()
+	p := pending.p
+	pending.p = nil
+	pending.mu.Unlock()
+	if p != nil {
+		p.abandon()
+	}
+}
+
 // run is the read's goroutine. Its steps are those of Desktop.portal and
 // readSettings.
 func (p *prefetch) run() {
@@ -177,8 +189,8 @@ func (p *prefetch) wait(d time.Duration) bool {
 	}
 }
 
-// abandon is the owner's Close before it adopted the read: the read's
-// connection closes, now or when the read ends. UI thread.
+// abandon is the owner's Close before it adopted the read, or DropPrefetch
+// without an owner: the read's connection closes, now or when the read ends.
 func (p *prefetch) abandon() {
 	p.mu.Lock()
 	p.dropped = true

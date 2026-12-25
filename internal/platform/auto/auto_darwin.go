@@ -41,3 +41,4 @@ func native() (platform.Backend, error) {
 
 // prefetch does nothing: the Cocoa backend's settings are local reads.
 func prefetch(string) {}
+func dropPrefetch()   {}

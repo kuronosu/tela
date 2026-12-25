@@ -16,15 +16,7 @@ import (
 func prefetchFor(t *testing.T, addr string) {
 	t.Helper()
 	prefetchSettings(addr)
-	t.Cleanup(func() {
-		pending.mu.Lock()
-		p := pending.p
-		pending.p = nil
-		pending.mu.Unlock()
-		if p != nil {
-			p.abandon()
-		}
-	})
+	t.Cleanup(DropPrefetch)
 }
 
 // portalSettings is what appearanceSettings gives SystemSettings (as in
@@ -189,5 +181,33 @@ func TestPrefetchedSettingsClose(t *testing.T) {
 	h.d.Dispatch()
 	if len(h.events) != 0 || len(h.posted) != 0 {
 		t.Errorf("delivered after Close: %v events, %v callbacks", h.events, len(h.posted))
+	}
+}
+
+// A read that no Desktop took, as when no backend starts, closes its
+// connection: at once when it ended, else at its end.
+func TestDropPrefetch(t *testing.T) {
+	for _, ended := range []bool{true, false} {
+		addr := privateBus(t)
+		portal := startPortal13(t, addr, portal13Options{settings: appearanceSettings(), readAllDelay: 50 * time.Millisecond})
+		prefetchFor(t, addr)
+		pending.mu.Lock()
+		p := pending.p
+		pending.mu.Unlock()
+		if ended {
+			<-p.done
+		} else {
+			<-portal.readAllCalled
+		}
+		DropPrefetch()
+		<-p.done
+		for deadline := time.Now().Add(10 * time.Second); p.conn.Connected(); time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("ended %v: the connection of a dropped read stays open", ended)
+			}
+		}
+		if h := newHarness(t, addr); h.d.pre != nil {
+			t.Errorf("ended %v: a later Desktop took the dropped read", ended)
+		}
 	}
 }

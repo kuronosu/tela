@@ -30,3 +30,4 @@ func native() (platform.Backend, error) {
 
 // prefetch does nothing: this OS reads no system state ahead.
 func prefetch(string) {}
+func dropPrefetch()   {}
