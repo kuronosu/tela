@@ -52,6 +52,20 @@ print('extents', *map(int, T.get_row_column_extents_at_index(table, 3)), T.get_i
 print('link', Atspi.Hyperlink.get_uri(link.get_hyperlink(), 0))
 E = Atspi.EditableText
 print('edit', E.copy_text(area, 0, 2), E.cut_text(area, 0, 1), E.paste_text(area, 1), E.delete_text(area, 1, 2))
+A, M, S = Atspi.CollectionMatchType.ALL, Atspi.CollectionMatchType, Atspi.StateType
+def find(states=(), sm=A, attrs=(), am=A, roles=(), rm=A, ifaces=(), im=A, invert=False, count=0):  # ax_collection.py
+    st, at = Atspi.StateSet(), {}
+    for s in states: st.add(s)
+    for a in attrs:
+        k, v = a.split(':', 1)
+        at[k] = at[k] + ':' + v if k in at else v
+    rule = Atspi.MatchRule.new(st, sm, at, am, list(roles), rm, list(ifaces), im, invert)
+    return [o.get_name() for o in Atspi.Collection.get_matches(frame, rule, Atspi.CollectionSortOrder.CANONICAL, count, True)]
+R = Atspi.Role
+print('find', frame.get_collection_iface() is not None, find(roles=[R.LINK]), find(roles=[R.ROW_HEADER, R.SLIDER], rm=M.ANY),
+    find(attrs=['xml-roles:cell', 'xml-roles:columnheader'], am=M.ANY), find(roles=[R.COLUMN_HEADER], count=1),
+    find(roles=[R.TABLE], attrs=['layout-guess:true'], am=M.NONE), find(ifaces=['Value']), find(states=[S.ENABLED], sm=M.NONE),
+    len(find(roles=[R.TABLE], invert=True)) + 1 == len(find()))
 print('valuetext', slider.get_attributes().get('valuetext'))  # libatspi keeps them until attributes-changed
 Atspi.Value.set_current_value(slider, 72.5)
 def cb(e):
@@ -151,7 +165,8 @@ func TestLibatspiText(t *testing.T) {
 		"The quick brown |0|16", "fox jumps|16|25", "brown |10|16", "blank ''|3|3", "extents 0 20 30 20", "offset 16",
 		"run 0 10 400 10.5 en-US", "run 10 19 700 11.3 es-CO", "locale en_US", "relations labelled-by:one two",
 		"table 2 2 Everyone None 1000", "cell ana@x.co 1 1 1 1 1 1 1 True ['Mail'] ['Ana']", "extents 1 1 1 1 1 0 3 []",
-		"link https://example.com/", "edit True True True True", "valuetext None", "ready",
+		"link https://example.com/", "edit True True True True",
+		"find True ['Home'] ['Volume', 'Ana'] ['Name', 'Mail', 'ana@x.co'] ['Name'] ['People'] ['Volume'] [] True", "valuetext None", "ready",
 	}
 	if got := read("ready"); !slices.Equal(got, want) {
 		t.Errorf("libatspi reads\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

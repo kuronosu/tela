@@ -84,6 +84,9 @@
 //     positions count what is in the tree, attributes the whole table.
 //   - Hyperlink: a link's URL.
 //
+// Every one has Collection too (collection.go): the objects below it that
+// match a rule, which is how Orca finds the next heading or button.
+//
 // There is no Hypertext: a paragraph with a link has a label for each text
 // and the link as children, in order, and no text of its own. Chromium gives
 // the paragraph a text with U+FFFC in the link's place, but only Orca's web

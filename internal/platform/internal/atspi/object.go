@@ -268,7 +268,7 @@ func (c *call) interfaces() []string {
 	case objCache:
 		return []string{ifaceCache}
 	}
-	out := []string{ifaceAccessible, ifaceComponent}
+	out := []string{ifaceAccessible, ifaceComponent, ifaceCollection}
 	n := c.v.n
 	if len(nodeActions(n)) > 0 {
 		out = append(out, ifaceAction)
@@ -338,6 +338,8 @@ func (c *call) dispatch(ifc, name string) ([]any, error) {
 			f = c.editableText
 		case ifaceSelection:
 			f = c.selection
+		case ifaceCollection:
+			f = c.collection
 		case ifaceTable:
 			f = c.table
 		case ifaceTableCell:
@@ -525,6 +527,8 @@ func (c *call) props(ifc string) (map[string]dbus.Variant, error) {
 		}, nil
 	case ifaceSelection:
 		return map[string]dbus.Variant{"NSelectedChildren": mv(int32(len(c.selected())))}, nil
+	case ifaceCollection:
+		return map[string]dbus.Variant{"version": mv(uint32(1))}, nil
 	case ifaceTable:
 		return c.tableProps(), nil
 	case ifaceTableCell:

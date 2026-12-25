@@ -33,6 +33,7 @@ const (
 	ifaceText         = "org.a11y.atspi.Text"
 	ifaceEditableText = "org.a11y.atspi.EditableText"
 	ifaceSelection    = "org.a11y.atspi.Selection"
+	ifaceCollection   = "org.a11y.atspi.Collection"
 	ifaceTable        = "org.a11y.atspi.Table"
 	ifaceTableCell    = "org.a11y.atspi.TableCell"
 	ifaceHyperlink    = "org.a11y.atspi.Hyperlink"
