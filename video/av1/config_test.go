@@ -1,3 +1,5 @@
+//go:build !js || telacodecs
+
 package av1
 
 import (

@@ -26,6 +26,9 @@
 //
 //	import _ "github.com/kuronosu/tela/video/codecs"
 //
+// A program for a browser leaves them out also then, unless its build asks for them
+// (see below).
+//
 // H.264, HEVC and AAC need no import: they play with the decoders of the system, on
 // Windows, on Linux, on macOS and in a browser. Windows has those of H.264, of 8
 // bits, and AAC, an N edition with its Media Feature Pack, and that of HEVC with
@@ -44,11 +47,17 @@
 // WebCodecs, whatever the app imported: VP8, VP9 and AV1, and H.264
 // and HEVC in MP4 and Matroska where the browser says that it has them (most
 // have H.264; an open-source Chromium may not). A browser gives them only
-// to a secure page, one from https or localhost. On another, and when the
-// browser's decoder fails, the imported decoders play VP8, VP9 and AV1, and
-// H.264 sets Err with the reason. AAC sound plays there too, and is
-// left out where the browser gives no AudioDecoder. So import them there too, for pages over
-// plain http; they do not reach 1080p in WebAssembly.
+// to a secure page, one from https or localhost: on another a video sets Err with
+// the reason. AAC sound plays there too, and is left out where the browser gives no
+// AudioDecoder.
+//
+// The imported decoders are in the program only when it is built with
+//
+//	tela build -web -codecs
+//
+// which sets the build tag telacodecs. They then play VP8, VP9 and AV1 where the
+// browser does not, and take over when its decoder fails; they do not reach 1080p in
+// WebAssembly. H.264 and HEVC have none.
 //
 // The browser's decoders take about 8 to 16 ms of the page's main thread for
 // each 1080p frame when WebGPU draws the app. Without WebGPU the picture is

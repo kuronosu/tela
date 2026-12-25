@@ -246,6 +246,7 @@ type NewDecoder func(Track) (Decoder, error)
 var (
 	mu       sync.RWMutex
 	registry = map[Codec]NewDecoder{}
+	leftOut  = map[Codec]bool{}
 )
 
 // Register adds the decoder of a codec; the packages video/vp8, video/vp9
@@ -259,8 +260,31 @@ func Register(c Codec, f NewDecoder) {
 	registry[c] = f
 }
 
-// ErrNotRegistered is an error that names the import that a codec needs.
-type ErrNotRegistered struct{ Codec Codec }
+// Registered is whether the program has Tela's decoder of a codec.
+func Registered(c Codec) bool {
+	mu.RLock()
+	defer mu.RUnlock()
+	return registry[c] != nil
+}
+
+// LeftOut says that the app imports the decoder of a codec and that the
+// program does not have it: one for a browser, without the build tag
+// telacodecs (ADR-422). The packages of the codecs call it from init.
+func LeftOut(c Codec) {
+	mu.Lock()
+	defer mu.Unlock()
+	leftOut[c] = true
+}
+
+// ErrNotRegistered is a codec of Tela's whose decoder the program does not have.
+// It names what it takes to have it: the import, and in a browser the build.
+type ErrNotRegistered struct {
+	Codec Codec
+	// Browser is why the browser does not decode it either, "" elsewhere, and
+	// LeftOut whether the app has the import.
+	Browser string
+	LeftOut bool
+}
 
 func (e ErrNotRegistered) Error() string {
 	var pkg string
@@ -275,7 +299,15 @@ func (e ErrNotRegistered) Error() string {
 	if pkg == "" {
 		return fmt.Sprintf("video: no decoder for %v", e.Codec)
 	}
-	return fmt.Sprintf("video: no decoder for %v: import _ \"github.com/kuronosu/tela/%s\" (or video/codecs)", e.Codec, pkg)
+	add := fmt.Sprintf("import _ \"github.com/kuronosu/tela/%s\" (or video/codecs)", pkg)
+	if e.Browser == "" {
+		return fmt.Sprintf("video: no decoder for %v: %s", e.Codec, add)
+	}
+	build := "build it with tela build -web -codecs"
+	if !e.LeftOut {
+		build = add + " and " + build
+	}
+	return fmt.Sprintf("video: no decoder for %v: %s. Tela's own is not in this program: %s", e.Codec, e.Browser, build)
 }
 
 func (e ErrNotRegistered) Is(target error) bool { return target == ErrUnsupported }

@@ -367,14 +367,15 @@ func (d *decoder) take() (frames []media.Frame, err error) {
 // failure ends the VideoDecoder, which failed with err. The next key frame
 // makes another: a browser takes back the decoder of a page that was hidden
 // for long, a file may be damaged in one place, and a decoder of the graphics
-// card, or its frames, may fail where that of software does not.
+// card, or its frames, may fail where that of software does not. That one is
+// tried when none of Tela's takes over (media.DecoderFor).
 func (d *decoder) failure(frames []media.Frame, err error) ([]media.Frame, error) {
 	again := false
 	var e js.Error
 	switch {
 	case errors.As(err, &e) && e.Value.Get("name").String() == "QuotaExceededError":
 		again = d.alive
-	case !d.soft && (d.track.Codec == media.H264 || d.track.Codec == media.HEVC):
+	case !d.soft && !media.Registered(d.track.Codec):
 		d.soft, again = true, true
 	}
 	d.alive = false

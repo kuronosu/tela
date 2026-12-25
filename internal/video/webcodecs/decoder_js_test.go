@@ -16,7 +16,9 @@ import (
 	_ "github.com/kuronosu/tela/video/codecs"
 )
 
-// These tests run in a browser, with the files that TestLiveDecoder serves.
+// These tests run in a browser, with the files that TestLiveDecoder serves. They
+// are in a program with Tela's decoders (own_js_test.go) and in one without
+// (alone_js_test.go).
 
 func fetch(t *testing.T, name string) (media.Track, []media.Packet) {
 	t.Helper()
@@ -93,50 +95,6 @@ func shots(t *testing.T, d media.Decoder, packets []media.Packet) (out []shot) {
 	return out
 }
 
-// The browser's decoders give the frames of Tela's, sample by sample: with a
-// Reset between, as a seek and a loop do.
-func TestSameFrames(t *testing.T) {
-	for _, name := range []string{"vp8.webm", "vp9.webm", "av1.mp4", "av1.ivf"} {
-		t.Run(name, func(t *testing.T) {
-			track, packets := fetch(t, name)
-			media.SetPlatform(nil)
-			own, err := media.DecoderFor(track)
-			media.SetPlatform(browser{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := shots(t, own, packets)
-			d, err := browser{}.New(track)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer d.Close()
-			for range 2 {
-				got := shots(t, d, packets)
-				if len(got) != len(want) || len(got) == 0 {
-					t.Fatalf("%d frames, want %d", len(got), len(want))
-				}
-				for i, g := range got {
-					w := want[i]
-					if g.Width != w.Width || g.Height != w.Height || g.Chroma != w.Chroma || g.BitDepth != w.BitDepth || g.FullRange != w.FullRange {
-						t.Errorf("frame %d: %+v, want %+v", i, g.Frame, w.Frame)
-					}
-					if late := w.PTS - g.PTS; late < 0 || late >= time.Microsecond {
-						t.Errorf("frame %d at %v, want %v", i, g.PTS, w.PTS)
-					}
-					if !bytes.Equal(g.samples, w.samples) {
-						t.Errorf("frame %d has other samples", i)
-					}
-				}
-				d.Reset()
-			}
-			if n := len(d.(*decoder).free); n == 0 || n > spare {
-				t.Errorf("%d buffers kept", n)
-			}
-		})
-	}
-}
-
 // ramp fails unless the frames are those of the ramp from the first on.
 func ramp(t *testing.T, got []shot, first, n int) {
 	t.Helper()
@@ -205,18 +163,6 @@ func breaking(t *testing.T, name string, n, times int) (made func() int) {
 	return func() int { return g.Get("made").Length() }
 }
 
-// Tela's decoder takes over from a browser's that fails.
-func TestFallback(t *testing.T) {
-	track, packets := fetch(t, "vp9.webm")
-	breaking(t, "EncodingError", 1, 1)
-	d, err := media.DecoderFor(track)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
-	ramp(t, shots(t, d, packets), 0, 20)
-}
-
 // The browser takes back the decoder of a hidden page, and one of H.264 may
 // fail: another one goes on from the next key frame, once for a failure.
 func TestLost(t *testing.T) {
@@ -258,26 +204,21 @@ func TestLost(t *testing.T) {
 	}
 }
 
-// Without WebCodecs, as on a page that is not secure, H.264 says why, and
-// Tela's decoders play the others.
-func TestNoWebCodecs(t *testing.T) {
+// noWebCodecs takes WebCodecs away, as on a page that is not secure, and returns
+// what the errors say then. H.264 has no other decoder.
+func noWebCodecs(t *testing.T) (why string) {
+	t.Helper()
 	g := js.Global()
 	class := g.Get("VideoDecoder")
-	defer g.Set("VideoDecoder", class)
+	t.Cleanup(func() { g.Set("VideoDecoder", class) })
 	g.Set("VideoDecoder", js.Undefined())
-	track, _ := fetch(t, "h264.mp4")
-	want := "WebCodecs"
+	why = "WebCodecs"
 	if !g.Get("isSecureContext").Bool() {
-		want = "secure page"
+		why = "secure page"
 	}
-	if err := media.Check(track); !errors.Is(err, media.ErrUnsupported) || !strings.Contains(err.Error(), want) {
-		t.Errorf("H.264: %v, want %q", err, want)
+	track, _ := fetch(t, "h264.mp4")
+	if err := media.Check(track); !errors.Is(err, media.ErrUnsupported) || !strings.Contains(err.Error(), why) || strings.Contains(err.Error(), "-codecs") {
+		t.Errorf("H.264: %v, want %q", err, why)
 	}
-	track, packets := fetch(t, "vp9.webm")
-	d, err := media.DecoderFor(track)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
-	ramp(t, shots(t, d, packets), 0, 20)
+	return why
 }

@@ -10,6 +10,12 @@
 // github.com/gen2brain/gav1d (AV1, from dav1d), pure Go ports with Go assembly
 // for amd64, arm64 and riscv64; -tags noasm builds them without the assembly.
 //
+// A program for a browser does not have them, though the app imports them: the
+// browser's own play, on https and on localhost. They are in one built with
+// tela build -web -codecs, or with -tags telacodecs, for pages over plain http and
+// browsers without WebCodecs, and add about 3.2 MB to it, 0.5 MB compressed with
+// brotli and 0.8 MB with gzip.
+//
 // H.264, HEVC and AAC have none: they play with those of the system, where Tela uses
 // them (see package video). What calls them adds about 170 KB to a program for Windows
 // that plays video, and there H.264 of 1080p goes at some 270 frames per second in a

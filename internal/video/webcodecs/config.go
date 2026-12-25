@@ -1,6 +1,6 @@
 // Package webcodecs decodes video with the decoders of the browser, through
-// WebCodecs' VideoDecoder (ADR-367): VP8, VP9 and AV1 before Tela's own, and
-// H.264 and H.265, which Tela has none for. Package video imports it in a
+// WebCodecs' VideoDecoder (ADR-367): VP8, VP9 and AV1, before Tela's own in a
+// program that has them (ADR-422), and H.264 and H.265, which Tela has none for. Package video imports it in a
 // browser, where it is the media.Platform; elsewhere it is only what its tests
 // need, the codec strings and the layouts of the pixels.
 package webcodecs

@@ -102,6 +102,8 @@ func TestPlatform(t *testing.T) {
 func TestCheck(t *testing.T) {
 	defer SetPlatform(nil)
 	no := fakePlatform{err: ErrPlatform{"because"}}
+	defer func(b bool) { inBrowser = b; delete(leftOut, VP8) }(inBrowser)
+	inBrowser = false
 	for _, c := range []struct {
 		p    Platform
 		c    Codec
@@ -110,7 +112,7 @@ func TestCheck(t *testing.T) {
 		{nil, H264, ErrUnsupported.Error()},
 		{no, H264, "video: because"},
 		{fakePlatform{d: &fake{}}, H264, "<nil>"},
-		{no, VP9, ErrNotRegistered{VP9}.Error()},
+		{no, VP9, `video: no decoder for VP9: import _ "github.com/kuronosu/tela/video/vp9" (or video/codecs)`},
 		{fakePlatform{d: &fake{}}, VP9, "<nil>"},
 		{fakePlatform{d: &fake{}}, CodecUnknown, ErrUnsupported.Error()},
 	} {
@@ -118,6 +120,24 @@ func TestCheck(t *testing.T) {
 		err := Check(Track{Codec: c.c})
 		if got := fmt.Sprint(err); got != c.want || err != nil && !errors.Is(err, ErrUnsupported) {
 			t.Errorf("%v on %v: %v, want %v", c.c, c.p, err, c.want)
+		}
+	}
+
+	// A browser decodes Tela's codecs, so why it does not is told, with what puts
+	// Tela's decoder in the program.
+	inBrowser = true
+	LeftOut(VP8)
+	SetPlatform(no)
+	for c, want := range map[Codec]string{
+		VP8:  "video: no decoder for VP8: because. Tela's own is not in this program: build it with tela build -web -codecs",
+		VP9:  `video: no decoder for VP9: because. Tela's own is not in this program: import _ "github.com/kuronosu/tela/video/vp9" (or video/codecs) and build it with tela build -web -codecs`,
+		H264: "video: because",
+	} {
+		_, err := DecoderFor(Track{Codec: c})
+		for _, err := range []error{err, Check(Track{Codec: c})} {
+			if fmt.Sprint(err) != want || !errors.Is(err, ErrUnsupported) {
+				t.Errorf("%v in a browser: %v, want %v", c, err, want)
+			}
 		}
 	}
 }

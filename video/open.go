@@ -22,7 +22,8 @@ var (
 	// ErrUnsupported: the data is a video with a codec or a feature this
 	// package does not have, such as H.264 where the system does not decode it, or
 	// whose decoder the app did not import (video/vp8, video/vp9, video/av1,
-	// or video/codecs for the three).
+	// or video/codecs for the three), or, in a browser that has none, a program
+	// built without it (tela build -web -codecs).
 	ErrUnsupported = media.ErrUnsupported
 	// ErrNotSeekable: a [Stream] of a file that cannot be played without
 	// going back, such as an MP4 whose index is at its end.

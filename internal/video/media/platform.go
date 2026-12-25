@@ -3,6 +3,8 @@ package media
 import (
 	"errors"
 	"fmt"
+	"runtime"
+	"strings"
 )
 
 // Platform is the decoders of the platform that the program runs on, such as
@@ -19,6 +21,10 @@ type Platform interface {
 }
 
 var platform Platform
+
+// inBrowser is whether the platform is one that decodes Tela's codecs too, and
+// so whose reason not to is worth telling.
+var inBrowser = runtime.GOOS == "js"
 
 // SetPlatform gives the decoders of the platform, from an init.
 func SetPlatform(p Platform) {
@@ -58,9 +64,22 @@ func Check(t Track) error {
 	}
 	switch t.Codec {
 	case VP8, VP9, AV1:
-		return ErrNotRegistered{t.Codec}
+		return notRegistered(t.Codec, err)
 	}
 	return err
+}
+
+// notRegistered is the error of a codec of Tela's that the platform does not
+// decode, with err.
+func notRegistered(c Codec, err error) error {
+	e := ErrNotRegistered{Codec: c}
+	if inBrowser && err != nil {
+		mu.RLock()
+		e.LeftOut = leftOut[c]
+		mu.RUnlock()
+		e.Browser = strings.TrimPrefix(err.Error(), "video: ")
+	}
+	return e
 }
 
 // DecoderFor makes the decoder of a track: the platform's, with the registered
@@ -69,8 +88,10 @@ func DecoderFor(t Track) (Decoder, error) {
 	mu.RLock()
 	own, p := registry[t.Codec], platform
 	mu.RUnlock()
+	var err error
 	if p != nil && t.Codec != CodecUnknown {
-		if d, err := p.New(t); err == nil {
+		var d Decoder
+		if d, err = p.New(t); err == nil {
 			if own == nil {
 				return d, nil
 			}
@@ -80,7 +101,7 @@ func DecoderFor(t Track) (Decoder, error) {
 		}
 	}
 	if own == nil {
-		return nil, ErrNotRegistered{t.Codec}
+		return nil, notRegistered(t.Codec, err)
 	}
 	return own(t)
 }
