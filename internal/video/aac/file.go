@@ -90,9 +90,12 @@ func OpenFile(r io.Reader) (*File, error) {
 	if length <= 0 {
 		length = f.dmx.Duration()
 	}
-	if err := Check(f.track); err != nil {
+	if hasWhole { // else Open says the same
+		err = Check(f.track)
+	}
+	if err != nil {
 		var no media.ErrPlatform
-		if !errors.As(err, &no) || !hasWhole {
+		if !errors.As(err, &no) {
 			return nil, err
 		}
 		if !seek {

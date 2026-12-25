@@ -642,7 +642,12 @@ func (e *engine) open(gen int, src audio.Source, sess *session) (r *reel) {
 			return r
 		}
 		r.dmx, r.closer = dmx, closer
-		c, err := choose(dmx.Tracks())
+		var c contents
+		if sess != nil && sess.src == src {
+			c.video = sess.video // to choose makes decoders
+		} else {
+			c, err = choose(dmx.Tracks())
+		}
 		if err != nil || c.video == nil {
 			r.none = true
 			return r
