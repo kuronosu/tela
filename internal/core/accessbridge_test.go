@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/headless"
@@ -122,6 +123,47 @@ func TestAccessAutomationID(t *testing.T) {
 		if child.madeID(id) != made {
 			t.Errorf("in a window of the window t0, madeID(%q) is %v", id, !made)
 		}
+	}
+}
+
+// TestAccessInvalidUTF8: what the app writes and is not UTF-8 reaches the
+// bridges with a U+FFFD for each wrong byte, which is what they take
+// (platform.CheckAccessUpdate panics), and the lines still cover the text.
+func TestAccessInvalidUTF8(t *testing.T) {
+	const bad, want = "a\xff\xfeb", "a\uFFFD\uFFFDb"
+	var set func(string)
+	x := newAccess(t, Component(func() Node {
+		text, setText := UseStateSet(bad)
+		set = setText
+		return div(
+			div(Role("button"), AriaLabel(bad), ID(bad), AriaKeyShortcuts(bad), Key(bad)),
+			div(Role("slider"), AriaLabel("slider"), AriaValueText(bad)),
+			anchor(Href("/"+bad), Text("link")),
+			input(AriaLabel("field"), Placeholder(bad), DefaultValue(bad)),
+			div(Role("status"), Text(text)),
+		)
+	}))
+	x.on()
+	b := x.node("button", want)
+	for name, got := range map[string]string{"ID": b.AutomationID, "shortcuts": b.KeyShortcuts, "value": x.node("slider", "slider").Value,
+		"placeholder": x.node("textbox", "field").Placeholder, "URL": strings.TrimPrefix(x.node("link", "link").URL, "/")} {
+		if got != want {
+			t.Errorf("the %s is %q, want %q", name, got, want)
+		}
+	}
+	set("c" + bad)
+	x.drain()
+	us := x.updates()
+	u := us[len(us)-1]
+	if len(u.Announcements) != 1 || u.Announcements[0].Text != "c"+want {
+		t.Errorf("announced %+v, want c%s", u.Announcements, want)
+	}
+	i := slices.IndexFunc(u.Nodes, func(n platform.AccessNode) bool { return n.Text == "c"+want })
+	if i < 0 {
+		t.Fatalf("no node has the changed text: %+v", u.Nodes)
+	}
+	if lines := u.Nodes[i].Layout.Lines(); len(lines) != 1 || lines[0].End != utf8.RuneCountInString("c"+want) {
+		t.Errorf("the lines %+v do not cover %q", lines, u.Nodes[i].Text)
 	}
 }
 

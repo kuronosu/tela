@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
@@ -502,7 +503,22 @@ func accessNode(n *semantics.Node) platform.AccessNode {
 	}
 	an.States = accessStates(n)
 	an.Actions = accessActions(n.Actions)
+	// What the app wrote: the name of a file is not always UTF-8.
+	for _, s := range [...]*string{&an.Name, &an.Description, &an.Value, &an.Text, &an.URL, &an.Placeholder, &an.KeyShortcuts,
+		&an.AutomationID, &an.Key} {
+		*s = accessString(*s)
+	}
 	return an
+}
+
+// accessString returns s as the bridges take it: each byte that is not UTF-8 is
+// a U+FFFD, as in text on screen and in NormalizeWhiteSpace. One for each, unlike
+// strings.ToValidUTF8, so that the offsets of the text stay right.
+func accessString(s string) string {
+	if utf8.ValidString(s) {
+		return s
+	}
+	return string([]rune(s))
 }
 
 // accessStateMap maps the semantics states onto the platform's.
@@ -839,9 +855,9 @@ func (c *fullConv) add(n *semantics.Node, children *[]platform.AccessID) {
 	if n.LiveRoot != 0 {
 		switch {
 		case n.Kind == semantics.KindText:
-			c.items = append(c.items, accessItem{region: platform.AccessID(n.LiveRoot), id: id, text: n.Text})
+			c.items = append(c.items, accessItem{region: platform.AccessID(n.LiveRoot), id: id, text: c.nodes[i].Text})
 		case n.Role == "img" && n.Name != "":
-			c.items = append(c.items, accessItem{region: platform.AccessID(n.LiveRoot), id: id, text: n.Name})
+			c.items = append(c.items, accessItem{region: platform.AccessID(n.LiveRoot), id: id, text: c.nodes[i].Name})
 		}
 	}
 	var kids []platform.AccessID
