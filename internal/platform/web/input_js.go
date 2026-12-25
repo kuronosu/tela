@@ -447,7 +447,7 @@ func (w *Window) keyDown(e js.Value) {
 	default:
 		// The app left the key, so what the browser does with it in the
 		// hidden input is not the app's either.
-		w.text.left = true
+		w.text.left, w.text.leftAt = true, w.b.Now()
 	}
 }
 

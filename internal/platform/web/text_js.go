@@ -3,6 +3,7 @@ package web
 import (
 	"strings"
 	"syscall/js"
+	"time"
 
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/utf16x"
@@ -23,6 +24,7 @@ type textField struct {
 	changed bool // since the last settle
 	on      bool // the session's last IMESessionEvent
 	cur     js.Value
+	exposed js.Value // the element that a reader finds, cur or the last one
 	purpose platform.TextPurpose
 
 	// m is what the element holds, without the text of a composition,
@@ -32,8 +34,9 @@ type textField struct {
 	composing bool
 	preedit   string
 	caret     int
-	// left: the app was given the last key press and left it.
-	left bool
+	// left: the app was given the last key press, at leftAt, and left it.
+	left   bool
+	leftAt time.Duration
 }
 
 func (t *textField) init(w *Window) { t.w = w }
@@ -49,6 +52,7 @@ func (t *textField) make() {
 			"font-size", "16px", "user-select", "text", "-webkit-user-select", "text")
 		el.Set("tabIndex", -1)
 		el.Call("setAttribute", "autocomplete", "off")
+		el.Call("setAttribute", "aria-hidden", "true")
 		t.ls.on(el, "beforeinput", t.beforeInput)
 		t.ls.on(el, "input", func(js.Value) { t.edited(); t.w.b.pump() })
 		t.ls.on(el, "compositionstart", func(js.Value) { t.composing = t.state != nil })
@@ -63,6 +67,7 @@ func (t *textField) make() {
 		return el
 	}
 	t.single, t.multi = mk("input"), mk("textarea")
+	t.ls.on(document, "selectionchange", func(js.Value) { t.selected() })
 	t.single.Set("type", "text")
 	t.purpose = platform.TextPurposeNormal
 }
@@ -124,6 +129,9 @@ func (t *textField) settle() {
 	if st.Multiline {
 		t.cur = t.multi
 	}
+	if !t.cur.Equal(t.exposed) {
+		t.cur.Call("removeAttribute", "aria-hidden")
+	}
 	if st.Purpose != t.purpose {
 		t.purpose = st.Purpose
 		t.setPurpose(st.Purpose)
@@ -147,6 +155,15 @@ func (t *textField) settle() {
 	}
 	t.m, t.stale = m, false
 	t.cur.Call("setSelectionRange", utf16x.FromByte(m.Text, m.Start), utf16x.FromByte(m.Text, m.End))
+}
+
+// hideLast hides from readers the element that stood for the last text field,
+// once it no longer has the focus: an empty field that is nowhere in the app.
+func (t *textField) hideLast() {
+	if t.exposed.Truthy() && !t.exposed.Equal(t.cur) {
+		t.exposed.Call("setAttribute", "aria-hidden", "true")
+	}
+	t.exposed = t.cur
 }
 
 // setPurpose gives the elements what keyboards and password managers read.
@@ -231,6 +248,28 @@ func (t *textField) beforeInput(e js.Value) {
 	t.w.b.pump()
 }
 
+// leftKeyTime is how long after a key the caret may move because of it.
+const leftKeyTime = 100 * time.Millisecond
+
+// selected has the app's caret follow the element's when something else than the
+// app moved it: an assistive technology, or a touch keyboard whose space bar
+// moves it.
+func (t *textField) selected() {
+	if t.state == nil || !t.on || t.composing || t.changed || t.m.Anchored || t.cur.Get("value").String() != t.m.Text {
+		return
+	}
+	was := textRange{Start: utf16x.FromByte(t.m.Text, t.m.Start), End: utf16x.FromByte(t.m.Text, t.m.End)}
+	r := selectionOf(t.cur)
+	if r.Start == was.Start && r.End == was.End {
+		return
+	}
+	// Whatever the app makes of it, the element shows it.
+	t.stale, t.changed = true, true
+	if t.left && t.w.b.Now()-t.leftAt < leftKeyTime || !t.w.acc.selectField(t.m.Text, was, r) {
+		t.settle() // the browser moved it with a key that the app left
+	}
+}
+
 // edited sends what changed in the element since the last time.
 func (t *textField) edited() {
 	if t.state == nil || !t.on {
@@ -264,6 +303,9 @@ func (t *textField) edited() {
 	t.changed = true
 	switch {
 	case d.empty() && !had:
+	case t.m.Anchored && d.Before >= t.m.Start && d.Insert != "" && t.w.acc.setField(platform.SanitizeIMEText(value)):
+		// A password that a manager, or a reader, wrote whole.
+		t.stale = true
 	case t.m.Anchored && d.Before >= t.m.Start || d.DeleteSelection && !had:
 		// A deletion that no IMEEvent says: of the selection, or of what
 		// the element does not hold.

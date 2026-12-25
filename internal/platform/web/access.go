@@ -1,10 +1,13 @@
 package web
 
 import (
+	"math"
 	"slices"
 	"strconv"
+	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/utf16x"
 )
 
 // The accessibility bridge: a tree of transparent elements over the canvas,
@@ -27,26 +30,44 @@ import (
 //
 // Readers follow the DOM's focus, so it moves to the element of the node
 // with the app's focus. A text field keeps it in the hidden input, which
-// takes the node's name and states, and which the node's own element owns
-// (aria-owns) so that it is read in its place.
+// takes the node's name and states, and which the box around the node's own
+// input owns (aria-owns) so that it is read in its place.
+//
+// # What a reader does
+//
+// A page is not told of a reader's requests: the browser carries them out on
+// the elements, so each is one on which that shows. A click and the focus are
+// events. A text field is an input, which a reader or a tool writes and selects
+// in, also while the hidden input stands for it. A scroll container scrolls,
+// and its content is placed in it, so that a scroll of the app is one change
+// and scrollIntoView is a scroll of the app. What the element is left with goes
+// to the app as an action, and the next flush shows what the app made of it.
+//
+// A browser selects an item by clicking it, as it opens it: only a click with
+// Ctrl or Command says that it is not to be opened.
 
 // attr is an attribute of an element; Value "" removes it.
 type attr struct{ Name, Value string }
 
 // tagOf returns the HTML element for a node: elements whose meaning ARIA
-// cannot give, or that touch readers operate only as such, and otherwise a
-// div with a role.
+// cannot give, or that readers operate only as such, and otherwise a div with a
+// role. "text" and "range" are inputs of these types.
 func tagOf(n *platform.AccessNode) string {
 	switch {
 	case n.Kind == platform.AccessText:
 		return "span"
 	case n.Role == "link":
 		return "a" // the reader's list of links, and its address
-	case n.Role == "slider" && n.Range.HasNow && n.Actions.Has(platform.AccessActionIncrement):
+	case n.Role == "slider" && n.Range.HasNow:
 		// A swipe up or down in VoiceOver and TalkBack changes an
 		// input's value; a div with the role hears nothing (Flutter does
-		// the same).
-		return "input"
+		// the same). Also when it is disabled: the element stays, and the
+		// reader's place in it.
+		return "range"
+	case isField(n) && n.Has(platform.AccessMultiline):
+		return "textarea"
+	case isField(n):
+		return "text"
 	}
 	return "div"
 }
@@ -58,13 +79,16 @@ var ariaRoles = map[string]string{
 }
 
 // roleOf returns the role attribute of n, "" for none.
-func roleOf(n *platform.AccessNode, focusedField bool) string {
-	if n.Kind != platform.AccessElement || focusedField {
+func roleOf(n *platform.AccessNode) string {
+	if n.Kind != platform.AccessElement {
 		return ""
 	}
 	r, ok := ariaRoles[n.Role]
 	if !ok {
 		r = n.Role
+	}
+	if isField(n) {
+		return fieldRole(n)
 	}
 	if tagOf(n) != "div" {
 		return ""
@@ -85,6 +109,39 @@ func isField(n *platform.AccessNode) bool {
 	return false
 }
 
+// fieldRole is the role of an input that stands for n: its own is a text
+// field already.
+func fieldRole(n *platform.AccessNode) string {
+	if n.Role == "textbox" || n.Role == "password" {
+		return ""
+	}
+	return n.Role
+}
+
+// scrolls reports a node whose element scrolls.
+func scrolls(n *platform.AccessNode) bool { return n.Has(platform.AccessScrollable) && !isLeaf(n) }
+
+// clickOf is the action of a click on n, 0 for none. With Ctrl or Command
+// (more) it selects an item of a list, or leaves it out, without opening it.
+func clickOf(n *platform.AccessNode, more bool) platform.AccessAction {
+	order := [...]platform.AccessAction{platform.AccessActionDefault, platform.AccessActionSelect}
+	if more {
+		order[0] = platform.AccessActionAddToSelection
+		if n.Selected == platform.ToggleTrue {
+			order[0] = platform.AccessActionRemoveFromSelection
+		}
+	}
+	for _, a := range order {
+		if n.Actions.Has(a) {
+			return a
+		}
+	}
+	if more {
+		return clickOf(n, false)
+	}
+	return 0
+}
+
 // slideTo is the action that takes the slider n to v, or toward it.
 func slideTo(n *platform.AccessNode, v float64) platform.AccessActionEvent {
 	e := platform.AccessActionEvent{Node: n.ID, Action: platform.AccessActionIncrement}
@@ -99,7 +156,7 @@ func slideTo(n *platform.AccessNode, v float64) platform.AccessActionEvent {
 
 // isLeaf reports a node whose element has no elements inside: its value says
 // what its children do.
-func isLeaf(n *platform.AccessNode) bool { return isField(n) || tagOf(n) == "input" }
+func isLeaf(n *platform.AccessNode) bool { return isField(n) || tagOf(n) == "range" }
 
 func boolAttr(on bool) string {
 	if on {
@@ -175,6 +232,10 @@ func attrsOf(dst []attr, n *platform.AccessNode, win string) []attr {
 		attr{"aria-setsize", countAttr(n.SetSize)},
 		attr{"aria-rowcount", countAttr(n.RowCount)},
 		attr{"aria-rowindex", countAttr(n.RowIndex)},
+		attr{"aria-rowspan", countAttr(n.RowSpan)},
+		attr{"aria-colcount", countAttr(n.ColCount)},
+		attr{"aria-colindex", countAttr(n.ColIndex)},
+		attr{"aria-colspan", countAttr(n.ColSpan)},
 		attr{"aria-sort", n.Sort},
 		attr{"aria-current", n.Current},
 		attr{"aria-haspopup", n.HasPopup},
@@ -217,9 +278,42 @@ func ownText(n *platform.AccessNode) string {
 // place is where an element goes, relative to its parent's, in pixels.
 type place struct{ X, Y, W, H float32 }
 
-// placeOf returns the place of a node with the bounds r inside a parent with
-// the bounds of.
-func placeOf(r, of platform.Rect) place { return place{r.X - of.X, r.Y - of.Y, r.W, r.H} }
+// placeOf returns the place of a node with the bounds r in the element of the
+// node p: in its content, if it scrolls. It is rounded, so that a scroll far
+// down does not move what stays where it was.
+func placeOf(r platform.Rect, p *platform.AccessNode) place {
+	at := point{r.X - p.Bounds.X, r.Y - p.Bounds.Y}
+	if scrolls(p) {
+		at.X, at.Y = at.X+p.Scroll.X, at.Y+p.Scroll.Y
+	}
+	round := func(v float32) float32 { return float32(math.Round(float64(v)*32) / 32) }
+	return place{round(at.X), round(at.Y), r.W, r.H}
+}
+
+// point is a position in an element, or the size of its content.
+type point struct{ X, Y float32 }
+
+// textRange is a selection in a text, in UTF-16 units.
+type textRange struct {
+	Start, End int
+	Backward   bool
+}
+
+// rangeOf returns the selection of the field n.
+func rangeOf(n *platform.AccessNode) textRange {
+	a, f := utf16x.FromCodePoints(n.Value, n.Selection.Anchor), utf16x.FromCodePoints(n.Value, n.Selection.Focus)
+	return textRange{min(a, f), max(a, f), f < a}
+}
+
+// codePoints returns r, a selection in text, as the contract has it.
+func (r textRange) codePoints(text string) platform.AccessSelection {
+	cp := func(u int) int { return utf8.RuneCountInString(text[:utf16x.ToByte(text, u)]) }
+	s := platform.AccessSelection{Anchor: cp(r.Start), Focus: cp(r.End)}
+	if r.Backward {
+		s.Anchor, s.Focus = s.Focus, s.Anchor
+	}
+	return s
+}
 
 // accessDOM makes and changes the elements of an accessTree (access_js.go;
 // a fake in the tests).
@@ -228,7 +322,16 @@ type accessDOM interface {
 	create(id platform.AccessID, tag string)
 	setAttr(id platform.AccessID, name, value string)
 	setText(id platform.AccessID, text string)
+	// setSelection selects in a text field.
+	setSelection(id platform.AccessID, r textRange)
 	setPlace(id platform.AccessID, p place)
+	// setExtent makes the element scroll a content of this size, or not at
+	// all (zero); scrollTo scrolls it.
+	setExtent(id platform.AccessID, size point)
+	scrollTo(id platform.AccessID, at point)
+	// selectText selects from the UTF-16 offset i of the text a to j of b;
+	// a is 0 for no selection.
+	selectText(a platform.AccessID, i int, b platform.AccessID, j int)
 	// insert puts id's element inside parent's, before the element of
 	// before (0: at the end), moving it if it is somewhere else.
 	insert(parent, id, before platform.AccessID)
@@ -249,6 +352,24 @@ type accessTree struct {
 	changed map[platform.AccessID]struct{}
 	moved   bool
 	buf     []attr
+	// sel is the text selected in the page, selDone the one last looked at, and
+	// selShown what its elements have. reselect: a text or its place changed,
+	// which loses it.
+	sel, selDone platform.AccessTextRange
+	selShown     textEnds
+	reselect     bool
+	// scrollers are the elements that scroll. rescroll: one was moved, which
+	// takes it, and those inside, back to the start.
+	scrollers map[platform.AccessID]struct{}
+	rescroll  bool
+}
+
+// textEnds is a selection from the UTF-16 offset i of the text a to j of b.
+type textEnds struct {
+	a platform.AccessID
+	i int
+	b platform.AccessID
+	j int
 }
 
 // accessElem is a node of the tree and its element.
@@ -262,7 +383,10 @@ type accessElem struct {
 	lang   string // its lang attribute
 	place  place
 	text   string
+	sel    textRange
 	field  bool // the hidden input stands for it
+	extent point
+	at     point // where it is scrolled to
 }
 
 // merge takes an update; flush shows it.
@@ -270,6 +394,7 @@ func (t *accessTree) merge(u *platform.AccessUpdate) {
 	if t.nodes == nil {
 		t.nodes = make(map[platform.AccessID]*accessElem, len(u.Nodes))
 		t.changed = make(map[platform.AccessID]struct{}, len(u.Nodes))
+		t.scrollers = map[platform.AccessID]struct{}{}
 	}
 	for i := range u.Nodes {
 		n := &u.Nodes[i]
@@ -296,7 +421,46 @@ func (t *accessTree) merge(u *platform.AccessUpdate) {
 			t.changed[id] = struct{}{}
 		}
 	}
-	t.root, t.focus = u.Root, u.Focus
+	t.root, t.focus, t.sel = u.Root, u.Focus, u.Selection
+}
+
+// wrote takes the text a reader left in the field id, and returns the action
+// that gives it to the app. ok is false when it is what the element was given.
+func (t *accessTree) wrote(id platform.AccessID, text string) (a platform.AccessActionEvent, ok bool) {
+	e := t.nodes[id]
+	if e == nil || !isField(&e.n) || e.text == text {
+		return a, false
+	}
+	e.text, e.sel = text, textRange{-1, -1, false} // the caret went to its end
+	t.changed[id] = struct{}{}
+	return platform.AccessActionEvent{Node: id, Action: platform.AccessActionSetValue, Value: text}, true
+}
+
+// selected is wrote for the selection of a field.
+func (t *accessTree) selected(id platform.AccessID, r textRange) (a platform.AccessActionEvent, ok bool) {
+	e := t.nodes[id]
+	if e == nil || !isField(&e.n) || e.sel == r || r.Start == r.End && e.sel.Start == r.Start && e.sel.End == r.End { // a caret has no direction
+		return a, false
+	}
+	e.sel = r
+	t.changed[id] = struct{}{}
+	return platform.AccessActionEvent{Node: id, Action: platform.AccessActionSetSelection, Selection: r.codePoints(e.text)}, true
+}
+
+// scrolled is wrote for the place an element is scrolled to. The browser
+// rounds it to its pixels.
+func (t *accessTree) scrolled(id platform.AccessID, at point) (a platform.AccessActionEvent, ok bool) {
+	e := t.nodes[id]
+	if e == nil || e.extent == (point{}) {
+		return a, false
+	}
+	dx, dy := at.X-e.at.X, at.Y-e.at.Y
+	if dx > -1 && dx < 1 && dy > -1 && dy < 1 {
+		return a, false
+	}
+	e.at = at
+	t.changed[id] = struct{}{}
+	return platform.AccessActionEvent{Node: id, Action: platform.AccessActionScrollBy, DX: dx, DY: dy}, true
 }
 
 // owner returns the element node id is shown in: its own, or that of the
@@ -344,7 +508,7 @@ func (t *accessTree) expand(dst, ids []platform.AccessID) []platform.AccessID {
 
 // flush shows what the updates changed.
 func (t *accessTree) flush(d accessDOM) {
-	if len(t.changed) == 0 {
+	if len(t.changed) == 0 && t.sel == t.selDone {
 		return
 	}
 	if t.moved {
@@ -378,6 +542,59 @@ func (t *accessTree) flush(d accessDOM) {
 	for _, id := range list {
 		t.relist(d, id)
 	}
+	// Last, when everything is in its place: a write of a scroll offset has the
+	// browser lay the elements out.
+	for id := range t.scrollers {
+		e := t.nodes[id]
+		if at := (point{e.n.Scroll.X, e.n.Scroll.Y}); at != e.at || t.rescroll {
+			e.at = at
+			d.scrollTo(id, at)
+		}
+	}
+	t.rescroll = false
+	t.selectPage(d)
+}
+
+// selectPage selects in the elements the text selected in the page. A field
+// with the focus has the only selection there is.
+func (t *accessTree) selectPage(d accessDOM) {
+	at := func(p platform.AccessTextPosition) (platform.AccessID, int) {
+		if e := t.nodes[p.Node]; e != nil && e.tag == "span" {
+			return p.Node, utf16x.FromCodePoints(e.n.Text, p.Offset)
+		}
+		return 0, 0
+	}
+	var next textEnds
+	if f := t.nodes[t.focus]; f == nil || !f.field {
+		next.a, next.i = at(t.sel.Anchor)
+		next.b, next.j = at(t.sel.Focus)
+		if next.a == 0 || next.b == 0 {
+			next = textEnds{}
+		}
+	}
+	if next != t.selShown || t.reselect && next.a != 0 {
+		d.selectText(next.a, next.i, next.b, next.j)
+	}
+	t.selShown, t.selDone, t.reselect = next, t.sel, false
+}
+
+// setExtent has the element of e scroll as its node does.
+func (t *accessTree) setExtent(d accessDOM, id platform.AccessID, e *accessElem) {
+	x := point{}
+	if s := e.n.Scroll; scrolls(&e.n) {
+		x = point{e.n.Bounds.W + max(s.ContentW-s.ViewW, 0), e.n.Bounds.H + max(s.ContentH-s.ViewH, 0)}
+	}
+	if x == e.extent {
+		return
+	}
+	e.extent = x
+	d.setExtent(id, x)
+	if x == (point{}) {
+		delete(t.scrollers, id)
+		e.at = point{}
+	} else {
+		t.scrollers[id] = struct{}{}
+	}
 }
 
 // show makes id's element say what its node says.
@@ -389,6 +606,7 @@ func (t *accessTree) show(d accessDOM, id platform.AccessID) {
 			e.lang = e.n.Language
 			d.setAttr(id, "lang", e.lang)
 		}
+		t.setExtent(d, id, e)
 		return
 	}
 	tag := tagOf(&e.n)
@@ -398,28 +616,42 @@ func (t *accessTree) show(d accessDOM, id platform.AccessID) {
 		d.create(id, tag)
 	}
 	e.field = id == t.focus && isField(&e.n)
+	t.setExtent(d, id, e)
 	tab := ""
-	if e.n.Has(platform.AccessFocusable) {
-		tab = "-1" // a reader can focus it, and Tab goes through the app's own order
+	if e.n.Has(platform.AccessFocusable) || tag != "div" && tag != "span" || e.extent != (point{}) {
+		// A reader can focus it, and Tab goes through the app's own order: out
+		// of which the browser puts neither inputs nor what scrolls.
+		tab = "-1"
 	}
-	t.buf = append(t.buf[:0], attr{"role", roleOf(&e.n, e.field)}, attr{"tabindex", tab})
+	owns, hidden, fixed := "", "", ""
 	if e.field {
-		// The input says the rest, and it is read here.
-		t.buf = append(t.buf, attr{"aria-owns", inputID(t.win)})
-		t.buf = attrsOf(t.buf, &platform.AccessNode{}, "")
-	} else {
-		t.buf = append(t.buf, attr{"aria-owns", ""})
-		t.buf = attrsOf(t.buf, &e.n, t.win)
+		// The hidden input says the rest, and it is read here. This one stays
+		// for the tools that go on with it after they focus it.
+		owns, hidden = inputID(t.win), "true"
 	}
+	if isField(&e.n) && !e.n.Actions.Has(platform.AccessActionSetValue) {
+		fixed = "true"
+	}
+	t.buf = append(t.buf[:0], attr{"role", roleOf(&e.n)}, attr{"tabindex", tab}, attr{"readonly", fixed},
+		attr{"aria-owns", owns}, attr{"aria-hidden", hidden})
+	t.buf = attrsOf(t.buf, &e.n, t.win)
 	changedAttrs(e.attrs, t.buf, func(a attr) { d.setAttr(id, a.Name, a.Value) })
 	e.attrs = append(e.attrs[:0], t.buf...)
-	text := ""
-	if !e.field {
-		text = ownText(&e.n)
+	text := ownText(&e.n)
+	if e.field && len(text) > mirrorLimit {
+		text = "" // not written again at every key
 	}
-	if text != e.text {
+	wrote := text != e.text
+	if wrote {
 		d.setText(id, text)
 		e.text = text
+		t.reselect = true
+	}
+	if e.n.HasSelection && tag != "div" && text != "" {
+		if r := rangeOf(&e.n); wrote || r != e.sel {
+			e.sel = r
+			d.setSelection(id, r)
+		}
 	}
 }
 
@@ -456,6 +688,7 @@ func (t *accessTree) drop(d accessDOM, id platform.AccessID) {
 		}
 	}
 	*e = accessElem{n: e.n, parent: e.parent}
+	delete(t.scrollers, id)
 }
 
 func without(ids []platform.AccessID, id platform.AccessID) []platform.AccessID {
@@ -486,7 +719,7 @@ func (t *accessTree) relist(d accessDOM, id platform.AccessID) {
 			t.show(d, k)
 			t.relist(d, k)
 		}
-		if p := placeOf(ke.n.Bounds, e.n.Bounds); p != ke.place {
+		if p := placeOf(ke.n.Bounds, &e.n); p != ke.place {
 			ke.place = p
 			d.setPlace(k, p)
 		}
@@ -501,7 +734,9 @@ func (t *accessTree) relist(d accessDOM, id platform.AccessID) {
 	old := slices.DeleteFunc(slices.Clone(e.kids), func(k platform.AccessID) bool {
 		return t.nodes[k].in != id || !slices.Contains(kids, k)
 	})
+	t.reselect = true
 	for _, k := range kids {
+		was := t.nodes[k].in
 		t.nodes[k].in = id
 		if len(old) > 0 && old[0] == k {
 			old = old[1:]
@@ -514,6 +749,7 @@ func (t *accessTree) relist(d accessDOM, id platform.AccessID) {
 		if len(old) > 0 {
 			before = old[0]
 		}
+		t.rescroll = t.rescroll || was != 0
 		d.insert(id, k, before)
 	}
 	e.kids = kids
@@ -546,6 +782,7 @@ func (t *accessTree) sweep(d accessDOM) {
 		}
 		delete(t.nodes, id)
 		delete(t.changed, id)
+		delete(t.scrollers, id)
 	}
 	for _, e := range t.nodes {
 		e.kids = slices.DeleteFunc(e.kids, func(k platform.AccessID) bool { return t.nodes[k] == nil })

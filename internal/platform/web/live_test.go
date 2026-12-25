@@ -760,6 +760,120 @@ func TestLiveAccessibility(t *testing.T) {
 	a.wait(`[...document.querySelectorAll("#tela-root [aria-live]")].some(e => e.textContent.includes("1 so far"))`)
 }
 
+// fieldEl is the element the ARIA tree has for the field with this name, not the
+// hidden input that stands for it.
+func fieldEl(name string) string {
+	return `[...document.querySelectorAll("#tela-root [aria-label=` + name + `]")].find(e => !e.id.endsWith("input"))`
+}
+
+// TestLiveAccessibilityFields writes and selects in the elements of the fields,
+// as a browser does for a reader, and as the tools that drive a page do.
+func TestLiveAccessibilityFields(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/")
+	a.wait(fieldEl("name"))
+	hidden := `document.activeElement.id.endsWith("input") && document.activeElement`
+	write := func(el, text string) {
+		t.Helper()
+		a.Eval(`(e => { e.value = `+quote(text)+`; e.dispatchEvent(new Event("input", {bubbles: true})) })(`+el+`)`, nil)
+	}
+	// Without the focus.
+	a.Eval("window.nameEl = "+fieldEl("name"), nil)
+	write("nameEl", "año 😀 b")
+	a.expect("state.name", "año 😀 b")
+	a.wait(hidden + `.getAttribute("aria-label") == "name"`)
+	a.expect("nameEl.isConnected && nameEl.getAttribute('aria-hidden')", "true")
+	// A reader finds one: not that element, nor the empty one for several lines.
+	var fields []string
+	for _, n := range a.AXTree() {
+		if n.Role == "textbox" {
+			fields = append(fields, n.Name+": "+n.Value)
+		}
+	}
+	if want := []string{"name: año 😀 b", "email: ", "secret: ", "note: "}; !slices.Equal(fields, want) {
+		t.Errorf("the fields are %q, want %q", fields, want)
+	}
+	// With it, in the same element: what a tool does after focus().
+	write("nameEl", "again")
+	a.expect("state.name", "again")
+	a.expect("nameEl.value", "again")
+	a.Eval("nameEl.select()", nil)
+	a.wait(hidden + `.selectionStart == 0 && document.activeElement.selectionEnd == 5`)
+	a.Type("x")
+	a.expect("state.name", "x")
+	// In the hidden input, which has the focus: the text and the caret.
+	write("document.activeElement", "año 😀 bcd")
+	a.expect("state.name", "año 😀 bcd")
+	a.Eval("document.activeElement.setSelectionRange(4, 6)", nil)
+	time.Sleep(accessDelayForTests)
+	a.expect("[document.activeElement.selectionStart, document.activeElement.selectionEnd].join()", "4,6")
+	a.Type("z")
+	a.expect("state.name", "año z bcd")
+	// The caret alone.
+	a.Eval(`document.activeElement.setSelectionRange(1, 1)`, nil)
+	time.Sleep(accessDelayForTests)
+	a.Type("-")
+	a.expect("state.name", "a-ño z bcd")
+	// The browser's commands, in what a reader selected.
+	a.Eval("document.activeElement.setSelectionRange(0, 2)", nil)
+	time.Sleep(accessDelayForTests)
+	a.Eval(`document.execCommand("cut")`, nil)
+	a.expect("state.name", "ño z bcd")
+	// A password that a manager, or a reader, writes; and one with the focus.
+	write(fieldEl("secret"), "hunter2")
+	a.expect("state.secret", "hunter2")
+	a.expect(fieldEl("secret")+".value", "•••••••")
+	a.wait(`document.activeElement.type == "password"`)
+	write("document.activeElement", "other")
+	a.expect("state.secret", "other")
+	write(fieldEl("note"), "one\ntwo")
+	a.expect("JSON.stringify(state.note)", `"one\ntwo"`)
+	a.expect(fieldEl("note")+".tagName", "TEXTAREA")
+}
+
+// TestLiveAccessibilityScroll scrolls the list through its elements, and the
+// elements through the list.
+func TestLiveAccessibilityScroll(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/")
+	list := `document.querySelector("#tela-root [aria-label=rows]")`
+	a.wait(list + ".scrollHeight > 2000")
+	x, y := a.at("rows")
+	a.Wheel(x, y, 0, 300, 0)
+	a.wait("state.scroll > 20")
+	a.wait(`Math.abs(` + list + `.scrollTop - state.scroll) < 1`)
+	// The rows are where they were in it, and on the screen where the app has
+	// them.
+	a.Eval(`window.row = n => [...document.querySelectorAll("#tela-root [role=listitem]")].find(e => e.textContent == "Row " + n).getBoundingClientRect()`, nil)
+	a.expect(`Math.round(row(20).top - row(0).top)`, "480")
+	a.expect(`Math.round(row(0).top - `+list+`.getBoundingClientRect().top + state.scroll)`, "1")
+	a.Eval(`[...document.querySelectorAll("#tela-root [role=listitem]")].find(e => e.textContent == "Row 80").scrollIntoView({block: "start"})`, nil)
+	a.expect("Math.round(state.scroll)", "1921") // to the edge of the list, not of its border
+	a.Eval(list+".scrollTop = 1e6", nil)
+	a.wait(`state.scroll > 2200 && Math.abs(` + list + `.scrollTop - state.scroll) < 1`)
+	a.Eval(list+".scrollBy(0, -100)", nil)
+	a.wait(`state.scroll < 2150`)
+	// Tab does not stop at what scrolls.
+	a.expect(list+".tabIndex", "-1")
+}
+
+// TestLiveAccessibilitySelection selects text in the page.
+func TestLiveAccessibilitySelection(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/about")
+	var r struct{ X, Y, W float64 }
+	time.Sleep(accessDelayForTests)
+	a.Eval(`(() => { const r = [...document.querySelectorAll("#tela-root span")].find(e => e.textContent == "/about").getBoundingClientRect()
+		return {X: r.x, Y: r.y + r.height/2, W: r.width} })()`, &r)
+	a.Move(r.X+1, r.Y)
+	a.Down(r.X+1, r.Y, "left")
+	a.Move(r.X+r.W-1, r.Y)
+	a.Up(r.X+r.W-1, r.Y, "left")
+	a.expect("getSelection().toString()", "/about")
+	a.expect("document.querySelector('#tela-root [aria-owns]')", "null")
+	a.click("name") // a field takes it away
+	a.expect("getSelection().toString()", "")
+	a.Type("typed")
+	a.expect("state.name", "typed")
+}
+
 // The keyboard stays in the app when the element that has it goes: the DOM's
 // focus leaves the page with it, which must not count as leaving the window.
 func TestLiveFocusedElementGoes(t *testing.T) {

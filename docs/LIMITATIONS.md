@@ -100,6 +100,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 - Ctrl+Enter on a link opens no new tab. A list's first frame is slow (0.15 s for 300 rows). Pages do not have the `tela.FontURL` fonts of files with `//go:build js`.
 - Two tabs that rewrite one big file may keep the earlier one, and a hidden tab that is killed can lose the last change of a file over 100 KB.
+- A screen reader cannot select text of the page outside fields: the platform contract has no action for it.
 - Sound uses the default output, and recording loses samples in frames over 85 ms. 1080p video needs WebGPU and https.
 - In a server's pages `i18n.T` and Tela's own labels keep the server's language; `i18n.UseLocale` gives the visitor's. Forms without the program have no checkbox, select or files. Offline, an app with a server opens only the program's page.
 

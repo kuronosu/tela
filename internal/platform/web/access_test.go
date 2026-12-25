@@ -16,6 +16,7 @@ type fakeDOM struct {
 	t     *testing.T
 	elems map[platform.AccessID]*fakeElem
 	ops   int
+	sel   string
 }
 
 type fakeElem struct {
@@ -23,6 +24,9 @@ type fakeElem struct {
 	attrs  map[string]string
 	text   string
 	place  place
+	sel    textRange
+	extent point
+	at     point
 	parent platform.AccessID
 	kids   []platform.AccessID
 }
@@ -55,8 +59,48 @@ func (d *fakeDOM) setAttr(id platform.AccessID, name, value string) {
 	}
 	d.get(id).attrs[name] = value
 }
-func (d *fakeDOM) setText(id platform.AccessID, text string) { d.get(id).text = text }
-func (d *fakeDOM) setPlace(id platform.AccessID, p place)    { d.get(id).place = p }
+func (d *fakeDOM) setText(id platform.AccessID, text string) {
+	e := d.get(id)
+	e.text, e.sel = text, textRange{}
+	d.unselect(id)
+}
+func (d *fakeDOM) setSelection(id platform.AccessID, r textRange) { d.get(id).sel = r }
+func (d *fakeDOM) setPlace(id platform.AccessID, p place)         { d.get(id).place = p }
+
+func (d *fakeDOM) setExtent(id platform.AccessID, size point) {
+	e := d.get(id)
+	if e.extent = size; size == (point{}) {
+		e.at = point{}
+	}
+}
+
+func (d *fakeDOM) scrollTo(id platform.AccessID, at point) {
+	if d.get(id).extent == (point{}) {
+		d.t.Errorf("%d does not scroll", id)
+	}
+	d.get(id).at = at
+}
+
+func (d *fakeDOM) selectText(a platform.AccessID, i int, b platform.AccessID, j int) {
+	d.ops++
+	d.sel = ""
+	if a != 0 {
+		_, _ = d.get(a), d.get(b)
+		d.sel = fmt.Sprintf("%d:%d-%d:%d", a, i, b, j)
+	}
+}
+
+// unselect loses the selection when what it is in may have changed.
+func (d *fakeDOM) unselect(platform.AccessID) { d.sel = "" }
+
+// reset is what a move in the page does to the elements inside id.
+func (d *fakeDOM) reset(id platform.AccessID) {
+	e := d.elems[id]
+	e.at = point{}
+	for _, k := range e.kids {
+		d.reset(k)
+	}
+}
 
 func (d *fakeDOM) unlink(id platform.AccessID) {
 	e := d.get(id)
@@ -77,6 +121,8 @@ func (d *fakeDOM) insert(parent, id, before platform.AccessID) {
 	}
 	p.kids = slices.Insert(p.kids, at, id)
 	d.elems[id].parent = parent
+	d.reset(id)
+	d.unselect(id)
 }
 
 func (d *fakeDOM) remove(id platform.AccessID) {
@@ -96,6 +142,12 @@ func (d *fakeDOM) dump(id platform.AccessID) string {
 		n++
 		e := d.elems[id]
 		fmt.Fprintf(&b, "%s%d %s %q %v", strings.Repeat(" ", depth), id, e.tag, e.text, e.place)
+		if e.sel != (textRange{}) {
+			fmt.Fprintf(&b, " selected %v", e.sel)
+		}
+		if e.extent != (point{}) {
+			fmt.Fprintf(&b, " scrolled %v of %v", e.at, e.extent)
+		}
 		for _, k := range slices.Sorted(maps.Keys(e.attrs)) {
 			fmt.Fprintf(&b, " %s=%q", k, e.attrs[k])
 		}
@@ -105,10 +157,21 @@ func (d *fakeDOM) dump(id platform.AccessID) string {
 		}
 	}
 	walk(id, 0)
+	if d.sel != "" {
+		fmt.Fprintln(&b, "selection", d.sel)
+	}
 	if n != len(d.elems) {
 		fmt.Fprintf(&b, "%d elements out of the page\n", len(d.elems)-n)
 	}
 	return b.String()
+}
+
+func (t *accessTree) walkTexts(f func(platform.AccessID)) {
+	for _, id := range slices.Sorted(maps.Keys(t.nodes)) {
+		if t.nodes[id].n.Kind == platform.AccessText {
+			f(id)
+		}
+	}
 }
 
 // TestAccessTreeIncremental compares the elements after random updates with
@@ -121,8 +184,19 @@ func TestAccessTreeIncremental(t *testing.T) {
 		u := s.First()
 		tr.merge(&u)
 		tr.flush(d)
+		// The selection goes from one text to another, some of them gone.
+		sel := func(i int) platform.AccessTextRange {
+			var texts []platform.AccessID
+			tr.walkTexts(func(id platform.AccessID) { texts = append(texts, id) })
+			if len(texts) == 0 || i%10 < 3 {
+				return platform.AccessTextRange{}
+			}
+			return platform.AccessTextRange{Anchor: platform.AccessTextPosition{Node: texts[i/6%len(texts)], Offset: 1},
+				Focus: platform.AccessTextPosition{Node: texts[i/4%len(texts)], Offset: 3}}
+		}
 		for i := range 60 {
 			u := s.Next()
+			u.Selection = sel(i)
 			tr.merge(&u)
 			if i%3 == 0 {
 				continue // several updates in one flush
@@ -133,6 +207,7 @@ func TestAccessTreeIncremental(t *testing.T) {
 			fd := newFakeDOM(t, 1)
 			ft := &accessTree{win: "w"}
 			full := s.First()
+			full.Selection = u.Selection
 			ft.merge(&full)
 			ft.flush(fd)
 			if got, want := d.dump(1), fd.dump(1); got != want {
@@ -166,16 +241,25 @@ func TestAccessAttributes(t *testing.T) {
 			`2 div "" {10 20 30 40} aria-disabled="true" aria-label="Save" aria-pressed="false" role="button"`},
 		{platform.AccessNode{Role: "checkbox", Name: "All", Checked: platform.ToggleMixed},
 			`2 div "" {10 20 30 40} aria-checked="mixed" aria-label="All" role="checkbox"`},
-		{platform.AccessNode{Role: "link", Name: "Docs", URL: "/docs"}, `2 a "" {10 20 30 40} aria-label="Docs" href="/docs"`},
+		{platform.AccessNode{Role: "link", Name: "Docs", URL: "/docs"}, `2 a "" {10 20 30 40} aria-label="Docs" href="/docs" tabindex="-1"`},
 		{platform.AccessNode{Role: "heading", Level: 2, Name: "Hi"}, `2 div "" {10 20 30 40} aria-label="Hi" aria-level="2" role="heading"`},
 		{platform.AccessNode{Kind: platform.AccessText, Text: "Hello"}, `2 span "Hello" {10 20 30 40}`},
 		{platform.AccessNode{Role: "slider", Value: "50 %", Range: platform.AccessRange{Now: 5, Max: 10, HasNow: true, HasMin: true, HasMax: true},
 			Actions: platform.AccessActionsOf(platform.AccessActionIncrement)},
-			`2 input "" {10 20 30 40} aria-valuemax="10" aria-valuemin="0" aria-valuenow="5" aria-valuetext="50 %"`},
+			`2 range "" {10 20 30 40} aria-valuemax="10" aria-valuemin="0" aria-valuenow="5" aria-valuetext="50 %" tabindex="-1"`},
 		{platform.AccessNode{Role: "generic", Name: "Chart", Actions: platform.AccessActionsOf(platform.AccessActionDefault)},
 			`2 div "" {10 20 30 40} aria-label="Chart" role="group"`},
 		{platform.AccessNode{Role: "textbox", Name: "City", Value: "Cali", Actions: platform.AccessActionsOf(platform.AccessActionSetValue)},
-			`2 div "Cali" {10 20 30 40} aria-label="City" role="textbox"`},
+			`2 text "Cali" {10 20 30 40} aria-label="City" tabindex="-1"`},
+		{platform.AccessNode{Role: "searchbox", Value: "a😀b", HasSelection: true, Selection: platform.AccessSelection{Anchor: 3, Focus: 1},
+			States: platform.AccessMultiline | platform.AccessReadOnly},
+			`2 textarea "a😀b" {10 20 30 40} selected {1 4 true} aria-multiline="true" aria-readonly="true" readonly="true" role="searchbox" tabindex="-1"`},
+		{platform.AccessNode{Role: "table", ColCount: 5, RowCount: -1}, `2 div "" {10 20 30 40} aria-colcount="5" aria-rowcount="-1" role="table"`},
+		{platform.AccessNode{Role: "cell", ColIndex: 3, ColSpan: 2, RowIndex: 7, RowSpan: 4},
+			`2 div "" {10 20 30 40} aria-colindex="3" aria-colspan="2" aria-rowindex="7" aria-rowspan="4" role="cell"`},
+		{platform.AccessNode{Role: "list", States: platform.AccessScrollable,
+			Scroll: platform.AccessScroll{Y: 60, ViewW: 28, ViewH: 38, ContentW: 28, ContentH: 200}},
+			`2 div "" {10 20 30 40} scrolled {0 60} of {30 202} role="list" tabindex="-1"`},
 	} {
 		if got := node(tt.n); got != tt.want {
 			t.Errorf("%s:\n got %s\nwant %s", tt.n.Role, got, tt.want)
@@ -194,12 +278,13 @@ func TestAccessFieldFocus(t *testing.T) {
 	tr.flush(d)
 	tr.merge(&platform.AccessUpdate{Root: 1, Focus: 2})
 	tr.flush(d)
-	if e := d.elems[2]; e.text != "" || len(e.attrs) != 1 || e.attrs["aria-owns"] != "winput" {
-		t.Errorf("the focused field: %q %v", e.text, e.attrs)
+	el := d.elems[2]
+	if el.attrs["aria-owns"] != "winput" || el.attrs["aria-hidden"] != "true" || el.text != "Cali" {
+		t.Errorf("the focused field: %q %v", el.text, el.attrs)
 	}
 	tr.merge(&platform.AccessUpdate{Root: 1, Focus: 1})
 	tr.flush(d)
-	if e := d.elems[2]; e.text != "Cali" || e.attrs["aria-label"] != "City" || e.attrs["aria-owns"] != "" {
+	if e := d.elems[2]; e != el || e.attrs["aria-label"] != "City" || e.attrs["aria-owns"] != "" || e.attrs["aria-hidden"] != "" {
 		t.Errorf("the field without the focus: %q %v", e.text, e.attrs)
 	}
 }
@@ -218,5 +303,136 @@ func TestSlideTo(t *testing.T) {
 	n.Actions |= platform.AccessActionsOf(platform.AccessActionSetNumber)
 	if e := slideTo(&n, 1); e != (platform.AccessActionEvent{Node: 4, Action: platform.AccessActionSetNumber, Number: 1}) {
 		t.Errorf("a number: %+v", e)
+	}
+}
+
+// scrollList is a list of 10 rows of 20 pixels in a view of 40, scrolled to y.
+func scrollList(y float32) []platform.AccessNode {
+	list := platform.AccessNode{ID: 2, Role: "list", States: platform.AccessScrollable, Bounds: platform.Rect{X: 5, Y: 5, W: 100, H: 40},
+		Scroll: platform.AccessScroll{Y: y, ViewW: 100, ViewH: 40, ContentW: 100, ContentH: 200}}
+	out := []platform.AccessNode{{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2}}, {}}
+	for i := range 10 {
+		id := platform.AccessID(3 + i)
+		list.Children = append(list.Children, id)
+		out = append(out, platform.AccessNode{ID: id, Role: "listitem", Bounds: platform.Rect{X: 5, Y: 5 + float32(i)*20 - y, W: 100, H: 20}})
+	}
+	out[1] = list
+	return out
+}
+
+// TestAccessScroll: a scroll of the app is one change of the elements, and one
+// of the elements an action, which the element is taken back from when the app
+// does not follow it.
+func TestAccessScroll(t *testing.T) {
+	d := newFakeDOM(t, 1)
+	tr := &accessTree{win: "w"}
+	tr.merge(&platform.AccessUpdate{Root: 1, Focus: 1, Nodes: scrollList(0)})
+	tr.flush(d)
+	tr.merge(&platform.AccessUpdate{Root: 1, Focus: 1, Nodes: scrollList(33.3)})
+	d.ops = 0
+	tr.flush(d)
+	if d.elems[2].at.Y != 33.3 || d.elems[5].place.Y != 40 || d.ops > 2 {
+		t.Errorf("scrolled to %v with the third row at %v, in %d operations", d.elems[2].at, d.elems[5].place, d.ops)
+	}
+	if e, ok := tr.scrolled(2, point{0, 33}); ok {
+		t.Errorf("the browser's rounding is %+v", e)
+	}
+	d.elems[2].at = point{0, 93.25}
+	e, ok := tr.scrolled(2, point{0, 93.25})
+	if want := (platform.AccessActionEvent{Node: 2, Action: platform.AccessActionScrollBy, DY: 93.25 - 33.3}); !ok || e != want {
+		t.Errorf("a reader's scroll is %+v", e)
+	}
+	tr.flush(d)
+	if d.elems[2].at.Y != 33.3 {
+		t.Errorf("the app stays at 33.3 and the element at %v", d.elems[2].at)
+	}
+}
+
+// TestAccessWrite: what a reader leaves in a field goes to the app, and the
+// field shows what the app made of it.
+func TestAccessWrite(t *testing.T) {
+	d := newFakeDOM(t, 1)
+	tr := &accessTree{win: "w"}
+	f := platform.AccessNode{ID: 2, Role: "textbox", Value: "ab", HasSelection: true, Actions: platform.AccessActionsOf(platform.AccessActionSetValue)}
+	tr.merge(&platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2}}, f}})
+	tr.flush(d)
+	if e, ok := tr.wrote(2, "ab"); ok {
+		t.Errorf("no change is %+v", e)
+	}
+	d.elems[2].text = "año 1"
+	if e, ok := tr.wrote(2, "año 1"); !ok || e != (platform.AccessActionEvent{Node: 2, Action: platform.AccessActionSetValue, Value: "año 1"}) {
+		t.Errorf("the text is %+v", e)
+	}
+	f.Value, f.Selection = "año", platform.AccessSelection{Anchor: 3, Focus: 3} // the app takes no digits
+	tr.merge(&platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{f}})
+	tr.flush(d)
+	if e := d.elems[2]; e.text != "año" || e.sel != (textRange{3, 3, false}) {
+		t.Errorf("the element has %q %v", e.text, e.sel)
+	}
+	if e, ok := tr.selected(2, textRange{1, 3, true}); !ok || e.Action != platform.AccessActionSetSelection || e.Selection != (platform.AccessSelection{Anchor: 3, Focus: 1}) {
+		t.Errorf("the selection is %+v", e)
+	}
+	tr.flush(d)
+	if d.elems[2].sel != (textRange{3, 3, false}) {
+		t.Errorf("the app keeps its caret and the element has %v", d.elems[2].sel)
+	}
+}
+
+// TestAccessPageSelection: the text selected in the page, which a field with the
+// focus takes away.
+func TestAccessPageSelection(t *testing.T) {
+	d := newFakeDOM(t, 1)
+	tr := &accessTree{win: "w"}
+	text := func(id platform.AccessID, s string) platform.AccessNode {
+		return platform.AccessNode{ID: id, Kind: platform.AccessText, Text: s}
+	}
+	u := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+		{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2, 3, 4}}, text(2, "a😀b"), text(3, "c"),
+		{ID: 4, Role: "textbox", Actions: platform.AccessActionsOf(platform.AccessActionSetValue)}},
+		Selection: platform.AccessTextRange{Anchor: platform.AccessTextPosition{Node: 3, Offset: 1}, Focus: platform.AccessTextPosition{Node: 2, Offset: 2}}}
+	step := func(want string) {
+		t.Helper()
+		tr.merge(&u)
+		tr.flush(d)
+		if d.sel != want {
+			t.Errorf("selected %q, want %q", d.sel, want)
+		}
+	}
+	step("3:1-2:3")
+	u.Nodes = []platform.AccessNode{text(3, "cd")} // a new text loses it
+	step("3:1-2:3")
+	u.Nodes, u.Focus = nil, 4
+	step("")
+	u.Focus = 1
+	step("3:1-2:3")
+	u.Selection = platform.AccessTextRange{}
+	step("")
+}
+
+func TestClickOf(t *testing.T) {
+	const (
+		click  = platform.AccessActionDefault
+		sel    = platform.AccessActionSelect
+		add    = platform.AccessActionAddToSelection
+		remove = platform.AccessActionRemoveFromSelection
+	)
+	for _, tt := range []struct {
+		can      []platform.AccessAction
+		selected platform.AccessToggle
+		more     bool
+		want     platform.AccessAction
+	}{
+		{nil, 0, true, 0},
+		{[]platform.AccessAction{click, sel, add}, platform.ToggleFalse, false, click},
+		{[]platform.AccessAction{click, sel, add}, platform.ToggleFalse, true, add},
+		{[]platform.AccessAction{click, sel, remove}, platform.ToggleTrue, true, remove},
+		{[]platform.AccessAction{click, sel}, platform.ToggleFalse, true, sel},
+		{[]platform.AccessAction{click}, 0, true, click},
+		{[]platform.AccessAction{sel}, platform.ToggleFalse, false, sel},
+	} {
+		n := platform.AccessNode{Actions: platform.AccessActionsOf(tt.can...), Selected: tt.selected}
+		if got := clickOf(&n, tt.more); got != tt.want {
+			t.Errorf("a click on %v, %v selected, with Ctrl %v: %v, want %v", tt.can, tt.selected, tt.more, got, tt.want)
+		}
 	}
 }

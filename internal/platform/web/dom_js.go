@@ -108,6 +108,16 @@ type listener struct {
 // on calls f with target's events. Listeners are not passive: some prevent
 // the default action.
 func (l *listeners) on(target js.Value, event string, f func(e js.Value)) {
+	l.add(target, event, f, false)
+}
+
+// capture is on for an event that does not bubble, of the elements in target
+// too.
+func (l *listeners) capture(target js.Value, event string, f func(e js.Value)) {
+	l.add(target, event, f, true)
+}
+
+func (l *listeners) add(target js.Value, event string, f func(e js.Value), capture bool) {
 	fn := js.FuncOf(func(_ js.Value, args []js.Value) any {
 		e := undef
 		if len(args) > 0 {
@@ -116,7 +126,7 @@ func (l *listeners) on(target js.Value, event string, f func(e js.Value)) {
 		f(e)
 		return nil
 	})
-	opts := props("passive", false)
+	opts := props("passive", false, "capture", capture)
 	target.Call("addEventListener", event, fn, opts)
 	l.list = append(l.list, listener{target, event, fn, opts})
 }

@@ -27,15 +27,18 @@ type access struct {
 	idleID js.Value
 	// box holds the elements, and says speaks announcements: a polite and
 	// an assertive live region.
-	box   js.Value
-	says  [2]js.Value
-	els   map[platform.AccessID]js.Value
-	ids   map[string]platform.AccessID
-	tree  accessTree
-	due   bool // the elements are behind the tree
-	soon  bool // and must not wait
-	last  time.Duration
-	timer *time.Timer
+	box  js.Value
+	says [2]js.Value
+	els  map[platform.AccessID]js.Value
+	// boxes are the elements around the text fields, and sizers those that give
+	// a scroller's content its size.
+	boxes, sizers map[platform.AccessID]js.Value
+	ids           map[string]platform.AccessID
+	tree          accessTree
+	due           bool // the elements are behind the tree
+	soon          bool // and must not wait
+	last          time.Duration
+	timer         *time.Timer
 	// field is the node the hidden input has the attributes of.
 	field     platform.AccessID
 	fieldAttr []attr
@@ -61,9 +64,10 @@ func (a *access) start() {
 	}
 	a.active = true
 	a.els, a.ids = map[platform.AccessID]js.Value{}, map[string]platform.AccessID{}
+	a.boxes, a.sizers = map[platform.AccessID]js.Value{}, map[platform.AccessID]js.Value{}
 	a.tree = accessTree{win: a.w.id}
-	a.box = element("div", "position", "absolute", "inset", "0", "overflow", "hidden", "pointer-events", "none",
-		"opacity", "0", "font", "12px sans-serif", "white-space", "pre", "contain", "strict")
+	a.box = element("div", "position", "absolute", "inset", "0", "overflow", "clip", "pointer-events", "none",
+		"direction", "ltr", "opacity", "0", "font", "12px sans-serif", "white-space", "pre", "contain", "strict")
 	a.w.host.Call("insertBefore", a.box, a.w.pad.Get("nextSibling"))
 	for i, live := range [...]string{"polite", "assertive"} {
 		a.says[i] = element("div", "position", "absolute", "width", "1px", "height", "1px", "overflow", "hidden",
@@ -73,18 +77,29 @@ func (a *access) start() {
 	}
 	a.ls.on(a.box, "click", func(e js.Value) {
 		e.Call("preventDefault") // a link's address is the app's to open
-		a.action(e, platform.AccessActionDefault)
+		more := e.Get("ctrlKey").Truthy() || e.Get("metaKey").Truthy()
+		a.action(e, func(n *platform.AccessNode) platform.AccessAction { return clickOf(n, more) })
 	})
 	a.ls.on(a.box, "focusin", func(e js.Value) {
 		if !a.moving {
-			a.action(e, platform.AccessActionFocus)
+			a.action(e, only(platform.AccessActionFocus))
 		}
 	})
 	a.ls.on(a.box, "contextmenu", func(e js.Value) {
 		e.Call("preventDefault")
-		a.action(e, platform.AccessActionShowMenu)
+		a.action(e, only(platform.AccessActionShowMenu))
 	})
-	a.ls.on(a.box, "input", a.slid)
+	a.ls.on(a.box, "input", a.input)
+	a.ls.on(a.box, "select", func(e js.Value) {
+		id, el := a.target(e)
+		if n := a.tree.nodes[id]; n != nil && isField(&n.n) && el.Get("value").String() == n.text {
+			a.did(a.tree.selected(id, selectionOf(el)))
+		}
+	})
+	a.ls.capture(a.box, "scroll", func(e js.Value) {
+		id, el := a.target(e)
+		a.did(a.tree.scrolled(id, point{float32(el.Get("scrollLeft").Float()), float32(el.Get("scrollTop").Float())}))
+	})
 	a.w.b.loop.Enqueue(a.w, platform.AccessibilityEvent{Active: true})
 	a.w.b.pump()
 }
@@ -174,13 +189,31 @@ func (a *access) describeField() {
 	a.field, a.fieldAttr = a.tree.focus, next
 }
 
-// fieldRole is the role of an input that stands for n: its own is a text
-// field already.
-func fieldRole(n *platform.AccessNode) string {
-	if n.Role == "textbox" || n.Role == "password" {
-		return ""
+// selectField gives the app the selection r that a reader, or the caret handles
+// of a touch keyboard, made in the hidden input, which holds the part text of the
+// field and had was selected. It reports whether the app is asked.
+func (a *access) selectField(text string, was, r textRange) bool {
+	e := a.tree.nodes[a.tree.focus]
+	if !a.active || e == nil || !e.field || !e.n.HasSelection {
+		return false
 	}
-	return n.Role
+	// From the field's own selection: the input may have a part of its text.
+	from := min(e.n.Selection.Anchor, e.n.Selection.Focus) - was.codePoints(text).Anchor
+	s := r.codePoints(text)
+	s.Anchor, s.Focus = max(s.Anchor+from, 0), max(s.Focus+from, 0)
+	a.did(platform.AccessActionEvent{Node: a.tree.focus, Action: platform.AccessActionSetSelection, Selection: s}, true)
+	return true
+}
+
+// setField gives the app the whole text of the field with the focus. It reports
+// whether the app is asked.
+func (a *access) setField(text string) bool {
+	e := a.tree.nodes[a.tree.focus]
+	if !a.active || e == nil || !e.field || !e.n.Actions.Has(platform.AccessActionSetValue) {
+		return false
+	}
+	a.w.b.loop.Enqueue(a.w, platform.AccessActionEvent{Node: a.tree.focus, Action: platform.AccessActionSetValue, Value: text})
+	return true
 }
 
 // focusEl returns the element of the app's focused node, undefined when the
@@ -196,36 +229,76 @@ func (a *access) focusEl() js.Value {
 	return a.els[a.tree.focus]
 }
 
-// action sends the app what a reader did on an element.
-func (a *access) action(e js.Value, act platform.AccessAction) {
-	id := a.ids[e.Get("target").Get("id").String()]
-	n := a.tree.nodes[id]
-	for n != nil && !n.n.Actions.Has(act) && id != a.tree.root {
-		id = n.parent // a click on the text of a button
-		n = a.tree.nodes[id]
+// target returns the node of an event's element, and the element.
+func (a *access) target(e js.Value) (platform.AccessID, js.Value) {
+	el := e.Get("target")
+	if el.Equal(a.box) {
+		return a.tree.root, el
 	}
-	if n == nil || !n.n.Actions.Has(act) {
+	return a.ids[el.Get("id").String()], el
+}
+
+// action sends the app what a reader did on an element: the action that of
+// says, of the node or of the nearest one around it with any.
+func (a *access) action(e js.Value, of func(n *platform.AccessNode) platform.AccessAction) {
+	id, _ := a.target(e)
+	for n := a.tree.nodes[id]; n != nil; n = a.tree.nodes[id] {
+		if act := of(&n.n); act != 0 {
+			a.did(platform.AccessActionEvent{Node: id, Action: act}, true)
+			return
+		}
+		if id == a.tree.root {
+			return
+		}
+		id = n.parent // a click on the text of a button
+	}
+}
+
+// only is the action act, where a node has it.
+func only(act platform.AccessAction) func(n *platform.AccessNode) platform.AccessAction {
+	return func(n *platform.AccessNode) platform.AccessAction {
+		if n.Actions.Has(act) {
+			return act
+		}
+		return 0
+	}
+}
+
+// did sends the app an action. The elements are looked at again: they may be
+// where a reader left them and the app did not follow.
+func (a *access) did(e platform.AccessActionEvent, ok bool) {
+	if !ok {
 		return
 	}
-	a.w.b.loop.Enqueue(a.w, platform.AccessActionEvent{Node: id, Action: act})
+	a.due = true
+	a.w.b.loop.Enqueue(a.w, e)
 	a.w.b.pump()
 }
 
-// slid gives the app the value a reader moved a slider to, or a step toward
-// it when the app's takes steps alone, and puts the element back at the
-// app's value.
-func (a *access) slid(e js.Value) {
-	el := e.Get("target")
-	id := a.ids[el.Get("id").String()]
+// input gives the app the text a reader wrote in a field, or the value it moved
+// a slider to (or a step toward it when the app's takes steps alone); the
+// slider goes back to the app's.
+func (a *access) input(e js.Value) {
+	id, el := a.target(e)
 	n := a.tree.nodes[id]
-	if n == nil {
-		return
+	switch {
+	case n == nil:
+	case n.tag != "range":
+		a.did(a.tree.wrote(id, el.Get("value").String()))
+	default:
+		if n.n.Actions.Has(platform.AccessActionIncrement) || n.n.Actions.Has(platform.AccessActionSetNumber) {
+			a.did(slideTo(&n.n, number(el.Get("valueAsNumber"), n.n.Range.Now)), true)
+		}
+		if n := a.tree.nodes[id]; n != nil {
+			el.Set("value", n.n.Range.Now)
+		}
 	}
-	a.w.b.loop.Enqueue(a.w, slideTo(&n.n, number(el.Get("valueAsNumber"), n.n.Range.Now)))
-	a.w.b.pump()
-	if n := a.tree.nodes[id]; n != nil {
-		el.Set("value", n.n.Range.Now)
-	}
+}
+
+// selectionOf returns the selection of an input.
+func selectionOf(el js.Value) textRange {
+	return textRange{int(number(el.Get("selectionStart"), 0)), int(number(el.Get("selectionEnd"), 0)),
+		el.Get("selectionDirection").String() == "backward"}
 }
 
 func (a *access) release() {
@@ -251,6 +324,55 @@ func setAttr(el js.Value, name, value string) {
 		return
 	}
 	el.Call("setAttribute", name, value)
+}
+
+func (a *access) create(id platform.AccessID, tag string) {
+	name := idOf(a.w.id, id)
+	html := tag
+	if tag == "text" || tag == "range" {
+		html = "input"
+	}
+	el := document.Call("createElement", html)
+	el.Set("id", name)
+	switch tag {
+	case "range":
+		el.Set("type", "range")
+		el.Set("step", "any")
+	case "text", "textarea":
+		setCSS(el, "position", "absolute", "inset", "0", "width", "100%", "height", "100%", "margin", "0", "border", "0",
+			"padding", "0", "resize", "none", "font", "inherit")
+		el.Call("setAttribute", "autocomplete", "off")
+		el.Set("spellcheck", false)
+		box := document.Call("createElement", "div")
+		box.Call("appendChild", el)
+		a.boxes[id] = box
+	}
+	a.els[id], a.ids[name] = el, id
+}
+
+// outer returns the element of id that is placed in another.
+func (a *access) outer(id platform.AccessID) js.Value {
+	if box, ok := a.boxes[id]; ok {
+		return box
+	}
+	if id == a.tree.root {
+		return a.box
+	}
+	return a.els[id]
+}
+
+func (a *access) setAttr(id platform.AccessID, name, value string) {
+	el := a.els[id]
+	switch {
+	case id == a.tree.root:
+		el = a.box
+	case name == "aria-owns":
+		el = a.outer(id)
+	}
+	setAttr(el, name, value)
+	if value == "" || a.tree.nodes[id].tag != "range" {
+		return
+	}
 	switch name { // an input's own, which it moves by
 	case "aria-valuemin":
 		el.Set("min", value)
@@ -261,48 +383,108 @@ func setAttr(el js.Value, name, value string) {
 	}
 }
 
-func (a *access) create(id platform.AccessID, tag string) {
-	el := document.Call("createElement", tag)
-	name := idOf(a.w.id, id)
-	el.Set("id", name)
-	if tag == "input" {
-		el.Set("type", "range")
-		el.Set("step", "any")
+func (a *access) setText(id platform.AccessID, text string) {
+	prop := "textContent"
+	if _, ok := a.boxes[id]; ok {
+		prop = "value"
 	}
-	a.els[id], a.ids[name] = el, id
+	a.els[id].Set(prop, text)
 }
 
-func (a *access) setAttr(id platform.AccessID, name, value string) {
-	if id == a.tree.root {
-		setAttr(a.box, name, value)
-		return
+func (a *access) setSelection(id platform.AccessID, r textRange) {
+	dir := "forward"
+	if r.Backward {
+		dir = "backward"
 	}
-	setAttr(a.els[id], name, value)
+	a.els[id].Call("setSelectionRange", r.Start, r.End, dir)
 }
-
-func (a *access) setText(id platform.AccessID, text string) { a.els[id].Set("textContent", text) }
 
 func (a *access) setPlace(id platform.AccessID, p place) {
 	// One call for all of it: each costs more than the text. A page's
 	// Content-Security-Policy may forbid the style attribute, not this.
-	a.els[id].Get("style").Set("cssText", "position:absolute;margin:0;outline:none;transform:translate("+px(float64(p.X))+","+px(float64(p.Y))+
-		");width:"+px(float64(p.W))+";height:"+px(float64(p.H)))
+	css := "position:absolute;margin:0;outline:none;transform:translate(" + px(float64(p.X)) + "," + px(float64(p.Y)) +
+		");width:" + px(float64(p.W)) + ";height:" + px(float64(p.H))
+	if _, ok := a.sizers[id]; ok {
+		css += ";" + scrollCSS
+	}
+	a.outer(id).Get("style").Set("cssText", css)
+}
+
+// scrollCSS makes an element scroll. Not overflow: hidden, which readers do not
+// take for one that does.
+const scrollCSS = "overflow:auto;scrollbar-width:none"
+
+func (a *access) setExtent(id platform.AccessID, size point) {
+	el := a.outer(id)
+	s, ok := a.sizers[id]
+	if size == (point{}) {
+		if ok {
+			s.Call("remove")
+			delete(a.sizers, id)
+			el.Set("scrollTop", 0)
+			el.Set("scrollLeft", 0)
+			over := ""
+			if id == a.tree.root {
+				over = "clip"
+			}
+			el.Get("style").Set("overflow", over)
+		}
+		return
+	}
+	if !ok {
+		s = element("div", "position", "absolute", "width", "1px", "height", "1px")
+		a.sizers[id] = s
+		el.Call("appendChild", s)
+		setCSS(el, "overflow", "auto", "scrollbar-width", "none")
+		if id == a.tree.root {
+			el.Set("tabIndex", -1)
+		}
+	}
+	setCSS(s, "transform", "translate("+px(float64(size.X)-1)+","+px(float64(size.Y)-1)+")")
+}
+
+func (a *access) scrollTo(id platform.AccessID, at point) {
+	el := a.outer(id)
+	el.Set("scrollTop", at.Y)
+	el.Set("scrollLeft", at.X)
+}
+
+func (a *access) selectText(from platform.AccessID, i int, to platform.AccessID, j int) {
+	sel := document.Call("getSelection")
+	if !sel.Truthy() {
+		return
+	}
+	if from == 0 {
+		if at := sel.Get("anchorNode"); at.Truthy() && a.box.Call("contains", at).Bool() {
+			sel.Call("removeAllRanges")
+		}
+		setCSS(a.box, "user-select", "none", "-webkit-user-select", "none")
+		return
+	}
+	// Only now, or the browser's own "Select all" would select in the elements.
+	setCSS(a.box, "user-select", "text", "-webkit-user-select", "text")
+	in := func(id platform.AccessID) js.Value {
+		if text := a.els[id].Get("firstChild"); text.Truthy() {
+			return text
+		}
+		return a.els[id]
+	}
+	_ = try(func() { sel.Call("setBaseAndExtent", in(from), i, in(to), j) })
 }
 
 func (a *access) insert(parent, id, before platform.AccessID) {
-	p := a.box
-	if parent != a.tree.root {
-		p = a.els[parent]
-	}
+	p, el := a.outer(parent), a.outer(id)
 	if before == 0 {
-		p.Call("appendChild", a.els[id])
+		p.Call("appendChild", el)
 		return
 	}
-	p.Call("insertBefore", a.els[id], a.els[before])
+	p.Call("insertBefore", el, a.outer(before))
 }
 
 func (a *access) remove(id platform.AccessID) {
-	a.els[id].Call("remove")
+	a.outer(id).Call("remove")
 	delete(a.els, id)
+	delete(a.boxes, id)
+	delete(a.sizers, id)
 	delete(a.ids, idOf(a.w.id, id))
 }
