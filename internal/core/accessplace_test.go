@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"slices"
 	"testing"
 
@@ -297,10 +298,51 @@ func TestAccessPlacesVirtual(t *testing.T) {
 	}
 }
 
+// TestAccessPlacesRandomChanges: in a window that random changes, scrolls and
+// sizes go through, plain, from right to left and transformed, the nodes are
+// where a tree built in full has them, those without a size too.
+func TestAccessPlacesRandomChanges(t *testing.T) {
+	for seed := range uint64(6) {
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			s := &semRand{r: rand.New(rand.NewPCG(seed, 977))}
+			s.root = &semRandNode{kind: "div", ref: NewElementRef()}
+			for range 30 {
+				s.add(s.pickParent())
+			}
+			around := []Prop{Class("p-2"), Dir("rtl"), Class("rotate-6 scale-75 p-2")}[seed%3]
+			x := newAccessWindow(t, 300, 200, Component(func() Node {
+				_, s.build = UseStateSet(0)
+				return div(around, s.node(s.root))
+			}))
+			var done []string
+			for range 100 {
+				switch s.r.IntN(12) {
+				case 0:
+					size := gfx.Size{W: float32(150 + s.r.IntN(200)), H: float32(100 + s.r.IntN(200))}
+					x.tr.SetViewport(size)
+					done = append(done, fmt.Sprint("size ", size))
+				case 1:
+					if r := x.tr.rootBox.scr; r.scrolls() {
+						x.tr.setScroll(r, gfx.Point{Y: s.r.Float32() * r.max.Y})
+						done = append(done, "scroll the window")
+					}
+				default:
+					done = append(done, s.step(x.tr))
+				}
+				x.sync()
+				if t.Failed() {
+					t.Fatalf("after %q", done)
+				}
+			}
+		})
+	}
+}
+
 // TestSemanticsWithABridge: the consumers of Semantics have window coordinates
-// while the bridge is active too, in the same tree until something changes.
+// while the bridge is active too, in the same tree until something changes. An
+// element without a size, at the start of the content, has a place as well.
 func TestSemanticsWithABridge(t *testing.T) {
-	x := newAccessWindow(t, 400, 300, div(div(Key("a"), Class("h-20 overflow-auto"), div(Class("h-96"), Text("text")))))
+	x := newAccessWindow(t, 400, 300, div(div(Key("a"), Class("h-20 overflow-auto"), div(Class("w-0")), div(Class("h-96"), Text("text")))))
 	x.scroll("a", gfx.Point{Y: 30})
 	root := x.tr.Semantics()
 	if x.tr.Semantics() != root {

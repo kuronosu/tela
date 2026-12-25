@@ -251,9 +251,7 @@ func placedSemantics(root *semantics.Node) *semantics.Node {
 		if o := d.Add(n.Origin); o != (gfx.Point{}) {
 			at[n.ID] = o
 		}
-		if n.Bounds != (gfx.Rect{}) {
-			c.Bounds = n.Bounds.Translate(d.X, d.Y)
-		}
+		c.Bounds = n.Bounds.Translate(d.X, d.Y)
 		c.Layout = n.Layout.Moved(platform.Point{X: d.X, Y: d.Y})
 		c.Scroller, c.Origin = 0, gfx.Point{}
 		c.Children = make([]*semantics.Node, 0, len(n.Children))
