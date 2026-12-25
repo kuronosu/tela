@@ -251,7 +251,6 @@ type NewDecoder func(Track) (Decoder, error)
 var (
 	mu       sync.RWMutex
 	registry = map[Codec]NewDecoder{}
-	leftOut  = map[Codec]bool{}
 )
 
 // Register adds the decoder of a codec; the packages video/vp8, video/vp9
@@ -272,47 +271,28 @@ func Registered(c Codec) bool {
 	return registry[c] != nil
 }
 
-// LeftOut says that the app imports the decoder of a codec and that the
-// program does not have it: one for a browser, without the build tag
-// telacodecs (ADR-422). The packages of the codecs call it from init.
-func LeftOut(c Codec) {
-	mu.Lock()
-	defer mu.Unlock()
-	leftOut[c] = true
-}
-
-// ErrNotRegistered is a codec of Tela's whose decoder the program does not have.
-// It names what it takes to have it: the import, and in a browser the build.
+// ErrNotRegistered is a codec of Tela's that neither the platform nor a decoder
+// of the program plays. It names what it takes to have Tela's.
 type ErrNotRegistered struct {
 	Codec Codec
-	// Browser is why the browser does not decode it either, "" elsewhere, and
-	// LeftOut whether the app has the import.
-	Browser string
-	LeftOut bool
+	// Why is why the platform does not decode it, "" when it does not say.
+	Why string
 }
 
 func (e ErrNotRegistered) Error() string {
-	var pkg string
 	switch e.Codec {
-	case VP8:
-		pkg = "video/vp8"
-	case VP9:
-		pkg = "video/vp9"
-	case AV1:
-		pkg = "video/av1"
-	}
-	if pkg == "" {
+	case VP8, VP9, AV1:
+	default:
 		return fmt.Sprintf("video: no decoder for %v", e.Codec)
 	}
-	add := fmt.Sprintf("import _ \"github.com/kuronosu/tela/%s\" (or video/codecs)", pkg)
-	if e.Browser == "" {
-		return fmt.Sprintf("video: no decoder for %v: %s", e.Codec, add)
+	add := `import _ "github.com/kuronosu/tela/video/codecs" or build with tela build -codecs`
+	if inBrowser {
+		add = "build with tela build -web -codecs"
 	}
-	build := "build it with tela build -web -codecs"
-	if !e.LeftOut {
-		build = add + " and " + build
+	if e.Why == "" {
+		return fmt.Sprintf("video: no decoder for %v: to add Tela's, %s", e.Codec, add)
 	}
-	return fmt.Sprintf("video: no decoder for %v: %s. Tela's own is not in this program: %s", e.Codec, e.Browser, build)
+	return fmt.Sprintf("video: no decoder for %v: %s. To add Tela's, %s", e.Codec, e.Why, add)
 }
 
 func (e ErrNotRegistered) Is(target error) bool { return target == ErrUnsupported }

@@ -378,7 +378,7 @@ func TestChoose(t *testing.T) {
 		{name: "AAC and Opus", tracks: []media.Track{aac, vp9, opus}, video: 1, sound: 3},
 		{name: "sound only", tracks: []media.Track{opus}, sound: 3},
 		{name: "H.264", tracks: []media.Track{h264, opus}, err: "H.264 is not supported", unsupported: true},
-		{name: "not imported", tracks: []media.Track{vp8}, err: `import _ "github.com/kuronosu/tela/video/vp8"`, unsupported: true},
+		{name: "no decoder", tracks: []media.Track{vp8}, err: "no decoder for VP8", unsupported: true},
 		{name: "AAC alone", tracks: []media.Track{aac}, err: "AAC", unsupported: true},
 		{name: "nothing", tracks: nil, err: "no video and no sound"},
 	} {

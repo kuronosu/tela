@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
-	"strings"
 )
 
 // Platform is the decoders of the platform that the program runs on, such as
@@ -22,8 +21,8 @@ type Platform interface {
 
 var platform Platform
 
-// inBrowser is whether the platform is one that decodes Tela's codecs too, and
-// so whose reason not to is worth telling.
+// inBrowser is whether the program is one for a browser, where the import of
+// Tela's decoders does not put them in (ADR-422).
 var inBrowser = runtime.GOOS == "js"
 
 // SetPlatform gives the decoders of the platform, from an init.
@@ -72,14 +71,9 @@ func Check(t Track) error {
 // notRegistered is the error of a codec of Tela's that the platform does not
 // decode, with err.
 func notRegistered(c Codec, err error) error {
-	e := ErrNotRegistered{Codec: c}
-	if inBrowser && err != nil {
-		mu.RLock()
-		e.LeftOut = leftOut[c]
-		mu.RUnlock()
-		e.Browser = strings.TrimPrefix(err.Error(), "video: ")
-	}
-	return e
+	var no ErrPlatform
+	errors.As(err, &no)
+	return ErrNotRegistered{Codec: c, Why: no.Why}
 }
 
 // DecoderFor makes the decoder of a track: the platform's, with the registered

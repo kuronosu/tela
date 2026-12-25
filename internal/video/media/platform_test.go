@@ -102,7 +102,7 @@ func TestPlatform(t *testing.T) {
 func TestCheck(t *testing.T) {
 	defer SetPlatform(nil)
 	no := fakePlatform{err: ErrPlatform{"because"}}
-	defer func(b bool) { inBrowser = b; delete(leftOut, VP8) }(inBrowser)
+	defer func(b bool) { inBrowser = b }(inBrowser)
 	inBrowser = false
 	for _, c := range []struct {
 		p    Platform
@@ -112,7 +112,8 @@ func TestCheck(t *testing.T) {
 		{nil, H264, ErrUnsupported.Error()},
 		{no, H264, "video: because"},
 		{fakePlatform{d: &fake{}}, H264, "<nil>"},
-		{no, VP9, `video: no decoder for VP9: import _ "github.com/kuronosu/tela/video/vp9" (or video/codecs)`},
+		{nil, VP9, `video: no decoder for VP9: to add Tela's, import _ "github.com/kuronosu/tela/video/codecs" or build with tela build -codecs`},
+		{no, VP9, `video: no decoder for VP9: because. To add Tela's, import _ "github.com/kuronosu/tela/video/codecs" or build with tela build -codecs`},
 		{fakePlatform{d: &fake{}}, VP9, "<nil>"},
 		{fakePlatform{d: &fake{}}, CodecUnknown, ErrUnsupported.Error()},
 	} {
@@ -123,20 +124,21 @@ func TestCheck(t *testing.T) {
 		}
 	}
 
-	// A browser decodes Tela's codecs, so why it does not is told, with what puts
-	// Tela's decoder in the program.
-	inBrowser = true
-	LeftOut(VP8)
+	// DecoderFor says the same, and in a browser only the flag adds Tela's
+	// decoder.
 	SetPlatform(no)
-	for c, want := range map[Codec]string{
-		VP8:  "video: no decoder for VP8: because. Tela's own is not in this program: build it with tela build -web -codecs",
-		VP9:  `video: no decoder for VP9: because. Tela's own is not in this program: import _ "github.com/kuronosu/tela/video/vp9" (or video/codecs) and build it with tela build -web -codecs`,
-		H264: "video: because",
-	} {
-		_, err := DecoderFor(Track{Codec: c})
-		for _, err := range []error{err, Check(Track{Codec: c})} {
-			if fmt.Sprint(err) != want || !errors.Is(err, ErrUnsupported) {
-				t.Errorf("%v in a browser: %v, want %v", c, err, want)
+	const native = `video: no decoder for AV1: because. To add Tela's, import _ "github.com/kuronosu/tela/video/codecs" or build with tela build -codecs`
+	const web = "video: no decoder for AV1: because. To add Tela's, build with tela build -web -codecs"
+	for _, c := range []struct {
+		browser bool
+		c       Codec
+		want    string
+	}{{false, AV1, native}, {true, AV1, web}, {true, H264, "video: because"}} {
+		inBrowser = c.browser
+		_, err := DecoderFor(Track{Codec: c.c})
+		for _, err := range []error{err, Check(Track{Codec: c.c})} {
+			if fmt.Sprint(err) != c.want || !errors.Is(err, ErrUnsupported) {
+				t.Errorf("%v, in a browser %v: %v, want %v", c.c, c.browser, err, c.want)
 			}
 		}
 	}
