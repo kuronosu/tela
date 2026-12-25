@@ -28,7 +28,7 @@ func inspect(t *testing.T, root tela.Node, w, h float32) box {
 	tr.SetViewport(gfx.Size{W: w, H: h})
 	tr.Mount(root)
 	tr.Frame()
-	js, err := json.Marshal(tr.Inspect())
+	js, err := json.Marshal(tr.Inspect().JSON())
 	if err != nil {
 		t.Fatal(err)
 	}

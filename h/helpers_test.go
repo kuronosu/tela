@@ -120,7 +120,7 @@ func TestIfStructComponentKeepsState(t *testing.T) {
 	tr.Frame()
 	setShow.Set(false)
 	tr.Frame()
-	js, _ := json.Marshal(tr.Inspect())
+	js, _ := json.Marshal(tr.Inspect().JSON())
 	if !strings.Contains(string(js), `"counter"`) {
 		t.Errorf("the counter is gone:\n%s", js)
 	}

@@ -112,8 +112,8 @@ func TestInspectDepth(t *testing.T) {
 		t.Fatalf("the root alone: %+v, %v; want %d children counted", n, err, len(whole.Children))
 	}
 	// The count travels in the JSON the tools socket sends.
-	b, _ := json.Marshal(n)
-	var back InspectNode
+	b, _ := json.Marshal(n.JSON())
+	var back InspectJSON
 	if err := json.Unmarshal(b, &back); err != nil || back.More != n.More {
 		t.Errorf("JSON round trip: more %d, %v\n%s", back.More, err, b)
 	}

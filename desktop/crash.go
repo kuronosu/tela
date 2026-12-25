@@ -99,7 +99,7 @@ var crashes struct {
 // file, which only the end of Run (endCapture) removes.
 func runStartLogs(rs core.RunStart) bool {
 	if !lazyTee {
-		core.SetLogTee(logTela)
+		teeLog()
 	}
 	crashes.hooks.Do(func() {
 		core.OnFirstCommit(onFirstCommit)

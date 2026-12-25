@@ -125,7 +125,8 @@ func devToolsRegister(rb *remote.Backend, h *Host) {
 		if p.ID != 0 && !t.HasElement(ElementID(p.ID)) {
 			return nil, devToolsNoElement(p)
 		}
-		return t.InspectDepth(ElementID(p.ID), depth)
+		n, err := t.InspectDepth(ElementID(p.ID), depth)
+		return n.JSON(), err
 	})
 	handle(devloop.KindToolsSemantics, true, func(_ *Host, t *Tree, _ devloop.ToolsParams) (any, error) {
 		yaml, ids, texts := semantics.SnapshotTexts(t.Semantics())

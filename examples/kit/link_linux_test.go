@@ -20,8 +20,8 @@ func linked(t *testing.T, dir string) []byte {
 	if err != nil {
 		t.Fatalf("go build: %v\n%s", err, out[:min(len(out), 4096)])
 	}
-	if !bytes.Contains(out, []byte(" -> github.com/kuronosu/tela/i18n.Formatter.lookup\n")) {
-		t.Fatal("the linker's dump (-dumpdep) has no i18n.Formatter.lookup: has its format changed?")
+	if !bytes.Contains(out, []byte(" -> github.com/kuronosu/tela/internal/core.NewTree\n")) {
+		t.Fatal("the linker's dump (-dumpdep) has no core.NewTree: has its format changed?")
 	}
 	return out
 }
@@ -44,21 +44,35 @@ func TestNoReflectMethod(t *testing.T) {
 	}
 }
 
+// notLinked checks that the program in dir links none of names.
+func notLinked(t *testing.T, dir string, names ...string) {
+	t.Helper()
+	out := linked(t, dir)
+	for _, name := range names {
+		if to := []byte(" -> " + name + "\n"); bytes.Contains(out, to) {
+			from, _, _ := bytes.Cut(out, to)
+			t.Errorf("%s links %s, called by %s", dir, name, from[bytes.LastIndexByte(from, '\n')+1:])
+		}
+	}
+}
+
 // TestUnusedNotLinked checks that an app with kit's components that keeps no
 // settings and no log, loads no catalog and formats no number links nothing
 // of them: 2.5 MB. What an app does not call must not be named by an init
 // function, a hook or an option it does call.
 func TestUnusedNotLinked(t *testing.T) {
-	out := linked(t, filepath.Join("..", "login"))
-	for _, name := range []string{
+	notLinked(t, filepath.Join("..", "login"),
 		"encoding/json.Marshal", "encoding/json.Unmarshal", "encoding/json.(*Encoder).Encode",
 		"log/slog.NewJSONHandler", "log/slog.(*commonHandler).handle",
 		"github.com/kuronosu/tela/i18n.evaluate", "github.com/kuronosu/tela/i18n.numberTable",
-		"github.com/kuronosu/tela/i18n.compactPatterns", "github.com/kuronosu/tela/i18n.currencyNames",
-	} {
-		if to := []byte(" -> " + name + "\n"); bytes.Contains(out, to) {
-			from, _, _ := bytes.Cut(out, to)
-			t.Errorf("examples/login links %s, called by %s", name, from[bytes.LastIndexByte(from, '\n')+1:])
-		}
-	}
+		"github.com/kuronosu/tela/i18n.compactPatterns", "github.com/kuronosu/tela/i18n.currencyNames")
+}
+
+// TestCoreNotLinked checks what an app without kit and desktop does not link:
+// a compressor (0.2 MB, for the index of the installed fonts) and
+// encoding/json and log/slog (0.1 MB), which cost an app their init
+// functions when a package only imports them.
+func TestCoreNotLinked(t *testing.T) {
+	notLinked(t, filepath.Join("..", "hello"),
+		"compress/flate.(*compressor).init", "encoding/json..inittask", "log/slog..inittask")
 }

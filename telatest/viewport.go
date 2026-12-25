@@ -88,7 +88,7 @@ func (a *App) layoutJSON(what string, n core.InspectNode) []byte {
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(n); err != nil {
+	if err := enc.Encode(n.JSON()); err != nil {
 		a.fatalf("%s: %v", what, err)
 	}
 	return buf.Bytes()

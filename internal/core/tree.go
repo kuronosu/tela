@@ -2,7 +2,6 @@ package core
 
 import (
 	"fmt"
-	"log/slog"
 	"math"
 	"os"
 	"strconv"
@@ -568,8 +567,8 @@ func (t *Tree) logf(format string, args ...any) {
 		if t.log != nil {
 			t.log(msg)
 		}
-		tee(slog.LevelError, msg)
-		t.noteLog(slog.LevelError, msg)
+		tee(LogError, msg)
+		t.noteLog(LogError, msg)
 	}
 }
 

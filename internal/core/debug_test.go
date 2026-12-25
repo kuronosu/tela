@@ -188,7 +188,7 @@ func TestDebugOverlaysDoNotAffectApp(t *testing.T) {
 		off.frame("move")
 	}
 	js := func(x *damageHarness) string {
-		b, err := json.Marshal(x.tree().Inspect())
+		b, err := json.Marshal(x.tree().Inspect().JSON())
 		if err != nil {
 			t.Fatal(err)
 		}

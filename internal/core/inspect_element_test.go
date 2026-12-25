@@ -34,7 +34,7 @@ func TestInspectElement(t *testing.T) {
 	sem := tr.Semantics()
 	mustJSON := func(n InspectNode) string {
 		t.Helper()
-		js, err := json.Marshal(n)
+		js, err := json.Marshal(n.JSON())
 		if err != nil {
 			t.Fatal(err)
 		}

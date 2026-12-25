@@ -1270,7 +1270,7 @@ func (s *attachSession) toolInspect(ctx context.Context, args json.RawMessage) m
 		o.fail(err.Error())
 		return o.result()
 	}
-	js, err := json.MarshalIndent(node, "", "  ")
+	js, err := json.MarshalIndent(node.JSON(), "", "  ")
 	if err != nil {
 		o.fail(err.Error())
 		return o.result()

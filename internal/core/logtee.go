@@ -3,7 +3,6 @@ package core
 import (
 	"bytes"
 	"io"
-	"log/slog"
 	"runtime/debug"
 	"slices"
 	"sync"
@@ -16,15 +15,41 @@ import (
 // panics of the UI thread and of UseGo goroutines, and the app's first
 // commit.
 
+// LogLevel is a slog.Level, by value and as text. core does not import
+// log/slog: that alone links it and encoding/json into every app (0.1 MB).
+type LogLevel int
+
+const (
+	LogWarn  LogLevel = 4
+	LogError LogLevel = 8
+)
+
+func (l LogLevel) String() string {
+	if l >= LogError {
+		return "ERROR"
+	}
+	return "WARN"
+}
+
+func (l LogLevel) MarshalText() ([]byte, error) { return []byte(l.String()), nil }
+
+func (l *LogLevel) UnmarshalText(b []byte) error {
+	*l = LogWarn
+	if string(b) == "ERROR" {
+		*l = LogError
+	}
+	return nil
+}
+
 // logTee is the function given to SetLogTee.
-var logTee atomic.Pointer[func(slog.Level, string)]
+var logTee atomic.Pointer[func(LogLevel, string)]
 
 // SetLogTee makes f receive a copy of every message Tela prints for the
 // developer (dev warnings, logged errors, the platform's errors): they
 // still go where they went (standard error, or Options.ErrorLog), f only
 // sees them too. A message is one line without its newline. nil removes
 // the tee. Process-wide; safe from any goroutine; f must be too.
-func SetLogTee(f func(level slog.Level, msg string)) {
+func SetLogTee(f func(level LogLevel, msg string)) {
 	if f == nil {
 		logTee.Store(nil)
 		return
@@ -33,7 +58,7 @@ func SetLogTee(f func(level slog.Level, msg string)) {
 }
 
 // tee gives msg to the tee, if there is one.
-func tee(level slog.Level, msg string) {
+func tee(level LogLevel, msg string) {
 	if p := logTee.Load(); p != nil {
 		(*p)(level, msg)
 	}
@@ -47,7 +72,7 @@ func (t teeWriter) Write(p []byte) (int, error) {
 	n, err := t.w.Write(p)
 	for line := range bytes.SplitSeq(bytes.TrimRight(p, "\r\n"), []byte("\n")) {
 		if len(line) > 0 {
-			tee(slog.LevelWarn, string(line))
+			tee(LogWarn, string(line))
 		}
 	}
 	return n, err

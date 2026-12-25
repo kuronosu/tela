@@ -2,7 +2,6 @@ package core
 
 import (
 	"bytes"
-	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -14,7 +13,7 @@ type teed struct {
 	msgs []string
 }
 
-func (c *teed) add(level slog.Level, msg string) {
+func (c *teed) add(level LogLevel, msg string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.msgs = append(c.msgs, level.String()+" "+msg)

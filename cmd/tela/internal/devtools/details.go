@@ -133,10 +133,15 @@ func copyText(k string, el core.ElementInfo, box *core.InspectNode, aria string)
 	case "aria":
 		return aria
 	}
+	var layout *core.InspectJSON
+	if box != nil {
+		j := box.JSON()
+		layout = &j
+	}
 	b, err := json.MarshalIndent(struct {
 		core.ElementInfo
-		Layout *core.InspectNode `json:"layout,omitempty"`
-	}{el, box}, "", "  ")
+		Layout *core.InspectJSON `json:"layout,omitempty"`
+	}{el, layout}, "", "  ")
 	if err != nil {
 		return ""
 	}

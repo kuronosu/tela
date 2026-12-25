@@ -3,7 +3,6 @@ package core
 import (
 	"bytes"
 	"io"
-	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -32,10 +31,10 @@ const maxLogs = 500
 type LogEntry struct {
 	// Seq numbers the entries of the tree from 1, so a reader asks for
 	// the entries after the last one it saw (Logs).
-	Seq   uint64     `json:"seq"`
-	At    time.Time  `json:"at"`
-	Level slog.Level `json:"level"`
-	Msg   string     `json:"msg"`
+	Seq   uint64    `json:"seq"`
+	At    time.Time `json:"at"`
+	Level LogLevel  `json:"level"`
+	Msg   string    `json:"msg"`
 }
 
 // logRing is the ring of a tree's log.
@@ -48,7 +47,7 @@ type logRing struct {
 
 func newLogRing() *logRing { return &logRing{buf: make([]LogEntry, 0, 64)} }
 
-func (r *logRing) add(level slog.Level, msg string) {
+func (r *logRing) add(level LogLevel, msg string) {
 	at := time.Now()
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -71,7 +70,7 @@ var insLogAdded atomic.Pointer[func(*Tree)]
 
 // noteLog keeps msg in the log of an instrumented tree. Safe from any
 // goroutine.
-func (t *Tree) noteLog(level slog.Level, msg string) {
+func (t *Tree) noteLog(level LogLevel, msg string) {
 	if r := t.insLog.Load(); r != nil {
 		r.add(level, msg)
 		t.logAdded()
@@ -121,7 +120,7 @@ func (l insHostLog) Write(p []byte) (int, error) {
 		added := false
 		for line := range bytes.SplitSeq(bytes.TrimRight(p, "\r\n"), []byte("\n")) {
 			if len(line) > 0 {
-				r.add(slog.LevelError, string(line))
+				r.add(LogError, string(line))
 				added = true
 			}
 		}

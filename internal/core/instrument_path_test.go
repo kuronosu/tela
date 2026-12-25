@@ -138,9 +138,8 @@ func TestInspectSrc(t *testing.T) {
 	if want := fmt.Sprintf("instrument_path_test.go:%d", divLine); box.Src != want {
 		t.Errorf("Src = %q, want %q", box.Src, want)
 	}
-	js, err := box.MarshalJSON()
-	if err != nil || !strings.Contains(string(js), `"src":"instrument_path_test.go:`) {
-		t.Errorf("JSON lacks the src (%v): %s", err, js)
+	if js := mustJSON(t, box); !strings.Contains(string(js), `"src":"instrument_path_test.go:`) {
+		t.Errorf("JSON lacks the src: %s", js)
 	}
 	// Off, there is no src.
 	tr.SetInstrument(false)

@@ -288,17 +288,17 @@ func (c *toolsClient) ElementsSince(ctx context.Context, window uint32, version 
 
 // Inspect returns the layout of element id, or of the whole tree for 0.
 func (c *toolsClient) Inspect(ctx context.Context, window uint32, id core.ElementID) (core.InspectNode, error) {
-	var r core.InspectNode
+	var r core.InspectJSON
 	err := c.call(ctx, "inspect", map[string]any{"window": window, "id": id}, &r)
-	return r, err
+	return r.Node(), err
 }
 
 // InspectDepth is Inspect down to depth levels of children (0: the box
 // alone; the last level counts the rest in More).
 func (c *toolsClient) InspectDepth(ctx context.Context, window uint32, id core.ElementID, depth int) (core.InspectNode, error) {
-	var r core.InspectNode
+	var r core.InspectJSON
 	err := c.call(ctx, "inspect", map[string]any{"window": window, "id": id, "depth": depth}, &r)
-	return r, err
+	return r.Node(), err
 }
 
 // toolsSemantics is the aria snapshot of a window with, per line, its node

@@ -129,7 +129,7 @@ func LayoutJSON(root tela.Component, opts ...Option) (js []byte, err error) {
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(t.Inspect()); err != nil {
+	if err := enc.Encode(t.Inspect().JSON()); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil

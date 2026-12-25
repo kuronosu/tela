@@ -325,7 +325,7 @@ func TestInspectBounds(t *testing.T) {
 	if in := mustFind(t, tr, "inner"); in.Bounds == nil {
 		t.Error("the child of a scaled box has no bounds")
 	}
-	js, err := json.Marshal(n)
+	js, err := json.Marshal(n.JSON())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +366,7 @@ func TestInspectBoundsInScrolledContent(t *testing.T) {
 
 func mustJSON(t *testing.T, n *InspectNode) []byte {
 	t.Helper()
-	js, err := json.Marshal(n)
+	js, err := json.Marshal(n.JSON())
 	if err != nil {
 		t.Fatal(err)
 	}

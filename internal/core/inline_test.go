@@ -225,7 +225,7 @@ func TestInspectInlineFragments(t *testing.T) {
 	if len(n.Children) != 1 || !n.Children[0].InlineBox || n.Children[0].Kind != "button" {
 		t.Fatalf("children %+v", n.Children)
 	}
-	b, err := json.Marshal(n)
+	b, err := json.Marshal(n.JSON())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,8 +1,6 @@
 package core
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -19,131 +17,66 @@ import (
 type InspectNode struct {
 	// Kind is the primitive ("root", "div", "h1", "button"...) or
 	// "anonymous" for an anonymous paragraph box, "portal" for a portal layer.
-	Kind string `json:"kind"`
+	Kind string
 	// Key is the element's key formatted with %v, if it has one.
-	Key string `json:"key,omitempty"`
+	Key string
 	// Component is the function name of the component that produced the
 	// element, if any ("main.Counter").
-	Component string `json:"component,omitempty"`
+	Component string
 	// Element is the box's element in an instrumented tree (ElementID,
 	// instrument.go), 0 otherwise.
-	Element ElementID `json:"element,omitempty"`
+	Element ElementID
 	// Src is where the app's code made the element ("settings.go:42": the
 	// path relative to the working directory, else the module's, see
 	// SourceSite.Rel and Tree.AppSite) in an instrumented tree in dev
 	// mode, "" otherwise.
-	Src string `json:"src,omitempty"`
+	Src string
 	// Rect is the border box in absolute logical pixels (unrounded), as
 	// layout placed it: scroll offsets and transforms are not applied.
-	Rect gfx.Rect `json:"rect"`
+	Rect gfx.Rect
 	// Bounds is the box as painted in window coordinates: the bounding
 	// box of the border box moved by the scroll offsets of the
 	// containers around it and by the transforms of the box and its
 	// ancestors (ElementRef.Bounds). Nil when it is Rect.
-	Bounds *gfx.Rect `json:"bounds,omitempty"`
+	Bounds *gfx.Rect
 	// Margin, Border and Padding are the resolved edges.
-	Margin  Edges `json:"margin"`
-	Border  Edges `json:"border"`
-	Padding Edges `json:"padding"`
+	Margin  Edges
+	Border  Edges
+	Padding Edges
 	// Text is the text of a paragraph box, with the number of lines it
 	// is broken into.
-	Text  string `json:"text,omitempty"`
-	Lines int    `json:"lines,omitempty"`
+	Text  string
+	Lines int
 	// Inline lists the inline elements of a paragraph box ("strong",
 	// "span"...), in order.
-	Inline []string `json:"inline,omitempty"`
+	Inline []string
 	// Fragments are the fragments of those inline elements, by line: one
 	// per line an element is on (and per bidi run that separates its
 	// content), with the index of the element in Inline and its border
 	// box in absolute logical pixels (padding and borders included).
-	Fragments []InspectFragment `json:"fragments,omitempty"`
+	Fragments []InspectFragment
 	// InlineBox reports an atomic inline (an inline-block, inline-flex or
 	// inline image box, a Button in text): a child of a paragraph box,
 	// placed on one of its lines.
-	InlineBox bool `json:"inlineBox,omitempty"`
+	InlineBox bool
 	// Style summarizes the computed style.
-	Style    StyleSummary  `json:"style"`
-	Children []InspectNode `json:"children,omitempty"`
+	Style    StyleSummary
+	Children []InspectNode
 	// More counts the children left out past the depth asked for
 	// (Tree.InspectDepth), 0 when Children has them all: inspect the
 	// node's Element with a depth to get them (an anonymous box has none:
 	// inspect its parent deeper).
-	More int `json:"more,omitempty"`
-}
-
-// jsonRect is the serialized form of a rectangle: the origin and the size
-// in logical pixels, which is easier to read than two corners.
-type jsonRect struct {
-	X      float32 `json:"x"`
-	Y      float32 `json:"y"`
-	Width  float32 `json:"width"`
-	Height float32 `json:"height"`
-}
-
-// MarshalJSON writes the node with the same fields as the struct, in the
-// same order, except that rect and bounds are {x, y, width, height}
-// instead of the two corners of a gfx.Rect, margin, border and padding are
-// left out when all four edges are zero, and text is not HTML-escaped ("&"
-// stays "&").
-func (n InspectNode) MarshalJSON() ([]byte, error) {
-	var bounds *jsonRect
-	if n.Bounds != nil {
-		bounds = &jsonRect{n.Bounds.X0, n.Bounds.Y0, n.Bounds.Width(), n.Bounds.Height()}
-	}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	err := enc.Encode(struct {
-		Kind      string        `json:"kind"`
-		Key       string        `json:"key,omitempty"`
-		Component string        `json:"component,omitempty"`
-		Element   ElementID     `json:"element,omitempty"`
-		Src       string        `json:"src,omitempty"`
-		Rect      jsonRect      `json:"rect"`
-		Bounds    *jsonRect     `json:"bounds,omitempty"`
-		Margin    Edges         `json:"margin,omitzero"`
-		Border    Edges         `json:"border,omitzero"`
-		Padding   Edges         `json:"padding,omitzero"`
-		Text      string        `json:"text,omitempty"`
-		Lines     int           `json:"lines,omitempty"`
-		Inline    []string      `json:"inline,omitempty"`
-		Fragments []jsonFrag    `json:"fragments,omitempty"`
-		InlineBox bool          `json:"inlineBox,omitempty"`
-		Style     StyleSummary  `json:"style"`
-		Children  []InspectNode `json:"children,omitempty"`
-		More      int           `json:"more,omitempty"`
-	}{
-		n.Kind, n.Key, n.Component, n.Element, n.Src,
-		jsonRect{n.Rect.X0, n.Rect.Y0, n.Rect.Width(), n.Rect.Height()}, bounds,
-		n.Margin, n.Border, n.Padding, n.Text, n.Lines, n.Inline, jsonFrags(n.Fragments), n.InlineBox, n.Style, n.Children, n.More,
-	})
-	return bytes.TrimRight(buf.Bytes(), "\n"), err
+	More int
 }
 
 // InspectFragment is a fragment of an inline element of a paragraph.
 type InspectFragment struct {
 	// Inline is the element's index in InspectNode.Inline.
-	Inline int `json:"inline"`
+	Inline int
 	// Line is the line of the paragraph it is on.
-	Line int `json:"line"`
+	Line int
 	// Rect is its border box in absolute logical pixels.
-	Rect gfx.Rect `json:"rect"`
-}
-
-// jsonFrag is the serialized form of a fragment: its rect as {x, y,
-// width, height}.
-type jsonFrag struct {
-	Inline int      `json:"inline"`
-	Line   int      `json:"line"`
-	Rect   jsonRect `json:"rect"`
-}
-
-func jsonFrags(fs []InspectFragment) []jsonFrag {
-	var out []jsonFrag
-	for _, f := range fs {
-		out = append(out, jsonFrag{f.Inline, f.Line, jsonRect{f.Rect.X0, f.Rect.Y0, f.Rect.Width(), f.Rect.Height()}})
-	}
-	return out
+	Rect gfx.Rect
 }
 
 // Edges are four edge lengths in logical pixels.
