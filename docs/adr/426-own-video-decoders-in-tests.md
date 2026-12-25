@@ -1,7 +1,7 @@
 # ADR-426: Tests decode videos with Tela's decoders
 
 - **Date:** 2026-12-25
-- **Status:** Accepted. Amends ADR-422.
+- **Status:** Proposed (the owner reviews it). Amends ADR-422.
 
 ## Decision
 
