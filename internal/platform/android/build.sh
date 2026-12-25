@@ -5,8 +5,8 @@
 #
 # arch is amd64 (an emulator) or arm64 (a phone); both by default. TAGS are the
 # build tags, telagpu by default: the program draws with the phone's GPU
-# (TAGS= builds without it, and without purego). MICROPHONE, not empty, lets the
-# app ask for the microphone. It needs Go 1.28 (GO28, by default
+# (TAGS= builds without it, and without purego). MICROPHONE, CAMERA and LOCATION,
+# not empty, let the app ask for each. It needs Go 1.28 (GO28, by default
 # ~/sdk/go1.28rc1), clang and lld as a linker, a JDK, patch, and the SDK's
 # platform 36 and build tools 36 (ANDROID_HOME). It needs no NDK and compiles no
 # C.
@@ -65,9 +65,18 @@ mkdir "$work/classes"
 javac -nowarn -source 11 -target 11 -Xlint:-options -classpath "$jar" -d "$work/classes" "$here"/shim/dev/telaui/*.java
 "$bt/d8" --min-api 31 --lib "$jar" --output "$work/apk" "$work"/classes/dev/telaui/*.class
 sed "s/APP_ID/$id/; s/APP_NAME/$name/" "$here/shim/AndroidManifest.xml" >"$work/AndroidManifest.xml"
-if [ -n "${MICROPHONE:-}" ]; then
-	sed -i 's|^    <application|    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n&|' "$work/AndroidManifest.xml"
-fi
+# may lets the app ask for a permission.
+may() {
+	sed -i 's|^    <application|    <uses-permission android:name="android.permission.'"$1"'" />\n&|' "$work/AndroidManifest.xml"
+}
+# optional has the store offer the app also to phones without a part, which the
+# permission would otherwise ask for.
+optional() {
+	sed -i 's|^    <application|    <uses-feature android:name="android.hardware.'"$1"'" android:required="false" />\n&|' "$work/AndroidManifest.xml"
+}
+if [ -n "${MICROPHONE:-}" ]; then may RECORD_AUDIO; fi
+if [ -n "${CAMERA:-}" ]; then may CAMERA; optional camera; optional camera.autofocus; fi
+if [ -n "${LOCATION:-}" ]; then may ACCESS_COARSE_LOCATION; may ACCESS_FINE_LOCATION; optional location; optional location.gps; optional location.network; fi
 "$bt/aapt2" link -I "$jar" --manifest "$work/AndroidManifest.xml" -o "$work/base.apk"
 # Stored, not compressed: the system maps the library from the APK.
 (cd "$work/apk" && zip -q -0 -r "$work/base.apk" .)

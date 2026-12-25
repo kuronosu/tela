@@ -46,6 +46,12 @@ final class Services {
                 case "note":
                     Notes.show(a, r);
                     break;
+                case "locate":
+                    Locate.start(a, Integer.parseInt(r[1]), r[2].equals("1"));
+                    break;
+                case "unlocate":
+                    Locate.stop(Integer.parseInt(r[1]));
+                    break;
                 case "unnote":
                     Notes.close(a, r[1]);
                     break;

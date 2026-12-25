@@ -23,6 +23,8 @@ import (
 //	ask     "1" to only look whether the user allows notifications
 //	note    name, title, body, icon's path, ID and label of each action...
 //	unnote  name
+//	locate  id, "1" for the exact position
+//	unlocate id
 //	seal    id, what it is about, data (both in base 64)
 //	unseal  the same
 func request(parts ...string) []uint16 {

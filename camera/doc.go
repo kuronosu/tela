@@ -24,8 +24,16 @@
 //
 // # Where it works
 //
-// In a browser, on a secure page (https, or localhost). The desktop has no
-// camera driver: there Err is [ErrUnsupported], and [Devices] returns it.
+// In a browser, on a secure page (https, or localhost), and on phones, which are
+// experimental. The desktop has no camera driver: there Err is [ErrUnsupported],
+// and [Devices] returns it.
+//
+// A phone gives the camera to the app that is on the screen. When the app goes to
+// the background the camera goes off, and when it comes back the camera opens by
+// itself, as a browser's does for a page that comes back. Its pictures are
+// upright on the screen as it is held: Width and Height change when it is turned.
+// An app that was built without the text of the question (iOS) or the permission
+// (Android) gets [ErrPermission], and nobody is asked.
 //
 // The pictures go through the path of a video's frames (Texture.SubmitYUV). In a
 // browser each is copied on the page's one thread, between the app's frames: the

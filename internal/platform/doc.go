@@ -1531,7 +1531,8 @@
 //
 // ADR-371. A [Desktop] whose system can tell where the device is implements
 // [Locator]: the web backend (navigator.geolocation, on secure pages), those of
-// Linux (the Location portal) and macOS (Core Location), headless and remote. One
+// Linux (the Location portal), macOS and iOS (Core Location, package
+// corelocation) and Android (LocationManager), headless and remote. One
 // method follows the position; a caller that wants it once stops after the first
 // answer. Nothing is asked before it is called, and no backend writes a position
 // anywhere, errors included.

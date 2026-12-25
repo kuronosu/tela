@@ -123,22 +123,26 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         super.onStart();
         start(getResources().getConfiguration()); // no other call tells of animations
         Shim.sound(Sound.SHOWN);
+        Locate.shown(true);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         Notes.front(this, true);
+        Permission.front(this, true);
     }
 
     @Override
     protected void onPause() {
+        Permission.front(this, false);
         Notes.front(this, false);
         super.onPause();
     }
 
     @Override
     protected void onStop() {
+        Locate.shown(false);
         Shim.sound(Sound.HIDDEN);
         super.onStop();
     }
@@ -147,6 +151,8 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         if (request == Notes.CODE) {
             Notes.answered(results);
+        } else if (request == Permission.CODE) {
+            Permission.answered(this, results);
         } else {
             Sound.answered(results);
         }
@@ -166,6 +172,7 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         if (isFinishing()) { // nobody would tell
             Share.closed();
             Documents.gone();
+            Permission.gone();
         }
         getMainLooper().getQueue().removeOnFileDescriptorEventListener(signal.getFileDescriptor());
         super.onDestroy();
@@ -326,6 +333,9 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         }
         if ((f & Shim.FOCUS) != 0) {
             Sound.focus(this);
+        }
+        if ((f & Shim.CAMERA) != 0) {
+            Camera.ask(this);
         }
         if ((f & Shim.MICROPHONE) != 0) {
             Sound.microphone(this);

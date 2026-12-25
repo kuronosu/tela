@@ -1,4 +1,4 @@
-//go:build !js
+//go:build !js && !cgobindings
 
 // Package auto opens the cameras of the platform.
 package auto

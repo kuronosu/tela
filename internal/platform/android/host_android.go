@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/kuronosu/tela/internal/androidcamera"
 	"github.com/kuronosu/tela/internal/androidsound"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/android/appmain"
@@ -38,6 +39,7 @@ const (
 	flagNetwork                // tell whether there is a network, from now on
 	flagMenu                   // take the edit menu
 	flagAccess                 // take the events for TalkBack
+	flagCamera                 // ask for the permission of the camera
 )
 
 // hostState is what the Activity and the backend share. An Activity can come
@@ -78,7 +80,8 @@ var host = func() *hostState {
 	return &hostState{fd: fd, notify: make(chan struct{}, 1), field: -1}
 }()
 
-// The audio driver works without the backend, through the Activity (ADR-386).
+// The drivers of the audio and of the camera work without the backend, through
+// the Activity (ADR-386, ADR-391).
 func init() {
 	androidsound.Host(func(w androidsound.Want) {
 		switch w {
@@ -90,6 +93,7 @@ func init() {
 			host.ask(flagMicrophone, 0)
 		}
 	})
+	androidcamera.Host(func() { host.ask(flagCamera, 0) })
 }
 
 // Java_dev_telaui_Shim_sound has an androidsound.Event.
@@ -97,6 +101,20 @@ func init() {
 //export Java_dev_telaui_Shim_sound
 func Java_dev_telaui_Shim_sound(env, class unsafe.Pointer, event int32) {
 	androidsound.Tell(androidsound.Event(event))
+	switch androidsound.Event(event) {
+	case androidsound.Hidden:
+		androidcamera.Tell(androidcamera.Hidden, 0)
+	case androidsound.Shown:
+		androidcamera.Tell(androidcamera.Shown, 0)
+	}
+}
+
+// Java_dev_telaui_Shim_camera has an androidcamera.Event and how the screen is
+// turned.
+//
+//export Java_dev_telaui_Shim_camera
+func Java_dev_telaui_Shim_camera(env, class unsafe.Pointer, event, turn int32) {
+	androidcamera.Tell(androidcamera.Event(event), int(turn))
 }
 
 // post leaves f for the UI goroutine.

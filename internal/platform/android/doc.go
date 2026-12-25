@@ -31,15 +31,17 @@
 //
 // The sound is the audio driver's (internal/audio/device/coreaudio), which asks
 // the Activity for the audio focus and the microphone (Sound.java) through
-// internal/androidsound.
+// internal/androidsound. The camera is the NDK's (internal/camera/device/camera2),
+// with the permission from Camera.java through internal/androidcamera.
 //
 // Of package desktop there are links and files that other apps open, the share
 // sheet, the screen that stays on, whether there is a network
 // (desktop_android.go, Services.java), the dialogs of files
 // (dialogs_android.go), the notifications (notify_android.go) and the secrets
-// (secret_android.go, ADR-390). PickFolder, MoveToTrash, SetBadge, the tray,
-// global shortcuts, menus, message boxes, printing and what registers an app
-// with a desktop answer ErrUnsupported. net's resolver asks the system for the
+// (secret_android.go, ADR-390), and the location (location_android.go,
+// Locate.java, ADR-391). PickFolder, MoveToTrash, SetBadge, the tray, global
+// shortcuts, menus, message boxes, printing and what registers an app with a
+// desktop answer ErrUnsupported. net's resolver asks the system for the
 // names of hosts, in every package of the app (dns_android.go).
 //
 // The app draws the handles of a selection, and the system its floating toolbar
@@ -49,8 +51,8 @@
 // TalkBack goes through virtual views, which it asks the Activity for and the
 // Activity asks Go (Access.java, access_android.go, ADR-389).
 //
-// What is missing: sound in the background and the media session, the
-// location, notifications that come at a time while the app does not run,
-// passwords that the system fills in, the accent color, the magnifier of a
-// selection, and images in the clipboard.
+// What is missing: sound in the background and the media session, notifications
+// that come at a time while the app does not run, passwords that the system
+// fills in, the accent color, the magnifier of a selection, and images in the
+// clipboard.
 package android
