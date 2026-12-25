@@ -391,6 +391,7 @@ func (t *Tree) paintPhase(full bool) *gfx.DisplayList {
 	p.full = place
 	if place {
 		t.la.places++
+		t.tsel.stale = t.tsel.stale || !full // it takes the marks of the boxes (checkSel)
 		// A frame that builds, restyles or lays out places the boxes whose
 		// place can have changed (place.go); what needs every box placed
 		// again (a box that starts or stops being a layer, a content that

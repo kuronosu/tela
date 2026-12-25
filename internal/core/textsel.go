@@ -1,7 +1,9 @@
 package core
 
 import (
+	"fmt"
 	"image"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -60,8 +62,9 @@ import (
 // its own, and no frame when nothing changes. A change of the range (a
 // drag, a Shift press) computes the parts of the paragraphs between the
 // old and the new place of each end that moved, not of the whole range
-// (updateHighlights); a frame that changed the tree walks the whole range
-// (checkSel).
+// (updateHighlights). A frame that changed the tree computes those of the
+// paragraphs whose boxes changed or were moved (touchMarked), and walks the
+// whole range when they are many (checkSel).
 //
 // # The pointer
 //
@@ -178,6 +181,10 @@ type textSel struct {
 	shown     bool
 	shownRoot *Box
 	hs, he    selPos
+	// stale asks checkSel for the whole range: something changed that marks
+	// no box (what is inert or outside the modal), or a place took the marks
+	// of boxes that checkSel did not see.
+	stale bool
 	// touch is the scratch of updateHighlights, and touched the number of
 	// paragraphs whose part the last change of the highlights computed
 	// (tests).
@@ -230,8 +237,8 @@ func selectableBox(bx *Box) bool {
 	if !paraBox(bx) || bx.para.empty || bx.cs == nil || !bx.para.selectable(bx) {
 		return false
 	}
-	if cs := paintStyle(bx); cs.Visibility != style.VisibilityVisible {
-		return false
+	if bx.cs.Visibility != style.VisibilityVisible {
+		return false // not the paint style: checkSel runs before the place that sets it
 	}
 	o := bx.owner
 	return o != nil && o.mounted && !o.inert && o.outside == outsideNo
@@ -685,7 +692,7 @@ func (t *Tree) partOf(bx *Box, start, end selPos) paraSel {
 func (t *Tree) setSel(root *Box, anchor, focus selPos) {
 	s := &t.tsel
 	s.root, s.anchor, s.focus = root, anchor, focus
-	if !t.updateHighlights() {
+	if !t.updateHighlights(false) {
 		t.refreshHighlights()
 	}
 }
@@ -769,6 +776,7 @@ func (t *Tree) refreshHighlights() {
 			s.list(bx, true)
 		}
 	}
+	s.stale = false
 	s.shown = s.active() && s.anchor != s.focus
 	s.shownRoot, s.hs, s.he = nil, selPos{}, selPos{}
 	if s.shown {
@@ -782,11 +790,13 @@ func (t *Tree) refreshHighlights() {
 // the old and the new place of each end that moved can change their part,
 // so only those are walked and computed again; the others keep theirs. A
 // drag that extends the selection by a word computes one paragraph, not
-// every paragraph of the range. It reports false, having changed nothing,
-// when the highlights must be computed from the whole range
-// (refreshHighlights): there is no range shown, or it is in another root,
-// or one of the ends left the tree.
-func (t *Tree) updateHighlights() bool {
+// every paragraph of the range. tree says that the tree may have changed
+// too, before a paint: then the paragraphs it can have changed are computed
+// as well (touchMarked). It reports false when the highlights must be
+// computed from the whole range (refreshHighlights): there is no range
+// shown, or it is in another root, or one of the ends left the tree, or the
+// tree changed in too many places.
+func (t *Tree) updateHighlights(tree bool) bool {
 	s := &t.tsel
 	root := s.root
 	if !s.shown || s.shownRoot != root || !s.active() || s.anchor == s.focus {
@@ -809,7 +819,17 @@ func (t *Tree) updateHighlights() bool {
 	}
 	image := func(bx *Box) {
 		at := selPos{bx: bx}
-		t.tintImage(bx, t.cmpPos(ns, at) < 0 && t.cmpPos(at, ne) < 0)
+		t.tintImage(bx, selImage(bx) && t.cmpPos(ns, at) < 0 && t.cmpPos(at, ne) < 0)
+	}
+	if tree {
+		c := selChanges{left: selChangesMax, para: func(bx *Box) { note(bx, text.Cursor{}, text.Cursor{}, 0) }, image: image}
+		if !t.touchMarked(root, false, &c) {
+			clear(touched)
+			return false
+		}
+		if c.kids {
+			t.dropLeft(root)
+		}
 	}
 	between := func(a, b selPos) {
 		if a == b {
@@ -839,6 +859,81 @@ func (t *Tree) updateHighlights() bool {
 	s.touch = touched[:0]
 	s.hs, s.he = ns, ne
 	return true
+}
+
+// selChangesMax is the number of paragraphs and images that touchMarked
+// takes: each is found in the document on its own, which for many costs more
+// than a walk of the range.
+const selChangesMax = 64
+
+// selChanges are what touchMarked reports: the paragraphs and the images
+// whose part of the range may have changed, while left is not spent, and
+// whether a box has other children.
+type selChanges struct {
+	left        int
+	para, image func(bx *Box)
+	kids        bool
+}
+
+// touchMarked reports to c the paragraphs and images of box b and below it
+// whose part of the range a change of the tree since the last paint can have
+// changed: those marked for the next place (place.go: their text, their
+// style, their visibility), those in a box whose children changed or with
+// all, and those in a paragraph whose text may have moved around them. It
+// returns false when there are too many.
+func (t *Tree) touchMarked(b *Box, all bool, c *selChanges) bool {
+	if all || b.placeDirty {
+		switch {
+		case b.para != nil:
+			c.left--
+			c.para(b)
+		case b.mode == modeImage:
+			c.left--
+			c.image(b)
+		default:
+			t.tsel.list(b, false) // it may have been a paragraph
+		}
+	}
+	if kidsOf(b.kids) != b.placedKids {
+		c.kids, all = true, true
+	}
+	all = all || b.placeDirty && b.para != nil
+	if !all && !b.dirtyBelow {
+		return true
+	}
+	for i := 0; i < len(b.kids) && c.left >= 0; i++ {
+		if n := i / aggChunk; !all && i%aggChunk == 0 && b.runs != nil && !b.runs.all && n/64 < len(b.runs.dirty) && b.runs.dirty[n/64]&(1<<(n%64)) == 0 {
+			i += aggChunk - 1 // no marked box in this run
+			continue
+		}
+		if k := b.kids[i]; !k.portal && (all || k.placeDirty || k.dirtyBelow) {
+			t.touchMarked(k, all, c)
+		}
+	}
+	return c.left >= 0
+}
+
+// dropLeft takes out of the highlights the paragraphs and the images that
+// left selection root root.
+func (t *Tree) dropLeft(root *Box) {
+	s := &t.tsel
+	out := func(bx *Box) bool { return !t.inTree(bx) || t.selRoot(bx) != root }
+	for i := len(s.hl) - 1; i >= 0; i-- {
+		bx := s.hl[i]
+		if !out(bx) {
+			continue
+		}
+		if pa := bx.para; pa != nil && pa.hl.on {
+			pa.hl = paraSel{}
+			t.paraSelChanged(bx)
+		}
+		s.list(bx, false)
+	}
+	for bx := range s.imgs {
+		if out(bx) {
+			t.tintImage(bx, false)
+		}
+	}
 }
 
 // paraSelChanged records that what paragraph box bx paints of the
@@ -896,8 +991,9 @@ func (t *Tree) repaintSel() {
 }
 
 // checkSel drops a selection whose ends left the tree or their root, and
-// clamps its cursors to the text of their paragraphs; then the parts are
-// computed again (a frame that changed the tree, before paint).
+// clamps its cursors to the text of their paragraphs; then the parts that
+// can have changed are computed again (a frame that changed the tree, before
+// paint). TELA_CHECK_LAYOUT=1 compares them with those of the whole range.
 func (t *Tree) checkSel() {
 	s := &t.tsel
 	if !s.active() && len(s.hl) == 0 && len(s.imgs) == 0 {
@@ -917,7 +1013,30 @@ func (t *Tree) checkSel() {
 			}
 		}
 	}
+	if s.stale || !t.updateHighlights(true) {
+		t.refreshHighlights()
+	} else if checkLayout {
+		t.checkHighlights()
+	}
+}
+
+// checkHighlights panics if a walk of the whole range changes a highlight.
+func (t *Tree) checkHighlights() {
+	s := &t.tsel
+	hl, n, imgs := make(map[*Box]paraSel, len(s.hl)), s.touched, maps.Clone(s.imgs)
+	for _, bx := range s.hl {
+		hl[bx] = bx.para.hl
+	}
 	t.refreshHighlights()
+	s.touched = n
+	for _, bx := range s.hl {
+		if got := hl[bx]; got != bx.para.hl {
+			panic(fmt.Sprintf("tela: %s: %s paints %+v of the selection, a walk of the whole range gives it %+v", envCheckLayout, t.describeBox(bx), got, bx.para.hl))
+		}
+	}
+	if len(hl) != len(s.hl) || !maps.Equal(imgs, s.imgs) {
+		panic(fmt.Sprintf("tela: %s: %d paragraphs and %d images in the selection, a walk of the whole range finds %d and %d", envCheckLayout, len(hl), len(imgs), len(s.hl), len(s.imgs)))
+	}
 }
 
 // ---------------------------------------------------------------------

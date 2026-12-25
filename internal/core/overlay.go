@@ -446,6 +446,7 @@ func (t *Tree) markOutside() {
 		}
 	}
 	walk(t.root, len(alive) > 0)
+	t.tsel.stale = true // the text outside is not selectable
 }
 
 // blockedBox reports whether hit-testing skips box bx and its subtree:
