@@ -72,7 +72,7 @@ func transport(ctx context.Context, r *request) (*response, error) {
 		// A redirect turns a POST into a GET: say where it goes instead.
 		direct := *c
 		direct.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		if r.socket {
+		if r.lasts {
 			direct.Timeout = 0 // it is of a whole request, and this one goes on
 		}
 		c = &direct

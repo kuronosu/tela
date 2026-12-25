@@ -365,7 +365,7 @@ func TestUseStreamOverHTTP(t *testing.T) {
 			network <- end
 			return client, nil
 		}}
-		if err := web.SetServer("http://stream.test", web.HTTPClient(&http.Client{Transport: transport})); err != nil {
+		if err := web.SetServer("http://stream.test", web.HTTPClient(&http.Client{Transport: transport, Timeout: 30 * time.Second})); err != nil {
 			t.Fatal(err)
 		}
 		var last error
@@ -375,6 +375,11 @@ func TestUseStreamOverHTTP(t *testing.T) {
 			return Textf("connected %v, failed %v", s.IsConnected, s.Err != nil)
 		})
 		app.ExpectText("connected true, failed false")
+		calls := quietCalls.Load()
+		time.Sleep(time.Minute) // more than the Timeout of the http.Client
+		if quietCalls.Load() != calls || last != nil {
+			t.Errorf("a quiet stream was lost: %v", last)
+		}
 		down.Store(true)
 		wire.Close()
 		app.ExpectText("connected false, failed true")

@@ -149,8 +149,8 @@ type request struct {
 	cache string
 	// call: it is a call of a function, not a Fetch.
 	call bool
-	// socket: it asks for a WebSocket.
-	socket bool
+	// lasts: it goes on after its answer began, as a Stream or a Socket.
+	lasts bool
 }
 
 type response struct {
@@ -307,7 +307,7 @@ func (d *decl) remoteStream(ctx context.Context, base string, body []byte, opene
 		return failed(ctx, err)
 	}
 
-	r := request{method: "POST", url: base + funcPath + d.name, body: body, call: true,
+	r := request{method: "POST", url: base + funcPath + d.name, body: body, call: true, lasts: true,
 		headers: map[string]string{"Accept": streamType, "Content-Type": jsonType}}
 	resp, err := transport(ctx, &r)
 	if err != nil {
