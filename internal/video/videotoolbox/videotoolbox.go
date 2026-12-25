@@ -116,14 +116,16 @@ var names = map[int32]string{
 }
 
 // gone reports whether macOS took the decoder, as after sleep or with an external GPU
-// that goes: another is to be made, and the packet is not to blame.
+// that goes: another is to be made, and the packet is not to blame. Apple's header has
+// only the names of the codes. A malfunction of the session is not one: it may be the
+// packet's doing, and is tried again as other failures are.
 func gone(err error) bool {
 	var s *status
 	if !errors.As(err, &s) {
 		return false
 	}
 	switch s.code {
-	case invalidSession, notAvailable, decoderRemoved, sessionFailed:
+	case invalidSession, notAvailable, decoderRemoved:
 		return true
 	}
 	return false

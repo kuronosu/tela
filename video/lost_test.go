@@ -129,3 +129,50 @@ func TestDecoderAway(t *testing.T) {
 		}
 	}
 }
+
+// taken is a platform whose decoder is lost at the packet of a time, every time.
+type taken struct {
+	at    time.Duration
+	tries atomic.Int64
+}
+
+func (b *taken) Supports(media.Track) error { return nil }
+func (b *taken) New(t media.Track) (media.Decoder, error) {
+	d, err := vp9.New(t)
+	return &takenDecoder{Decoder: d, b: b}, err
+}
+
+type takenDecoder struct {
+	media.Decoder
+	b *taken
+}
+
+func (d *takenDecoder) Decode(p media.Packet) ([]media.Frame, error) {
+	if p.PTS == d.b.at && d.b.tries.Add(1) < 1000 { // no test goes on for ever
+		return nil, media.ErrLost
+	}
+	return d.Decoder.Decode(p)
+}
+
+// A decoder that gives frames and is lost at the same packet every time is tried now
+// and then.
+func TestLostAtTheSamePacket(t *testing.T) {
+	defer media.SetPlatform(nil)
+	b := &taken{at: 200 * time.Millisecond}
+	media.SetPlatform(b)
+	var p *Player
+	app := telatest.MountFunc(t, func() tela.Node {
+		p = UsePlayer(File(ramp))
+		return p.View()
+	})
+	p.Play()
+	for range 10 {
+		app.Advance(100 * time.Millisecond)
+	}
+	if n := b.tries.Load(); n < 3 || n > 10 {
+		t.Errorf("%d tries in a second", n)
+	}
+	if at := reelOf(p, func(r *reel) time.Duration { return r.showing }); at < 100*time.Millisecond || at >= b.at {
+		t.Errorf("the frame of %v is on screen, want the last one before it", at)
+	}
+}

@@ -129,10 +129,14 @@ type reel struct {
 	none   bool // there is nothing to show: no video, or it failed
 	// lost is whether the decoder lost its references (media.ErrLost): place
 	// goes back to the key frame before the clock. losses is how many times
-	// in a row it did, without a frame since: a system that took its
-	// decoder back may give none for a while, however often it asks.
-	lost   bool
-	losses int
+	// in a row it did, without a frame since that is after lostAt, the last
+	// time that a packet had then: a system that took its decoder back may
+	// give none for a while, or fail at the same packet every time, and the
+	// timer asks again later and later. last is that time since the seek, the
+	// worker's alone.
+	lost         bool
+	losses       int
+	lostAt, last time.Duration
 
 	queue []media.Frame // decoded and not shown, in order
 	eof   bool          // the decoder gave its last frame
@@ -432,7 +436,7 @@ func (e *engine) seek(r *reel, t time.Duration) {
 		return // a stream only goes on
 	}
 	r.release()
-	r.shown, r.eof, r.lost = false, false, false
+	r.shown, r.eof, r.lost, r.last = false, false, false, 0
 	if _, err := r.dmx.Seek(t); err != nil {
 		e.warn(r, "seeking", err)
 		r.eof = true
@@ -448,6 +452,7 @@ func (e *engine) prepareWrap(r *reel) {
 		e.warn(r, "looping", err)
 		return
 	}
+	r.last = 0
 	r.dec.Reset()
 	for !r.wrapEOF && !r.lost && len(r.wrap) < 2 {
 		e.decode(r, &r.wrap, &r.wrapEOF)
@@ -462,11 +467,11 @@ func (e *engine) decode(r *reel, dst *[]media.Frame, eof *bool) bool {
 	e.fm.Unlock()
 	frames, end, lost, ok := e.decodeNext(r)
 	e.fm.Lock()
-	if len(frames) > 0 {
-		r.losses = 0
+	if n := len(frames); n > 0 && frames[n-1].PTS > r.lostAt {
+		r.losses, r.lostAt = 0, 0
 	}
 	if lost {
-		r.lost = true
+		r.lost, r.lostAt = true, r.last
 		r.losses++
 	}
 	*dst = append(*dst, frames...)
@@ -491,6 +496,7 @@ func (e *engine) decodeNext(r *reel) (frames []media.Frame, end, lost, ok bool) 
 	case err != nil:
 		end = true
 	default:
+		r.last = max(r.last, p.PTS)
 		frames, err = r.dec.Decode(p)
 	}
 	frames = slices.DeleteFunc(frames, func(f media.Frame) bool {

@@ -25,8 +25,8 @@ type fake struct {
 	delay  int
 	sorted bool // the pictures come in the order they are shown, and else in that of the packets
 	noOpen error
-	fail   map[int]error   // what the nth packet fails with, once
-	always map[string]bool // the packets that fail always
+	fail   map[int]error    // what the nth packet fails with, once
+	always map[string]error // what a packet fails with, always
 
 	open_, made, held, packets int
 	datas                      [][]byte
@@ -58,9 +58,9 @@ func (c *fakeCodec) Decode(at int64, data []byte) ([]Picture, error) {
 	if err := c.f.fail[c.f.packets]; err != nil {
 		return nil, err
 	}
-	for d := range c.f.always {
+	for d, err := range c.f.always {
 		if bytes.HasSuffix(data, []byte(d)) {
-			return nil, errBroken
+			return nil, err
 		}
 	}
 	c.has = append(c.has, at)
@@ -367,17 +367,43 @@ func TestLost(t *testing.T) {
 	}
 }
 
+// A system that takes the decoder at the same packet every time, after frames, is not
+// asked for ever: the packet is damaged.
+func TestTakenAtTheSamePacket(t *testing.T) {
+	track, ps := clip(t)
+	f := &fake{always: map[string]error{string(ps[6].Data[4:]): errTaken}}
+	d := open(t, f.driver(), track)
+	n := 0
+	var err error
+	for ; n < 1000 && !errors.Is(err, media.ErrFormat); n++ {
+		d.Reset()
+		for _, p := range ps[:7] {
+			var frames []media.Frame
+			frames, err = d.Decode(p)
+			times(frames)
+		}
+		if err == nil {
+			t.Fatal("it did not fail")
+		}
+	}
+	if n < 10 || n > 100 {
+		t.Errorf("it is asked for %d times", n)
+	}
+	d.Close()
+	f.idle(t)
+}
+
 // A damaged packet is an error the second time, and the frames after the next key
 // frame come still.
 func TestDamaged(t *testing.T) {
 	track, ps := clip(t)
 	for _, cut := range []bool{false, true} { // the system fails, or the packet does not add up
-		f := &fake{always: map[string]bool{}}
+		f := &fake{always: map[string]error{}}
 		bad := slices.Clone(ps)
 		if cut {
 			bad[2].Data = bad[2].Data[:len(bad[2].Data)-1]
 		} else {
-			f.always[string(ps[2].Data[4:])] = true
+			f.always[string(ps[2].Data[4:])] = errBroken
 		}
 		d := open(t, f.driver(), track)
 		var errs []error
