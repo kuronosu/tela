@@ -72,7 +72,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Audio and video
 
 - **Audio (ADR-338 to ADR-340):**
-  - No WMA. Fedora's `ffmpeg-free` is untried (ADR-416).
+  - No WMA. Fedora's own `ffmpeg-free` (tried on Fedora 45) has no HEVC nor interlaced H.264, and in some H.264 a few pixels are off (OpenH264).
   - On macOS, HE-AAC that only the packets declare plays as plain AAC, without its highs.
 - **Video files (ADR-341):**
   - On Windows, AV1 of 4K decodes some 50 pictures a second.
