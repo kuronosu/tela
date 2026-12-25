@@ -23,7 +23,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 ## Overview
 
-Package video plays video files: VP8, VP9 and AV1 in WebM, Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. On Windows, Linux and in a browser also what the system decodes: H.264, HEVC and AAC.
+Package video plays video files: VP8, VP9 and AV1 in WebM, Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. On Windows, on macOS, on Linux with the ffmpeg program and in a browser also what the system decodes: H.264, HEVC and AAC.
 
 ### Playing
 
@@ -79,7 +79,7 @@ video.UseMediaSession(v, video.MediaSession{Title: "Trailer"})
 
 ### What it costs
 
-A paused player runs nothing: no goroutine, no timer, no frame. One that plays decodes up to 200 ms of frames ahead (8 at most, about 25 MB at 1080p) on one goroutine, which the decoders of VP9 and AV1 spread over half of GOMAXPROCS (at most 4 and 8), so that a key frame that takes longer than an interval to decode does not make the next ones late; a timer submits each to the texture when its time comes, with no copy: the planes go to the GPU, or to the CPU rasterizer's conversion. A file that can seek is read twice, by the sound and by the picture.
+A paused player runs nothing: no goroutine, no timer, no frame, but one that has no picture of its place yet asks for it now and then while the system has no decoder. One that plays decodes up to 200 ms of frames ahead (8 at most, about 25 MB at 1080p) on one goroutine, which the decoders of VP9 and AV1 spread over half of GOMAXPROCS (at most 4 and 8), so that a key frame that takes longer than an interval to decode does not make the next ones late; a timer submits each to the texture when its time comes, with no copy: the planes go to the GPU, or to the CPU rasterizer's conversion. A file that can seek is read twice, by the sound and by the picture.
 
 A 1080p VP9 video at 30 frames a second, in a 1280x720 window, takes about half of one core of a desktop CPU with the GPU renderer, and one and a half with the CPU rasterizer, which converts and scales every frame.
 

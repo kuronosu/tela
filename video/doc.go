@@ -1,6 +1,7 @@
 // Package video plays video files: VP8, VP9 and AV1 in WebM,
 // Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. On Windows,
-// Linux and in a browser also what the system decodes: H.264, HEVC and AAC.
+// on macOS, on Linux with the ffmpeg program and in a browser also what the system
+// decodes: H.264, HEVC and AAC.
 //
 // # Playing
 //

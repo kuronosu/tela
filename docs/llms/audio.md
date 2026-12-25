@@ -1,6 +1,6 @@
 # Recipe: audio
 
-Questions: how to play a sound, a song with a seek bar and volume, a queue; "now playing" and the media keys; making samples (a synthesizer, a game); recording the microphone; formats (AAC on Windows, Linux with ffmpeg, browsers); devices; testing sound; what is not there.
+Questions: how to play a sound, a song with a seek bar and volume, a queue; "now playing" and the media keys; making samples (a synthesizer, a game); recording the microphone; formats (AAC: Windows, macOS, Linux with ffmpeg, browsers); devices; testing sound; what is not there.
 
 Package `audio` follows HTML's `<audio>`. `UsePlayer` returns a `*audio.Player` whose state is `tela.Value` fields that only it sets: `CurrentTime`, `Duration`, `Paused`, `Ended`, `Waiting`, `Volume`, `Muted`, `Tags` (`Title`, `Artist`, `Album`, `Cover`), `Err`. Methods: `Play`, `Pause`, `Toggle`, `Seek(seconds)`, `SetVolume(0..1)`, `SetMuted`, `Time()`. They never wait and are safe from any goroutine. A paused player runs nothing.
 
@@ -36,7 +36,7 @@ func Song() tela.Node {
 
 **HTML's rules.** A new source loads paused unless `audio.Autoplay(true)`; the volume stays. `Play` before data plays when there is; at the end it starts over; `Seek` goes to the nearest place there is. `audio.Loop(true)`, `OnEnded(f)`, `OnError(f)`, `OutputDevice(id)`, `Name(s)` and `Latency(d)` are the other options. `Waiting`: it should play and has no data yet.
 
-**Sources** (comparable, so a prop or a dependency): `audio.Path(name)` (a file of `tela.Assets`), `audio.FS(fsys, name)` (an `embed.FS`), `audio.File(path)` (a file of the user's, from `desktop.OpenFile`), `audio.Bytes(data)`, `audio.Stream(key, open)` (read once, no seeking), `audio.Live(key, open)` (a radio: `Pause` hangs up, `Play` connects again). The format comes from the content: **WAV, FLAC, MP3, Ogg Vorbis and Opus play; AAC/M4A only in a browser** (over plain http, files up to 11 minutes); on a desktop AAC, and WMA always, are `audio.ErrUnsupported` in `Player.Err`: convert them. `audio.Open(src)` gives the tags and the samples of a file without playing it.
+**Sources** (comparable, so a prop or a dependency): `audio.Path(name)` (a file of `tela.Assets`), `audio.FS(fsys, name)` (an `embed.FS`), `audio.File(path)` (a file of the user's, from `desktop.OpenFile`), `audio.Bytes(data)`, `audio.Stream(key, open)` (read once, no seeking), `audio.Live(key, open)` (a radio: `Pause` hangs up, `Play` connects again). The format comes from the content: **WAV, FLAC, MP3, Ogg Vorbis and Opus play; AAC/M4A with the system's decoder** (Linux: the `ffmpeg` program; a page over http: up to 11 minutes). Without one, and WMA always: `audio.ErrUnsupported` in `Player.Err`. `audio.Open(src)` gives the tags and the samples of a file without playing it.
 
 **A queue, the media keys and now playing.** A queue plays in an effect, so it starts silent. Count the turns: the same song twice in a row is the same source, which neither loads again nor runs `Autoplay`. The session is one hook per player, in any component:
 

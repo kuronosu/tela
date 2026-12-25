@@ -1,6 +1,6 @@
 # Recipe: video
 
-Questions: how to play a video with controls; which formats and codecs play; how frames and sound stay in sync; how to size the picture; how to test a video; H.264, HEVC and AAC (Windows, Linux with ffmpeg, and browsers); the camera; what is not there (captions).
+Questions: how to play a video with controls; which formats and codecs play; how frames and sound stay in sync; how to size the picture; how to test a video; H.264, HEVC and AAC (Windows, macOS, Linux with ffmpeg, browsers); the camera; what is not there (captions).
 
 Package `video` follows HTML's `<video>`. `video.UsePlayer` returns a `*video.Player` that works as `audio.Player` does (recipe audio): the same methods, and state in `tela.Value` fields that only it sets, plus `VideoWidth` and `VideoHeight`. `View(props...)` shows the frames. A paused player runs nothing.
 

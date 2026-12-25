@@ -43,8 +43,8 @@ data, because it is an engine around two players.
 | Extra button sizes | A copy of the kit style with `transport` and `play` sizes, applied with `kit.StyleProvider` | `theme.go` |
 | A dark app | `App.ColorScheme: tela.Dark`, and only theme tokens | `main.go` |
 
-A file that does not play (not audio or video, or a codec Tela does not decode,
-such as AAC or H.264) says so, and the next button goes on.
+A file that does not play (not audio or video, or a codec that neither
+Tela nor the system decodes, such as AAC on a Linux without `ffmpeg`) says so, and the next button goes on.
 
 ## The media files
 
