@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"math/rand/v2"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/video/media"
@@ -137,6 +138,29 @@ func TestParseWithoutSets(t *testing.T) {
 	}
 }
 
+// Damaged parameters are an error or make sense, also where an int has 32 bits
+// (GOARCH=386).
+func TestParseDamaged(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	for _, c := range boxes {
+		box, err := hex.DecodeString(c.box)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 20000 {
+			b := bytes.Clone(box)
+			for range 1 + r.IntN(4) {
+				b[r.IntN(len(b))] = byte(r.Uint32()) & byte(r.Uint32()) // long codes begin with zeros
+			}
+			p, err := Parse(media.Track{Codec: c.codec, CodecPrivate: b, Width: 16, Height: 16})
+			if err == nil && (p.Width <= 0 || p.Height <= 0 || p.Left < 0 || p.Top < 0 || p.Left+p.Width > maxSize || p.Top+p.Height > 2*maxSize ||
+				p.Reorder < 0 || p.Reorder > 16 || p.BitDepth < 8) {
+				t.Fatalf("%x: %+v", b, p)
+			}
+		}
+	}
+}
+
 func TestAnnexB(t *testing.T) {
 	got, ok := AnnexB([]byte{9}, []byte{0, 2, 1, 2, 0, 1, 3}, 2)
 	if want := []byte{9, 0, 0, 0, 1, 1, 2, 0, 0, 0, 1, 3}; !ok || !bytes.Equal(got, want) {
@@ -146,6 +170,9 @@ func TestAnnexB(t *testing.T) {
 		if _, ok := AnnexB(nil, b, 2); ok {
 			t.Errorf("%x is taken for a packet", b)
 		}
+	}
+	if _, ok := AnnexB(nil, []byte{0xff, 0xff, 0xff, 0xfe, 1, 2}, 4); ok {
+		t.Error("a unit of 4 GB is taken for one")
 	}
 }
 

@@ -192,6 +192,10 @@ func (r *bits) skip(n int) {
 	}
 }
 
+// most is what ue gives for more: only numbers that are skipped are, and an int of 32
+// bits holds what is made of it.
+const most = 1 << 27
+
 // ue reads an Exp-Golomb code; se, a signed one, is as long and only skipped.
 func (r *bits) ue() int {
 	n := 0
@@ -200,6 +204,10 @@ func (r *bits) ue() int {
 			r.bad = true
 			return 0
 		}
+	}
+	if n >= 27 {
+		r.skip(n)
+		return most
 	}
 	return 1<<n - 1 + r.u(n)
 }
@@ -211,6 +219,9 @@ func signed(v int) int {
 	}
 	return -v / 2
 }
+
+// maxSize is more than any picture has, on a side.
+const maxSize = 1 << 17
 
 // h264 reads a seq_parameter_set_rbsp.
 func (p *Params) h264(sps []byte) bool {
@@ -265,6 +276,9 @@ func (p *Params) h264(sps []byte) bool {
 	refs := r.ue()
 	r.skip(1)
 	w, h := r.ue()+1, r.ue()+1
+	if w > maxSize/16 || h > maxSize/16 {
+		return false
+	}
 	frames := r.flag()
 	if !frames {
 		h *= 2
@@ -410,6 +424,9 @@ func (p *Params) h265(sps []byte) bool {
 		r.skip(1)
 	}
 	p.Width, p.Height = r.ue(), r.ue()
+	if p.Width > maxSize || p.Height > maxSize {
+		return false
+	}
 	if r.flag() {
 		x, y := 1, 1
 		if p.Chroma == 1 || p.Chroma == 2 {
@@ -538,14 +555,15 @@ func each(data []byte, lengthSize int, f func(unit []byte) bool) bool {
 		if len(data) < lengthSize {
 			return false
 		}
-		n := 0
+		var size uint32 // which an int of 32 bits does not hold
 		for _, c := range data[:lengthSize] {
-			n = n<<8 | int(c)
+			size = size<<8 | uint32(c)
 		}
 		data = data[lengthSize:]
-		if n > len(data) {
+		if uint64(size) > uint64(len(data)) {
 			return false
 		}
+		n := int(size)
 		if n > 0 && !f(data[:n]) {
 			return true
 		}
