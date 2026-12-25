@@ -174,15 +174,6 @@ func (h *Host) setTextureImporter(imp textureImporter) {
 	h.texMu.Unlock()
 }
 
-// awaitTextureImporter makes textureImporter wait for ready, the GPU that is
-// being opened (gpuopen.go): the goroutine that opens it sets the importer
-// first, and waits for nobody.
-func (h *Host) awaitTextureImporter(ready <-chan struct{}) {
-	h.texMu.Lock()
-	h.texReady = ready
-	h.texMu.Unlock()
-}
-
 // textureImporter returns what imports the memory of textures, nil for
 // nothing. Any goroutine.
 func (h *Host) textureImporter() textureImporter {

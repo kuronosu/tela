@@ -140,8 +140,9 @@ type Encoder struct {
 
 	// noPlain draws everything the pipelines of one kind of instance
 	// (PipelinePlain and those after it) would with PipelineQuad, and
-	// copies with PipelineFilter (the tests compare the two). srcOpaque: every pixel of the layer being composited is
-	// opaque (a filtered backdrop of an opaque surface).
+	// copies with PipelineFilter (the tests compare the two). srcOpaque:
+	// every pixel of the layer being composited is opaque (a filtered
+	// backdrop of an opaque surface).
 	noPlain, srcOpaque bool
 
 	res *resources

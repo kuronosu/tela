@@ -67,13 +67,15 @@
 // (PipelineOpaque) where the source is opaque. Copies of pixels between
 // targets of FormatRGBA8 go the same way, and the pixels an operator clears
 // inside a clip that falls on their boundaries. TestPlain checks that they
-// draw the quad's pixels, bit for bit.
+// draw the quad's pixels, bit for bit. The insides of images and the soft
+// shadows without clips are drawn by the quad's own shader, compiled again
+// for them alone (PipelineImage, PipelineShadow).
 //
 // What a device cannot draw is never drawn wrong silently:
 // Frame.Unsupported, and the Result of a Render, name it. That is only
-// what is larger than the device's textures (an image, the mip level a
-// pattern samples, or a layer grown for its filters, beyond 16384 pixels on
-// the devices of today).
+// what is larger than the device's textures (the mip level a pattern
+// samples, or a layer grown for its filters, beyond 16384 pixels on the
+// devices of today). A larger image is drawn in tiles (image.go).
 //
 // # Targets and passes
 //

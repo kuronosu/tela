@@ -109,3 +109,12 @@ func (h *Host) OpenGPU() {
 		h.startedGPU(s)
 	}
 }
+
+// awaitTextureImporter makes textureImporter wait for ready, the GPU that is
+// being opened: the goroutine that opens it sets the importer first, and
+// waits for nobody.
+func (h *Host) awaitTextureImporter(ready <-chan struct{}) {
+	h.texMu.Lock()
+	h.texReady = ready
+	h.texMu.Unlock()
+}
