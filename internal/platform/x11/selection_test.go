@@ -137,8 +137,16 @@ func TestClipboardServe(t *testing.T) {
 		t.Errorf("old request: %s", got)
 	}
 
+	// The end of an older ownership, still queued when the selection was taken
+	// again.
+	g.feed(xproto.SelectionClearEvent{Time: 4, Owner: fakeSelWin, Selection: g.b.atoms.clipboard})
+	g.feed(g.request(g.x.id("UTF8_STRING"), p))
+	if got, want := g.x.take(), `prop P win=500 UTF8_STRING = "hé"; notify win=500 CLIPBOARD UTF8_STRING prop=P`; got != want {
+		t.Errorf("after an older SelectionClear: %s", got)
+	}
+
 	// Losing the selection: reads go through the server again.
-	g.feed(xproto.SelectionClearEvent{Owner: fakeSelWin, Selection: g.b.atoms.clipboard})
+	g.feed(xproto.SelectionClearEvent{Time: 6, Owner: fakeSelWin, Selection: g.b.atoms.clipboard})
 	g.feed(g.request(g.x.id("UTF8_STRING"), p))
 	if got, want := g.x.take(), "notify win=500 CLIPBOARD UTF8_STRING prop=None"; got != want {
 		t.Errorf("after SelectionClear: %s", got)
