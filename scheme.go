@@ -55,6 +55,17 @@ func UseReducedMotion() bool { return core.UseReducedMotion() }
 // already follows the setting.
 func UseHighContrast() bool { return core.UseHighContrast() }
 
+// UseCoarsePointer reports whether the user points with a finger first: the
+// primary pointer is a touch screen, as on a tablet without a mouse, and the
+// pointer-coarse: classes apply. With a mouse or a touchpad too it is false on
+// the desktop systems, as in browsers. The component builds again when it
+// changes, as when a mouse is connected. It is a hook: call it at the top level
+// of a component.
+//
+// Classes do not need it: size-6 pointer-coarse:size-10 already follows it. It is
+// for another layout.
+func UseCoarsePointer() bool { return core.UseCoarsePointer() }
+
 // UseTextScale returns how much the user asked the system to scale text
 // (Windows' "Text size", GNOME's text scaling factor): 1.25 for text 25%
 // larger. Tela applies it like a browser's default font size: 1rem is

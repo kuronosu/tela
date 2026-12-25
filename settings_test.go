@@ -14,11 +14,15 @@ import (
 func settingsScreen() tela.Node {
 	hc, ts := tela.UseHighContrast(), tela.UseTextScale()
 	accent, ok := tela.UseAccentColor()
+	hand := ""
+	if tela.UseCoarsePointer() {
+		hand = " finger"
+	}
 	return Div(Class("flex flex-col items-start"),
-		P(Textf("hc=%v ts=%g accent=%v %v", hc, ts, accent, ok)),
+		P(Textf("hc=%v ts=%g accent=%v %v%s", hc, ts, accent, ok, hand)),
 		Div(TestID("rem"), Class("w-16 h-4")),
 		Div(TestID("px"), Class("w-[100px] h-[10px]")),
-		Div(TestID("border"), Class("border contrast-more:border-4"), Div(Class("size-[10px]"))),
+		Div(TestID("border"), Class("border contrast-more:border-4 pointer-coarse:border-8"), Div(Class("size-[10px]"))),
 	)
 }
 
@@ -35,6 +39,7 @@ func TestSystemSettingsV2(t *testing.T) {
 	}{
 		{"defaults", nil, "hc=false ts=1 accent=#00000000 false", 64, 100, 12},
 		{"high contrast", []telatest.Option{telatest.HighContrast()}, "hc=true ts=1 accent=#00000000 false", 64, 100, 18},
+		{"a finger", []telatest.Option{telatest.CoarsePointer()}, "hc=false ts=1 accent=#00000000 false finger", 64, 100, 26},
 		{"text scale", []telatest.Option{telatest.TextScale(1.5)}, "hc=false ts=1.5 accent=#00000000 false", 96, 100, 12},
 		{"text scale ignored", []telatest.Option{telatest.TextScale(1.5), telatest.FromApp(tela.App{IgnoreTextScale: true})},
 			"hc=false ts=1 accent=#00000000 false", 64, 100, 12},

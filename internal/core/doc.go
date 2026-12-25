@@ -328,10 +328,10 @@
 // Portal nodes (portal.go) put their content in a layer above the root's
 // content, laid out against the window, while state, context and event
 // bubbling follow the element tree. The color scheme, reduced motion,
-// high contrast, the text scale and the accent color (env.go) are the
+// high contrast, the pointers, the text scale and the accent color (env.go) are the
 // system's preferences, with the app's override of the scheme and its
 // choice to ignore the text scale (which scales rem through the parser);
-// UseColorScheme, UseReducedMotion, UseHighContrast, UseTextScale and
+// UseColorScheme, UseReducedMotion, UseHighContrast, UseCoarsePointer, UseTextScale and
 // UseAccentColor read them.
 //
 // The focus (focus.go) follows HTML: focusable elements (Button,

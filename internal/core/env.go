@@ -11,8 +11,8 @@ import (
 )
 
 // The environment (ARCHITECTURE section 10, environment variants; ADR-077,
-// ADR-209): the color scheme, reduced motion, high contrast, the text
-// scale and the accent color.
+// ADR-209, ADR-414): the color scheme, reduced motion, high contrast, what the
+// user points with, the text scale and the accent color.
 //
 // The system's preferences come from the platform (the Config fields a
 // Host fills from platform.SystemSettings, then SetSystemSettings on every
@@ -21,9 +21,10 @@ import (
 // for the running app): the effective scheme is the override, or the
 // system's preference with System. The dark: variant follows the
 // effective scheme, motion-reduce: the system's reduced motion,
-// contrast-more: its high contrast. A change restyles every element and
+// contrast-more: its high contrast, pointer-coarse: and the like its pointers. A
+// change restyles every element and
 // rebuilds the components that read the environment with UseColorScheme,
-// UseReducedMotion, UseHighContrast, UseTextScale or UseAccentColor (each
+// UseReducedMotion, UseHighContrast, UseCoarsePointer, UseTextScale or UseAccentColor (each
 // reads a Value owned by the Tree, so only they rebuild). A Scheme prop
 // overrides the scheme for a subtree (theme.go).
 //
@@ -76,16 +77,18 @@ type envState struct {
 	sysDark, sysReduced, sysContrast bool
 	sysLight                         bool
 	scheme, noPref                   ColorScheme
+	// sysPointers is what the user points with.
+	sysPointers platform.PointerDevices
 	// sysTextScale is the system's text scale (1 when unknown), and
 	// ignoreText the app's choice to ignore it (Config.IgnoreTextScale).
 	sysTextScale float64
 	ignoreText   bool
 	// accent is the system's accent color.
 	accent accentColor
-	// dark, reduced, contrast, textScale and accentV hold the effective
+	// dark, reduced, contrast, coarse, textScale and accentV hold the effective
 	// values for the components that read them (owned by the root
 	// element; nil before Mount).
-	dark, reduced, contrast *Value[bool]
+	dark, reduced, contrast, coarse *Value[bool]
 	// cues is platform.SystemSettings.AccessKeyCues, sysCues its value for
 	// the windows and mounts to come.
 	cues      *Value[bool]
@@ -161,6 +164,7 @@ func (t *Tree) initEnv() {
 	t.env.dark = newValue(t.root, t.env.effectiveDark())
 	t.env.reduced = newValue(t.root, t.env.sysReduced)
 	t.env.contrast = newValue(t.root, t.env.sysContrast)
+	t.env.coarse = newValue(t.root, t.env.sysPointers.Coarse())
 	t.env.cues = newValue(t.root, t.env.sysCues)
 	t.env.textScale = newValue(t.root, t.textScale)
 	t.env.accentV = newValue(t.root, t.env.accent)
@@ -184,14 +188,16 @@ func (t *Tree) applyEnv() {
 		t.env.dark.storeUI(dark)
 		t.env.reduced.storeUI(reduced)
 		t.env.contrast.storeUI(contrast)
+		t.env.coarse.storeUI(t.env.sysPointers.Coarse())
 		t.env.cues.storeUI(t.env.sysCues)
 		t.env.textScale.storeUI(t.textScale)
 		t.env.accentV.storeUI(t.env.accent)
 	}
-	if dark == t.cx.Dark && reduced == t.cx.ReducedMotion && contrast == t.cx.HighContrast {
+	if dark == t.cx.Dark && reduced == t.cx.ReducedMotion && contrast == t.cx.HighContrast && t.env.sysPointers == t.cx.Pointers {
 		return
 	}
 	t.cx.Dark, t.cx.ReducedMotion, t.cx.HighContrast = dark, reduced, contrast
+	t.cx.Pointers = t.env.sysPointers
 	t.noteThemeChange()
 	if !reparsed {
 		t.restyleAll()
@@ -207,14 +213,15 @@ func (t *Tree) SetEnvironment(dark, reducedMotion bool) {
 }
 
 // SetSystemSettings sets the system's preferences: dark mode, reduced
-// motion, the double-click time, high contrast (contrast-more:), the text
+// motion, the double-click time, high contrast (contrast-more:), the pointers
+// (pointer-coarse:), the text
 // scale (rem, unless Config.IgnoreTextScale) and the accent color. A Host
 // calls it on every SettingsEvent.
 func (t *Tree) SetSystemSettings(s platform.SystemSettings) {
 	t.SetDoubleClickInterval(s.DoubleClickInterval)
 	e := &t.env
 	e.sysDark, e.sysReduced, e.sysContrast = s.DarkMode, s.ReducedMotion, s.HighContrast
-	e.sysLight, e.sysCues = s.LightMode, s.AccessKeyCues
+	e.sysLight, e.sysCues, e.sysPointers = s.LightMode, s.AccessKeyCues, s.Pointers
 	e.sysTextScale = s.TextScaleFactor()
 	e.accent = settingsAccent(s)
 	t.applyEnv()
@@ -230,6 +237,7 @@ func (cfg *Config) setSystem(s platform.SystemSettings) {
 	cfg.Dark, cfg.Light, cfg.ReducedMotion = s.DarkMode, s.LightMode, s.ReducedMotion
 	cfg.DoubleClickInterval = s.DoubleClickInterval
 	cfg.HighContrast, cfg.TextScale, cfg.accessKeyCues = s.HighContrast, s.TextScale, s.AccessKeyCues
+	cfg.Pointers = s.Pointers
 	a := settingsAccent(s)
 	cfg.AccentColor, cfg.HasAccentColor = a.c, a.ok
 }
@@ -320,7 +328,7 @@ func UseReducedMotion() bool {
 	return el.tree.env.reduced.Get()
 }
 
-// envHook is the slot of UseHighContrast, UseTextScale and UseAccentColor:
+// envHook is the slot of UseHighContrast, UseCoarsePointer, UseTextScale and UseAccentColor:
 // their kind, for the hook signatures of dev-loop state (devSlotKind).
 type envHook hookKind
 
@@ -339,6 +347,13 @@ func envKindSlot(kind hookKind) *Element {
 func UseHighContrast() bool {
 	el := envKindSlot(hookHighContrast)
 	return el.tree.env.contrast.Get()
+}
+
+// UseCoarsePointer reports whether the primary pointer is a finger (the
+// pointer-coarse: variants apply). The component builds again when it changes.
+func UseCoarsePointer() bool {
+	el := envKindSlot(hookCoarsePointer)
+	return el.tree.env.coarse.Get()
 }
 
 // UseAccessKeyCues reports whether the system wants the access keys of menus

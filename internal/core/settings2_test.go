@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 	"testing"
 
@@ -46,6 +47,46 @@ func TestContrastMoreFollowsTheSystem(t *testing.T) {
 	x.drain()
 	if a, b := border(x.h.Tree()), border(ct); a != gray || b != gray {
 		t.Errorf("high contrast off: borders %v and %v, want gray-300", a, b)
+	}
+}
+
+// pointer-coarse: and UseCoarsePointer follow the devices, in the windows that
+// are open and in the ones after, and a change that no hook asks about, a touch
+// screen beside the mouse, builds nothing again (ADR-414).
+func TestPointersFollowTheSystem(t *testing.T) {
+	var builds []bool
+	reader := Component(func() Node { builds = append(builds, UseCoarsePointer()); return nil })
+	box := func() Node {
+		return div(Key("box"), Class("w-[10px] any-pointer-coarse:w-[20px] pointer-coarse:w-[30px]"))
+	}
+	var setOpen Setter[bool]
+	root := Component(func() Node {
+		open, set := UseState(false)
+		setOpen = set
+		return div(box(), reader, If(open, win(ChildWindowSpec{WindowSpec: WindowSpec{Title: "C"}, OnClose: func() {}, Root: box()})))
+	})
+	x := newWinHarness(t, Options{Root: root})
+	expect := func(tr *Tree, p platform.PointerDevices, want float32) {
+		t.Helper()
+		x.b.SetSettings(platform.SystemSettings{Pointers: p})
+		x.drain()
+		if w := keyed(tr, "box").box.cs.Width.Px; w != want {
+			t.Errorf("pointers %d: width %v, want %v", p, w, want)
+		}
+	}
+	main := x.h.Tree()
+	expect(main, platform.PointersFine, 10)
+	expect(main, platform.PointersFineAndCoarse, 20)
+	expect(main, platform.PointersCoarse, 30)
+	setOpen.Set(true)
+	x.drain()
+	child := x.h.TreeOf(x.child(0))
+	if w := keyed(child, "box").box.cs.Width.Px; w != 30 {
+		t.Errorf("a window opened with a finger: width %v, want 30", w)
+	}
+	expect(child, platform.PointersFine, 10)
+	if want := []bool{false, true, false}; !slices.Equal(builds, want) {
+		t.Errorf("UseCoarsePointer gave %v, want %v", builds, want)
 	}
 }
 

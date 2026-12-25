@@ -8,12 +8,12 @@ import (
 )
 
 // System settings at run time. The options [Dark], [ReducedMotion],
-// [HighContrast], [TextScale] and [AccentColor] set what the system says
+// [HighContrast], [CoarsePointer], [TextScale] and [AccentColor] set what the system says
 // when the app is mounted; these methods change it while the app runs, as
 // the user does in the system's settings: the headless backend delivers a
 // SettingsEvent, the tree restyles, and the components that read the
 // setting (tela.UseColorScheme, UseReducedMotion, UseHighContrast,
-// UseTextScale, UseAccentColor) rebuild. Each settles the app.
+// UseCoarsePointer, UseTextScale, UseAccentColor) rebuild. Each settles the app.
 //
 //	app := telatest.Mount(t, Panel())
 //	app.SetDarkMode(true)
@@ -52,6 +52,18 @@ func (a *App) SetReducedMotion(reduced bool) {
 func (a *App) SetHighContrast(high bool) {
 	a.tb.Helper()
 	a.updateSettings(func(s *platform.SystemSettings) { s.HighContrast = high })
+}
+
+// SetCoarsePointer changes whether the user points with a finger, on a touch
+// screen without a mouse, or with a mouse alone: the pointer-coarse: and
+// pointer-fine: variants apply and tela.UseCoarsePointer reports it.
+func (a *App) SetCoarsePointer(coarse bool) {
+	a.tb.Helper()
+	a.updateSettings(func(s *platform.SystemSettings) { s.Pointers = pointersOf(coarse) })
+}
+
+func pointersOf(coarse bool) platform.PointerDevices {
+	return platform.PointerDevicesOf(!coarse, coarse)
 }
 
 // SetAccessKeyCues changes whether the system asks to underline the access keys

@@ -80,6 +80,24 @@ func TestSettersKeepTheOtherSettings(t *testing.T) {
 	app.ExpectText(fmt.Sprintf("scheme=Dark motion=false contrast=true scale=%g", 2.0))
 }
 
+func TestSetCoarsePointer(t *testing.T) {
+	app := telatest.Mount(t, tela.C(func() tela.Node {
+		return Div(Textf("coarse=%v", tela.UseCoarsePointer()), Div(TestID("box"), Class("size-6 pointer-coarse:size-11")))
+	}), telatest.CoarsePointer(), telatest.HighContrast())
+	expect := func(coarse bool, size float32) {
+		t.Helper()
+		app.ExpectText(fmt.Sprintf("coarse=%v", coarse))
+		if w := app.Bounds(telatest.ByTestID("box")).Width; w != size {
+			t.Errorf("coarse=%v: the box is %g wide, want %g", coarse, w, size)
+		}
+	}
+	expect(true, 44)
+	app.SetCoarsePointer(false)
+	expect(false, 24)
+	app.SetCoarsePointer(true)
+	expect(true, 44)
+}
+
 func TestSetAccessKeyCues(t *testing.T) {
 	app := telatest.Mount(t, tela.C(func() tela.Node { return Textf("cues=%v", core.UseAccessKeyCues()) }), telatest.HighContrast())
 	app.ExpectText("cues=false")

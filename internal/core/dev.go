@@ -400,6 +400,7 @@ const (
 	hookAsync         // UseAsync (async.go)
 	hookTexture       // UseTexture (texture.go)
 	hookGameInput     // UseGameInput (gameinput.go)
+	hookCoarsePointer // UseCoarsePointer (env.go)
 	hookAccessKeyCues // core.UseAccessKeyCues, for aria and kit (env.go)
 )
 
@@ -446,6 +447,7 @@ var hookNames = [...]string{
 	hookAsync:         "UseAsync",
 	hookTexture:       "UseTexture",
 	hookGameInput:     "UseGameInput",
+	hookCoarsePointer: "UseCoarsePointer",
 	hookAccessKeyCues: "aria's UseAccessKeyCues",
 }
 

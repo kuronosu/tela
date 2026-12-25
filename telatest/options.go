@@ -31,6 +31,7 @@ type config struct {
 	dark          bool
 	reducedMotion bool
 	highContrast  bool
+	coarsePointer bool
 	textScale     float64
 	accent        *tela.Color
 	ignoreText    bool
@@ -201,6 +202,7 @@ func (c config) coreConfig() core.Config {
 		Dark:              c.dark,
 		ReducedMotion:     c.reducedMotion,
 		HighContrast:      c.highContrast,
+		Pointers:          pointersOf(c.coarsePointer),
 		TextScale:         c.textScale,
 		IgnoreTextScale:   c.ignoreText,
 		ThemeTransitions:  c.themeFade,
@@ -222,7 +224,7 @@ func (c config) coreConfig() core.Config {
 
 // systemSettings returns the system settings of the headless backend.
 func (c config) systemSettings() platform.SystemSettings {
-	s := platform.SystemSettings{DarkMode: c.dark, ReducedMotion: c.reducedMotion, HighContrast: c.highContrast, TextScale: c.textScale}
+	s := platform.SystemSettings{DarkMode: c.dark, ReducedMotion: c.reducedMotion, HighContrast: c.highContrast, Pointers: pointersOf(c.coarsePointer), TextScale: c.textScale}
 	if c.accent != nil {
 		s.AccentColor, s.HasAccentColor = c.accent.Clamp().NRGBA8(), true
 	}
@@ -303,6 +305,11 @@ func ReducedMotion() Option { return func(c *config) { c.reducedMotion = true } 
 // HighContrast makes the system ask for high contrast: the
 // contrast-more: variants apply and tela.UseHighContrast reports true.
 func HighContrast() Option { return func(c *config) { c.highContrast = true } }
+
+// CoarsePointer makes the user point with a finger, on a touch screen without a
+// mouse: the pointer-coarse: variants apply and tela.UseCoarsePointer reports
+// true. What the test does with [App.Click] or [App.Tap] does not depend on it.
+func CoarsePointer() Option { return func(c *config) { c.coarsePointer = true } }
 
 // TextScale sets the system's text scale (default 1): 1rem is the theme's
 // rem times scale, so text and rem-based spacing grow (tela.UseTextScale),

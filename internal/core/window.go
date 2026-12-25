@@ -753,7 +753,7 @@ func (t *Tree) childConfig(rootClass string, n int) Config {
 		Fonts: t.fonts, Parser: t.parserBase, RootClass: rootClass,
 		Dark: t.env.sysDark, Light: t.env.sysLight, ReducedMotion: t.env.sysReduced, ColorScheme: t.env.scheme,
 		HighContrast: t.env.sysContrast, TextScale: t.env.sysTextScale, IgnoreTextScale: t.env.ignoreText, ThemeTransitions: t.anim.keepFade,
-		AccentColor: t.env.accent.c, HasAccentColor: t.env.accent.ok, accessKeyCues: t.env.sysCues,
+		AccentColor: t.env.accent.c, HasAccentColor: t.env.accent.ok, accessKeyCues: t.env.sysCues, Pointers: t.env.sysPointers,
 		Dev: t.dev, Log: t.log, Warn: t.warn, DoubleClickInterval: t.in.clicks.Interval,
 		IDPrefix:          t.idPrefix + "w" + strconv.Itoa(n) + "-",
 		ClassicScrollbars: t.scr.classic, InstantScroll: t.scr.instant, NativeMenus: t.nativeMenus,
