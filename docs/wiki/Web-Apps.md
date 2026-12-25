@@ -436,6 +436,7 @@ browser:
 | Keys | The app's | The browser keeps some, such as Ctrl+T and Ctrl+W |
 | Ctrl and the wheel, a touchpad's pinch | `OnWheel` with `Ctrl` | The same, and the page zooms unless the handler calls `PreventDefault` |
 | [Locking the mouse](Events#games-and-cameras-lock-the-mouse) (`RequestPointerLock`) | The system grants it while the window has the focus | Only after a click or a key, with a message of the browser's, and not in the browsers of phones. For about a second after the user leaves with Escape, the browser may refuse another |
+| Gamepads (`Pad` of `UseGameInput`) | From the start | From the first button that the user presses on one, on pages over https, and only the makes that the browser knows. No rumble in Firefox |
 | Fingers | No touch support | Scroll and zoom the page, unless a class such as `touch-none` keeps them for the app ([more](Events#fingers)) |
 
 Code that the browser cannot build goes in a file with `//go:build !js`, tests
