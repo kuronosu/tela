@@ -158,7 +158,8 @@ func (r *Reader) Fresh() bool {
 	return r.fresh
 }
 
-// Read returns the pads, and forgets what was pressed and released.
+// Read returns the pads, and forgets what was pressed and released. A button that
+// was pressed and is up already is down for this Read alone, which is new again.
 func (r *Reader) Read() (pads [Max]Pad) {
 	p := r.p
 	p.mu.Lock()
@@ -173,6 +174,9 @@ func (r *Reader) Read() (pads [Max]Pad) {
 		if r.on {
 			pads[i].State = s.state
 			pads[i].State.Buttons = rp.down
+		}
+		if rp.pressed&^rp.down != 0 {
+			r.tell()
 		}
 		rp.pressed, rp.released = 0, 0
 	}

@@ -432,6 +432,7 @@ func TestGameInputWait(t *testing.T) {
 	waits("a key", true, w(platform.KeyPress))
 	waits("the key held", false, func() { x.key(platform.KeyPress, platform.CodeKeyW, true) })
 	waits("its release", true, w(platform.KeyRelease))
+	waits("the frame after a tap", true, func() { w(platform.KeyPress)(); w(platform.KeyRelease)(); x.in.Read() })
 	waits("the pointer over the view", true, func() { x.send(move(50, 50), move(60, 50)) })
 	waits("over another", false, func() { x.send(move(150, 50)) })
 	waits("the wheel", true, func() { x.wheel(50, 50, 1) })
@@ -443,6 +444,11 @@ func TestGameInputWait(t *testing.T) {
 	x.in.Read().Pad(0)
 	waits("a stick", true, func() { x.h.pads.State(1, gamepad.State{LeftX: 1}) })
 	waits("the stick held", false, func() { x.h.pads.State(1, gamepad.State{LeftX: 1}) })
+	waits("the frame after a tap of the pad", true, func() {
+		x.h.pads.State(1, gamepad.State{LeftX: 1, Buttons: gamepad.South.Mask()})
+		x.h.pads.State(1, gamepad.State{LeftX: 1})
+		x.in.Read()
+	})
 
 	// It wakes one that waits already.
 	x.in.Read()
@@ -486,6 +492,7 @@ func TestGameInputCanvas(t *testing.T) {
 	var in *GameInput
 	var view ElementRef
 	draws, turned := 0, float32(0)
+	held := false
 	pads := gamepad.New(nil)
 	root := Component(func() Node {
 		view = UseElementRef()
@@ -494,7 +501,7 @@ func TestGameInputCanvas(t *testing.T) {
 			f := in.Read()
 			draws++
 			turned += f.Mouse.MovementX + f.Pad(0).RightX
-			f.Keys.Down("KeyW")
+			held = f.Keys.Down("KeyA") || f.Mouse.Down(MouseButtonLeft) || f.Pad(0).Down("South")
 		}))
 	})
 	b := headless.New(headless.Options{Size: platform.Size{W: 300, H: 200}})
@@ -537,6 +544,27 @@ func TestGameInputCanvas(t *testing.T) {
 	expect("the stick held", false, func() {})
 	if turned != 11 {
 		t.Errorf("turned by %g, want 11", turned)
+	}
+
+	// A tap that is over before its frame is not on the canvas that rests.
+	for what, tap := range map[string]func(){
+		"a key": func() {
+			for _, a := range []platform.KeyAction{platform.KeyPress, platform.KeyRelease} {
+				x.w.Inject(platform.KeyEvent{Action: a, Key: "a", Code: platform.CodeKeyA})
+			}
+		},
+		"a button": func() { x.send(down(60, 50), up(60, 50)) },
+		"a pad's button": func() {
+			pads.State(1, gamepad.State{Buttons: gamepad.South.Mask()})
+			pads.State(1, gamepad.State{})
+		},
+	} {
+		n := draws
+		tap()
+		settle()
+		if held || draws-n != 2 {
+			t.Errorf("a tap of %s: down %v after %d draws, want up after 2", what, held, draws-n)
+		}
 	}
 }
 

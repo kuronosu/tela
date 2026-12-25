@@ -53,7 +53,7 @@ type GameInput struct {
 	// wake has a token when Wait has to look again.
 	wake chan struct{}
 	run  atomic.Pointer[goRun] // the UseGo goroutine in Wait
-	// drawn: a canvas may be in readers. drawing: padNews has queued draw.
+	// drawn: a canvas may be in readers. drawing: tellLater has queued draw.
 	drawn, drawing atomic.Bool
 }
 
@@ -248,7 +248,7 @@ func (g *GameInput) openPads() *gamepad.Reader {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.pads == nil && g.host != nil && !g.gone {
-		g.pads = g.host.gamepads(auto.Open).NewReader(g.padNews)
+		g.pads = g.host.gamepads(auto.Open).NewReader(g.tellLater)
 		g.pads.SetOn(g.on)
 		g.pads.Start()
 	}
@@ -267,7 +267,9 @@ func (h *Host) gamepads(open func(gamepad.Sink) gamepad.Driver) *gamepad.Pads {
 }
 
 // Read returns what happened since the Read before, and forgets it. The draw
-// function of a Canvas that calls it runs again when there is something new.
+// function of a Canvas that calls it runs again when there is something new. What
+// is down for this frame alone, a tap that is over, is up in the next one, which
+// is new too; that something was pressed, was let go or moved asks for no other.
 func (g *GameInput) Read() GameFrame {
 	if tk := g.readers.el.tree.trk; tk.trackDepth.Load() > 0 {
 		g.drawn.Store(true)
@@ -281,11 +283,14 @@ func (g *GameInput) Read() GameFrame {
 		Mouse: GameMouse{X: m.X, Y: m.Y, Locked: m.Locked, down: m.down},
 		Keys:  GameKeys{down: k.down},
 	}
-	g.news = false
 	f.in, k.in = g, g
 	m.down |= m.pressed
 	m.Used = m.Used || m.down|m.released != 0
 	k.down.addAll(&k.pressed)
+	g.news = m.down != g.next.Mouse.down || k.down != g.next.Keys.down
+	if g.news {
+		g.tellLater()
+	}
 	k.Used = k.down != keySet{} || k.released != keySet{}
 	if g.pads != nil {
 		f.pads = g.pads.Read()
@@ -372,8 +377,8 @@ func (g *GameInput) draw() {
 	g.drawn.Store(any)
 }
 
-// padNews is tell for the pads: any goroutine, under their lock.
-func (g *GameInput) padNews() {
+// tellLater is tell for any goroutine, with the lock of g or of the pads held.
+func (g *GameInput) tellLater() {
 	g.signal()
 	if g.drawn.Load() && g.drawing.CompareAndSwap(false, true) {
 		g.readers.el.tree.enqueue(update{post: g.draw})

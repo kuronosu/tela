@@ -5129,7 +5129,7 @@ type GameInput = core.GameInput
 
 GameInput is the input of an element as state that a loop reads once a frame, returned by [`UseGameInput`](#func-usegameinput): the same pointer on every build. It has one reader: of two, each event reaches one.
 
-Read returns what happened since the Read before, a [`GameFrame`](#type-gameframe), and forgets it. It is safe from any goroutine and allocates nothing. In the draw function of an h.Canvas it also has the canvas drawn again when there is something new, so one that rests needs neither handlers nor a timer.
+Read returns what happened since the Read before, a [`GameFrame`](#type-gameframe), and forgets it. It is safe from any goroutine and allocates nothing. In the draw function of an h.Canvas it also has the canvas drawn again when there is something new, so one that rests needs neither handlers nor a timer. A tap that is over is down for one frame, and the canvas is drawn once more without it. Pressed, Released and the movements are of one frame too, but ask for no other: what is drawn from them stays until the next input or c.RequestFrame.
 
 Wait(ctx) blocks until there is something new to Read, for a loop that rests in a goroutine of its own. A key that is held or a stick that is pushed is not new. It returns the error of ctx, which ends with the component in [`UseGo`](#func-usego), and panics on the UI thread:
 
@@ -5196,7 +5196,7 @@ Handlers get the same events, whether the loop reads them or not. An event count
 func (g *GameInput) Read() GameFrame
 ```
 
-Read returns what happened since the Read before, and forgets it. The draw function of a Canvas that calls it runs again when there is something new.
+Read returns what happened since the Read before, and forgets it. The draw function of a Canvas that calls it runs again when there is something new. What is down for this frame alone, a tap that is over, is up in the next one, which is new too; that something was pressed, was let go or moved asks for no other.
 
 #### func (*GameInput) Wait
 
