@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -363,32 +362,37 @@ func TestApplyZipFolderInterruptedReplacing(t *testing.T) {
 	}
 }
 
-// When the folder cannot be put back either, Apply records what it holds,
-// so the rollback at the new version's starts restores the old version.
+// When the folder cannot be put back either, the next start of the old version,
+// whose program did not move, does it.
 func TestApplyZipFolderInterruptedUndoFails(t *testing.T) {
 	f := newFixture(t, "1.0.0")
 	dir, exe := zipInstall(t)
+	before := folder(t, dir)
 	f.publish(manifest(zipRelease(f, "1.1.0")))
 	u := download(t, f)
 	next := filepath.Join(dir, ".update", "new")
 	failRenames(t, func(src, dst string) bool {
-		return isEntry(src, next, "new.dll") || isEntry(dst, next, "notes.exe")
+		return isEntry(src, next, MarkerName) || isEntry(dst, next, "new.dll")
 	})
 	err := u.Apply()
 	if err == nil || !strings.Contains(err.Error(), "putting the folder back failed too") {
 		t.Fatalf("Apply = %v, want the failed undo reported", err)
 	}
-	p := pendingOf(t, dir)
-	if p == nil || p.Version != "1.1.0" || !slices.Equal(p.Files, []string{MarkerName, "notes.exe"}) || len(p.OldFiles) != 3 {
-		t.Fatalf("pending %+v, want 1.1.0 holding its marker and notes.exe", p)
+	if p := pendingOf(t, dir); p != nil || readFile(t, exe) != "v1.0" || folder(t, dir) == before {
+		t.Fatalf("pending %+v, and the folder is\n%s", p, folder(t, dir))
+	}
+	if err := recoverAtStart(); err == nil || !strings.Contains(err.Error(), "injected") {
+		t.Errorf("a start while the file is held: %v", err)
 	}
 	setVar(t, &rename, os.Rename)
-	f.setVersion("1.1.0")
-	if got := starts(t, HealthyStarts+1); got != exe {
-		t.Fatalf("rollback starts %q", got)
+	if got := starts(t, 1); got != "" {
+		t.Errorf("the start of the old version starts %q", got)
 	}
-	if readFile(t, exe) != "v1.0" || readFile(t, filepath.Join(dir, "old.dll")) != "old" || !strings.Contains(readFile(t, filepath.Join(dir, MarkerName)), `"1.0.0"`) {
-		t.Errorf("the rollback did not restore the old version")
+	if got := folder(t, dir); got != before {
+		t.Errorf("the start left\n%s\nwant\n%s", got, before)
+	}
+	if err := u.Apply(); err != nil || readFile(t, exe) != "v1.1.0" {
+		t.Errorf("Apply after it: %v, %s", err, readFile(t, exe))
 	}
 }
 

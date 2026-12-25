@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/kuronosu/tela/desktop"
@@ -28,13 +27,14 @@ const HealthyStarts = 2
 //     system has one); the old one stays in .<Name>.app.update.
 //   - zip: the Windows folder's entries listed by the old and new
 //     MarkerName files are moved into the folder's .update folder and the
-//     new ones moved in. Windows lets a running executable be renamed,
-//     not replaced, which is what this does. A rename that fails partway
-//     (a file another process holds open) puts the folder back as it
-//     was, and Apply returns its error; when putting it back fails too,
-//     the error says so and what the folder holds is recorded as
-//     applied, so a rollback (the new version's starts) or the next
-//     Apply finishes the swap.
+//     new ones moved in, the program last. Windows lets a running
+//     executable be renamed, not replaced, which is what this does. A
+//     rename that fails partway (a file another process holds open) puts
+//     the folder back as it was, and Apply returns its error; when putting
+//     it back fails too, or the process is killed partway, the next start
+//     of the app (tela.Run) or the next Apply does it, or finishes if only
+//     that was left. Killed between the last two renames, the folder has no
+//     program to start: the old one is in .update/old.
 //
 // The new copy is unpacked in the cache folder and renamed into place,
 // or copied next to the install first when the cache is on another
@@ -55,8 +55,18 @@ func (u *Update) Apply() error {
 	stateMu.Lock()
 	defer stateMu.Unlock()
 	in := u.inst
+	if in.format == "zip" {
+		unlock, err := in.lockSwap()
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
 	st, err := in.loadState()
 	if err != nil {
+		return err
+	}
+	if err := in.recoverSwap(st); err != nil {
 		return err
 	}
 	cur := currentVersion()
@@ -91,15 +101,11 @@ func (u *Update) Apply() error {
 	case "app":
 		err = applyBundle(in, u.file, stage, replacing)
 	case "zip":
-		err = applyFolder(in, u.file, stage, replacing, st.Pending, p)
+		err = applyFolder(in, st, u.file, stage, replacing, p)
 	default:
 		err = fmt.Errorf("update: cannot apply to a %s install", in.format)
 	}
 	if err != nil {
-		if is := (*interruptedSwap)(nil); errors.As(err, &is) {
-			st.Pending = p
-			_ = in.saveState(st)
-		}
 		return err
 	}
 	st.Pending = p
@@ -234,199 +240,6 @@ func swapDir(path, next, old, failed string, replacing bool) error {
 	return nil
 }
 
-// applyFolder moves the zip folder's entries.
-func applyFolder(in *install, file, stage string, replacing bool, prev, p *pending) error {
-	if err := extractZip(file, stage); err != nil {
-		return err
-	}
-	root, m, err := zipRoot(stage)
-	if err != nil {
-		return err
-	}
-	news := m.Files
-	if len(news) == 0 {
-		ents, err := os.ReadDir(root)
-		if err != nil {
-			return err
-		}
-		for _, e := range ents {
-			news = append(news, e.Name())
-		}
-	}
-	for _, n := range news {
-		if !validEntry(n) || n == ".update" {
-			return fmt.Errorf("update: the new %s lists %q, which is not a top-level name it may hold", MarkerName, n)
-		}
-		if _, err := os.Lstat(filepath.Join(root, n)); err != nil {
-			return fmt.Errorf("update: the new %s lists %q, which the artifact lacks", MarkerName, n)
-		}
-	}
-	dir := in.updateDir()
-	next, old, failed := filepath.Join(dir, "new"), filepath.Join(dir, "old"), filepath.Join(dir, "failed")
-	os.RemoveAll(next)
-	if err := moveTo(root, next); err != nil {
-		return err
-	}
-	defer os.RemoveAll(next)
-
-	// aside is where the installed entries go, asideMoved the ones that
-	// went there.
-	var aside string
-	var asideMoved []string
-	if replacing {
-		// The installed entries are the version on trial, which never
-		// ran: set them aside, and delete them once the new version is
-		// in; the old copy stays.
-		aside = failed
-		os.RemoveAll(failed)
-		asideMoved, err = moveEntries(in.path, failed, markerLast(prev.Files))
-		if err != nil {
-			moveEntries(failed, in.path, markerFirst(asideMoved))
-			return err
-		}
-	} else {
-		// The old copy is the installed entries, the old marker's and
-		// any the new version would overwrite.
-		aside = old
-		olds := slices.Clone(in.marker.Files)
-		for _, n := range news {
-			if !slices.Contains(olds, n) {
-				olds = append(olds, n)
-			}
-		}
-		if err := os.RemoveAll(old); err != nil {
-			return fmt.Errorf("update: cannot remove the previous old copy (%w); restart the app before applying another update", err)
-		}
-		if err := os.MkdirAll(old, 0o755); err != nil {
-			return err
-		}
-		var present []string
-		for _, n := range olds {
-			if !validEntry(n) || n == ".update" {
-				continue
-			}
-			if _, err := os.Lstat(filepath.Join(in.path, n)); err != nil {
-				continue
-			}
-			present = append(present, n)
-		}
-		// The running executable is renamed into old, which Windows
-		// allows (deleting or overwriting it is not).
-		asideMoved, err = moveEntries(in.path, old, markerLast(present))
-		if err != nil {
-			moveEntries(old, in.path, markerFirst(asideMoved))
-			return err
-		}
-		p.OldFiles = asideMoved
-	}
-	movedIn, err := moveEntries(next, in.path, markerFirst(news))
-	if err != nil {
-		// A rename failed partway (on Windows, a file another process
-		// holds open): put the folder back as it was, the new entries
-		// out and the ones set aside in.
-		back, uerr := moveEntries(in.path, next, markerLast(movedIn))
-		var restored []string
-		if uerr == nil {
-			restored, uerr = moveEntries(aside, in.path, markerFirst(asideMoved))
-		}
-		if uerr == nil {
-			return err
-		}
-		// The folder holds part of each version: Apply records it as
-		// applied, listing what it holds, so that a rollback (a start
-		// of the new version) or the next Apply finishes the swap.
-		p.Files = without(movedIn, back)
-		if replacing {
-			p.Files = append(p.Files, restored...)
-		} else {
-			p.OldFiles = without(asideMoved, restored)
-		}
-		return &interruptedSwap{err: err, undo: uerr, aside: aside}
-	}
-	if replacing {
-		os.RemoveAll(failed)
-	}
-	p.Files = news
-	in.exe = filepath.Join(in.path, m.Exe)
-	return nil
-}
-
-// interruptedSwap is applyFolder's error when it could neither finish the
-// swap nor undo it.
-type interruptedSwap struct {
-	err, undo error
-	aside     string // the folder of the entries set aside
-}
-
-func (e *interruptedSwap) Error() string {
-	return fmt.Sprintf("update: %v; putting the folder back failed too (%v): the entries set aside are in %s, and the next Apply or a rollback finishes the swap", e.err, e.undo, e.aside)
-}
-
-func (e *interruptedSwap) Unwrap() error { return e.err }
-
-// without returns the names of a not in b.
-func without(a, b []string) []string {
-	var out []string
-	for _, n := range a {
-		if !slices.Contains(b, n) {
-			out = append(out, n)
-		}
-	}
-	return out
-}
-
-// markerFirst and markerLast order the entries moved into and out of the
-// install folder: the marker moves in first and out last, so the folder
-// holds one whenever a rename fails partway, and the program's next start
-// finds the install (findSelf reads the marker) and can roll back.
-func markerFirst(names []string) []string { return withMarker(names, true) }
-
-func markerLast(names []string) []string { return withMarker(names, false) }
-
-func withMarker(names []string, first bool) []string {
-	if !slices.Contains(names, MarkerName) {
-		return names
-	}
-	out := make([]string, 0, len(names))
-	if first {
-		out = append(out, MarkerName)
-	}
-	for _, n := range names {
-		if n != MarkerName {
-			out = append(out, n)
-		}
-	}
-	if !first {
-		out = append(out, MarkerName)
-	}
-	return out
-}
-
-// Replaced in tests: the renames of moveEntries.
-var rename = os.Rename
-
-// moveEntries renames the entries names of folder from into folder to,
-// stopping at the first error, and returns the names it moved. Missing
-// entries are skipped.
-func moveEntries(from, to string, names []string) ([]string, error) {
-	if err := os.MkdirAll(to, 0o755); err != nil {
-		return nil, err
-	}
-	var moved []string
-	for _, n := range names {
-		src := filepath.Join(from, n)
-		if _, err := os.Lstat(src); errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		dst := filepath.Join(to, n)
-		if err := rename(src, dst); err != nil {
-			return moved, err
-		}
-		moved = append(moved, n)
-	}
-	return moved, nil
-}
-
 func validEntry(n string) bool {
 	return n != "" && n != "." && n != ".." && !strings.ContainsAny(n, `/\:`)
 }
@@ -460,6 +273,7 @@ func zipRoot(stage string) (string, *Marker, error) {
 // stateMu held.
 func rollback(in *install, st *installState, reason string) error {
 	p := st.Pending
+	r := Rollback{Version: p.Version, From: p.From, Reason: reason, At: now().UTC()}
 	dir := in.updateDir()
 	old, failed := filepath.Join(dir, "old"), filepath.Join(dir, "failed")
 	var err error
@@ -475,20 +289,40 @@ func rollback(in *install, st *installState, reason string) error {
 		}
 		os.RemoveAll(failed)
 	case "zip":
-		// The running executable is the new version's: renamed aside,
-		// it is deleted at the next Apply or rollback.
-		os.RemoveAll(failed)
-		if _, err = moveEntries(in.path, failed, markerLast(p.Files)); err == nil {
-			_, err = moveEntries(old, in.path, markerFirst(p.OldFiles))
+		if err = rollbackFolder(in, st, r); err == nil {
+			return nil // with the state saved
 		}
-		os.RemoveAll(failed)
 	}
 	if err != nil {
 		return fmt.Errorf("update: rolling back %s: %w", p.Version, err)
 	}
 	st.Pending = nil
-	st.Rollbacks = append(st.Rollbacks, Rollback{Version: p.Version, From: p.From, Reason: reason, At: now().UTC()})
+	st.Rollbacks = append(st.Rollbacks, r)
 	return in.saveState(st)
+}
+
+// loadTrial returns the state when the running version is on trial, nil when it
+// is not. For a folder it is read under the lock of its swaps, which unlock
+// releases. Call it with stateMu held.
+func (in *install) loadTrial() (st *installState, unlock func(), err error) {
+	onTrial := func() bool {
+		st, err = in.loadState()
+		return err == nil && st.Pending != nil && st.Pending.Version == currentVersion()
+	}
+	if !onTrial() {
+		return nil, nil, err
+	}
+	if in.format != "zip" {
+		return st, func() {}, nil
+	}
+	if unlock, err = in.lockSwap(); err != nil {
+		return nil, nil, err
+	}
+	if !onTrial() {
+		unlock()
+		return nil, nil, err
+	}
+	return st, unlock, nil
 }
 
 // MarkHealthy confirms that the running version works, ending its trial
@@ -502,13 +336,11 @@ func MarkHealthy() error {
 	}
 	stateMu.Lock()
 	defer stateMu.Unlock()
-	st, err := in.loadState()
-	if err != nil {
+	st, unlock, err := in.loadTrial()
+	if err != nil || st == nil {
 		return err
 	}
-	if st.Pending == nil || st.Pending.Version != currentVersion() {
-		return nil
-	}
+	defer unlock()
 	st.Pending = nil
 	return in.saveState(st)
 }
@@ -535,16 +367,20 @@ func RolledBack() (Rollback, bool) {
 // start of a version on trial, and past HealthyStarts rolls it back. It
 // returns the program to start instead, "" to go on.
 func startCheck() (restart string) {
+	if err := recoverAtStart(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+	}
 	in, err := findSelf()
 	if err != nil {
 		return ""
 	}
 	stateMu.Lock()
 	defer stateMu.Unlock()
-	st, err := in.loadState()
-	if err != nil || st.Pending == nil || st.Pending.Version != currentVersion() {
+	st, unlock, err := in.loadTrial()
+	if err != nil || st == nil {
 		return ""
 	}
+	defer unlock()
 	st.Pending.Starts++
 	if st.Pending.Starts <= HealthyStarts {
 		in.saveState(st)
