@@ -273,7 +273,7 @@ func TestFormChoicesInChromium(t *testing.T) {
 	fields("gift,plan,How many|team|")
 	shot(t, p, "order_error.png")
 	at(label("I accept the terms"))
-	at(`document.querySelector("[type=submit]")`)
+	p.Press(chromium.Enter, 0) // on the checkbox
 	p.Wait(`document.querySelector("[name=terms]") && !document.getElementById("error")`, 10*time.Second)
 	if got := ordered(t); got != "|gift terms team" {
 		t.Errorf("sent after the error: %q", got)

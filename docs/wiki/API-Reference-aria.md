@@ -4828,6 +4828,8 @@ func (r RadioGroupResult[K]) RadioProps(k K) tela.Prop
 
 RadioProps returns the props of the radio with key k (React Aria's useRadio): the "radio" role, aria-checked, an ID for a Label, the ref, a tab stop on the checked radio (the first enabled one while none is checked; the arrow keys move between the others), the disabled state and the handlers: a click, tap or Space checks it, and the arrow keys move the focus to the next radio and check it.
 
+With an h.Name on each radio, the same for all, a form of web.SubmitTo sends the key of the checked one, as [`UseCheckbox`](#func-usecheckbox) says; keys are then strings, numbers or bools.
+
 Render the radio with a Button: a Label(For(RadioID(k))) then names it and checks it when it is clicked. A Div works too, but a Label only names it. The `checked:` variant (and `aria-checked:`) match the checked radio.
 
 #### func (RadioGroupResult[K]) RadioRef
@@ -5045,7 +5047,9 @@ return Fragment(
 
 In the aria snapshot the closed select is a button named by its value and its label (`button "Banana Favorite fruit": Banana`), and the open list, a listbox named by the label, sits next to it.
 
-The list lives in the component that calls the hook (its items are rendered by the caller only while open): the hook focuses the selected item when the list opens. There is no hidden native select, so a Form does not submit the value: read SelectResult.Selected in OnSubmit.
+The list lives in the component that calls the hook (its items are rendered by the caller only while open): the hook focuses the selected item when the list opens.
+
+With an h.Name on the trigger, a form of web.SubmitTo sends the selected key, as [`UseCheckbox`](#func-usecheckbox) says; keys are then strings, numbers or bools. In a page without the program the trigger is the browser's select, which shows its own text in place of the one in the trigger, and its own list. Else a form does not have the value: read SelectResult.Selected in OnSubmit.
 
 **Example**
 
@@ -5971,6 +5975,13 @@ return Div(Class("flex items-center gap-2"),
 ```
 
 Render a checkbox with a Button, so that a Label can name it and toggle it when it is clicked: Tela's Label does that for an Input, a Textarea or a Button.
+
+With an h.Name on the element, a form of web.SubmitTo sends the checkbox as a browser does: true for a bool of the request, and nothing while it is not checked. In a page without the program it is the browser's own, so leave it its state (DefaultSelected), and have in it at all times what shows that it is checked:
+
+```go
+Button(box.Props, Name("terms"), Class("group size-4 rounded border checked:bg-primary"),
+    Icon(check, Class("invisible group-checked:visible")))
+```
 
 Selected, DefaultSelected and OnChange follow [`ToggleOptions`](#type-toggleoptions). There is no indeterminate state yet.
 

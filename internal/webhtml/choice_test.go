@@ -161,6 +161,7 @@ func TestChoiceNeeds(t *testing.T) {
 		want string // "" for a page without needs
 	}{
 		{"controlled", kit.Checkbox{Name: "a", Checked: new(true)}, "a checkbox " + follows},
+		{"bound", tela.C(func() tela.Node { return kit.Checkbox{Name: "a", Bind: tela.UseValue(false)} }), "a checkbox " + follows},
 		{"a func for its changes", kit.Switch{Name: "a", OnCheckedChange: set}, "a checkbox " + follows},
 		{"controlled radios", kit.RadioGroup[int]{Name: "a", Value: new(1), Items: []kit.RadioItem[int]{{Value: 1, Label: "A"}, {Value: 2, Label: "B"}}}, "a radio " + follows},
 		{"a followed select", kit.Select[int]{Name: "a", OnValueChange: func(int) {}, Items: []kit.SelectItem[int]{{Value: 1, Label: "A"}}}, "a select " + follows},

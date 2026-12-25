@@ -333,16 +333,38 @@ func ContactPage() tela.Node {
   is an error before the handler, which checks the rest: nothing in the page does.
   An empty text is 0, or nil for a pointer to a number, as `*int`.
   (From an `Input` of `Type("number")` a browser sends no such text: it is 0.)
-- **After an error** the page comes again with `send.Err`, and with what was typed
-  in the fields, but for passwords, `ReadOnly` fields and hidden ones.
+- **What is checked or chosen** is a field too, with a `Name` on the component:
+
+  ```go
+  type Order struct {
+  	Terms bool   `json:"terms"`
+  	Plan  string `json:"plan"`
+  	Seats *int   `json:"seats"` // nil when none is chosen
+  }
+
+  kit.Field{Label: "I accept the terms", Orientation: kit.Horizontal, Children: kit.Checkbox{Name: "terms"}},
+  kit.Field{Label: "Plan", Children: kit.RadioGroup[string]{Name: "plan", DefaultValue: new("free"), Items: plans}},
+  kit.Field{Label: "Seats", Children: kit.Select[int]{Name: "seats", Placeholder: "How many", Items: seats}},
+  ```
+
+  A `kit.Switch` is as a `kit.Checkbox`. What is not checked or chosen is not sent:
+  it is false, `""`, 0 or nil. `Required` is only announced: the handler checks it.
+  Without the program they are the browser's own fields with the look of `kit`: the
+  list of a select is the browser's, and Enter on a checkbox sends the form. One of
+  your own is `Button(box.Props, Name("terms"), ...)` with
+  [`aria.UseCheckbox`](Aria), and shows its state with `checked:` and
+  `group-checked:`, since nothing is built again.
+- **After an error** the page comes again with `send.Err`, and with what was typed,
+  checked and chosen, but for passwords, `ReadOnly` fields and hidden ones.
 - **When it worked** the browser goes where `router.Navigate` says, which may be
   made from `send.Data`, else to the same page again, without the result: say
   thanks in another screen. Loading that page again sends nothing.
 - **In a running program**, on a desktop too, the same form calls the mutation and
   stays in the page. `OnSubmit` runs before, and `PreventDefault` in it stops it.
-- `Bind`, `OnChange` and `OnSubmit` need the program, and so does a checkbox or a
-  select of `kit`. `kit.Field`, `kit.Input` and `kit.Button` do not:
-  `ExpectNoProgram` says so in a test.
+- `Bind`, `OnChange` and `OnSubmit` need the program, and so do `Checked`, `Value`,
+  `OnCheckedChange` and `OnValueChange` of a checkbox, a radio or a select: leave the
+  state to it, with `DefaultChecked` or `DefaultValue`. One without a `Name` needs it
+  too. `ExpectNoProgram` says so in a test.
 
 The function is called as any other: `web.Use`, sessions, `web.MaxRequest` and
 `web.Timeout` count, and a form of another site is refused: by its origin, and by
@@ -411,7 +433,7 @@ when the address is the root.
 
 The program is several MB, so the page is there first. In the time it takes to
 arrive its links work.
-What a visitor types in a field, the focus and the selection are given to the
+What a visitor types, checks or chooses, the focus and the selection are given to the
 program when it takes over, and the last button pressed is pressed then, once.
 The app opens scrolled as the page was, and so do the boxes in it that scroll.
 An element is recognized by its place and its words; when that is not certain,

@@ -44,6 +44,15 @@ import (
 // Whether the values make sense is for the handler to say: it gets what anyone
 // sent.
 //
+// A checkbox and a switch are a bool, and a group of radios and a select the key
+// that is chosen, a string, a number or a bool:
+//
+//	kit.Checkbox{Name: "terms"}, // Terms bool `json:"terms"`
+//	kit.RadioGroup[string]{Name: "plan", DefaultValue: new("free"), Items: plans}, // Plan string `json:"plan"`
+//	kit.Select[int]{Name: "seats", Placeholder: "How many", Items: seats}, // Seats *int `json:"seats"`
+//
+// What is not checked or chosen is not sent, as in HTML: false, 0, "" or nil.
+//
 // In a running program it calls Mutate, and nothing while another call is
 // pending. When it worked, the fields with a DefaultValue, or without any value,
 // have that again. An OnSubmit on the form runs first, and its PreventDefault
@@ -51,13 +60,14 @@ import (
 //
 // A page that a server made ([Pages]) has a form that the browser sends by
 // itself, so that a page with nothing else to do needs no program: leave the
-// fields to it (DefaultValue, not Bind), and have no handler in the page. The
+// fields to it (DefaultValue and DefaultChecked, not Bind, Value or Checked), and
+// have no handler in the page. The
 // server calls the function as any other, with its middleware, its limits and
 // its sessions, and builds the screen again with what [UseMutation] has then:
 //
 //   - After an error it is the answer, with the status of the error's [Code] and
-//     what the visitor typed in the fields, but for passwords, read-only fields
-//     and those that are not displayed.
+//     what the visitor typed, checked and chose in the fields, but for passwords,
+//     read-only fields and those that are not displayed.
 //   - When it worked the browser is sent to where the router.Navigate of the
 //     screen says, or to the same page again, which has what changed and no more
 //     of the result: say thanks in another screen. To load it again sends
