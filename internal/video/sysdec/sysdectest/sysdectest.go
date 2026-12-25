@@ -6,11 +6,13 @@ package sysdectest
 import (
 	"bytes"
 	"crypto/md5"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -98,6 +100,9 @@ func Run(t *testing.T, p media.Platform, dir string, skip func(Clip, error) stri
 			s := &suite{t, p, c, track, ps}
 			t.Run("frames", s.frames)
 			t.Run("seek", s.seek)
+			if c.File == Clips[len(Clips)-1].File {
+				t.Run("back over a change", s.back)
+			}
 			t.Run("lost packets", s.lost)
 			t.Run("damaged", s.damaged)
 			t.Run("two at once", s.two)
@@ -184,6 +189,42 @@ func (s *suite) seek(t *testing.T) {
 				t.Errorf("from %v: the frame of %v is another or did not come", p.PTS, q.PTS)
 			}
 		}
+	}
+}
+
+// back goes from where the parameters are others to the start, whose packets do not have
+// theirs: they are those of the file.
+func (s *suite) back(t *testing.T) {
+	want := hashes(t, s.open(t), s.ps)
+	ps := slices.Clone(s.ps)
+	ps[0].Data = nil
+	for b := s.ps[0].Data; len(b) > 4; {
+		n := 4 + int(binary.BigEndian.Uint32(b))
+		if kind := b[4] & 31; kind != 7 && kind != 8 {
+			ps[0].Data = append(ps[0].Data, b[:n]...)
+		}
+		b = b[n:]
+	}
+	d := s.open(t)
+	for _, p := range s.ps {
+		frames, err := d.Decode(p)
+		for _, f := range frames {
+			f.Done()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.Reset()
+	n := 0
+	codectest.Decode(t, d, ps, func(f media.Frame) {
+		if codectest.Hash(f) != want[f.PTS] || n < Change && (f.Matrix != s.clip.Matrix || f.FullRange != s.clip.FullRange) {
+			t.Errorf("the frame of %v is another", f.PTS)
+		}
+		n++
+	})
+	if n != s.clip.Frames {
+		t.Errorf("%d frames, want %d", n, s.clip.Frames)
 	}
 }
 

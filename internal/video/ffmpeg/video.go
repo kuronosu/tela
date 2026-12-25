@@ -106,6 +106,7 @@ func (v *video) Decode(at int64, data []byte) ([]sysdec.Picture, error) {
 		for _, s := range v.stream.Sets {
 			before = v.unit(before, s)
 		}
+		v.params = v.stream.Params
 	}
 	if key {
 		v.fresh, v.shift = false, v.most+gap-at

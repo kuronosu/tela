@@ -37,9 +37,9 @@ type Driver struct {
 
 // Stream is what a decoder is made for.
 type Stream struct {
-	nal.Params
-	Codec media.Codec
-	Box   []byte // the avcC or hvcC box of the track
+	nal.Params // of the box: the first packet may have others
+	Codec      media.Codec
+	Box        []byte // the avcC or hvcC box of the track
 }
 
 // Codec is a decoder of the system. It is used by one goroutine at a time, but not
@@ -95,7 +95,7 @@ func (p platform) New(t media.Track) (media.Decoder, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &decoder{Driver: p.Driver, codec: t.Codec, box: t.CodecPrivate, params: params, from: start, key: true, waiting: map[int64]waiting{}}
+	d := &decoder{Driver: p.Driver, codec: t.Codec, box: t.CodecPrivate, file: params, params: params, from: start, key: true, waiting: map[int64]waiting{}}
 	switch {
 	case params.Chroma != 1 || params.BitDepth != 8 && params.BitDepth != 10:
 		return nil, media.ErrPlatform{Why: fmt.Sprintf("this computer has no decoder for %v but in 4:2:0 of 8 or 10 bits", t.Codec)}
@@ -121,6 +121,7 @@ type decoder struct {
 	Driver
 	codec  media.Codec
 	box    []byte
+	file   nal.Params // of the box
 	params nal.Params // of the last packet
 	c      Codec      // nil after a failure, until the next key frame
 	key    bool       // the next packet has to be a key frame
@@ -173,7 +174,7 @@ func (d *decoder) place(p media.Packet) int64 {
 func (d *decoder) gone(err error) bool { return d.Gone != nil && d.Gone(err) }
 
 func (d *decoder) open() error {
-	c, err := d.Open(Stream{Params: d.params, Codec: d.codec, Box: d.box})
+	c, err := d.Open(Stream{Params: d.file, Codec: d.codec, Box: d.box})
 	if err == nil {
 		d.c = c
 	}
@@ -196,6 +197,9 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 	}
 	d.last = p.Place
 	if p.Key {
+		if d.key {
+			d.params = d.file // the ones it starts with
+		}
 		d.params = d.params.Update(d.codec, p.Data)
 		d.leading = d.key
 	} else if d.leading && d.codec == media.HEVC && nal.Skipped(p.Data, d.params.LengthSize) {
