@@ -55,7 +55,10 @@ func WindowControl(c tela.WindowControl) tela.Prop { return core.WindowControlPr
 // side), on top of what is inside it, so presses there resize instead of
 // reaching the content; the corners take the press over their whole
 // square, outside a rounded card's curve too. Overlays (popovers, menus,
-// dialogs: anything in an h.Portal) over the band take the press instead.
+// dialogs: anything in an h.Portal) over the band take the press instead,
+// and so does an element outside the card that is painted over the band and
+// takes the pointer: a button, a link, one with press handlers or with
+// WindowNoDrag. The same goes for WindowDrag.
 // tela.ResizeEdges keeps only some sides. The window does not resize while
 // it is maximized or fullscreen, nor with FixedSize, and a resize stops
 // before the handles would come closer than two corners (the margin around

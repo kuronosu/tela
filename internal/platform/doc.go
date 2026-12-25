@@ -514,8 +514,8 @@
 //     minimum size from the press to the end of the resize, which the
 //     compositor or the window manager runs. The layers above put
 //     HitClient regions over content painted above the handles and
-//     captions (core: the portal layers, popovers and dialogs), so it
-//     takes the press.
+//     captions (core: the portal layers, popovers and dialogs, and the
+//     controls of the page over them), so it takes the press.
 //
 // A WindowOptions.TitleBarOverlay window (ADR-224, ADR-225) is a custom
 // title bar with the OS's own window buttons: the content extends under a

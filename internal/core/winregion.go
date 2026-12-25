@@ -29,7 +29,8 @@ import (
 // After every frame that ran the pipeline, the Host computes the window's
 // regions from the boxes as painted (window coordinates, moved by scroll
 // offsets and transforms, cut by the overflow clips of the ancestors and
-// by the window) in tree order, later regions over earlier ones (the
+// by the window) in tree order, later regions over earlier ones (then the
+// holes of what is painted over a caption or a handle, contentHoles; the
 // portal layers after the root's content, each first punching HitClient
 // holes where its content covers the regions below), and calls
 // SetHitRegions only when they changed. A tree without these props
@@ -47,12 +48,23 @@ const (
 )
 
 // regionState counts the mounted primitives with a region prop; below is
-// portalHoles' scratch list of the regions under a portal, holeVisits the
-// elements it examined (tests).
+// portalHoles' scratch list of the regions under a portal, owned
+// contentHoles' of the captions and handles of the root's content,
+// holeVisits the elements both examined (tests).
 type regionState struct {
 	n          int
 	below      []gfx.Rect
+	owned      []ownedRegion
 	holeVisits int
+}
+
+// ownedRegion is a caption or a resize handle and the element that has it;
+// off while contentHoles walks inside that element.
+type ownedRegion struct {
+	el   *Element
+	kind platform.HitKind
+	r    gfx.Rect
+	off  bool
 }
 
 // WindowDrag returns the prop that makes an element a drag region of the
@@ -114,6 +126,9 @@ func (t *Tree) hitRegions(out []platform.HitRegion) []platform.HitRegion {
 	}
 	vp := gfx.Rect{X1: t.viewport.W, Y1: t.viewport.H}
 	out = t.regionWalk(t.root, false, vp, out)
+	out = t.contentHoles(vp, out)
+	clear(t.reg.owned)
+	t.reg.owned = t.reg.owned[:0]
 	// The portal layers paint above the root's content, in mount order
 	// (portal.go): each one's content takes the presses over the regions
 	// below it, then adds its own.
@@ -127,6 +142,137 @@ func (t *Tree) hitRegions(out []platform.HitRegion) []platform.HitRegion {
 		}
 	}
 	return out
+}
+
+// contentHoles appends HitClient regions where an element of the root's
+// content that takes the pointer (interactive, or a WindowNoDrag) is painted
+// over a caption or a resize handle of an element that it is neither in nor
+// around: a button in an absolute z-10 sibling of the card. Hit testing tells whether
+// it is painted over (at the middle of the part they share), as for the
+// press itself. What only shows, such as the wrapper of the content over a
+// background with WindowDrag, leaves the region working.
+//
+// Like portalHoles it only walks the subtrees that can meet the regions, and
+// inside the element of a region not for it: a window whose card has both
+// the title bar and the handles walks nothing else.
+func (t *Tree) contentHoles(vp gfx.Rect, out []platform.HitRegion) []platform.HitRegion {
+	owned := t.reg.owned
+	on := len(owned)
+	meets := func(r gfx.Rect) bool {
+		for _, o := range owned {
+			if !o.off && overlaps(r, o.r) {
+				return true
+			}
+		}
+		return false
+	}
+	// inside turns the regions of c off, or on again.
+	inside := func(c *Element, off bool) {
+		for i := range owned {
+			if owned[i].el == c {
+				owned[i].off = off
+				if off {
+					on--
+				} else {
+					on++
+				}
+			}
+		}
+	}
+	var walk func(el *Element, transformed bool)
+	walk = func(el *Element, transformed bool) {
+		for _, c := range el.children {
+			switch {
+			case on == 0:
+				return
+			case c.kind == elemText || c.inert || isPortal(c):
+				continue
+			case c.kind == elemComponent:
+				walk(c, transformed)
+				continue
+			}
+			if cs := c.box.cs; cs == nil || cs.Display == style.DisplayNone {
+				continue
+			}
+			t.reg.holeVisits++
+			if t.outside(c, transformed, meets) {
+				continue
+			}
+			d := c.node.d
+			has := d.winRegion == regionDrag || d.winResize.on
+			if has {
+				inside(c, true)
+			}
+			ps := paintStyle(c.box)
+			if ps != nil && ps.Visibility == style.VisibilityVisible && ps.PointerEvents == style.PointerEventsAuto && (interactive(c) || d.winRegion == regionNoDrag) {
+				r := t.clipUp(c, t.elemBounds(c)).Intersect(vp)
+				n := len(out)
+				for _, o := range owned {
+					if o.off || !overlaps(r, o.r) {
+						continue
+					}
+					s := r.Intersect(o.r)
+					if within(o.el, c) || !t.hitsIn(c, s) {
+						continue
+					}
+					out = appendRect(out, platform.HitClient, s)
+					// The handles that c is under stay over it: a button of
+					// the card over its title bar, by its edge.
+					for _, u := range owned {
+						if u.off && platform.KindEdge(u.kind) != 0 && overlaps(s, u.r) {
+							out = appendRect(out, u.kind, s.Intersect(u.r))
+						}
+					}
+				}
+				if len(out) > n && c.winKids {
+					out = t.regionWalk(c, false, vp, out) // its own regions are over its hole
+					owned = t.reg.owned[:len(owned)]
+				}
+			}
+			walk(c, transformed || ps != nil && !ps.Transform.IsIdentity())
+			if has {
+				inside(c, false)
+			}
+		}
+	}
+	walk(t.root, false)
+	return out
+}
+
+func appendRect(out []platform.HitRegion, kind platform.HitKind, r gfx.Rect) []platform.HitRegion {
+	return append(out, platform.HitRegion{Kind: kind, Rect: platform.Rect{X: r.X0, Y: r.Y0, W: r.Width(), H: r.Height()}})
+}
+
+// hitsIn reports whether a press in the middle of r, in window coordinates,
+// is for el or for something in it.
+func (t *Tree) hitsIn(el *Element, r gfx.Rect) bool {
+	hit, _ := t.hitTest(gfx.Point{X: (r.X0 + r.X1) / 2, Y: (r.Y0 + r.Y1) / 2})
+	return within(hit, el)
+}
+
+// within reports whether el is top or in its subtree.
+func within(el, top *Element) bool {
+	for ; el != nil; el = el.parent {
+		if el == top {
+			return true
+		}
+	}
+	return false
+}
+
+// outside reports whether nothing in the subtree of c can meet the regions
+// that meets tests: its hit bounds (Box.hitBounds) do not. Under a
+// transformed box they are not in window coordinates, so it is not known.
+func (t *Tree) outside(c *Element, transformed bool, meets func(gfx.Rect) bool) bool {
+	bx := c.box
+	if transformed || !t.ownBox(c, false) || !t.inTree(bx) || bx.pcs == nil || bx.hitBounds == unbounded {
+		return false
+	}
+	hb := bx.hitBounds
+	if d := shiftOf(bx.space); d != (gfx.Point{}) {
+		hb = hb.Translate(-d.X, -d.Y) // scroll space to window: toSpace's inverse
+	}
+	return !meets(hb)
 }
 
 // portalHoles appends HitClient regions over the content of portal p
@@ -172,18 +318,6 @@ func (t *Tree) portalHoles(p *Element, vp gfx.Rect, out []platform.HitRegion) []
 		}
 		return false
 	}
-	// misses reports whether nothing in c's subtree can meet the regions.
-	misses := func(c *Element, transformed bool) bool {
-		bx := c.box
-		if transformed || !t.ownBox(c, false) || !t.inTree(bx) || bx.pcs == nil || bx.hitBounds == unbounded {
-			return false
-		}
-		hb := bx.hitBounds
-		if d := shiftOf(bx.space); d != (gfx.Point{}) {
-			hb = hb.Translate(-d.X, -d.Y) // scroll space to window: toSpace's inverse
-		}
-		return !meets(hb)
-	}
 	var walk func(el *Element, cover gfx.Rect, transformed bool)
 	walk = func(el *Element, cover gfx.Rect, transformed bool) {
 		for _, c := range el.children {
@@ -201,7 +335,7 @@ func (t *Tree) portalHoles(p *Element, vp gfx.Rect, out []platform.HitRegion) []
 				continue
 			}
 			t.reg.holeVisits++
-			if misses(c, transformed) {
+			if t.outside(c, transformed, meets) {
 				continue
 			}
 			next := cover
@@ -211,7 +345,7 @@ func (t *Tree) portalHoles(p *Element, vp gfx.Rect, out []platform.HitRegion) []
 				case r.Empty():
 				case !cover.Empty() && cover.Intersect(r) == r:
 				case meets(r):
-					out = append(out, platform.HitRegion{Kind: platform.HitClient, Rect: platform.Rect{X: r.X0, Y: r.Y0, W: r.Width(), H: r.Height()}})
+					out = appendRect(out, platform.HitClient, r)
 					next = r
 				}
 			}
@@ -251,7 +385,9 @@ func (t *Tree) regionWalk(el *Element, drag bool, vp gfx.Rect, out []platform.Hi
 		case r >= regionMinimize:
 			out = t.appendRegion(out, c, platform.HitMinimize+platform.HitKind(r-regionMinimize), vp)
 		case r == regionDrag:
+			n := len(out)
 			out = t.appendRegion(out, c, platform.HitCaption, vp)
+			t.own(c, out[n:])
 			out = t.regionWalk(c, true, vp, out)
 		case drag && (r == regionNoDrag || interactive(c)):
 			out = t.appendRegion(out, c, platform.HitClient, vp)
@@ -264,10 +400,20 @@ func (t *Tree) regionWalk(el *Element, drag bool, vp gfx.Rect, out []platform.Hi
 		if rs := c.node.d.winResize; rs.on {
 			// After the subtree: the handles are on top of the regions
 			// inside the element (a drag area along its top edge).
+			n := len(out)
 			out = t.appendResize(out, c, rs, vp)
+			t.own(c, out[n:])
 		}
 	}
 	return out
+}
+
+// own keeps the regions that el just got, for contentHoles.
+func (t *Tree) own(el *Element, regions []platform.HitRegion) {
+	for _, r := range regions {
+		t.reg.owned = append(t.reg.owned, ownedRegion{el: el, kind: r.Kind,
+			r: gfx.Rect{X0: r.Rect.X, Y0: r.Rect.Y, X1: r.Rect.X + r.Rect.W, Y1: r.Rect.Y + r.Rect.H}})
+	}
 }
 
 // pressMask are the handlers that make an element interactive for the
@@ -291,7 +437,7 @@ func (t *Tree) appendRegion(out []platform.HitRegion, el *Element, kind platform
 	if r.Empty() {
 		return out
 	}
-	return append(out, platform.HitRegion{Kind: kind, Rect: platform.Rect{X: r.X0, Y: r.Y0, W: r.Width(), H: r.Height()}})
+	return appendRect(out, kind, r)
 }
 
 // clipUp cuts r, in window coordinates, by the overflow clips of the boxes
