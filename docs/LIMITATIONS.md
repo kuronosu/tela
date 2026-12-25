@@ -176,15 +176,15 @@ The project's VM has no GPU, runs at scale 1 and draws square corners. Checks ma
 On Hyprland, a headless sway, GNOME or KDE.
 
 - [ ] Gamepads (ADR-407), by USB and Bluetooth: every button by its place, the rumble, a pad that goes and comes back, a button held while the focus comes back
-- [ ] A touch screen (ADR-410), never tried, on Wayland, X11 (mutter, KWin, Xwayland) and Windows (`TestLiveTouch` first): fling a list; select text and move its handles; a long press with `OnContextMenu`; two fingers on `examples/whiteboard`; a mouse between touches; tap, double tap and drag a title bar that the app draws, resize from an edge; a `Draggable` dropped in another app; a gesture of the system; a screen that is unplugged or turns
-- [ ] `pointer-coarse:` (ADR-414), tried on fake devices only, on Wayland, X11 and Windows: `kit.NumberInput` on a machine with a touch screen while its mouse comes and goes, and on a Windows convertible that turns into a tablet
+- [ ] A real touch screen (ADR-410), tried only with made-up fingers (KWin, Xwayland, Windows), on Wayland, X11 and Windows: fling a list; select text and move its handles; a long press with `OnContextMenu`; two fingers on `examples/whiteboard`; a mouse between touches; tap, double tap and drag a title bar that the app draws, resize from an edge; a `Draggable` dropped in another app; a gesture of the system; a screen that is unplugged or turns
+- [ ] `pointer-coarse:` (ADR-414), tried on fake devices only: `kit.NumberInput` on a machine with a touch screen while its mouse comes and goes, and on a Windows convertible that turns into a tablet
 - [ ] Orca on `login`: lines, labels, errors and announcements (ADR-376)
 - [ ] Browser services on GNOME and KDE (ADR-375): the badge, a logout with unsaved changes, the location prompt
 - [ ] DevTools: `tela dev --devtools ./examples/hello` on Wayland and X11 (its window beside the app, picking and highlighting, the profiler, resizes down to 760x440), and `tela mcp --attach` on the same session
 - [ ] Printing: `TestLivePrint` (`internal/platform/internal/freedesktop`) with a print portal (GTK, GNOME or KDE), to a file
 - [ ] Drag and drop, and clipboard data (images, files, rich text), with real apps on Wayland and X11: only a drop from Nautilus into a Wayland window has been tried; text dropped into a field; text drags within a window, between windows and apps (move, and Ctrl to copy)
 - [ ] The drag autoscroll of a scroll container and the drag image; static text selection with real presses (double and triple click, Ctrl+C into another app)
-- [ ] Camera (ADR-409), never turned on: `TELA_LIVE=1 go test -v -run LiveCamera ./internal/camera/device/v4l2`; the light goes out; unplugging
+- [ ] Camera (ADR-409), tried with a Brio 100: the light goes out; unplugging
 - [ ] Sound: the media controls and keys of GNOME and KDE with `examples/player`, `playerctl`, PulseAudio on real hardware
 - [ ] Video: X11's pacing on a 144 Hz monitor (ADR-343), `kit.Video` in fullscreen on Wayland and X11
 - [ ] `examples/notes`: sign in through a real browser with its demo server and a real one, the Secret Service's unlock prompts, desktop entry actions in the launchers (the entry is `NoDisplay`)

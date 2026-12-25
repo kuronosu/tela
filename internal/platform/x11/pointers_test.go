@@ -23,6 +23,14 @@ func TestPointersOf(t *testing.T) {
 	off := func(d *xiDevice) *xiDevice { d.enabled = false; return d }
 	server := []*xiDevice{dev(2, "Virtual core pointer", 1), dev(3, "Virtual core keyboard", 2),
 		dev(4, "Virtual core XTEST pointer", xiSlavePointer), dev(5, "Virtual core XTEST keyboard", 4)}
+	xwayland := func(names ...string) (devs []*xiDevice) {
+		for i, name := range names {
+			d := dev(uint16(30+i), "xwayland-"+name+":12", xiSlavePointer)
+			d.touchscreen = name == "touch"
+			devs = append(devs, d)
+		}
+		return devs
+	}
 	types := map[uint16]xproto.Atom{4: mouse, 10: mouse, 11: touchpad, 12: pen, 20: touch}
 	for _, tc := range []struct {
 		name  string
@@ -38,6 +46,9 @@ func TestPointersOf(t *testing.T) {
 		{"a laptop", []*xiDevice{screen(xiSlavePointer), dev(11, "Touchpad", xiSlavePointer)}, types, platform.PointersFineAndCoarse},
 		{"its touchpad is off", []*xiDevice{screen(xiSlavePointer), off(dev(11, "Touchpad", xiSlavePointer))}, types, platform.PointersCoarse},
 		{"a pen is no mouse", []*xiDevice{screen(xiSlavePointer), dev(12, "Pen", xiSlavePointer)}, types, platform.PointersCoarse},
+		{"Xwayland", xwayland("pointer", "relative-pointer", "touch"), types, platform.PointersFineAndCoarse},
+		{"Xwayland, a pen and no mouse", xwayland("tablet stylus", "touch"), map[uint16]xproto.Atom{30: mouse, 31: mouse}, platform.PointersCoarse},
+		{"Xwayland, the mouse is off", append(xwayland("touch"), off(xwayland("pointer")[0])), types, platform.PointersCoarse},
 		{"without types", []*xiDevice{screen(xiSlavePointer), dev(12, "Pen", xiSlavePointer)}, nil, platform.PointersFineAndCoarse},
 	} {
 		if got := pointersOf(append(server[:4:4], tc.devs...), tc.types, mice); got != tc.want {
