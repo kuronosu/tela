@@ -1,7 +1,6 @@
-package android
+package network
 
 import (
-	"context"
 	"encoding/binary"
 	"errors"
 	"net"
@@ -38,9 +37,7 @@ func dnsReply(query []byte, rcode byte, addrs ...netip.Addr) []byte {
 }
 
 func resolver(ask func(query []byte, until time.Time) ([]byte, error)) *net.Resolver {
-	return &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
-		return &dnsConn{ask: ask}, nil
-	}}
+	return &net.Resolver{PreferGo: true, Dial: Dial(ask)}
 }
 
 func TestDNS(t *testing.T) {

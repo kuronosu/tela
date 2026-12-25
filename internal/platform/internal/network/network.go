@@ -1,5 +1,6 @@
 // Package network keeps what a backend knows of the network, for a system that
-// tells it later (platform.NetworkDesktop).
+// tells it later (platform.NetworkDesktop). On a phone it also has the system
+// answer the DNS queries of package net.
 package network
 
 import "slices"

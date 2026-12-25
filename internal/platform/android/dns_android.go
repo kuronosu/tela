@@ -5,13 +5,14 @@ package android
 import "C"
 
 import (
-	"context"
 	"net"
 	"os"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/kuronosu/tela/internal/platform/internal/network"
 )
 
 // Names of hosts and certificates, for every user of net and net/http in the
@@ -39,9 +40,7 @@ func aResCancel(fd int32)
 
 func init() {
 	net.DefaultResolver.PreferGo = true
-	net.DefaultResolver.Dial = func(context.Context, string, string) (net.Conn, error) {
-		return &dnsConn{ask: resolve}, nil
-	}
+	net.DefaultResolver.Dial = network.Dial(resolve)
 	// The authorities that the system trusts are updated apart from it since
 	// Android 14, in a module; crypto/x509 knows only the folder of before.
 	const roots = "/apex/com.android.conscrypt/cacerts"
