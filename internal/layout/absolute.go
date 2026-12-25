@@ -123,7 +123,12 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 		minSize, maxSize = optSize{}, optSize{}
 	}
 
-	// Sizing keywords; an explicit size wins over the insets below.
+	// Sizing keywords; an explicit size wins over the insets below. A height
+	// from the content (contentH) is an auto one that the insets do not set.
+	contentH := sizeStyle.h.isSizingKeyword() && !sizeStyle.h.isStretch()
+	if contentH {
+		sizeStyle.h = Auto
+	}
 	if !st.Replaced && (sizeStyle.w.isSizingKeyword() || sizeStyle.h.isSizingKeyword()) {
 		e.resolveAbsoluteSizingKeywords(p, c, &known, sizeStyle, area, optRect{left, right, top, bottom}, margin, contentSize)
 		known = known.maybeClamp(minSize, maxSize)
@@ -134,7 +139,7 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 		known.w = some(fmax(fsubOpt(fsubOpt(area.w, margin.l), margin.r)-left.v-right.v, 0))
 		known = known.maybeClamp(minSize, maxSize)
 	}
-	if !known.h.ok && top.ok && bottom.ok && alignY == AlignNormal && !(ratio.ok && known.w.ok) {
+	if !known.h.ok && !contentH && top.ok && bottom.ok && alignY == AlignNormal && !(ratio.ok && known.w.ok) {
 		h := fclampOpt(fmax(fsubOpt(fsubOpt(area.h, margin.t), margin.b)-top.v-bottom.v, 0), minSize.h, maxSize.h)
 		if ratio.ok {
 			known.w = some(fclampOpt(e.ratioWidth(c, st, h, areaOpts, maxSize.w), minSize.w, maxSize.w))

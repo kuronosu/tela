@@ -113,8 +113,9 @@ type flexConsts struct {
 	alignItems, alignContent Align
 	justifyContent           Align
 	nodeOuter, nodeInner     optSize
-	// pctInner is the basis of the items' percentages: nodeInner, or the
-	// inner height from input.pctH while it is unknown.
+	// pctInner is the basis of the items' percentages, their parent size:
+	// nodeInner, without a height that is not definite, or with the inner
+	// height from input.pctH while it is unknown.
 	pctInner                      optSize
 	knownMainDefinite             bool
 	hasDefiniteMain               bool
@@ -183,6 +184,7 @@ func (e *Engine) flexPreliminary(n Node, st *Style, in input) output {
 		e.flexContainerMainSize(n, avail, lines, &c)
 		c.nodeInner.setMain(c.dir, some(c.innerContainer.main(c.dir)))
 		c.nodeOuter.setMain(c.dir, some(c.containerSize.main(c.dir)))
+		c.pctInner.w = c.nodeInner.w
 		// Percentage gaps resolve against the new main size.
 		c.gap.setMain(c.dir, st.gap().main(c.dir).resolveSpacing(some(c.innerContainer.main(c.dir))).or0())
 	}
@@ -292,6 +294,10 @@ func flexConstants(st *Style, known optSize, knownDefinite boolSize, sizing sizi
 	}
 	hasDefiniteCross := knownCrossDefinite && known.cross(dir).ok
 	gapBasis := optSize{some(inner.w.or0()), some(inner.h.or0())}
+	pctInner := inner
+	if !knownDefinite.h {
+		pctInner.h = none
+	}
 
 	return flexConsts{
 		dir:                dir,
@@ -312,7 +318,7 @@ func flexConstants(st *Style, known optSize, knownDefinite boolSize, sizing sizi
 		justifyContent:     st.JustifyContent,
 		nodeOuter:          known,
 		nodeInner:          inner,
-		pctInner:           inner,
+		pctInner:           pctInner,
 		knownMainDefinite:  knownMainDefinite,
 		hasDefiniteMain:    knownMainDefinite && known.main(dir).ok,
 		hasDefiniteCross:   hasDefiniteCross,
@@ -389,7 +395,7 @@ func (e *Engine) flexItems(n Node, c *flexConsts) []flexItem {
 			maxSize:    maxSize,
 			ratio:      ratio,
 			replaced:   st.Replaced,
-			inset:      st.Inset.resolveInsets(c.nodeInner),
+			inset:      st.Inset.resolveInsets(c.pctInner),
 			margin:     st.Margin.resolveOrZero(c.nodeInner.w),
 			marginAuto: st.Margin.autoMargins(),
 			padding:    st.Padding.resolveOrZero(c.nodeInner.w),
@@ -818,7 +824,8 @@ func collectFlexLines(c *flexConsts, avail availSize, items []flexItem) []flexLi
 // for its own content: its post-flexing main size only when the container
 // has a definite main size or the item's flex basis is definite; its cross
 // size when it is stretched, has a definite cross size style, or (for
-// columns) is fit-content sized into definite space
+// columns) is fit-content sized into definite space, or (for rows) comes
+// from its width through its aspect ratio
 // (https://www.w3.org/TR/css-flexbox-1/#definite-sizes).
 func itemDefiniteness(c *flexConsts, it *flexItem) boolSize {
 	dir := c.dir
@@ -828,7 +835,7 @@ func itemDefiniteness(c *flexConsts, it *flexItem) boolSize {
 	stretched := !crossAuto && (cs.isStretch() || (it.alignSelf == AlignStretch && cs.IsAuto()))
 	crossDefinite := stretched || it.size.cross(dir).ok || (!dir.isRow() && c.crossAvailDefinite)
 	if dir.isRow() {
-		return boolSize{mainDefinite, crossDefinite}
+		return boolSize{mainDefinite, crossDefinite || it.ratio.ok}
 	}
 	return boolSize{crossDefinite, mainDefinite}
 }
@@ -968,7 +975,7 @@ func (e *Engine) rowContentContribution(n Node, avail availSize, c *flexConsts, 
 	if k, s, _ := resolveSizingKeyword(it.sizeStyle.w, none, none); k == keywordMeasure {
 		space = s // a width of its own, such as max-content
 	}
-	w := e.measureChildSize(n, it.node, optSize{h: h}, c.nodeInner, availSize{space, crossAvail}, contentSize, horizontal)
+	w := e.measureChildSize(n, it.node, optSize{h: h}, c.pctInner, availSize{space, crossAvail}, contentSize, horizontal)
 	switch {
 	case !it.ratio.ok:
 		return w
@@ -1186,7 +1193,7 @@ func (e *Engine) hypotheticalCrossSizes(n Node, line *flexLine, c *flexConsts, a
 			case it.fitCross.ok && !c.hasDefiniteCross:
 				childCross = it.fitCross
 			case it.sizeStyle.h.resolveSize(c.pctInner.h).ok:
-				childCross = some(e.ratioWidth(it.node, it.st, it.target.h, c.nodeInner, tMax))
+				childCross = some(e.ratioWidth(it.node, it.st, it.target.h, c.pctInner, tMax))
 			default:
 				childCross = some(float32(it.target.h * it.ratio.v))
 			}
@@ -1197,7 +1204,7 @@ func (e *Engine) hypotheticalCrossSizes(n Node, line *flexLine, c *flexConsts, a
 			out := e.child(n, it.node, input{
 				run: computeSize, sizing: inherentSize, axis: axisRequest(dir.crossAxis()),
 				known: optSize{w: some(it.target.w)}, knownDefinite: itemDefiniteness(c, it),
-				parent: c.nodeInner, avail: availSize{knownMain, availCross},
+				parent: c.pctInner, avail: availSize{knownMain, availCross},
 			})
 			childCross = some(fmax(childCross.v, fminOpt(out.size.h, tMax)))
 		}
@@ -1225,7 +1232,7 @@ func (e *Engine) hypotheticalCrossSizes(n Node, line *flexLine, c *flexConsts, a
 			out := e.child(n, it.node, input{
 				run: computeSize, sizing: contentSize, axis: axisRequest(dir.crossAxis()),
 				known: known, knownDefinite: itemDefiniteness(c, it),
-				parent: c.nodeInner, avail: childAvail,
+				parent: c.pctInner, avail: childAvail,
 			})
 			innerCross = fmax(fclampOpt(out.size.get(dir.crossAxis()), tMin, tMax), pbCross)
 		}
@@ -1271,7 +1278,7 @@ func (e *Engine) flexBaselines(n Node, nodeSize optSize, avail availSize, lines 
 				run: performLayout, sizing: contentSize, axis: axisBoth,
 				known:         optSize{some(it.target.w), some(it.hypoInner.h)},
 				knownDefinite: itemDefiniteness(c, it),
-				parent:        c.nodeInner,
+				parent:        c.pctInner,
 				avail:         availSize{DefiniteSpace(c.containerSize.w), avail.h.maybeSet(nodeSize.h)},
 			})
 			// A scroll container's baseline is clamped to its border box.
@@ -1357,7 +1364,7 @@ func usedCrossSizes(lines []flexLine, c *flexConsts) {
 			if it.stretchesCross(dir) {
 				// The max size here ignores the aspect ratio; Chrome and
 				// Firefox agree.
-				maxIgnoringRatio := it.st.maxSize().resolve(c.nodeInner)
+				maxIgnoringRatio := it.st.maxSize().resolve(c.pctInner)
 				it.target.setCross(dir, fclampOpt(line.crossSize-it.margin.crossSum(dir), it.minSize.cross(dir), maxIgnoringRatio.cross(dir)))
 			} else {
 				it.target.setCross(dir, it.hypoInner.cross(dir))
@@ -1630,7 +1637,7 @@ func (e *Engine) flexLayoutItem(n Node, it *flexItem, mainOffset *float32, cross
 		run: performLayout, sizing: contentSize, axis: axisBoth,
 		known:         it.target.opts(),
 		knownDefinite: itemDefiniteness(c, it),
-		parent:        c.nodeInner,
+		parent:        c.pctInner,
 		avail:         availSize{DefiniteSpace(c.containerSize.w), DefiniteSpace(c.containerSize.h)},
 	})
 	sz := out.size

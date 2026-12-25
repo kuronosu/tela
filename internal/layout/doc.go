@@ -229,6 +229,9 @@
 //     (Style.ratioLimits). Taffy transfers every limit into the other axis
 //     and has no content minimum. A width from the content gives the height
 //     too, also of absolutely positioned boxes.
+//   - A height that comes from the content, by auto or by a keyword and
+//     whatever min height sets it, is not a basis for the percentages of the
+//     children (CSS 2.1 section 10.5); one from an aspect ratio is.
 //   - justify-self, and the container's justify-items, align the children
 //     of a block; an auto width is then fit-content.
 //   - align-content also moves the lines of a block of text

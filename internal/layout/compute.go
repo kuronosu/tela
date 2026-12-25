@@ -265,9 +265,9 @@ func (e *Engine) ratioHeight(n Node, st *Style, in input, algo func(*Engine, Nod
 	w, wDefinite := in.known.w, in.knownDefinite.w
 	var minH, maxH opt
 	if own {
-		// A height style of its own (or a sizing keyword) is the
-		// algorithm's.
-		if h := st.Height; !h.IsAuto() && (h.resolveSize(in.parent.h).ok || h.isSizingKeyword()) {
+		// A height style of its own is the algorithm's. The keywords for the
+		// height of the content are auto here, as in Blink.
+		if h := st.Height; !h.IsAuto() && (h.resolveSize(in.parent.h).ok || h.isStretch()) {
 			return algo(e, n, st, in)
 		}
 		if !w.ok {
