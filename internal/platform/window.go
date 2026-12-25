@@ -330,6 +330,12 @@ func ResizeEdge(p Point, size Size) Edge {
 // [CaptionClickEvent].
 const CaptionDragThreshold = 8
 
+// CaptionDragged reports whether a press at from is a drag once it is at to.
+func CaptionDragged(from, to Point) bool {
+	dx, dy := to.X-from.X, to.Y-from.Y
+	return dx*dx+dy*dy >= CaptionDragThreshold*CaptionDragThreshold
+}
+
 // CaptionClicks detects the double clicks of primary presses in a
 // HitCaption region, for the backends that toggle maximize themselves
 // (Wayland, X11, headless), with the double-click rule of content clicks

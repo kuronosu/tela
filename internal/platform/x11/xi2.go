@@ -440,7 +440,6 @@ type xiValuator struct {
 	value  float64
 }
 
-// xiButtons decodes an XI2 button mask (bit n = button n held).
 // xiButtonBits maps the X button numbers of an XI2 button mask to Tela's
 // buttons (wheel buttons 4-7 are not held buttons).
 var xiButtonBits = [...]struct {
@@ -451,6 +450,7 @@ var xiButtonBits = [...]struct {
 	{8, platform.ButtonBack}, {9, platform.ButtonForward},
 }
 
+// xiButtons decodes an XI2 button mask (bit n = button n held).
 func xiButtons(mask []byte) platform.Buttons {
 	var held platform.Buttons
 	for _, b := range xiButtonBits {

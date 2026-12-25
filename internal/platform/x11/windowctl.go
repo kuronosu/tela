@@ -829,11 +829,7 @@ func (w *Window) setResizeMin(size platform.Size) {
 // press's root position: the window manager moves the window by the
 // pointer's motion from there, so the point pressed stays under it.
 func (b *Backend) captionMoved(w *Window, pos platform.Point) {
-	if !w.captionPending {
-		return
-	}
-	dx, dy := pos.X-w.captionAt.X, pos.Y-w.captionAt.Y
-	if dx*dx+dy*dy < platform.CaptionDragThreshold*platform.CaptionDragThreshold {
+	if !w.captionPending || !platform.CaptionDragged(w.captionAt, pos) {
 		return
 	}
 	w.captionPending, w.captionClick = false, false

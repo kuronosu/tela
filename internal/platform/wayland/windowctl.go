@@ -26,12 +26,6 @@ import (
 // xdg_toplevel.configure states, which onConfigure (window.go) reports
 // with the loop's UpdateState.
 
-// captionDragThreshold is how far (logical pixels) a primary press in a
-// caption region must move before it becomes an interactive move, GTK's
-// drag threshold: a click that does not move never starts a compositor
-// grab, so double clicks are seen whole (GtkWindowHandle does the same).
-const captionDragThreshold = platform.CaptionDragThreshold
-
 // windowCtl is the window control state of a Window.
 type windowCtl struct {
 	// wantMax and wantFull are the maximized and fullscreen states the
@@ -691,8 +685,7 @@ func (s *seat) pointerMoved() {
 	}
 	if p.osHeld != 0 {
 		if p.captionPending {
-			dx, dy := p.pos.X-p.captionPos.X, p.pos.Y-p.captionPos.Y
-			if dx*dx+dy*dy >= captionDragThreshold*captionDragThreshold {
+			if platform.CaptionDragged(p.captionPos, p.pos) {
 				p.captionPending = false
 				w.ctl.captions.Reset() // a drag is not half of a double click
 

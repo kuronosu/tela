@@ -50,16 +50,11 @@ type windowCtl struct {
 	captionHeld platform.Buttons
 	captions    platform.CaptionClicks
 	// captionClick: the primary caption press held now may still be a
-	// click (no double click, not moved past captionDragThreshold from
-	// captionAt); its release then delivers a CaptionClickEvent.
+	// click (no double click, not dragged from captionAt); its release then
+	// delivers a CaptionClickEvent.
 	captionClick bool
 	captionAt    platform.Point
 }
-
-// captionDragThreshold is how far (logical pixels) a primary caption press
-// moves before the fake window manager counts it as a drag, not a click:
-// the Wayland backend's threshold (GTK's).
-const captionDragThreshold = platform.CaptionDragThreshold
 
 // big reports whether the window is maximized or fullscreen (its size is
 // the screen's, and SetSize changes the size it returns to).
@@ -391,7 +386,7 @@ func (w *Window) captionPointer(e platform.PointerEvent) bool {
 	if c.captionHeld != 0 {
 		switch e.Action {
 		case platform.PointerMove:
-			if dx, dy := e.Pos.X-c.captionAt.X, e.Pos.Y-c.captionAt.Y; dx*dx+dy*dy >= captionDragThreshold*captionDragThreshold {
+			if platform.CaptionDragged(c.captionAt, e.Pos) {
 				c.captionClick = false
 			}
 		case platform.PointerDown:

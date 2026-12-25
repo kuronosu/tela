@@ -105,8 +105,7 @@ func (s *seat) touchMotion(e protocols.WlTouchMotionEvent) {
 		s.touchEvent(f, platform.PointerEvent{Action: platform.PointerMove, Buttons: platform.ButtonPrimary.Mask(), Time: s.b.eventTime(e.Time)})
 		return
 	}
-	dx, dy := f.pos.X-f.press.X, f.pos.Y-f.press.Y
-	if f.caption && dx*dx+dy*dy >= captionDragThreshold*captionDragThreshold {
+	if f.caption && platform.CaptionDragged(f.press, f.pos) {
 		f.caption = false
 		f.w.ctl.captions.Reset() // a drag is not half of a double tap
 		if f.w.toplevel != nil { // hidden meanwhile: nothing to move

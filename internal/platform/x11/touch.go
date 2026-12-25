@@ -112,9 +112,7 @@ func (b *Backend) xiTouch(p ptr, ev xiDeviceEvent) {
 		case !f.os:
 			b.touchEvent(f, platform.PointerEvent{Action: platform.PointerMove, Buttons: platform.ButtonPrimary.Mask(), Mods: p.mods, Time: t})
 		case f.caption:
-			from := w.posf(f.press.x, f.press.y)
-			dx, dy := pos.X-from.X, pos.Y-from.Y
-			if dx*dx+dy*dy >= platform.CaptionDragThreshold*platform.CaptionDragThreshold {
+			if platform.CaptionDragged(w.posf(f.press.x, f.press.y), pos) {
 				f.caption = false
 				w.captions.Reset() // a drag is not half of a double tap
 				f.grip(0)
