@@ -2061,8 +2061,8 @@ type App struct {
     //	tela.Main(tela.App{Title: "Notes", Fonts: []tela.Font{inter.Sans}, Root: Notes()})
     Fonts []Font
     // Hyphenation are the hyphenation dictionaries of the class
-    // hyphens-auto, from Tela's packages hyphen/en, hyphen/es and
-    // hyphen/fr or tela.HyphenationPatterns. Without them no
+    // hyphens-auto, from Tela's packages hyphen/de, hyphen/en, hyphen/es
+    // and hyphen/fr or tela.HyphenationPatterns. Without them no
     // word is hyphenated (soft hyphens still break) and the binary
     // carries no patterns. Text is hyphenated in its language (h.Lang,
     // else the app's default, tela.SetDefaultLang) when one of them is for
@@ -5561,7 +5561,7 @@ type Hyphenation core.Hyphenation
 
 Hyphenation is the hyphenation dictionary of a language, for [`App`](#type-app).Hyphenation: what the hyphens-auto class breaks words with. Text is hyphenated in its language (h.Lang, else the app's default language: [`SetDefaultLang`](#func-setdefaultlang), package i18n's locale, else the user's), when the app brings a dictionary for it; text of no known language is not, as in browsers. Declare the language of text that can be in another one than the user's. Without App.Hyphenation a binary carries no patterns. Soft hyphens (U+00AD, "\\u00ad" in Go strings) break words whatever the dictionaries, unless the class hyphens-none is set.
 
-Take one from Tela's packages, hyphen/en (en.US, en.GB), hyphen/es (es.Spanish) and hyphen/fr (fr.French), or make one with [`HyphenationPatterns`](#func-hyphenationpatterns):
+Take one from Tela's packages, hyphen/de (de.German), hyphen/en (en.US, en.GB), hyphen/es (es.Spanish) and hyphen/fr (fr.French), or make one with [`HyphenationPatterns`](#func-hyphenationpatterns):
 
 ```go
 import "github.com/kuronosu/tela/hyphen/en"
@@ -5582,7 +5582,7 @@ A text's language picks a dictionary as Chromium does: "en" and "en-US" use Amer
 func HyphenationPatterns(lang, patterns, exceptions string) Hyphenation
 ```
 
-HyphenationPatterns returns the dictionary of TeX hyphenation patterns for the text whose language is lang, a BCP 47 tag ("it", "pt-BR", "de-1996"; the dictionary Chromium calls so), for languages without a Tela package. patterns is the text of a patterns file in hyph-utf8's format (hyph-\*.pat.txt: letters with the digits of Liang's algorithm between them, such as "hy3ph", separated by white space; % starts a comment) and exceptions that of an exceptions file (hyph-\*.hyp.txt: words with hyphens where they break, such as "ta-ble"), "" for none. The letters of the patterns, and their capitals, are the alphabet: a word with another letter does not break.
+HyphenationPatterns returns the dictionary of TeX hyphenation patterns for the text whose language is lang, a BCP 47 tag ("it", "pt-BR", "de-1901"; the dictionary Chromium calls so), for languages without a Tela package. patterns is the text of a patterns file in hyph-utf8's format (hyph-\*.pat.txt: letters with the digits of Liang's algorithm between them, such as "hy3ph", separated by white space; % starts a comment) and exceptions that of an exceptions file (hyph-\*.hyp.txt: words with hyphens where they break, such as "ta-ble"), "" for none. The letters of the patterns, and their capitals, are the alphabet: a word with another letter does not break.
 
 An empty pattern text or a malformed tag makes [`Run`](#func-run) return an error before the window opens; patterns that do not compile are logged when text first needs them, and the text is not hyphenated (in tests, telatest fails at Mount).
 

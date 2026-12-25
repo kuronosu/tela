@@ -25,7 +25,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### Text and fonts
 
-- **Hyphenation (ADR-270):** a word does not break inside a ligature (`of-fice` in Source Serif 4, where ffi is one glyph), but at its other points; Chromium shapes both halves again. There is no German dictionary: Chromium's patterns (hyph-utf8's de-1996, MIT license) are about 70 KB compressed.
+- **Hyphenation (ADR-270):** a word does not break inside a ligature (`of-fice` in Source Serif 4, where ffi is one glyph), but at its other points; Chromium shapes both halves again.
 - **Fonts (ADR-269):** in text without a language, an installed CJK family that has every character wins over one that lacks some, so Japanese with a Chinese name in it may be all in a Chinese font. An installed family is emboldened by the @font-face rule (from 600, if it has nothing from 600); Chromium on Linux emboldens a named one more than 200 above its weight.
 - **Font memory (ADR-279):** go-text gets the full glyf and gvar of a variable font without HVAR or GPOS lookups, the outlines of any font with kerx, and always CFF2: it reads glyph extents and advances from its own copy of the tables.
 - **Selection (ADR-271):**

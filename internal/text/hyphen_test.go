@@ -123,7 +123,7 @@ func TestHyphenCompactForm(t *testing.T) {
 		t.Error("a malformed compact form loads")
 	}
 	// The packages' dictionaries load.
-	for _, h := range []*Hyphenator{testHyphenUS(), testHyphenGB(), testHyphenES(), testHyphenFR()} {
+	for _, h := range []*Hyphenator{testHyphenUS(), testHyphenGB(), testHyphenDE(), testHyphenES(), testHyphenFR()} {
 		if err := h.Load(); err != nil {
 			t.Errorf("%s: %v", h.Lang(), err)
 		}
@@ -145,16 +145,16 @@ func TestHyphenLocale(t *testing.T) {
 			t.Errorf("hyphenLocale(%q) = %q, want %q", c.lang, got, c.want)
 		}
 	}
-	us, gb, es := testHyphenUS(), testHyphenGB(), testHyphenES()
+	us, gb, de, es := testHyphenUS(), testHyphenGB(), testHyphenDE(), testHyphenES()
 	c := NewCollection()
 	if c.hyphenator("en") != nil {
 		t.Error("a collection without dictionaries has one")
 	}
-	c.SetHyphenators([]*Hyphenator{us, gb, es})
+	c.SetHyphenators([]*Hyphenator{us, gb, de, es})
 	for _, k := range []struct {
 		lang string
 		want *Hyphenator
-	}{{"en", us}, {"en-US", us}, {"en-GB", gb}, {"en-NZ", gb}, {"es-AR", es}, {"fr", nil}, {"", nil}} {
+	}{{"en", us}, {"en-US", us}, {"en-GB", gb}, {"en-NZ", gb}, {"de", de}, {"de-AT", de}, {"de-CH", de}, {"es-AR", es}, {"fr", nil}, {"", nil}} {
 		if got := c.hyphenator(k.lang); got != k.want {
 			t.Errorf("%q: %v, want %v", k.lang, got, k.want)
 		}

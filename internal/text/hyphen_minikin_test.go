@@ -147,6 +147,7 @@ var hyphenCases = []struct {
 }{
 	{"en-us", testHyphenUS, "hyphenation typography paragraph extraordinary internationalization considerations demonstrates characters representation table present project associate academy", 300},
 	{"en-gb", testHyphenGB, "hyphenation typography paragraph extraordinary internationalisation colour programme behaviour", 200},
+	{"de-1996", testHyphenDE, "silbentrennung typografie außerordentlich internationalisierung donaudampfschifffahrtsgesellschaft geschwindigkeitsbegrenzung straßenbahnhaltestelle übersetzung zucker fenster entwicklung veröffentlichung verantwortungsbewusstsein größenordnung urinstinkt", 250},
 	{"es", testHyphenES, "hiperinflación latinoamericana desestabilizó extraordinariamente economías tipografía separación palabras computadora desarrollador internacionalización ferrocarril construcción murciélago pingüino lluvia carretera inconstitucionalidad otorrinolaringólogo", 250},
 	{"fr", testHyphenFR, "typographie extraordinaire internationalisation développement anticonstitutionnellement aujourd’hui l’ordinateur bibliothèque œuvres connaissance", 200},
 }

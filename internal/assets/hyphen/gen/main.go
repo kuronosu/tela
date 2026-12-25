@@ -13,17 +13,19 @@ import (
 	"github.com/kuronosu/tela/internal/text"
 )
 
-// dict is one dictionary: its source files in src/<name>/ and its output.
+// dict is one dictionary: its source files in src/<dir>/ and its output.
 type dict struct {
+	dir  string // in src
 	name string // hyph-<name>.pat.txt and the optional hyph-<name>.hyp.txt
 	out  string
 }
 
 var dicts = []dict{
-	{"en-us", "en/en-us.hyph"},
-	{"en-gb", "en/en-gb.hyph"},
-	{"es", "es/es.hyph"},
-	{"fr", "fr/fr.hyph"},
+	{"en-us", "en-us", "en/en-us.hyph"},
+	{"en-gb", "en-gb", "en/en-gb.hyph"},
+	{"de", "de-1996", "de/de.hyph"},
+	{"es", "es", "es/es.hyph"},
+	{"fr", "fr", "fr/fr.hyph"},
 }
 
 func main() {
@@ -35,7 +37,7 @@ func main() {
 
 func run() error {
 	for _, d := range dicts {
-		base := filepath.Join("src", d.name, "hyph-"+d.name)
+		base := filepath.Join("src", d.dir, "hyph-"+d.name)
 		pat, err := os.ReadFile(base + ".pat.txt")
 		if err != nil {
 			return err
