@@ -12,7 +12,7 @@
 ## Current status
 
 - **Done:** phases 1–35. The latest version prepared is `v0.14.17` (phase 35, Web, and what followed it); the tag does not exist yet. Work after it is in `Unreleased` of the changelog. Versions follow ADR-208.
-- **In progress:** everything open here and in the limitations, on the branch `pending`, by the owner's decision of 2026-12-24: what users notice, accessibility, text and fonts, SVG and printing, Game input, audio and video files (done), performance and GPU, touch and the camera on desktops, a smaller binary, and the system's codecs (H.264, HEVC and AAC): all written but the cost of the semantics tree, below.
+- **In progress:** everything open here and in the limitations, on the branch `pending`, by the owner's decision of 2026-12-24: what users notice, accessibility, text and fonts, SVG and printing, Game input, audio and video files (done), performance and GPU, touch and the camera on desktops, a smaller binary, and the system's codecs (H.264, HEVC and AAC): all written.
 - **Next step:** finish the reviews of the code by area, with their fixes; then a review of the documentation, the full suite and the merge into `main`.
 
 ### Waits for the owner
@@ -61,7 +61,6 @@ What the bridges of ADR-246 and ADR-376 leave out.
   - The client test of CI runs in the app's process, which is answered off the main thread; a client out of the process should check the main thread, the way VoiceOver comes
   - `TelaAccessElement` answers the old attribute API itself, because AppKit ignored the protocol methods on macOS 26 (declaring the protocol was not tried)
   - Role descriptions are in English where AppKit has none; `AXFontName` holds the family; no `AXColumn` elements, scroll bars or scroll by an amount; what was added with ADR-387 has never run on a Mac
-- [ ] Cost of the semantics tree (ADR-277): a wheel notch sends every node that moved, because the bridges get window coordinates (12 ms for 8,600 nodes); less needs bounds relative to the scroll container in the platform contract
 
 ## Known limitations and live checks
 

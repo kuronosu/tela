@@ -243,13 +243,13 @@ func (t *Tree) semUnion(n *semantics.Node, r gfx.Rect, s *Box) (loose bool) {
 // placedSemantics returns the tree of root, made for the bridges, in window
 // coordinates, as the other consumers of semantics have it.
 func placedSemantics(root *semantics.Node) *semantics.Node {
-	at := map[semantics.NodeID]gfx.Point{}
+	at := map[semantics.NodeID]gfx.Point{} // of the nodes whose content starts elsewhere than the window
 	var place func(n *semantics.Node) *semantics.Node
 	place = func(n *semantics.Node) *semantics.Node {
 		c := *n
 		d := at[n.Scroller]
-		if n.Origin != (gfx.Point{}) || n.Kind == semantics.KindRoot {
-			at[n.ID] = d.Add(n.Origin)
+		if o := d.Add(n.Origin); o != (gfx.Point{}) {
+			at[n.ID] = o
 		}
 		if n.Bounds != (gfx.Rect{}) {
 			c.Bounds = n.Bounds.Translate(d.X, d.Y)

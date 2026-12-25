@@ -108,6 +108,13 @@ func (x *accessWindow) sync() []platform.AccessID {
 	if d := x.at.diff(x.tr); d != "" {
 		x.t.Error(d)
 	}
+	x.tr.Semantics().Walk(func(n *semantics.Node) bool { // tests and tools
+		got, want := accessRect(n.Bounds), x.at.tree.Bounds(platform.AccessID(n.ID))
+		if d := max(got.X-want.X, want.X-got.X, got.Y-want.Y, want.Y-got.Y); d > 0.01 {
+			x.t.Errorf("node %d (%s %q) is at %v for the tools, want %v", n.ID, n.Role, n.Text, got, want)
+		}
+		return true
+	})
 	var ids []platform.AccessID
 	for i := range u.Nodes {
 		ids = append(ids, u.Nodes[i].ID)
@@ -171,6 +178,10 @@ func TestAccessPlaces(t *testing.T) {
 			x.scroll("b", y(50))
 			x.scroll("a", y(33))
 			x.scroll("b", y(20))
+		}},
+		{"nested at the corner", div(Class("p-4"), div(Key("a"), Class("h-40 overflow-auto"), div(Key("b"), Class("h-20 overflow-auto"), rows(9)), rows(9))), func(x *accessWindow) {
+			x.scroll("b", y(50))
+			x.scroll("a", y(33))
 		}},
 		{"hidden overflow", div(div(Key("a"), Class("h-20 overflow-hidden"), rows(9))), func(x *accessWindow) { x.scroll("a", y(50)) }},
 		{"sideways", div(div(Key("a"), Class("w-40 overflow-x-auto"), div(Class("w-[900px]"), Text("wide")))), func(x *accessWindow) { x.scroll("a", gfx.Point{X: 200}) }},
