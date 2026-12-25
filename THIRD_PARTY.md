@@ -596,3 +596,10 @@ Module dependencies (ARCHITECTURE §2), not vendored. The modules with a section
   This software is distributed without any warranty.
   See <http://creativecommons.org/publicdomain/zero/1.0/>.
   ```
+
+## Apple's public certificates (data)
+
+- **Source:** https://www.apple.com/certificateauthority/ (`AppleWWDRCAG3.cer` and `AppleIncRootCertificate.cer`)
+- **License:** public certificates that Apple Inc. gives for use with its certification authority, under https://www.apple.com/certificateauthority/
+- **Used in:** `cmd/tela/internal/ipa/certs/` (unchanged)
+- **Notes:** The chain that goes in the signature of an iPhone app (ADR-420): the Worldwide Developer Relations intermediate G3 (SHA-256 `dcf21878c77f4198e4b4614f03d696d89c66c66008d4244e1b99161aac91601f`, to 2030-02-20), which issues the certificates of iOS development and distribution, and the Apple Root CA that signed it (SHA-256 `b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024`, to 2035-02-09).
