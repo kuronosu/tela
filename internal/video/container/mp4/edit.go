@@ -21,6 +21,12 @@ const (
 type edit struct {
 	at       time.Duration
 	from, to int64
+	key      int64 // the sample to read it from, and 1, once it is known (first)
+}
+
+// time is when an edit shows a tick.
+func (e *edit) time(v int64, timescale uint64) time.Duration {
+	return time.Duration(satAdd(int64(cio.Time(satAdd(v, -e.from), 1, timescale)), int64(e.at)))
 }
 
 // readEdits reads the edit list. The empty edits before a real one delay it.
@@ -81,7 +87,7 @@ func (t *track) readEdits(b []byte, m *movie) error {
 
 // use makes the times of the track those of an edit.
 func (t *track) use(i int) {
-	t.edit = i
+	t.edit, t.part = i, i
 	t.empty, t.mediaTime = t.edits[i].at, t.edits[i].from
 }
 
@@ -119,36 +125,71 @@ func (t *track) more() bool {
 			c.done = true
 			return false
 		}
+		part, k := t.part, t.first(t.edit+1)
 		t.use(t.edit + 1)
-		at := t.edits[t.edit].at
-		var k uint32
-		if t.info.Kind == media.KindVideo {
-			k, _, _ = t.keyAt(at)
-		} else {
-			k = t.sampleAt(at - preroll)
-		}
-		// What was read is decoded, and is not read again unless the edit goes
-		// back in the media: by more than the rounding of the times of the movie,
-		// which are coarser than the track's.
-		if k > c.sample || t.edits[t.edit].from < t.edits[t.edit-1].to-int64(t.timescale/10) {
+		if k > c.sample || t.back(t.edit) {
 			t.cur = t.seekSample(k)
+		} else {
+			t.part = part
 		}
 	}
 }
 
-// shown is when a sample is shown: media.Hidden for a frame that no edit shows.
-// The sound before an edit has the times before it, which played.
+// first is the sample to read an edit from.
+func (t *track) first(i int) uint32 {
+	e := &t.edits[i]
+	if e.key == 0 {
+		edit, part := t.edit, t.part
+		t.use(i)
+		var k uint32
+		if t.info.Kind == media.KindVideo {
+			k, _, _ = t.keyAt(e.at)
+		} else {
+			k = t.sampleAt(e.at - preroll)
+		}
+		e.key = int64(k) + 1
+		t.use(edit)
+		t.part = part
+	}
+	return uint32(e.key - 1)
+}
+
+// back reports whether an edit goes back in the media from the one before it. What was
+// read is decoded, and is not read again unless it does: by more than the rounding of the
+// times of the movie, which are coarser than the track's.
+func (t *track) back(i int) bool {
+	return t.edits[i].from < t.edits[i-1].to-int64(t.timescale/10)
+}
+
+// shown is when the sample that was read last is shown: media.Hidden for a frame that no
+// edit shows. The sound before an edit has the times before it, which played.
 func (t *track) shown(s sample) time.Duration {
 	v := satAdd(s.dts, s.cto)
-	if t.edits != nil && t.info.Kind == media.KindVideo {
-		switch e := t.edits[t.edit]; {
-		case v >= e.to, t.edit > 0 && satAdd(v, int64(s.dur)) <= e.from:
-			return media.Hidden
-		case t.edit > 0 && v < e.from:
-			return e.at // the frame of its start
-		}
+	if t.edits == nil || t.info.Kind != media.KindVideo {
+		return t.time(v)
 	}
-	return t.time(v)
+	// A frame that is decoded before the end of an edit may be of the next one, if the
+	// samples go on into it.
+	i := t.edit
+	for v >= t.edits[i].to && i+1 < len(t.edits) && !t.back(i+1) && t.first(i+1) < t.cur.sample {
+		i++
+	}
+	switch e := &t.edits[i]; {
+	case v >= e.to, i > 0 && satAdd(v, int64(s.dur)) <= e.from:
+		return media.Hidden
+	case i > 0 && v < e.from:
+		return e.at // the frame of its start
+	default:
+		return e.time(v, t.timescale)
+	}
+}
+
+// place is where the frame of a tick goes among the others (media.Packet).
+func (t *track) place(v int64) time.Duration {
+	if t.edits == nil {
+		return t.time(v)
+	}
+	return t.edits[t.part].time(v, t.timescale)
 }
 
 // entry is a sample entry other than the one that the track tells of.

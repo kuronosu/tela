@@ -30,6 +30,8 @@ type track struct {
 	// All of them, if there are several, and the one being read.
 	edits []edit
 	edit  int
+	// part is the edit since which the samples are read one after another.
+	part int
 	// early is how long before its decode time a sample may be shown, in
 	// ticks, for the end of an edit.
 	early int64

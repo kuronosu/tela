@@ -385,7 +385,7 @@ func (d *demuxer) read(s sample) (media.Packet, error) {
 		Track:    t.info.ID,
 		PTS:      t.shown(s),
 		DTS:      t.time(s.dts),
-		Place:    t.time(satAdd(s.dts, s.cto)),
+		Place:    t.place(satAdd(s.dts, s.cto)),
 		Duration: cio.Time(int64(s.dur), 1, t.timescale),
 		Key:      s.key,
 		Data:     data,

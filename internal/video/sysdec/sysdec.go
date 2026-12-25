@@ -154,11 +154,7 @@ const start = 1 << 40
 
 // place returns the time of a packet for the codec.
 func (d *decoder) place(p media.Packet) int64 {
-	t := p.PTS
-	if t == media.Hidden {
-		t = p.Place
-	}
-	at := int64(t/100) + d.from
+	at := int64(p.Place/100) + d.from
 	if p.Key && at <= d.most { // a key frame comes after all that is before it in the file
 		d.from += d.most + gap - at
 		at = d.most + gap

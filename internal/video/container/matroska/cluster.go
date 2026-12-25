@@ -328,6 +328,7 @@ func (d *demuxer) block(b []byte, simple bool, dur int64, key bool) error {
 			Track:    t.info.ID,
 			PTS:      at,
 			DTS:      at,
+			Place:    at,
 			Duration: each,
 			Key:      key,
 			Data:     f,
