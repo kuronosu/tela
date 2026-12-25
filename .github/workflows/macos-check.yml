@@ -1,0 +1,61 @@
+name: macOS decoders
+
+on:
+  push:
+    branches: [check-macos-codecs]
+
+permissions:
+  contents: read
+
+jobs:
+  decoders:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: The Mac
+        run: sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.model
+      - name: What its hardware decodes, as Swift sees it
+        continue-on-error: true
+        run: |
+          cat > /tmp/p.swift <<'S'
+          import VideoToolbox
+          let all: [(String, CMVideoCodecType)] = [("H264", kCMVideoCodecType_H264), ("HEVC", kCMVideoCodecType_HEVC), ("VP9", kCMVideoCodecType_VP9), ("AV1", kCMVideoCodecType_AV1)]
+          for (n, c) in all { print(n, VTIsHardwareDecodeSupported(c)) }
+          VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9)
+          VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_AV1)
+          for (n, c) in all {
+            print("after registering", n, VTIsHardwareDecodeSupported(c))
+            var f: CMVideoFormatDescription?
+            CMVideoFormatDescriptionCreate(allocator: nil, codecType: c, width: 1280, height: 720, extensions: nil, formatDescriptionOut: &f)
+            var s: VTDecompressionSession?
+            print("  a session without a box:", VTDecompressionSessionCreate(allocator: nil, formatDescription: f!, decoderSpecification: nil, imageBufferAttributes: nil, outputCallback: nil, decompressionSessionOut: &s))
+          }
+          S
+          swiftc -o /tmp/p /tmp/p.swift && /tmp/p
+      - name: The frameworks
+        if: success() || failure()
+        run: go test -count=1 -v -run 'Load|Signal' ./internal/video/videotoolbox ./internal/video/audiotoolbox ./internal/darwin
+      - name: The decoders
+        if: success() || failure()
+        env:
+          TELA_LIVE: "1"
+        run: go test -count=1 -v -timeout 10m -run LiveDecoders ./internal/video/videotoolbox
+      - name: The decoders, three times with much garbage collection
+        if: success() || failure()
+        env:
+          TELA_LIVE: "1"
+          GOGC: "1"
+        run: go test -count=3 -timeout 10m -run LiveDecoders ./internal/video/videotoolbox
+      - name: The rest of video and audio
+        if: success() || failure()
+        run: go test -count=1 -timeout 15m ./internal/video/... ./video/... ./audio
