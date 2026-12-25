@@ -35,6 +35,15 @@ const (
 	textScaleFactorName = "TextScaleFactor"
 )
 
+// The metrics of rawPointers.
+const (
+	smMousePresent         = 19
+	smDigitizer            = 94
+	smMaximumTouches       = 95
+	smConvertibleSlateMode = 0x2003
+	smSystemDocked         = 0x2004
+)
+
 // readSettings reads the system settings: the app color mode, whether the
 // system animates window contents, the double-click time, the accent color,
 // high contrast, the text scale and the pointers.

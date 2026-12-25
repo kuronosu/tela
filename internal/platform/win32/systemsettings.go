@@ -54,12 +54,6 @@ type rawPointers struct {
 }
 
 const (
-	smMousePresent         = 19
-	smDigitizer            = 94
-	smMaximumTouches       = 95
-	smConvertibleSlateMode = 0x2003
-	smSystemDocked         = 0x2004
-
 	nidIntegratedTouch = 0x01
 	nidExternalTouch   = 0x02
 	nidReady           = 0x80
