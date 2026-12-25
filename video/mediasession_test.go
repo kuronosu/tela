@@ -16,8 +16,10 @@ func TestMediaSession(t *testing.T) {
 	var c clip
 	nexts := 0
 	c.app = telatest.MountFunc(t, func() tela.Node {
-		c.Player = video.UsePlayer(file(t, webm))
-		video.UseMediaSession(c.Player, video.MediaSession{Title: "The ramp", OnNext: func() { nexts++ }})
+		repeat, setRepeat := tela.UseState(video.RepeatOff)
+		c.Player = video.UsePlayer(file(t, webm), video.Loop(repeat == video.RepeatOne))
+		video.UseMediaSession(c.Player, video.MediaSession{Title: "The ramp", OnNext: func() { nexts++ },
+			Repeat: repeat, OnRepeat: setRepeat.Set})
 		return Div(c.View(Class("w-[64px]"), TestID("video")))
 	}, telatest.Size(200, 100))
 	m := c.app.MediaSession()
@@ -44,6 +46,10 @@ func TestMediaSession(t *testing.T) {
 	c.app.SendMediaAction("stop")
 	if m := c.app.MediaSession(); m.State != "none" || nexts != 1 || !c.Paused.Get() || c.shown(t) != 0 {
 		t.Errorf("stopped: %q, %d nexts, frame %d", m.State, nexts, c.shown(t))
+	}
+	c.app.SetMediaRepeat("one")
+	if m := c.app.MediaSession(); m.Repeat != "one" {
+		t.Errorf("it repeats %q", m.Repeat)
 	}
 	c.app.ExpectIdle()
 }

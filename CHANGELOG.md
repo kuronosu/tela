@@ -82,7 +82,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `tela dev` carries the location, the screen kept on, the network, the badge, unsaved changes and the share sheet, as in a plain run (ADR-375).
 - On Linux, what the user selects goes to the primary selection, and a middle click pastes it in a text field, on X11 and on a Wayland compositor that has it. A password never goes there.
 - A double click on Windows selects the spaces after the word too, and a right click on a Mac selects the word under it, or the text of its link, before `OnContextMenu`.
-- `video.UseMediaSession`: a video in the system's media controls, with the media keys, as a sound has with `audio.UseMediaSession`. `examples/player` has both (ADR-408).
+- `video.UseMediaSession`: a video in the system's media controls, with the media keys, as a sound has with `audio.UseMediaSession`, and `video.RepeatMode` for its `Repeat`. `examples/player` has both (ADR-408).
 - Shuffle and repeat in the system's media controls on Linux, Windows and macOS: `Shuffle` with `OnShuffle` and `Repeat` with `OnRepeat` in `audio.MediaSession`. In `telatest`, `App.SetMediaShuffle` and `App.SetMediaRepeat` (ADR-408).
 - `audio.Live` and `video.Live`: a source for a radio, a broadcast or a camera. `Pause` ends its connection, and `Play` opens another and plays what is on now (ADR-408).
 - Touch screens on Windows and on Linux, on Wayland and on X11 with XInput 2.2: a finger scrolls, pans and clicks as in a browser, and is a pointer of its own in `OnPointerDown` and the others (ADR-410). It was no input at all on Wayland and a mouse on X11 and Windows.

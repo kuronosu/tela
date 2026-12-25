@@ -6,6 +6,18 @@ import "github.com/kuronosu/tela/audio"
 // sound: that of package audio.
 type MediaSession = audio.MediaSession
 
+// RepeatMode is the Repeat of a [MediaSession].
+type RepeatMode = audio.RepeatMode
+
+const (
+	// RepeatOff stops at the end of the list.
+	RepeatOff = audio.RepeatOff
+	// RepeatOne plays the same one again, with [Loop].
+	RepeatOne = audio.RepeatOne
+	// RepeatAll goes on with the start of the list.
+	RepeatAll = audio.RepeatAll
+)
+
 // UseMediaSession puts what player plays in the system's media controls ("now
 // playing"), and answers the media keys, for as long as the component is
 // mounted and the player has a source:
