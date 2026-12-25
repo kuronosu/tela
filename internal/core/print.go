@@ -325,7 +325,8 @@ type PrintPage struct {
 	// [Top, End). The next page starts at or after End, unless the page
 	// ends inside a row whose items break each on its own (parallel
 	// flows): the next page starts where the tallest rest of its items
-	// would start were it to end where the row ends.
+	// would start were it to end where the row ends. Both are the document's
+	// end on a page after it, which shows the rest of an absolute box.
 	Top, End float32
 }
 
@@ -1235,7 +1236,7 @@ type pageBox struct {
 // rows in order, and gaps where it may break. parts are its parts on the
 // pages, in page order (collectParts). abs marks the flow of an absolutely
 // positioned box inside the box it is placed in: it changes nothing of where
-// the pages break, and breaks where they do (findAbs).
+// the pages break, and breaks where they do (breakAbs).
 type pageFlow struct {
 	item    int
 	abs     bool
