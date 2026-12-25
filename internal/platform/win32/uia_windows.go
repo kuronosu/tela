@@ -5,6 +5,7 @@ package win32
 import (
 	"image"
 	"math"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -76,9 +77,8 @@ import (
 //     while) returns UIA_E_ELEMENTNOTAVAILABLE. Creation and removal hold
 //     the cache's mutex together with the snapshot swap, so an object is
 //     never created for a node the current snapshot does not expose.
-//     UiaDisconnectProvider is called for the window's root alone
-//     (close), not per node: whether it is safe in the middle of an update
-//     was never shown.
+//     Then UiaDisconnectProvider makes UIA give it up, although a client
+//     holds its element (uiaDisconnect).
 //   - Text and tables (ADR-376). Their contents are made on the client's
 //     thread when it asks, from the snapshot, and the last one is kept; an
 //     update makes none. The root has the text of the window, as
@@ -494,6 +494,9 @@ type uiaBridge struct {
 	top    atomic.Int32  // the hidden band above the content (overlay.go)
 	closed atomic.Bool
 	root   *uiaNode // the fragment root: the current tree's root
+	// host is the window's own provider, kept from close on (a window
+	// that is gone gives none) until the root goes.
+	host atomic.Uintptr
 
 	// mu guards nodes, and orders object creation with snapshot swaps.
 	mu    sync.Mutex
@@ -534,6 +537,11 @@ func newUIABridge(hwnd uintptr, scale float64, top int) *uiaBridge {
 	b.snap.Store(newUIASnapshot(nil))
 	b.setGeometry(scale, top)
 	b.root = b.newNode(0, true)
+	b.root.srv.final = func() {
+		if h := b.host.Load(); h != 0 {
+			comObject(h).release()
+		}
+	}
 	return b
 }
 
@@ -669,9 +677,7 @@ func (b *uiaBridge) apply(u *platform.AccessUpdate) {
 	if uiaListening() {
 		b.raise(uiaEvents(old, cur, u, b.known), gone)
 	}
-	for _, n := range gone {
-		n.srv.release()
-	}
+	uiaDisconnect(gone, nil)
 }
 
 // keepViews drops the text and the table made from old, so that they are not
@@ -693,6 +699,76 @@ func (b *uiaBridge) keepViews(old, cur *uiaSnapshot, same bool) {
 			next = &uiaGridCache{tree: cur.tree, id: c.id, t: c.t}
 		}
 		b.grid.CompareAndSwap(c, next)
+	}
+}
+
+// --- nodes that are gone ---
+
+// uiaGone are the objects to disconnect from UIA: until then it keeps what a
+// client holds of a node that is gone. UiaDisconnectProvider calls other
+// processes, so it cannot run inside a message that another thread sent
+// (RPC_E_CANTCALLOUT_ININPUTSYNCCALL), it may dispatch messages of the
+// thread that calls it (Chromium posts a task for its root's), and a client
+// that hangs holds it. A thread of its own in the multithreaded apartment,
+// which UIA calls the providers from anyway, has none of that: the UI thread
+// never waits for it. It ends when there is nothing left.
+var uiaGone struct {
+	sync.Mutex
+	q       []*comServer
+	running bool
+}
+
+// uiaDisconnect gives up the cache's references to nodes (dead already),
+// and disconnects those that UIA holds.
+func uiaDisconnect(nodes map[platform.AccessID]*uiaNode, root *uiaNode) {
+	var held []*comServer
+	give := func(n *uiaNode) {
+		// The cache gives no more references: with its own alone, nobody
+		// else has the object.
+		if n.srv.refs.Load() == 1 || !available(procUiaDisconnectProvider) {
+			n.srv.release()
+		} else {
+			held = append(held, n.srv)
+		}
+	}
+	for _, n := range nodes {
+		give(n)
+	}
+	if root != nil {
+		give(root)
+	}
+	if held == nil {
+		return
+	}
+	uiaGone.Lock()
+	defer uiaGone.Unlock()
+	uiaGone.q = append(uiaGone.q, held...)
+	if !uiaGone.running {
+		uiaGone.running = true
+		go uiaDisconnectAll()
+	}
+}
+
+func uiaDisconnectAll() {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	r, _, _ := procCoInitializeEx.Call(0, 0) // COINIT_MULTITHREADED
+	for {
+		uiaGone.Lock()
+		q := uiaGone.q
+		uiaGone.q = nil
+		uiaGone.running = q != nil
+		uiaGone.Unlock()
+		if q == nil {
+			break
+		}
+		for _, s := range q {
+			procUiaDisconnectProvider.Call(s.iface(uiaIfSimple))
+			s.release()
+		}
+	}
+	if int32(uint32(r)) >= 0 {
+		procCoUninitialize.Call()
 	}
 }
 
@@ -822,15 +898,13 @@ func (b *uiaBridge) close() {
 	for _, n := range nodes {
 		n.dead.Store(true)
 	}
+	host := new(uintptr)
+	procUiaHostProviderFromHwnd.Call(b.hwnd, uintptr(unsafe.Pointer(host)))
+	b.host.Store(*host)
 	// Tells UIA the window has no provider any more (WM_DESTROY's rule).
 	procUiaReturnRawElementProvider.Call(b.hwnd, 0, 0, 0)
-	if available(procUiaDisconnectProvider) {
-		procUiaDisconnectProvider.Call(b.root.srv.iface(uiaIfSimple))
-	}
-	for _, n := range nodes {
-		n.srv.release()
-	}
-	b.root.srv.release()
+	// The root last: without it UIA does not find its elements.
+	uiaDisconnect(nodes, b.root)
 	b.takeActions()
 	b.text.Store(nil)
 	b.doc.Store(nil)
@@ -1053,10 +1127,15 @@ func uiaHostRawElementProvider(this, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
 	u := uiaNodeOf(this)
-	if u == nil || u.dead.Load() {
+	if u == nil {
 		return uiaEElementNotAvailable
 	}
 	if !u.root {
+		return sOK // a dead one too: see uiaDisconnect
+	}
+	if h := u.b.host.Load(); h != 0 {
+		comObject(h).call(vtAddRef)
+		*(*uintptr)(ptrFromUintptr(ret)) = h
 		return sOK
 	}
 	r, _, _ := procUiaHostProviderFromHwnd.Call(u.b.hwnd, ret)
@@ -1138,10 +1217,10 @@ func uiaFragmentRoot(this, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
 	u := uiaNodeOf(this)
-	if u == nil || u.dead.Load() {
+	if u == nil {
 		return uiaEElementNotAvailable
 	}
-	u.b.root.srv.addRef()
+	u.b.root.srv.addRef() // for a dead one too: see uiaDisconnect
 	return out(ret, u.b.root, uiaIfRoot)
 }
 

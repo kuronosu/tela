@@ -3,12 +3,17 @@
 package win32
 
 import (
+	"bufio"
 	"errors"
+	"flag"
 	"fmt"
 	"image/color"
 	"math"
+	"os"
+	"os/exec"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -60,6 +65,9 @@ const (
 	vtUIARemoveAllEventHandlers    = 41
 	vtUIAAddNotificationHandler    = 68 // IUIAutomation5
 	vtElemFindFirst                = 5
+	vtElemFindAll                  = 6
+	vtElementArrayLength           = 3
+	vtElementArrayGet              = 4
 	vtElemGetCurrentPropertyValue  = 10
 	vtElemGetCurrentPatternAs      = 14
 	vtElemCurrentName              = 23
@@ -654,4 +662,139 @@ func TestLiveUIAProperties(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// TestLiveUIADisconnect: UIA gives up the objects of the nodes that are
+// gone while a client, in another process as a screen reader is, still
+// holds their elements; and the UI thread does not wait for it.
+func TestLiveUIADisconnect(t *testing.T) {
+	const items = 200
+	list := func(first platform.AccessID) platform.AccessUpdate {
+		u := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+			{ID: 1, Kind: platform.AccessRoot, Bounds: platform.Rect{W: 400, H: 300}, Children: []platform.AccessID{2}},
+			{ID: 2, Kind: platform.AccessElement, Role: "list", Name: "Items"}}}
+		for i := range platform.AccessID(items) {
+			u.Nodes[1].Children = append(u.Nodes[1].Children, first+i)
+			u.Nodes = append(u.Nodes, platform.AccessNode{ID: first + i, Kind: platform.AccessElement, Role: "listitem", Name: "Item"})
+		}
+		return u
+	}
+	runUIAWindow(t, list(1000), func(c *uiaClient, root comObject, onUI func(f func(w *Window)), actions chan platform.AccessActionEvent) error {
+		hwnd := make(chan uintptr, 1)
+		onUI(func(w *Window) { hwnd <- w.hwnd })
+		if el, err := c.find(root, "Item", uiaListItemControlTypeID); err != nil { // the tree is there
+			return err
+		} else {
+			el.release()
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		cmd := exec.Command(exe, "-test.run=^TestLiveUIAHolder$", "-test.v", "-test.timeout=1m", fmt.Sprint(<-hwnd))
+		in, err := cmd.StdinPipe()
+		if err != nil {
+			return err
+		}
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			return err
+		}
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		defer cmd.Wait()
+		defer in.Close() // the other process ends
+		answers := bufio.NewScanner(out)
+		ask := func(q, want string) {
+			t.Helper()
+			fmt.Fprintln(in, q)
+			for answers.Scan() {
+				if a, ok := strings.CutPrefix(answers.Text(), "holder: "); ok {
+					if a != want {
+						t.Errorf("%s: %q, want %q", q, a, want)
+					}
+					return
+				}
+			}
+			t.Errorf("%s: the other process ended", q)
+		}
+		most := 0
+		for round := range platform.AccessID(5) {
+			ask("find", fmt.Sprint(items))
+			most = max(most, objects())
+			took := make(chan time.Duration)
+			onUI(func(w *Window) {
+				start := time.Now()
+				w.SetAccessibility(list(2000 + 1000*round))
+				took <- time.Since(start)
+			})
+			if d := <-took; d > time.Second {
+				t.Errorf("round %d: the update took %v", round, d)
+			}
+			waitDisconnected(t)
+			ask("name", fmt.Sprintf("%#x", uint32(uiaEElementNotAvailable)))
+		}
+		t.Logf("at most %d objects, %d at the end, with %d elements held", most, objects(), 5*items)
+		if n := objects(); n > items {
+			t.Errorf("%d objects of nodes that are gone are kept", n)
+		}
+		// The same when the window closes. What is left is the root and
+		// what the client of this process holds.
+		ask("find", fmt.Sprint(items))
+		closed := make(chan struct{})
+		onUI(func(w *Window) { w.Close(); close(closed) })
+		<-closed
+		waitDisconnected(t)
+		ask("name", fmt.Sprintf("%#x", uint32(uiaEElementNotAvailable)))
+		t.Logf("%d objects after the window closed", objects())
+		if n := objects(); n > 3 {
+			t.Errorf("%d objects of a window that closed are kept", n)
+		}
+		return nil
+	})
+}
+
+// TestLiveUIAHolder is the client of TestLiveUIADisconnect, which starts it
+// in another process with the window to look at: "find" finds the items of
+// the list and keeps their elements until the end, "name" asks one of the
+// last ones for its name.
+func TestLiveUIAHolder(t *testing.T) {
+	if flag.NArg() == 0 {
+		return // not started by it
+	}
+	var hwnd uintptr
+	fmt.Sscan(flag.Arg(0), &hwnd)
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	procCoInitializeEx.Call(0, coinitMultithreadedForUIA)
+	defer procCoUninitialize.Call()
+	c, err := newUIAClient(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := new(comObject)
+	if err := c.hr("ElementFromHandle", c.uia.call(vtUIAElementFromHandle, hwnd, uintptr(unsafe.Pointer(root)))); err != nil {
+		t.Fatal(err)
+	}
+	cond, err := c.condition(uiaNamePropertyID, uiaS("Item"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last comObject
+	for in := bufio.NewScanner(os.Stdin); in.Scan(); {
+		switch in.Text() {
+		case "find":
+			all, n := new(comObject), new(int32)
+			root.call(vtElemFindAll, uiaTreeScopeDescendants, uintptr(cond), uintptr(unsafe.Pointer(all)))
+			if last = *all; last != 0 {
+				last.call(vtElementArrayLength, uintptr(unsafe.Pointer(n)))
+			}
+			fmt.Printf("\nholder: %d\n", *n)
+		case "name":
+			el, name := new(comObject), new(uintptr)
+			last.call(vtElementArrayGet, 0, uintptr(unsafe.Pointer(el)))
+			fmt.Printf("\nholder: %#x\n", uint32(el.call(vtElemCurrentName, uintptr(unsafe.Pointer(name)))))
+		}
+	}
 }

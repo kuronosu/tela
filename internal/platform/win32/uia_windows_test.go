@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"slices"
 	"testing"
+	"time"
 	"unsafe"
 
 	"github.com/kuronosu/tela/internal/platform"
@@ -393,11 +394,28 @@ func intOf(t *testing.T, p uintptr, i int) int32 {
 	return *v
 }
 
+// waitDisconnected waits for the objects given to uiaDisconnect.
+func waitDisconnected(t *testing.T) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		uiaGone.Lock()
+		busy := uiaGone.running
+		uiaGone.Unlock()
+		if !busy {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("UiaDisconnectProvider did not return")
+		}
+	}
+}
+
 // newTestBridge returns a bridge at scale 1.5 with the tree of u. At the
 // end, every object it made must be released but by the bridge itself.
 func newTestBridge(t *testing.T, u platform.AccessUpdate) *uiaBridge {
 	t.Helper()
 	needUIA(t)
+	waitDisconnected(t)
 	before := objects()
 	b := newUIABridge(0, 1.5, 0)
 	b.apply(&u)
@@ -408,6 +426,7 @@ func newTestBridge(t *testing.T, u platform.AccessUpdate) *uiaBridge {
 			}
 		}
 		b.close()
+		waitDisconnected(t)
 		if n := objects(); n != before {
 			t.Errorf("%d COM objects left", n-before)
 		}
@@ -831,6 +850,26 @@ func TestUIAWindowTextThroughVtables(t *testing.T) {
 	}
 	comObject(*enc).release()
 	comObject(*out).release()
+}
+
+// TestUIADisconnect: an object that somebody holds after its node is gone
+// answers that it is not available, and the bridge gives its reference up.
+func TestUIADisconnect(t *testing.T) {
+	b := newTestBridge(t, loginTree())
+	button := b.provider(8)
+	u := loginTree()
+	u.Nodes = u.Nodes[1:2]
+	u.Nodes[0].Children = []platform.AccessID{3, 5, 6}
+	b.apply(&u)
+	waitDisconnected(t)
+	if r := button.srv.refs.Load(); r != 1 {
+		t.Errorf("%d references, want the client's", r)
+	}
+	v := new(variant)
+	if hr := uiaCall(button.srv.iface(uiaIfSimple), 5, uiaNamePropertyID, uintptr(unsafe.Pointer(v))); hr != uiaEElementNotAvailable {
+		t.Errorf("GetPropertyValue = %#x", hr)
+	}
+	button.srv.release()
 }
 
 func TestUIARelationsThroughVtables(t *testing.T) {
