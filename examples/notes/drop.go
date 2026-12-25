@@ -80,7 +80,7 @@ func (dropOverlay) Build() tela.Node {
 			Icon(icons.Download, Class("size-5"), AriaHidden(true))),
 		Div(Class("flex flex-col items-center gap-1"),
 			Span(Class("text-lg font-semibold tracking-tight"), Text("Drop to import")),
-			Span(Class("text-[13px] text-muted-foreground"), Text("Text and Markdown files, or text, become new notes.")),
+			Span(Class("text-[0.8125rem] text-muted-foreground"), Text("Text and Markdown files, or text, become new notes.")),
 		),
 	)
 }

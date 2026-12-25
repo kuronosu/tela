@@ -85,18 +85,18 @@ func (p TasksTable) Build() tela.Node {
 					return Span(Class("font-mono text-xs text-muted-foreground"), Text(r.Task.Key))
 				}},
 				{ID: "title", Header: "Task", Width: "minmax(16rem,1fr)", Sortable: true, CellProps: slide, Cell: func(r Row) tela.Node {
-					return Span(Class("text-[13px] font-medium transition-colors", when(r.Done, "text-muted-foreground line-through")), Text(r.Task.Title))
+					return Span(Class("text-[0.8125rem] font-medium transition-colors", when(r.Done, "text-muted-foreground line-through")), Text(r.Task.Title))
 				}},
 				{ID: "tag", Header: "Team", Width: "8rem", Sortable: true, CellProps: slide, Cell: func(r Row) tela.Node {
-					return Span(Class("text-[13px] text-muted-foreground"), Text(r.Task.Tag))
+					return Span(Class("text-[0.8125rem] text-muted-foreground"), Text(r.Task.Tag))
 				}},
 				{ID: "priority", Header: "Priority", Width: "8.5rem", Sortable: true, CellProps: slide, Cell: func(r Row) tela.Node {
 					t := r.Task
-					return Span(Class("inline-flex items-center gap-2 text-[13px]"),
+					return Span(Class("inline-flex items-center gap-2 text-[0.8125rem]"),
 						Icon(priorityIcon[t.Priority], Class("size-3.5", when(t.Priority == 1, "text-primary"))), Text(priorityNames[t.Priority]))
 				}},
 				{ID: "due", Header: "Due", Width: "6.5rem", Align: kit.AlignRight, Sortable: true, CellProps: slide, Cell: func(r Row) tela.Node {
-					return Span(Class("text-[13px] text-muted-foreground"), Text(r.Task.Due))
+					return Span(Class("text-[0.8125rem] text-muted-foreground"), Text(r.Task.Due))
 				}},
 			},
 		})

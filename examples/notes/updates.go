@@ -88,10 +88,10 @@ func (u updateReady) Build() tela.Node {
 	return kit.Alert{
 		Role:             "status",
 		Icon:             icons.Download,
-		Class:            "gap-x-2 rounded-lg border-border bg-card/70 px-2.5 py-2 text-[12px]",
+		Class:            "gap-x-2 rounded-lg border-border bg-card/70 px-2.5 py-2 text-[0.75rem]",
 		Title:            fmt.Sprintf("Notes %s is ready", u.Version),
-		TitleClass:       "text-[12px] line-clamp-2",
-		DescriptionClass: "text-[12px] gap-2",
+		TitleClass:       "text-[0.75rem] line-clamp-2",
+		DescriptionClass: "text-[0.75rem] gap-2",
 		DescriptionContent: Fragment(
 			Text("Restart to use it."),
 			kit.Button{Variant: kit.Outline, Size: kit.Xs, OnClick: u.OnRestart, Text: "Restart"},

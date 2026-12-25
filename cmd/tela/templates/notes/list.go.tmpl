@@ -15,7 +15,7 @@ func searchBox(query string, set func(string), class string) tela.Node {
 	return Label(Class("relative flex", class),
 		Icon(icons.Search, Class("pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground")),
 		Input(Type("search"), AriaLabel("Search notes"), Placeholder("Search"), Bind(query, set),
-			Class("block h-9 w-full rounded-lg border border-border bg-card ps-9 pe-3 text-[13px] outline-none placeholder:text-muted-foreground",
+			Class("block h-9 w-full rounded-lg border border-border bg-card ps-9 pe-3 text-[0.8125rem] outline-none placeholder:text-muted-foreground",
 				"focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25")))
 }
 
@@ -53,7 +53,7 @@ func (l List) Build() tela.Node {
 				c.Note, c.Active, c.Preview = n, n.ID == l.Current, l.Previews
 				return tela.WithKey(c, n.ID)
 			}),
-			If(len(l.Notes) == 0, Span(Class("px-1 py-6 text-center text-[13px] text-muted-foreground"), Text(nothingText(l.Query)))),
+			If(len(l.Notes) == 0, Span(Class("px-1 py-6 text-center text-[0.8125rem] text-muted-foreground"), Text(nothingText(l.Query)))),
 		),
 	)
 }
@@ -144,13 +144,13 @@ func (c Card) button(name, cur, lines string, limit int) tela.Node {
 			"hover:border-input aria-[current=page]:border-gold/60 aria-[current=page]:ring-1 aria-[current=page]:ring-gold/25",
 			"focus-visible:ring-[3px] focus-visible:ring-ring/40"), // the last ring wins: after the current one
 		Span(Class("flex items-center gap-2"),
-			Span(Class("min-w-0 flex-1 truncate text-[14px] font-semibold tracking-tight"), Text(n.Heading())),
+			Span(Class("min-w-0 flex-1 truncate text-[0.875rem] font-semibold tracking-tight"), Text(n.Heading())),
 			If(n.Dirty(), Span(Class("size-1.5 shrink-0 rounded-full bg-gold"), AriaHidden(true))),
 			If(n.Locked, Icon(icons.Lock, Class("size-3 shrink-0 text-muted-foreground"), AriaHidden(true))),
 			If(n.Pinned, Icon(icons.Pin, Class("size-3 shrink-0 text-gold"), AriaHidden(true))),
 		),
-		If((c.Grid || c.Preview) && !n.Locked, Span(Class("text-start text-[13px] leading-5 text-muted-foreground", lines), Text(n.Snippet(limit)))),
-		Span(Class("flex items-center gap-1.5 text-[11px] text-muted-foreground"),
+		If((c.Grid || c.Preview) && !n.Locked, Span(Class("text-start text-[0.8125rem] leading-5 text-muted-foreground", lines), Text(n.Snippet(limit)))),
+		Span(Class("flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground"),
 			If(n.Folder != "", Span(Class("flex min-w-0 items-center gap-1"),
 				Icon(icons.Folder, Class("size-3 shrink-0")), Span(Class("truncate"), Text(n.Folder)))),
 			Span(Class("ms-auto shrink-0 tabular-nums"), Text(n.When())),

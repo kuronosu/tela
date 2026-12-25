@@ -98,6 +98,6 @@ func contactSheet(width int) tela.Node {
 	return Div(Class("flex h-[300px] flex-wrap content-start gap-3 overflow-hidden rounded-lg bg-muted p-4"), AriaHidden(true),
 		Range(len(thumbGradients), func(i int) tela.Node {
 			return Div(Class(fmt.Sprintf("flex shrink-0 items-end rounded-md bg-linear-to-br shadow-sm %s h-[%dpx] w-[%dpx]", thumbGradients[i], width*3/4, width)),
-				Span(Class("m-1.5 text-[10px] text-white/80 tabular-nums"), Textf("IMG_%04d", 1204+i)))
+				Span(Class("m-1.5 text-[0.625rem] text-white/80 tabular-nums"), Textf("IMG_%04d", 1204+i)))
 		}))
 }

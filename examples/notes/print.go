@@ -114,7 +114,7 @@ func (p printedPage) Build() tela.Node {
 		// The heading stays with the first lines of the text.
 		If(title != "" || len(meta) > 0 || len(n.Tags()) > 0,
 			Div(Class("flex flex-col gap-1.5 border-b border-border pb-4 break-after-avoid"),
-				If(title != "", H1(Class("text-[28px] leading-9 font-semibold tracking-tight"), Text(title))),
+				If(title != "", H1(Class("text-[1.75rem] leading-9 font-semibold tracking-tight"), Text(title))),
 				Div(Class("flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"),
 					Text(strings.Join(meta, " · ")),
 					Map(n.Tags(), func(t string) tela.Node {
@@ -135,7 +135,7 @@ func (p printedPage) Build() tela.Node {
 var printStyle = func() kit.Style {
 	s := kit.DefaultStyle()
 	m := &s.Markdown
-	m.Root = "min-w-0 text-[15px] leading-7 break-words text-foreground"
+	m.Root = "min-w-0 text-[0.9375rem] leading-7 break-words text-foreground"
 	for _, h := range []*string{&m.H1, &m.H2, &m.H3, &m.H4, &m.H5, &m.H6} {
 		*h += " break-after-avoid"
 	}

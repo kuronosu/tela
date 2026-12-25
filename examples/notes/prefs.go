@@ -82,11 +82,11 @@ func usePrefs() Prefs {
 func fontClass(size string) string {
 	switch size {
 	case "small":
-		return "text-[13px]"
+		return "text-[0.8125rem]"
 	case "large":
-		return "text-[18px]"
+		return "text-[1.125rem]"
 	}
-	return "text-[15px]"
+	return "text-[0.9375rem]"
 }
 
 // spacingClass is the Tailwind class of a line spacing of the editor.
@@ -185,7 +185,7 @@ func (p Preferences) Build() tela.Node {
 						current = "page"
 					}
 					return Button(Key(s.ID), AriaCurrent(current), OnClick(func() { setTab.Set(s.ID) }),
-						Class("flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-start text-[13px] text-foreground/70 outline-none transition-colors max-[28rem]:w-auto max-[28rem]:flex-auto",
+						Class("flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-start text-[0.8125rem] text-foreground/70 outline-none transition-colors max-[28rem]:w-auto max-[28rem]:flex-auto",
 							"hover:bg-accent/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40",
 							"aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"),
 						Icon(s.Icon, Class("size-4 text-muted-foreground")), Text(s.Label))
@@ -514,7 +514,7 @@ func (i quickNoteInfo) Describe(on bool) (text string, notice bool) {
 func heading(title, hint string) tela.Node {
 	return Div(Class("flex flex-col"),
 		Span(Class("text-sm font-semibold"), Text(title)),
-		If(hint != "", Span(Class("text-[13px] text-muted-foreground"), Text(hint))),
+		If(hint != "", Span(Class("text-[0.8125rem] text-muted-foreground"), Text(hint))),
 	)
 }
 
@@ -532,7 +532,7 @@ func rowNotice(label, hint string, notice bool, control tela.Component, below ..
 		hintClass = "text-xs text-gold"
 	}
 	head := Div(Class("flex min-w-0 flex-col max-[28rem]:flex-1 max-[28rem]:basis-40"),
-		Span(Class("text-[13px] font-medium"), Text(label)),
+		Span(Class("text-[0.8125rem] font-medium"), Text(label)),
 		If(hint != "", Span(Class(hintClass), Text(hint))),
 	)
 	if len(below) == 0 {
@@ -549,7 +549,7 @@ func rowNotice(label, hint string, notice bool, control tela.Component, below ..
 type configLine struct{ Line string }
 
 func (c configLine) Build() tela.Node {
-	return Div(Class("rounded-md border border-border bg-muted px-2.5 py-1.5 font-mono text-[11px] text-foreground select-text"),
+	return Div(Class("rounded-md border border-border bg-muted px-2.5 py-1.5 font-mono text-[0.6875rem] text-foreground select-text"),
 		Text(c.Line))
 }
 
@@ -608,7 +608,7 @@ func themeTile(id, label, current string, set func(string)) tela.Node {
 			"hover:border-input aria-pressed:border-gold aria-pressed:ring-1 aria-pressed:ring-gold/40",
 			"focus-visible:ring-[3px] focus-visible:ring-ring/40"), // the last ring wins: after the chosen one
 		mini,
-		Span(Class("flex items-center justify-between px-1 text-[13px] font-medium"), Text(label),
+		Span(Class("flex items-center justify-between px-1 text-[0.8125rem] font-medium"), Text(label),
 			If(id == current, Icon(icons.Check, Class("size-3.5 text-gold")))),
 	)
 }

@@ -252,7 +252,7 @@ func stackRow(label, hint string, notice bool, trailing tela.Component, buttons 
 	}
 	return Div(Key(label), Class("flex flex-col gap-1.5 border-t border-border py-3"),
 		Div(Class("flex items-center justify-between gap-4"),
-			Span(Class("text-[13px] font-medium"), Text(label)), If(trailing != nil, trailing)),
+			Span(Class("text-[0.8125rem] font-medium"), Text(label)), If(trailing != nil, trailing)),
 		Span(Class(hintClass), Text(hint)),
 		Div(append([]tela.Child{Class("flex flex-wrap gap-2")}, buttons...)...),
 	)

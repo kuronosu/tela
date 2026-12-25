@@ -72,7 +72,7 @@ func (p accountPanel) Build() tela.Node {
 }
 
 // accountText is the small muted text of the account card.
-const accountText = "text-[12px] leading-4 text-muted-foreground"
+const accountText = "text-[0.75rem] leading-4 text-muted-foreground"
 
 // accountCard is the card of the account at the foot of the rail.
 func accountCard(children ...tela.Child) tela.Node {
@@ -128,16 +128,16 @@ func (p sessionAccount) Build() tela.Node {
 		)
 	case oauth.Failed:
 		return accountCard(
-			P(Class("text-[12px] leading-4 text-gold"), Text(signInProblem(a.session.Err))),
+			P(Class("text-[0.75rem] leading-4 text-gold"), Text(signInProblem(a.session.Err))),
 			kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icons.LogIn, OnClick: a.session.SignIn, Text: "Try again"},
 		)
 	case oauth.SignedIn:
 		return accountCard(
 			accountStatus(a, p.Panel.Pending),
 			Div(Class("flex gap-1"),
-				kit.Button{Variant: kit.Outline, Size: kit.Sm, Class: "min-w-0 flex-1 px-2 text-[12px]", Disabled: a.sync.Loading,
+				kit.Button{Variant: kit.Outline, Size: kit.Sm, Class: "min-w-0 flex-1 px-2 text-[0.75rem]", Disabled: a.sync.Loading,
 					OnClick: a.syncNow, Text: "Sync now"},
-				kit.Button{Variant: kit.Ghost, Size: kit.Sm, Class: "min-w-0 flex-1 px-2 text-[12px]", OnClick: a.session.SignOut, Text: "Sign out"},
+				kit.Button{Variant: kit.Ghost, Size: kit.Sm, Class: "min-w-0 flex-1 px-2 text-[0.75rem]", OnClick: a.session.SignOut, Text: "Sign out"},
 			),
 		)
 	case oauth.SignedOut:
@@ -173,12 +173,12 @@ func accountStatus(a accountState, pending int) tela.Node {
 		iconClass += " animate-spin"
 	}
 	return Div(Class("flex items-center gap-2"),
-		Span(Class("flex size-7 shrink-0 items-center justify-center rounded-full bg-gold/10 text-[12px] font-semibold text-gold dark:bg-gold/15"),
+		Span(Class("flex size-7 shrink-0 items-center justify-center rounded-full bg-gold/10 text-[0.75rem] font-semibold text-gold dark:bg-gold/15"),
 			AriaHidden(true), Text(initial(who))),
 		Div(Class("flex min-w-0 flex-1 flex-col"),
-			Span(Class("truncate text-[13px] leading-4 font-medium"), Text(who)),
+			Span(Class("truncate text-[0.8125rem] leading-4 font-medium"), Text(who)),
 			Span(Class("flex items-center gap-1 truncate", accountText), Icon(icon, Class(iconClass)), Span(Class("truncate"), Text(line))),
-			If(waiting != "", Span(Class("truncate text-[11px] leading-4 text-gold"), Text(waiting))),
+			If(waiting != "", Span(Class("truncate text-[0.6875rem] leading-4 text-gold"), Text(waiting))),
 		),
 	)
 }

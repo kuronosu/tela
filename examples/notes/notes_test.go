@@ -601,7 +601,7 @@ func TestPreferencesWindow(t *testing.T) {
 		t.Errorf("wordWrap in the settings store = %v, want false", stored)
 	}
 	prefs.Click(telatest.ByRole("radio", "Large"))
-	a.ExpectCount(editor.Filter(telatest.HasClass("text-[18px]")), 1)
+	a.ExpectCount(editor.Filter(telatest.HasClass("text-[1.125rem]")), 1)
 	prefs.Click(telatest.ByRole("radio", "Loose"))
 	a.ExpectCount(editor.Filter(telatest.HasClass("leading-loose")), 1)
 
@@ -643,7 +643,7 @@ func TestSettingsSurviveARestart(t *testing.T) {
 	prefs.Expect(telatest.ByRole("switch", "Notify when a file is saved"), telatest.Checked(false))
 	prefs.Click(telatest.ByRole("button", "Editor"))
 	prefs.Expect(telatest.ByRole("radio", "Small"), telatest.Checked(true))
-	b.ExpectCount(editor.Filter(telatest.HasClass("text-[13px]")), 1)
+	b.ExpectCount(editor.Filter(telatest.HasClass("text-[0.8125rem]")), 1)
 }
 
 // The Preferences window opens where it was closed.

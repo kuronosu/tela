@@ -79,11 +79,11 @@ func (s screen) Build() tela.Node {
 		return Div(Class("flex h-screen flex-col"), bar,
 			Div(Class("flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-10 text-center"),
 				H2(Class("text-lg font-semibold tracking-tight"), Text("Your notes could not be opened")),
-				P(Class("max-w-md text-[13px] leading-5 text-muted-foreground"), Text(lib.Err.Error())),
+				P(Class("max-w-md text-[0.8125rem] leading-5 text-muted-foreground"), Text(lib.Err.Error())),
 				kit.Button{OnClick: lib.Reload, Text: "Try again"}))
 	case lib.Data.store == nil:
 		return Div(Class("flex h-screen flex-col"), bar,
-			Div(Class("flex flex-1 items-center justify-center text-[13px] text-muted-foreground"), Text("Opening your notes…")))
+			Div(Class("flex flex-1 items-center justify-center text-[0.8125rem] text-muted-foreground"), Text("Opening your notes…")))
 	}
 	// The place the app opens at: the note that was open, and on the first
 	// run the welcome note (the overview in a preview of it).

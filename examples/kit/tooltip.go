@@ -62,7 +62,7 @@ func tooltipPage() tela.Node {
 			kit.Tooltip{
 				Trigger: kit.Button{Variant: kit.Outline, Icon: icons.Settings, Text: tr("tooltip.settings", "Settings")},
 				Content: Div(Class("flex items-center gap-2"), Text(tr("tooltip.openSettings", "Open settings")),
-					Span(Dir("ltr"), Class("rounded bg-background/20 px-1 font-mono text-[10px]"), Text("Ctrl ,")))}),
+					Span(Dir("ltr"), Class("rounded bg-background/20 px-1 font-mono text-[0.625rem]"), Text("Ctrl ,")))}),
 		demo(tr("tooltip.disabledDemo", "Disabled"), tr("tooltip.disabledNote", "Disabled on the tooltip keeps it from opening; so does a disabled trigger (kit.Button{Disabled: true}): the trigger's own Disabled wins."), "",
 			kit.Tooltip{Disabled: true, Trigger: kit.Button{Variant: kit.Outline, Text: tr("tooltip.none", "No tooltip")}, Text: tr("tooltip.noSee", "You will not see this")},
 			kit.Tooltip{Trigger: kit.Button{Variant: kit.Outline, Disabled: true, Text: tr("tooltip.disabledButton", "Disabled button")}, Text: tr("tooltip.noSee", "You will not see this")}),

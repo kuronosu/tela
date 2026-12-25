@@ -35,20 +35,20 @@ func (p OrdersTable) Build() tela.Node {
 				}},
 				{ID: "customer", Header: "Customer", Width: "minmax(12rem,1fr)", Cell: func(o Order) tela.Node {
 					return Div(Class("flex items-center gap-2.5"), kit.Avatar{Fallback: o.Initials, Class: "size-6"},
-						Span(Class("text-[13px] font-medium"), Text(o.Customer)),
+						Span(Class("text-[0.8125rem] font-medium"), Text(o.Customer)),
 						Span(Class("text-xs text-muted-foreground"), Text(o.Email)))
 				}},
 				{ID: "plan", Header: "Plan", Width: "6.5rem", Cell: func(o Order) tela.Node {
-					return Span(Class("text-[13px] text-muted-foreground"), Text(o.Plan))
+					return Span(Class("text-[0.8125rem] text-muted-foreground"), Text(o.Plan))
 				}},
 				{ID: "status", Header: "Status", Width: "7.5rem", Cell: func(o Order) tela.Node {
-					return Span(Class("inline-flex items-center gap-2 text-[13px]"), Span(Class("size-1.5 rounded-full", statusTone[o.Status])), Text(o.Status))
+					return Span(Class("inline-flex items-center gap-2 text-[0.8125rem]"), Span(Class("size-1.5 rounded-full", statusTone[o.Status])), Text(o.Status))
 				}},
 				{ID: "date", Header: "Date", Width: "5.5rem", Cell: func(o Order) tela.Node {
-					return Span(Class("text-[13px] text-muted-foreground"), Text(o.Date))
+					return Span(Class("text-[0.8125rem] text-muted-foreground"), Text(o.Date))
 				}},
 				{ID: "amount", Header: "Amount", Width: "7rem", Align: kit.AlignRight, Cell: func(o Order) tela.Node {
-					return Span(Class("font-mono text-[13px] tabular-nums"), Text(dollars(o.Amount)))
+					return Span(Class("font-mono text-[0.8125rem] tabular-nums"), Text(dollars(o.Amount)))
 				}},
 			},
 		})

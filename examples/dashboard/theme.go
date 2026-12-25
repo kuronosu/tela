@@ -69,7 +69,7 @@ func graphiteTheme() tela.Theme {
 const pane = "rounded-2xl border border-pane-border bg-pane shadow-2xl shadow-black/25 backdrop-blur-2xl"
 
 // eyebrow is the small uppercase caption over a section.
-const eyebrow = "text-[11px] font-medium tracking-widest text-muted-foreground uppercase"
+const eyebrow = "text-[0.6875rem] font-medium tracking-widest text-muted-foreground uppercase"
 
 // iconBtn is a square button of the top bar.
 const iconBtn = "flex size-8 items-center justify-center rounded-lg border border-border bg-white/[0.03] text-muted-foreground transition-colors outline-none " +
@@ -103,13 +103,13 @@ func graphiteStyle() kit.Style {
 	b.HasIcon[""] = "px-3"
 
 	g := &s.Badge
-	g.Root = "inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap"
+	g.Root = "inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[0.6875rem] font-medium whitespace-nowrap"
 	g.Variants[kit.Outline] = "border border-border text-muted-foreground"
 	g.Variants[kit.Secondary] = "bg-muted text-muted-foreground"
 
 	a := &s.Avatar
 	a.Root = "relative flex size-7 shrink-0 overflow-hidden rounded-full select-none"
-	a.Fallback = "flex size-full items-center justify-center rounded-full bg-accent text-[10px] font-semibold text-foreground"
+	a.Fallback = "flex size-full items-center justify-center rounded-full bg-accent text-[0.625rem] font-semibold text-foreground"
 
 	field := "w-full min-w-0 rounded-lg border border-input bg-white/[0.04] px-3 text-sm text-foreground outline-none transition-[color,box-shadow] " +
 		"placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring aria-invalid:border-destructive"
@@ -125,7 +125,7 @@ func graphiteStyle() kit.Style {
 	s.ToggleGroup.Root = "flex w-fit items-center rounded-lg bg-muted p-0.5"
 	s.ToggleGroup.Item = "relative"
 	s.ToggleGroup.ItemWithoutSpacing = ""
-	s.Toggle.Root = "inline-flex items-center justify-center gap-1.5 rounded-md text-[13px] font-medium whitespace-nowrap text-muted-foreground transition-colors duration-200 outline-none " +
+	s.Toggle.Root = "inline-flex items-center justify-center gap-1.5 rounded-md text-[0.8125rem] font-medium whitespace-nowrap text-muted-foreground transition-colors duration-200 outline-none " +
 		"hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
 	s.Toggle.Icon = "pointer-events-none shrink-0 size-3.5"
 	s.Toggle.Sizes[""] = "h-7 px-3"
@@ -138,16 +138,16 @@ func graphiteStyle() kit.Style {
 	t.List = "inline-flex w-fit items-center text-muted-foreground"
 	t.ListVariants[kit.TabsLine] = "gap-4"
 	t.ListOrientations[kit.Horizontal] = ""
-	t.Trigger = "group relative inline-flex items-center pb-1.5 text-[11px] font-medium tracking-widest whitespace-nowrap text-muted-foreground uppercase transition-colors outline-none " +
+	t.Trigger = "group relative inline-flex items-center pb-1.5 text-[0.6875rem] font-medium tracking-widest whitespace-nowrap text-muted-foreground uppercase transition-colors outline-none " +
 		"hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring aria-selected:text-foreground"
 	t.TriggerVariants[kit.TabsLine] = ""
 
 	tb := &s.Table
 	tb.Table = "grid w-max min-w-full text-sm"
-	tb.Head = "flex h-9 items-center border-b border-border px-3 text-start text-[11px] font-medium tracking-widest whitespace-nowrap text-muted-foreground uppercase"
+	tb.Head = "flex h-9 items-center border-b border-border px-3 text-start text-[0.6875rem] font-medium tracking-widest whitespace-nowrap text-muted-foreground uppercase"
 	// The head sticks over rows that scroll: an opaque fill, no blur.
 	tb.HeadSticky = "sticky top-0 z-20 bg-menu"
-	tb.SortButton = "-mx-2 h-7 gap-1 px-2 text-[11px] font-medium tracking-widest uppercase"
+	tb.SortButton = "-mx-2 h-7 gap-1 px-2 text-[0.6875rem] font-medium tracking-widest uppercase"
 	tb.Cell = "flex items-center border-b border-border/70 px-3 py-2 whitespace-nowrap transition-colors group-hover:bg-white/[0.04]"
 
 	s.Checkbox.Root = "peer inline-flex size-4 shrink-0 items-center justify-center rounded-[5px] border border-input bg-white/[0.04] text-transparent outline-none transition " +
@@ -182,7 +182,7 @@ func graphiteStyle() kit.Style {
 
 	for _, m := range []*kit.MenuStyle{&s.DropdownMenu, &s.ContextMenu} {
 		m.Content = "z-50 min-w-40 overflow-x-hidden overflow-y-auto p-1 outline-hidden " + surface + " transition duration-150 starting:scale-95 starting:opacity-0"
-		m.Item = "relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-hidden select-none focus:bg-accent focus:text-accent-foreground " +
+		m.Item = "relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[0.8125rem] outline-hidden select-none focus:bg-accent focus:text-accent-foreground " +
 			"aria-disabled:pointer-events-none aria-disabled:opacity-40"
 		m.Label = "px-2 pt-1.5 pb-1 " + eyebrow
 	}
@@ -190,7 +190,7 @@ func graphiteStyle() kit.Style {
 	s.Popover.Root = "z-50 w-80 p-0 outline-hidden " + surface + " transition duration-150 starting:scale-95 starting:opacity-0"
 
 	to := &s.Toast
-	to.Item = "absolute start-0 box-border flex w-full items-center gap-1.5 rounded-xl border border-pane-border bg-menu p-4 text-[13px] text-popover-foreground " +
+	to.Item = "absolute start-0 box-border flex w-full items-center gap-1.5 rounded-xl border border-pane-border bg-menu p-4 text-[0.8125rem] text-popover-foreground " +
 		"shadow-xl shadow-black/30 transition-[transform,opacity,height,box-shadow] duration-[400ms] outline-none focus-visible:ring-2 focus-visible:ring-ring"
 	to.Icon = "relative -ms-[3px] me-1 flex size-4 shrink-0 items-center justify-start text-primary"
 	to.Description = "leading-[1.4] font-normal text-muted-foreground"

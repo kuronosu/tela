@@ -117,7 +117,7 @@ func (f noteFields) Build() tela.Node {
 					body.Focus()
 				}
 			}),
-			Class("w-full bg-transparent text-[28px] leading-9 font-semibold tracking-tight caret-gold outline-none placeholder:text-muted-foreground/50")),
+			Class("w-full bg-transparent text-[1.75rem] leading-9 font-semibold tracking-tight caret-gold outline-none placeholder:text-muted-foreground/50")),
 		Textarea(Ref(body), AriaLabel("Note text"), Placeholder("Start typing…"), AutoFocus(!f.TitleFirst),
 			Bind(n.Text, func(text string) { f.Book.setText(n.ID, text) }),
 			Class("mt-4 min-h-0 w-full flex-1 resize-none bg-transparent pb-6 text-foreground/90 caret-gold outline-none",
@@ -135,7 +135,7 @@ func noteFooter(n Note) tela.Node {
 	case n.Path != "":
 		where = n.Path
 	}
-	return Div(Class("flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-x-4 border-t border-border px-6 text-[11px] text-muted-foreground"),
+	return Div(Class("flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-x-4 border-t border-border px-6 text-[0.6875rem] text-muted-foreground"),
 		Span(Class("min-w-24 flex-1 truncate"), Text(where)),
 		If(!n.Hidden(), Span(Class("shrink-0 tabular-nums"), Textf("%d words · %d characters", n.Words(), n.Characters()))),
 	)
@@ -152,7 +152,7 @@ func preview(n Note, e Editor, class string) tela.Node {
 		body = P(Class("text-muted-foreground/70"), Text("Nothing to preview yet."))
 	}
 	return Div(Role("region"), AriaLabel("Preview"), Class("min-h-0 min-w-0 flex-1 overflow-y-auto pt-7 pb-6", class),
-		If(title != "", H1(Class("mb-4 text-[28px] leading-9 font-semibold tracking-tight"), Text(title))),
+		If(title != "", H1(Class("mb-4 text-[1.75rem] leading-9 font-semibold tracking-tight"), Text(title))),
 		body,
 	)
 }
@@ -214,7 +214,7 @@ func lockedPane(hint string, busy, keyGone bool, onUnlock func()) tela.Node {
 			Icon(icons.Lock, Class("size-5"), AriaHidden(true))),
 		Div(Class("flex flex-col items-center gap-1.5"),
 			H2(Class("text-lg font-semibold tracking-tight"), Text("This note is locked")),
-			P(Class("max-w-sm text-[13px] leading-5 text-muted-foreground"), Text(desc)),
+			P(Class("max-w-sm text-[0.8125rem] leading-5 text-muted-foreground"), Text(desc)),
 		),
 		kit.Button{Icon: icons.LockOpen, Disabled: hint != "" || busy, OnClick: onUnlock, Text: button},
 	)

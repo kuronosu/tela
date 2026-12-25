@@ -78,7 +78,7 @@ func (p Palette) Build() tela.Node {
 		}
 		active := cb.ListBox.IsFocused(k)
 		rows = append(rows, Div(cb.ListBox.ItemProps(k), Key(k),
-			Class("flex cursor-default items-center gap-3 rounded-lg px-3 py-2 text-[13px] outline-none"),
+			Class("flex cursor-default items-center gap-3 rounded-lg px-3 py-2 text-[0.8125rem] outline-none"),
 			If(active, Class("bg-accent text-foreground")),
 			Icon(c.Icon, Class("size-4 shrink-0 text-muted-foreground")),
 			Span(Class("flex-1 truncate"), Text(c.Label)),
@@ -102,7 +102,7 @@ func (p Palette) Build() tela.Node {
 				Div(Class("flex items-center gap-3 border-b border-border px-4"),
 					Icon(icons.Search, Class("size-[18px] text-muted-foreground")),
 					Input(cb.InputProps, AutoFocus(true), Placeholder("Type a command or search…"),
-						Class("h-14 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground")),
+						Class("h-14 min-w-0 flex-1 bg-transparent text-[0.9375rem] outline-none placeholder:text-muted-foreground")),
 					Span(Class(kbd), AriaHidden(true), Text("esc")),
 				),
 				Div(cb.ListBox.Props, Class("max-h-[26rem] overflow-y-auto p-2 outline-none"),
@@ -121,7 +121,7 @@ func (p Palette) Build() tela.Node {
 }
 
 // kbd is a key cap.
-const kbd = "flex h-5 min-w-5 items-center justify-center rounded border border-border bg-white/[0.04] px-1 text-[10px] font-medium text-muted-foreground"
+const kbd = "flex h-5 min-w-5 items-center justify-center rounded border border-border bg-white/[0.04] px-1 text-[0.625rem] font-medium text-muted-foreground"
 
 // Tip is a tooltip on aria.UseTooltipTrigger and aria.UseFloating: it opens
 // when the pointer rests on the trigger (after 400 ms) or the keyboard

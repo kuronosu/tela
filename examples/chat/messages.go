@@ -108,7 +108,7 @@ func (b Bubble) Build() tela.Node {
 		Div(Class("max-w-[75%] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap", bubble),
 			If(!i.First, Class(top)), IfElse(i.Last, Class(tail), Class(bottom)),
 			Text(m.Text)),
-		If(i.Last, Div(Class("mt-1 flex items-center gap-1 px-1 text-[11px] text-muted-foreground"),
+		If(i.Last, Div(Class("mt-1 flex items-center gap-1 px-1 text-[0.6875rem] text-muted-foreground"),
 			Text(m.At.Format("3:04 PM")),
 			If(m.Mine, Receipt{Read: m.Read}))),
 	)
