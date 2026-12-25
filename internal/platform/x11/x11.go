@@ -82,9 +82,11 @@ type Backend struct {
 	loop *loop.Loop[*Window]
 
 	// Input extensions and the keyboard (UI thread).
-	xi  xiState
-	xkb xkbExt
-	kbd kbd
+	xi xiState
+	// touch is the fingers on a touch screen (touch.go).
+	touch touchState
+	xkb   xkbExt
+	kbd   kbd
 	// randr: the monitors of positions given at creation (screens.go), and
 	// the CRTCs of the refresh rate (refresh.go).
 	randr randrState

@@ -358,6 +358,7 @@ func (w *Window) Close() {
 		w.acc.Close()
 	}
 	b.kbd.dropWindow(w)
+	b.cancelTouch(w) // nothing is delivered: w is closed
 	delete(b.windows, w.id)
 	w.releaseDmabuf() // pixmaps are not freed with the window
 	w.destroy()

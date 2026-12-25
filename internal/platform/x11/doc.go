@@ -21,6 +21,10 @@
 // the core pointer events otherwise. Both go through the same helpers
 // (events.go), including the implicit-grab rules for leave.
 //
+// Fingers (touch.go): the touch events of XInput2 2.2 or later, as the
+// contract's "Touch screens" says. Without them a finger is the mouse that
+// the server makes of it.
+//
 // The lock of the pointer (pointerlock.go) is a grab with an invisible cursor
 // and a pointer kept near the middle of the window; its motion comes from
 // XInput2's raw events, or from the positions without XInput2.
@@ -134,7 +138,8 @@
 //     resized: the resize cursor, _NET_WM_MOVERESIZE with their edge.
 //     During a resize the minimum of WM_NORMAL_HINTS is
 //     platform.ResizeMinSize; the first pointer event without the primary
-//     button brings MinSize back.
+//     button brings MinSize back. A finger does what the primary button
+//     does, with the limits of a double tap (touch.go).
 //   - Parents are WM_TRANSIENT_FOR; modal children also have
 //     _NET_WM_WINDOW_TYPE_DIALOG and _NET_WM_STATE_MODAL. Close closes the
 //     children first. RestoreToken is "": X11 restores by position.

@@ -363,6 +363,9 @@ func (r *recorder) HandleEvent(_ platform.Window, e platform.Event) {
 		if e.Motion != (platform.Point{}) {
 			s += fmt.Sprintf(" motion %v,%v", e.Motion.X, e.Motion.Y)
 		}
+		if e.Kind != platform.PointerMouse || e.ID != 0 {
+			s += fmt.Sprintf(" %v %d", e.Kind, e.ID)
+		}
 	case platform.PointerLockEvent:
 		s = fmt.Sprintf("locked %v", e.Locked)
 	case platform.ScrollEvent:

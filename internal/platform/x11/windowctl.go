@@ -112,6 +112,8 @@ type wmServer interface {
 	// ungrabPointer releases the implicit grab of a press, so that the
 	// window manager can grab the pointer for a move or a menu.
 	ungrabPointer(device uint16)
+	// allowTouch accepts or rejects (mode) a touch of win.
+	allowTouch(win xproto.Window, device uint16, touch uint32, mode byte)
 	setCursor(win xproto.Window, c platform.Cursor)
 	// property32 reads a format-32 property (a round trip); ok is false
 	// if it does not exist.
@@ -558,6 +560,9 @@ func (w *Window) SetVisible(visible bool) {
 		w.b.endLock(w)
 	}
 	w.visible = visible
+	if !visible {
+		w.b.cancelTouch(w)
+	}
 	switch {
 	case !visible && w.mapped:
 		w.startIconic = w.osState.Minimized

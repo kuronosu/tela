@@ -175,6 +175,10 @@ func (f *fakeServer) mapWindow(win xproto.Window, mapped bool) {
 
 func (f *fakeServer) ungrabPointer(device uint16) { f.log("ungrab dev=%d", device) }
 
+func (f *fakeServer) allowTouch(win xproto.Window, device uint16, touch uint32, mode byte) {
+	f.log("allow touch=%d win=%d dev=%d mode=%d", touch, win, device, mode)
+}
+
 func (f *fakeServer) setCursor(win xproto.Window, c platform.Cursor) {
 	f.log("cursor win=%d %v", win, c)
 }

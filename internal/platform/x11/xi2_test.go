@@ -576,7 +576,7 @@ func TestXI2Pinch(t *testing.T) {
 		major, minor uint16
 		events       uint32
 		ok           bool
-	}{{1, 5, 0, false}, {2, 0, 0, false}, {2, 1, 0x1f0, true}, {2, 3, 0x1f0, true}, {2, 4, 0x380001f0, true}, {3, 0, 0x380001f0, true}} {
+	}{{1, 5, 0, false}, {2, 0, 0, false}, {2, 1, 0x1f0, true}, {2, 2, 0x1c01f0, true}, {2, 3, 0x1c01f0, true}, {2, 4, 0x381c01f0, true}, {3, 0, 0x381c01f0, true}} {
 		if events, ok := xiEventsOf(v.major, v.minor); events != v.events || ok != v.ok {
 			t.Errorf("XInput %d.%d: events %#x, %v", v.major, v.minor, events, ok)
 		}

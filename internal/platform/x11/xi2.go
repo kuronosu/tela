@@ -38,10 +38,8 @@ import (
 //     carries.
 //   - The server emulates the legacy wheel buttons 4-7 from scroll
 //     valuators and flags them XIPointerEmulated: they are dropped, or
-//     every notch would scroll twice (winit drops every emulated button
-//     because it handles touch itself; Tela keeps the buttons 1-3 a
-//     touchscreen emulates until it has touch input). A device without
-//     scroll valuators sends real (unflagged) buttons 4-7, which are
+//     every notch would scroll twice (so are the ones it makes from a
+//     finger, touch.go). A device without scroll valuators sends real (unflagged) buttons 4-7, which are
 //     wheel steps; for a legacy button on a device with scroll valuators
 //     the server emulates the valuator motion instead (flagged too),
 //     which is used.
@@ -93,7 +91,7 @@ import (
 // XI_GesturePinchBegin, Update and End of a touchpad give the scale from the
 // beginning, and reach the app as the wheel with Ctrl (platform.PinchScroll).
 // A server selects the three or none, and answers an older one's BadValue to
-// their bits.
+// their bits. Fingers on a touch screen (XI 2.2) are in touch.go.
 //
 // Sign convention: valuators grow downwards and to the right, the DOM's
 // positive directions.
@@ -172,6 +170,8 @@ type xiDevice struct {
 	gesture *Window
 	axes    []*scrollAxis
 	pos     [2]posAxis // x and y (pointerlock.go)
+	// touchscreen: its touches are fingers (touch.go).
+	touchscreen bool
 }
 
 // scrollAxis is a scroll valuator of a device.
@@ -255,10 +255,12 @@ func xiEventsOf(major, minor uint16) (events uint32, ok bool) {
 	switch {
 	case major < 2 || major == 2 && minor < 1:
 		return 0, false
-	case major == 2 && minor < 4:
+	case major == 2 && minor < 2:
 		return xiWindowEvents, true
+	case major == 2 && minor < 4:
+		return xiWindowEvents | xiTouchEvents, true
 	}
-	return xiWindowEvents | xiPinchEvents, true
+	return xiWindowEvents | xiTouchEvents | xiPinchEvents, true
 }
 
 // queryXIDevices runs XIQueryDevice, then XIListProperties for the devices
@@ -348,30 +350,33 @@ func parseXIDevices(r []byte) []*xiDevice {
 		d.name = string(r[off : off+nameLen])
 		d.smooth = touchpadName(d.name)
 		off += pad4(nameLen)
-		axes, pos, size, ok := parseXIClasses(r[off:], nClasses)
+		size, ok := d.setClasses(r[off:], nClasses)
 		if !ok {
 			break
 		}
-		d.axes, d.pos = axes, pos
 		off += size
 		devs = append(devs, d)
 	}
 	return devs
 }
 
-// parseXIClasses decodes n device classes (XIQueryDevice, XI_DeviceChanged)
-// into the scroll axes, with the valuator values as their baselines, and the
-// x and y axes. It returns the bytes consumed; ok is false if the data is short.
-func parseXIClasses(data []byte, n int) (axes []*scrollAxis, pos [2]posAxis, size int, ok bool) {
+// setClasses decodes n device classes (XIQueryDevice, XI_DeviceChanged)
+// into the scroll axes, with the valuator values as their baselines, the
+// x and y axes and whether it is a touch screen. It returns the bytes
+// consumed; ok is false if the data is short, and d is as it was.
+func (d *xiDevice) setClasses(data []byte, n int) (size int, ok bool) {
+	var axes []*scrollAxis
+	var pos [2]posAxis
+	touchscreen := false
 	values := map[uint16]float64{}
 	off := 0
 	for range n {
 		if off+4 > len(data) {
-			return nil, pos, 0, false
+			return 0, false
 		}
 		typ, length := le.Uint16(data[off:]), int(le.Uint16(data[off+2:]))*4
 		if length < 4 || off+length > len(data) {
-			return nil, pos, 0, false
+			return 0, false
 		}
 		c := data[off : off+length]
 		switch {
@@ -386,16 +391,20 @@ func parseXIClasses(data []byte, n int) (axes []*scrollAxis, pos [2]posAxis, siz
 			if inc != 0 && !math.IsNaN(inc) && (st == xiScrollVertical || st == xiScrollHorizontal) {
 				axes = append(axes, &scrollAxis{number: le.Uint16(c[6:]), horizontal: st == xiScrollHorizontal, increment: inc})
 			}
+		case typ == xiTouchClass && length >= 8:
+			touchscreen = c[6] == xiDirectTouch
 		}
 		off += length
 	}
 	for _, a := range axes {
 		a.value, a.valid = values[a.number]
 	}
-	return axes, pos, off, true
+	d.axes, d.pos, d.touchscreen = axes, pos, touchscreen
+	return off, true
 }
 
-// xiDeviceEvent is a decoded XI_Motion, XI_ButtonPress or XI_ButtonRelease.
+// xiDeviceEvent is a decoded XI_Motion, XI_ButtonPress or XI_ButtonRelease, or
+// XI_TouchBegin, XI_TouchUpdate or XI_TouchEnd (detail is the touch).
 type xiDeviceEvent struct {
 	evtype       uint16
 	deviceid     uint16 // the master pointer
@@ -480,28 +489,35 @@ func parseXIDeviceEvent(raw []byte) (xiDeviceEvent, bool) {
 // xiEvent handles an XInput2 GenericEvent.
 func (b *Backend) xiEvent(raw []byte) {
 	switch evtype := le.Uint16(raw[8:]); evtype {
-	case xiMotion, xiButtonPress, xiButtonRelease:
+	case xiMotion, xiButtonPress, xiButtonRelease, xiTouchBegin, xiTouchUpdate, xiTouchEnd:
 		ev, ok := parseXIDeviceEvent(raw)
 		w := b.windows[ev.window]
 		if !ok || w == nil {
 			return
 		}
-		p := ptr{w: w, x: ev.x, y: ev.y, rootX: ev.rootX, rootY: ev.rootY, held: ev.held,
+		p := ptr{w: w, x: ev.x, y: ev.y, rootX: ev.rootX, rootY: ev.rootY, held: b.mouseHeld(w, ev.held),
 			mods: b.kbd.mods(ev.mods), device: ev.deviceid}
+		if evtype >= xiTouchBegin {
+			b.xiTouch(p, ev)
+			return
+		}
+		emulated := ev.flags&xiPointerEmulated != 0
+		if emulated && b.xi.device(ev.sourceid).touchscreen {
+			return // of a finger
+		}
 		if evtype == xiButtonPress {
 			b.userTime = ev.time
 		}
 		if b.dragXI(w, ev) {
 			return
 		}
+		b.mouseBack(p)
 		switch {
 		case evtype == xiMotion:
 			b.xiMotion(p, ev)
-		case ev.flags&xiPointerEmulated != 0 && ev.detail >= 4 && ev.detail <= 7:
+		case emulated && ev.detail >= 4 && ev.detail <= 7:
 			// Wheel buttons emulated from scroll valuators: the
-			// valuator motion is handled. (Buttons 1-3 emulated from
-			// a touchscreen are kept: Tela does not select XI2 touch
-			// events, so they are the only report of a tap.)
+			// valuator motion is handled.
 		default:
 			b.ptrButton(p, ev.detail, evtype == xiButtonPress)
 		}
@@ -527,13 +543,23 @@ func (b *Backend) xiEvent(raw []byte) {
 			rootX:  fp1616(raw[32:]),
 			rootY:  fp1616(raw[36:]),
 			device: le.Uint16(raw[10:]),
-			held:   xiButtons(raw[72 : 72+blen]),
+			held:   b.mouseHeld(w, xiButtons(raw[72:72+blen])),
 			mods:   b.kbd.mods(le.Uint32(raw[52:]) | le.Uint32(raw[56:])),
 		}
 		mode, detail := raw[18], raw[19]
 		if evtype == xiEnter {
 			b.xi.resetScroll()
-			b.ptrEnter(p, mode, detail)
+			// One that the server makes at the end of a grab has the master
+			// pointer as its source.
+			source := le.Uint16(raw[16:])
+			if d := b.xi.devices[source]; d != nil && d.touchscreen {
+				b.touch.cursor = true
+			} else if source != p.device {
+				b.touch.cursor = false
+			}
+			if !b.touch.cursor {
+				b.ptrEnter(p, mode, detail)
+			}
 		} else {
 			b.ptrLeave(p, mode, detail)
 		}
@@ -543,9 +569,7 @@ func (b *Backend) xiEvent(raw []byte) {
 		// header and describe the source device.
 		src := le.Uint16(raw[18:])
 		if d := b.xi.devices[src]; d != nil {
-			if axes, pos, _, ok := parseXIClasses(raw[32:], int(le.Uint16(raw[16:]))); ok {
-				d.axes, d.pos = axes, pos
-			}
+			d.setClasses(raw[32:], int(le.Uint16(raw[16:])))
 		}
 	case xiHierarchyChanged:
 		// Devices added, removed, attached, enabled: forget them, they
