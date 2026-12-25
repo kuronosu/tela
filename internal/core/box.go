@@ -1084,14 +1084,11 @@ func (t *Tree) commitParagraph(b *Box, a *paraAssembler) bool {
 		// A relative inline element moved: its absolute children are laid
 		// out again (offsetInlines).
 		t.engine.MarkDirty(b)
-		b.queueRemap() // percentHeights
 		t.dirty()
 	}
 	if p != nil && p.text == s && p.pstyle == pstyle && sameTextStyle(&p.def, &def) &&
 		sameSpans(p.spans, spans) && slices.Equal(p.boxes, a.boxes) && sameInlines(p.inlines, a.inlines) {
-		a.setTargets(p)
-		a.setSources(b)
-		p.setElements(a)
+		p.setElements(a, b)
 		p.rescale(t, b)
 		return !p.empty
 	}
@@ -1102,9 +1099,7 @@ func (t *Tree) commitParagraph(b *Box, a *paraAssembler) bool {
 		// layout takes the new paints and nothing is laid out again
 		// (ADR-161).
 		p.recolor(&def, spans, a.inlines)
-		a.setTargets(p)
-		a.setSources(b)
-		p.setElements(a)
+		p.setElements(a, b)
 		p.rescale(t, b)
 		t.dirty()
 		return !p.empty
@@ -1113,13 +1108,8 @@ func (t *Tree) commitParagraph(b *Box, a *paraAssembler) bool {
 		p = &paragraph{edgeK: t.scale, height: float32(math.NaN())}
 		b.para = p
 		p.samePositions(a)
-		if b.el == nil {
-			b.queueRemap() // percentHeights
-		}
 	}
-	a.setTargets(p)
-	a.setSources(b)
-	p.setElements(a)
+	p.setElements(a, b)
 	p.zver++ // the order of its inline elements and boxes (collectInlines)
 	p.inlines = slices.Clone(a.inlines)
 	p.text, p.pstyle, p.def, p.empty = s, pstyle, def, empty
@@ -1249,8 +1239,11 @@ func (p *paragraph) recolor(def *text.TextStyle, spans []text.Span, inlines []te
 	}
 }
 
-// setElements records the elements of the assembled inlines and atoms.
-func (p *paragraph) setElements(a *paraAssembler) {
+// setElements records the elements of the content assembled for p, the
+// paragraph of box b, whose layout style depends on them (Anonymous).
+func (p *paragraph) setElements(a *paraAssembler, b *Box) {
+	a.setTargets(p)
+	a.setSources(b)
 	clear(p.inl)
 	p.inl = append(p.inl[:0], a.inl...)
 	clear(p.spanEls)
@@ -1260,6 +1253,9 @@ func (p *paragraph) setElements(a *paraAssembler) {
 	p.atomBox = append(p.atomBox[:0], a.atomBox...)
 	if len(p.atoms) == 0 {
 		p.atoms = nil
+	}
+	if b.el == nil && p.percentHeights() != b.ls.Anonymous {
+		b.queueRemap()
 	}
 }
 
