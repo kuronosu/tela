@@ -43,7 +43,7 @@ func duration(rate float64, ranges []phone.Rate) (cmTime, bool) {
 	const scale = 600000
 	tries := []cmTime{{value: int64(math.Ceil(scale / rate)), scale: scale, flags: 1}, {value: int64(scale / rate), scale: scale, flags: 1}}
 	if whole := math.Round(rate); math.Abs(rate-whole) < 1e-6 {
-		tries = []cmTime{{value: 1, scale: int32(whole), flags: 1}} // the exact one
+		tries = []cmTime{{value: 1, scale: int32(whole), flags: 1, epoch: 0}} // the exact one
 	}
 	for _, t := range tries {
 		for _, r := range ranges {
@@ -97,7 +97,3 @@ func interruption(reason uint64) error {
 	}
 	return fmt.Errorf("camera: the system stopped it (AVCaptureSessionInterruptionReason %d)", reason)
 }
-
-// mediaServicesReset is AVErrorMediaServicesWereReset: what there was is gone,
-// and may be made again.
-const mediaServicesReset = -11819

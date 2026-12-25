@@ -40,6 +40,10 @@ var (
 // for controllers.
 const everyPictures = 8
 
+// mediaServicesReset is AVErrorMediaServicesWereReset: what there was is gone,
+// and may be made again.
+const mediaServicesReset = -11819
+
 // settle is how long Start waits for the main thread to tell the screen's turn.
 // It may be waiting for the camera before to stop.
 const settle = 300 * time.Millisecond
