@@ -292,6 +292,24 @@ func TestActive(t *testing.T) {
 	b.sink.expect(t, "connected Late", "state North")
 }
 
+// A pad has 0 for the axes that it has not reported: the sticks are at rest, and
+// the triggers too.
+func TestUnreported(t *testing.T) {
+	b := newBench(t)
+	p := plug("Pad", generic)
+	p.axes = [numAxes]int32{}
+	b.plug("event0", p, 0o600)
+	b.start()
+	b.d.SetActive(true)
+	b.sink.expect(t, "connected Pad", "state")
+	p.send(abs(absX, 255), syn, abs(absX, 0), syn)
+	b.sink.expect(t, "state x=1", "state x=-1")
+	b.d.SetActive(false)
+	p.send(key(btnSouth, 1), syn)
+	b.d.SetActive(true)
+	b.sink.expect(t, "state South x=-1")
+}
+
 func TestRumble(t *testing.T) {
 	b := newBench(t)
 	p := plug("Pad", xbox360)

@@ -177,7 +177,7 @@ func (n *node) sync(s *stream) {
 		s.keys = keys
 	}
 	for _, i := range s.layout.abs {
-		s.axes[i] = n.abs(i).Value
+		s.read(i, n.abs(i).Value)
 	}
 }
 

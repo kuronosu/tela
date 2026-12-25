@@ -297,6 +297,16 @@ func (a axis) trigger(v *[numAxes]int32, none float32) float32 {
 	return float32(max(0, min(f, 1)))
 }
 
+// rest returns the value of an axis at rest: the middle of a stick's, or 0.
+func (l *layout) rest(code int) int32 {
+	for _, a := range [...]axis{l.leftX, l.leftY, l.rightX, l.rightY} {
+		if a.code == code && a.min >= 0 && a.max > a.min {
+			return a.min + (a.max-a.min)/2
+		}
+	}
+	return 0
+}
+
 // state is how the pad is held, from the keys that are down and the values of
 // the axes.
 func (l *layout) state(keys bitset, v *[numAxes]int32) gamepad.State {
@@ -334,7 +344,20 @@ type stream struct {
 	layout *layout
 	keys   bitset
 	axes   [numAxes]int32
+	moved  [numAxes]bool // the axis had a value of its own (read)
 	last   gamepad.State // told
+}
+
+// read takes the value of an axis that no event tells. The kernel has 0 for one
+// that the device has not reported yet, which on a stick from 0 to 255 is full up
+// or left: that is at rest until something comes from it. SDL too takes the first
+// value of an axis for its rest (SDL_SendJoystickAxis).
+func (s *stream) read(code int, v int32) {
+	s.moved[code] = s.moved[code] || v != 0
+	if !s.moved[code] {
+		v = s.layout.rest(code)
+	}
+	s.axes[code] = v
 }
 
 // feed takes events as they were read. It tells a state at each SYN_REPORT, so
@@ -348,7 +371,7 @@ func (s *stream) feed(events []event, sync func(), tell func(gamepad.State)) {
 			s.keys.set(int(e.Code), e.Value != 0)
 		case evAbs:
 			if e.Code < numAxes {
-				s.axes[e.Code] = e.Value
+				s.axes[e.Code], s.moved[e.Code] = e.Value, true
 			}
 		case evSyn:
 			switch e.Code {
