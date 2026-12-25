@@ -75,14 +75,14 @@ A phase that works in the area, or an application that needs one, moves it into 
   - No WMA. Fedora's `ffmpeg-free` is untried (ADR-416).
   - On macOS, HE-AAC that only the packets declare plays as plain AAC, without its highs.
 - **Video files (ADR-341):**
-  - On Windows, H.264 cropped at the left or top shows a few pixels off, and AV1 of 4K decodes some 50 pictures a second.
+  - On Windows, AV1 of 4K decodes some 50 pictures a second.
   - With `ffmpeg`, VP9 and AV1 whose size changes between key frames keep the first size. VP9 without a key frame shows nothing.
   - An MP4 whose codec or its configuration changes midway stops there. Of a fragmented one only the first edit counts. Without seeks no MP4 with `moov` after `mdat` plays.
   - `Duration` is 0 for a file that does not say it when its last fragments or clusters take over 1 MB (an MP4 without `mfra`, a live Matroska).
 
 ### Web
 
-- Ctrl+Enter on a link opens no new tab. A list's first frame is slow (0.15 s for 300 rows). Pages do not have the `tela.FontURL` fonts of files with `//go:build js`.
+- A list's first frame is slow (0.15 s for 300 rows). Pages do not have the `tela.FontURL` fonts of files with `//go:build js`.
 - Two tabs that rewrite one big file may keep the earlier one; a hidden tab that is killed can lose the last change of a file over 100 KB.
 - `h.Draggable` starts no drag; `OnDrag` works. Of a proxy's headers only `X-Forwarded-Proto` is read.
 - Sound uses the default output. 1080p video needs WebGPU and https.

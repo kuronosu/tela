@@ -529,7 +529,7 @@ func (p *presser) onKeyDown(e tela.KeyboardEvent) {
 		e.PreventDefault() // a checkbox does not activate with Enter, and neither does its Button
 		return
 	}
-	if !enter && !isSpace(e) {
+	if !enter && !isSpace(e) || core.KeyOpensTab(e) {
 		return
 	}
 	e.PreventDefault()

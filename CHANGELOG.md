@@ -52,7 +52,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `router.Route.Prerender`: the parameters of the pages that `tela build -web` writes for a route such as `/posts/:slug`.
 - `web.TrustProxies`: the addresses of the proxies whose `X-Forwarded-Proto` the server believes.
 - `web.SubmitTo` makes an `h.Form` send its fields to a `web.Mutation`, also from a page without the program or with JavaScript off, with an anti-CSRF token in the form and in a cookie (ADR-420); `web.MutationResult.IsSuccess` (ADR-364).
-- In a browser, a click with Ctrl (Command on a Mac) or Shift, or with the middle button, opens a link in another tab or window (ADR-360).
+- In a browser, a click or Enter with Ctrl (Command on a Mac) or Shift, or the middle button, opens a link in another tab or window (ADR-360).
 - `tela.WindowState.Suspended`: the system shows nothing of the window now, as a hidden tab.
 - Package `audio` plays and records in a browser, over plain http too (ADR-366), and in an `AudioWorklet` where the page has one, so that a late page does not click (ADR-421): sound starts after the first click or key, and the microphone needs https or localhost. `audio.UseMediaSession` has the browser's media controls and the media keys.
 - Every text that `aria` and `kit` say by themselves can be translated with the built-in labels (`tela.Labels`): the color picker, the calendar, the date pickers, dialogs, comboboxes, the video controls (ADR-368).

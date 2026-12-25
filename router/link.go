@@ -3,6 +3,7 @@ package router
 import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 )
 
 // Link is a link that navigates the [Router] when it is activated, by a
@@ -16,8 +17,9 @@ import (
 //
 //	router.Link{To: "/notes/3", Class: "underline", Text: "Groceries"}
 //
-// In a browser, a click with Ctrl (Command on macOS) or Shift, or with the
-// middle button, opens the address in another tab or window instead.
+// In a browser, a click or Enter with Ctrl (Command on macOS) or Shift, or a
+// click with the middle button, opens the address in another tab or window
+// instead.
 //
 // To resolves like [Navigator.To]: relative to the route the link is in.
 type Link struct {
@@ -61,7 +63,7 @@ func (l Link) Build() tela.Node {
 	return h.A(h.Href(nav.addr.href(target)), h.TabIndex(0), h.Class(linkClass, l.Class), h.AriaCurrent(current),
 		h.OnClick(activate),
 		h.OnKeyDown(func(e tela.KeyboardEvent) {
-			if e.Key == tela.KeyEnter && !e.Repeat && !e.Ctrl && !e.Alt && !e.Meta {
+			if e.Key == tela.KeyEnter && !e.Repeat && !e.Ctrl && !e.Alt && !e.Meta && !core.KeyOpensTab(e) {
 				e.PreventDefault()
 				activate()
 			}

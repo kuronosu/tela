@@ -1339,8 +1339,9 @@ func (e *WheelEvent) prepare(t *Tree, st *eventState, cur *Element) {
 }
 
 func (e *ScrollEvent) prepare(_ *Tree, st *eventState, _ *Element) { e.st = st }
-func (e *KeyboardEvent) prepare(t *Tree, st *eventState, _ *Element) {
+func (e *KeyboardEvent) prepare(t *Tree, st *eventState, cur *Element) {
 	e.st, st.flavor = st, t.flavor
+	st.onLink = st.tab != nil && st.tab == cur
 }
 func (e *FocusEvent) prepare(_ *Tree, st *eventState, _ *Element)  { e.st = st }
 func (e *InputEvent) prepare(_ *Tree, st *eventState, _ *Element)  { e.st = st }

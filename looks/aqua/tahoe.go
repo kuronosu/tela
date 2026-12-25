@@ -154,7 +154,8 @@ func tahoeControls(s *kit.Style) {
 
 	s.Checkbox.Root = "peer inline-flex size-[18px] shrink-0 items-center justify-center rounded-[6px] border border-input bg-glass-strong " +
 		"shadow-[inset_0_1px_0_var(--color-glass-highlight)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/45 disabled:opacity-40 " +
-		"checked:border-primary checked:bg-primary checked:text-primary-foreground checked:shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_2px_6px_var(--color-primary-glow)]"
+		"checked:border-primary checked:bg-primary checked:text-primary-foreground checked:shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_2px_6px_var(--color-primary-glow)] " +
+		"aria-[checked=mixed]:border-primary aria-[checked=mixed]:bg-primary aria-[checked=mixed]:text-primary-foreground aria-[checked=mixed]:shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_2px_6px_var(--color-primary-glow)]"
 	s.Checkbox.Icon = "size-3 stroke-[3.5]"
 	r := &s.RadioGroup
 	r.Root = "grid gap-1 self-start"

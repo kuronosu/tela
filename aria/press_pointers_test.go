@@ -157,7 +157,7 @@ func TestPressLinkWithALateCtrl(t *testing.T) {
 		setOpen = set
 		p := aria.UsePress(aria.PressOptions{OnPress: func(aria.PressEvent) { presses++ }})
 		return Div(
-			A(p.Props, Href("/there"), Class("block size-20"), Text("There")),
+			A(p.Props, TabIndex(0), Href("/there"), Class("block size-20"), Text("There")),
 			If(open, Div(core.Overlay(core.OverlayOptions{OnInteractOutside: func(e tela.PointerEvent) { e.PreventDefault() }}))))
 	})
 	b := headless.New(headless.Options{Size: platform.Size{W: 200, H: 100}, History: "/"})
@@ -198,5 +198,20 @@ func TestPressLinkWithALateCtrl(t *testing.T) {
 	rawwin.Settle(b, host)
 	if n := len(b.Opened()); presses != 3 || n != 1 {
 		t.Errorf("Ctrl and a click: %d presses and %d tabs, want 3 and 1", presses, n)
+	}
+	key := func(k platform.Key, c platform.KeyCode, m platform.Modifiers) {
+		win.Inject(platform.KeyEvent{Action: platform.KeyPress, Key: k, Code: c, Mods: m})
+		win.Inject(platform.KeyEvent{Action: platform.KeyRelease, Key: k, Code: c, Mods: m})
+		rawwin.Settle(b, host)
+	}
+	win.SetFocused(true)
+	key(platform.KeyTab, platform.CodeTab, 0)
+	key(platform.KeyEnter, platform.CodeEnter, platform.ModCtrl)
+	if n := len(b.Opened()); presses != 3 || n != 2 {
+		t.Errorf("Ctrl and Enter: %d presses and %d tabs, want 3 and 2", presses, n)
+	}
+	key(platform.KeyEnter, platform.CodeEnter, 0)
+	if n := len(b.Opened()); presses != 4 || n != 2 {
+		t.Errorf("Enter: %d presses and %d tabs, want 4 and 2", presses, n)
 	}
 }
