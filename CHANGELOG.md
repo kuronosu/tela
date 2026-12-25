@@ -36,6 +36,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
   - On Windows also tables with their headers and dialogs as windows; on macOS the active option, the sort direction, the current item, keyboard shortcuts and the rows of a treegrid; on Linux the selected items inside groups.
 - Dev mode warns when Tab reaches an element with neither a role nor a name.
 - On Android and iOS, experimental: `tela.OpenURL` and `OpenPath`, `desktop.Share`, `UseKeepAwake` and `UseOnline`; and `net/http` finds hosts on Android.
+- With several fingers on the screen, each one clicks what it taps, on every platform: before, `OnClick` was only for the first, and two thumbs that type overlap (ADR-392, proposed). Two fingers on one element are one click. Fingers that move together no longer lose moves to each other.
 - On Android and iOS, experimental: package `camera`, and `desktop.CurrentLocation` and `UseLocation` (ADR-391, proposed). The build scripts need `CAMERA='why'` and `LOCATION='why'`; without them the calls return an error.
 - On Android and iOS, experimental: `desktop.OpenFile`, `OpenFiles`, `SaveFile`, `Notify`, `Secret`, `SetSecret` and `DeleteSecret`, and on iOS `SetBadge` (ADR-390, proposed). An opened file is a copy, gone at the next start; `PickFolder` and `MoveToTrash` are `ErrUnsupported`.
 - On Android and iOS, experimental: VoiceOver and TalkBack read and operate an app (ADR-389, proposed). Seven new labels, `tela.access.*`, can be translated with `tela.Labels`.

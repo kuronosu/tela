@@ -47,6 +47,12 @@ import (
 // PreventDefault on pointerdown suppresses the mouse events of the press,
 // not the click.
 //
+// Each finger clicks what it taps, also while others are down, as in the
+// systems of phones and not as in a browser, where only the first one does: two
+// thumbs that type overlap. An element takes one finger at a time, so two on a
+// button are one click. The clicks of the later ones count 1 and move no focus
+// (ADR-392).
+//
 // # Click, double click, context menu
 //
 // A press with the primary button starts a gesture arena with a tap
@@ -164,6 +170,8 @@ type pointerState struct {
 	// (overlay.go).
 	outside *Element
 	noClick bool
+	// clicks is the innermost element of the press that a click is for.
+	clicks *Element
 	// ctxClick: the press is a Control+primary context click of the Mac
 	// flavor (see "Click, double click, context menu"), until a drag or a
 	// long press takes it.
@@ -619,8 +627,8 @@ func (t *Tree) gestureEvent(ps *pointerState, at time.Duration) gesture.Event {
 // recognizers returns the recognizers of a primary-button press on
 // target: a long press and a drag for each element of the path with those
 // handlers (innermost first), then a tap when the path has click handlers
-// and the pointer is primary. Disabled elements and their descendants
-// take no part.
+// and no other finger is on the innermost of them. Disabled elements and their
+// descendants take no part.
 func (t *Tree) recognizers(ps *pointerState, target *Element) []gesture.Recognizer {
 	var rs []gesture.Recognizer
 	if r := t.textDragRecognizer(ps, target); r != nil {
@@ -635,7 +643,7 @@ func (t *Tree) recognizers(ps *pointerState, target *Element) []gesture.Recogniz
 		// A long press of a finger selects a word (touchsel.go).
 		rs = append(rs, r)
 	}
-	tap := false
+	ps.clicks = nil
 	inert := outermostDisabled(target)
 	allow := touchAny // touchaction.go
 	for el := target; el != nil; el = el.styleParent() {
@@ -678,16 +686,33 @@ func (t *Tree) recognizers(ps *pointerState, target *Element) []gesture.Recogniz
 			isLink(el) && t.tabLink(el, ps.mods) != nil {
 			// Buttons and labels have activation behavior (form.go), and
 			// links in a browser (newtab.go).
-			tap = true
+			if ps.clicks == nil {
+				ps.clicks = el
+			}
 		}
 	}
-	if tap && ps.primary {
+	if ps.clicks != nil && (ps.primary || !t.fingerOn(ps.clicks, ps)) {
 		rs = append(rs, &gesture.Tap{
-			OnTap:    func(gesture.Event) { t.click(ps) },
-			OnReject: func() { t.in.clicks.Reset() },
+			OnTap: func(gesture.Event) { t.click(ps) },
+			OnReject: func() {
+				if ps.primary {
+					t.in.clicks.Reset()
+				}
+			},
 		})
 	}
 	return rs
+}
+
+// fingerOn reports whether a pointer other than ps is pressing el, or
+// something in it that no click is for.
+func (t *Tree) fingerOn(el *Element, ps *pointerState) bool {
+	for _, o := range t.in.ptrs {
+		if o != ps && o.pressing && o.clicks == el {
+			return true
+		}
+	}
+	return false
 }
 
 // click fires the click (and the double click) of a press of ps that the
@@ -701,6 +726,9 @@ func (t *Tree) click(ps *pointerState) {
 		return
 	}
 	n := ps.clickCount
+	if !ps.primary {
+		n = 1
+	}
 	t.dispatchClick(ct, t.mouseEvent(ps, platform.ButtonPrimary, n))
 	if n == 2 {
 		fire(t, evDoubleClick, ct, t.mouseEvent(ps, platform.ButtonPrimary, n), true)
