@@ -601,7 +601,7 @@ func (h *Host) directFailed(v *winView, err error) error {
 	v.gpu.surf.SetDirect(false)
 	if !g.Lost() {
 		fmt.Fprintf(h.log, "tela: this window's frames cannot be presented without a copy, they are read back %s: %s\n", v.gpu.copies.fail(h.backend.Now()), oneLine(err))
-		if err = v.gpu.surf.Sync(v.fb); err == nil && v.gpu.surf.Behind() {
+		if err = v.gpu.surf.Sync(v.fb, v.fb.Rect); err == nil && v.gpu.surf.Behind() {
 			err = errors.New("gpu: the surface holds no frame to read back")
 		}
 	}
@@ -614,12 +614,12 @@ func (h *Host) directFailed(v *winView, err error) error {
 	return v.win.Present(v.fb, nil)
 }
 
-// syncPixels brings window v's framebuffer to the frame the window shows,
-// when its frames are presented without a copy and not read back: for
-// what reads the framebuffer once in a while (a drag image, FramePixels).
-// It reports whether the framebuffer holds the frame: not when the target
-// was released (a minimized window) or the read failed.
-func (v *winView) syncPixels() bool {
+// syncPixels brings the pixels r of window v's framebuffer to the frame the
+// window shows, when its frames are presented without a copy and not read
+// back: for what reads the framebuffer once in a while (a drag image,
+// FramePixels). It reports whether the framebuffer holds them: not when the
+// target was released (a minimized window) or the read failed.
+func (v *winView) syncPixels(r image.Rectangle) bool {
 	if v.gpu.lag {
 		return false
 	}
@@ -627,11 +627,14 @@ func (v *winView) syncPixels() bool {
 	if s == nil || v.gpu.off || v.fb == nil || !s.Behind() {
 		return true
 	}
-	if err := s.Sync(v.fb); err != nil {
+	if s.target == nil {
+		return false
+	}
+	if err := s.Sync(v.fb, r); err != nil {
 		v.host.gpuFailed(v, err) // the next frame is the CPU rasterizer's
 		return false
 	}
-	return !s.Behind()
+	return true
 }
 
 // gpuFailed switches window v to the CPU rasterizer after an error of the

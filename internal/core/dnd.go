@@ -535,12 +535,12 @@ func (t *Tree) dragImage(src *dragSource, press gfx.Point) (*image.RGBA, image.P
 	if src.sel != nil {
 		return t.selDragImage(src.sel, s, hot)
 	}
-	// gpuhost.go: a frame presented from the GPU's images is read back.
-	if !v.syncPixels() || v.fb == nil {
+	if v.fb == nil {
 		return nil, image.Point{}
 	}
-	pr := dragPixels(t.elemBounds(src.el), s).Intersect(v.fb.Rect)
-	if pr.Empty() {
+	pr := dragImageRect(dragPixels(t.elemBounds(src.el), s).Intersect(v.fb.Rect), hot)
+	// gpuhost.go: a frame presented from the GPU's images is read back.
+	if pr.Empty() || !v.syncPixels(pr) {
 		return nil, image.Point{}
 	}
 	return cutDragImage(v.fb, pr, hot)

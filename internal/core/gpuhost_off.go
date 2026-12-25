@@ -63,5 +63,5 @@ func (v *winView) endGPU()  {}
 
 // shownGPU and syncPixels are for windows presented from the GPU's
 // images: the framebuffer always holds the frame here.
-func (v *winView) shownGPU()        {}
-func (v *winView) syncPixels() bool { return true }
+func (v *winView) shownGPU()                       {}
+func (v *winView) syncPixels(image.Rectangle) bool { return true }

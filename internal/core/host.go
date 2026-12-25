@@ -997,7 +997,7 @@ func (h *Host) syncTexturesOn() {
 // frame's own path (AfterFrame, tests).
 func (h *Host) FramePixels(w platform.Window) *image.RGBA {
 	v := h.viewOf(w)
-	if v == nil || !v.syncPixels() {
+	if v == nil || v.fb == nil || !v.syncPixels(v.fb.Rect) {
 		return nil
 	}
 	return v.fb

@@ -843,6 +843,7 @@ func TestGPUDirectReaders(t *testing.T) {
 			if c := info.Image.RGBAAt(info.Image.Rect.Min.X+50, info.Image.Rect.Min.Y+50); c.A != 255 || c.B < 200 || c.R > 60 {
 				t.Errorf("the drag image's center is %v, want the square's sky blue", c)
 			}
+			same("after the drag image, which reads its own pixels alone")
 			if dw.copies != 0 || x.log.Len() != 0 {
 				t.Errorf("%d frames presented from the framebuffer; log %q", dw.copies, x.log)
 			}

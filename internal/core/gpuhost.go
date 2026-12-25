@@ -133,11 +133,12 @@ package core
 //
 // The readers of the framebuffer. Presented without a copy, a frame never
 // reaches the framebuffer, which is left behind (GPUSurface.Behind). A
-// drag image and Host.FramePixels read the whole target back when they
-// are asked (winView.syncPixels). The debug overlays turn the window to
-// the first way while they are on: the first frame read back after
-// direct ones is drawn and read in full. A transparent window reports no
-// feedback (its input mask needs the pixels) and is always read back.
+// drag image reads its own pixels back when it is made, and
+// Host.FramePixels the whole target (winView.syncPixels). The debug
+// overlays turn the window to the first way while they are on: the first
+// frame read back after direct ones is drawn and read in full. A
+// transparent window reports no feedback (its input mask needs the pixels)
+// and is always read back.
 //
 // The frame runs on the UI thread and waits for the GPU: for each render,
 // each shift, and the read or the copy. What the CPU rasterizer keeps

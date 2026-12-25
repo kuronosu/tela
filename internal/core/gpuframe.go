@@ -218,12 +218,13 @@ func (s *GPUSurface) Direct() bool { return s.direct }
 // back.
 func (s *GPUSurface) Behind() bool { return s.behind }
 
-// Sync brings fb, the framebuffer of the surface's frames, to the frame
-// the target holds, when direct frames left it behind: the whole target is
+// Sync brings the pixels r of fb, the framebuffer of the surface's frames,
+// to the frame the target holds, when direct frames left it behind: they are
 // read back. For what reads a window's pixels once in a while (a drag
-// image). It does nothing when fb is current, and cannot do anything once
-// the target was released (Behind still reports true).
-func (s *GPUSurface) Sync(fb *image.RGBA) error {
+// image). The rest of fb stays behind, unless r is all of it. It does nothing
+// when fb is current, and cannot do anything once the target was released
+// (Behind still reports true).
+func (s *GPUSurface) Sync(fb *image.RGBA, r image.Rectangle) error {
 	if !s.behind || s.target == nil {
 		return nil
 	}
@@ -231,10 +232,10 @@ func (s *GPUSurface) Sync(fb *image.RGBA) error {
 		return fmt.Errorf("gpu: a framebuffer of %v beside a target of %v", fb.Rect, s.target.Size())
 	}
 	needPixels(fb)
-	if err := s.target.ReadPixels(fb, fb.Rect); err != nil {
+	if err := s.target.ReadPixels(fb, r); err != nil {
 		return s.g.note(err)
 	}
-	s.behind = false
+	s.behind = !fb.Rect.In(r)
 	return nil
 }
 
