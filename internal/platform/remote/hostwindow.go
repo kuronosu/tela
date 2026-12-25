@@ -56,6 +56,7 @@ type realWin struct {
 	// access: w's accessibility bridge is active (the latest
 	// AccessibilityEvent; access.go).
 	access bool
+	acc    accessHost // its tree (accessreload.go)
 
 	active  *childWin   // shown, receives input
 	pending []*childWin // render offscreen

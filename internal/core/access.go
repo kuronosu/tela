@@ -84,7 +84,8 @@ import (
 // A platform.AccessActionEvent runs the matching action of the node
 // (semantics.go: ClickNode, FocusNode, FillNode for set value, SetNumberNode,
 // IncrementNode, DecrementNode, ExpandNode, CollapseNode,
-// ScrollNodeIntoView, ScrollNodeBy, SetTextSelectionNode, ShowMenuNode),
+// ScrollNodeIntoView, ScrollNodeBy, SetTextSelectionNode, ShowMenuNode;
+// accessedit.go: EditTextNode for the clipboard, SelectNode for a list),
 // then the updates are applied as after a discrete event (input); the
 // outcome reaches the bridge as the next update. An action on a node that
 // is gone or cannot do it is logged (Config.Log: dev mode) and ignored,
@@ -420,6 +421,7 @@ func accessNode(n *semantics.Node) platform.AccessNode {
 		ErrorMessage:     platform.AccessID(n.ErrorMessage),
 		Layout:           n.Layout,
 		Style:            n.Style,
+		Key:              n.Key,
 		Scroll:           n.Scroll,
 		Bounds:           accessRect(n.Bounds),
 	}

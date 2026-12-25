@@ -516,7 +516,7 @@ func semNodeEqual(a, b *semantics.Node) bool {
 		a.Orientation != b.Orientation || a.AutoComplete != b.AutoComplete ||
 		a.Controls != b.Controls || a.ActiveDescendant != b.ActiveDescendant ||
 		a.DescribedBy != b.DescribedBy || a.ErrorMessage != b.ErrorMessage || !slices.Equal(a.LabelledBy, b.LabelledBy) ||
-		a.Language != b.Language || a.Inline != b.Inline || a.Scroll != b.Scroll || a.Bounds != b.Bounds || len(a.Children) != len(b.Children) {
+		a.Language != b.Language || a.Inline != b.Inline || a.Key != b.Key || a.Scroll != b.Scroll || a.Bounds != b.Bounds || len(a.Children) != len(b.Children) {
 		return false
 	}
 	if (a.Selection == nil) != (b.Selection == nil) || a.Selection != nil && *a.Selection != *b.Selection {

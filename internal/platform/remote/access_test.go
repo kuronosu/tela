@@ -98,8 +98,8 @@ func accessUpdate(names ...string) platform.AccessUpdate {
 // TestAccessibilityForwarded: the host's bridge activation reaches the
 // active child, its updates reach the real window with the child's
 // serial in their IDs, actions come back with the child's IDs; a reload
-// is activated at its promotion and replaces the tree, and the outgoing
-// build's actions and updates are dropped.
+// is activated at its promotion and takes the tree over, and the outgoing
+// build's updates and the actions on its nodes that are gone are dropped.
 func TestAccessibilityForwarded(t *testing.T) {
 	release, started := make(chan struct{}), make(chan struct{})
 	var once sync.Once
@@ -164,13 +164,13 @@ func TestAccessibilityForwarded(t *testing.T) {
 	}
 
 	// A reload: pending, it is not told; at its promotion it is, and its
-	// tree replaces the old one.
+	// tree takes the old one's place.
 	p.ui(p.host.Freeze)
 	b := p.dial("b").start()
 	wb := b.newWindow(platform.WindowOptions{Title: "a11y"})
 	cb := p.child(1)
 	b.configured()
-	hw.Inject(platform.AccessActionEvent{Node: sa | 2, Action: platform.AccessActionDefault}) // frozen: dropped
+	hw.Inject(platform.AccessActionEvent{Node: sa | 2, Action: platform.AccessActionDefault}) // frozen: it waits, for nothing
 	b.waitEvent("B's frame", isType[platform.FrameEvent])
 	b.presentNow(wb, 1, nil)
 	waitChan(t, cb.FirstFrame(), "B's first frame")
@@ -186,9 +186,9 @@ func TestAccessibilityForwarded(t *testing.T) {
 	a.ui(func() { wa.SetAccessibility(accessUpdate("Stale")) }) // detached: dropped
 	b.ui(func() { wb.SetAccessibility(accessUpdate("Reloaded")) })
 	const sb = platform.AccessID(2) << accessShift
-	waitFor(t, "B's tree", func() bool { return hw.AccessTree().Root() == sb|1 })
-	if tree := hw.AccessTree(); tree.Len() != 2 {
-		t.Errorf("after the reload's update: %v", tree)
+	waitFor(t, "B's tree", func() bool { return hw.AccessTree().Len() == 2 })
+	if tree := hw.AccessTree(); tree.Root() != sa|1 {
+		t.Errorf("the reload has another root: %#x", tree.Root())
 	} else if n, _ := tree.Node(sb | 2); n.Name != "Reloaded" {
 		t.Errorf("B's button %+v", n)
 	}

@@ -162,6 +162,9 @@ type Host struct {
 type queuedEvent struct {
 	rw *realWin
 	e  platform.Event
+	// action is an AccessActionEvent with its node, in place of e
+	// (accessreload.go).
+	action *heldAction
 }
 
 var _ platform.Handler = (*Host)(nil)
@@ -359,9 +362,12 @@ func (h *Host) Unfreeze() {
 	q := h.queue
 	h.queue = nil
 	for _, it := range q {
-		if it.rw == nil {
+		switch {
+		case it.action != nil:
+			h.accessAction(it.rw, *it.action)
+		case it.rw == nil:
 			h.routeApp(it.e)
-		} else {
+		default:
 			h.route(it.rw, it.e)
 		}
 	}
@@ -681,7 +687,7 @@ func (h *Host) input(rw *realWin, e platform.Event) {
 // input is frozen.
 func (h *Host) forward(rw *realWin, e platform.Event) {
 	if h.frozen {
-		h.queue = append(h.queue, queuedEvent{rw, e})
+		h.queue = append(h.queue, queuedEvent{rw: rw, e: e})
 		return
 	}
 	h.route(rw, e)
@@ -730,7 +736,7 @@ func (h *Host) appEvent(e platform.Event) {
 		h.noteClosed(ne.ID)
 	}
 	if h.frozen {
-		h.queue = append(h.queue, queuedEvent{nil, e})
+		h.queue = append(h.queue, queuedEvent{e: e})
 		return
 	}
 	h.routeApp(e)
@@ -885,9 +891,8 @@ func (h *Host) deliver(cw *childWin, e platform.Event) {
 			return
 		}
 		cw.access, cw.accessSynced = ev.Active, false
-	case platform.AccessActionEvent:
-		var ok bool
-		if e, ok = cw.c.childAction(cw, ev); !ok {
+	case platform.AccessActionEvent: // with cw's node ID (accessAction)
+		if !cw.access || !cw.accessSynced {
 			return
 		}
 	}

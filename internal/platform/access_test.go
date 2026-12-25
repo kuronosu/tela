@@ -20,7 +20,7 @@ func fullNode() AccessNode {
 		Live: "polite", LiveRoot: 7, Controls: 8, ActiveDescendant: 9,
 		LabelledBy: []AccessID{12}, DescribedBy: 13, ErrorMessage: 14,
 		Selection: AccessSelection{Anchor: 1, Focus: 2}, HasSelection: true,
-		Scroll:   AccessScroll{Y: 40, ViewW: 100, ViewH: 50, ContentW: 100, ContentH: 200},
+		Key: "li@k:3", Scroll: AccessScroll{Y: 40, ViewW: 100, ViewH: 50, ContentW: 100, ContentH: 200},
 		Layout:   FixedAccessText([]AccessLine{{End: 1}}, [][]AccessChar{{{End: 1}}}),
 		Style:    &AccessTextStyle{Family: "Inter", Size: 16},
 		Bounds:   Rect{X: 1, Y: 2, W: 3, H: 4},

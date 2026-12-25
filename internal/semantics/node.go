@@ -316,6 +316,10 @@ type Node struct {
 	// boundaries separate words when texts are concatenated (names,
 	// snapshots).
 	Inline bool
+	// Key tells the element from its siblings in the code: its key or its
+	// place, with those of the components around it, the same in every run
+	// (core's semKey). Empty but in the builds of tela dev (tag teladev).
+	Key string
 	// Scroll is where a StateScrollable element (or the root) is scrolled
 	// to, zero for any other node. Aria snapshots do not print it.
 	Scroll platform.AccessScroll

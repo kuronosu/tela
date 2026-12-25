@@ -391,3 +391,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [384](384-web-usestream.md) | 2026-12-24 | `web.UseStream`: a component listens to a stream while it is mounted | amends 351 |
 | [385](385-form-lists.md) | 2026-12-24 | `Form.List`: the rows of a slice, at any depth, are fields of a form, with their errors and keys; `form.Errors` takes the address of an element | amends 380 |
 | [386](386-github-wiki-retires.md) | 2026-12-24 | The GitHub wiki retires; CI runs the browser tests, the codec vectors and the site on branches | amends 206 |
+| [387](387-access-bridge-inputs.md) | 2026-12-24 | The rest of what the accessibility bridges need: scroll offsets, the cells of a table, the clipboard, selecting in lists; `tela dev` keeps a screen reader's place | extends 376 |

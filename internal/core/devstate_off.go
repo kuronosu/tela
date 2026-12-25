@@ -18,3 +18,6 @@ func (t *Tree) devNoteScheme(ColorScheme)                      {}
 func (t *Tree) devNoteTheme(Theme)                             {}
 func devFocusWaits(*Element) bool                              { return false }
 func (t *Tree) devReloading() bool                             { return false }
+
+// semKey returns the semantics.Node.Key of an element: none outside tela dev.
+func semKey(*Element) string { return "" }

@@ -376,6 +376,11 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 	if role == "" {
 		n.Role = "generic"
 	}
+	if old != nil {
+		n.Key = old.Key // it is the element's for its life
+	} else {
+		n.Key = semKey(el) // devstate_ident.go
+	}
 	if old != nil && d.virt != nil && d.virt.role == virtList && old.Role != n.Role {
 		force = true // the implicit roles of its items follow its role (implicitRole)
 	}

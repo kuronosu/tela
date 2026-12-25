@@ -451,6 +451,11 @@ type AccessNode struct {
 	Layout *AccessTextLayout
 	// Style is how that text is written, nil when Layout is.
 	Style *AccessTextStyle
+	// Key is what tells the element from its siblings in the app's code, the
+	// same in every run, in the builds of tela dev; empty in the others
+	// (contract v24, ADR-387). The host of tela dev finds the nodes of a
+	// build in the tree of the last one with it; bridges do not use it.
+	Key string
 	// Scroll is where an AccessScrollable node is scrolled to, zero for any
 	// other. Its content's Bounds follow it.
 	Scroll AccessScroll
@@ -506,7 +511,7 @@ func (n *AccessNode) Equal(o *AccessNode) bool {
 		n.Controls == o.Controls && n.ActiveDescendant == o.ActiveDescendant &&
 		n.DescribedBy == o.DescribedBy && n.ErrorMessage == o.ErrorMessage && slices.Equal(n.LabelledBy, o.LabelledBy) &&
 		n.Selection == o.Selection && n.HasSelection == o.HasSelection &&
-		n.Scroll == o.Scroll && n.Bounds == o.Bounds && slices.Equal(n.Children, o.Children) &&
+		n.Key == o.Key && n.Scroll == o.Scroll && n.Bounds == o.Bounds && slices.Equal(n.Children, o.Children) &&
 		(n.Style == o.Style || n.Style != nil && o.Style != nil && *n.Style == *o.Style) && n.Layout.Equal(o.Layout)
 }
 

@@ -169,6 +169,16 @@ func devStep(el *Element) string {
 	return ident + "@" + id
 }
 
+// semKey returns the semantics.Node.Key of primitive el: its step and those of
+// the components up to the primitive around it.
+func semKey(el *Element) string {
+	k := devStep(el)
+	for p := el.parent; p != nil && p.parent != nil && p.kind == elemComponent; p = p.parent {
+		k = devStep(p) + "/" + k
+	}
+	return k
+}
+
 // devPath returns the path of el from the root, for keys of messages.
 func devPath(el *Element) string {
 	var parts []string

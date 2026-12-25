@@ -73,8 +73,9 @@ import (
 //     Language, Layout (computed by the child) and Style, and
 //     AccessUpdate.Selection.
 //   - 25: platform contract v24 (ADR-387; access.go): AccessNode.Scroll,
-//     ColCount, ColIndex, RowSpan and ColSpan, the clipboard and list selection actions (AccessNode.Actions has 32
-//     bits) and AccessActionEvent.HasSelection.
+//     ColCount, ColIndex, RowSpan, ColSpan and Key, the clipboard and list
+//     selection actions (AccessNode.Actions has 32 bits) and
+//     AccessActionEvent.HasSelection.
 const ProtocolVersion = 25
 
 // magic opens the hello message.

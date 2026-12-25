@@ -95,11 +95,12 @@
 //   - Platform contract v5 (protocol 9, ADR-246; access.go):
 //     SetAccessibility goes to the real window while its bridge is active
 //     and the child is its active one, with the child's serial number in
-//     the node IDs so a reload's tree replaces the old build's;
+//     the node IDs, but for the nodes of a reload that the old build had,
+//     which keep theirs (accessreload.go);
 //     AccessibilityEvent goes to the active child window (a promoted
 //     build is told at its promotion) and AccessActionEvent too, mapped
-//     back to its IDs and dropped while input is frozen or before the
-//     child sent its tree.
+//     back to its IDs, held while input is frozen and until a promoted
+//     build sent its tree, and dropped when its node is gone.
 //   - Platform contract v6 (protocol 10, ADR-249): WindowOptions.Transparent
 //     is a creation-only option like Frameless (a reload keeps the real
 //     window only when it is unchanged), and WindowState.Transparent
