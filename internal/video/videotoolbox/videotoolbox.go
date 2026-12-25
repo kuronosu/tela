@@ -212,6 +212,7 @@ type decoder struct {
 	format, session ref // 0 until there are parameter sets
 	pool            planes.Pool
 	last            uintptr // the number of the last packet
+	key             int64   // the time of the last key frame
 	wake            chan struct{}
 	hidden          [][]byte // packets of VP9 that wait for the one that is shown
 
@@ -227,9 +228,12 @@ type packet struct {
 	n      uintptr // for macOS: never used again, for a call may come after a Reset
 	at     int64   // for sysdec
 	params nal.Params
-	done   bool
-	image  ref // 0 for a frame that is not to be seen
-	err    error
+	// leading is whether it is shown before the key frame that it comes after: it may
+	// need what is before that one, which may not have come.
+	leading bool
+	done    bool
+	image   ref // 0 for a frame that is not to be seen
+	err     error
 }
 
 // decoders are those that a session may call, by the number that it was made with:
@@ -312,6 +316,9 @@ func (d *decoder) stop() {
 	}
 }
 
+// Key is told by package sysdec of a key frame.
+func (d *decoder) Key(at int64) { d.key = at }
+
 func (d *decoder) Decode(at int64, data []byte) (before []sysdec.Picture, err error) {
 	if d.units() {
 		before, err = d.follow(data)
@@ -338,7 +345,7 @@ func (d *decoder) Decode(at int64, data []byte) (before []sysdec.Picture, err er
 	d.busy = true
 	n := d.last
 	d.mu.Lock()
-	d.queue = append(d.queue, &packet{n: n, at: at, params: d.now.Params})
+	d.queue = append(d.queue, &packet{n: n, at: at, params: d.now.Params, leading: at < d.key})
 	d.owed[n] = true
 	d.mu.Unlock()
 	if err := d.sys.decode(d.session, d.format, n, data); err != nil {
@@ -501,7 +508,7 @@ func (d *decoder) take(working int, all bool) (pictures []sysdec.Picture, err er
 		}
 		if p.err != nil {
 			var s *status
-			if errors.As(p.err, &s) && s.code == referenceMissing {
+			if errors.As(p.err, &s) && (s.code == referenceMissing || p.leading && !gone(s)) {
 				continue // it cannot be shown, and those after it can
 			}
 			return pictures, p.err
