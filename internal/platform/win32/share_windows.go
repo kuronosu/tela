@@ -20,9 +20,10 @@ import (
 //     would tell there of a sheet that the user closed, and done must be
 //     called, so it is ErrUnsupported, as where there is no WinRT or no sheet
 //     (Wine).
-//   - Files are not shared yet: ErrUnsupported. They need StorageFiles, which
-//     Windows opens in its own time, and a collection of them made in Go, since
-//     WinRT has no class for one.
+//   - Files. Windows opens each one in its own time (storageitems_windows.go),
+//     a network's in seconds. The sheet shows once they are all open, so that
+//     none does for a file that is not there: done gets that error. The package
+//     then holds the open files, and nobody asks the app for them again.
 //   - Threads. The handlers may be called on any: they push to the inbox, and
 //     the UI thread calls done.
 //   - Windows shows one sheet at a time: the one before counts as canceled when
@@ -46,7 +47,8 @@ const (
 
 	vtPackageProperties    = 6 + 1 // IDataPackage
 	vtPackageSetText       = 6 + 10
-	vtPackage2SetAppLink   = 6 + 0 // IDataPackage2
+	vtPackageSetItems      = 6 + 16 // SetStorageItemsReadOnly
+	vtPackage2SetAppLink   = 6 + 0  // IDataPackage2
 	vtPackage2SetWebLink   = 6 + 1
 	vtPackageAddOutcome    = 6 + 0 // IDataPackage3's ShareCompleted, IDataPackage4's ShareCanceled
 	vtPackageRemoveOutcome = 6 + 1
@@ -75,7 +77,8 @@ type sharing struct {
 	s    platform.Share
 	done func(bool, error)
 
-	manager, data3, data4          comObject
+	files                          *storageItems // nil without files
+	data, manager, data3, data4    comObject
 	requested, completed, canceled delegate
 }
 
@@ -91,9 +94,6 @@ func (d desktop) Share(s platform.Share, done func(shared bool, err error)) erro
 	}
 	if d.b.closed {
 		return errClosed
-	}
-	if len(s.Files) > 0 {
-		return fmt.Errorf("win32: Share: the share sheet gets no files yet: %w", platform.ErrUnsupported)
 	}
 	h := &sharing{hwnd: ownerOf(s.Parent), s: s, done: done}
 	for _, w := range d.b.loop.Windows() {
@@ -151,25 +151,58 @@ func (sh *sharer) end() {
 // another process dispatch messages.
 func (sh *sharer) share(h *sharing) error {
 	if sh.now != nil {
-		sh.finish(sh.now, false)
+		sh.finish(sh.now, false, nil)
 	}
 	sh.now = h
-	err := sh.show(h)
-	if err != nil && sh.now == h {
+	err := sh.prepare(h)
+	if err == nil && sh.now == h {
+		if len(h.s.Files) > 0 {
+			calls := &sh.b.calls().inbox
+			h.files = &storageItems{}
+			h.files.open(h.s.Files, func() { calls.push(func() { sh.opened(h) }) })
+			return nil
+		}
+		err = sh.show(h)
+	}
+	if sh.now != h {
+		h.release() // of what came after its end
+		return nil
+	}
+	if err != nil {
 		h.release()
 		sh.now = nil
-		return err
 	}
-	return nil
+	return err
 }
 
-// show makes the package and shows the sheet.
-func (sh *sharer) show(h *sharing) error {
+// opened gives the files of h to its package, now that Windows opened them, and
+// shows the sheet. UI thread.
+func (sh *sharer) opened(h *sharing) {
+	if sh.now != h {
+		return // another was asked for meanwhile
+	}
+	items, err := h.files.take()
+	if err == nil {
+		hr := h.data.call(vtPackageSetItems, items.ptr())
+		items.release()
+		if hr < 0 {
+			err = hresultError("DataPackage.SetStorageItems", hr)
+		} else {
+			err = sh.show(h)
+		}
+	}
+	if err != nil && sh.now == h {
+		sh.finish(h, false, err)
+	}
+}
+
+// prepare makes the package, all but its files, and what the sheet asks.
+func (sh *sharer) prepare(h *sharing) error {
 	data, err := sharePackage(h.s)
 	if err != nil {
 		return err
 	}
-	defer data.release()
+	h.data = data
 	outcome := func(d *delegate, iid, handler string, shared bool) (comObject, error) {
 		id := guidOf(iid)
 		o, hr := data.query(&id)
@@ -194,6 +227,11 @@ func (sh *sharer) show(h *sharing) error {
 	if hr := h.requested.add(h.manager, vtTransferAddDataRequested, iidStrDataRequestedHandler, data, func(args comObject) { giveData(args, data) }); hr < 0 {
 		return hresultError("DataRequested", hr)
 	}
+	return nil
+}
+
+// show shows the sheet.
+func (sh *sharer) show(h *sharing) error {
 	if hr := sh.interop.call(vtTransferShowShareUI, h.hwnd); hr < 0 {
 		return hresultError("ShowShareUIForWindow", hr)
 	}
@@ -212,18 +250,18 @@ func giveData(args, data comObject) {
 func (sh *sharer) answers() {
 	for _, a := range sh.inbox.take() {
 		if a.of == sh.now { // no other was asked for meanwhile
-			sh.finish(a.of, a.shared)
+			sh.finish(a.of, a.shared, nil)
 		}
 	}
 }
 
 // finish tells the outcome of h, in the next pass.
-func (sh *sharer) finish(h *sharing, shared bool) {
+func (sh *sharer) finish(h *sharing, shared bool, err error) {
 	if sh.now == h {
 		sh.now = nil
 	}
 	h.release()
-	sh.b.answer(func() { h.done(shared, nil) })
+	sh.b.answer(func() { h.done(shared, err) })
 	sh.b.notify()
 }
 
@@ -233,13 +271,16 @@ func (h *sharing) release() {
 	h.requested.remove(h.manager, vtTransferRemoveDataRequested)
 	h.completed.remove(h.data3, vtPackageRemoveOutcome)
 	h.canceled.remove(h.data4, vtPackageRemoveOutcome)
-	for _, o := range []*comObject{&h.manager, &h.data3, &h.data4} {
+	if h.files != nil {
+		h.files.release()
+	}
+	for _, o := range []*comObject{&h.data, &h.manager, &h.data3, &h.data4} {
 		o.release()
 		*o = 0
 	}
 }
 
-// sharePackage returns the IDataPackage of s.
+// sharePackage returns the IDataPackage of s, without its files.
 func sharePackage(s platform.Share) (_ comObject, err error) {
 	inst, err := activateInstance(dataPackageRuntimeClass)
 	if err != nil {

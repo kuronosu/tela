@@ -735,7 +735,8 @@
 //     number on the task bar buttons, a picture that a goroutine gives to
 //     Explorer, again when a button is made (badge_windows.go); a logout
 //     held while a window has unsaved changes (unsaved_windows.go); the
-//     share sheet, a DataTransferManager for the window (share_windows.go);
+//     share sheet, a DataTransferManager for the window (share_windows.go),
+//     with the files as StorageFiles (storageitems_windows.go);
 //     the location, a Geolocator that a goroutine follows
 //     (location_windows.go).
 //

@@ -30,13 +30,14 @@ type Share struct {
 // The web backend has navigator.share, and macOS NSSharingServicePicker, at the
 // pointer or in the middle of the window (ADR-375); a service that does not tell
 // how it ended is answered when the next sheet opens. Windows has the
-// DataTransferManager of a window (IDataTransferManagerInterop), for a text and a
-// URL but no files yet, and Linux nothing: no portal shares.
+// DataTransferManager of a window (IDataTransferManagerInterop), and Linux
+// nothing: no portal shares.
 type ShareDesktop interface {
 	// Share shows the share sheet for s, which passes CheckShare. done is
 	// called once, on the UI thread, with whether the user shared it, as far as
 	// the system tells, and false without an error when the user canceled. It is
-	// not called when Share returns an error. UI thread, in the handler of the
+	// not called when Share returns an error. A file that does not open is an
+	// error of either, and no sheet shows. UI thread, in the handler of the
 	// user's click or key: browsers refuse it elsewhere.
 	Share(s Share, done func(shared bool, err error)) error
 }
