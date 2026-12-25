@@ -1,6 +1,7 @@
 package text
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx"
@@ -49,6 +50,48 @@ func TestSetPaintMatchesNewLayout(t *testing.T) {
 	for i := range got.Len() {
 		if !gfx.Equal(got.At(i), exp.At(i)) {
 			t.Errorf("command %d: recolored %#v, new layout %#v", i, got.At(i), exp.At(i))
+		}
+	}
+}
+
+// TestInvisibleText checks that invisible text (TextStyle.Invisible,
+// Layout.SetInvisible) keeps its place, paints neither glyphs nor decorations,
+// and is not in the Text of a run, which a PDF would let one copy.
+func TestInvisibleText(t *testing.T) {
+	c := NewDefaultCollection()
+	for _, s := range []string{"one two six", "אחת שתיים שלוש"} {
+		words := strings.Fields(s)
+		a := len(words[0]) + 1
+		b := a + len(words[1])
+		para := func(invisible bool) *Layout {
+			st := TextStyle{Size: 14, Invisible: invisible, Decoration: TextDecoration{Lines: DecorationUnderline | DecorationLineThrough}}
+			l := NewLayout(c, &Paragraph{Text: s, Default: TextStyle{Size: 14}, Spans: []Span{{Start: a, End: b, Style: st}}})
+			l.BreakLines(300)
+			return l
+		}
+		texts := func(l *Layout) (out string, fills int) {
+			dl := gfx.NewBuilder()
+			l.PaintScaled(dl, gfx.Point{}, 1)
+			list := dl.Finish()
+			for i := range list.Len() {
+				if r, ok := list.At(i).(gfx.DrawGlyphRun); ok {
+					out += r.Text
+				} else {
+					fills++
+				}
+			}
+			return out, fills
+		}
+		l, plain := para(true), para(false)
+		if l.Width() != plain.Width() {
+			t.Errorf("%q: %g px wide, %g when visible", s, l.Width(), plain.Width())
+		}
+		if got, fills := texts(l); strings.Contains(got, words[1]) || !strings.Contains(got, words[0]) || !strings.Contains(got, words[2]) || fills > 0 {
+			t.Errorf("%q: painted %q and %d decorations", s, got, fills)
+		}
+		l.SetInvisible(1, false)
+		if got, fills := texts(l); !strings.Contains(got, words[1]) || fills == 0 {
+			t.Errorf("%q visible again: painted %q and %d decorations", s, got, fills)
 		}
 	}
 }

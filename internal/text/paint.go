@@ -131,6 +131,13 @@ func (l *Layout) PaintLineRecolored(b *gfx.Builder, origin gfx.Point, i int, sca
 	l.paintDecorations(b, origin, i, DecorationLineThrough, scale, o)
 }
 
+// SetInvisible replaces the Invisible of style s, numbered as in SetPaint.
+func (l *Layout) SetInvisible(s int, invisible bool) {
+	if s >= 0 && s < len(l.styles) {
+		l.styles[s].Invisible = invisible
+	}
+}
+
 // SetPaint replaces the paint of style s and that of its decorations (nil:
 // the text's, currentColor), the styles numbered as in
 // PaintLineRecolored: 0 is Paragraph.Default, 1 to n its Spans, then its
@@ -289,7 +296,7 @@ func (l *Layout) paintGlyphs(b *gfx.Builder, origin gfx.Point, li int, gs []gfx.
 		switch it.kind {
 		case itemEllipsis:
 			e := &l.ellipses[it.run]
-			if e.face == nil {
+			if e.face == nil || l.styles[e.style].Invisible {
 				continue
 			}
 			x := ln.x + it.x
@@ -308,6 +315,9 @@ func (l *Layout) paintGlyphs(b *gfx.Builder, origin gfx.Point, li int, gs []gfx.
 				cl := &l.clusters[c]
 				if c == hc && it.level%2 == 1 {
 					hyphen()
+				}
+				if l.styles[cl.style].Invisible {
+					flush() // its source is not in the Text of a run
 				}
 				if cl.g0 != cl.g1 && !over.skips(l, c) {
 					dx, dy := l.clusterOff(c)

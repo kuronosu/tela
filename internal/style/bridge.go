@@ -17,6 +17,7 @@ func (s *ComputedStyle) TextStyle() text.TextStyle {
 		WordSpacing:   t.WordSpacing,
 		LineHeight:    t.LineHeight,
 		Paint:         t.Color,
+		Invisible:     s.Visibility != VisibilityVisible,
 		Transform:     t.TextTransform,
 		Numeric:       t.Numeric,
 		Language:      t.Language,

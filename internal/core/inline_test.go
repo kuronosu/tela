@@ -1,7 +1,9 @@
 package core
 
 import (
+	"bytes"
 	"encoding/json"
+	"image"
 	"strings"
 	"testing"
 
@@ -372,4 +374,64 @@ func TestInlineElementOfNoWidth(t *testing.T) {
 		func() Node { return button(span(Key("s"), Class("bg-red-500"), input(Key("i")))) },
 		func() Node { return button(button(Key("b")), span(Key("s"), Class("bg-red-500"))) },
 	)
+}
+
+// TestVisibilityInParagraph checks that each inline element paints, is hit and
+// is selected by its own visibility, not by the paragraph's: what is invisible
+// paints as if it were transparent.
+func TestVisibilityInParagraph(t *testing.T) {
+	var ref ElementRef
+	content := func(own, inner string) func() Node {
+		return func() Node {
+			return div(Class("p-4"), p(Class(own), Text("MMM "), span(AttachRef(ref), Class(inner), Text("WWWW")), Text(" MM")))
+		}
+	}
+	show := func(own, inner string) (*Tree, *image.RGBA) {
+		ref = NewElementRef()
+		tr := newTestTree(t, 200, 60, content(own, inner)(), nil)
+		dl, _ := tr.Frame()
+		return tr, tr.Rasterize(dl, 1)
+	}
+	_, blank := show("invisible", "")
+	_, hidden := show("", "text-transparent")
+	for _, deco := range []string{"", "bg-sky-200 underline", "outline-2 outline-offset-4 outline-blue-500", "relative left-1", "bg-red-500 bg-clip-text text-transparent"} {
+		deco = "text-blue-500 " + deco
+		for _, c := range []struct {
+			own, inner string
+			want       *image.RGBA
+			text       string
+			hit        bool
+		}{
+			{own: "invisible", inner: "visible " + deco, text: "WWWW", hit: true},
+			{own: "", inner: "invisible " + deco, want: hidden, text: "MMM  MM"},
+			{own: "invisible", inner: deco, want: blank},
+		} {
+			want := c.want
+			if want == nil {
+				_, want = show("text-transparent", deco)
+				if bytes.Equal(want.Pix, blank.Pix) {
+					t.Fatalf("%q paints nothing", deco)
+				}
+			}
+			tr, got := show(c.own, c.inner)
+			if !bytes.Equal(got.Pix, want.Pix) {
+				t.Errorf("%q in %q: wrong pixels", c.inner, c.own)
+			}
+			b := ref.Bounds()
+			if hit := tr.HitTest(b.X+b.Width/2, b.Y+b.Height/2) == ref.element(); hit != c.hit {
+				t.Errorf("%q in %q: hit %v", c.inner, c.own, hit)
+			}
+			tr.selectAll()
+			if s := tr.SelectedText(); s != c.text {
+				t.Errorf("%q in %q: selected %q, want %q", c.inner, c.own, s, c.text)
+			}
+		}
+	}
+	states := []func() Node{content("", ""), content("invisible", "visible"), content("invisible", ""), content("", "invisible")}
+	for _, from := range states {
+		for _, to := range states {
+			ref = NewElementRef()
+			likeMounted(t, 200, 60, from, to)
+		}
+	}
 }

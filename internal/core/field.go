@@ -935,6 +935,7 @@ func (f *field) paraStyle(cs *style.ComputedStyle) text.ParagraphStyle {
 // text-sm). Measured against Chromium 154 (ADR-159).
 func (f *field) textStyle(cs *style.ComputedStyle) text.TextStyle {
 	ts := cs.TextStyle()
+	ts.Invisible = false // an invisible field is not painted at all
 	if f.multi {
 		return ts
 	}

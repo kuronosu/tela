@@ -251,15 +251,14 @@ func (p *paragraph) stitched(frags []text.InlineFragment, i int, cs *style.Compu
 
 // paintParagraph paints the text, the inline decorations and the atomic
 // inlines of paragraph box bx whose content box is at origin, line by
-// line (see the top of this file); text reports whether the paragraph's
-// own text and decorations are visible.
+// line (see the top of this file). What is invisible of it is not painted,
+// each element by its own visibility.
 //
 // When its stacking context paints its positioned inline elements
 // (Box.ilay), it paints only the content whose innermost one is part (-1:
 // the content outside them), else all of it.
 func (p *painter) paintParagraph(bx *Box, origin gfx.Point, part int) {
 	para := bx.para
-	visible := bx.pcs.Visibility == style.VisibilityVisible
 	l := para.lay
 	frags := para.fragments()
 	paints := p.textPaints(bx)
@@ -273,30 +272,25 @@ func (p *painter) paintParagraph(bx *Box, origin gfx.Point, part int) {
 	// appendix E, step 8; text.Layout.InlineLayer).
 	layered := len(para.posInl) > 0
 	paintLayer := func(layer int) {
-		var hl selHighlight
-		if visible {
-			// The static selection (textsel.go), line by line: over the
-			// decorations of the inline elements, under the text, the
-			// part of each layer with it (Chromium paints the highlight
-			// with each text fragment).
-			hl = p.selHighlight(bx, layered, layer)
-		}
+		// The static selection (textsel.go), line by line: over the
+		// decorations of the inline elements, under the text, the part of
+		// each layer with it (Chromium paints the highlight with each text
+		// fragment).
+		hl := p.selHighlight(bx, layered, layer)
 		fi := 0
 		for li := range l.NumLines() {
 			for ; fi < len(frags) && frags[fi].Line == li; fi++ {
-				if visible && (!layered || l.InlineLayer(frags[fi].Inline) == layer) {
+				if !layered || l.InlineLayer(frags[fi].Inline) == layer {
 					p.paintFragment(para, frags, fi, origin)
 				}
 			}
-			if visible {
-				p.paintSelBg(hl, origin, li)
-				if layered {
-					l.PaintLineLayer(p.b, origin, li, float32(p.scale), paints, layer)
-				} else {
-					l.PaintLineRecolored(p.b, origin, li, float32(p.scale), paints)
-				}
-				p.paintSelText(l, hl, origin, li, layered, layer)
+			p.paintSelBg(hl, origin, li)
+			if layered {
+				l.PaintLineLayer(p.b, origin, li, float32(p.scale), paints, layer)
+			} else {
+				l.PaintLineRecolored(p.b, origin, li, float32(p.scale), paints)
 			}
+			p.paintSelText(l, hl, origin, li, layered, layer)
 			for i, k := range para.atoms {
 				if k.parent == bx && l.BoxLine(para.atomBox[i]) == li && (!layered || l.BoxLayer(para.atomBox[i]) == layer) {
 					p.paintFlow(k)
@@ -310,7 +304,7 @@ func (p *painter) paintParagraph(bx *Box, origin gfx.Point, part int) {
 			paintLayer(k)
 		}
 	}
-	if !visible || part < 0 && bx.ioutl && !outlineRoot(bx) {
+	if part < 0 && bx.ioutl && !outlineRoot(bx) {
 		// The outlines of a paragraph painted in flow are painted by its
 		// outline root, after its in-flow content (paint.go, "Outlines").
 		return

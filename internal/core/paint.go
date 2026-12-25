@@ -699,18 +699,17 @@ type inkKey struct {
 func (p *painter) computeSelfInk(bx *Box) gfx.Rect {
 	cs := bx.pcs
 	r := bx.u.Outset(1)
-	if cs.Visibility != style.VisibilityVisible {
-		return r
-	}
+	visible := cs.Visibility == style.VisibilityVisible
 	for i := range cs.BoxShadows {
-		if sh := &cs.BoxShadows[i]; !sh.Inset {
+		if sh := &cs.BoxShadows[i]; visible && !sh.Inset {
 			r = r.Union(bx.u.Translate(sh.OffsetX, sh.OffsetY).Outset(max(sh.Spread, 0) + 1.5*max(sh.Blur, 0) + 2))
 		}
 	}
-	if o := &cs.Outline; o.Width > 0 {
+	if o := &cs.Outline; visible && o.Width > 0 {
 		r = r.Union(bx.u.Outset(max(o.Offset, 0) + o.Width + 2))
 	}
-	if bx.mode == modeParagraph && bx.para != nil && bx.para.lay != nil {
+	// (The inline elements of an invisible paragraph may be visible.)
+	if bx.mode == modeParagraph && bx.para != nil && bx.para.lay != nil && (visible || len(bx.para.inl) > 0) {
 		l := bx.ld.Layout()
 		if s := bx.scr; s != nil && s.chunked {
 			// The text is in the box's content layer, behind its clip.
@@ -1240,7 +1239,7 @@ func (p *painter) outlineBody(e *Box) {
 	if e.oitem {
 		p.paintOutline(e)
 	}
-	if e.ioutl && e.pcs.Visibility == style.VisibilityVisible && e.para != nil && e.para.lay != nil {
+	if e.ioutl && e.para != nil && e.para.lay != nil {
 		c := p.textRect(e)
 		e.para.prepare(p.t, max(c.Width(), 0))
 		p.paintInlineOutlines(e, c.Origin(), -1)

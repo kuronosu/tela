@@ -231,24 +231,22 @@ func paraBox(bx *Box) bool {
 }
 
 // selectableBox reports whether some text of paragraph box bx can be
-// selected: it is visible, its user-select is not none, and its element
-// takes input (not inert, not outside the active modal).
+// selected (selectable) and its element takes input (not inert, not outside
+// the active modal).
 func selectableBox(bx *Box) bool {
 	if !paraBox(bx) || bx.para.empty || bx.cs == nil || !bx.para.selectable(bx) {
 		return false
-	}
-	if bx.cs.Visibility != style.VisibilityVisible {
-		return false // not the paint style: checkSel runs before the place that sets it
 	}
 	o := bx.owner
 	return o != nil && o.mounted && !o.inert && o.outside == outsideNo
 }
 
 // selectable reports whether some text of the paragraph, whose box is bx,
-// has a user-select other than none.
+// is visible with a user-select other than none (not in the paint style:
+// checkSel runs before the place that sets it).
 func (p *paragraph) selectable(bx *Box) bool {
 	if len(p.inl) == 0 {
-		return bx.cs.UserSelect != style.UserSelectNone
+		return selectableText(bx.cs)
 	}
 	for _, tg := range p.targets {
 		if selectableText(targetStyle(bx, tg.el)) {
@@ -1820,7 +1818,7 @@ type selHighlight struct {
 // the text of paint layer layer only (text.Layout.HighlightLineRects).
 func (p *painter) selHighlight(bx *Box, layered bool, layer int) (h selHighlight) {
 	pa := bx.para
-	if !pa.hl.on || bx.pcs == nil || bx.pcs.Visibility != style.VisibilityVisible {
+	if !pa.hl.on || bx.pcs == nil {
 		return h
 	}
 	if !layered {

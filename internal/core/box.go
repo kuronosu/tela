@@ -1222,12 +1222,13 @@ func sameInlinesBy(a, b []text.Inline, same func(a, b *text.TextStyle) bool) boo
 // since a NewLayout of the new styles would lay the text out the same.
 func (p *paragraph) recolor(def *text.TextStyle, spans []text.Span, inlines []text.Inline) {
 	set := func(i int, cur, next *text.TextStyle) {
-		if samePaint(cur.Paint, next.Paint) && samePaint(cur.Decoration.Paint, next.Decoration.Paint) {
+		if sameTextPaint(cur, next) {
 			return
 		}
-		cur.Paint, cur.Decoration.Paint = next.Paint, next.Decoration.Paint
+		cur.Paint, cur.Decoration.Paint, cur.Invisible = next.Paint, next.Decoration.Paint, next.Invisible
 		if p.lay != nil {
 			p.lay.SetPaint(i, next.Paint, next.Decoration.Paint)
+			p.lay.SetInvisible(i, next.Invisible)
 		}
 	}
 	set(0, &p.def, def)
@@ -1290,12 +1291,18 @@ func sameSpansBy(a, b []text.Span, same func(a, b *text.TextStyle) bool) bool {
 // sameTextStyle reports whether two text styles certainly lay out and
 // paint the same. Paints other than solid colors compare as different.
 func sameTextStyle(a, b *text.TextStyle) bool {
-	return sameTextShape(a, b) && samePaint(a.Paint, b.Paint) && samePaint(a.Decoration.Paint, b.Decoration.Paint)
+	return sameTextShape(a, b) && sameTextPaint(a, b)
+}
+
+// sameTextPaint reports whether two text styles certainly paint the same: their
+// paints and whether they are visible.
+func sameTextPaint(a, b *text.TextStyle) bool {
+	return samePaint(a.Paint, b.Paint) && samePaint(a.Decoration.Paint, b.Decoration.Paint) && a.Invisible == b.Invisible
 }
 
 // sameTextShape reports whether two text styles certainly lay out the
-// same: they are equal but for their paints (the text's and the
-// decorations'), which a text layout only paints with.
+// same: they are equal but for what a text layout only paints with
+// (sameTextPaint).
 func sameTextShape(a, b *text.TextStyle) bool {
 	return slices.Equal(a.Families, b.Families) && a.Size == b.Size && a.Weight == b.Weight &&
 		a.Style == b.Style && a.Stretch == b.Stretch && a.LetterSpacing == b.LetterSpacing &&

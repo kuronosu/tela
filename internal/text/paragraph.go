@@ -346,7 +346,10 @@ type TextStyle struct {
 	// Paint is the text color or gradient; nil means opaque black.
 	Paint      gfx.Paint
 	Decoration TextDecoration
-	Transform  TextTransform
+	// Invisible is CSS visibility: hidden: the text has its place on the
+	// lines and is not painted.
+	Invisible bool
+	Transform TextTransform
 	// Features are applied after the ones Numeric implies.
 	Features []Feature
 	Numeric  NumericVariant

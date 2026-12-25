@@ -353,7 +353,7 @@ func (h *hitter) content(bx *Box, p gfx.Point, layer int) *Element {
 			return el
 		}
 	}
-	if bx.mode == modeParagraph && bx.pcs.Visibility == style.VisibilityVisible {
+	if bx.mode == modeParagraph {
 		if el := h.text(bx, toSpace(p, bx.space, contentSpace(bx)), layer); el != nil {
 			h.box = bx
 			return el
@@ -423,7 +423,13 @@ func (h *hitter) text(bx *Box, p gfx.Point, layer int) *Element {
 	}
 	hit, ok := para.lay.HitTestLayer(lp.X, lp.Y, layer)
 	if ok && hit.Box < 0 {
-		h.onText = bx // on its text or its ellipsis (the auto cursor)
+		cs := bx.cs
+		if hit.Cluster >= 0 {
+			cs = targetStyle(bx, para.targetAt(para.lay.Cluster(hit.Cluster).TextStart))
+		}
+		if cs.Visibility == style.VisibilityVisible {
+			h.onText = bx // on its text or its ellipsis (the auto cursor)
+		}
 	}
 	if !ok || hit.Cluster < 0 || hit.Box >= 0 {
 		return frag()

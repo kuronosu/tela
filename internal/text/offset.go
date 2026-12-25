@@ -157,7 +157,7 @@ func (l *Layout) PaintLineLayerWith(b *gfx.Builder, origin gfx.Point, i int, sca
 }
 
 // skips reports whether painting with o leaves out cluster c (another
-// layer's).
+// layer's, or invisible).
 func (o paintOver) skips(l *Layout, c int32) bool {
-	return o.layered && l.clusterLayer(c) != o.layer
+	return l.styles[l.clusters[c].style].Invisible || o.layered && l.clusterLayer(c) != o.layer
 }
