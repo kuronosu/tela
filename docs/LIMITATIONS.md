@@ -14,7 +14,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **File watcher on Windows:** on a file system that keeps no change time (FAT), the poller, which only stands in for the native watcher, and `tela mcp` miss a write that keeps the size and puts back the modification time.
 - **Browser services (ADR-370 to ADR-375):** desktops have no camera, Linux no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`.
 - **Pointer lock (ADR-404):** on Wayland without `wp_cursor_shape_manager_v1` the cursor stays visible. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. When the system refuses a request that Tela had given up after a second, a newer request of that second is refused with it. `tela mcp` does not record the motion of a locked mouse.
-- **Gamepads (ADR-407):** on Windows four at most, and only those that XInput has: a PlayStation or a Switch pad needs something like Steam Input to translate it.
+- **Gamepads (ADR-407):** on Windows only those of XInput, four at most: a PlayStation or a Switch pad needs something like Steam Input. On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
 - **AT-SPI (ADR-387):** no Hypertext, whose U+FFFC Orca's default script drops with the link's words.
 - **UI Automation (ADR-387):** two scrolls that a client asks for before the app answers the first count from the same offset. The window's text is made again after each update that a client asks it for (17 ms for 10,000 texts, off the UI thread).
 - **Packaging and updates (ADR-295, ADR-296):**
@@ -91,7 +91,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Tools and tests
 
 - **`tela dev` on Windows:** AF_UNIX sometimes misses that the other side ended, so a receive starts again every 250 ms.
-- **`tela mcp --attach` (ADR-308):** `test` cannot replay the app's state from before the recording: it mounts a fresh screen. The recording ends at an action that fails part-way, or on a window whose title another one has. `film` is timed by the wall clock: the window is the running app's, on its own clock. An action on an app that draws without end waits 5 s for it to stop.
+- **`tela mcp --attach` (ADR-308):** `test` cannot replay the app's state from before the recording: it mounts a fresh screen. The recording ends at an action that fails part-way, or on a window whose title another one has. `film` is timed by the wall clock. An action on an app that draws without end waits 5 s for it to stop.
 - **`telatest`:** while a sound plays, only real time limits a wait.
 - **Codec tests:** the test vectors (65 files) are read from `~/.cache/tela/{vp8,vp9,av1}-vectors` and skipped without them, and a job of CI fetches them (ADR-386). Run the container fuzzers with `-fuzzminimizetime 2s`: they stall on large inputs.
 
@@ -106,13 +106,13 @@ This session gates v1.0's "macOS supported".
 - [ ] Every example at Retina scale: trackpad scrolling, momentum and gestures, Cmd shortcuts, word movement; IOSurface presents at Retina scale, in a live resize and in a transparent window (ADR-278)
 - [ ] Language: on a Mac set to Spanish, an app with `es` and `en` catalogs, opened from the Finder, is in Spanish
 - [ ] Keyboard: the swap of kVK_ISO_Section and the grave key on ISO keyboards, `charactersIgnoringModifiers` with Cmd+Shift, dead keys without an IME, the `flagsChanged:` pattern of Caps Lock, the keycode of the Globe key on new keyboards
-- [ ] Pointer lock (ADR-404): `TestPointerLock` of `internal/platform/cocoa`; then by hand, with a mouse and with a touchpad, the cursor stays hidden and in place, no jump at the start, no pause of the cursor at the end, clicks and drags near the edges of the window; Cmd+Tab, Cmd+H, Cmd+M, a sheet and a menu opened with Ctrl+F2 give the mouse back, and a shortcut of the menu bar does not
+- [ ] Pointer lock (ADR-404): `TestPointerLock` of `internal/platform/cocoa`; then, with a mouse and with a touchpad, the cursor stays hidden and in place, without a jump at the start or a pause at the end, also in clicks and drags near the edges; Cmd+Tab, Cmd+H, Cmd+M, a sheet and a menu opened with Ctrl+F2 give the mouse back, and a shortcut of the menu bar does not
 - [ ] Japanese through the macOS IME, and dead keys with real key presses (synthetic events do not finish a composition)
 - [ ] VoiceOver on `login`: reads, navigates and operates it, lines, labels and incremental updates, whether it speaks announcements and layout changes (they are posted on the NSWindow) and offers AXScrollToVisible; the headers and spans of a table and selecting in a list (ADR-246, ADR-277, ADR-376, ADR-387)
 - [ ] System fonts: `system-ui` is SF, `ui-serif` New York and `ui-monospace` SF Mono; the glyphs of Apple Color Emoji sit where CoreText puts them
 - [ ] `looks/gallery` in its Aqua designs, and `detect.Look()` choosing by the macOS version
 - [ ] `examples/notes` as an app (`tela run ./examples/notes`): the tray, two windows, saved position, a file dropped from the Finder, a global shortcut in the background and with a non-US layout, a `tela-notes:` link from Safari into the running app, a note locked in the Keychain, the Trash, the file dialog's "Format:" popup
-- [ ] Its notifications: the authorization prompt, actions, a click; and `Notification.Open` (ADR-400), which has never run on a Mac: a click on one, and on its button, after the app quit starts it and reaches `UseLaunch` once as `LaunchNotification` with `AtStart`, a click with the app running again without it, the window in front, and whether the buttons of old notifications stay after the app shows others
+- [ ] Its notifications: the authorization prompt, actions, a click; and `Notification.Open` (ADR-400), never run on a Mac: a click on one, and on its button, after the app quit starts it and reaches `UseLaunch` once as `LaunchNotification` with `AtStart`, and with the app running, without it; the window in front; whether the buttons of old notifications stay after the app shows others
 - [ ] Its windows: the traffic lights over its bar and their hover glyphs after they move, vibrancy backdrops, a second start from the Terminal taking the focus (macOS 14's activation)
 - [ ] Quitting: Cmd+Q, the Dock's Quit and a logout, with and without `OnQuit`'s dialog, and with unsaved notes (`UseQuitRequest`)
 - [ ] Menus: Control-click opens a kit context menu; the app bar's key equivalents with real keys (whether cocoa's own matching is still needed); native message boxes and the app, Edit and Window menus in Spanish
@@ -127,6 +127,7 @@ This session gates v1.0's "macOS supported".
 - [ ] Printing (ADR-327): the sheet and the app-modal panel, the paper and orientation it returns
 - [ ] `tela dev`: a vibrancy backdrop shows through (ADR-310)
 - [ ] Textures: `examples/texture`, frames of Metal textures and CVPixelBuffer pools, `Refresh` on ProMotion and at 59.94 Hz
+- [ ] Gamepads (ADR-407), never run on a Mac: `go test -v ./internal/gamepad/gamecontroller` with a pad connected; an app sees the pads connected before and after its first `Pad`, also under `tela dev`; every button by its place, on a Nintendo pad too; Home, Menu and Options with and without the focus; the rumble; a pad that goes and comes back
 - [ ] Sound: `examples/player` on speakers and over Bluetooth, at 44.1 and 48 kHz (clicks, latency), a device unplugged, sleep, the microphone's prompt from the bundle and from the Terminal, Now Playing and the media keys
 - [ ] Video: the player and `kit.Video` in fullscreen
 - [ ] Browser services (ADR-375): the badge, a logout with unsaved changes, the share sheet, the location prompt
@@ -158,13 +159,14 @@ The project's VM has no GPU, runs at scale 1 and draws square corners. Checks ma
 - [ ] Video: the player and `kit.Video` in fullscreen
 - [ ] Browser services (ADR-375): the badge, also after a change of the scale, a logout with unsaved changes, also with the window hidden in the tray, the share sheet, the location prompt
 - [ ] Pointer lock (ADR-404): `TELA_LIVE=1 go test -run TestLivePointerLock ./internal/platform/win32/` with its window in front; then with a real mouse the unit of the motion, one of 8000 reports a second, Alt+Tab, Win+L and a UAC prompt during a lock, and in a remote desktop and a virtual machine turning on and on past the edge
-- [ ] Gamepads (ADR-407), which have never run with a pad: every button (Guide too, with the Game Bar), sticks and triggers of an Xbox pad by cable, dongle and Bluetooth; which motor is the low one, and that both stop on Alt+Tab and at exit; unplugged and plugged in again during a game; the CPU that the polling of a real pad takes
+- [ ] Gamepads (ADR-407), never run with a pad: every button of an Xbox pad (Guide too, with the Game Bar) by cable, dongle and Bluetooth; which motor is the low one, and that both stop on Alt+Tab and at exit; a pad that goes and comes back; the CPU that polling a real pad takes
 
 ### Browsers
 
 - [ ] `examples/whiteboard` in Firefox, in Safari and on phones: touch, IME, clipboard, a screen reader, notifications, printing, fullscreen
 - [ ] WebGPU on AMD, on Windows and on macOS; a server behind a real proxy
 - [ ] Pointer lock (ADR-404) in Firefox and Safari, and with a real mouse in Chromium on each system: the unit of the motion, with a scale other than 1 and the page zoomed
+- [ ] Gamepads (ADR-407) in Chromium, Firefox and Safari: every button by its place, a quick press, a pad that goes and comes back, the rumble
 
 ### Linux desktops
 

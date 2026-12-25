@@ -30,7 +30,9 @@
 // NSNumber and NSURL values and, for tests, the AXUIElement client API
 // (access_darwin.go, opened on first use). The user's preferred languages
 // come from CFLocale, with CoreFoundation of their own so they need no Load
-// ([PreferredLanguages], locale_darwin.go).
+// ([PreferredLanguages], locale_darwin.go). The gamepads add the
+// GameController and CoreHaptics frameworks (gamecontroller_darwin.go, opened
+// on first use).
 //
 // It is a leaf package (ADR-189, ADR-222): it imports only purego and the
 // standard library, so every layer may use it. The cocoa platform backend

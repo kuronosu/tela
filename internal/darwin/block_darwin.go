@@ -18,7 +18,7 @@ type Block = objc.Block
 // NewBlock returns a block (+1: Release it once the method it is passed to
 // has copied it, which methods taking a completion handler do) that calls
 // fn. fn takes the block itself first, then the block's arguments: integer,
-// pointer, BOOL (bool) and object (ID) arguments only. Each distinct
+// float (float32), pointer, BOOL (bool) and object (ID) arguments only. Each distinct
 // function type costs one purego callback, once per process; blocks of a
 // type already seen cost none.
 func NewBlock(fn any) Block { return objc.NewBlock(fn) }
