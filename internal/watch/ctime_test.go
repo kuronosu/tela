@@ -1,5 +1,3 @@
-//go:build linux || darwin
-
 package watch
 
 import (
@@ -19,6 +17,7 @@ func rewriteUnseen(t *testing.T, path, data string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	was := new(listings).changeTime(path, before)
 	if int64(len(data)) != before.Size() {
 		t.Fatalf("%d bytes over %d", len(data), before.Size())
 	}
@@ -36,7 +35,7 @@ func rewriteUnseen(t *testing.T, path, data string) {
 		if !after.ModTime().Equal(before.ModTime()) {
 			t.Fatalf("the modification time is %v, want %v", after.ModTime(), before.ModTime())
 		}
-		if changeTime(after) != changeTime(before) {
+		if new(listings).changeTime(path, after) != was {
 			return
 		}
 		if time.Now().After(deadline) {

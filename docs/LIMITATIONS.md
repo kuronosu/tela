@@ -11,7 +11,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Platform and desktop
 
 - **Notifications (ADR-400):** on Linux and in the browser a click after the process ended, or the page closed, is lost, and `Notification.Open` with it. On Linux it takes the notification portal and D-Bus activation (`DBusActivatable` and a D-Bus service file in every package), and then the desktop does not tell that a notification closed. In the browser it takes a service worker. On Windows a click while the app starts, before `Run`, only raises the window.
-- **File watcher on Windows:** the poller, which only stands in for the native watcher, and `tela mcp` miss a write that keeps the size and puts back the modification time. Stores and the native watcher see it.
+- **File watcher on Windows:** on a file system that keeps no change time (FAT), the poller, which only stands in for the native watcher, and `tela mcp` miss a write that keeps the size and puts back the modification time.
 - **Browser services (ADR-370 to ADR-375):** desktops have no camera, Linux no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`.
 - **AT-SPI (ADR-387):** no Hypertext, whose U+FFFC Orca's default script drops with the link's words.
 - **UI Automation (ADR-387):** two scrolls that a client asks for before the app answers the first count from the same offset. The window's text is made again after each update that a client asks it for (17 ms for 10,000 texts, off the UI thread).

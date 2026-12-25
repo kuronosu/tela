@@ -78,6 +78,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Fixed
 
+- On Windows `tela mcp`, and `tela dev` when it polls, see a save that keeps a file's size and puts back its modification time.
+
 - On Windows the frame meter and the profiler time with `QueryPerformanceCounter`: fast phases showed 0 ms.
 
 - The notes example, and `tela new -template notes`, read the keyring at the start only after a sign-in, so a locked one no longer prompts a user who never signed in.

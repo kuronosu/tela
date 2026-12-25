@@ -8,10 +8,10 @@ import (
 
 // poller is the fallback: it walks the trees every PollInterval and
 // compares each file's size, times and mode with the previous walk. A save
-// that keeps the size and puts back the modification time is missed only
-// where changeTime knows nothing (Windows); editors change the time. The
-// inode is not compared: a remote file system may give a file another one
-// at each look.
+// that keeps the size and puts back the modification time moves the change
+// time, which is compared where the system tells it (listings). The inode is
+// not compared: a remote file system may give a file another one at each
+// look.
 type poller struct {
 	w     *Watcher
 	stop  chan struct{}
@@ -28,12 +28,20 @@ type stamp struct {
 	size int64
 	mod  time.Time
 	mode fs.FileMode
-	// change is the time of the last change of the inode (changeTime).
+	// change is the time of the last change of the inode (listings).
 	change int64
 }
 
 func stampOf(fi fs.FileInfo) stamp {
 	return stamp{fi.Size(), fi.ModTime(), fi.Mode(), changeTime(fi)}
+}
+
+// stamp is stampOf of the file at path, with what only the listing of its
+// directory tells.
+func (l *listings) stamp(path string, fi fs.FileInfo) stamp {
+	s := stampOf(fi)
+	s.change = l.changeTime(path, fi)
+	return s
 }
 
 func newPoller(w *Watcher) *poller {
@@ -63,6 +71,7 @@ func (p *poller) close() error {
 // snapshot walks the trees.
 func (p *poller) snapshot(roots []string) (map[string]stamp, map[string]bool) {
 	files, dirs := map[string]stamp{}, map[string]bool{}
+	var l listings
 	for _, r := range roots {
 		if p.w.opts.Flat {
 			// The root's entries, its subdirectories by name only.
@@ -73,14 +82,14 @@ func (p *poller) snapshot(roots []string) (map[string]stamp, map[string]bool) {
 				if e.IsDir() {
 					dirs[path] = true
 				} else if fi, err := e.Info(); err == nil {
-					files[path] = stampOf(fi)
+					files[path] = l.stamp(path, fi)
 				}
 			}
 			continue
 		}
 		p.w.walk(r, func(path string) error { dirs[path] = true; return nil }, func(path string, d fs.DirEntry) {
 			if fi, err := d.Info(); err == nil {
-				files[path] = stampOf(fi)
+				files[path] = l.stamp(path, fi)
 			}
 		})
 	}
