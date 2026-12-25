@@ -1,0 +1,24 @@
+# ADR-388: `kit.NumberInput`
+
+- **Date:** 2026-12-24
+- **Status:** Accepted by the owner.
+
+## Decision
+
+- `kit.NumberInput[T]` is a field for a number of any integer or float type: `Bind`, `Min`, `Max`, `Step`. It follows React Aria's `useNumberField`.
+- `Min` and `Max` are pointers, `Min: new(1)`; nil is no limit.
+- `Buttons` places its two buttons: one over the other at the end (the default), `NumberSides` or `NumberEnd`.
+- The number is written and read as the language of the field does; there are no format options yet.
+- The value follows each key that makes a number within the limits. The rest stays as text until the user leaves the field, which clamps and writes it again. What another change makes of the value replaces the text.
+
+## Why
+
+- A number in a form was an `Input` with a text to parse by hand, which got the languages, the limits and what is half typed wrong.
+- 0 is the most common limit, so a zero `Min` cannot be "none". Infinities do not exist in the integers.
+- The three layouts stay because the default is small for a finger; the other two are easier on touch.
+
+## What it changes
+
+- `kit.Style` has a `NumberInput`, and each look its own.
+- A widget that takes a number from an assistive technology gets it as a number also when it is a text field.
+- `aria.UsePress` counts what reaches out of the element's box as the element, for a target larger than its button.

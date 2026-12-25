@@ -72,6 +72,13 @@ var labelDefaults = map[string]string{
 	"tela.alertdialog.continue":        "Continue",
 	"tela.combobox.showSuggestions":    "Show suggestions",
 
+	// The buttons of kit.NumberInput, with the name of the field and without
+	// one.
+	"tela.numberinput.increase":      "Increase",
+	"tela.numberinput.decrease":      "Decrease",
+	"tela.numberinput.increaseField": "Increase {field}",
+	"tela.numberinput.decreaseField": "Decrease {field}",
+
 	// kit.Video. A spoken time is made of hours, minutes and seconds, each
 	// with its own text for one and for any other number.
 	"tela.video.title":          "Video",

@@ -68,6 +68,9 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type MenubarMenu`](#type-menubarmenu)
   - [`type MenubarStyle`](#type-menubarstyle)
   - [`type NativeMode`](#type-nativemode): [`String`](#func-nativemode-string)
+  - [`type NumberButtons`](#type-numberbuttons)
+  - [`type NumberInput`](#type-numberinput): [`Build`](#func-numberinputt-build)
+  - [`type NumberInputStyle`](#type-numberinputstyle)
   - [`type Orientation`](#type-orientation)
   - [`type Popover`](#type-popover): [`Build`](#func-popover-build) · [`WithTriggerProps`](#func-popover-withtriggerprops)
   - [`type PopoverStyle`](#type-popoverstyle)
@@ -201,7 +204,7 @@ kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, 
 
 ### What is there
 
-Button, Badge, Alert, Card, Avatar, AvatarGroup, Label, Input, Textarea, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and Toaster; the overlays Dialog, AlertDialog, Popover and Tooltip; the menus DropdownMenu, Menubar and ContextMenu; and the controls that choose: Checkbox, Switch, RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and Progress; and the dates: Calendar, RangeCalendar, DatePicker and DateRangePicker; [`Markdown`](#type-markdown) and [`Video`](#type-video); and the [`TitleBar`](#type-titlebar) and [`WindowControls`](#type-windowcontrols) of a frameless window (below). A [`ColorPicker`](#type-colorpicker) chooses a [`tela.Color`](API-Reference-tela#type-color) with an area for the saturation and brightness, a hue slider, an optional alpha slider, a hex field and optional swatches; a [`ColorInput`](#type-colorinput) is the same behind a button that shows the color (the look of both is the kit's own, shadcn/ui has no color picker):
+Button, Badge, Alert, Card, Avatar, AvatarGroup, Label, Input, Textarea, NumberInput, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and Toaster; the overlays Dialog, AlertDialog, Popover and Tooltip; the menus DropdownMenu, Menubar and ContextMenu; and the controls that choose: Checkbox, Switch, RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and Progress; and the dates: Calendar, RangeCalendar, DatePicker and DateRangePicker; [`Markdown`](#type-markdown) and [`Video`](#type-video); and the [`TitleBar`](#type-titlebar) and [`WindowControls`](#type-windowcontrols) of a frameless window (below). A [`ColorPicker`](#type-colorpicker) chooses a [`tela.Color`](API-Reference-tela#type-color) with an area for the saturation and brightness, a hue slider, an optional alpha slider, a hex field and optional swatches; a [`ColorInput`](#type-colorinput) is the same behind a button that shows the color (the look of both is the kit's own, shadcn/ui has no color picker):
 
 ```go
 kit.ColorPicker{Value: &color, OnValueChange: setColor.Set, Alpha: true,
@@ -3772,6 +3775,144 @@ const (
 func (n NativeMode) String() string
 ```
 
+### type NumberButtons
+
+```go
+type NumberButtons string
+```
+
+NumberButtons is where the two buttons of a [`NumberInput`](#type-numberinput) are. The zero value is the default: at the end, one over the other, an arrow up and an arrow down.
+
+```go
+const (
+    // NumberSides has a minus at the start and a plus at the end, with the
+    // number centered between them: the largest buttons, for a touchscreen or a
+    // small amount.
+    NumberSides NumberButtons = "sides"
+    // NumberEnd has a minus and a plus side by side at the end.
+    NumberEnd NumberButtons = "end"
+)
+```
+
+### type NumberInput
+
+```go
+type NumberInput[T number] struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[T]
+    // Value points to the number of a controlled field; nil leaves it to the
+    // field, which starts at DefaultValue.
+    Value *T
+    // DefaultValue is the initial number of an uncontrolled field, brought to
+    // the nearest limit: without one, it starts at 0 or at Min.
+    DefaultValue T
+    // OnValueChange is called with the new number after every change of the
+    // user. For a controlled field it is how the change is asked for.
+    OnValueChange func(T)
+    // Min and Max are the limits, nil for none. They are pointers so that 0 can
+    // be one: Min: new(0), or new(0.0) for a float64.
+    Min, Max *T
+    // Step is what a key or a button adds: 0 is 1.
+    Step T
+    // Buttons is where the buttons are: at the end, one over the other, or
+    // NumberSides or NumberEnd.
+    Buttons     NumberButtons
+    Placeholder string
+    // Name names the field in its h.Form.
+    Name string
+    // ID is the field's id, for a [Label]'s For. Inside a [Field] it
+    // defaults to the field's.
+    ID string
+    // AriaLabel names a field that has no label of its own (see [Input]), and
+    // its buttons.
+    AriaLabel string
+    Disabled  bool
+    ReadOnly  bool
+    // Invalid marks the value as wrong (see [Input]); a [Field] with an
+    // Error sets it.
+    Invalid   bool
+    AutoFocus bool
+    // Class is added after the recipe's classes of the whole field, and
+    // InputClass after those of its text.
+    Class      string
+    InputClass string
+    // Props are more props for the input element.
+    Props tela.Child
+}
+```
+
+NumberInput is a field for a number, of any integer or float type T: React Aria's NumberField with the look of [`Input`](#type-input). The user types it, or steps it with the arrow keys and the two buttons.
+
+```go
+qty := tela.UseValue(1)
+kit.NumberInput[int]{Bind: qty, Min: new(1), Max: new(99), AriaLabel: "Quantity"}
+
+kit.NumberInput[float64]{Bind: price, Min: new(0.0), Step: 0.5}
+```
+
+It has a value always: there is no empty one. Its value follows the rule of the whole kit: Bind, or Value and OnValueChange, or DefaultValue to let the field keep it.
+
+Min and Max are pointers, since 0 is the most common limit and must differ from no limit: new(0) makes one, and nil is no limit but that of T.
+
+##### Typing
+
+The field takes only what a number of the language has (i18n): its digits and the ASCII ones, the separators of its decimals and its groups, and a minus where Min lets one be. An integer T takes no decimals. A paste and an input method follow the same rule.
+
+The value changes at each key that makes a number within the limits, and the text stays as it is typed. What is out of the limits, or not finished ("-", "1,"), stays as text until the field loses the focus or the user presses Enter, which also submits the form: then it is brought to the nearest limit and written as the language does, with its groups and the decimals that it has (1, 1.5). An empty text, or one that is no number, goes back to the value. A typed number need not be a multiple of Step.
+
+A change of the value from elsewhere while the user types takes the place of the text. So does one of the language.
+
+##### Stepping
+
+ArrowUp and ArrowDown go to the next multiple of Step, counted from Min, or from 0 without one: with a Step of 5, 3 goes to 5. PageUp and PageDown go ten steps, and Home and End to Min and Max, or move the caret where there is none. A button that is held repeats. The wheel does nothing. The sums are those of decimals: 0.1 and 0.2 make 0.3.
+
+To assistive technologies it is a spinbutton. The buttons are out of the tab order, and named after the label of the [`Field`](#type-field), or AriaLabel.
+
+#### func (NumberInput[T]) Build
+
+```go
+func (n NumberInput[T]) Build() tela.Node
+```
+
+Build returns the field: a box with the input and its buttons.
+
+### type NumberInputStyle
+
+```go
+type NumberInputStyle struct {
+    // Root is the field: the box with the border and the focus ring, which
+    // holds the text and the buttons.
+    Root string
+    // Buttons are added to Root for each NumberInput.Buttons, as the other maps
+    // are to their part.
+    Buttons map[NumberButtons]string
+    // Invalid and Disabled are added to Root in those states.
+    Invalid, Disabled string
+    // Input is the text.
+    Input  string
+    Inputs map[NumberButtons]string
+    // Stepper is the box of the buttons that are together: those of the
+    // default and of NumberEnd.
+    Stepper map[NumberButtons]string
+    // Button is each of the two buttons, and Increase and Decrease are added to
+    // one of them. ButtonDisabled is added to one that is at its limit.
+    Button             string
+    ButtonDisabled     string
+    Increase, Decrease map[NumberButtons]string
+    // IncreaseTarget and DecreaseTarget are the class of an empty box in a
+    // button that is smaller than a pointer needs: it reaches out of the button
+    // and takes the pointer for it.
+    IncreaseTarget, DecreaseTarget map[NumberButtons]string
+    // Icon is the icon of a button.
+    Icon  string
+    Icons map[NumberButtons]string
+}
+```
+
+NumberInputStyle is the recipe of [`NumberInput`](#type-numberinput).
+
 ### type Orientation
 
 ```go
@@ -4816,6 +4957,7 @@ type Style struct {
     Label          LabelStyle
     Markdown       MarkdownStyle
     Menubar        MenubarStyle
+    NumberInput    NumberInputStyle
     Popover        PopoverStyle
     Progress       ProgressStyle
     RadioGroup     RadioGroupStyle

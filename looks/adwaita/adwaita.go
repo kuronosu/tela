@@ -106,6 +106,10 @@ func Style() kit.Style {
 		"placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground " +
 		"focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
 
+	base.NumberInput(&s, "h-[34px] rounded-lg bg-foreground/7 "+fs+" focus-within:ring-2 focus-within:ring-primary",
+		"hover:bg-foreground/7 active:bg-foreground/14", "var(--radius-lg)")
+	s.NumberInput.Invalid = "ring-2 ring-destructive focus-within:ring-destructive" // no border, as the select
+
 	s.Select.Root = "flex w-full items-center justify-between gap-2 rounded-lg bg-foreground/7 px-3 " + fs + " whitespace-nowrap outline-none " +
 		"focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-2 aria-invalid:ring-destructive"
 	s.Select.Sizes[""] = "h-[34px]"

@@ -166,6 +166,18 @@ func TestSlidersMoveWithKeys(t *testing.T) {
 	a.ExpectText("Volume: 100%")
 }
 
+func TestNumberInputKeepsItsLimits(t *testing.T) {
+	t.Parallel()
+	a := mount(t, Stage{Page: "NumberInput"})
+	guests := telatest.ByRole("spinbutton", "Guests")
+	a.Click(telatest.ByRole("button", "Increase Guests"))
+	a.ExpectText("A table for 3")
+	a.Fill(guests, "40")
+	a.Press("Enter")
+	a.ExpectValue(guests, "12")
+	a.ExpectText("A table for 12")
+}
+
 func TestRadioGroupPlans(t *testing.T) {
 	t.Parallel()
 	a := mount(t, Stage{Page: "RadioGroup"})

@@ -69,6 +69,10 @@ func (s sheet) Build() tela.Node {
 			}}),
 		group("Fields",
 			kit.Input{Placeholder: "Your name", AriaLabel: "Name", Class: "pl-3"},
+			Div(Class("flex gap-2.5"),
+				kit.NumberInput[int]{DefaultValue: 2, Min: new(1), AriaLabel: "Copies"},
+				kit.NumberInput[int]{DefaultValue: 2, Min: new(1), AriaLabel: "Pages", Buttons: kit.NumberSides},
+				kit.NumberInput[int]{DefaultValue: 1, Min: new(1), AriaLabel: "Sheets", Buttons: kit.NumberEnd}),
 			kit.Select[string]{DefaultValue: new("apple"), AriaLabel: "Fruit", Class: "w-full", Items: []kit.SelectItem[string]{
 				{Value: "apple", Label: "Apple"}, {Value: "banana", Label: "Banana"}}}),
 		group("Range",

@@ -73,6 +73,9 @@ func (c Controls) Build() tela.Node {
 
 	fields := section("Fields",
 		kit.Input{Placeholder: "Your name", AriaLabel: "Name", Class: "pl-3"},
+		Div(Class("flex gap-2"),
+			kit.NumberInput[int]{DefaultValue: 2, Min: new(1), AriaLabel: "Copies"},
+			kit.NumberInput[int]{DefaultValue: 2, Min: new(1), AriaLabel: "Pages", Buttons: kit.NumberSides}),
 		kit.Select[string]{
 			Value: &fruit, OnValueChange: setFruit.Set, AriaLabel: "Fruit", Class: "w-full",
 			Items: []kit.SelectItem[string]{

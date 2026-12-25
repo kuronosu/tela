@@ -108,7 +108,7 @@
 // # What is there
 //
 // Button, Badge, Alert, Card, Avatar, AvatarGroup, Label, Input, Textarea,
-// Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and Toaster; the overlays Dialog, AlertDialog,
+// NumberInput, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and Toaster; the overlays Dialog, AlertDialog,
 // Popover and Tooltip; the menus DropdownMenu, Menubar and ContextMenu; and
 // the controls that choose: Checkbox, Switch,
 // RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and

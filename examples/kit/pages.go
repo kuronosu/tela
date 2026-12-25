@@ -67,6 +67,7 @@ var pages = []page{
 	{"Label", "Label", "kit.Label", "The caption of a form control. Clicking it focuses the control it names.", tela.C(labelPage), false},
 	{"Markdown", "Markdown", "kit.Markdown", "A CommonMark document with GFM tables, task lists and strikethrough, in the theme's tokens, with selectable text, links and images from the app's assets.", tela.C(markdownPage), false},
 	{"Menubar", "Menubar", "kit.Menubar[K]", "A row of menus, such as the File, Edit and View of an application.", tela.C(menubarPage), false},
+	{"NumberInput", "Number Input", "kit.NumberInput[T]", "A field for a number, with buttons that raise and lower it.", tela.C(numberInputPage), false},
 	{"Popover", "Popover", "kit.Popover", "A panel anchored to its trigger. It does not block the page.", tela.C(popoverPage), false},
 	{"Progress", "Progress", "kit.Progress", "A bar that shows how far a task is.", tela.C(progressPage), false},
 	{"RadioGroup", "Radio Group", "kit.RadioGroup[K]", "A set of options of which one is chosen, with the arrow keys, or drawn as you like with Render.", tela.C(radioGroupPage), false},

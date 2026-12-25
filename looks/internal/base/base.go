@@ -88,6 +88,21 @@ func Swap(old, new string, classes ...*string) {
 	}
 }
 
+// NumberInput gives kit's number field the box of the look's Input: root is its
+// height, corners, surface, text and focus; button the colors of the look's
+// ghost button under the pointer; corner the radius inside the box, for the
+// buttons that touch its corners.
+func NumberInput(s *kit.Style, root, button, corner string) {
+	n := &s.NumberInput
+	n.Root = "flex w-full min-w-0 items-stretch transition-[color,box-shadow] " + root
+	n.Invalid = "border-destructive focus-within:border-destructive focus-within:ring-destructive/45"
+	n.Button = "relative flex shrink-0 items-center justify-center text-muted-foreground outline-none transition-colors hover:text-foreground " + button
+	for _, m := range []map[kit.NumberButtons]string{n.Increase, n.Decrease} {
+		m[""] = strings.ReplaceAll(m[""], "calc(var(--radius-md)-1px)", corner)
+		m[kit.NumberEnd] = "size-7 rounded-sm md:size-6"
+	}
+}
+
 // Style is the starting point of the three recipes: kit's defaults with the
 // edits every look needs because a window of an app is not a shadcn page. Each
 // look then edits what is its own. Colors never appear in a recipe unless a

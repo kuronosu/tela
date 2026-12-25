@@ -93,6 +93,13 @@ func TestCalendarDialogAndPickerLabelsFromTheCatalogs(t *testing.T) {
 	expectAll(t, app, `button "«Cancel»"`, `button "«Continue»"`)
 }
 
+func TestNumberInputLabelsFromTheCatalogs(t *testing.T) {
+	app := pseudo(t, kit.NumberInput[int]{})
+	expectAll(t, app, `button "«Increase»"`, `button "«Decrease»"`)
+	app = pseudo(t, kit.Field{Label: "Qty", Children: kit.NumberInput[int]{}})
+	expectAll(t, app, `button "«Increase Qty»"`, `button "«Decrease Qty»"`)
+}
+
 func TestVideoLabelsFromTheCatalogs(t *testing.T) {
 	var f *fakePlayer
 	app := pseudo(t, fakeClip{on: func(p *fakePlayer) { f = p }})

@@ -261,7 +261,7 @@ locale's Latin ones, as ICU does; an unknown or algorithmic system
 
 Tela says a few texts by itself: the names of the window buttons, the color
 picker and its value texts, "Choose date" and "Pick a date", a dialog's close
-button, an alert dialog's Cancel and Continue, the video player's controls,
+button, an alert dialog's Cancel and Continue, the buttons of a number field, the video player's controls,
 the toasts, message boxes and the standard menu items. Each is a built-in
 label with an ID and an English text ([`tela.Labels`](https://pkg.go.dev/github.com/kuronosu/tela#Labels)
 lists them). A catalog message with the ID as its key translates it, and no

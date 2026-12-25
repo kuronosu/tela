@@ -116,7 +116,7 @@ func WifiSwitch() tela.Node {
 ```
 
 There are no checkbox, radio, select or slider elements: [`kit`](Kit) has the
-components (`kit.Checkbox`, `kit.RadioGroup`, `kit.Select`, `kit.Slider`) and
+components (`kit.Checkbox`, `kit.RadioGroup`, `kit.Select`, `kit.Slider`, `kit.NumberInput`) and
 [`aria`](Aria) the hooks behind them. For a control of your own, a `Button` or
 `Div` with a `Role`, the state props, `TabIndex` and key handlers is how you
 build it.

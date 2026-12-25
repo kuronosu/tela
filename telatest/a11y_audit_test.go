@@ -410,6 +410,7 @@ func TestKitFieldErrorMessage(t *testing.T) {
 	}{
 		{"textbox", kit.Input{}},
 		{"textbox", kit.Textarea{}},
+		{"spinbutton", kit.NumberInput[int]{}},
 		{"checkbox", kit.Checkbox{}},
 		{"button", kit.Select[string]{Items: []kit.SelectItem[string]{{Value: "a", Label: "A"}}}},
 		{"button", kit.DatePicker{}},

@@ -157,6 +157,12 @@ func sequoiaControls(s *kit.Style) {
 	s.Input.Root = "h-6 w-full min-w-0 rounded-[5px] border border-input bg-field px-2 pl-7 " + fs + " " + ctl + " outline-none " +
 		"placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground " +
 		"focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/45 disabled:opacity-50"
+	base.NumberInput(s, "h-6 rounded-[5px] border border-input bg-field "+fs+" "+ctl+" focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/45",
+		"hover:bg-foreground/7 active:bg-foreground/12", "4px")
+	n := &s.NumberInput
+	n.Inputs[""], n.Inputs[kit.NumberEnd] = "px-2", "ps-2 pe-1"
+	n.Increase[kit.NumberEnd], n.Decrease[kit.NumberEnd] = "size-5 rounded-[4px]", "size-5 rounded-[4px]"
+	n.Icons[""], n.Icons[kit.NumberSides], n.Icons[kit.NumberEnd] = "size-2.5", "size-3.5", "size-3.5"
 	sel := &s.Select
 	sel.Root = "flex w-full items-center justify-between gap-2 rounded-[6px] border border-border bg-secondary pl-2.5 pr-[3px] " + fs + " whitespace-nowrap " + ctl + " outline-none " +
 		"focus-visible:ring-[3px] focus-visible:ring-ring/45 disabled:cursor-not-allowed disabled:opacity-40"

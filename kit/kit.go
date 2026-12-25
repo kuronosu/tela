@@ -132,6 +132,7 @@ type Style struct {
 	Label          LabelStyle
 	Markdown       MarkdownStyle
 	Menubar        MenubarStyle
+	NumberInput    NumberInputStyle
 	Popover        PopoverStyle
 	Progress       ProgressStyle
 	RadioGroup     RadioGroupStyle
@@ -265,7 +266,7 @@ func pick[K ~string](component, field string, recipe map[K]string, k K) string {
 		if c := closest(string(k), names); c != "" {
 			msg += fmt.Sprintf("; did you mean %q?", c)
 		} else {
-			msg += fmt.Sprintf("; add it to Style.%s.%ss (see kit.DefaultStyle) or use one of them", component, field)
+			msg += fmt.Sprintf("; add it to Style.%s.%ss (see kit.DefaultStyle) or use one of them", component, strings.TrimSuffix(field, "s"))
 		}
 		panic(msg)
 	}

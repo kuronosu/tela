@@ -101,7 +101,7 @@ kit.Input{DefaultValue: "Ana"}                      // uncontrolled
 | Open or closed | `Open *bool`, `DefaultOpen`, `OnOpenChange func(bool)`; `BindOpen` is the first and the last in one |
 | A choice among keys | `Value *K`, `DefaultValue *K`, `OnValueChange func(K)` (`new("pro")`; nil is no default, so the zero key can be a real one) |
 | Several choices | `aria.Selection[K]`: `Selected`, `DefaultSelected`, `OnSelectionChange` |
-| A number, a date, a color | `Value *float64`, `*aria.Date`, `*aria.DateRange`, `*tela.Color`, the same three names. `DefaultValue` is a pointer where the zero value is a valid one (`Slider`: `new(0.0)`; `ColorPicker`, `ColorInput`: `new(tela.Hex("#6366f1"))`, nil is opaque black) and a plain value where the zero means none (`aria.Date`, `aria.DateRange`) |
+| A number, a date, a color | `Value *float64` (`*T` in a `NumberInput[T]`), `*aria.Date`, `*aria.DateRange`, `*tela.Color`, the same three names. `DefaultValue` is a pointer where the zero value is a valid one (`Slider`: `new(0.0)`; `ColorPicker`, `ColorInput`: `new(tela.Hex("#6366f1"))`, nil is opaque black) and a plain value where the zero means none (`aria.Date`, `aria.DateRange`) |
 
 In dev mode a controlled value without its callback says so when the user changes
 it: the control would go back to what it had, with nothing to explain it.
@@ -128,7 +128,7 @@ kit.Select[string]{Items: plans, Bind: form.Field(func(a *Account) *string { ret
 save := func() { store(form.Get()) }
 ```
 
-The controls with a `Bind` are `Input`, `Textarea`, `Checkbox`, `Switch`, `Toggle`,
+The controls with a `Bind` are `Input`, `Textarea`, `NumberInput`, `Checkbox`, `Switch`, `Toggle`,
 `Slider`, `Select`, `RadioGroup`, `ToggleGroup`, `Tabs` and the calendars and pickers.
 The control reads the value, not the component that holds it, which builds only if it
 calls `form.Get()` itself; an `Input` or a `Textarea` with a whole `*tela.Value[string]`
@@ -287,7 +287,7 @@ kit.Field{Label: "Email", Description: "We never share it.", Error: errs.Email,
 	Children: kit.Input{Type: "email", Value: &email, OnValueChange: setEmail.Set}}
 ```
 
-`Input`, `Textarea`, `Select`, `DatePicker`, `DateRangePicker`, `ColorInput`,
+`Input`, `Textarea`, `NumberInput`, `Select`, `DatePicker`, `DateRangePicker`, `ColorInput`,
 `Checkbox` and `Switch` take the field's id (a `ColorPicker` gives it to its hex
 field and is named by the label); a `RadioGroup` takes its description and invalid
 state (name it with `AriaLabel`, or with a `FieldSet` legend, below).
@@ -369,7 +369,10 @@ The rows of a slice are fields too. In the rules an element is its address in th
 slice (the variable of a `range` is a copy), and `Form.List` edits it row by row:
 
 ```go
-type Line struct{ Product, Note string }
+type Line struct {
+	Product string
+	Qty     int
+}
 
 type Order struct {
 	Customer string
@@ -388,18 +391,20 @@ func (o *Order) Check(e *form.Errors) {
 }
 
 func order() tela.Node {
-	f := kit.UseForm(Order{Lines: make([]Line, 1)}, (*Order).Check)
+	f := kit.UseForm(Order{Lines: []Line{{Qty: 1}}}, (*Order).Check)
 	lines := f.List(func(o *Order) *[]Line { return &o.Lines })
 	var rows []tela.Node
 	for i := range lines.Len() {
 		product := lines.Field(i, func(l *Line) *string { return &l.Product })
+		qty := lines.Field(i, func(l *Line) *int { return &l.Qty })
 		rows = append(rows, Div(Key(lines.Key(i)),
 			kit.Field{Label: "Product", Error: product.Error(), Children: kit.Input{Bind: product}},
+			kit.Field{Label: "Quantity", Error: qty.Error(), Children: kit.NumberInput[int]{Bind: qty, Min: new(1)}},
 			kit.Button{Type: "button", Text: "Remove", OnClick: func() { lines.Remove(i) }}))
 	}
 	return Form(f.OnSubmit(func(o Order) { send(o) }),
 		Nodes(rows),
-		kit.Field{Error: lines.Error(), Children: kit.Button{Type: "button", Text: "Add a product", OnClick: func() { lines.Add(Line{}) }}},
+		kit.Field{Error: lines.Error(), Children: kit.Button{Type: "button", Text: "Add a product", OnClick: func() { lines.Add(Line{Qty: 1}) }}},
 		kit.Button{Type: "submit", Text: "Send"})
 }
 ```
@@ -547,7 +552,7 @@ kit.ToggleGroup[string]{AriaLabel: "View", ValueFn: view.Get, OnValueChange: vie
 
 ### Text and selection
 
-`Input`, `Textarea`, `Field`, `Select`.
+`Input`, `Textarea`, `NumberInput` ([below](#numbers-numberinput)), `Field`, `Select`.
 
 ```go
 kit.Input{Placeholder: "Search...", AriaLabel: "Search", Value: &q, OnValueChange: setQ.Set}
@@ -557,6 +562,39 @@ kit.Textarea{Rows: 3, MaxLength: 140, Value: &msg, OnValueChange: setMsg.Set, Ar
 kit.Select[string]{Placeholder: "Select a fruit", Items: []kit.SelectItem[string]{
 	{Value: "apple", Label: "Apple"}, {Value: "banana", Label: "Banana"}}}
 ```
+
+### Numbers: `NumberInput`
+
+A field for a number of any integer or float type, typed or stepped with its buttons
+and the arrow keys:
+
+```go
+qty := tela.UseValue(1)
+price := tela.UseValue(9.5)
+
+kit.NumberInput[int]{Bind: qty, Min: new(1), Max: new(99), AriaLabel: "Quantity"}
+kit.NumberInput[float64]{Bind: price, Min: new(0.0), Step: 0.5, AriaLabel: "Price"}
+kit.NumberInput[int]{Bind: qty, Buttons: kit.NumberSides, AriaLabel: "Quantity"} // the minus and the plus at the sides
+kit.NumberInput[int]{Bind: qty, Buttons: kit.NumberEnd, AriaLabel: "Quantity"}   // both at the end
+```
+
+- **`Min` and `Max`** are pointers because 0 is the most common limit; nil is none, and the
+  ends of the type are always limits. A button that can go no further is disabled.
+- **`Step`** is 1 when it is 0. The arrows and the buttons go to its multiples, from
+  `Min` or from 0: with a `Step` of 5, 3 goes up to 5. Page Up and Page Down take ten
+  steps, Home and End go to the limits. A button that is held goes on. The wheel
+  does nothing, so scrolling the page changes no number. A typed number need not be a multiple.
+- **Typing** takes only what a number may have, a paste too: no minus with a `Min` of 0, no
+  decimals in an integer. The value follows each key that makes a number within the
+  limits. What is out of them or unfinished stays as text until the user leaves the
+  field or presses Enter; it is then put within the limits. An empty field goes
+  back to its last number.
+- **The language** says how the number is written and read: `1,250.5` in English,
+  `1.250,5` in German, `١٬٢٥٠٫٥` in the Arabic of Egypt. It has the decimals that it needs.
+- **`Class`** is the whole field's and **`InputClass`** the text's.
+
+On a narrow window, below `md`, the buttons are larger. For a screen that is used with
+a finger, `NumberSides` and `NumberEnd` are the easier ones.
 
 ### Overlays and menus
 
@@ -778,7 +816,7 @@ return Div(Dir(f.Dir().String()),
 
 The texts kit shows or says by itself (the date pickers' placeholder and month
 buttons, a dialog's and a toast's close button, the alert dialog's Cancel and
-Continue, the window controls, the video controls) are built-in labels
+Continue, the buttons of a number field, the window controls, the video controls) are built-in labels
 ([`tela.Labels`](https://pkg.go.dev/github.com/kuronosu/tela#Labels)), in English
 until your `i18n` catalogs translate them. Each is also a field of its component
 (`Placeholder`, `CloseLabel`, `Cancel`, `Action`...). The gallery's **Internationalization** page
@@ -806,6 +844,7 @@ drive the sidebar with the keyboard alone and assert its aria snapshot.
 
 - **`Checkbox`** has no indeterminate state.
 - **`Select`** always opens below (or above) its trigger, as shadcn's `position="popper"`; no scroll buttons.
+- **`NumberInput`** has no format options (a currency, a percentage, a unit): write them in its label.
 - **`Toaster`** has no swipe to dismiss, no promise helper (show a `Loading` toast and replace it) and no rich colors.
 - **Dates**: no time of day and no typed date segments; `Calendar` has no year and month dropdowns, week numbers or multiple-date mode.
 - **`Table`**: no column resizing or editing, and no selection of its own: `Selected` marks the rows you say (`aria-selected`), and you handle the clicks (`RowProps`). It is virtual only when `RowHeight` is set (fixed row height, no `Sticky` columns).

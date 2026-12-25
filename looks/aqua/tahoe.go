@@ -186,6 +186,11 @@ func tahoeControls(s *kit.Style) {
 	s.Input.Root = "h-9 w-full min-w-0 rounded-full border border-glass-edge bg-glass-strong px-4 pl-9 " + fs + " shadow-[inset_0_1px_2px_rgba(0,0,0,0.08)] outline-none " +
 		"placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground " +
 		"focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/45 disabled:opacity-50"
+	base.NumberInput(s, "h-9 rounded-full border border-glass-edge bg-glass-strong "+fs+" shadow-[inset_0_1px_2px_rgba(0,0,0,0.08)] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/45",
+		"hover:bg-foreground/8 active:bg-foreground/14", "17px")
+	n := &s.NumberInput
+	n.Inputs[""], n.Inputs[kit.NumberEnd] = "ps-4 pe-2", "ps-4 pe-1"
+	n.Increase[kit.NumberEnd], n.Decrease[kit.NumberEnd] = "size-7 rounded-full", "size-7 rounded-full"
 	sel := &s.Select
 	sel.Root = "flex w-full items-center justify-between gap-2 rounded-full pl-4 pr-3 " + fs + " whitespace-nowrap text-foreground " + glassSmall + " outline-none " +
 		"focus-visible:ring-[3px] focus-visible:ring-ring/45 disabled:cursor-not-allowed disabled:opacity-40"
