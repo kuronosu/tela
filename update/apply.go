@@ -103,11 +103,11 @@ func (u *Update) Apply() error {
 	default:
 		err = fmt.Errorf("update: cannot apply to a %s install", in.format)
 	}
-	if err != nil {
-		return err
+	if err == nil && in.format != "zip" { // whose swap saved it
+		st.Pending = p
+		err = in.saveState(st)
 	}
-	st.Pending = p
-	if err := in.saveState(st); err != nil {
+	if err != nil {
 		return err
 	}
 	os.Remove(u.file)
