@@ -99,7 +99,7 @@ func NumberInput(s *kit.Style, root, button, corner string) {
 	n.Button = "relative flex shrink-0 items-center justify-center text-muted-foreground outline-none transition-colors hover:text-foreground " + button
 	for _, m := range []map[kit.NumberButtons]string{n.Increase, n.Decrease} {
 		m[""] = strings.ReplaceAll(m[""], "calc(var(--radius-md)-1px)", corner)
-		m[kit.NumberEnd] = "size-7 rounded-sm md:size-6"
+		m[kit.NumberEnd] = "size-6 rounded-sm pointer-coarse:size-7"
 	}
 }
 

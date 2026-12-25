@@ -76,8 +76,8 @@ type NumberInputStyle struct {
 	Icons map[NumberButtons]string
 }
 
-// Below the md breakpoint, where the text of a field is larger too (shadcn/ui's
-// text-base md:text-sm), the buttons are those of a touchscreen. At any width the
+// The buttons are larger where the user points with a finger. The text is larger
+// below the md breakpoint, as in shadcn/ui (text-base md:text-sm). With any pointer the
 // two of the default, 17 px tall, have targets of 24 px (WCAG 2.2, 2.5.8), which reach
 // 7 px out of the field: less than the 8 of a Field to its label, so that they cover
 // nothing around it.
@@ -100,21 +100,21 @@ func init() {
 			NumberEnd:   "ps-3 pe-1",
 		},
 		Stepper: map[NumberButtons]string{
-			"":        "flex w-9 shrink-0 flex-col border-s border-input md:w-7",
-			NumberEnd: "flex shrink-0 items-center gap-0.5 pe-1.5 max-md:pe-0.5",
+			"":        "flex w-7 shrink-0 flex-col border-s border-input pointer-coarse:w-9",
+			NumberEnd: "flex shrink-0 items-center gap-0.5 pe-1.5 pointer-coarse:pe-0.5",
 		},
 		Button: "relative flex shrink-0 items-center justify-center text-muted-foreground outline-none transition-colors " +
 			"hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
 		ButtonDisabled: "pointer-events-none text-muted-foreground/50",
 		Increase: map[NumberButtons]string{
 			"":          "min-h-0 flex-1 rounded-se-[calc(var(--radius-md)-1px)] border-b border-input",
-			NumberSides: "w-11 border-s border-input md:w-9",
-			NumberEnd:   "size-8 rounded-sm md:size-6",
+			NumberSides: "w-9 border-s border-input pointer-coarse:w-11",
+			NumberEnd:   "size-6 rounded-sm pointer-coarse:size-8",
 		},
 		Decrease: map[NumberButtons]string{
 			"":          "min-h-0 flex-1 rounded-ee-[calc(var(--radius-md)-1px)]",
-			NumberSides: "w-11 border-e border-input md:w-9",
-			NumberEnd:   "size-8 rounded-sm md:size-6",
+			NumberSides: "w-9 border-e border-input pointer-coarse:w-11",
+			NumberEnd:   "size-6 rounded-sm pointer-coarse:size-8",
 		},
 		IncreaseTarget: map[NumberButtons]string{"": "absolute -inset-x-px -top-[7px] bottom-0"},
 		DecreaseTarget: map[NumberButtons]string{"": "absolute -inset-x-px top-0 -bottom-[7px]"},

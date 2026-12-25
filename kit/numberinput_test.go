@@ -64,18 +64,40 @@ func TestNumberInputFocusGolden(t *testing.T) {
 	}
 }
 
-// Below the md breakpoint the buttons are larger, for a finger.
-func TestNumberInputNarrowGolden(t *testing.T) {
+// The buttons are larger for a finger, and not for a narrow window: that has the
+// larger text (ADR-414).
+func TestNumberInputPointerGolden(t *testing.T) {
 	t.Parallel()
-	app := telatest.MountFunc(t, func() tela.Node {
-		kids := []tela.Child{h.Class("flex flex-col gap-4 p-4")}
+	root := func() tela.Node {
+		kids := []tela.Child{h.Class("flex w-80 flex-col gap-4 p-4")}
 		for _, i := range []int{0, 4, 8} {
 			kids = append(kids, numberInputSheet().cells[i].tela)
 		}
 		return h.Div(kids...)
-	}, telatest.Theme(kit.Theme()), telatest.Size(320, 172), telatest.RootClass("bg-background text-foreground"))
-	app.Golden("numberinput_narrow")
-	app.ExpectAccessible()
+	}
+	for _, w := range []struct {
+		name  string
+		width float32
+	}{{"narrow", 320}, {"wide", 800}} {
+		app := telatest.MountFunc(t, root, telatest.Theme(kit.Theme()), telatest.Size(w.width, 172), telatest.RootClass("bg-background text-foreground"))
+		size := func(name string) (r [2]float32) {
+			b := app.Bounds(telatest.ByRole("button", "Increase "+name))
+			return [2]float32{b.Width, b.Height}
+		}
+		sides, end := size("sides"), size("end")
+		if sides[0] != 36 || end != [2]float32{24, 24} {
+			t.Errorf("%s, a mouse: buttons of %v and %v, want 36 and 24 px wide", w.name, sides, end)
+		}
+		app.Golden("numberinput_" + w.name + "_fine")
+		app.ExpectAccessible()
+		app.SetCoarsePointer(true)
+		sides, end = size("sides"), size("end")
+		if sides[0] != 44 || end != [2]float32{32, 32} {
+			t.Errorf("%s, a finger: buttons of %v and %v, want 44 and 32 px wide", w.name, sides, end)
+		}
+		app.Golden("numberinput_" + w.name + "_coarse")
+		app.ExpectAccessible()
+	}
 }
 
 // mountNumber mounts n, named Amount, over a button to leave it for.
