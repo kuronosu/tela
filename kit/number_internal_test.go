@@ -32,6 +32,20 @@ func TestNumberText(t *testing.T) {
 		{"es", "1,5", "1,5"},
 		{"de", "1234,5", "1.234,5"},
 		{"de", "1.234", "1.234"},
+		// The point of a keypad, which is the separator of the groups.
+		{"es", "1.5", "1,5"},
+		{"es", "-1.5", "-1,5"},
+		{"es", "1234.50", "1234,5"},
+		{"es", "0.500", "0,5"},
+		{"es", ".5", "0,5"},
+		{"es", "5.", "5"},
+		{"es", "1.500", "1500"},
+		{"es", "12.500.5", "12.500,5"},
+		{"es", "1.5,0", "none"},
+		{"es", "1.2.3", "none"},
+		{"en", "1,5", "1.5"},
+		{"en", "1,250", "1,250"},
+		{"ar-EG", "1.5", "١٫٥"},
 		{"de-CH", "1’234.5", "1'234.5"},
 		{"fr", "1 234,5", "1\u202f234,5"},
 		{"fr", "1\u00a0234,5", "1\u202f234,5"},
@@ -48,22 +62,40 @@ func TestNumberText(t *testing.T) {
 		{"mr", "1234567", "१२,३४,५६७"},
 		{"sv", "-5", "−5"},
 	} {
-		x := newNumberText(i18n.For(c.lang))
+		x := newNumberText(i18n.For(c.lang), false)
 		got := no
 		if x.accepts(c.in, true, true) {
-			got = x.format(x.parse(c.in))
+			got = "none"
+			if r := x.parse(c.in, true); r != nil {
+				got = x.format(r, 0)
+			}
 		}
 		if got != c.want {
 			t.Errorf("%s: %q is %q (%+q), want %q", c.lang, c.in, got, got, c.want)
 		}
 	}
-	x := newNumberText(i18n.For("en"))
+	x := newNumberText(i18n.For("en"), false)
 	for _, s := range []string{"", "-", ".", "-.", ","} {
-		if !x.accepts(s, true, true) || x.parse(s) != nil {
+		if !x.accepts(s, true, true) || x.parse(s, true) != nil {
 			t.Errorf("%q is a text to go on with, and no number", s)
 		}
 	}
 	if x.accepts("-1", false, true) || x.accepts("1.5", true, false) {
 		t.Error("a minus or decimals where there are none")
+	}
+	// What is left of a text of the field after an edit keeps its groups.
+	if got := x.format(x.parse("1,25", false), 0); got != "125" {
+		t.Errorf("1,250 without its last digit is %q, want 125", got)
+	}
+	if got := x.format(x.parse("1.5", true), 2); got != "1.50" {
+		t.Errorf("with two decimals 1.5 is %q", got)
+	}
+	// Right to left, a sign without a mark gets one, and is read back.
+	x = newNumberText(i18n.For("en"), true)
+	if got := x.format(x.parse("-1234.5", true), 0); got != "\u200e-1,234.5" || x.parse(got, false).Cmp(x.parse("-1234.5", true)) != 0 {
+		t.Errorf("right to left: %+q", got)
+	}
+	if got := newNumberText(i18n.For("ar"), true).before; got != "\u200e-" {
+		t.Errorf("the sign of Arabic is %+q", got)
 	}
 }

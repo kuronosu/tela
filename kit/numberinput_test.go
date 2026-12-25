@@ -114,7 +114,7 @@ func TestNumberInputSteps(t *testing.T) {
 		{"stops at the last that fits", in{DefaultValue: 5, Max: new(9.0), Min: new(0.0), Step: 5}, "ArrowUp ArrowUp", "5"},
 		{"decimals", in{DefaultValue: 0.1, Min: new(0.1), Step: 0.2}, "ArrowUp", "0.3"},
 		{"many decimals", in{Step: 0.1}, strings.Repeat("ArrowUp ", 13), "1.3"},
-		{"as many decimals as it has", in{Step: 0.5}, "ArrowUp ArrowUp", "1"},
+		{"the decimals of Step", in{Step: 0.5}, "ArrowUp ArrowUp", "1.0"},
 		{"a page", in{DefaultValue: 3, Step: 5}, "PageUp", "50"},
 		{"a page up to the limit", in{Max: new(7.0)}, "PageUp", "7"},
 		{"a page down to the limit", in{DefaultValue: 5, Min: new(0.0)}, "PageDown", "0"},
@@ -213,7 +213,7 @@ func TestNumberInputTyping(t *testing.T) {
 	}{
 		{"a number", in{}, "12.50", "12.50", []float64{1, 12, 12.5}, "12.5", 12.5},
 		{"groups", in{}, "1234", "1234", []float64{1, 12, 123, 1234}, "1,234", 1234},
-		{"its own groups", in{}, "1,234", "1,234", []float64{1, 12, 123, 1234}, "1,234", 1234},
+		{"its own groups", in{}, "1,234", "1,234", []float64{1, 1.2, 1.23, 1234}, "1,234", 1234},
 		{"above", in{Max: new(50.0)}, "120", "120", []float64{1, 12}, "50", 50},
 		{"below", in{DefaultValue: 40, Min: new(10.0)}, "5", "5", nil, "10", 10},
 		{"through one that is below", in{DefaultValue: 40, Min: new(10.0)}, "25", "25", []float64{25}, "25", 25},
@@ -403,6 +403,9 @@ func TestNumberInputTouch(t *testing.T) {
 	app := mountNumber(t, kit.NumberInput[int]{}, telatest.NoSettle())
 	b := app.Bounds(increase)
 	f := app.Finger()
+	f.Down(b.X+b.Width/2, b.Y-9) // out of the button's target too, on its label
+	f.Up()
+	app.ExpectValue(amount, "0")
 	f.Down(b.X+b.Width/2, b.Y-4)
 	f.Move(b.X+b.Width/2+1, b.Y-5)
 	app.ExpectValue(amount, "0")
@@ -501,6 +504,69 @@ func TestNumberInputLanguage(t *testing.T) {
 	app.Expect(amount, telatest.HasValue("2.500,75"))
 	app.Press("ArrowUp")
 	app.ExpectValue(amount, "2.501")
+}
+
+// The point of a keypad makes decimals in a language that writes them with a comma,
+// and the groups of the field stay groups when it is edited.
+func TestNumberInputKeypadPoint(t *testing.T) {
+	t.Parallel()
+	var got float64
+	app := telatest.Mount(t, h.Div(i18n.Provider("es", kit.NumberInput[float64]{AriaLabel: "Amount", DefaultValue: 12500, Step: 0.01,
+		OnValueChange: func(v float64) { got = v }}), kit.Button{Text: "Away"}), telatest.Theme(kit.Theme()))
+	app.ExpectValue(amount, "12.500,00")
+	app.Focus(amount)
+	for _, c := range []struct {
+		text, shown string
+		want        float64
+	}{{"1.5", "1,50", 1.5}, {"1234.50", "1234,50", 1234.5}, {"12.345", "12.345,00", 12345}, {"-0.5", "-0,50", -0.5}} {
+		app.Press("Control+a")
+		app.Type(c.text)
+		app.Press("Enter")
+		app.ExpectValue(amount, c.shown)
+		if got != c.want {
+			t.Errorf("%s is %v, want %v", c.text, got, c.want)
+		}
+	}
+	app.Press("Control+a")
+	app.Type("12345")
+	app.Press("Enter")
+	app.Press("End")
+	for range 4 {
+		app.Press("Backspace")
+	}
+	app.ExpectValue(amount, "12.34")
+	if got != 1234 {
+		t.Errorf("12.345,00 without its last four characters is %v, want 1234", got)
+	}
+}
+
+// Right to left, the sign of a language that is not is before the number.
+func TestNumberInputSignRTL(t *testing.T) {
+	t.Parallel()
+	app := telatest.Mount(t, h.Div(h.Dir("rtl"), kit.NumberInput[int]{AriaLabel: "Amount", DefaultValue: -5}), telatest.Theme(kit.Theme()))
+	app.ExpectValue(amount, "\u200e-5")
+	app.Focus(amount)
+	app.Press("ArrowUp")
+	app.ExpectValue(amount, "\u200e-4")
+}
+
+// A form resets what the field keeps itself, and not what the app does.
+func TestNumberInputReset(t *testing.T) {
+	t.Parallel()
+	app := telatest.MountFunc(t, func() tela.Node {
+		v := tela.UseValue(1)
+		return h.Form(kit.NumberInput[int]{AriaLabel: "Amount", DefaultValue: 3}, kit.NumberInput[int]{AriaLabel: "Bound", Bind: v},
+			kit.Button{Text: "Reset", Type: "reset"})
+	}, telatest.Theme(kit.Theme()))
+	bound := telatest.ByRole("spinbutton", "Bound")
+	app.Fill(amount, "7")
+	app.Fill(bound, "8")
+	app.Click(telatest.ByRole("button", "Reset"))
+	app.ExpectValue(amount, "3")
+	app.ExpectValue(bound, "8")
+	app.Fill(amount, "-")
+	app.Click(telatest.ByRole("button", "Reset"))
+	app.ExpectValue(amount, "3")
 }
 
 // The Props are the input's, with a Ref of the app too.

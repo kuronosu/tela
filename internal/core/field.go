@@ -123,6 +123,8 @@ type formProps struct {
 	forID       string
 	name        string
 	action      *FormAction
+	sent        func() string // OwnValue
+	reset       func()
 	// set records which props were given, for the checks of Primitive.
 	set uint32
 }
@@ -266,6 +268,27 @@ func SpellCheck(on bool) Prop {
 // Name names a text field or a button in its form (HTML's name).
 func Name(s string) Prop {
 	return formProp("Name", fpName, func(fp *formProps) { fp.name = s })
+}
+
+// OwnValue is for a component with a text field that shows its value as people
+// read it, such as a number in a language: a form sends what sent returns in place
+// of the text, and when it is reset the component does it, unless reset is nil. It
+// is not exposed by tela or h.
+func OwnValue(sent func() string, reset func()) Prop {
+	return Prop{name: "OwnValue", apply: func(d *desc) {
+		if d.fp == nil {
+			d.fp = &formProps{}
+		}
+		d.fp.sent, d.fp.reset = sent, reset
+	}}
+}
+
+// sentValue is what a form sends for f.
+func (f *field) sentValue() string {
+	if fp := f.props(); fp.sent != nil {
+		return fp.sent()
+	}
+	return f.ed.RawValue()
 }
 
 // FormAction is what a Form does when it is submitted and no OnSubmit handler

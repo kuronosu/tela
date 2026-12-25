@@ -623,6 +623,7 @@ func (e *emitter) field(n *core.MarkupNode, tag string, r *rule, form *sentTo) (
 		return ""
 	}
 	value = f.Value
+	typ := f.Type
 	if form != nil {
 		switch {
 		case f.Name == "":
@@ -631,6 +632,12 @@ func (e *emitter) field(n *core.MarkupNode, tag string, r *rule, form *sentTo) (
 			e.warn(n, "the request of the form has no field %q", f.Name)
 		default:
 			e.attr("name", f.Name)
+			if f.Sent != value {
+				// The browser sends the field as it is, so it holds the number of
+				// kit.NumberInput and not its text, and shows it in its own way.
+				value, typ = f.Sent, "number"
+				e.attr("step", "any")
+			}
 			// What the visitor typed, and only that: a page is not the place of
 			// a secret, and what is read-only or not shown is the app's.
 			if i := slices.IndexFunc(form.was, func(was core.FormField) bool { return was.Name == f.Name }); i >= 0 &&
@@ -640,12 +647,12 @@ func (e *emitter) field(n *core.MarkupNode, tag string, r *rule, form *sentTo) (
 		}
 	}
 	if tag == "input" {
-		if _, err := strconv.ParseFloat(value, 64); f.Type == "number" && value != "" && err != nil {
+		if _, err := strconv.ParseFloat(value, 64); typ == "number" && value != "" && err != nil {
 			// A browser empties a number field with a text that is not its own
 			// way to write one, such as the 1,250 of kit.NumberInput.
 			e.attr("inputmode", "decimal")
-		} else if f.Type != "" && f.Type != "text" {
-			e.attr("type", f.Type)
+		} else if typ != "" && typ != "text" {
+			e.attr("type", typ)
 		}
 		if value != "" {
 			e.attr("value", value)

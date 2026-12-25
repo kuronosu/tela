@@ -18,6 +18,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/testutil/chromium"
 	"github.com/kuronosu/tela/kit"
@@ -399,6 +400,34 @@ func TestFormInTheApp(t *testing.T) {
 	app.ExpectText("err=<nil> done=true to=/there")
 	app.ExpectValue(email, "@")
 	app.ExpectValue(age, "")
+}
+
+// A NumberInput sends its number, whatever the language writes: from the program,
+// and as the browser sends the page's field.
+func TestSubmitToNumberInput(t *testing.T) {
+	var got joining
+	root := tela.C(func() tela.Node {
+		join := web.UseMutation(formJoin)
+		return i18n.Provider("es", Form(web.SubmitTo(join), Input(Name("email"), DefaultValue("a@b")),
+			kit.NumberInput[int]{Name: "id", AriaLabel: "ID", DefaultValue: 12500}, Button(Text("Join")), P(Textf("err=%v done=%v", join.Err, join.IsSuccess))))
+	})
+	app := telatest.Mount(t, web.WithFakes(root, formJoin.Fake(func(_ context.Context, in joining) (joined, error) {
+		got = in
+		return joined{}, nil
+	})))
+	id := telatest.ByRole("spinbutton", "ID")
+	app.ExpectValue(id, "12.500")
+	app.Fill(id, "13500")
+	app.Press("Enter")
+	app.ExpectText("err=<nil> done=true")
+	if got.ID != 13500 {
+		t.Errorf("the handler got %d, want 13500", got.ID)
+	}
+	app.ExpectValue(id, "12.500") // a form that worked is reset
+	s := send(web.Handler(web.Pages(tela.App{Root: root})), "GET /", "").Body.String()
+	if !strings.Contains(s, `name="id" step="any" type="number" value="12500"`) {
+		t.Errorf("no field with the number in\n%s", brief(s))
+	}
 }
 
 func TestSubmitToPanics(t *testing.T) {

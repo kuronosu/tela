@@ -78,7 +78,9 @@ type NumberInputStyle struct {
 
 // Below the md breakpoint, where the text of a field is larger too (shadcn/ui's
 // text-base md:text-sm), the buttons are those of a touchscreen. At any width the
-// two of the default, 17 px tall, have targets of 24 px (WCAG 2.2, 2.5.8).
+// two of the default, 17 px tall, have targets of 24 px (WCAG 2.2, 2.5.8), which reach
+// 7 px out of the field: less than the 8 of a Field to its label, so that they cover
+// nothing around it.
 func init() {
 	defaultStyle.NumberInput = NumberInputStyle{
 		Root: "flex h-9 w-full min-w-0 items-stretch rounded-md border border-input bg-transparent text-base shadow-xs transition-[color,box-shadow] md:text-sm dark:bg-input/30 " +
@@ -114,8 +116,8 @@ func init() {
 			NumberSides: "w-11 border-e border-input md:w-9",
 			NumberEnd:   "size-8 rounded-sm md:size-6",
 		},
-		IncreaseTarget: map[NumberButtons]string{"": "absolute -start-px -end-2 -top-3 bottom-0 md:-end-px md:-top-[7px]"},
-		DecreaseTarget: map[NumberButtons]string{"": "absolute -start-px -end-2 top-0 -bottom-3 md:-end-px md:-bottom-[7px]"},
+		IncreaseTarget: map[NumberButtons]string{"": "absolute -inset-x-px -top-[7px] bottom-0"},
+		DecreaseTarget: map[NumberButtons]string{"": "absolute -inset-x-px top-0 -bottom-[7px]"},
 		Icon:           "pointer-events-none shrink-0",
 		Icons: map[NumberButtons]string{
 			"":          "size-3",
@@ -149,10 +151,11 @@ func init() {
 // the same rule.
 //
 // The value changes at each key that makes a number within the limits, and the text
-// stays as it is typed. What is out of the limits, or not finished ("-", "1,"),
+// stays as it is typed. A keypad has a point whatever the language is: in Spanish 1.5 is
+// read as 1,5, and 1.500 as fifteen hundred. What is out of the limits, or not finished ("-", "1,"),
 // stays as text until the field loses the focus or the user presses Enter, which also
 // submits the form: then it is brought to the nearest limit and written as the
-// language does, with its groups and the decimals that it has (1, 1.5). An empty
+// language does, with its groups and its decimals, at least those of Step (with 0.5: 1.0, 1.5). An empty
 // text, or one that is no number, goes back to the value. A typed number need not
 // be a multiple of Step.
 //
@@ -192,7 +195,8 @@ type NumberInput[T number] struct {
 	// NumberSides or NumberEnd.
 	Buttons     NumberButtons
 	Placeholder string
-	// Name names the field in its h.Form.
+	// Name names the field in its h.Form, which sends the number as JSON writes
+	// it and not as the language does.
 	Name string
 	// ID is the field's id, for a [Label]'s For. Inside a [Field] it
 	// defaults to the field's.
@@ -238,6 +242,7 @@ func (n NumberInput[T]) Build() tela.Node {
 	f := i18n.UseFormatter()
 	fc := tela.UseContext(fieldCtx)
 	steps := newNumberSteps(n.Min, n.Max, n.Step)
+	controlled := n.Bind != nil || n.Value != nil
 	value, on := useControl("NumberInput", "Value", n.Bind, n.Value, n.OnValueChange, n.Disabled || n.ReadOnly)
 	start := n.DefaultValue
 	if r := ratOf(start); r != nil {
@@ -258,9 +263,22 @@ func (n NumberInput[T]) Build() tela.Node {
 	_, bump := tela.UseState(0)
 	x := tela.UseOnce(func() *numberField[T] { return &numberField[T]{} })
 	x.root, x.hold, x.shown, x.bump = tela.UseElementRef(), core.UseTimeout(), tela.UseValue(""), bump
-	text := tela.UseMemo(func() *numberText { return newNumberText(f) }, f.Locale())
+	rtl := tela.UseDirection() == "rtl"
+	text := tela.UseMemo(func() *numberText { return newNumberText(f, rtl) }, f.Locale(), rtl)
 	x.steps, x.on, x.locked = steps, on, n.Disabled || n.ReadOnly
+	x.places = 0
+	if isFloat[T]() {
+		x.places, _ = steps.step.FloatPrec()
+	}
 	x.negative, x.decimals = steps.lo.Sign() < 0, isFloat[T]()
+	x.reset = nil
+	if !controlled {
+		x.reset = func() {
+			x.value = start
+			setOwn.Set(start)
+			x.write()
+		}
+	}
 	if x.locked {
 		x.hold.Stop()
 	}
@@ -273,8 +291,8 @@ func (n NumberInput[T]) Build() tela.Node {
 	}
 
 	kids := []tela.Child{cls(s.Input, s.Inputs[n.Buttons], n.InputClass), n.Props,
-		h.Role("spinbutton"), core.OnSetNumber(x.setNumber), h.OnBeforeInput(x.onBeforeInput), h.OnChange(x.onChange),
-		h.OnCompositionEnd(func() { x.typed(x.input().Value()) }), h.OnBlur(x.settle),
+		h.Role("spinbutton"), core.OnSetNumber(x.setNumber), core.OwnValue(x.sent, x.reset), h.OnBeforeInput(x.onBeforeInput), h.OnChange(x.onChange),
+		h.OnCompositionEnd(func() { x.take(x.input().Value()) }), h.OnBlur(x.settle),
 		h.OnKeyDown(func(e tela.KeyboardEvent) { x.onKeyDown(e, n.Min != nil, n.Max != nil) })}
 	if !x.negative {
 		// The keyboard of a touchscreen, which may have no minus.
@@ -284,7 +302,7 @@ func (n NumberInput[T]) Build() tela.Node {
 	if r != nil {
 		now, _ := r.Float64()
 		kids = append(kids, h.AriaValueNow(now))
-		if t := text.format(r); t != strconv.FormatFloat(now, 'f', -1, 64) {
+		if t := x.format(r); strings.TrimPrefix(t, "\u200e") != strconv.FormatFloat(now, 'f', -1, 64) {
 			kids = append(kids, h.AriaValueText(t))
 		}
 	}
@@ -357,6 +375,7 @@ type numberField[T number] struct {
 	on                 func(T) // nil when nothing stores the value
 	negative, decimals bool    // what may be typed
 	locked             bool
+	places             int // the least decimals to write
 
 	// value is the one of the last build, or that the user asked for since.
 	value T
@@ -365,6 +384,11 @@ type numberField[T number] struct {
 	shown *tela.Value[string]
 	valid string
 	draft bool
+	// typed is whether the user wrote a separator of the groups in it
+	// (numberText.parse).
+	typed bool
+	// reset brings back the DefaultValue, nil for a controlled field.
+	reset func()
 	// held is whether the button that is pressed has repeated.
 	held bool
 }
@@ -374,11 +398,25 @@ func sameNumber[T number](a, b T) bool { return a == b || ratOf(a) == nil && rat
 
 func (x *numberField[T]) input() tela.ElementRef { return core.FieldOf(x.root) }
 
+// sent is what a form sends: the number as Go and JSON write it.
+func (x *numberField[T]) sent() string {
+	r := ratOf(x.value)
+	if r == nil {
+		return ""
+	}
+	n, _ := r.FloatPrec()
+	return r.FloatString(n)
+}
+
+func (x *numberField[T]) format(r *big.Rat) string { return x.text.format(r, x.places) }
+
+func (x *numberField[T]) parse(text string) *big.Rat { return x.text.parse(text, x.typed) }
+
 // write shows the value in place of what was typed.
 func (x *numberField[T]) write() {
-	x.draft, x.valid = false, ""
+	x.draft, x.typed, x.valid = false, false, ""
 	if r := ratOf(x.value); r != nil {
-		x.valid = x.text.format(r)
+		x.valid = x.format(r)
 	}
 	core.PublishValue(x.shown, x.valid)
 }
@@ -416,7 +454,7 @@ func (x *numberField[T]) step(n int64) bool {
 	was := x.value
 	from := ratOf(x.value)
 	if x.draft {
-		if r := x.text.parse(x.valid); r != nil {
+		if r := x.parse(x.valid); r != nil {
 			from = r
 		}
 	}
@@ -436,7 +474,13 @@ func (x *numberField[T]) step(n int64) bool {
 // that the caret stays where it is. A composition cannot be refused: its text is
 // looked at when it ends.
 func (x *numberField[T]) onBeforeInput(e tela.InputEvent) {
-	if e.IsComposing || !strings.HasPrefix(e.InputType, "insert") || e.InputType == "insertFromDrop" {
+	if !strings.HasPrefix(e.InputType, "insert") {
+		return
+	}
+	data, _ := x.text.normal(strings.TrimSpace(e.Data)) // a paste may bring spaces around it
+	groups := strings.Contains(data, ",")
+	if e.IsComposing || e.InputType == "insertFromDrop" {
+		x.typed = x.typed || groups
 		return // onChange looks at the text of a drop, which is not where the caret is
 	}
 	in := x.input()
@@ -445,7 +489,9 @@ func (x *numberField[T]) onBeforeInput(e tela.InputEvent) {
 	_, plain := x.text.normal(e.Data)
 	if !plain && e.InputType == "insertText" || !x.text.accepts(text[:from]+e.Data+text[to:], x.negative, x.decimals) {
 		e.PreventDefault()
+		return
 	}
+	x.typed = x.typed || groups
 }
 
 func (x *numberField[T]) onChange(e tela.ChangeEvent) {
@@ -453,17 +499,20 @@ func (x *numberField[T]) onChange(e tela.ChangeEvent) {
 		x.draft = true
 		return
 	}
-	x.typed(e.Value)
+	x.take(e.Value)
 }
 
-// typed takes the text of the user: a number within the limits is the value.
-func (x *numberField[T]) typed(text string) {
+// take takes the text of the user: a number within the limits is the value.
+func (x *numberField[T]) take(text string) {
 	if !x.text.accepts(text, x.negative, x.decimals) {
 		core.PublishValue(x.shown, x.valid)
 		return
 	}
 	x.draft, x.valid = true, text
-	if r := x.text.parse(text); r != nil && x.steps.contains(r) {
+	if n, _ := x.text.normal(strings.TrimSpace(text)); !strings.Contains(n, ",") {
+		x.typed = false
+	}
+	if r := x.parse(text); r != nil && x.steps.contains(r) {
 		x.set(numberOf[T](r))
 	}
 }
@@ -473,7 +522,7 @@ func (x *numberField[T]) settle() {
 	if !x.draft {
 		return
 	}
-	if r := x.text.parse(x.valid); r != nil {
+	if r := x.parse(x.valid); r != nil {
 		x.change(r)
 		return
 	}

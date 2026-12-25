@@ -590,7 +590,11 @@ kit.NumberInput[int]{Bind: qty, Buttons: kit.NumberEnd, AriaLabel: "Quantity"}  
   field or presses Enter; it is then put within the limits. An empty field goes
   back to its last number.
 - **The language** says how the number is written and read: `1,250.5` in English,
-  `1.250,5` in German, `١٬٢٥٠٫٥` in the Arabic of Egypt. It has the decimals that it needs.
+  `1.250,5` in German, `١٬٢٥٠٫٥` in the Arabic of Egypt. It has the decimals that it needs,
+  and at least those of `Step`: with 0.5, `1.0` and `1.5`. The point of a keypad works in
+  every language: `1.5` in Spanish is read as `1,5`, and `1.500` as `1500`.
+- **In a form** of [`web.SubmitTo`](Web-Apps), `Name` sends the number as JSON writes it, not its
+  text, and a form that worked gives the field its `DefaultValue` back.
 - **`Class`** is the whole field's and **`InputClass`** the text's.
 
 On a narrow window, below `md`, the buttons are larger. For a screen that is used with

@@ -179,7 +179,8 @@ type numberText struct {
 	before, after  string // around a negative number
 }
 
-func newNumberText(f i18n.Formatter) *numberText {
+// newNumberText returns the texts of f in a field that is right to left or not.
+func newNumberText(f i18n.Formatter, rtl bool) *numberText {
 	t := &numberText{f: f}
 	for i := range t.digits {
 		t.digits[i] = f.Number(float64(i))
@@ -192,13 +193,19 @@ func newNumberText(f i18n.Formatter) *numberText {
 	t.decimal = between(f.Number(0.5), t.digits[0], t.digits[5])
 	t.group = between(f.Number(1e9), t.digits[1], t.digits[0])
 	t.before, t.after, _ = strings.Cut(f.Number(-1), t.digits[1])
+	if rtl && (t.before == "-" || t.before == "−") {
+		// A language that is written left to right has no mark for its sign, which
+		// would be drawn after the number: "5-".
+		t.before = "\u200e" + t.before
+	}
 	return t
 }
 
 // format writes r, a decimal number of any length, with its digits in groups
-// and as many decimals as it has.
-func (t *numberText) format(r *big.Rat) string {
+// and as many decimals as it has, or places if they are more.
+func (t *numberText) format(r *big.Rat, places int) string {
 	n, _ := r.FloatPrec()
+	n = max(n, places)
 	whole, fraction, _ := strings.Cut(new(big.Rat).Abs(r).FloatString(n), ".")
 	var b strings.Builder
 	if r.Sign() < 0 {
@@ -290,15 +297,57 @@ func (t *numberText) accepts(s string, negative, decimals bool) bool {
 const maxNumberText = 2000
 
 // parse reads a text that accepts takes; nil for one with no digits.
-func (t *numberText) parse(s string) *big.Rat {
+//
+// typed is whether the user wrote a separator of the groups in it. Many write the
+// decimals with the other separator, since the keypad has a point whatever the
+// language is, so 1.5 in Spanish is one and a half and not 15. The last separator
+// is one of decimals when what follows it cannot be a group: 1.234 stays a
+// thousand, and a text with its groups wrong in any other way is no number. When
+// it was not typed the groups are those of format, which the user has edited:
+// 1,250 without its last digit is 125.
+func (t *numberText) parse(s string, typed bool) *big.Rat {
 	n, ok := t.normal(strings.TrimSpace(s))
-	n = strings.ReplaceAll(n, ",", "")
 	if !ok || !strings.ContainsAny(n, "0123456789") || utf8.RuneCountInString(n) > maxNumberText {
 		return nil
 	}
-	r, ok := new(big.Rat).SetString(n)
+	if typed && t.pointGroups() {
+		sign := ""
+		if rest, minus := strings.CutPrefix(n, "-"); minus {
+			sign, n = "-", rest
+		}
+		whole, fraction, has := strings.Cut(n, ".")
+		if groups := strings.Split(whole, ","); !grouped(groups) {
+			last := len(groups) - 1
+			if has || !grouped(groups[:last]) {
+				return nil
+			}
+			whole, fraction = strings.Join(groups[:last], ""), groups[last]
+		}
+		n = sign + whole + "." + fraction
+	}
+	r, ok := new(big.Rat).SetString(strings.ReplaceAll(n, ",", ""))
 	if !ok {
 		return nil
 	}
 	return r
+}
+
+// pointGroups reports whether the groups are separated by a character that is that
+// of the decimals elsewhere.
+func (t *numberText) pointGroups() bool { return t.group == "." || t.group == "," || t.group == "٬" }
+
+// grouped reports whether the digits of a whole number may be in these groups: the
+// last one of three, and those between of two (in India) or three.
+func grouped(groups []string) bool {
+	last := len(groups) - 1
+	if last < 1 {
+		return true
+	}
+	for i, g := range groups {
+		switch n := len(g); {
+		case i == 0 && (n < 1 || n > 3 || g[0] == '0'), i == last && n != 3, i > 0 && n != 2 && n != 3:
+			return false
+		}
+	}
+	return true
 }

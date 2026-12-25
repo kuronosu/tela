@@ -3820,7 +3820,8 @@ type NumberInput[T number] struct {
     // NumberSides or NumberEnd.
     Buttons     NumberButtons
     Placeholder string
-    // Name names the field in its h.Form.
+    // Name names the field in its h.Form, which sends the number as JSON writes
+    // it and not as the language does.
     Name string
     // ID is the field's id, for a [Label]'s For. Inside a [Field] it
     // defaults to the field's.
@@ -3860,7 +3861,7 @@ Min and Max are pointers, since 0 is the most common limit and must differ from 
 
 The field takes only what a number of the language has (i18n): its digits and the ASCII ones, the separators of its decimals and its groups, and a minus where Min lets one be. An integer T takes no decimals. A paste and an input method follow the same rule.
 
-The value changes at each key that makes a number within the limits, and the text stays as it is typed. What is out of the limits, or not finished ("-", "1,"), stays as text until the field loses the focus or the user presses Enter, which also submits the form: then it is brought to the nearest limit and written as the language does, with its groups and the decimals that it has (1, 1.5). An empty text, or one that is no number, goes back to the value. A typed number need not be a multiple of Step.
+The value changes at each key that makes a number within the limits, and the text stays as it is typed. A keypad has a point whatever the language is: in Spanish 1.5 is read as 1,5, and 1.500 as fifteen hundred. What is out of the limits, or not finished ("-", "1,"), stays as text until the field loses the focus or the user presses Enter, which also submits the form: then it is brought to the nearest limit and written as the language does, with its groups and its decimals, at least those of Step (with 0.5: 1.0, 1.5). An empty text, or one that is no number, goes back to the value. A typed number need not be a multiple of Step.
 
 A change of the value from elsewhere while the user types takes the place of the text. So does one of the language.
 

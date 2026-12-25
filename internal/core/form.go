@@ -519,7 +519,7 @@ func formFields(form *Element) []FormField {
 	walk = func(el *Element) {
 		for _, c := range el.children {
 			if f := textField(c); f != nil && f.props().name != "" && outermostDisabled(c) == nil {
-				out = append(out, FormField{f.props().name, f.ed.RawValue()})
+				out = append(out, FormField{f.props().name, f.sentValue()})
 			}
 			walk(c)
 		}
@@ -547,7 +547,10 @@ func (t *Tree) resetForm(form *Element) {
 	walk = func(el *Element) {
 		for _, c := range el.children {
 			if f := textField(c); f != nil {
-				if fp := f.props(); !fp.hasValue && fp.bind == nil {
+				fp := f.props()
+				if fp.reset != nil {
+					fp.reset()
+				} else if !fp.hasValue && fp.bind == nil {
 					t.setFieldValue(f, fp.defValue)
 				}
 			}

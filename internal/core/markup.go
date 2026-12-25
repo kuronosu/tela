@@ -126,6 +126,7 @@ type MarkupRef struct {
 type MarkupField struct {
 	Type, Value, Placeholder string
 	Name                     string
+	Sent                     string // what a form sends, which can differ from Value (OwnValue)
 	ReadOnly                 bool
 	MaxLength, Rows          int
 }
@@ -595,13 +596,13 @@ func (b *markupBuilder) primitive(el *Element, comp string) *MarkupNode {
 	}
 	if f := el.box.fld; f != nil {
 		fp := f.props()
-		n.Field = &MarkupField{Name: fp.name, Value: f.ed.RawValue(), Placeholder: fp.placeholder, ReadOnly: fp.readOnly,
+		n.Field = &MarkupField{Name: fp.name, Value: f.ed.RawValue(), Sent: f.sentValue(), Placeholder: fp.placeholder, ReadOnly: fp.readOnly,
 			MaxLength: fp.maxLength, Rows: fp.rows}
 		if !f.multi {
 			n.Field.Type = fieldTypeNames[f.typ]
 		}
 		if f.typ == fieldPassword {
-			n.Field.Value = "" // a page is not the place of a secret
+			n.Field.Value, n.Field.Sent = "", "" // a page is not the place of a secret
 		}
 	}
 	b.media(el, n)
