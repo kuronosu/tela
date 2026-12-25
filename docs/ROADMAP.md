@@ -68,13 +68,15 @@ Android, then iOS ([ADR-382](adr/382-android-and-ios-experimental.md), proposed;
 - [x] iOS: the GPU (Metal, ADR-384); its comparison tests pass on the iPhone (A19)
 - [x] Eleven examples on the iPhone, driven by a test program outside the repository: pictures, typing through `UITextInput`, the keyboard, rotation, scrolling at 106 to 120 frames a second
 - [x] `examples/chat`, `settings` and `dashboard` on a narrow window
-- [ ] The rest of `internal/platform/android`: TalkBack, DNS (Go does not read it there), sharing and opening links, the text scale, the keyboard for a field focused at start, a pipeline cache (the screen is black until the first frame); `examples/notes` ends at its start in the x86_64 emulator, whose sandbox forbids a system call of modernc.org/libc (arm64 has no such call; untried)
+- [ ] The rest of `internal/platform/android`: TalkBack, the text scale, the keyboard for a field focused at start, a pipeline cache (the screen is black until the first frame); `examples/notes` ends at its start in the x86_64 emulator, whose sandbox forbids a system call of modernc.org/libc (arm64 has no such call; untried)
 - [ ] `tela build`, `run` and `package` for android instead of `build.sh`: manifest, icon, the shim as a checked-in DEX so that users need no JDK, a signed APK, AAB
 - [ ] The rest of `internal/platform/uikit`: hardware keys tried on the phone (written, never run), autocorrection, dictation and the space bar's cursor tried by hand, VoiceOver, `UIScene`; `.ipa` and signing in `tela build`; the family name of iOS's interface font (`.SF UI`, from memory) checked on a device
 - [x] Sound on both, playing and capturing ([ADR-386](adr/386-audio-on-phones.md)); heard on an iPhone 17 (39 checks, no underrun); in the Android emulator, without anybody hearing it
 - [ ] Sound: recording tried on an iPhone; calls and headphones there; in the background, and the lock screen's controls; a sound that does not stop other apps' music; the latency on Android (150 ms, the samples come from a goroutine); once in the emulator a stream took no more samples after a pause of 3.5 s, and 180 more pauses did not show it again
 - [ ] The audio tests on a Mac (`TELA_LIVE=1`): `system_darwin.go` was split for iOS (`toolbox_darwin.go`) and only compiled
-- [ ] Services of package `desktop` on both, all `ErrUnsupported` today (`platform.UnsupportedDesktop`): opening links and files, choosing and saving files, sharing, notifications, the keychain, keeping the screen on, the location, the badge, printing, the network's state; the camera (ADR-372 has none outside browsers); images in the clipboard
+- [x] Opening links and files, sharing, keeping the screen on, the network's state, and on Android names of hosts and certificate roots, for every user of `net/http`; in the Android emulator
+- [ ] The same on an iPhone (compiled only), a VPN on Android, and an iPad's share sheet
+- [ ] The other services of package `desktop` on both, `ErrUnsupported` today: choosing and saving files, notifications, the keychain, the location, the badge, printing; the camera (ADR-372 has none outside browsers); images in the clipboard
 - [ ] Links that open the app (`desktop.UseLaunch`), haptics, and the system's back gesture on iOS
 - [ ] `tela dev` on a device: the remote protocol shares memory, so it does not cross machines
 
