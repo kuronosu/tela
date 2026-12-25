@@ -61,6 +61,7 @@ default, as React Aria does.)
 |---|---|---|
 | Mouse | [`OnClick`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnClick) [`OnDoubleClick`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnDoubleClick) [`OnContextMenu`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnContextMenu) [`OnMouseDown`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnMouseDown) [`OnMouseUp`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnMouseUp) [`OnMouseMove`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnMouseMove) [`OnMouseEnter`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnMouseEnter) [`OnMouseLeave`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnMouseLeave) | [`tela.MouseEvent`](https://pkg.go.dev/github.com/kuronosu/tela#MouseEvent) |
 | Pointer (mouse, touch, pen) | [`OnPointerDown`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnPointerDown) [`OnPointerMove`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnPointerMove) [`OnPointerUp`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnPointerUp) [`OnPointerCancel`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnPointerCancel) [`OnPointerEnter`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnPointerEnter) [`OnPointerLeave`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnPointerLeave) [`OnLongPress`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnLongPress) | [`tela.PointerEvent`](https://pkg.go.dev/github.com/kuronosu/tela#PointerEvent) |
+| Lock of the mouse | [`OnPointerLockChange`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnPointerLockChange) | `bool`: see [Games and cameras](#games-and-cameras-lock-the-mouse) |
 | Drag | [`OnDragStart`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnDragStart) [`OnDrag`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnDrag) [`OnDragEnd`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnDragEnd) | [`tela.DragEvent`](https://pkg.go.dev/github.com/kuronosu/tela#DragEvent) |
 | Keyboard | [`OnKeyDown`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnKeyDown) [`OnKeyUp`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnKeyUp) | [`tela.KeyboardEvent`](https://pkg.go.dev/github.com/kuronosu/tela#KeyboardEvent) |
 | Focus | [`OnFocus`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnFocus) [`OnBlur`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnBlur) | [`tela.FocusEvent`](https://pkg.go.dev/github.com/kuronosu/tela#FocusEvent) |
@@ -279,6 +280,66 @@ platform, as in browsers: `Ctrl` is true, whatever keys are held, and `DeltaY` i
 small, so that `math.Exp(-DeltaY/100)` is how much it grows. Linux needs a
 compositor with `zwp_pointer_gestures_v1`, or an X server with XInput 2.4. In a
 browser the page zooms, unless a handler calls `PreventDefault()`.
+
+## Games and cameras: lock the mouse
+
+`RequestPointerLock` on an [`ElementRef`](Hooks#handles-on-elements-useelementref) gives
+the mouse to the element, with the names of the web: the pointer is hidden and
+stays where it is, every event of the mouse is the element's, and `MovementX` and
+`MovementY` say how far it moved, with no edge to stop at.
+[`tela.UseGameInput`](https://pkg.go.dev/github.com/kuronosu/tela#UseGameInput) gathers that motion and the keys for a
+loop that draws frames, which asks once a frame:
+
+```go
+func Game(cam *Camera, player *Player, scene *Scene) tela.Node {
+	view := tela.UseElementRef()
+	in := tela.UseGameInput(view)
+	paused, setPaused := tela.UseState(true)
+
+	return Div(Class("relative h-full"),
+		Canvas(func(c *tela.Canvas) {
+			f := in.Read() // what happened since the last read; from any goroutine
+			cam.Turn(f.MouseX*sens, f.MouseY*sens)
+			if f.Down("KeyW") {
+				cam.Forward(c.Delta)
+			}
+			if f.Pressed("Space") {
+				player.Jump() // even if it was already released
+			}
+			scene.Draw(c, cam)
+			c.RequestFrame()
+		}, Ref(view), TabIndex(0), Class("size-full"),
+			OnClick(func() { view.RequestPointerLock() }),
+			OnPointerLockChange(func(locked bool) { setPaused.Set(!locked) })),
+		If(paused, P(Class("absolute inset-x-0 top-4 text-center"), Text("Click to play"))))
+}
+```
+
+- **The answer comes later**, to `OnPointerLockChange`: `true`, or `false` when the
+  system refuses, as without the window's focus, or says nothing in a second.
+- **The user can always leave:** the first Escape releases the mouse and does
+  nothing else; the app does not see it. `ExitPointerLock`, the window losing the
+  focus, and the element unmounting, hidden, disabled or behind a modal end the
+  lock too, each with one `false`.
+- **While it is locked** a press clicks but starts no drag, nothing is hovered or
+  left, and fingers work as always.
+- **`Read`** returns what happened since the last one, so it has one reader. It has
+  the mouse's motion, the wheel, the keys that are down (`Down`) and those that
+  went down (`Pressed`), by their place on the keyboard: `"KeyW"` is the same key
+  in every layout. A repeat is not a press, and all keys go up when the focus
+  leaves.
+- **What counts:** the keys, while the view or something in it has the focus, so
+  give it a `TabIndex`; the mouse, while its events go to the view and it has the
+  focus or the lock.
+- **It only listens.** Handlers get the same events, and Space still scrolls and
+  Tab still moves the focus, unless the view has
+  `OnKeyDown(func(e tela.KeyboardEvent) { e.PreventDefault() })`.
+
+Without a lock `MovementX` and `MovementY` are the distance from the pointer's
+move before, as in the DOM. For a scene that another renderer draws, read the
+input in the goroutine that waits in
+[`Texture.NextFrame`](Hooks#external-textures-usetexture). A test moves the locked
+mouse with [`App.MoveMouseBy`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.MoveMouseBy).
 
 ## Fingers
 

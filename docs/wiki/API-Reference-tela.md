@@ -13,7 +13,7 @@ This page is generated from the doc comments of the package; the same text is on
 - [Overview](#overview)
 - [Constants](#constants)
 - [Variables](#variables)
-- [Functions](#functions): [`Animate`](#func-animate) · [`Assets`](#func-assets) · [`BackgroundGradient`](#func-backgroundgradient) · [`BackgroundGradientFn`](#func-backgroundgradientfn) · [`Bg`](#func-bg) · [`BgFn`](#func-bgfn) · [`BgImage`](#func-bgimage) · [`BorderColor`](#func-bordercolor) · [`BorderWidth`](#func-borderwidth) · [`Bottom`](#func-bottom) · [`Bounce`](#func-bounce) · [`Box`](#func-box) · [`BoxShadow`](#func-boxshadow) · [`C`](#func-c) · [`CP`](#func-cp) · [`CreateContext`](#func-createcontext) · [`CubicBezier`](#func-cubicbezier) · [`Damping`](#func-damping) · [`DefaultLang`](#func-defaultlang) · [`DefaultTheme`](#func-defaulttheme) · [`DevMode`](#func-devmode) · [`Duration`](#func-duration) · [`Ease`](#func-ease) · [`ExportPDF`](#func-exportpdf) · [`FontData`](#func-fontdata) · [`FontFS`](#func-fontfs) · [`FontSize`](#func-fontsize) · [`FontURL`](#func-fonturl) · [`FontWeight`](#func-fontweight) · [`Gap`](#func-gap) · [`Height`](#func-height) · [`HeightFn`](#func-heightfn) · [`Hex`](#func-hex) · [`HyphenationPatterns`](#func-hyphenationpatterns) · [`Initial`](#func-initial) · [`Label`](#func-label) · [`Labels`](#func-labels) · [`LabelsChanged`](#func-labelschanged) · [`Left`](#func-left) · [`LinearGradient`](#func-lineargradient) · [`Main`](#func-main) · [`MapValue`](#func-mapvalue) · [`Margin`](#func-margin) · [`MaxHeight`](#func-maxheight) · [`MaxWidth`](#func-maxwidth) · [`Memo`](#func-memo) · [`MergeProps`](#func-mergeprops) · [`MinHeight`](#func-minheight) · [`MinWidth`](#func-minwidth) · [`MustPath`](#func-mustpath) · [`MustSVG`](#func-mustsvg) · [`OKLCH`](#func-oklch) · [`OnDone`](#func-ondone) · [`Opacity`](#func-opacity) · [`OpacityFn`](#func-opacityfn) · [`OpenPath`](#func-openpath) · [`OpenURL`](#func-openurl) · [`Padding`](#func-padding) · [`PaddingXY`](#func-paddingxy) · [`Paginate`](#func-paginate) · [`ParsePath`](#func-parsepath) · [`ParseSVG`](#func-parsesvg) · [`Post`](#func-post) · [`Quit`](#func-quit) · [`RGB`](#func-rgb) · [`RGBA`](#func-rgba) · [`Radius`](#func-radius) · [`ResizeBand`](#func-resizeband) · [`ResizeEdges`](#func-resizeedges) · [`Right`](#func-right) · [`Rotate`](#func-rotate) · [`Run`](#func-run) · [`Scale`](#func-scale) · [`ScaleFn`](#func-scalefn) · [`SetColorScheme`](#func-setcolorscheme) · [`SetDefaultLang`](#func-setdefaultlang) · [`SetLabelSource`](#func-setlabelsource) · [`SetTheme`](#func-settheme) · [`Snapshot`](#func-snapshot) · [`Spring`](#func-spring) · [`Stiffness`](#func-stiffness) · [`Stop`](#func-stop) · [`StopAt`](#func-stopat) · [`StopPropagation`](#func-stoppropagation) · [`SyncFile`](#func-syncfile) · [`TextColor`](#func-textcolor) · [`TextColorFn`](#func-textcolorfn) · [`Toggle`](#func-toggle) · [`Top`](#func-top) · [`Translate`](#func-translate) · [`TranslateFn`](#func-translatefn) · [`UseAccentColor`](#func-useaccentcolor) · [`UseAsync`](#func-useasync) · [`UseBounds`](#func-usebounds) · [`UseCallback`](#func-usecallback) · [`UseCloseRequest`](#func-usecloserequest) · [`UseColorScheme`](#func-usecolorscheme) · [`UseContext`](#func-usecontext) · [`UseDebounced`](#func-usedebounced) · [`UseDirection`](#func-usedirection) · [`UseEffect`](#func-useeffect) · [`UseEffectDo`](#func-useeffectdo) · [`UseElementRef`](#func-useelementref) · [`UseGo`](#func-usego) · [`UseHighContrast`](#func-usehighcontrast) · [`UseID`](#func-useid) · [`UseInterval`](#func-useinterval) · [`UseLabels`](#func-uselabels) · [`UseLayoutEffect`](#func-uselayouteffect) · [`UseMemo`](#func-usememo) · [`UseMount`](#func-usemount) · [`UseNativeMenus`](#func-usenativemenus) · [`UseOnce`](#func-useonce) · [`UsePlatformKeys`](#func-useplatformkeys) · [`UsePresence`](#func-usepresence) · [`UsePresenceTween`](#func-usepresencetween) · [`UseQuitRequest`](#func-usequitrequest) · [`UseReducedMotion`](#func-usereducedmotion) · [`UseReducer`](#func-usereducer) · [`UseRef`](#func-useref) · [`UseScroll`](#func-usescroll) · [`UseSize`](#func-usesize) · [`UseSpring`](#func-usespring) · [`UseState`](#func-usestate) · [`UseStateSet`](#func-usestateset) · [`UseStateUpdate`](#func-usestateupdate) · [`UseTextScale`](#func-usetextscale) · [`UseTexture`](#func-usetexture) · [`UseTheme`](#func-usetheme) · [`UseTimeout`](#func-usetimeout) · [`UseTween`](#func-usetween) · [`UseUnsavedChanges`](#func-useunsavedchanges) · [`UseUpdateEffect`](#func-useupdateeffect) · [`UseValue`](#func-usevalue) · [`UseWindow`](#func-usewindow) · [`Velocity`](#func-velocity) · [`WH`](#func-wh) · [`Width`](#func-width) · [`WidthFn`](#func-widthfn) · [`WithKey`](#func-withkey) · [`ZIndex`](#func-zindex)
+- [Functions](#functions): [`Animate`](#func-animate) · [`Assets`](#func-assets) · [`BackgroundGradient`](#func-backgroundgradient) · [`BackgroundGradientFn`](#func-backgroundgradientfn) · [`Bg`](#func-bg) · [`BgFn`](#func-bgfn) · [`BgImage`](#func-bgimage) · [`BorderColor`](#func-bordercolor) · [`BorderWidth`](#func-borderwidth) · [`Bottom`](#func-bottom) · [`Bounce`](#func-bounce) · [`Box`](#func-box) · [`BoxShadow`](#func-boxshadow) · [`C`](#func-c) · [`CP`](#func-cp) · [`CreateContext`](#func-createcontext) · [`CubicBezier`](#func-cubicbezier) · [`Damping`](#func-damping) · [`DefaultLang`](#func-defaultlang) · [`DefaultTheme`](#func-defaulttheme) · [`DevMode`](#func-devmode) · [`Duration`](#func-duration) · [`Ease`](#func-ease) · [`ExportPDF`](#func-exportpdf) · [`FontData`](#func-fontdata) · [`FontFS`](#func-fontfs) · [`FontSize`](#func-fontsize) · [`FontURL`](#func-fonturl) · [`FontWeight`](#func-fontweight) · [`Gap`](#func-gap) · [`Height`](#func-height) · [`HeightFn`](#func-heightfn) · [`Hex`](#func-hex) · [`HyphenationPatterns`](#func-hyphenationpatterns) · [`Initial`](#func-initial) · [`Label`](#func-label) · [`Labels`](#func-labels) · [`LabelsChanged`](#func-labelschanged) · [`Left`](#func-left) · [`LinearGradient`](#func-lineargradient) · [`Main`](#func-main) · [`MapValue`](#func-mapvalue) · [`Margin`](#func-margin) · [`MaxHeight`](#func-maxheight) · [`MaxWidth`](#func-maxwidth) · [`Memo`](#func-memo) · [`MergeProps`](#func-mergeprops) · [`MinHeight`](#func-minheight) · [`MinWidth`](#func-minwidth) · [`MustPath`](#func-mustpath) · [`MustSVG`](#func-mustsvg) · [`OKLCH`](#func-oklch) · [`OnDone`](#func-ondone) · [`Opacity`](#func-opacity) · [`OpacityFn`](#func-opacityfn) · [`OpenPath`](#func-openpath) · [`OpenURL`](#func-openurl) · [`Padding`](#func-padding) · [`PaddingXY`](#func-paddingxy) · [`Paginate`](#func-paginate) · [`ParsePath`](#func-parsepath) · [`ParseSVG`](#func-parsesvg) · [`Post`](#func-post) · [`Quit`](#func-quit) · [`RGB`](#func-rgb) · [`RGBA`](#func-rgba) · [`Radius`](#func-radius) · [`ResizeBand`](#func-resizeband) · [`ResizeEdges`](#func-resizeedges) · [`Right`](#func-right) · [`Rotate`](#func-rotate) · [`Run`](#func-run) · [`Scale`](#func-scale) · [`ScaleFn`](#func-scalefn) · [`SetColorScheme`](#func-setcolorscheme) · [`SetDefaultLang`](#func-setdefaultlang) · [`SetLabelSource`](#func-setlabelsource) · [`SetTheme`](#func-settheme) · [`Snapshot`](#func-snapshot) · [`Spring`](#func-spring) · [`Stiffness`](#func-stiffness) · [`Stop`](#func-stop) · [`StopAt`](#func-stopat) · [`StopPropagation`](#func-stoppropagation) · [`SyncFile`](#func-syncfile) · [`TextColor`](#func-textcolor) · [`TextColorFn`](#func-textcolorfn) · [`Toggle`](#func-toggle) · [`Top`](#func-top) · [`Translate`](#func-translate) · [`TranslateFn`](#func-translatefn) · [`UseAccentColor`](#func-useaccentcolor) · [`UseAsync`](#func-useasync) · [`UseBounds`](#func-usebounds) · [`UseCallback`](#func-usecallback) · [`UseCloseRequest`](#func-usecloserequest) · [`UseColorScheme`](#func-usecolorscheme) · [`UseContext`](#func-usecontext) · [`UseDebounced`](#func-usedebounced) · [`UseDirection`](#func-usedirection) · [`UseEffect`](#func-useeffect) · [`UseEffectDo`](#func-useeffectdo) · [`UseElementRef`](#func-useelementref) · [`UseGameInput`](#func-usegameinput) · [`UseGo`](#func-usego) · [`UseHighContrast`](#func-usehighcontrast) · [`UseID`](#func-useid) · [`UseInterval`](#func-useinterval) · [`UseLabels`](#func-uselabels) · [`UseLayoutEffect`](#func-uselayouteffect) · [`UseMemo`](#func-usememo) · [`UseMount`](#func-usemount) · [`UseNativeMenus`](#func-usenativemenus) · [`UseOnce`](#func-useonce) · [`UsePlatformKeys`](#func-useplatformkeys) · [`UsePresence`](#func-usepresence) · [`UsePresenceTween`](#func-usepresencetween) · [`UseQuitRequest`](#func-usequitrequest) · [`UseReducedMotion`](#func-usereducedmotion) · [`UseReducer`](#func-usereducer) · [`UseRef`](#func-useref) · [`UseScroll`](#func-usescroll) · [`UseSize`](#func-usesize) · [`UseSpring`](#func-usespring) · [`UseState`](#func-usestate) · [`UseStateSet`](#func-usestateset) · [`UseStateUpdate`](#func-usestateupdate) · [`UseTextScale`](#func-usetextscale) · [`UseTexture`](#func-usetexture) · [`UseTheme`](#func-usetheme) · [`UseTimeout`](#func-usetimeout) · [`UseTween`](#func-usetween) · [`UseUnsavedChanges`](#func-useunsavedchanges) · [`UseUpdateEffect`](#func-useupdateeffect) · [`UseValue`](#func-usevalue) · [`UseWindow`](#func-usewindow) · [`Velocity`](#func-velocity) · [`WH`](#func-wh) · [`Width`](#func-width) · [`WidthFn`](#func-widthfn) · [`WithKey`](#func-withkey) · [`ZIndex`](#func-zindex)
 - [Types](#types)
   - [`type Animatable`](#type-animatable)
   - [`type AnimationOption`](#type-animationoption): [`Bounce`](#func-bounce) · [`Damping`](#func-damping) · [`Duration`](#func-duration) · [`Ease`](#func-ease) · [`Initial`](#func-initial) · [`OnDone`](#func-ondone) · [`Spring`](#func-spring) · [`Stiffness`](#func-stiffness) · [`Velocity`](#func-velocity)
@@ -48,13 +48,15 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type DropEffect`](#type-dropeffect)
   - [`type Easing`](#type-easing): [`CubicBezier`](#func-cubicbezier)
   - [`type Edge`](#type-edge): [`String`](#func-edge-string)
-  - [`type ElementRef`](#type-elementref): [`UseElementRef`](#func-useelementref) · [`Blur`](#func-elementref-blur) · [`Bounds`](#func-elementref-bounds) · [`Click`](#func-elementref-click) · [`Focus`](#func-elementref-focus) · [`Focused`](#func-elementref-focused) · [`ScrollBy`](#func-elementref-scrollby) · [`ScrollIntoView`](#func-elementref-scrollintoview) · [`ScrollOffset`](#func-elementref-scrolloffset) · [`ScrollTo`](#func-elementref-scrollto) · [`ScrollToIndex`](#func-elementref-scrolltoindex) · [`Select`](#func-elementref-select) · [`SelectionRange`](#func-elementref-selectionrange) · [`SetSelectionRange`](#func-elementref-setselectionrange) · [`Value`](#func-elementref-value)
+  - [`type ElementRef`](#type-elementref): [`UseElementRef`](#func-useelementref) · [`Blur`](#func-elementref-blur) · [`Bounds`](#func-elementref-bounds) · [`Click`](#func-elementref-click) · [`ExitPointerLock`](#func-elementref-exitpointerlock) · [`Focus`](#func-elementref-focus) · [`Focused`](#func-elementref-focused) · [`PointerLocked`](#func-elementref-pointerlocked) · [`RequestPointerLock`](#func-elementref-requestpointerlock) · [`ScrollBy`](#func-elementref-scrollby) · [`ScrollIntoView`](#func-elementref-scrollintoview) · [`ScrollOffset`](#func-elementref-scrolloffset) · [`ScrollTo`](#func-elementref-scrollto) · [`ScrollToIndex`](#func-elementref-scrolltoindex) · [`Select`](#func-elementref-select) · [`SelectionRange`](#func-elementref-selectionrange) · [`SetSelectionRange`](#func-elementref-setselectionrange) · [`Value`](#func-elementref-value)
   - [`type Fence`](#type-fence): [`SyncFile`](#func-syncfile)
   - [`type FileType`](#type-filetype)
   - [`type FillRule`](#type-fillrule): [`String`](#func-fillrule-string)
   - [`type FocusEvent`](#type-focusevent): [`DefaultPrevented`](#func-focusevent-defaultprevented) · [`PreventDefault`](#func-focusevent-preventdefault) · [`StopPropagation`](#func-focusevent-stoppropagation)
   - [`type Font`](#type-font): [`FontData`](#func-fontdata) · [`FontFS`](#func-fontfs) · [`FontURL`](#func-fonturl) · [`Emoji`](#func-font-emoji) · [`Mono`](#func-font-mono) · [`Sans`](#func-font-sans) · [`Scripts`](#func-font-scripts) · [`Serif`](#func-font-serif)
   - [`type FrameTime`](#type-frametime)
+  - [`type GameFrame`](#type-gameframe): [`Down`](#func-gameframe-down) · [`Pressed`](#func-gameframe-pressed)
+  - [`type GameInput`](#type-gameinput): [`UseGameInput`](#func-usegameinput) · [`Read`](#func-gameinput-read)
   - [`type Gradient`](#type-gradient): [`LinearGradient`](#func-lineargradient) · [`Paint`](#func-gradient-paint)
   - [`type GradientStop`](#type-gradientstop): [`Stop`](#func-stop) · [`StopAt`](#func-stopat)
   - [`type HandlerRole`](#type-handlerrole)
@@ -4480,6 +4482,7 @@ ElementRef is a handle on the element it is attached to with h.Ref, returned by 
 - ScrollIntoView scrolls every scrolling ancestor of the element so that it is visible, each as little as possible (block and inline "nearest").
 - Bounds returns the element's border box in window coordinates as a [`Rect`](#type-rect), moved by scrolling and transforms (getBoundingClientRect); the zero Rect before it is laid out. [`UseBounds`](#func-usebounds) follows it in a [`Value`](#type-value).
 - ScrollToIndex(i, align) scrolls an h.VirtualList to item i, placed as [`ScrollAlign`](#type-scrollalign) says, and keeps it there while the items around it are measured; it does nothing for other elements.
+- RequestPointerLock asks for the lock of the mouse, to turn a camera or drag a value without an edge (the DOM's requestPointerLock): its pointer is hidden and stays where it is, and every event of the mouse is the element's, with the distance it moved in MovementX and MovementY. A press then clicks, but starts no drag. h.OnPointerLockChange tells the answer. ExitPointerLock releases it, and so does the user with Escape, which the app does not see; so do the window losing the focus and the element unmounting or getting hidden, disabled or behind a modal. PointerLocked reports whether the element has it. When another element asks, the lock moves to it.
 - Text fields (h.Input, h.Textarea): Value returns the value (the DOM's input.value: mainly for uncontrolled fields), Select selects all of it, SetSelectionRange(start, end) selects part of it and SelectionRange returns the selection, in UTF-8 byte offsets of the value (HTML's select(), setSelectionRange, selectionStart and selectionEnd); on other elements they do nothing and return "" or 0, 0.
 
 For example, "/" focuses a search box:
@@ -4559,6 +4562,14 @@ Click clicks the element like HTML's element.click(): a click event (the primary
 
 Call it on the UI thread, in a handler or an effect: the updates the click makes are applied and built by the event or the frame that is running (after the passive effects, by the host's next step, which the updates wake); called from elsewhere on the UI thread, it applies and builds them before it returns, as a real click does.
 
+#### func (ElementRef) ExitPointerLock
+
+```go
+func (r ElementRef) ExitPointerLock()
+```
+
+ExitPointerLock releases the mouse when the element has it locked or has asked for it.
+
 #### func (ElementRef) Focus
 
 ```go
@@ -4574,6 +4585,22 @@ func (r ElementRef) Focused() bool
 ```
 
 Focused reports whether the element is the focused element of its window (also while the window itself does not have keyboard focus).
+
+#### func (ElementRef) PointerLocked
+
+```go
+func (r ElementRef) PointerLocked() bool
+```
+
+PointerLocked reports whether the element has the mouse locked.
+
+#### func (ElementRef) RequestPointerLock
+
+```go
+func (r ElementRef) RequestPointerLock()
+```
+
+RequestPointerLock asks for the lock of the mouse for the element (the DOM's requestPointerLock): its pointer is hidden and stays where it is, and the mouse's events are the element's, with the distance it moved in MovementX and MovementY. OnPointerLockChange tells the answer, true or false, after the caller has returned. With the lock, or a request, of another element of the window it passes to this one; it does nothing when this one has either. The user leaves with Escape.
 
 #### func (ElementRef) ScrollBy
 
@@ -5043,6 +5070,108 @@ type FrameTime struct {
     Refresh time.Duration
 }
 ```
+
+### type GameFrame
+
+```go
+type GameFrame = core.GameFrame
+```
+
+GameFrame is what [`GameInput`](#type-gameinput) Read returns: how far the mouse moved (MouseX, MouseY) and its wheel scrolled (WheelX, WheelY) since the Read before, in the units of [`MouseEvent`](#type-mouseevent) and [`WheelEvent`](#type-wheelevent), and the physical keys. Down(code) reports whether a key is down now, and Pressed(code) whether it went down since the Read before, even if it is up again: a quick press is never missed. The codes are those of KeyboardEvent.Code, the place of the key whatever the layout: "KeyW", "ArrowUp", "Space" ([`CodeKeyW`](#type-keycode)...). In dev mode a code that no key has panics.
+
+`GameFrame` is an alias of `core.GameFrame`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type GameFrame struct {
+    // MouseX and MouseY are how far the mouse moved, the sum of the MovementX
+    // and MovementY of its events.
+    MouseX, MouseY float32
+    // WheelX and WheelY are how far the wheel or the touchpad scrolled, the sum
+    // of the DeltaX and DeltaY of its WheelEvents.
+    WheelX, WheelY float32
+    // contains filtered or unexported fields
+}
+```
+
+#### func (GameFrame) Down
+
+```go
+func (f GameFrame) Down(code CodeValue) bool
+```
+
+Down reports whether the physical key code is down now. The values are those of KeyboardEvent.Code: "KeyW", "ArrowUp", "Space", "ShiftLeft".
+
+#### func (GameFrame) Pressed
+
+```go
+func (f GameFrame) Pressed(code CodeValue) bool
+```
+
+Pressed reports whether the physical key code went down since the Read before, even if it is up again by now. The repeats of a key that is held are not presses.
+
+### type GameInput
+
+```go
+type GameInput = core.GameInput
+```
+
+GameInput is the input of an element as state that a loop reads once a frame, returned by [`UseGameInput`](#func-usegameinput): the same pointer on every build. Its Read returns what happened since the Read before, a [`GameFrame`](#type-gameframe), and forgets it. It is safe from any goroutine and allocates nothing. It has one reader: of two, each event reaches one.
+
+`GameInput` is an alias of `core.GameInput`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type GameInput struct {
+    // contains filtered or unexported fields
+}
+```
+
+#### func UseGameInput
+
+```go
+func UseGameInput(view ElementRef) *GameInput
+```
+
+UseGameInput returns a [`GameInput`](#type-gameinput) with the mouse and the keyboard of the element view is attached to, for a loop that draws frames: a Canvas, or a goroutine that renders to a [`Texture`](#type-texture).
+
+```go
+view := tela.UseElementRef()
+in := tela.UseGameInput(view)
+paused, setPaused := tela.UseState(true)
+return Div(Class("relative h-full"),
+    Canvas(func(c *tela.Canvas) {
+        f := in.Read() // what happened since the last read
+        cam.Turn(f.MouseX*sens, f.MouseY*sens)
+        if f.Down("KeyW") {
+            cam.Forward(c.Delta)
+        }
+        if f.Pressed("Space") {
+            player.Jump() // even if it was already released
+        }
+        scene.Draw(c, cam)
+        c.RequestFrame()
+    }, Ref(view), TabIndex(0), Class("size-full"),
+        OnClick(func() { view.RequestPointerLock() }),
+        OnPointerLockChange(func(locked bool) { setPaused.Set(!locked) })),
+    If(paused, Text("Click to play")))
+```
+
+The keys count while the view, or something inside it, has the keyboard focus, so it needs an h.TabIndex; all of them go up when it loses it. The mouse and its wheel count while their events go to the view, or inside it, and it has the focus or the lock of the mouse ([`ElementRef`](#type-elementref) RequestPointerLock). The view is in the window of the component.
+
+It only listens: handlers get the same events, whether they stop them or not, and so do the defaults of the keys. Space and the arrows scroll what is around the view, and Tab moves the focus; the view keeps them with a handler:
+
+```go
+OnKeyDown(func(e tela.KeyboardEvent) { e.PreventDefault() })
+```
+
+Buttons are events (h.OnPointerDown, h.OnClick).
+
+#### func (*GameInput) Read
+
+```go
+func (g *GameInput) Read() GameFrame
+```
+
+Read returns what happened since the Read before, and forgets it.
 
 ### type Gradient
 
@@ -6091,6 +6220,12 @@ type MouseEvent struct {
     Button MouseButton
     // Buttons are the buttons held after the event.
     Buttons MouseButtons
+    // MovementX and MovementY are, in OnMouseMove, the distance from the
+    // mouse's move before, in logical pixels. While an element has the mouse
+    // locked (ElementRef.RequestPointerLock) they are how far the mouse itself
+    // moved. They are 0 in the other events, and in the move that enters the
+    // window.
+    MovementX, MovementY float32
     // Modifier keys held during the event; Meta is the Windows, Command
     // or Super key.
     Shift, Ctrl, Alt, Meta bool
@@ -6666,6 +6801,9 @@ type PointerEvent struct {
     // enter and leave); Buttons the buttons held after the event.
     Button  MouseButton
     Buttons MouseButtons
+    // MovementX and MovementY are, in OnPointerMove, the distance from the
+    // pointer's move before (see MouseEvent).
+    MovementX, MovementY float32
     // Modifier keys held during the event.
     Shift, Ctrl, Alt, Meta bool
     // Kind is the device: mouse, touch or pen.

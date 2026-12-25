@@ -194,7 +194,7 @@ func TestExportedNames(t *testing.T) {
 		"OnBeforeInput", "OnBlur", "OnChange", "OnClick", "OnCompositionEnd", "OnCompositionStart",
 		"OnCompositionUpdate", "OnContextMenu", "OnDoubleClick", "OnDrag", "OnDragEnd", "OnDragStart", "OnFocus",
 		"OnKeyDown", "OnKeyUp", "OnLongPress", "OnMouseDown", "OnMouseEnter", "OnMouseLeave", "OnMouseMove",
-		"OnMouseUp", "OnPointerCancel", "OnPointerDown", "OnPointerEnter", "OnPointerLeave", "OnPointerMove",
+		"OnMouseUp", "OnPointerCancel", "OnPointerDown", "OnPointerEnter", "OnPointerLeave", "OnPointerLockChange", "OnPointerMove",
 		"OnPointerUp", "OnScroll", "OnSelect", "OnSubmit", "OnWheel", "Overscan", "P", "Placeholder", "Portal", "Presence", "Range", "ReadOnly",
 		"Ref", "Role", "Rows", "Scale", "Scheme", "Span", "SpellCheck", "Src", "SrcBytes", "SrcFS", "SrcPath", "Strong", "Style", "TabIndex", "TestID", "Text", "TextFn",
 		"Textarea", "Textf", "Texture", "Tint", "Type", "Value",

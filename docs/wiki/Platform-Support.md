@@ -19,6 +19,7 @@ Tela by hand on one yet.
 | Drawing on the GPU | Partly | Partly | Partly | No | Partly |
 | Frames from another renderer, [without a copy](Hooks#external-textures-usetexture) | Partly | Partly | Partly | No | No |
 | Mouse, touchpad, keyboard | Yes | Yes | Yes | Yes | Yes |
+| [Lock of the mouse](Events#games-and-cameras-lock-the-mouse) | Yes | Yes | Yes | Yes | Yes |
 | Touch | No | Partly | Partly | No | Yes |
 | Input methods (Japanese, Chinese...) | Yes | Yes | Yes | Yes | Yes |
 | Clipboard: text, HTML, images, files | Yes | Yes | Yes | Yes | Partly |
@@ -33,6 +34,9 @@ Tela by hand on one yet.
   `localhost`. Without a GPU the CPU draws the same picture.
 - **Frames from another renderer:** the same build tag. Without a GPU, and on
   macOS, the frame is copied. A browser takes images and video frames only.
+- **Lock of the mouse:** on Wayland the compositor decides whether it gives it. The
+  motion has no acceleration on Linux and Windows; on macOS and in some browsers
+  it has the system's.
 - **Touch:** on X11 and Windows a finger moves the pointer, as a mouse. In a
   browser it is a finger, with scrolling, pinching and `touch-*` classes.
 - **Clipboard in a browser:** the browser decides which types a page may read,

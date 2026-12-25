@@ -501,7 +501,8 @@ activation behavior too, so a `Button` in a `Form` submits it), [`ElementRef.Bou
 [`ElementRef.ScrollOffset`](API-Reference-tela#func-elementref-scrolloffset), [`ElementRef.ScrollIntoView`](API-Reference-tela#func-elementref-scrollintoview) and
 [`ElementRef.ScrollToIndex`](API-Reference-tela#func-elementref-scrolltoindex), and, for text fields, [`ElementRef.Value`](API-Reference-tela#func-elementref-value),
 [`ElementRef.Select`](API-Reference-tela#func-elementref-select), [`ElementRef.SetSelectionRange`](API-Reference-tela#func-elementref-setselectionrange) and
-[`ElementRef.SelectionRange`](API-Reference-tela#func-elementref-selectionrange). The scroll methods are explained in
+[`ElementRef.SelectionRange`](API-Reference-tela#func-elementref-selectionrange). [`ElementRef.RequestPointerLock`](API-Reference-tela#func-elementref-requestpointerlock)
+locks the mouse for a [game or a camera](Events#games-and-cameras-lock-the-mouse). The scroll methods are explained in
 [Scrolling and VirtualList](Scrolling-and-VirtualList) and the text ones in
 [Forms and Text Input](Forms-and-Text-Input).
 
@@ -660,6 +661,10 @@ Functions posted before [`tela.Run`](https://pkg.go.dev/github.com/kuronosu/tela
 - The latest finished frame wins; older ones are dropped and counted in `Stats`. A loop of `NextFrame` drops nothing.
 - `OnResize` tells the size in device pixels; `Device` names the GPU to render on and the formats it imports.
 - Shapes that code can describe (charts, gauges, a sketch pad) are better an [`h.Canvas`](Canvas): vectors, themed, with no frames to push.
+
+## Input for a loop: UseGameInput
+
+[`tela.UseGameInput`](https://pkg.go.dev/github.com/kuronosu/tela#UseGameInput) returns the mouse's motion and the keys of an element as state, for a loop that draws frames in an [`h.Canvas`](Canvas) or for an external texture: `Read`, once a frame and from any goroutine, says what happened since the last one. See [Games and cameras](Events#games-and-cameras-lock-the-mouse).
 
 ## See also
 

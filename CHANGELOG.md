@@ -55,6 +55,11 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `tela lint` reports `stale-set`: a second `setCount.Set(count + 1)` in the same run of a function, or one in a loop, which overwrites the update before it. `-fix` turns it into a `setCount.Update` where that means the same.
 - `tela lint` reports `if-eager`: an argument of `If` or `IfElse` that panics when its condition is false, such as `If(u != nil, Text(u.Name))` or `If(len(xs) > 0, Text(xs[0]))`, since Go evaluates every argument.
 - `tela new -template web` checks what a visitor writes with the same rules in the page and in the server.
+- Games and cameras (ADR-404):
+  - `ElementRef.RequestPointerLock`, `ExitPointerLock` and `PointerLocked`, with `h.OnPointerLockChange`: the mouse hidden and held in place, all its events for one element. The first Escape always releases it.
+  - `MovementX` and `MovementY` in `tela.MouseEvent` and `tela.PointerEvent`, as in the DOM.
+  - `tela.UseGameInput(view)`: the mouse's motion, the wheel and the keys, read once a frame from any goroutine. A quick press is not missed.
+  - `telatest`: `App.MoveMouseBy` and `App.RefusePointerLock`.
 - `kit.App(tela.App{...})` gives the window what the kit needs: its theme, unless the app sets one, and `bg-background text-foreground` under its `RootClass` (ADR-382). The apps of `tela new -template web` had no kit theme: their corners are now those of the kit.
 - `web.UseStream` listens to a `web.Stream` while its component is mounted: `price := web.UseStream(Prices, symbol, nil)` has the last event, the error and whether it is connected, and a function in place of `nil` gets each event. It calls again after a lost connection (ADR-384).
 - A guide on the [structure of an app](docs/wiki/App-Structure.md): where the state goes, and how to split a screen that grows (ADR-381). The examples and the apps that `tela new` makes follow it.
