@@ -133,13 +133,12 @@ func replacedLength(d, mn, mx Dim, basis opt, a replacedAxis, pb, content float3
 // leafReplaced computes the layout of a replaced element. The containers
 // know its size already (replacedSize) except in their first size queries.
 func (e *Engine) leafReplaced(n Node, st *Style, in input) output {
-	margin := st.Margin.resolveOrZero(in.parent.w)
 	padding := st.Padding.resolveOrZero(in.parent.w)
 	pb := padding.add(st.Border.resolveOrZero(in.parent.w)).sum()
 	ignore := in.sizing == contentSize
 	sz := e.replacedSize(n, st, pb, in.parent,
-		replacedAxis{fixed: in.known.w, avail: in.avail.w.opt().subF(margin.hsum()), ignore: ignore},
-		replacedAxis{fixed: in.known.h, avail: in.avail.h.opt().subF(margin.vsum()), ignore: ignore}).maybeMax(pb.opts())
+		replacedAxis{fixed: in.known.w, avail: in.avail.w.opt(), ignore: ignore},
+		replacedAxis{fixed: in.known.h, avail: in.avail.h.opt(), ignore: ignore}).maybeMax(pb.opts())
 	start := padding.l
 	if st.Direction == RTL {
 		start = padding.r

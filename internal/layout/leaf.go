@@ -22,7 +22,6 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 
 	// Percentage padding and borders resolve against the containing
 	// block's width on all four sides (CSS).
-	margin := st.Margin.resolveOrZero(parent.w)
 	padding := st.Padding.resolveOrZero(parent.w)
 	border := st.Border.resolveOrZero(parent.w)
 	pb := padding.add(border)
@@ -67,11 +66,11 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 	}
 
 	// The space available to the content box.
-	aw := avail.w.maybeSet(known.w).subF(margin.hsum()).maybeSet(known.w).maybeSet(nodeSize.w)
+	aw := avail.w.maybeSet(known.w).maybeSet(nodeSize.w)
 	if aw.Kind == Definite {
 		aw.Value = fclampOpt(aw.Value, nodeMin.w, nodeMax.w) - cbi.hsum()
 	}
-	ah := avail.h.maybeSet(known.h).subF(margin.vsum()).maybeSet(known.h).maybeSet(nodeSize.h)
+	ah := avail.h.maybeSet(known.h).maybeSet(nodeSize.h)
 	if ah.Kind == Definite {
 		ah.Value = fclampOpt(ah.Value, nodeMin.h, nodeMax.h) - cbi.vsum()
 	}

@@ -164,12 +164,13 @@ func spannedFixedTrackLimit(sp []gridTrack, basis opt) opt {
 }
 
 // margins returns the item's margin sums for size contributions: auto
-// margins are 0, horizontal percentages are 0 (they would be cyclic),
-// vertical ones resolve against width; the baseline shim adds to the top.
+// margins are 0, percentages resolve against width, the width of its area,
+// and are 0 while that is not known (they would be cyclic); the baseline
+// shim adds to the top.
 func (it *gridBox) margins(width opt) size {
 	m := it.st.Margin
 	return size{
-		w: m.Left.resolveOrZero(some(0)) + m.Right.resolveOrZero(some(0)),
+		w: m.Left.resolveOrZero(width) + m.Right.resolveOrZero(width),
 		h: m.Top.resolveOrZero(width) + it.shim + m.Bottom.resolveOrZero(width),
 	}
 }
@@ -239,11 +240,14 @@ func gridReplacedAxes(st *Style, avail optSize, justify, align Align) (x, y repl
 // space).
 func (e *Engine) measureGridItem(n Node, it *gridBox, a axis, area, avail optSize, space AvailableSpace) float32 {
 	as := availSize{space, space}
-	if avail.w.ok {
-		as.w = DefiniteSpace(avail.w.v)
-	}
-	if avail.h.ok {
-		as.h = DefiniteSpace(avail.h.v)
+	if avail.w.ok || avail.h.ok {
+		margins := it.margins(area.w)
+		if avail.w.ok {
+			as.w = DefiniteSpace(avail.w.v - margins.w)
+		}
+		if avail.h.ok {
+			as.h = DefiniteSpace(avail.h.v - margins.h)
+		}
 	}
 	as = it.keywordAdjustedAvail(area, as)
 	v := e.child(n, it.node, input{

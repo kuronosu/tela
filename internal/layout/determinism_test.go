@@ -95,7 +95,12 @@ import (
 // for images with a ratio and no natural size in flex containers: their new
 // cases (abs_self_alignment, viewbox_flex) and 24 of the 200 random trees;
 // every Taffy fixture and earlier case hashes as before.
-const wantLayoutDigest uint64 = 0xabb7c00b28fcb85b
+//
+// Recorded again for the margins of boxes sized by their content, columns
+// that wrap at an auto height and the space items wrap in: their new cases
+// (margins_*) and 65 of the 200 random trees; every Taffy fixture and
+// earlier case hashes as before.
+const wantLayoutDigest uint64 = 0x45c965bcbb89ea1d
 
 // layoutDigest hashes the layouts of the Taffy
 // fixtures, Tela's cases and random trees with fractional sizes.

@@ -46,7 +46,9 @@
 // constraints than Flutter's min/max box, so layout uses Taffy's: a request
 // (input) carries known dimensions (sizes the node must take), available
 // space per axis (a definite amount, or a min-content or max-content
-// constraint), the parent size (the percentage basis) and whether the
+// constraint), always for the node's border box: whoever asks takes the
+// node's margins out of it (Taffy's containers differ in who does), the
+// parent size (the percentage basis) and whether the
 // node's own size styles apply; it either computes only a size (an
 // intrinsic or hypothetical size query, which section 9 calls an intrinsic
 // size) or lays the subtree out fully (which positions the children). The

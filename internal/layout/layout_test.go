@@ -43,7 +43,8 @@ func wantRect(t *testing.T, name string, n *testNode, want [4]float32) {
 }
 
 func compute(e *Engine, root *testNode, w, h float32) {
-	e.Compute(root, DefiniteSpace(w), DefiniteSpace(h))
+	root.space = availSize{DefiniteSpace(w), DefiniteSpace(h)}
+	e.Compute(root, root.space.w, root.space.h)
 }
 
 // TestMeasureContract checks what a text-like leaf is asked: known
@@ -501,13 +502,13 @@ func TestHoistedAbsoluteInsideBoundary(t *testing.T) {
 	checkIncremental(t, root)
 }
 
-// checkIncremental lays out a copy of the tree from scratch and compares
-// every layout with the incremental result.
+// checkIncremental lays out a copy of the tree from scratch, in the space of
+// the last compute, and compares every layout with the incremental result.
 func checkIncremental(t *testing.T, root *testNode) {
 	t.Helper()
 	fresh := cloneTree(root)
 	e := Engine{fresh: true}
-	e.Compute(fresh, root.data.last.avail.w, root.data.last.avail.h)
+	e.Compute(fresh, root.space.w, root.space.h)
 	if msg := compareTrees(root, fresh, "root"); msg != "" {
 		t.Errorf("incremental layout differs from a fresh one: %s", msg)
 	}
@@ -797,4 +798,44 @@ func dumpStyles(n *testNode, indent string) string {
 		s += dumpStyles(c, indent+"  ")
 	}
 	return s
+}
+
+// TestWrapInItsOwnSize: a wrapping container sized by its content has its
+// items in one line when it is laid out at that size, whatever the rounding
+// of the sums.
+func TestWrapInItsOwnSize(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 11))
+	f := func(max float64) Dim { return Px(float32(rng.Float64() * max)) }
+	for i := range 2000 {
+		col := i%2 == 0
+		wrap := box(styleOf(func(s *Style) {
+			s.Display, s.FlexWrap = DisplayFlex, Wrap
+			s.Padding = EdgesAll(f(9))
+			s.ColumnGap, s.RowGap = f(5), f(5)
+			if col {
+				s.FlexDirection = Column
+			}
+		}))
+		for range 2 + rng.IntN(5) {
+			wrap.children = append(wrap.children, box(styleOf(func(s *Style) {
+				s.Width, s.Height, s.FlexShrink = f(40), f(40), 0
+			})))
+		}
+		// An item of a row, or of a column, with room for it.
+		root := box(styleOf(func(s *Style) {
+			s.Display, s.AlignItems = DisplayFlex, AlignStart
+			s.Width, s.Height = Px(500), Px(500)
+			if i%4 < 2 {
+				s.FlexDirection = Column
+			}
+		}), wrap)
+		compute(new(Engine), root, 500, 500)
+		first := layoutOf(wrap.children[0])
+		for k, c := range wrap.children {
+			l := layoutOf(c)
+			if col && l.Location.X != first.Location.X || !col && l.Location.Y != first.Location.Y {
+				t.Fatalf("tree %d (column %v): item %d wrapped in a container as long as its items\n%s", i, col, k, dumpStyles(root, ""))
+			}
+		}
+	}
 }

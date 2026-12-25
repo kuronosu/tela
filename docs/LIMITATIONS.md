@@ -42,7 +42,6 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### Layout, drawing and input
 
-- **Horizontal margins of boxes sized by their content:** a flex or grid container with `mx-*` that is `w-fit`, or an item with `justify-items-start`, or an absolute box between insets, loses its margins twice when its content wraps, and is that much too narrow. A block with `mx-*` in an `items-start` column, or absolute with one inset, does not lose them and overflows its container.
 - **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted.
 - **Menus (ADR-260):** drawn menus do not read Windows' "always underline access keys" setting (the native menu bar does), and menus opened by a long press show the underlines.
 - **kit (ADR-263):** `Input` and `Alert` rebuild once after mount to apply their measured padding. A `Preview` below the root ignores its Theme and ColorScheme without a warning. Regenerating the Chromium pages of Tela-only pieces needs the Tailwind CLI.

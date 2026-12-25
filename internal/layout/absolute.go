@@ -144,11 +144,13 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 	}
 
 	// The space available to a shrink-to-fit box is the containing block
-	// minus the insets that are set or, without any, minus the static
-	// position (CSS 2 10.3.7; Taffy uses the whole containing block).
+	// minus its margins and the insets that are set or, without any, minus
+	// the static position (CSS 2 10.3.7; Taffy uses the whole containing
+	// block).
+	margins := margin.or0().sum()
 	avail := availSize{
-		DefiniteSpace(fclampOpt(absAvailable(area.w, left, right, sp.x0-areaOffset.x, sp.x1-areaOffset.x, sp.modeX), minSize.w, maxSize.w)),
-		DefiniteSpace(fclampOpt(absAvailable(area.h, top, bottom, sp.y0-areaOffset.y, sp.y1-areaOffset.y, sp.modeY), minSize.h, maxSize.h)),
+		DefiniteSpace(fclampOpt(absAvailable(area.w, left, right, sp.x0-areaOffset.x, sp.x1-areaOffset.x, sp.modeX)-margins.w, minSize.w, maxSize.w)),
+		DefiniteSpace(fclampOpt(absAvailable(area.h, top, bottom, sp.y0-areaOffset.y, sp.y1-areaOffset.y, sp.modeY)-margins.h, minSize.h, maxSize.h)),
 	}
 	// The width gives an auto height through the aspect ratio, which taller
 	// content exceeds while min-height is auto, as Chromium sizes an

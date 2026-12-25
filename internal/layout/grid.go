@@ -74,14 +74,13 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 	// 12.1, CSS 2 10.3.7). Taffy sizes the tracks in the available space
 	// directly.
 	if !outer.w.ok && avail.w.Kind == Definite {
-		space := avail.w.Value - st.Margin.resolveOrZero(parent.w).hsum()
 		probe := func(s AvailableSpace) float32 {
 			return e.layout(n, input{run: computeSize, sizing: in.sizing, axis: axisHorizontal,
 				known: known, knownDefinite: in.knownDefinite, parent: parent, avail: availSize{s, avail.h}}).size.w
 		}
 		w := probe(MaxContentConstraint)
-		if w > space {
-			w = fmax(probe(MinContentConstraint), space)
+		if w > avail.w.Value {
+			w = fmax(probe(MinContentConstraint), avail.w.Value)
 		}
 		w = fmax(fclampOpt(w, minSize.w, maxSize.w), pbSize.w)
 		styled.w, outer.w = some(w), some(w)

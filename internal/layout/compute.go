@@ -61,7 +61,9 @@ type input struct {
 	known         optSize
 	knownDefinite boolSize
 	parent        optSize
-	avail         availSize
+	// avail is the space for the border box: whoever asks has taken the
+	// node's margins out of the space it has, auto margins as 0.
+	avail availSize
 	// growH reports that known.h is the height of a block or a grid from
 	// its width through its aspect ratio, which taller content exceeds: the
 	// children are laid out against it and the box grows to them
@@ -402,10 +404,10 @@ func isBoundary(st *Style) bool {
 func (e *Engine) computeRoot(root Node, avail availSize) {
 	st := root.LayoutStyle()
 	parent := avail.opts()
+	margin := st.Margin.resolveOrZero(parent.w)
 	var known optSize
 	if st.Display == DisplayBlock {
 		// A block root stretches to the available width, like any block.
-		margin := st.Margin.resolveOrZero(parent.w)
 		pb := st.Padding.resolveOrZero(parent.w).add(st.Border.resolveOrZero(parent.w)).sum()
 		sz, minSize, maxSize := e.ratioSizes(root, st, parent)
 		clamped := sz.maybeClamp(minSize, maxSize)
@@ -413,12 +415,11 @@ func (e *Engine) computeRoot(root Node, avail availSize) {
 		stretch := optSize{w: avail.w.opt().subF(margin.hsum())}
 		known = known.or(minMax).or(clamped).or(stretch).maybeMaxF(pb)
 	}
-	out := e.performChildLayout(nil, root, known, parent, avail, inherentSize)
+	out := e.performChildLayout(nil, root, known, parent, avail.sub(margin.sum()), inherentSize)
 	root.LayoutData().parent = nil
 
 	padding := st.Padding.resolveOrZero(parent.w)
 	border := st.Border.resolveOrZero(parent.w)
-	margin := st.Margin.resolveOrZero(parent.w)
 	var loc point
 	if st.Direction == RTL && avail.w.isDefinite() {
 		loc.x = avail.w.Value - out.size.w

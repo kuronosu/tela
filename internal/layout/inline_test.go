@@ -187,3 +187,35 @@ func TestInlineCompressible(t *testing.T) {
 		}
 	}
 }
+
+// TestInlineMargins: an atomic inline whose content wraps fills its line
+// with its margins, once (CSS 2.1 section 10.3.9), whatever its display, as
+// in Chromium.
+func TestInlineMargins(t *testing.T) {
+	const words = "HH" + zwsp + "HHH" + zwsp + "HH" + zwsp + "HHHH" + zwsp + "HH" + zwsp + "HHH"
+	for _, c := range []struct {
+		name string
+		set  func(*Style)
+		x, w float32
+	}{
+		{"positive", func(s *Style) { s.Margin.Left, s.Margin.Right = Px(7), Px(9) }, 7, 84},
+		{"negative", func(s *Style) { s.Margin.Left, s.Margin.Right = Px(-5), Px(-6) }, -5, 111},
+		{"max width", func(s *Style) { s.Margin.Left, s.Margin.Right, s.MaxWidth = Px(7), Px(9), Px(65) }, 7, 65},
+		{"percent", func(s *Style) { s.Margin.Left = Percent(0.1) }, 10, 90},
+	} {
+		for _, d := range []Display{DisplayBlock, DisplayFlex, DisplayGrid} {
+			leaf := text(words)
+			c.set(&leaf.style)
+			leaf.style.Display = d
+			outer := box(styleOf(func(s *Style) { s.Display = d; c.set(s) }), text(words))
+			for name, n := range map[string]*testNode{"text": leaf, "box": outer} {
+				row := &rowNode{testNode: testNode{style: DefaultStyle(), children: []*testNode{n}}}
+				var e Engine
+				e.Compute(&wrapper{style: styleOf(func(s *Style) { s.Width = Px(100) }), kid: row}, DefiniteSpace(200), DefiniteSpace(200))
+				if r := rectOf(n); r[0] != c.x || r[2] != c.w {
+					t.Errorf("%s margins, %s, display %d: at %g, %g wide; want %g, %g", c.name, name, d, r[0], r[2], c.x, c.w)
+				}
+			}
+		}
+	}
+}

@@ -427,6 +427,9 @@ func (s availSize) withCross(dir FlexDirection, v AvailableSpace) availSize {
 	return s
 }
 
+// sub subtracts v from the definite axes.
+func (s availSize) sub(v size) availSize { return availSize{s.w.subF(v.w), s.h.subF(v.h)} }
+
 func (s availSize) opts() optSize { return optSize{s.w.opt(), s.h.opt()} }
 
 // sizeFromCross returns an optSize with only the cross axis set.

@@ -1132,6 +1132,7 @@ type testNode struct {
 	// measure, if set, measures the content of a leaf.
 	measure  func(MeasureInput) Measurement
 	measures int
+	space    availSize // of the last compute of a root
 }
 
 func (n *testNode) LayoutStyle() *Style    { return &n.style }
