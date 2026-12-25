@@ -405,3 +405,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [408](408-media-sessions-live-sources-and-tags.md) | 2026-12-25 | A media session for videos, with the player as an argument; shuffle and repeat; `audio.Live` and `video.Live`; tags in encoders | amends 340, 344; extends 339 |
 | [409](409-camera-on-linux.md) | 2026-12-25 | `camera` on Linux with V4L2, without the portal and PipeWire; `device/convert`, from a system's picture to a frame | extends 372 |
 | [410](410-touch-on-the-desktop.md) | 2026-12-25 | Fingers on Wayland and X11 as pointers of their own; text selected with a finger; a long press opens the context menu; proposed | extends 265, 267, 358 |
+| [411](411-camera-on-windows.md) | 2026-12-25 | `camera` on Windows with Media Foundation: an asynchronous source reader, its MJPEG decoder; `internal/mfapi`, for the decoders too | extends 372, 409 |

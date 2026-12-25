@@ -12,8 +12,9 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 - **Notifications (ADR-400):** on Linux and in the browser a click after the process ended, or the page closed, is lost, and `Notification.Open` with it. On Linux it takes the notification portal and D-Bus activation (`DBusActivatable` and a D-Bus service file in every package), and then the desktop does not tell that a notification closed. In the browser it takes a service worker. On Windows a click while the app starts, before `Run`, only raises the window.
 - **File watcher on Windows:** on FAT, which keeps no change time, the poller (it stands in for the native watcher) and `tela mcp` miss a write that keeps the size and puts back the modification time.
-- **Browser services (ADR-370 to ADR-375):** Windows and macOS have no camera, Linux no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`.
+- **Browser services (ADR-370 to ADR-375):** macOS has no camera, Linux no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`.
 - **Camera on Linux (ADR-409):** only V4L2: not the few laptop cameras that need libcamera, nor the camera portal, so a Flatpak needs `--device=all`.
+- **Camera on Windows (ADR-411):** one that gives only H.264 or RGB is refused, and no side is known.
 - **Pointer lock (ADR-404):** on Wayland without `wp_cursor_shape_manager_v1` the cursor stays visible. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. When the system refuses a request later than a second, one made meanwhile is refused with it. `tela mcp` does not record the motion of a locked mouse.
 - **Gamepads (ADR-407):** on Linux one that does not follow the kernel's gamepad specification (some generic ones, a left Joy-Con alone) is missing or has its buttons elsewhere. On Windows only those of XInput, four at most: a PlayStation or a Switch pad needs something like Steam Input. On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
 - **AT-SPI (ADR-387):** no Hypertext, whose U+FFFC Orca's default script drops with the link's words.
@@ -133,6 +134,7 @@ This session gates v1.0's "macOS supported".
 
 The project's VM has no GPU, runs at scale 1 and draws square corners. Checks marked (VM) need only a person at it.
 
+- [ ] Camera (ADR-411), never turned on: `TestLiveCamera` of `internal/camera/device/mf`; the light goes out; unplugging it, another program that has it, the privacy switches, and one in an MSIX
 - [ ] Scales above 100%: per-monitor DPI, the rectangles that UI Automation gets, two monitors of different DPI
 - [ ] Narrator on `login`, and NVDA and Narrator on incremental updates, lines and tables (ADR-277, ADR-376)
 - [ ] Windows 11: rounded corners and Mica; a frameless window with a client-area backdrop may hide the snap layouts flyout
