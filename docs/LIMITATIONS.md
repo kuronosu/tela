@@ -65,7 +65,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Robustness:** a window with an image pattern, a layer, a mask or a backdrop larger than the device's largest texture is drawn by the CPU rasterizer.
 - **Presenting:** no explicit sync (`wp_linux_drm_syncobj_v1`), no version 6 feedback, no implicit modifiers (readback). An interactive resize makes a target and a buffer per frame (1.3 to 1.8 ms). Core cannot answer a backend that asks for a full frame when nothing changed.
 - **Turned corners:** the tip of a rotated elliptical corner under 2 pixels thin is up to 90 levels off in a pixel.
-- **CI** has no GPU, and core's GPU tests (`-tags telagpu ./internal/core`) run only by hand.
+- **CI** draws with Mesa's lavapipe: real GPUs' drivers are tried by hand.
 - **Textures (ADR-315):** memory that the GPU does not take is copied through its mapping, which is slow from NVIDIA video memory. Planes in several dmabufs are refused.
 - **Intel Arc (Meteor Lake, Linux, Mesa 26.2.5; cause unknown):** dmabuf imports read wrong pixels, so the gate fails there (`TestImportStrides`, `TestVulkanDrawsTheScene`, `TestPainterOnTheWindow`), and so do core's `TestTextureGPU*`. Reading a frame back, which a window without dmabufs does in every frame, is slow (8.4 ms for `examples/canvas`).
 
