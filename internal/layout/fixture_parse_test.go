@@ -24,11 +24,13 @@ import (
 
 // replacedTags are the elements other than div of Tela's cases: a canvas
 // stands for an image, with the natural size of its width and height
-// attributes, and an svg for an image with only a viewBox. replacedCSS gives them in Chromium what the parser gives them
-// here. An input is 20 characters wide, a textarea also has a scrollbar.
-var replacedTags = []string{"canvas", "svg", "input", "textarea"}
+// attributes, and an svg, or an img with one in its data: URL, for an image
+// with only a viewBox (an img, as core's Img, has an automatic minimum size
+// in a flex container, and an svg element has none). replacedCSS gives them
+// in Chromium what the parser gives them here. An input is 20 characters wide, a textarea also has a scrollbar.
+var replacedTags = []string{"canvas", "svg", "img", "input", "textarea"}
 
-const replacedCSS = `canvas, svg, input, textarea { display: block; position: relative; margin: 0; padding: 0;
+const replacedCSS = `canvas, svg, img, input, textarea { display: block; position: relative; margin: 0; padding: 0;
   border: 0 solid red; border-radius: 0; appearance: none; font: inherit; }
 textarea { resize: none; }`
 
@@ -78,7 +80,7 @@ func parseHTML(src string) ([]*htmlElem, error) {
 			}
 			top := stack[len(stack)-1]
 			top.children = append(top.children, el)
-			if el.tag != "input" { // a void element
+			if el.tag != "input" && el.tag != "img" { // void elements
 				stack = append(stack, el)
 			}
 			i += n
@@ -1203,15 +1205,16 @@ func replacedNode(n *testNode, el *htmlElem) error {
 		}
 		st.Replaced = true
 		n.measure = naturalMeasure(w, h)
-	case "svg":
+	case "svg", "img":
 		var w, h float32
-		if _, err := fmt.Sscanf(el.attrs["viewbox"]+el.attrs["viewBox"], "0 0 %g %g", &w, &h); err != nil {
-			return fmt.Errorf("svg without a viewBox: %v", err)
+		box := el.attrs["viewbox"] + el.attrs["viewBox"]
+		if el.tag == "img" {
+			_, box, _ = strings.Cut(el.attrs["src"], "viewBox='")
+		}
+		if _, err := fmt.Sscanf(box, "0 0 %g %g", &w, &h); err != nil {
+			return fmt.Errorf("%s without a viewBox: %v", el.tag, err)
 		}
 		st.Replaced, st.NoNaturalSize = true, true
-		if st.AspectRatio == 0 {
-			st.AspectRatio = w / h
-		}
 		n.measure = naturalMeasure(w, h)
 	case "input", "textarea":
 		st.Field = true

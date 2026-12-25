@@ -373,8 +373,7 @@ func (e *Engine) flexItems(n Node, c *flexConsts) []flexItem {
 			continue
 		}
 		ratio := st.aspectRatio()
-		replaced := st.Replaced && !st.NoNaturalSize
-		if replaced {
+		if st.Replaced {
 			ratio = none // flexReplaced sizes it
 		}
 		alignSelf := st.AlignSelf
@@ -391,7 +390,7 @@ func (e *Engine) flexItems(n Node, c *flexConsts) []flexItem {
 			minSize:    minSize,
 			maxSize:    maxSize,
 			ratio:      ratio,
-			replaced:   replaced,
+			replaced:   st.Replaced,
 			inset:      st.Inset.resolveInsets(c.nodeInner),
 			margin:     st.Margin.resolveOrZero(c.nodeInner.w),
 			marginAuto: st.Margin.autoMargins(),
@@ -525,8 +524,7 @@ func measureCross(c *flexConsts, it *flexItem, avail AvailableSpace, tMin, tMax 
 // through the automatic minimum): an aspect-square item with 30 px wide
 // content is 30x30 in a column of indefinite width, where measuring its
 // content height gave 5x5 (ADR-268). The item's cross size then follows
-// its used main size, as in rows (hypotheticalCrossSizes). A replaced item
-// without a natural size takes the width there is instead. Rows are
+// its used main size, as in rows (hypotheticalCrossSizes). Rows are
 // measured from their content.
 //
 // Without a ratio, it is for the items whose max width is less than the
@@ -536,9 +534,6 @@ func measureCross(c *flexConsts, it *flexItem, avail AvailableSpace, tMin, tMax 
 func (e *Engine) fitCross(n Node, c *flexConsts, it *flexItem, crossAvail AvailableSpace, parent optSize) opt {
 	if c.isRow || !it.ratio.ok && !it.maxSize.w.ok || it.size.main(c.dir).ok {
 		return none
-	}
-	if it.st.NoNaturalSize {
-		return crossAvail.opt().subF(it.margin.hsum()).maybeClamp(it.minSize.w, it.maxSize.w)
 	}
 	w := e.measureChildSize(n, it.node, optSize{}, parent, availSize{crossAvail, MaxContentConstraint}, contentSize, horizontal)
 	if !it.ratio.ok && w <= it.maxSize.w.v {
@@ -640,7 +635,8 @@ func (e *Engine) flexBaseSizes(n Node, c *flexConsts, avail availSize, items []f
 			}
 
 			if it.replaced {
-				return e.flexReplaced(c, it, replacedAxis{ignore: true}, false).main(dir)
+				space := c.nodeInner.main(dir).subF(it.margin.mainSum(dir)).maxF(0)
+				return e.flexReplaced(c, it, replacedAxis{ignore: true, avail: space}, false).main(dir)
 			}
 			// An aspect ratio and a definite cross size give the base size.
 			if crossDefinite && it.ratio.ok {
@@ -699,10 +695,11 @@ func (e *Engine) flexBaseSizes(n Node, c *flexConsts, avail availSize, items []f
 			if f := it.st.compressedField(pbAxes.w); f.ok && c.isRow {
 				minContent = f.v
 			} else if it.replaced {
-				minContent = e.flexReplaced(c, it, replacedAxis{ignore: true}, false).main(dir)
+				space := c.nodeInner.main(dir).subF(it.margin.mainSum(dir)).maxF(0)
+				minContent = e.flexReplaced(c, it, replacedAxis{ignore: true, avail: space}, false).main(dir)
 			} else {
 				known := ckd
-				if c.isRow && it.ratio.ok && !it.st.Replaced {
+				if c.isRow && it.ratio.ok {
 					known = optSize{} // the ratio does not give the width of the content
 				}
 				minContent = e.measureChildSize(n, it.node, known, childParent, childAvail, contentSize, dir.mainAxis())
@@ -720,27 +717,14 @@ func (e *Engine) flexBaseSizes(n Node, c *flexConsts, avail availSize, items []f
 				} else {
 					minContent = fmax(minContent, cross.v/it.ratio.v)
 				}
-			} else if it.st.NoNaturalSize && it.ratio.ok {
-				// A replaced element without a natural size (an SVG with
-				// only a viewBox) measures a fallback, not content.
-				// Chromium's min-content size is then its stretch-fit
-				// width in a row and, in a column, the height of the
-				// default object size (300 x 150) fitted to the ratio.
-				if dir.isRow() {
-					if inner := c.nodeInner.w; inner.ok {
-						minContent = fmax(inner.v-it.margin.mainSum(dir), 0)
-					}
-				} else {
-					minContent = fmin(150, 300/it.ratio.v)
-				}
 			}
 			// With an aspect ratio, the content size suggestion is clamped
 			// by the min and max cross sizes converted through it (4.5).
 			// In a row, a definite height has been clamped by them already.
 			// The specified size suggestion caps it, not a main size that
-			// the ratio gives, which is a replaced element's suggestion.
+			// the ratio gives.
 			specified, maxMain := it.size.main(dir), transferredMax.main(dir)
-			if it.ratio.ok && !it.st.Replaced {
+			if it.ratio.ok {
 				specified = it.sizeStyle.main(dir).resolveSize(pctMain)
 				if c.isRow && crossDefinite && it.sizeStyle.w.IsAuto() {
 					transferredMin, maxMain = it.minSize, it.maxSize.w
@@ -1191,7 +1175,7 @@ func (e *Engine) hypotheticalCrossSizes(n Node, line *flexLine, c *flexConsts, a
 				grows = it.st.ratioGrowsHeight()
 			case it.fitCross.ok && !c.hasDefiniteCross:
 				childCross = it.fitCross
-			case it.sizeStyle.h.resolveSize(c.pctInner.h).ok && !it.st.Replaced:
+			case it.sizeStyle.h.resolveSize(c.pctInner.h).ok:
 				childCross = some(e.ratioWidth(it.node, it.st, it.target.h, c.nodeInner, tMax))
 			default:
 				childCross = some(float32(it.target.h * it.ratio.v))

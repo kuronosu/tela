@@ -45,7 +45,6 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Layout against Chromium (ADR-268):**
   - A line that holds only out-of-flow anchors after a forced break makes a line box of its own.
   - Positioned spans are painted after their paragraph, not among the stacking context's other boxes. `top-[N%]` on a span counts as 0.
-  - Not as in Chromium: an SVG with only a `viewBox` in a padded flex row or a fit-content parent, and `justify-self` on absolute boxes.
 - **Outlines:** a negative `outline-offset` past half the box draws outside it.
 - **Floating elements:** a menu limited to the room there is can end half a device pixel past the window at x1.5.
 - **Menus (ADR-260):** drawn menus do not read Windows' "always underline access keys" setting (the native menu bar does), menus opened by a long press show the underlines, and a submenu wider than the window overflows on one side.

@@ -93,6 +93,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - A `fixed` box inside an `absolute` one is in its place, at its size, from the first frame, also when the `absolute` one belongs to a box further up than its parent.
 - A long word in a box that scrolls no longer widens the grid column or the row around it past the box's `max-w-*`, and in a grid such a box counts with its padding. A `h-*` or `w-*` over the item's `max-h-*` or `max-w-*` no longer makes its row or column larger than the item.
 - `aspect-*` in a `Grid`: a square with text in a narrow column no longer makes its row and its column as large as its text on one line, and with `justify-items-start` it has the width that the height of its row gives. A grid that has an `aspect-*` itself fits its `1fr` rows in that height. A large grid with images lays out only what changed.
+- `justify-self-*` and `self-*` place an `absolute` or `fixed` box, as in a browser: `absolute inset-0 justify-self-center self-center` centers it at the size of its content, where it filled the space and stayed at the top left, and in a block without insets they align it where it would be in flow.
+- An `Img` of an SVG with only a `viewBox` in a `Row` or a box that fits its content has the size of a browser's: with `min-w-0` it leaves the others their room and shrinks from the width there is, its padding keeps its proportions, and it adds no width of its own to the box around it.
 
 ## [0.14.17] - 2026-12-24
 

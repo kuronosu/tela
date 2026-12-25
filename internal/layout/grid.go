@@ -256,12 +256,12 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 		if !cb || cst.Fixed {
 			// The static position: the content box as the grid area.
 			box := rect{l: cbi.l, r: borderBox.w - cbi.r, t: cbi.t, b: borderBox.h - cbi.b}
-			ch.LayoutData().static = gridStaticPos(box, cst, gs, false)
+			ch.LayoutData().static = alignedStaticPos(box, cst, gs.justifyItems, gs.alignItems, gs.dir)
 			escapes = escapes || !cst.Fixed
 			continue
 		}
 		area := gridAbsoluteArea(m.names, m.colCounts, m.rowCounts, columns, rows, cst, borderBox, border, gutter, rtl)
-		sp := gridStaticPos(area, cst, gs, true)
+		sp := alignedStaticPos(area, cst, gs.justifyItems, gs.alignItems, gs.dir)
 		loc, final, out := e.placeAbsolute(n, ch, cst, size{area.r - area.l, area.b - area.t}, point{area.l, area.t}, sp, dir, point{})
 		cl := point{loc.x - border.l, loc.y - border.t}
 		if rtl {
@@ -323,19 +323,18 @@ func resolvePercentTracks(tracks []gridTrack, content float32) {
 	}
 }
 
-// gridStaticPos returns the static position of an absolutely positioned
-// child in area (border-box coordinates): aligned by its justify-self and
-// align-self (or the container's justify-items and align-items); normal,
-// stretch and baseline are start. safe says whether safe alignment applies
-// (Chromium applies it when the container is the containing block).
-func gridStaticPos(area rect, st *Style, gs *gridItemSizing, safe bool) staticPos {
-	rtl := gs.dir == RTL
+// alignedStaticPos returns the static position of an absolutely positioned
+// child of a grid or a block in area (border-box coordinates): aligned by its
+// justify-self and align-self (or the container's justify-items and
+// align-items); normal, stretch and baseline are start.
+func alignedStaticPos(area rect, st *Style, justifyItems, alignItems Align, dir Direction) staticPos {
+	rtl := dir == RTL
 	mode := func(own, container Align, inline bool) (alignMode, bool) {
 		a := own
 		if a == AlignNormal {
-			a = container
+			a = container.keyword() // its safe is for the items (Chromium)
 		}
-		a = resolveSelfAlign(a, st.Direction, gs.dir, inline)
+		a = resolveSelfAlign(a, st.Direction, dir, inline)
 		flip := inline && rtl
 		switch a.keyword() {
 		case AlignEnd, AlignFlexEnd:
@@ -345,13 +344,12 @@ func gridStaticPos(area rect, st *Style, gs *gridItemSizing, safe bool) staticPo
 		}
 		return startEnd(!flip), a.isSafe()
 	}
-	mx, sx := mode(st.JustifySelf, gs.justifyItems, true)
-	my, sy := mode(st.AlignSelf, gs.alignItems, false)
+	mx, sx := mode(st.JustifySelf, justifyItems, true)
+	my, sy := mode(st.AlignSelf, alignItems, false)
 	return staticPos{
 		x0: area.l, x1: area.r, y0: area.t, y1: area.b,
 		modeX: mx, modeY: my,
-		safeX: safe && sx, safeY: safe && sy,
-		fallbackX: startEnd(!rtl), fallbackY: alignStartMode,
+		safeX: sx, safeY: sy,
 	}
 }
 

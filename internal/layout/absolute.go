@@ -21,16 +21,12 @@ const (
 
 // staticPos is the static position of an absolutely positioned box: where
 // it would be if it were in flow, as an alignment of its margin box inside
-// [x0, x1] × [y0, y1] (coordinates from its parent's border box). With
-// safeX or safeY, a box that overflows the range takes the fallback mode
-// instead (safe alignment). Chromium 152 applies safe alignment to the
-// static position only when the box's own align-self has it and its flex
-// parent is its containing block.
+// [x0, x1] × [y0, y1] (coordinates from its parent's border box). safeX and
+// safeY report a safe alignment (staticStart).
 type staticPos struct {
-	x0, x1, y0, y1       float32
-	modeX, modeY         alignMode
-	safeX, safeY         bool
-	fallbackX, fallbackY alignMode
+	x0, x1, y0, y1 float32
+	modeX, modeY   alignMode
+	safeX, safeY   bool
 }
 
 // translate moves the static position by off.
@@ -42,28 +38,30 @@ func (s staticPos) translate(off point) staticPos {
 	return s
 }
 
-// placeAxis aligns a box of size sz with margins m0 and m1 in [a0, a1].
-func placeAxis(mode alignMode, a0, a1, sz, m0, m1 float32) float32 {
+// staticStart returns the start of a margin box of size sz at the static
+// position [s0, s1] of one axis. A safe one that does not fit in the part of
+// the containing block [c0, c1] that the static position leaves it (up to
+// its aligned edge, or as much on both sides of its center) starts at the
+// start of that part, its end with rtl (css-position-3 section 4.4.1).
+func staticStart(mode alignMode, safe bool, s0, s1, c0, c1, sz float32, rtl bool) float32 {
+	pos := s0
 	switch mode {
+	case alignStartMode:
+		c0 = s0
 	case alignEndMode:
-		return a1 - sz - m1
+		pos, c1 = s1-sz, s1
 	case alignCenterMode:
-		return (a0 + a1 - sz + m0 - m1) / 2
+		mid := (s0 + s1) / 2
+		half := fmin(mid-c0, c1-mid)
+		pos, c0, c1 = mid-sz/2, mid-half, mid+half
 	}
-	return a0 + m0
-}
-
-// place returns the border-box position of a box of size sz and margins m
-// at the static position.
-func (s staticPos) place(sz size, m rect) point {
-	mx, my := s.modeX, s.modeY
-	if s.safeX && sz.w+m.hsum() > s.x1-s.x0 {
-		mx = s.fallbackX
+	if safe && sz > c1-c0 {
+		if rtl {
+			return c1 - sz
+		}
+		return c0
 	}
-	if s.safeY && sz.h+m.vsum() > s.y1-s.y0 {
-		my = s.fallbackY
-	}
-	return point{placeAxis(mx, s.x0, s.x1, sz.w, m.l, m.r), placeAxis(my, s.y0, s.y1, sz.h, m.t, m.b)}
+	return pos
 }
 
 // layoutAbsolute lays out an absolutely positioned box c (child of p)
@@ -100,16 +98,28 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 	top := st.Inset.Top.resolveSize(some(area.h))
 	bottom := st.Inset.Bottom.resolveSize(some(area.h))
 
+	// With both insets in an axis, justify-self or align-self aligns the
+	// box between them, and an auto size is fit-content then.
+	alignX, alignY := AlignNormal, AlignNormal
+	if left.ok && right.ok {
+		alignX = insetAlignment(resolveSelfAlign(st.JustifySelf, st.Direction, dir, true))
+	}
+	if top.ok && bottom.ok {
+		alignY = insetAlignment(resolveSelfAlign(st.AlignSelf, st.Direction, dir, false))
+	}
+
 	sizeStyle := st.size()
 	areaOpts := area.opts()
 	own, minSize, maxSize := e.ratioSizes(c, st, areaOpts)
 	minSize = minSize.or(pbSum.opts()).maybeMaxF(pbSum)
 	known := own.maybeClamp(minSize, maxSize)
 	if st.Replaced {
-		// The insets do not stretch an image.
+		// The insets stretch an image only if its own alignment says so.
+		stretchX := left.ok && right.ok && margin.l.ok && margin.r.ok && st.JustifySelf.keyword() == AlignStretch
+		stretchY := top.ok && bottom.ok && margin.t.ok && margin.b.ok && st.AlignSelf.keyword() == AlignStretch
 		known = e.replacedSize(c, st, pbSum, areaOpts,
-			replacedAxis{avail: some(fmax(absAvailable(area.w, left, right, sp.x0-areaOffset.x, sp.x1-areaOffset.x, sp.modeX)-margin.l.or0()-margin.r.or0(), 0))},
-			replacedAxis{avail: some(fmax(area.h-top.or0()-bottom.or0()-margin.t.or0()-margin.b.or0(), 0))}).opts()
+			replacedAxis{avail: some(fmax(absAvailable(area.w, left, right, sp.x0-areaOffset.x, sp.x1-areaOffset.x, sp.modeX)-margin.l.or0()-margin.r.or0(), 0)), stretch: stretchX},
+			replacedAxis{avail: some(fmax(area.h-top.or0()-bottom.or0()-margin.t.or0()-margin.b.or0(), 0)), stretch: stretchY}).opts()
 		minSize, maxSize = optSize{}, optSize{}
 	}
 
@@ -120,11 +130,11 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 	}
 	// Both insets in an axis give the size; with an aspect ratio, those of
 	// the inline axis first, and the height is found from the width.
-	if !known.w.ok && left.ok && right.ok {
+	if !known.w.ok && left.ok && right.ok && alignX == AlignNormal {
 		known.w = some(fmax(fsubOpt(fsubOpt(area.w, margin.l), margin.r)-left.v-right.v, 0))
 		known = known.maybeClamp(minSize, maxSize)
 	}
-	if !known.h.ok && top.ok && bottom.ok && !(ratio.ok && known.w.ok) {
+	if !known.h.ok && top.ok && bottom.ok && alignY == AlignNormal && !(ratio.ok && known.w.ok) {
 		h := fclampOpt(fmax(fsubOpt(fsubOpt(area.h, margin.t), margin.b)-top.v-bottom.v, 0), minSize.h, maxSize.h)
 		if ratio.ok {
 			known.w = some(fclampOpt(e.ratioWidth(c, st, h, areaOpts, maxSize.w), minSize.w, maxSize.w))
@@ -200,8 +210,9 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 	resolved := rect{margin.l.unwrapOr(autoW), margin.r.unwrapOr(autoW), margin.t.unwrapOr(autoH), margin.b.unwrapOr(autoH)}
 
 	var loc point
-	staticLoc := sp.place(final, resolved)
 	switch {
+	case alignX != AlignNormal && margin.l.ok && margin.r.ok:
+		loc.x = areaOffset.x + resolved.l + alignInInsets(alignX, left.v, area.w-right.v, area.w, final.w+resolved.hsum(), dir == RTL)
 	case left.ok && right.ok:
 		// Over-constrained: right is ignored in LTR, left in RTL.
 		if dir == RTL {
@@ -214,15 +225,17 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 	case right.ok:
 		loc.x = area.w - final.w - right.v - resolved.r + areaOffset.x
 	default:
-		loc.x = staticLoc.x
+		loc.x = resolved.l + staticStart(sp.modeX, sp.safeX, sp.x0, sp.x1, areaOffset.x, areaOffset.x+area.w, final.w+resolved.hsum(), dir == RTL)
 	}
 	switch {
+	case alignY != AlignNormal && margin.t.ok && margin.b.ok:
+		loc.y = areaOffset.y + resolved.t + alignInInsets(alignY, top.v, area.h-bottom.v, area.h, final.h+resolved.vsum(), false)
 	case top.ok:
 		loc.y = top.v + resolved.t + areaOffset.y
 	case bottom.ok:
 		loc.y = area.h - final.h - bottom.v - resolved.b + areaOffset.y
 	default:
-		loc.y = staticLoc.y
+		loc.y = resolved.t + staticStart(sp.modeY, sp.safeY, sp.y0, sp.y1, areaOffset.y, areaOffset.y+area.h, final.h+resolved.vsum(), false)
 	}
 
 	var sb point
@@ -234,6 +247,51 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 	}
 	setLayoutOf(c, point{loc.x - parentOff.x, loc.y - parentOff.y}, final, border, padding, resolved, sb, out.overflow, out.firstBaseline)
 	return loc, final, out
+}
+
+// insetAlignment returns a, a justify-self or align-self, as it aligns an
+// absolutely positioned box between its insets: AlignNormal for the values
+// that do not, stretch among them (css-position-3 section 4.4; auto is
+// normal there, whatever the container's align-items).
+func insetAlignment(a Align) Align {
+	if a.keyword() == AlignStretch {
+		return AlignNormal
+	}
+	return a
+}
+
+// alignInInsets returns the start of a margin box of size sz aligned by a
+// between the insets a0 and a1 of a containing block of size area. A box
+// that does not fit there is moved into the containing block, and one that
+// does not fit in that either starts at its start (css-align-3 section
+// 4.4.1), unless a is safe.
+func alignInInsets(a Align, a0, a1, area, sz float32, rtl bool) float32 {
+	start, end := a0, a1-sz
+	if rtl {
+		start, end = end, start
+	}
+	pos := start
+	if a1-a0 < sz && a.isSafe() {
+		return pos
+	}
+	switch a.keyword() {
+	case AlignEnd, AlignFlexEnd:
+		pos = end
+	case AlignCenter:
+		pos = (start + end) / 2
+	}
+	if a1-a0 < sz {
+		lo, hi := fmin(a0, 0), fmax(a1, area)-sz
+		switch {
+		case hi >= lo:
+			pos = fmin(fmax(pos, lo), hi)
+		case rtl:
+			pos = hi
+		default:
+			pos = lo
+		}
+	}
+	return pos
 }
 
 // absAvailable returns the space available to an absolutely positioned box
@@ -338,14 +396,9 @@ func (e *Engine) flexAbsolute(n Node, st *Style, c *flexConsts) (rect, bool) {
 		if cst.Display == DisplayNone || cst.Position != PositionAbsolute {
 			continue
 		}
-		// Chromium applies safe alignment to an absolutely positioned item
-		// only when its own align-self says so, not from align-items, and
-		// only when this container is its containing block.
 		alignSelf := cst.AlignSelf
 		if alignSelf == AlignNormal {
-			alignSelf = c.alignItems &^ AlignSafe
-		} else if !cb || cst.Fixed {
-			alignSelf &^= AlignSafe
+			alignSelf = c.alignItems.keyword() // its safe is for the items (Chromium)
 		}
 		alignSelf = resolveSelfAlign(alignSelf, cst.Direction, c.layoutDir, c.isColumn)
 		sp := flexStaticPos(c, justify, alignSelf, mainIsRTL, crossIsRTL, mainReversed, crossReversed)
@@ -407,13 +460,10 @@ func flexStaticPos(c *flexConsts, justify, alignSelf Align, mainIsRTL, crossIsRT
 
 	crossMode := crossModeFor(alignSelf.keyword(), crossIsRTL, crossReversed)
 	safe := alignSelf.isSafe()
-	fallback := crossModeFor(AlignStart, crossIsRTL, crossReversed)
 	if !c.isRow {
-		return staticPos{x0: crossStart, x1: crossEnd, y0: mainStart, y1: mainEnd, modeX: crossMode, modeY: mainMode,
-			safeX: safe, fallbackX: fallback}
+		return staticPos{x0: crossStart, x1: crossEnd, y0: mainStart, y1: mainEnd, modeX: crossMode, modeY: mainMode, safeX: safe}
 	}
-	return staticPos{x0: mainStart, x1: mainEnd, y0: crossStart, y1: crossEnd, modeX: mainMode, modeY: crossMode,
-		safeY: safe, fallbackY: fallback}
+	return staticPos{x0: mainStart, x1: mainEnd, y0: crossStart, y1: crossEnd, modeX: mainMode, modeY: crossMode, safeY: safe}
 }
 
 // startEnd returns the start mode if start, else the end mode.

@@ -123,7 +123,11 @@
 // 10.6.4): the available space and auto margins come from the insets that
 // are set, percentages from the containing block's padding box; an auto
 // width is fit-content, and an auto height is not definite for the box's
-// content.
+// content. Between two insets the box's own justify-self or align-self aligns
+// it, and any other than normal and stretch makes its size fit-content; with
+// none, they align it at its static position (css-position-3 section 4). One
+// that does not fit is moved into the containing block, and safe alignment
+// starts it there.
 //
 // # Rounding
 //
@@ -179,9 +183,8 @@
 //     w-full aspect-square items shrinks to fit), a stretched cross size
 //     is used to measure it only when definite, and its hypothetical cross
 //     size follows its used main size. A replaced item without a natural
-//     size (Style.NoNaturalSize) has Chromium's content size suggestion:
-//     the container's inner width in a row, the default object size
-//     fitted to the ratio in a column (ADR-157).
+//     size (Style.NoNaturalSize) has the width there is as its flex base
+//     size and content size suggestion.
 //   - A column item with an aspect ratio, no definite height and an auto
 //     (not definitely stretched) or keyword width is measured at its
 //     fit-content width, which the ratio turns into its flex base size;

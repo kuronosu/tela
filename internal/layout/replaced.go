@@ -51,17 +51,20 @@ func (e *Engine) replacedSize(n Node, st *Style, pb size, parent optSize, x, y r
 	r := replacedBox{st: st, parent: parent, pb: pb, w: m.w + pb.w, h: m.h + pb.h}
 	if a := st.aspectRatio(); a.ok {
 		r.ratio = a.v
-		if st.NoNaturalSize { // its natural ratio
-			r.around = pb
-		}
 	} else if m.w > 0 && m.h > 0 {
 		r.ratio, r.around = m.w/m.h, pb
 	}
-	if st.NoNaturalSize && r.ratio > 0 && !x.ignore {
+	if st.NoNaturalSize && r.ratio > 0 {
 		// Without a natural size it takes the width there is, and none
-		// where that is what is asked for (a contribution). A flex item is
-		// sized by flex.go (ADR-157), which ignores its own sizes here.
-		r.w = fmax(pb.w, x.avail.or0())
+		// where that is what is asked for (a contribution), except with a
+		// width in percent: its max-content width is then the default one
+		// of CSS (css-images-3 section 5.1; compressedWidth has the
+		// min-content one).
+		w := x.avail
+		if !w.ok && st.Width.hasPercent() && !parent.w.ok {
+			w = some(300 + pb.w)
+		}
+		r.w = fmax(pb.w, w.or0())
 	}
 	if r.ratio > 0 {
 		r.h = r.heightOf(r.w)

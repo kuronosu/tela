@@ -90,7 +90,12 @@ import (
 // Recorded again for boxes with an aspect ratio in grids, and grids with one:
 // their new case (ratio_grid_passes) and 30 of the 200 random trees; every
 // Taffy fixture and earlier case hashes as before.
-const wantLayoutDigest uint64 = 0xbcc66e278f19ebc6
+//
+// Recorded again for the self alignment of absolutely positioned boxes and
+// for images with a ratio and no natural size in flex containers: their new
+// cases (abs_self_alignment, viewbox_flex) and 24 of the 200 random trees;
+// every Taffy fixture and earlier case hashes as before.
+const wantLayoutDigest uint64 = 0xabb7c00b28fcb85b
 
 // layoutDigest hashes the layouts of the Taffy
 // fixtures, Tela's cases and random trees with fractional sizes.

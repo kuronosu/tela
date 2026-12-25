@@ -130,7 +130,7 @@ func TestReplacedOverflow(t *testing.T) {
 // that has a ratio and no size, which is as wide as the paragraph.
 func TestNoNaturalSizeInText(t *testing.T) {
 	img := &testNode{style: styleOf(func(s *Style) {
-		s.Replaced, s.NoNaturalSize, s.AspectRatio, s.MaxWidth = true, true, 3, Percent(1)
+		s.Replaced, s.NoNaturalSize, s.MaxWidth = true, true, Percent(1)
 	}), measure: naturalMeasure(48, 16)}
 	p := &rowNode{testNode: *box(DefaultStyle(), img)}
 	wrap := &wrapNode{style: styleOf(func(s *Style) { s.Width = Px(240) }), child: p}

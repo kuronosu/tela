@@ -164,12 +164,13 @@ function describe(e) {
   if (c.length) box.C = c;
   return box;
 }
-document.fonts.load("10px ahem", "X").then(() => {
+document.fonts.load("10px ahem", "X").then(async () => {
   const out = {Chromium: navigator.userAgent, ViewportW: document.documentElement.clientWidth,
     ViewportH: document.documentElement.clientHeight, Fixtures: {}};
   for (const f of fixtures) {
     if (f.Style) document.body.setAttribute("style", f.Style); else document.body.removeAttribute("style");
     document.body.innerHTML = f.Body;
+    await Promise.all(Array.from(document.images, i => i.decode()));
     const root = document.getElementById("test-root");
     out.Fixtures[f.Name] = root ? describe(root) : null;
   }
