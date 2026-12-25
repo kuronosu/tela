@@ -111,3 +111,19 @@ func registerClasses() error {
 	))
 	return errs
 }
+
+// lateClass returns the class name, an NSObject that it registers when first
+// asked, for the services that few apps use. A program knows a protocol only if
+// a class of the system has it, so it is not an error that there is none: a
+// delegate is asked for its methods.
+func lateClass(name, protocol string, methods []objc.MethodDef) (objc.ID, error) {
+	if c := class(name); c != 0 {
+		return c, nil
+	}
+	var ps []*objc.Protocol
+	if p := objc.GetProtocol(protocol); p != nil {
+		ps = append(ps, p)
+	}
+	c, err := objc.RegisterClass(name, objc.GetClass("NSObject"), ps, nil, methods)
+	return objc.ID(c), err
+}

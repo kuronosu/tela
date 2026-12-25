@@ -29,7 +29,12 @@
 // app gets as keys what does not write, and the system types the rest
 // (keys_ios.go).
 //
+// Of package desktop there are links, files that the system shows (Quick Look),
+// the share sheet, the screen that stays on, and whether there is a network
+// (desktop_ios.go, share_ios.go).
+//
 // Missing: the media session, the system's handles, magnifier and menu for a
 // selection, inline predictions, images in the pasteboard, VoiceOver, UIScene,
-// the text size of the system, links and sharing.
+// the text size of the system, the other services of package desktop (file dialogs,
+// notifications, secrets, the location).
 package uikit

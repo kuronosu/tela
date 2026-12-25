@@ -9,6 +9,7 @@ import (
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/internal/keyboard"
 	"github.com/kuronosu/tela/internal/platform/internal/loop"
+	"github.com/kuronosu/tela/internal/platform/internal/network"
 )
 
 // Backend is Android's. See the package documentation.
@@ -22,6 +23,9 @@ type Backend struct {
 	clip    clipboard
 	text    textSync      // text_android.go
 	held    keyboard.Held // the keys that are down
+	network network.State
+	follows bool    // the Activity was asked for the network
+	share   sharing // desktop_android.go
 
 	// back is how far a Back is (goBack): 0 for none, else the next event
 	// of backKeys, a press and a release for each; backUsed: the app used
@@ -79,7 +83,7 @@ func (b *Backend) Settings() platform.SystemSettings {
 func (b *Backend) Clipboard() platform.Clipboard { return &b.clip }
 
 // Desktop: see platform.Backend.
-func (b *Backend) Desktop() platform.Desktop { return platform.UnsupportedDesktop{} }
+func (b *Backend) Desktop() platform.Desktop { return desktop{b: b} }
 
 // NewWindow: see platform.Backend. An Activity has one window, so the layers
 // above draw dialogs inside it.
