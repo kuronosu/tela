@@ -60,7 +60,6 @@ What an application that draws its own frames (External textures) needs from the
 What the bridges of ADR-246 and ADR-376 leave out.
 
 - [ ] AT-SPI:
-  - No Collection interface, so Orca's structural navigation (the next heading or link) is off
   - Wayland's screen extents are window coordinates; announcements need Orca 45
 - [ ] UI Automation:
   - Scroll percents are placeholders (the contract has no offset nor content size), and there is no AutomationId (no ID of the tree lasts from one run to the next)
