@@ -34,6 +34,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
   - The labels, the description and the error message of a control; a `kit.Field` ties its error to its control.
   - A slider, a splitter or a color area can be set to a number at once.
   - On Windows also tables with their headers and dialogs as windows; on macOS the active option, the sort direction, the current item, keyboard shortcuts and the rows of a treegrid; on Linux the selected items inside groups.
+- On Linux a screen reader gets more (ADR-387):
+  - Tables, grids and tree grids with their rows, columns, merged cells, headers and caption, and where a row is in a virtual one; a table sorted another way says so.
+  - Selecting an item no longer opens it, all the items can be selected or none, and it cuts, copies, pastes and deletes in a text field.
+  - A value's text, an item's place in its list, the current page, a shortcut and the like are read again when they change; where a link leads; an indeterminate progress bar; a named form as a landmark.
 - Under `tela dev` a screen reader stays where it was when the app reloads, and an action that it asked for during the reload is done after it (ADR-387).
 - `Bind` on every control of `kit` that has a value: the value and its change in one field, `kit.Input{Bind: name}` with `name := tela.UseValue("")`. `Value.Field` makes a binding to one field of a struct, so a form is one value: `kit.Switch{Bind: form.Field(func(f *Form) *bool { return &f.News })}` (ADR-379).
 - `BindOpen` on every component of `kit` that opens and closes, in place of `Open` and `OnOpenChange`: `kit.Dialog{BindOpen: open}` with `open := tela.UseValue(false)`. In a menu, `BindChecked` on a checkbox item and `Bind` on a radio group. In dev mode, an `Open`, or a menu item, that nothing stores now warns when the user tries to change it (ADR-383).
