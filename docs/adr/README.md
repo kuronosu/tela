@@ -401,3 +401,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [404](404-pointer-lock-and-game-input.md) | 2026-12-24 | Pointer lock with the web's names, and `tela.UseGameInput`: the mouse and the keys of a view, read once a frame | extends 315 |
 | [405](405-only-the-tests-a-change-needs.md) | 2026-12-24 | Agents run only the tests a change needs; the full suite only when a phase or a version closes | amends 290 |
 | [406](406-text-selection-and-fonts-as-chromium.md) | 2026-12-24 | Selection by span and the Linux primary selection; `space-x-*` as margins; hyphens by parts; variable and regional installed fonts; CFF without a copy | amends 70, 269, 270, 271, 279 |
+| [407](407-gamepads-and-mouse-buttons.md) | 2026-12-24 | Gamepads (`f.Pad(0)`: sticks, buttons by place, rumble) and the mouse's buttons in `tela.UseGameInput`; `internal/gamepad` with a driver per system | extends 404 |

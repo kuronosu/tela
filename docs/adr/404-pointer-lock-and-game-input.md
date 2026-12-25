@@ -18,4 +18,4 @@ A loop that draws frames wants a state, and the events alone made each app keep 
 
 ## Not decided
 
-Gamepads: their API is shown to the owner first.
+Gamepads and the mouse's buttons: ADR-407.
