@@ -323,25 +323,13 @@ func setsIn(s sysdec.Stream, data []byte) [][]byte {
 		}
 	}
 	changed := false
-	for s.LengthSize > 0 && len(data) > s.LengthSize {
-		n := 0
-		for _, b := range data[:s.LengthSize] {
-			n = n<<8 | int(b)
-		}
-		data = data[s.LengthSize:]
-		if n > len(data) {
-			break // damage, which macOS finds
-		}
-		if n == 0 {
-			continue
-		}
-		unit := data[:n]
-		data = data[n:]
+	nal.Each(data, s.LengthSize, func(unit []byte) bool { // macOS finds the damage
 		if i := place(unit); i >= 0 {
 			got[i] = append(got[i], bytes.Clone(unit))
 			changed = changed || i == main && !slices.ContainsFunc(had[i], func(set []byte) bool { return bytes.Equal(set, unit) })
 		}
-	}
+		return true
+	})
 	if !changed {
 		return nil
 	}

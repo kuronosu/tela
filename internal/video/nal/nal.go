@@ -126,7 +126,7 @@ func Parse(t media.Track) (Params, error) {
 // AnnexB appends the NAL units of a packet to dst, each after a start code
 // instead of its length. It reports false for lengths that do not add up.
 func AnnexB(dst, data []byte, lengthSize int) ([]byte, bool) {
-	ok := each(data, lengthSize, func(unit []byte) bool {
+	ok := Each(data, lengthSize, func(unit []byte) bool {
 		dst = append(append(dst, 0, 0, 0, 1), unit...)
 		return true
 	})
@@ -537,7 +537,7 @@ func (p *Params) h265Colors(r *bits, poc int) {
 // set in it, which a stream whose size changes has, or p if there is none. The
 // Sets are the same: a decoder reads the new ones in the packet.
 func (p Params) Update(c media.Codec, data []byte) Params {
-	each(data, p.LengthSize, func(unit []byte) bool {
+	Each(data, p.LengthSize, func(unit []byte) bool {
 		q := Params{Sets: p.Sets, LengthSize: p.LengthSize, BitDepth: 8, Chroma: 1}
 		switch {
 		case c == media.H264 && unit[0]&31 == 7 && q.h264(unit), c == media.HEVC && unit[0]>>1&63 == 33 && q.h265(unit):
@@ -548,9 +548,9 @@ func (p Params) Update(c media.Codec, data []byte) Params {
 	return p
 }
 
-// each calls f with the NAL units of a packet that are not empty, until it returns
+// Each calls f with the NAL units of a packet that are not empty, until it returns
 // false. It reports false for lengths that do not add up.
-func each(data []byte, lengthSize int, f func(unit []byte) bool) bool {
+func Each(data []byte, lengthSize int, f func(unit []byte) bool) bool {
 	for len(data) > 0 {
 		if len(data) < lengthSize {
 			return false
@@ -576,7 +576,7 @@ func each(data []byte, lengthSize int, f func(unit []byte) bool) bool {
 // started at the key frame before it cannot decode, for it refers to those
 // before that one (RASL). They are shown before the key frame.
 func Skipped(data []byte, lengthSize int) (skipped bool) {
-	each(data, lengthSize, func(unit []byte) bool {
+	Each(data, lengthSize, func(unit []byte) bool {
 		kind := unit[0] >> 1 & 63
 		skipped = kind == 8 || kind == 9
 		return kind >= 32
@@ -587,7 +587,7 @@ func Skipped(data []byte, lengthSize int) (skipped bool) {
 // Closed reports whether an H.264 packet is of an IDR picture: neither it nor what comes
 // after needs what is before.
 func Closed(data []byte, lengthSize int) (closed bool) {
-	each(data, lengthSize, func(unit []byte) bool {
+	Each(data, lengthSize, func(unit []byte) bool {
 		closed = unit[0]&31 == 5
 		return !closed
 	})
