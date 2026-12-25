@@ -335,8 +335,8 @@ func SignDisplay(m SignDisplayMode) NumberOption {
 // "EUR", "-₹12,34,567.50" in Hindi. The digits after the decimal
 // separator are the currency's (2, 0 for "JPY", 3 for "BHD"), unless
 // [MinFractionDigits] or [MaxFractionDigits] say otherwise. A currency
-// that ended before 2020, and a code that is not one, is written with its code
-// ("XYZ 1,234.50"). It panics if code is not three ASCII letters.
+// that ended has its symbol and name too; a code that no country uses or
+// used is written as it is ("XYZ 1,234.50"). It panics if code is not three ASCII letters.
 func Currency(code string) NumberOption {
 	if len(code) != 3 || !isASCIILetters(code) {
 		panic(fmt.Sprintf("i18n: Currency(%q): not an ISO 4217 currency code; use three letters, such as \"USD\", \"EUR\" or \"JPY\"", code))

@@ -86,9 +86,9 @@
 //
 // Currency symbols and patterns cover every CLDR locale; currency names
 // and compact patterns, like dates and lists, the locales listed in
-// internal/gen (other locales use the closest one). The currencies in
-// use, and those that ended since 2020, have symbols and names; others are
-// written with their code. Dates are Gregorian and
+// internal/gen (other locales use the closest one). The currencies countries
+// use or have used have symbols and names; other codes are written as they
+// are. Dates are Gregorian and
 // in the time.Time's own zone. For calendars, [Formatter.MonthName] and
 // [Formatter.WeekdayName] give the names on their own in four widths
 // ([NameWidth]), and [FirstDayOfWeek] the day a week starts on, from

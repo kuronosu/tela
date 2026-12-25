@@ -87,14 +87,21 @@ var intlEdges = []struct {
 	// amounts with "."), bidi marks, spacing next to letters.
 	{"en", "currency=XYZ", 1234.56, "XYZ\u00a01,234.56"},
 	{"en", "currency=XYZ display=name", 1234.56, "1,234.56 XYZ"},
-	// Currencies that ended since 2020 (Chromium 159), and one before.
+	// Currencies that ended, since 2020 and long before.
 	{"bg", "currency=BGN", 1234.25, "1234,25\u00a0лв."},
 	{"bg", "currency=BGN display=name", 1234.25, "1234,25 български лева"},
 	{"en", "currency=BGN display=name", 1234.25, "1,234.25 Bulgarian leva"},
 	{"hr", "currency=HRK", 1234.25, "1.234,25\u00a0kn"},
 	{"hr", "currency=HRK display=name", 1234.25, "1.234,25 hrvatskih kuna"},
 	{"es", "currency=ANG display=name", 1234.25, "1234,25 florines antillanos"},
-	{"en", "currency=ITL display=name", 1234.25, "1,234 ITL"},
+	{"en", "currency=ITL", 1234.25, "ITL\u00a01,234"},
+	{"en", "currency=ITL display=name", 1234.25, "1,234 Italian liras"},
+	{"de", "currency=DEM", 1234.5, "1.234,50\u00a0DM"},
+	{"de", "currency=DEM display=name", 1234.5, "1.234,50 Deutsche Mark"},
+	{"es", "currency=ESP", 1234.5, "1234\u00a0₧"},
+	{"es", "currency=ESP display=name maxfrac=0", 1, "1 peseta española"},
+	{"fr", "currency=FRF display=name", 2, "2,00 francs français"},
+	{"en", "currency=SUR", 5, "SUR\u00a05.00"},
 	{"en", "currency=BHD", 1234.56, "BHD\u00a01,234.560"},
 	{"en", "currency=CAD", 1234.56, "CA$1,234.56"},
 	{"en-CA", "currency=CAD", 1234.56, "$1,234.56"},

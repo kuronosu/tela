@@ -77,7 +77,7 @@ func fetchNumbering(dir string, src numberingSources) error {
 	}
 	locs := avail.AvailableLocales.Full
 
-	current, err := fetchCurrencyData(dir, src.cldrJSON)
+	listed, err := fetchCurrencyData(dir, src.cldrJSON)
 	if err != nil {
 		return err
 	}
@@ -133,9 +133,9 @@ func fetchNumbering(dir string, src numberingSources) error {
 				r.err = fmt.Errorf("%s currencies.json: %v", loc, err)
 				return
 			}
-			r.symbols = currencySymbolsOf(curs, current)
+			r.symbols = currencySymbolsOf(curs, listed)
 			if generated[loc] || loc == "und" {
-				ln, err := digestLocaleNumbers(nums, curs, current)
+				ln, err := digestLocaleNumbers(nums, curs, listed)
 				if err != nil {
 					r.err = fmt.Errorf("%s: %v", loc, err)
 					return

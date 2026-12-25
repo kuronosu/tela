@@ -21,14 +21,9 @@ import (
 // localenumbers_gen.go (for the generated locales: the compact decimal and
 // currency patterns, the currency names with their plural forms and the
 // patterns of the percent and per mille units).
-// Only the currencies some region uses today, or used at firstEnd (CLDR's
-// currencyData, legal tender), have symbols and names; others are written with
-// their ISO code, as ICU does for a code it has no data for.
-
-// firstEnd is the first end date of a former currency that keeps its symbol and
-// names: amounts in HRK or BGN are still written. ICU's data in browsers keeps
-// about the same.
-const firstEnd = "2020-01-01"
+// The currencies some region uses or used (CLDR's currencyData, legal tender)
+// have symbols and names; others are written with their ISO code, as ICU
+// does for a code it has no data for.
 
 const (
 	// currencySymbolsFile has, per CLDR locale, the symbol and the narrow
@@ -194,7 +189,7 @@ func dropRootLong(ln *localeNumbers, root []map[string]string, parent *localeNum
 }
 
 // digestLocaleNumbers extracts a generated locale's localeNumbers.
-func digestLocaleNumbers(nums, curs map[string]any, current []string) (localeNumbers, error) {
+func digestLocaleNumbers(nums, curs map[string]any, listed []string) (localeNumbers, error) {
 	ln := localeNumbers{UnitPattern: map[string]string{}, Compact: map[string]compactDigest{}, Currencies: map[string]map[string]string{}}
 	sys, _ := nums["defaultNumberingSystem"].(string)
 	cf, ok := nums["currencyFormats-numberSystem-"+sys].(map[string]any)
@@ -243,7 +238,7 @@ func digestLocaleNumbers(nums, curs map[string]any, current []string) (localeNum
 			delete(ln.Compact, sys)
 		}
 	}
-	for _, code := range current {
+	for _, code := range listed {
 		e, ok := curs[code].(map[string]any)
 		if !ok {
 			continue
@@ -402,11 +397,11 @@ func undoLocaleNumbersDiffs(diffs map[string]localeNumbers, names []string, set 
 }
 
 // currencySymbolsOf returns the symbol and the narrow symbol of each
-// current currency of a locale's currencies object; a currency without a
+// listed currency of a locale's currencies object; a currency without a
 // symbol has its code.
-func currencySymbolsOf(curs map[string]any, current []string) map[string][2]string {
+func currencySymbolsOf(curs map[string]any, listed []string) map[string][2]string {
 	out := map[string][2]string{}
-	for _, code := range current {
+	for _, code := range listed {
 		e, _ := curs[code].(map[string]any)
 		sym, _ := e["symbol"].(string)
 		if sym == "" {
@@ -499,7 +494,8 @@ func undoSymbolDiffs(diffs map[string]map[string][2]string, locs []string) (map[
 
 // fetchCurrencyData vendors supplemental currencyData (the fractions, and
 // for each region its current tender currencies, in CLDR's order) and
-// returns the currencies that have symbols and names, sorted.
+// returns the currencies that have symbols and names (all of them, ended ones
+// too), sorted.
 func fetchCurrencyData(dir, version string) ([]string, error) {
 	b, err := get(fmt.Sprintf(rawCurrencies, version))
 	if err != nil {
@@ -533,11 +529,8 @@ func fetchCurrencyData(dir, version string) ([]string, error) {
 				if im["_tender"] == "false" {
 					continue
 				}
-				end, _ := im["_to"].(string) // "2023-01-01"
-				if end == "" || end >= firstEnd {
-					seen[code] = true
-				}
-				if end == "" {
+				seen[code] = true
+				if end, _ := im["_to"].(string); end == "" { // "2023-01-01"
 					cur = append(cur, map[string]any{code: pick(im, "_from")})
 				}
 			}
@@ -550,12 +543,12 @@ func fetchCurrencyData(dir, version string) ([]string, error) {
 	if err := writeJSON(filepath.Join(dir, currencyDataFile), out); err != nil {
 		return nil, err
 	}
-	var current []string
+	var listed []string
 	for c := range seen {
-		current = append(current, c)
+		listed = append(listed, c)
 	}
-	sort.Strings(current)
-	return current, nil
+	sort.Strings(listed)
+	return listed, nil
 }
 
 // rootNumbers is the part of root.xml fetchRootSystems reads.
@@ -920,7 +913,7 @@ func generateCurrencies(dir string) ([]byte, error) {
 		}
 		fmt.Fprintf(&b, "\t%q%s\n", rs[i:end], sep)
 	}
-	b.WriteString("\n// currencySymbols has, per locale, sorted, the symbols of the current\n")
+	b.WriteString("\n// currencySymbols has, per locale, sorted, the symbols of the\n")
 	b.WriteString("// currencies that differ from what the locale's other names (localeChain) and\n")
 	b.WriteString("// the root resolve to: entries \"\\x1e<code>\\x1f<symbol>[\\x1f<narrow>]\" (no\n")
 	b.WriteString("// narrow symbol: the same as the symbol).\n")
@@ -929,6 +922,9 @@ func generateCurrencies(dir string) ([]byte, error) {
 		var t strings.Builder
 		for _, code := range sortedKeysOf(rows[loc]) {
 			s := rows[loc][code]
+			if loc == "und" && s == [2]string{code, code} {
+				continue // the runtime writes the code of a currency without a row
+			}
 			t.WriteString("\x1e" + code + "\x1f" + s[0])
 			if s[1] != s[0] {
 				t.WriteString("\x1f" + s[1])
@@ -1093,7 +1089,7 @@ func generateLocaleNumbers(dir string) ([]byte, error) {
 	b.WriteString("}\n\n")
 	b.WriteString("// currencyNames has, per generated locale, sorted, the pattern of a number and\n")
 	b.WriteString("// a currency's name (\"{0} {1}\"; \"\": the ancestor's) and the names of the\n")
-	b.WriteString("// current currencies, \"\\x1e<code>\\x1f<names>\", plural forms as in\n")
+	b.WriteString("// currencies, \"\\x1e<code>\\x1f<names>\", plural forms as in\n")
 	b.WriteString("// compactPatterns, where they differ from the ancestors'. The names are\n")
 	b.WriteString("// compressed (compress/flate, a third of their size), and inflated when the\n")
 	b.WriteString("// locale first writes one.\n")
