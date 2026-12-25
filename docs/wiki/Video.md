@@ -56,7 +56,8 @@ is muted and loops.
 known, the video's ratio (`aspect-[W/H]`): give it one size, such as `w-full`,
 and a background for the bars. Its props go after these and win over them, so
 `aspect-video` or `object-cover` replace them. Before the first frame it shows
-its background. `v.Texture()` is the texture, for an `h.Texture` of your own.
+its background. A video that a phone filmed upright is shown upright, and its size
+is that of the turned picture. `v.Texture()` is the texture, for an `h.Texture` of your own.
 
 ## Sync
 

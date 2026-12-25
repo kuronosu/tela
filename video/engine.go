@@ -19,6 +19,7 @@ import (
 	"github.com/kuronosu/tela/internal/audio/system"
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/video/media"
+	"github.com/kuronosu/tela/internal/video/planes"
 )
 
 // The engine of the frames. The sound of a video plays on an audio.Player,
@@ -138,6 +139,8 @@ type reel struct {
 	lost         bool
 	losses       int
 	lostAt, last time.Duration
+
+	turned planes.Pool // the frames of a track with a Turn
 
 	queue []media.Frame // decoded and not shown, in order
 	eof   bool          // the decoder gave its last frame
@@ -507,6 +510,9 @@ func (e *engine) decodeNext(r *reel) (frames []media.Frame, end, lost, ok bool) 
 		f.Done()
 		return true
 	})
+	for i := range frames {
+		planes.Turn(&frames[i], r.track.Turn, &r.turned)
+	}
 	if errors.Is(err, media.ErrLost) && r.dmx != nil {
 		return frames, end, true, true
 	}
@@ -666,6 +672,7 @@ func (e *engine) open(gen int, src audio.Source, sess *session) (r *reel) {
 	if w <= 0 || h <= 0 {
 		w, h = r.track.Width, r.track.Height
 	}
+	w, h = r.track.Turn.Size(w, h)
 	e.width.Set(w)
 	e.height.Set(h)
 	return r

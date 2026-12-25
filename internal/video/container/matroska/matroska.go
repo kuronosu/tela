@@ -48,6 +48,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kuronosu/tela/internal/orient"
 	"github.com/kuronosu/tela/internal/video/container/internal/cio"
 	"github.com/kuronosu/tela/internal/video/media"
 )
@@ -423,6 +424,10 @@ func (d *demuxer) readTrack(b []byte, budget int64) (*track, error) {
 					dispUnit = uintOf(v.data)
 				case idFrameRate:
 					frameRate = floatOf(v.data)
+				case idProjection:
+					turn, err := turnOf(v.data)
+					t.info.Turn = turn
+					return err
 				}
 				return nil
 			})
@@ -816,3 +821,33 @@ func (d *demuxer) Tags() map[string]string {
 
 // Close ends the demuxer; the source stays open.
 func (d *demuxer) Close() error { d.closed = true; return nil }
+
+// turnOf is how a Projection element turns the picture. As in ffmpeg and in
+// Chromium, that is the roll of a flat one, counterclockwise and in quarters, with
+// a yaw of 180 degrees for a picture that is mirrored before.
+func turnOf(b []byte) (orient.Turn, error) {
+	var typ uint64
+	var yaw, pitch, roll float64
+	err := children(b, func(e elem) error {
+		switch e.id {
+		case idProjType:
+			typ = uintOf(e.data)
+		case idProjYaw:
+			yaw = floatOf(e.data)
+		case idProjPitch:
+			pitch = floatOf(e.data)
+		case idProjRoll:
+			roll = floatOf(e.data)
+		}
+		return nil
+	})
+	var t orient.Turn
+	if err != nil || typ != 0 || pitch != 0 || yaw != 0 && math.Abs(yaw) != 180 || math.Mod(roll, 90) != 0 {
+		return t, err
+	}
+	t.FlipX = yaw != 0
+	for range (int(math.Mod(roll, 360))/90 + 4) % 4 {
+		t = t.Then(orient.Turn{Swap: true, FlipY: true})
+	}
+	return t, nil
+}

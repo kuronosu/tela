@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kuronosu/tela/internal/orient"
 	"github.com/kuronosu/tela/internal/video/container/internal/probetest"
 	"github.com/kuronosu/tela/internal/video/container/mp4"
 	"github.com/kuronosu/tela/internal/video/media"
@@ -1266,5 +1267,42 @@ func TestLargeSeek(t *testing.T) {
 	t.Logf("the seek read %d bytes of %d", c.N, len(b))
 	if p, err := d.ReadPacket(); err != nil || p.Track != 1 || p.PTS != ms(70000) || !p.Key {
 		t.Errorf("after the seek: %v %v", p.PTS, err)
+	}
+}
+
+// matrix is a transformation matrix with its four numbers that turn.
+func matrix(a, b, c, d int32) []byte {
+	return cat(u32(uint32(a)), u32(uint32(b)), zeros(4), u32(uint32(c)), u32(uint32(d)), zeros(12), u32(1<<30))
+}
+
+// The matrix of a track turns it, and then that of the movie does, as in ffmpeg and
+// in Chromium.
+func TestTurn(t *testing.T) {
+	const one = 1 << 16
+	none, quarter := matrix(one, 0, 0, one), matrix(0, one, -one, 0) // clockwise
+	for _, c := range []struct {
+		name         string
+		track, movie []byte
+		want         orient.Turn
+	}{
+		{"none", none, none, orient.Turn{}},
+		{"zeros", nil, nil, orient.Turn{}},
+		{"90", quarter, none, orient.Turn{Swap: true, FlipX: true}},
+		{"180", matrix(-one, 0, 0, -one), none, orient.Turn{FlipX: true, FlipY: true}},
+		{"270", matrix(0, -one, one, 0), nil, orient.Turn{Swap: true, FlipY: true}},
+		{"mirrored", matrix(-one, 0, 0, one), none, orient.Turn{FlipX: true}},
+		{"mirrored and 90", matrix(0, one, one, 0), none, orient.Turn{Swap: true}},
+		{"twice as large", matrix(0, 2*one, -2*one, 0), none, orient.Turn{Swap: true, FlipX: true}},
+		{"45", matrix(46341, 46341, -46341, 46341), none, orient.Turn{}},
+		{"the movie's", none, quarter, orient.Turn{Swap: true, FlipX: true}},
+		{"both", quarter, quarter, orient.Turn{FlipX: true, FlipY: true}},
+	} {
+		v := video(1, 3)
+		v.matrix = c.track
+		m := &movie{tracks: []*mtrack{v}, timescale: 1000, duration: 120, matrix: c.movie}
+		tr := open(t, m.bytes()).Tracks()[0]
+		if tr.Turn != c.want || tr.Width != 64 || tr.Height != 48 || tr.DisplayWidth != 128 || tr.DisplayHeight != 48 || tr.Duration != 120*time.Millisecond {
+			t.Errorf("%s: %+v, want %+v", c.name, tr, c.want)
+		}
 	}
 }

@@ -34,6 +34,7 @@ func TestLiveDecoder(t *testing.T) {
 		"av1.mp4":      "../../../video/testdata/ramp-av1-opus.mp4",
 		"av1.ivf":      "../container/ivf/testdata/av1.ivf",
 		"h264.mp4":     "../../../video/testdata/h264.mp4",
+		"turned.mp4":   "../sysdec/testdata/h264-turned.mp4",
 	} {
 		if files[name], err = os.ReadFile(path); err != nil {
 			t.Fatal(err)
@@ -67,6 +68,7 @@ WebAssembly.instantiateStreaming(fetch("/" + file), go.importObject).then(r => g
 		{"player", site + "/#player.wasm/^TestBrowserH264", "TestBrowserH264"},
 		{"alone", site + "/#alone.wasm/TestSoftware|NoWebCodecs", "TestSoftware"},
 		{"alone insecure", insecure + "/#alone.wasm/NoWebCodecs", "TestNoWebCodecs"},
+		{"turned", site + "/#player.wasm/^TestBrowserTurned", "TestBrowserTurned"},
 		{"insecure", insecure + "/#decoder.wasm/NoWebCodecs", "TestNoWebCodecs"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

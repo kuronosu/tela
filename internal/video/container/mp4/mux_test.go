@@ -49,9 +49,10 @@ type mtrack struct {
 	entry     []byte // the sample entry
 	timescale uint32
 	samples   []msample
-	perChunk  []int // samples in each chunk, the last repeated; default 1
-	stz2      int   // 0: stsz; 4, 8 or 16: stz2
-	constSize bool  // stsz with one size
+	matrix    []byte // of tkhd; default zeros
+	perChunk  []int  // samples in each chunk, the last repeated; default 1
+	stz2      int    // 0: stsz; 4, 8 or 16: stz2
+	constSize bool   // stsz with one size
 	co64      bool
 	cttsV1    bool
 	noCtts    bool
@@ -186,7 +187,7 @@ func lang(s string) uint16 {
 
 func (t *mtrack) trak(offsets []uint64) []byte {
 	tkhd := fullBox("tkhd", 0, 3, zeros(8), u32(t.id), zeros(4), u32(0), zeros(8),
-		u16(0), u16(0), u16(0), u16(0), zeros(36), u32(t.tkW<<16), u32(t.tkH<<16))
+		u16(0), u16(0), u16(0), u16(0), cat(t.matrix, zeros(36))[:36], u32(t.tkW<<16), u32(t.tkH<<16))
 	parts := [][]byte{tkhd}
 	if t.edits != nil {
 		var e []byte
@@ -230,10 +231,11 @@ type movie struct {
 	moovLast  bool
 	udta      []byte
 	mvex      bool
+	matrix    []byte // of mvhd; default zeros
 }
 
 func (m *movie) moov(offsets [][]uint64) []byte {
-	parts := [][]byte{fullBox("mvhd", 0, 0, zeros(8), u32(m.timescale), u32(m.duration), zeros(80))}
+	parts := [][]byte{fullBox("mvhd", 0, 0, zeros(8), u32(m.timescale), u32(m.duration), zeros(16), cat(m.matrix, zeros(36))[:36], zeros(28))}
 	for i, t := range m.tracks {
 		parts = append(parts, t.trak(offsets[i]))
 	}

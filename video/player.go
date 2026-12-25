@@ -43,8 +43,8 @@ type Player struct {
 	// video plays at the same pace.
 	Muted *tela.Value[bool]
 	// VideoWidth and VideoHeight are the size of its picture, in pixels, as
-	// it is meant to be shown: 0 until it is known, and for a file without
-	// video.
+	// it is meant to be shown, turned as the file says: 0 until it is known, and
+	// for a file without video.
 	VideoWidth, VideoHeight *tela.Value[int]
 	// Tags is what the file says about itself: its title.
 	Tags *tela.Value[Tags]

@@ -44,6 +44,7 @@ var Clips = []Clip{
 	{"h265-main.mp4", media.HEVC, 130, 74, 24, 8, media.MatrixBT709, false, "ee80cc04c2958f0fa2711b2b68ced7a9"},
 	{"h265-corner.mp4", media.HEVC, 124, 70, 24, 8, media.MatrixBT709, false, "2c6add5115cdc572ac89d097b5c9b499"},
 	{"h265-main10.mp4", media.HEVC, 130, 74, 24, 10, 0, false, "2b081e4789d2a252851604297434950b"},
+	{"h264-turned.mp4", media.H264, 130, 74, 8, 8, media.MatrixBT601, true, "a35a6673ab91df20fba815194e303d11"}, // by who shows it, not by the decoder
 	{"h264-sizes.mp4", media.H264, 130, 74, 16, 8, media.MatrixBT601, true, "0837270e6ca3477834510e33dd4f43c5"},
 }
 

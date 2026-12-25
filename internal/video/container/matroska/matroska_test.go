@@ -6,11 +6,13 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/kuronosu/tela/internal/orient"
 	"github.com/kuronosu/tela/internal/video/container/internal/probetest"
 	"github.com/kuronosu/tela/internal/video/container/matroska"
 	"github.com/kuronosu/tela/internal/video/media"
@@ -890,5 +892,40 @@ func TestLargeSeek(t *testing.T) {
 	}
 	if p, err := d.ReadPacket(); err != nil || p.PTS != ms(150200) || !p.Key {
 		t.Errorf("after the seek: %v %v", p.PTS, err)
+	}
+}
+
+// What ffmpeg writes for its -display_rotation and -display_hflip, and what
+// Chromium shows for it.
+func TestProjection(t *testing.T) {
+	deg := func(typ uint64, yaw, pitch, roll float64) []byte {
+		return el(idProjection, uintEl(idProjType, typ), floatEl(idProjYaw, yaw), floatEl(idProjPitch, pitch), floatEl(idProjRoll, roll))
+	}
+	for _, c := range []struct {
+		name string
+		el   []byte
+		want orient.Turn
+	}{
+		{"none", nil, orient.Turn{}},
+		{"0", deg(0, 0, 0, 0), orient.Turn{}},
+		{"90", deg(0, 0, 0, 90), orient.Turn{Swap: true, FlipY: true}},
+		{"-90", deg(0, 0, 0, -90), orient.Turn{Swap: true, FlipX: true}},
+		{"270", deg(0, 0, 0, 270), orient.Turn{Swap: true, FlipX: true}},
+		{"180", deg(0, 0, 0, 180), orient.Turn{FlipX: true, FlipY: true}},
+		{"-180", deg(0, 0, 0, -180), orient.Turn{FlipX: true, FlipY: true}},
+		{"mirrored", deg(0, 180, 0, 0), orient.Turn{FlipX: true}},
+		{"mirrored and 90", deg(0, 180, 0, 90), orient.Turn{Swap: true}},
+		{"mirrored and -90", deg(0, 180, 0, -90), orient.Turn{Swap: true, FlipX: true, FlipY: true}},
+		{"30", deg(0, 0, 0, 30), orient.Turn{}},
+		{"not a number", deg(0, 0, 0, math.NaN()), orient.Turn{}},
+		{"huge", deg(0, 0, 0, 90e300), orient.Turn{}},
+		{"looking up", deg(0, 0, 90, 90), orient.Turn{}},
+		{"a sphere", deg(1, 0, 0, 90), orient.Turn{}},
+	} {
+		f := file{tracks: [][]byte{el(idTrackEntry, uintEl(idTrackNumber, 1), uintEl(idTrackType, 1), strEl(idCodecID, "V_VP9"),
+			el(idVideo, uintEl(idPixelW, 64), uintEl(idPixelH, 48), c.el))}}
+		if tr := open(t, f.bytes()).Tracks()[0]; tr.Turn != c.want || tr.Width != 64 || tr.Height != 48 {
+			t.Errorf("%s: %+v, want %+v", c.name, tr, c.want)
+		}
 	}
 }

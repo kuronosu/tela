@@ -66,7 +66,8 @@ func (v *video) start() error {
 	// Unaligned, or the crop at the left is not exact. Before 7, one of H.264 that starts at
 	// a key frame that is no IDR takes all for incomplete until it has given some pictures,
 	// and leaves out a short rest.
-	in := []string{"-threads", strconv.Itoa(v.threads), "-flags", "+unaligned+output_corrupt"}
+	// A message in the stream may ask to turn the pictures: the player does, as the file says.
+	in := []string{"-threads", strconv.Itoa(v.threads), "-flags", "+unaligned+output_corrupt", "-noautorotate"}
 	if v.stream.Codec == media.H264 && v.stream.Reorder > 0 {
 		// It counts how many pictures wait for others as package nal does, and does not
 		// find it out after giving some in another order.

@@ -10,6 +10,9 @@ ffmpeg $src $o -c:v libx264 -profile:v baseline -crf 34 -g 8 -color_range pc -co
 	-vf scale=out_range=pc:out_color_matrix=smpte170m h264-baseline.mp4
 ffmpeg $src $o -c:v libx264 -profile:v high -crf 34 -g 8 -bf 3 -refs 4 -x264-params b-pyramid=normal:open-gop=1 h264-high.mp4
 ffmpeg -i h264-high.mp4 -c copy -bsf:v h264_metadata=crop_left=6:crop_top=4 h264-corner.mp4
+# To be turned, by the file and by a message in the stream, for which its md5 wants -noautorotate.
+ffmpeg -display_rotation 90 -i h264-baseline.mp4 -frames:v 8 -c copy -fflags +bitexact \
+	-bsf:v h264_metadata=display_orientation=insert:rotate=90 h264-turned.mp4
 ffmpeg -f lavfi -i testsrc2=size=130x76:rate=10 -frames:v 16 -fflags +bitexact -pix_fmt yuv420p -c:v libx264 \
 	-crf 36 -g 8 -flags +ildct+ilme+bitexact h264-interlaced.mp4
 ffmpeg $src $o -c:v libx265 -crf 34 -g 8 -tag:v hvc1 -colorspace bt709 \

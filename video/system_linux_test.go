@@ -138,3 +138,13 @@ func TestSystemTwoPlayers(t *testing.T) {
 	}
 	noProcesses(t)
 }
+
+// One that ffmpeg decodes is turned once, though its stream asks for it too.
+func TestSystemTurned(t *testing.T) {
+	withSystem(t)
+	data, err := os.ReadFile("../internal/video/sysdec/testdata/h264-turned.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectTurned(t, data, 350*time.Millisecond)
+}

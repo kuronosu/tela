@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kuronosu/tela/internal/orient"
 	"github.com/kuronosu/tela/internal/video/container/internal/cio"
 	"github.com/kuronosu/tela/internal/video/media"
 )
@@ -77,6 +78,7 @@ type movie struct {
 	frag      bool // mvex: the file has fragments
 	mehd      bool // the duration is that of the fragments too
 	tags      map[string]string
+	turn      orient.Turn // of every track, after its own
 }
 
 func parseMoov(b []byte, size int64) (*movie, error) {
@@ -100,6 +102,8 @@ func parseMoov(b []byte, size int64) (*movie, error) {
 		if !p.bad && dur != math.MaxUint64 {
 			m.duration = cio.Time(int64(min(dur, math.MaxInt64)), 1, m.timescale)
 		}
+		p.skip(4 + 2 + 2 + 8)
+		m.turn = p.turn()
 	}
 	trexes := map[uint32]trex{}
 	if mvex := find(b, "mvex"); mvex != nil {
@@ -191,7 +195,8 @@ func parseTrak(b []byte, m *movie, trexes map[uint32]trex, size int64) (*track, 
 		} else {
 			p.skip(8)
 		}
-		p.skip(8 + 2 + 2 + 2 + 2 + 36)
+		p.skip(8 + 2 + 2 + 2 + 2)
+		t.info.Turn = p.turn().Then(m.turn)
 		tkW, tkH = p.u32()>>16, p.u32()>>16
 		if p.bad {
 			return nil, errf("short track header")
@@ -266,6 +271,24 @@ func parseTrak(b []byte, m *movie, trexes map[uint32]trex, size int64) (*track, 
 		t.info.FrameRate = t.frameRate()
 	}
 	return t, nil
+}
+
+// turn reads a transformation matrix, by whose rows (a, b), (c, d) a point goes to
+// (ax+cy, bx+dy). As in browsers and ffmpeg, one that is not of quarters and
+// mirrors does nothing.
+func (b *buf) turn() orient.Turn {
+	xx, xy := int32(b.u32()), int32(b.u32())
+	b.skip(4)
+	yx, yy := int32(b.u32()), int32(b.u32())
+	b.skip(4 + 12)
+	switch {
+	case b.bad:
+	case xy == 0 && yx == 0 && xx != 0 && yy != 0:
+		return orient.Turn{FlipX: xx < 0, FlipY: yy < 0}
+	case xx == 0 && yy == 0 && xy != 0 && yx != 0:
+		return orient.Turn{Swap: true, FlipX: yx < 0, FlipY: xy < 0}
+	}
+	return orient.Turn{}
 }
 
 // language reads the packed ISO 639-2/T code of mdhd; "" for und.

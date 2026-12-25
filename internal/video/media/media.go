@@ -1,7 +1,7 @@
 // Package media holds the types that the pieces of video share (ADR-341):
 // what a container says about its tracks, the packets it gives, the frames
-// a decoder returns and the registry of decoders. It imports nothing from
-// Tela, so containers, decoders and the player stay apart.
+// a decoder returns and the registry of decoders. It imports only a leaf package
+// of Tela's, so containers, decoders and the player stay apart.
 package media
 
 import (
@@ -10,6 +10,8 @@ import (
 	"io"
 	"sync"
 	"time"
+
+	"github.com/kuronosu/tela/internal/orient"
 )
 
 // Codec names what a track holds.
@@ -84,6 +86,9 @@ type Track struct {
 	Width, Height               int
 	DisplayWidth, DisplayHeight int
 	FrameRate                   float64
+	// Turn is how the frames are turned to be shown, as a phone writes what it
+	// films upright. The sizes above, and the frames of a decoder, are before it.
+	Turn orient.Turn
 
 	// Audio: the sample rate and the number of channels.
 	SampleRate int
