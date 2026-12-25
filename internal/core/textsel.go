@@ -75,8 +75,8 @@ import (
 // a press that an aria press hook handled (React Aria's usePress sets
 // user-select: none on the pressed element), nor a Mac context click;
 // such a press leaves the selection as it is. A press on a link clears
-// it and starts none (Chromium would drag the link). Touch selects
-// nothing (no touch selection yet). Otherwise the press puts a
+// it and starts none (Chromium would drag the link). A finger selects
+// with a long press (touchsel.go). Otherwise the press puts a
 // collapsed selection (a caret, which shows nothing) at the position
 // under the pointer, which clears what was selected; with Shift it
 // extends the selection instead (from the anchor; under the Mac flavor
@@ -155,6 +155,9 @@ type textSel struct {
 	// drag is the pointer whose moves extend the selection, until its
 	// release.
 	drag *pointerState
+	// off is where the end that a finger drags is from the finger, and from
+	// where it began (touchsel.go).
+	off, from gfx.Point
 	// inSel is a single press inside the selection, at the device pixel
 	// pressAt (devicePixel), which a drag past the slop drags and a
 	// release in that pixel clears.
@@ -696,6 +699,9 @@ func (t *Tree) clearSel() {
 	s.root, s.anchor, s.focus = nil, selPos{}, selPos{}
 	s.unit, s.ustart, s.uend = selChar, selPos{}, selPos{}
 	s.drag, s.inSel = nil, nil
+	if t.touch.mode == touchStatic {
+		t.touchOff()
+	}
 	t.refreshHighlights()
 }
 
@@ -1202,9 +1208,9 @@ func canStartSel(el *Element) (ok, link bool) {
 func (t *Tree) selPress(ps *pointerState, target *Element) {
 	s := &t.tsel
 	s.drag, s.inSel = nil, nil
-	if ps.key.kind == platform.PointerTouch || ps.noSelect ||
+	if ps.noSelect ||
 		t.flavor == platform.FlavorMac && ps.mods&platform.ModCtrl != 0 {
-		return // no touch selection; a Mac context click
+		return // a press of package aria's; a Mac context click
 	}
 	if isTextFieldEl(target) {
 		t.clearSel() // the field's own selection (focusing it cleared this)
@@ -1345,6 +1351,13 @@ func (t *Tree) selDragTo(ps *pointerState) {
 		t.clearSel()
 		return
 	}
+	if ps.key.kind == platform.PointerTouch {
+		p := ps.pos.Add(s.off)
+		if pos, ok := t.posAt(s.root, p); ok && (s.unit != selChar || pos.bx != s.anchor.bx || pos.cur.Offset != s.anchor.cur.Offset) {
+			t.selExtendTo(pos, p, false) // a finger leaves a character at least
+		}
+		return
+	}
 	if pos, ok := t.posAtPointer(s.root, ps); ok {
 		t.selExtendTo(pos, ps.pos, false)
 	}
@@ -1431,6 +1444,16 @@ func (t *Tree) selAutoscroll(move bool) bool {
 		return false
 	}
 	r := gfx.Rect{X0: ps.pos.X, Y0: ps.pos.Y, X1: ps.pos.X + 1, Y1: ps.pos.Y + 1}
+	touch := ps.key.kind == platform.PointerTouch
+	k := float32(1)
+	if touch {
+		if d := ps.pos.Sub(s.from); max(d.X, -d.X, d.Y, -d.Y) <= touchHandle/2 {
+			return false // where it began, it may be near an edge
+		}
+		if move {
+			k = touchSpeed * t.touchStep()
+		}
+	}
 	moved := false
 	for b := s.anchor.bx; ; {
 		cb := containingBlock(b)
@@ -1439,6 +1462,15 @@ func (t *Tree) selAutoscroll(move bool) bool {
 		}
 		if sc := cb.scr; sc != nil && (sc.userX || sc.userY) {
 			c := t.clientRect(cb)
+			if touch {
+				// A finger does not go past the edge of a screen.
+				if c.Width() > 3*touchBelt {
+					c.X0, c.X1 = c.X0+touchBelt, c.X1-touchBelt
+				}
+				if c.Height() > 3*touchBelt {
+					c.Y0, c.Y1 = c.Y0+touchBelt, c.Y1-touchBelt
+				}
+			}
 			d := gfx.Point{X: nearest(r.X0, r.X1, c.X0, c.X1), Y: nearest(r.Y0, r.Y1, c.Y0, c.Y1)}
 			if !sc.userX {
 				d.X = 0
@@ -1447,7 +1479,7 @@ func (t *Tree) selAutoscroll(move bool) bool {
 				d.Y = 0
 			}
 			from := sc.pos
-			to := sc.clamp(from.Add(sc.flip(d)))
+			to := sc.clamp(from.Add(sc.flip(times(d, k))))
 			if to != from {
 				if !move {
 					return true

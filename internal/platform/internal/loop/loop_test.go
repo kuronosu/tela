@@ -567,6 +567,22 @@ func TestQueuePointer(t *testing.T) {
 	if want := "[2 4 5 6 7 8 9 10]"; fmt.Sprint(got) != want {
 		t.Errorf("queued pointer events = %v, want %s", got, want)
 	}
+
+	// Two fingers that move together: each keeps its last move, and a press ends
+	// what the later ones may replace.
+	got = nil
+	for _, e := range []struct {
+		id platform.PointerID
+		a  platform.PointerAction
+		x  float32
+	}{{1, platform.PointerMove, 11}, {2, platform.PointerMove, 21}, {1, platform.PointerMove, 12}, {2, platform.PointerMove, 22},
+		{3, platform.PointerDown, 31}, {1, platform.PointerMove, 13}, {2, platform.PointerMove, 23}, {1, platform.PointerMove, 14}} {
+		r.l.QueuePointer(b, platform.PointerEvent{Action: e.a, Kind: platform.PointerTouch, ID: e.id, Pos: platform.Point{X: e.x}})
+	}
+	r.pass()
+	if want := "[12 22 31 14 23]"; fmt.Sprint(got) != want {
+		t.Errorf("the events of the fingers = %v, want %s", got, want)
+	}
 }
 
 // TestQueuePointerMotion: joining moves loses none of a locked mouse's

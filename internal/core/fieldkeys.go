@@ -301,6 +301,9 @@ func (t *Tree) fieldEdit(f *field, r edit.Result, composing bool) {
 	}
 	f.raw = raw
 	f.edited = true
+	if t.touch.f == f {
+		t.touchOff()
+	}
 	t.fieldStates(f)
 	if f.bind != nil {
 		f.bind.storeUI(raw)
@@ -352,6 +355,10 @@ func (f *field) checkSelect(bool) {
 type fieldDrag struct {
 	f  *field
 	ps *pointerState
+	// off is where the end of the selection is from the finger that has its
+	// handle, and caret that the handle is the caret's (touchsel.go).
+	off   gfx.Point
+	caret bool
 }
 
 // fieldPoint returns the window point p in the coordinates of f's text
@@ -417,7 +424,28 @@ func (t *Tree) fieldDragTo(d *fieldDrag) {
 		t.in.fdrag = nil
 		return
 	}
-	t.fieldDragAt(f, t.fieldPoint(f, d.ps.pos))
+	t.fieldDragBy(d, t.fieldPoint(f, d.ps.pos.Add(d.off)))
+}
+
+// fieldDragBy is fieldDragAt for the drag d, or moves the caret when its
+// handle is dragged. A finger leaves a character selected at least.
+func (t *Tree) fieldDragBy(d *fieldDrag, pt gfx.Point) {
+	f := d.f
+	if d.ps.key.kind == platform.PointerTouch {
+		lay := f.layout()
+		if lay == nil {
+			return
+		}
+		c := lay.HitTest(pt.X, pt.Y)
+		switch sel := f.ed.Selection(); {
+		case d.caret && c != sel.Focus:
+			t.fieldSet(f, f.ed.Reselect(text.CaretSelection(c)))
+			return
+		case d.caret, t.touch.drag != nil && c.Offset == sel.Anchor.Offset:
+			return
+		}
+	}
+	t.fieldDragAt(f, pt)
 }
 
 // fieldDragAt extends the selection of f to pt, in the coordinates of its
@@ -481,7 +509,7 @@ func (t *Tree) fieldAutoscrolling() bool {
 		return false
 	}
 	f := d.f
-	pt := t.fieldPoint(f, d.ps.pos)
+	pt := t.fieldPoint(f, d.ps.pos.Add(d.off))
 	if !f.multi {
 		left := f.scrollX
 		right := left + f.textWidth()
@@ -556,11 +584,14 @@ func (t *Tree) animateFields() {
 		t.fieldDragTo(d)
 		return
 	}
-	pt := t.fieldPoint(f, d.ps.pos)
+	pt := t.fieldPoint(f, d.ps.pos.Add(d.off))
 	if p, ok := t.textareaAutoscroll(f, pt); ok {
+		if s := f.bx.scr; d.ps.key.kind == platform.PointerTouch {
+			p = s.pos.Add(times(p.Sub(s.pos), min(touchSpeed*t.touchStep(), 1)))
+		}
 		t.scrollDirect(f.bx.scr, p)
 	}
-	t.fieldDragAt(f, pt)
+	t.fieldDragBy(d, pt)
 }
 
 // isTextFieldEl reports whether el is a text field.

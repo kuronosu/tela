@@ -644,6 +644,9 @@ func (t *Tree) unmountField(el *Element) {
 	if t.in.fsel != nil && t.in.fsel.f == f {
 		t.in.fsel = nil
 	}
+	if t.touch.f == f {
+		t.touchOff()
+	}
 	if t.dnd.caret == f {
 		t.dnd.caret = nil
 	}

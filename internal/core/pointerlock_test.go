@@ -139,10 +139,11 @@ func TestPointerLockEvents(t *testing.T) {
 	x.w.Inject(platform.ScrollEvent{Pos: platform.Point{X: 150, Y: 50}, Delta: platform.Point{Y: 7}})
 	x.settle()
 	x.want(t, "the wheel", "a:wheel(7)")
-	// A finger is not the mouse. It takes the focus to b, and so the lock from a.
+	// A finger is not the mouse. It takes the focus to b when it goes up, and
+	// so the lock from a.
 	x.send(platform.PointerEvent{Action: platform.PointerDown, Kind: platform.PointerTouch, ID: 1, Pos: platform.Point{X: 150, Y: 50}, Button: platform.ButtonPrimary, Buttons: 1},
 		platform.PointerEvent{Action: platform.PointerUp, Kind: platform.PointerTouch, ID: 1, Pos: platform.Point{X: 150, Y: 50}, Button: platform.ButtonPrimary})
-	x.want(t, "a touch", "b:enter b:down a:false b:up b:click b:leave")
+	x.want(t, "a touch", "b:enter b:down b:up a:false b:click b:leave")
 	x.lock()
 	x.send(motion(1, 0))
 	x.take()

@@ -679,8 +679,10 @@ func (t *Tree) mount(parent *Element, e *flatEntry) *Element {
 		scope: e.scope, sub: e.sub, key: e.key, keyed: e.keyed, mounted: true,
 		inert: parent.inert, outside: inheritOutside(parent),
 	}
-	if d.chrome {
-		el.outside = outsideNo // the fallback title bar stays alive (chrome.go)
+	if d.chrome || d.touchUI {
+		// The fallback title bar stays alive (chrome.go), and so do the
+		// handles and the menu of a selection (touchsel.go).
+		el.outside = outsideNo
 	}
 	t.stats.Mounts++
 	switch d.kind {

@@ -43,9 +43,9 @@ func TestMenubarPressSwitchesWithASubmenuOpen(t *testing.T) {
 	app.ExpectCount(menuNamed("Edit"), 1)
 	app.ExpectCount(menuNamed("File"), 0)
 	app.ExpectCount(barItem("Email link"), 0)
-	// As without a submenu: the touch's focus closes File, its release
-	// opens Edit.
-	if got := fmt.Sprint(opened); got != "[filetrue filefalse edittrue]" {
+	// One call, for the menu that opens, as OnOpenChange has it: the focus of
+	// a touch comes at its release, with the click (ADR-410).
+	if got := fmt.Sprint(opened); got != "[filetrue edittrue]" {
 		t.Errorf("OnOpenChange %s", got)
 	}
 	// A press outside still closes everything.

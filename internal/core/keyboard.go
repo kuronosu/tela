@@ -210,6 +210,7 @@ func (t *Tree) HandleKey(e platform.KeyEvent) {
 	}
 	t.fixFocus()
 	if e.Action == platform.KeyPress {
+		t.touchOff()
 		// A focus lost inside a containing scope by a commit whose frame
 		// has not run yet comes back first, so the key reaches the scope
 		// (Escape closes the dialog). Not before a keyup: the keydown that

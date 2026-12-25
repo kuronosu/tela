@@ -101,10 +101,14 @@ type barProps struct {
 // rootNode returns the node of the root element: the root classes, the
 // app's root and, while it is shown, the bar.
 func (t *Tree) rootNode() node {
-	kids := make([]node, 1, 2)
+	kids := make([]node, 1, 3)
 	kids[0] = t.chrome.content
 	if t.chrome.shown {
 		kids = append(kids, nodeOf(ComponentProps(fallbackBar, t.chrome.props, Key(chromeKey{})), "the title bar is"))
+	}
+	if t.touch.ui != (touchUI{}) {
+		// The handles and the menu of a touch selection (touchsel.go).
+		kids = append(kids, nodeOf(ComponentProps(touchPortal, t.touch.ui, Key(touchKey{})), "the touch selection is"))
 	}
 	return node{&desc{kind: nodeElement, elem: style.KindRoot, classes: t.rootClasses, children: kids}}
 }

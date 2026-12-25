@@ -85,6 +85,8 @@ type desc struct {
 	portal bool
 	// chrome marks the root of the fallback title bar (chrome.go).
 	chrome bool
+	// touchUI marks the portal of the touch selection (touchsel.go).
+	touchUI bool
 	// The engine props of package aria (ADR-096): a floating element
 	// (floating.go), an overlay (overlay.go) and the Inert prop.
 	float   *FloatOptions

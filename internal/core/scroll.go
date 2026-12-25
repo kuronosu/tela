@@ -1355,7 +1355,7 @@ func (t *Tree) panRecognizer(s *scroller, ps *pointerState, allow touchAllow) *g
 		OnStart: func(gesture.DragUpdate) {
 			s.stop()
 			t.breakLatch()
-			ps.panned = true
+			ps.panned, ps.tap = true, nil
 			t.in.clicks.Reset()
 			ps.outside = nil
 			// The press is over: active: ends when the scroll starts,

@@ -445,6 +445,8 @@ type Tree struct {
 	// (winregion.go); chrome is the fallback title bar (chrome.go).
 	reg    regionState
 	chrome chromeState
+	// touch is the selection made with a finger (touchsel.go).
+	touch touchSel
 	// dnd is the state of drag and drop (dnd.go).
 	dnd dndState
 
@@ -798,6 +800,7 @@ func (t *Tree) Frame() (dl *gfx.DisplayList, changed bool) {
 	if t.fireScrollEvents() {
 		t.ApplyUpdates()
 	}
+	t.syncTouch() // touchsel.go
 	if !t.changed && !t.repaint && t.lastDL != nil {
 		// Nothing to build or lay out. The layout effects of builds that
 		// changed nothing (a Mount of the same content) run, then the caret
@@ -928,6 +931,10 @@ func (t *Tree) afterFrame() {
 	}
 	t.scr.stale = false
 	t.frev.hold = false
+	if t.touch.again {
+		t.touch.again = false
+		t.requestRepaint()
+	}
 	if t.dirRebuild {
 		// UseDirection readers marked by a late style phase: the next
 		// frame builds them.
@@ -965,7 +972,7 @@ func (t *Tree) afterFrame() {
 // built once. The queue catches whatever the descent did not reach,
 // shallowest first.
 func (t *Tree) buildPhase() {
-	if len(t.buildQ) == 0 && !t.chrome.check {
+	if len(t.buildQ) == 0 && !t.chrome.check && !t.touch.check {
 		return
 	}
 	t.buildLocked()
@@ -983,7 +990,7 @@ func (t *Tree) buildLocked() { t.withBuildLock(t.buildQueued) }
 func (t *Tree) buildQueued() {
 	// The builds may mount, unmount or exit overlays (overlay.go).
 	defer t.syncModal()
-	for len(t.buildQ) > 0 || t.chrome.check {
+	for len(t.buildQ) > 0 || t.chrome.check || t.touch.check {
 		q := t.buildQ
 		t.buildQ = nil
 		if t.root != nil && t.root.dirtyKids {
@@ -1000,6 +1007,9 @@ func (t *Tree) buildQueued() {
 			// drag areas they mounted or unmounted (chrome.go), in this
 			// frame.
 			t.syncChrome()
+		}
+		if len(t.buildQ) == 0 && t.touch.check {
+			t.applyTouch()
 		}
 	}
 	t.gameFocus() // a view mounted or unmounted

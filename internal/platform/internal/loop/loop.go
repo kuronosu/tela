@@ -255,14 +255,21 @@ func (l *Loop[W]) Enqueue(w W, e platform.Event) {
 }
 
 // QueuePointer queues e for w like Enqueue, coalescing consecutive motion:
-// a PointerMove that directly follows a queued PointerMove of the same
-// window with the same buttons and modifiers replaces it in place, with the
-// Motion of both.
+// a PointerMove that follows a queued PointerMove of the same pointer and
+// window, with the same buttons and modifiers and with nothing but moves
+// between, replaces it in place, with the Motion of both.
 func (l *Loop[W]) QueuePointer(w W, e platform.PointerEvent) {
-	if n := len(l.queue); n > 0 && e.Action == platform.PointerMove {
-		last := &l.queue[n-1]
-		if prev, ok := last.ev.(platform.PointerEvent); ok && last.w == w && last.fn == nil && !last.configure &&
-			prev.Action == platform.PointerMove && prev.Buttons == e.Buttons && prev.Mods == e.Mods {
+	// Fingers that move together take turns.
+	for i := len(l.queue) - 1; i >= 0 && e.Action == platform.PointerMove; i-- {
+		last := &l.queue[i]
+		prev, ok := last.ev.(platform.PointerEvent)
+		if !ok || last.w != w || last.fn != nil || last.configure || prev.Action != platform.PointerMove {
+			break
+		}
+		if prev.Kind == e.Kind && prev.ID == e.ID {
+			if prev.Buttons != e.Buttons || prev.Mods != e.Mods {
+				break
+			}
 			e.Motion.X += prev.Motion.X
 			e.Motion.Y += prev.Motion.Y
 			last.ev = e
