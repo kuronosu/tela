@@ -61,6 +61,25 @@ func (c clipboard) WriteText(s string) error {
 	return nil
 }
 
+// PrimaryText returns the text of the primary selection
+// (platform.PrimarySelection).
+func (b *Backend) PrimaryText() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.primary
+}
+
+func (c clipboard) ReadPrimary(done func(string, error)) {
+	c.post(func() { done(c.b.PrimaryText(), nil) })
+}
+
+func (c clipboard) WritePrimary(s string) error {
+	c.b.mu.Lock()
+	c.b.primary = s
+	c.b.mu.Unlock()
+	return nil
+}
+
 func (c clipboard) ReadTypes(done func([]string, error)) error {
 	if done == nil {
 		panic("headless: Clipboard.ReadTypes called with a nil callback")

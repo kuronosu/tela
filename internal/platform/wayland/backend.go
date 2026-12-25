@@ -67,6 +67,8 @@ type Backend struct {
 	fractionalScale *protocols.WpFractionalScaleManagerV1
 	viewporter      *protocols.WpViewporter
 	dataManager     *protocols.WlDataDeviceManager // nil without a clipboard
+	// primaryManager is nil without a primary selection (primary.go).
+	primaryManager *protocols.ZwpPrimarySelectionDeviceManagerV1
 	// textInputManager is nil without zwp_text_input_manager_v3: then
 	// SetTextInput only records the state (textinput.go).
 	textInputManager *protocols.ZwpTextInputManagerV3
@@ -324,6 +326,8 @@ func (b *Backend) onGlobal(e protocols.WlRegistryGlobalEvent) {
 		}
 	case protocols.WlDataDeviceManagerInterfaceName:
 		b.bindDataDeviceManager(e.Name, e.Version)
+	case protocols.ZwpPrimarySelectionDeviceManagerV1InterfaceName:
+		b.bindPrimaryManager(e.Name)
 	case protocols.ZwpTextInputManagerV3InterfaceName:
 		b.bindTextInputManager(e.Name, e.Version)
 	case protocols.WlSeatInterfaceName:

@@ -620,10 +620,20 @@ func (b *Backend) Notify(kind string, payload []byte) error { return b.ctl.notif
 
 type clipboard struct{ b *Backend }
 
+var _ platform.PrimarySelection = clipboard{}
+
 func (c clipboard) ReadText(done func(string, error)) {
 	if done == nil {
 		panic("remote: Clipboard.ReadText called with a nil callback")
 	}
+	c.readText(false, done)
+}
+
+// ReadPrimary reads the primary selection of the host's backend, "" when it
+// has none.
+func (c clipboard) ReadPrimary(done func(string, error)) { c.readText(true, done) }
+
+func (c clipboard) readText(primary bool, done func(string, error)) {
 	b := c.b
 	b.mu.Lock()
 	if err := b.lost; err != nil {
@@ -638,6 +648,7 @@ func (c clipboard) ReadText(done func(string, error)) {
 	b.mu.Unlock()
 	e := newMsg(msgClipRead)
 	e.u32(id)
+	e.boolean(primary)
 	if err := b.c.send(e.bytes()); err != nil {
 		b.mu.Lock()
 		delete(b.clip, id)
@@ -647,8 +658,13 @@ func (c clipboard) ReadText(done func(string, error)) {
 	}
 }
 
-func (c clipboard) WriteText(s string) error {
+func (c clipboard) WriteText(s string) error { return c.writeText(s, false) }
+
+func (c clipboard) WritePrimary(s string) error { return c.writeText(s, true) }
+
+func (c clipboard) writeText(s string, primary bool) error {
 	e := newMsg(msgClipWrite)
 	e.str(s)
+	e.boolean(primary)
 	return c.b.c.send(e.bytes())
 }

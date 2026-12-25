@@ -191,6 +191,10 @@ type pointerState struct {
 	sideTaken bool
 	// middle is the link that a middle press may open (newtab.go).
 	middle *Element
+	// onCaret: the press is on the caret of the focused field; pasteIn is the
+	// field whose caret a middle press put, for its release (selclicks.go).
+	onCaret bool
+	pasteIn *field
 	// hit is what the last hit test at the pointer found (hitPointer).
 	hit pointerHit
 }
@@ -438,6 +442,9 @@ func (t *Tree) pointerDown(ps *pointerState, e platform.PointerEvent, prev platf
 		// The default action of a primary mousedown moves the focus
 		// (focus.go); cancelling pointerdown or mousedown prevents it. A
 		// press on a scrollbar does not move it.
+		if prev == 0 && bar.s == nil {
+			t.contextPress(ps, target)
+		}
 		if prev == 0 && e.Button == platform.ButtonPrimary && !prevented && bar.s == nil {
 			focused := t.foc.el == target
 			t.mouseFocus(target)
@@ -450,6 +457,7 @@ func (t *Tree) pointerDown(ps *pointerState, e platform.PointerEvent, prev platf
 	}
 	if e.Button == platform.ButtonMiddle {
 		ps.middlePress(t, target, prevented)
+		t.primaryPress(ps, target, prevented || bar.s != nil)
 	}
 	if e.Button != platform.ButtonPrimary || ps.pressing {
 		return
@@ -509,6 +517,7 @@ func (t *Tree) pointerUp(ps *pointerState, e platform.PointerEvent) {
 	}
 	if e.Button == platform.ButtonMiddle {
 		ps.middleRelease(t, target, prevented)
+		t.primaryRelease(ps, prevented)
 	}
 	ctxClick := false
 	if e.Button == platform.ButtonPrimary && ps.pressing {
@@ -526,6 +535,7 @@ func (t *Tree) pointerUp(ps *pointerState, e platform.PointerEvent) {
 		ps.down = nil
 	}
 	if (e.Button == platform.ButtonSecondary || ctxClick) && ps.primary && !ps.panned {
+		t.contextSelect(ps, target) // selclicks.go
 		fire(t, evContextMenu, target, t.mouseEvent(ps, e.Button, ps.clickCount), true)
 		t.flushDiscrete()
 	}

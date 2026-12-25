@@ -28,11 +28,8 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Font memory (ADR-279):** go-text gets the full glyf and gvar of a variable font without HVAR or GPOS lookups, and of any font with kerx. A CFF CJK collection takes about 198 MiB of heap in go-text's parser. COLR glyphs that use the foreground color get the alpha of a translucent text color twice (to check against Chromium).
 - **Text fields:** `AutoFocus` puts the caret at the start of the value (to check against Chromium).
 - **Selection (ADR-271):**
-  - `select-none` and `selection:` on a span inside a selectable paragraph are ignored.
-  - Images in a selection get no tint, and the copy is plain text only.
-  - There is no Linux PRIMARY selection, no trailing space on a Windows double click and no word selection on a Mac right click.
-  - A selection is cleared when the `VirtualList` row of one of its ends unmounts, and an app cannot cancel its drag.
-  - In a `relative` span with insets the selection is painted under the span's background, and placing the caret ignores the vertical offset. The highlight of a line break uses the paragraph's own text even when a positioned span ends the line.
+  - The copy is plain text only, and an app cannot cancel the drag of a selection.
+  - A selection that covers more than 256 rows of a `VirtualList` is cleared when the row of one of its ends unmounts. One with both ends outside the list copies only the rows that are mounted.
 - **i18n (ADR-266):** plural rules are CLDR 32's, from x/text, so Icelandic and Macedonian pick other compact and currency-name forms than ICU for some numbers. Compact percentages use the percent pattern (ICU: the percent unit's). Currency names and compact patterns cover the 113 generated locales, and a currency that no region uses today shows its code. Skeletons have no rounding increments, cash digits, integer width, units, per mille, nor options after `scientific/`. ICU 78.3 and cldr-json 48 differ in a few places (fr-CH grouping, currency formats of the new European English locales, currency names in `my`).
 
 ### Layout, drawing and input

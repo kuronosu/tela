@@ -20,8 +20,8 @@ import (
 	"github.com/kuronosu/tela/internal/platform/wayland/wire"
 )
 
-// The clipboard is the wl_data_device selection of a seat (no primary
-// selection); drag and drop shares the device (dnd.go). See the package
+// The clipboard is the wl_data_device selection of a seat (primary.go has the
+// primary selection); drag and drop shares the device (dnd.go). See the package
 // documentation for the model; the quirks handled here:
 //
 //   - Ownership. The compositor confirms a set_selection only indirectly:
@@ -330,10 +330,19 @@ func convertRead(mime, target string, data []byte) []byte {
 
 // --- writing ---
 
-// newDataSource creates a wl_data_source serving data: every entry under
-// each of its platform.SelectionTargets (an entry's own type wins over
-// another entry's alias of the same name), plus the source's marker.
+// newDataSource creates a wl_data_source serving data (serveData).
 func (b *Backend) newDataSource(data platform.Data) *dataSource {
+	wl := b.dataManager.CreateDataSource()
+	src := b.serveData(data, wl.Offer)
+	src.wl = wl
+	wl.SetSendHandler(func(e protocols.WlDataSourceSendEvent) { b.serve(src, e.MimeType, e.Fd) })
+	return src
+}
+
+// serveData returns what a source serves for data and offers its targets:
+// every entry under each of its platform.SelectionTargets (an entry's own type
+// wins over another entry's alias of the same name), plus the source's marker.
+func (b *Backend) serveData(data platform.Data, offer func(mime string)) *dataSource {
 	src := &dataSource{data: data, marker: sourceMarker(), served: map[string]int{}}
 	for i, e := range data {
 		src.served[e.Type] = i
@@ -350,12 +359,10 @@ func (b *Backend) newDataSource(data platform.Data) *dataSource {
 			}
 		}
 	}
-	src.wl = b.dataManager.CreateDataSource()
-	src.wl.SetSendHandler(func(e protocols.WlDataSourceSendEvent) { b.serve(src, e.MimeType, e.Fd) })
 	for _, t := range targets {
-		src.wl.Offer(t)
+		offer(t)
 	}
-	src.wl.Offer(src.marker)
+	offer(src.marker)
 	return src
 }
 
@@ -443,10 +450,10 @@ func latin1(s string) []byte {
 
 // --- reading ---
 
-// readOffer starts reading target from offer o into a pipe. done is always
-// posted to the loop, never called from here; it gets the bytes (non-nil,
-// possibly empty) or an error.
-func (b *Backend) readOffer(o *dataOffer, target string, done func([]byte, error)) {
+// readOffer starts reading target from an offer, whose receive request is
+// given, into a pipe. done is always posted to the loop, never called from
+// here; it gets the bytes (non-nil, possibly empty) or an error.
+func (b *Backend) readOffer(receive func(mime string, fd int), target string, done func([]byte, error)) {
 	var p [2]int
 	if err := unix.Pipe2(p[:], unix.O_CLOEXEC); err != nil {
 		b.loop.Post(func() { done(nil, fmt.Errorf("wayland: cannot create a pipe to read %s: %w", target, err)) })
@@ -460,7 +467,7 @@ func (b *Backend) readOffer(o *dataOffer, target string, done func([]byte, error
 	}
 	// The request carries a duplicate of the write end; ours is closed at
 	// once, so the read end sees EOF when the source closes its copy.
-	o.wl.Receive(target, p[1])
+	receive(target, p[1])
 	unix.Close(p[1])
 	b.transfers = append(b.transfers, &transfer{fd: p[0], target: target, done: done, deadline: b.Now() + b.transferTimeout})
 }
@@ -482,7 +489,7 @@ func (d *dataDevice) readSelection(done func(string, error)) {
 		b.loop.Post(func() { done("", nil) }) // empty, or no text in it
 		return
 	}
-	b.readOffer(d.selection, mime, func(data []byte, err error) {
+	b.readOffer(d.selection.wl.Receive, mime, func(data []byte, err error) {
 		if err != nil {
 			done("", err)
 			return
@@ -524,7 +531,7 @@ func (d *dataDevice) readData(mime string, done func([]byte, error)) {
 		b.loop.Post(func() { done(nil, nil) })
 		return
 	}
-	b.readOffer(d.selection, target, func(data []byte, err error) {
+	b.readOffer(d.selection.wl.Receive, target, func(data []byte, err error) {
 		if err != nil {
 			done(nil, err)
 			return

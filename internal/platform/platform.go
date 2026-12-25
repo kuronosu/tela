@@ -626,6 +626,19 @@ func DoubleClickTime(interval time.Duration) time.Duration {
 	return DefaultDoubleClickInterval
 }
 
+// PrimarySelection is implemented by the Clipboard of a backend with a
+// primary selection (X11's PRIMARY, Wayland's zwp_primary_selection_v1): the
+// text last selected in any application, which a middle click pastes. It is
+// apart from the clipboard. Its methods must be called on the UI thread.
+type PrimarySelection interface {
+	// ReadPrimary requests the text of the primary selection; done is called
+	// as Clipboard.ReadText's.
+	ReadPrimary(done func(text string, err error))
+	// WritePrimary makes text the primary selection. It returns
+	// ErrUnsupported when the display server has none.
+	WritePrimary(text string) error
+}
+
 // Clipboard is the system clipboard (on X11, the CLIPBOARD selection).
 // Methods must be called on the UI thread. It carries [Data]: the
 // well-known MIME types mapped onto the OS's formats, and custom types

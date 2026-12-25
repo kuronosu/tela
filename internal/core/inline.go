@@ -255,15 +255,13 @@ func (p *painter) paintParagraph(bx *Box, origin gfx.Point, part int) {
 	// appendix E, step 8; text.Layout.InlineLayer).
 	layered := len(para.posInl) > 0
 	paintLayer := func(layer int) {
-		var rects []text.LineRect
-		var bg gfx.Color
-		var fg gfx.Paint
+		var hl selHighlight
 		if visible {
 			// The static selection (textsel.go), line by line: over the
 			// decorations of the inline elements, under the text, the
 			// part of each layer with it (Chromium paints the highlight
 			// with each text fragment).
-			rects, bg, fg = p.selHighlight(bx, layered, layer)
+			hl = p.selHighlight(bx, layered, layer)
 		}
 		fi := 0
 		for li := range l.NumLines() {
@@ -273,13 +271,13 @@ func (p *painter) paintParagraph(bx *Box, origin gfx.Point, part int) {
 				}
 			}
 			if visible {
-				p.paintSelBg(rects, origin, bg, li)
+				p.paintSelBg(hl, origin, li)
 				if layered {
 					l.PaintLineLayer(p.b, origin, li, float32(p.scale), paints, layer)
 				} else {
 					l.PaintLineRecolored(p.b, origin, li, float32(p.scale), paints)
 				}
-				p.paintSelText(l, rects, origin, fg, li, layered, layer)
+				p.paintSelText(l, hl, origin, li, layered, layer)
 			}
 			for i, k := range para.atoms {
 				if k.parent == bx && l.BoxLine(para.atomBox[i]) == li && (!layered || l.BoxLayer(para.atomBox[i]) == layer) {

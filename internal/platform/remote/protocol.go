@@ -81,7 +81,9 @@ import (
 //   - 27: platform contract v26 (ADR-403): SystemSettings.AccessKeyCues.
 //   - 28: platform contract v27 (ADR-404): the lock of the pointer,
 //     PointerLockEvent and PointerEvent.Motion.
-const ProtocolVersion = 28
+//   - 29: the primary selection (platform.PrimarySelection): a flag in
+//     msgClipRead and msgClipWrite.
+const ProtocolVersion = 29
 
 // magic opens the hello message.
 const magic = "TELA"
@@ -121,9 +123,9 @@ const (
 	msgBuffersAck // id, generation: the host mapped the buffers of that generation
 
 	// Clipboard.
-	msgClipRead  // child→host: request ID
+	msgClipRead  // child→host: request ID, primary selection
 	msgClipReply // host→child: request ID, text, error text
-	msgClipWrite // child→host: text
+	msgClipWrite // child→host: text, primary selection
 
 	// Control channel, both directions.
 	msgCtlRequest // request ID, kind, payload

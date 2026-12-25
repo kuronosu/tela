@@ -156,6 +156,9 @@ type paintIn struct {
 	lscale gfx.Point
 	mode   boxMode
 	flags  uint8
+	// sel is 1 for an image that the static selection covers, 2 in a window
+	// without the focus (its color is another).
+	sel uint8
 }
 
 // paintIn flags.
@@ -302,6 +305,12 @@ func (p *painter) inputsIn(bx *Box) paintIn {
 	}
 	if bx.el != nil && bx.mode == modeImage {
 		in.tint = bx.el.node.d.media.tintOf()
+	}
+	if bx.selTint {
+		in.sel = 1
+		if !p.t.foc.window {
+			in.sel = 2
+		}
 	}
 	if s := bx.scr; s != nil && s.chunked {
 		in.flags |= inChunked

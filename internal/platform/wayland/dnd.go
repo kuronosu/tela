@@ -288,7 +288,7 @@ func (d *dataDevice) onDrop() {
 	pending := len(want)
 	for i, t := range want {
 		target := targetFor(s.offer.mimes, t)
-		b.readOffer(s.offer, target, func(data []byte, err error) {
+		b.readOffer(s.offer.wl.Receive, target, func(data []byte, err error) {
 			if err == nil {
 				got[i], ok[i] = convertRead(t, target, data), true
 			}

@@ -404,6 +404,9 @@ func (t *Tree) fieldSelect(f *field, user bool) {
 	if user && s == e {
 		return
 	}
+	if user && t.in.fdrag == nil {
+		t.putFieldPrimary(f)
+	}
 	fire(t, evSelect, f.el, SelectEvent{Start: s, End: e}, true)
 	t.flushDiscrete()
 }
@@ -529,6 +532,9 @@ func (t *Tree) fieldPointerMove(ps *pointerState) {
 func (t *Tree) fieldPointerUp(ps *pointerState, cancel bool) {
 	if d := t.in.fdrag; d != nil && d.ps == ps {
 		t.in.fdrag = nil
+		if d.f.alive() {
+			t.putFieldPrimary(d.f)
+		}
 	}
 	if d := t.in.fsel; d != nil && d.ps == ps {
 		t.in.fsel = nil

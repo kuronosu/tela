@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 
@@ -655,6 +656,47 @@ func TestVirtualFocusedItemStaysMounted(t *testing.T) {
 	top, h := vl.port()
 	if y := itemTop(t, vl, 2); y < top || y+40 > top+h {
 		t.Errorf("row 2 at %v, outside the viewport %v + %v", y, top, h)
+	}
+}
+
+// The items that a selection covers stay mounted while they are scrolled
+// away, so it is neither cleared nor copied in part; not with too many.
+func TestVirtualSelectionStaysMounted(t *testing.T) {
+	row := func(i int) Node { return p(Class("h-[40px]"), Key(fmt.Sprint("r", i)), Textf("Row %d", i)) }
+	x := newScrollHost(t, div(p(Key("before"), Text("Before")), VirtualList(10_000, est40, row, Class("h-[400px]"))), 400, 600, Config{InstantScroll: true})
+	x.w.SetFocused(true)
+	x.settle()
+	tr := x.tree()
+	vl := onlyList(t, tr)
+	x.drag(textAt(t, tr, "r1", 0, 0), textAt(t, tr, "r3", 5, 0))
+	tr.setScroll(vl.scroller(), gfx.Point{Y: 200_000})
+	x.settle()
+	if got, want := tr.SelectedText(), "Row 1\nRow 2\nRow 3"; got != want {
+		t.Fatalf("scrolled away, the selection is %q, want %q", got, want)
+	}
+	if want := []int{1, 2, 3, vl.lo}; !slices.Equal(vl.built[:4], want) {
+		t.Errorf("built %v..., want %v", vl.built[:4], want)
+	}
+	// Extended to an item in view: what is between is too much to keep, and
+	// the selection goes with its end.
+	pt := textAt(t, tr, "r5000", 4, 0)
+	x.send(withMods(down(pt.X, pt.Y), platform.ModShift), withMods(up(pt.X, pt.Y), platform.ModShift))
+	tr.setScroll(vl.scroller(), gfx.Point{Y: 100_000})
+	x.settle()
+	if got := tr.SelectedText(); got != "" {
+		t.Errorf("a selection of 5000 items is %q", got)
+	}
+	if vl.built[0] != vl.lo {
+		t.Errorf("built %v... after it, want from %d", vl.built[:4], vl.lo)
+	}
+	// From text before the list: the items from the first.
+	tr.setScroll(vl.scroller(), gfx.Point{})
+	x.settle()
+	x.drag(textAt(t, tr, "before", 0, 0), textAt(t, tr, "r2", 5, 0))
+	tr.setScroll(vl.scroller(), gfx.Point{Y: 100_000})
+	x.settle()
+	if got, want := tr.SelectedText(), "Before\nRow 0\nRow 1\nRow 2"; got != want {
+		t.Errorf("from before the list: %q, want %q", got, want)
 	}
 }
 

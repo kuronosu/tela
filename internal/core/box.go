@@ -121,6 +121,8 @@ type Box struct {
 	// hiddenAtom reports an atomic inline that its paragraph's
 	// text-overflow or line-clamp hides: it is not painted nor hit.
 	hiddenAtom bool
+	// selTint reports an image that the static selection covers (textsel.go).
+	selTint bool
 
 	// Paint pass scratch state (painter.place): the paint-phase style and
 	// the unsnapped border box where it is painted (u: its layout

@@ -102,7 +102,11 @@ func (l *Layout) SelectedText(s Selection) string {
 // newlines and tabs kept) and text-transform, without the inline boxes. A
 // soft wrap adds nothing; text hidden by an ellipsis or line-clamp is
 // included, as Chromium copies it.
-func (l *Layout) RenderedText(s Selection) string {
+func (l *Layout) RenderedText(s Selection) string { return l.RenderedParts(s, nil) }
+
+// RenderedParts is RenderedText without the characters that part leaves out
+// (nil leaves out none).
+func (l *Layout) RenderedParts(s Selection, part PartFunc) string {
 	a, b := l.ordered(s)
 	if a.Offset >= b.Offset {
 		return ""
@@ -133,7 +137,7 @@ func (l *Layout) RenderedText(s Selection) string {
 			if r == 0 {
 				off = int(l.text.first)
 			}
-			if off >= a.Offset && off < b.Offset {
+			if off >= a.Offset && off < b.Offset && (part == nil || part(off) >= 0) {
 				sb.WriteRune(l.text.runes[r])
 			}
 		}
@@ -158,81 +162,96 @@ func (l *Layout) RenderedText(s Selection) string {
 // breaks; the last line of the paragraph is never extended. The rectangles
 // do not overlap.
 func (l *Layout) SelectionRects(s Selection, dst []gfx.Rect) []gfx.Rect {
-	return l.selectionRects(s, dst, true, true, false)
+	var buf [16]LineRect
+	for _, r := range l.selectionRectsIn(s, highlight{layer: AllLayers}, buf[:0]) {
+		dst = append(dst, r.Rect)
+	}
+	return dst
 }
 
-// HighlightRects is SelectionRects for the part of a selection that spans
-// several paragraphs (static text, ADR-271): the inline boxes are left out,
-// since the content of an atomic inline is highlighted by its own
-// paragraph, as Chromium paints it; and when more reports that the
-// selection goes on past the end of this text (into a later paragraph),
-// the break of its last selected line is highlighted too, as Chromium
-// paints the selected end of a block, also when nothing before it on that
-// line is selected (a selection that starts at the very end of the text).
-func (l *Layout) HighlightRects(s Selection, more bool, dst []gfx.Rect) []gfx.Rect {
-	return l.selectionRects(s, dst, true, false, more)
-}
+// PartFunc splits the text of a paragraph into the parts that a selection
+// treats alike (the text of one inline element): it returns the part of the
+// character at source offset off, negative for one that the selection leaves
+// out (user-select: none).
+type PartFunc func(off int) int
 
-// LineRect is a rectangle of the content of line Line of a layout.
+// LineRect is a rectangle of the content of line Line of a layout, of part
+// Part of its text (0 without a PartFunc).
 type LineRect struct {
 	gfx.Rect
-	Line int
+	Line, Part int
 }
 
 // AllLayers is the paint layer of HighlightLineRects that takes the
 // clusters of every layer.
 const AllLayers = -2
 
-// HighlightLineRects is HighlightRects with the line of each rectangle
-// (where an offset inline moved it, offset.go, it may be over another
-// line), for the clusters of paint layer layer only: AllLayers for all of
-// them; else -1 for those outside every positioned inline, k for those
-// whose innermost positioned inline is k (InlineLayer), for a paragraph
-// that paints its positioned inlines in layers of their own
-// (PaintLineLayer), so that the highlight is painted with the text it is
-// under, as Chromium paints it with each text fragment. The ellipsis and
-// the breaks of the lines are in layer -1, the paragraph's own.
-func (l *Layout) HighlightLineRects(s Selection, more bool, layer int, dst []LineRect) []LineRect {
-	k := rectSink{lines: dst, byLine: true}
-	l.selectionRectsIn(s, &k, true, false, more, int32(max(layer, AllLayers)))
-	return k.lines
+// HighlightLineRects is SelectionRects for the part of a selection that spans
+// several paragraphs (static text, ADR-271), as Chromium highlights each text
+// fragment:
+//
+//   - The inline boxes are left out, since the content of an atomic inline is
+//     highlighted by its own paragraph.
+//   - A rectangle covers the line box and the content area of its text (the
+//     ascent and descent of its font), which reaches out of the line box when
+//     the line height is small or an inline offset moves it (offset.go).
+//   - A selected line break extends the text that ends the line, so a line
+//     that ends in an inline box shows none. When more reports that the
+//     selection goes on past the end of this text (into a later paragraph),
+//     that of its last selected line shows too, also when nothing before it on
+//     that line is selected.
+//   - part (nil for one part, 0) says which text is left out, and gives each
+//     part rectangles of its own.
+//
+// Only the clusters of paint layer layer count: AllLayers for all of them;
+// else -1 for those outside every positioned inline, k for those whose
+// innermost positioned inline is k (InlineLayer), for a paragraph that paints
+// its positioned inlines in layers of their own (PaintLineLayer). The
+// ellipsis is in layer -1.
+func (l *Layout) HighlightLineRects(s Selection, more bool, layer int, part PartFunc, dst []LineRect) []LineRect {
+	h := highlight{more: more, layer: int32(max(layer, AllLayers)), part: part, static: true}
+	return l.selectionRectsIn(s, h, dst)
 }
 
-// rectSink collects the rectangles of selectionRectsIn: in rects, or with
-// their lines in lines when byLine.
-type rectSink struct {
-	rects  []gfx.Rect
-	lines  []LineRect
-	byLine bool
+// highlight is what selectionRectsIn returns the rectangles of.
+type highlight struct {
+	// static selects the rules of HighlightLineRects over those of
+	// SelectionRects.
+	static bool
+	more   bool
+	// noBreaks leaves the line breaks out.
+	noBreaks bool
+	layer    int32
+	part     PartFunc
 }
 
-func (k *rectSink) add(li int, r gfx.Rect) {
-	if k.byLine {
-		k.lines = append(k.lines, LineRect{r, li})
-	} else {
-		k.rects = append(k.rects, r)
+// partAt returns the part of the character at source offset off.
+func (h *highlight) partAt(off int) int {
+	if h.part == nil {
+		return 0
 	}
+	return h.part(off)
 }
 
-func (l *Layout) selectionRects(s Selection, dst []gfx.Rect, lineEnds, boxes, more bool) []gfx.Rect {
-	k := rectSink{rects: dst}
-	l.selectionRectsIn(s, &k, lineEnds, boxes, more, AllLayers)
-	return k.rects
+// span is a rectangle of a line before its neighbors are joined to it.
+type span struct {
+	x0, x1, y0, y1 float32
+	part           int
 }
 
-// selectionRectsIn is selectionRects for the clusters of paint layer
-// layer (AllLayers for all of them; HighlightLineRects), into out.
-func (l *Layout) selectionRectsIn(s Selection, out *rectSink, lineEnds, boxes, more bool, layer int32) {
+// selectionRectsIn appends the rectangles of selection s that h asks for to
+// dst.
+func (l *Layout) selectionRectsIn(s Selection, h highlight, dst []LineRect) []LineRect {
 	a, b := l.ordered(s)
-	if more && len(l.lines) > 0 {
+	if h.more && len(l.lines) > 0 {
 		// Past the end of the text: the end is the end of the text.
 		b = l.docEnd()
 		if before(b, a) {
 			a = b
 		}
 	}
-	if a == b && !more || len(l.lines) == 0 {
-		return
+	if a == b && !h.more || len(l.lines) == 0 {
+		return dst
 	}
 	pa := l.snap(a.Offset)
 	pb := l.snap(b.Offset)
@@ -242,66 +261,137 @@ func (l *Layout) selectionRectsIn(s Selection, out *rectSink, lineEnds, boxes, m
 		la, lb = lb, la
 	}
 	var buf [lineElemsBuf]velem
-	var spans [16][3]float32
+	var spans [16]span
 	for li := la; li <= lb; li++ {
 		ln := &l.lines[li]
 		elems := l.lineElems(int(li), buf[:0])
 		iv := spans[:0]
-		dy := float32(0) // of the element added (offset.go)
-		add := func(x0, x1 float32) {
-			if !(x1 > x0) {
+		add := func(x0, x1 float32, at span) {
+			if !(x1 > x0) || at.part < 0 {
 				return
 			}
-			if n := len(iv); n > 0 && x0 <= iv[n-1][1]+stopEpsilon && iv[n-1][2] == dy {
-				iv[n-1][1] = max(iv[n-1][1], x1)
-				return
+			at.x0, at.x1 = x0, x1
+			if n := len(iv); n > 0 && x0 <= iv[n-1].x1+stopEpsilon {
+				if p := &iv[n-1]; p.y0 == at.y0 && p.y1 == at.y1 && p.part == at.part {
+					p.x1 = max(p.x1, x1)
+					return
+				}
 			}
-			iv = append(iv, [3]float32{x0, x1, dy})
+			iv = append(iv, at)
 		}
 		// When the selection goes on past this line, its break is
 		// highlighted at the end edge.
-		brk := float32(0)
-		if lineEnds && layer < 0 && (li < lb && a.Offset < b.Offset || more && li == lb) {
-			brk = l.breakWidth(int(li))
+		brk := lineBreak{}
+		if !h.noBreaks && (li < lb && a.Offset < b.Offset || h.more && li == lb) {
+			brk = l.lineBreakAt(int(li), elems, &h)
 		}
 		if l.base == 1 {
-			add(ln.x-brk, ln.x)
+			add(brk.x0, brk.x1, brk.at)
 		}
 		for i := range elems {
 			el := &elems[i]
-			dy = el.dy
 			switch {
 			case el.ci == ciEllipsis:
-				if layer < 0 && l.selectsHidden(int(li), a, b) {
-					add(el.x0, el.x1)
+				if h.layer < 0 && l.selectsHidden(int(li), a, b, &h) {
+					add(el.x0, el.x1, l.spanAt(ln, el, &h))
 				}
-			case layer != AllLayers && l.clusterLayer(el.ci) != layer:
+			case h.layer != AllLayers && l.clusterLayer(el.ci) != h.layer:
 				// Another layer's.
 			case el.box:
 				k := l.clusterText(el.ci)
-				if boxes && !before(Cursor{k, Upstream}, a) && !before(b, Cursor{k, Downstream}) {
-					add(el.x0, el.x1)
+				if !h.static && !before(Cursor{k, Upstream}, a) && !before(b, Cursor{k, Downstream}) {
+					add(el.x0, el.x1, l.spanAt(ln, el, &h))
 				}
 			default:
 				j0, j1 := l.selectedGraphemes(el.ci, a.Offset, b.Offset)
 				if j0 < j1 {
+					at := l.spanAt(ln, el, &h)
 					if el.rtl {
-						add(el.stopX(el.g-j1), el.stopX(el.g-j0))
+						add(el.stopX(el.g-j1), el.stopX(el.g-j0), at)
 					} else {
-						add(el.stopX(j0), el.stopX(j1))
+						add(el.stopX(j0), el.stopX(j1), at)
 					}
 				}
 			}
 		}
 		if l.base == 0 {
-			dy = 0
-			end := ln.x + ln.width + ln.hang
-			add(end, end+brk)
+			add(brk.x0, brk.x1, brk.at)
 		}
 		for _, v := range iv {
-			out.add(int(li), gfx.Rect{X0: v[0], Y0: ln.top + v[2], X1: v[1], Y1: ln.top + ln.height + v[2]})
+			dst = append(dst, LineRect{gfx.Rect{X0: v.x0, Y0: v.y0, X1: v.x1, Y1: v.y1}, int(li), v.part})
 		}
 	}
+	return dst
+}
+
+// spanAt returns the vertical extent and the part of the highlight of
+// element el of line ln.
+func (l *Layout) spanAt(ln *lineData, el *velem, h *highlight) span {
+	out := span{y0: ln.top + el.dy, y1: ln.top + ln.height + el.dy}
+	if el.ci < 0 {
+		return out
+	}
+	out.part = h.partAt(l.clusterText(el.ci))
+	if h.static && !el.box {
+		si := &l.sinfo[l.clusters[el.ci].style]
+		base := ln.baseline + el.dy
+		out.y0 = min(ln.top, base-si.ascent)
+		out.y1 = max(ln.top+ln.height, base+si.descent)
+	}
+	return out
+}
+
+// lineBreak is the highlight of the break of a line, empty for none.
+type lineBreak struct {
+	x0, x1 float32
+	at     span
+}
+
+// lineBreakAt returns the highlight of the break of line li, whose elements
+// are elems: as wide as a space of the text that ends the line, after it.
+func (l *Layout) lineBreakAt(li int, elems []velem, h *highlight) lineBreak {
+	ln := &l.lines[li]
+	end := lineBreak{x0: ln.x + ln.width + ln.hang, at: span{y0: ln.top, y1: ln.top + ln.height}}
+	if l.base == 1 {
+		end.x0 = ln.x
+	}
+	w := l.breakWidth(li)
+	if h.static {
+		// The element at the end edge that takes space, or a forced break
+		// alone on its line.
+		last, wide := -1, false
+		for i := range elems {
+			switch k := &elems[i]; {
+			case k.x1 > k.x0:
+				if l.base == 0 || !wide {
+					last, wide = i, true
+				}
+			case last < 0 && k.ci >= 0 && l.clusters[k.ci].flags&cfTag == 0:
+				last = i
+			}
+		}
+		if last >= 0 && elems[last].ci >= 0 {
+			el := &elems[last]
+			if el.box || h.layer != AllLayers && l.clusterLayer(el.ci) != h.layer {
+				return lineBreak{}
+			}
+			end.at = l.spanAt(ln, el, h)
+			w = l.spaceOf(l.clusters[el.ci].style)
+			if ln.hyphen < 0 {
+				end.x0 = el.x1
+				if l.base == 1 {
+					end.x0 = el.x0
+				}
+			}
+		} else if h.layer >= 0 {
+			return lineBreak{}
+		}
+	}
+	end.x1 = end.x0 + w
+	if l.base == 1 {
+		end.x0, end.x1 = end.x0-w, end.x0
+	}
+	return end
 }
 
 // selectedGraphemes returns the range [j0, j1) of the grapheme clusters of
@@ -336,10 +426,13 @@ func (l *Layout) selectedGraphemes(ci int32, a, b int) (j0, j1 int32) {
 
 // selectsHidden reports whether the selection [a, b) holds text hidden on
 // line li (by its ellipsis, and by line-clamp for the last line).
-func (l *Layout) selectsHidden(li int, a, b Cursor) bool {
+func (l *Layout) selectsHidden(li int, a, b Cursor, h *highlight) bool {
 	ln := &l.lines[li]
 	hit := func(c int32) bool {
 		cs, ce := l.clusterRange(c)
+		if h.partAt(cs) < 0 {
+			return false
+		}
 		if l.clusters[c].flags&cfBox != 0 {
 			return !before(Cursor{cs, Upstream}, a) && !before(b, Cursor{cs, Downstream})
 		}
@@ -372,6 +465,12 @@ func (l *Layout) breakWidth(li int) float32 {
 	if ln.c1 > ln.c0 {
 		st = l.clusters[ln.c1-1].style
 	}
+	return l.spaceOf(st)
+}
+
+// spaceOf returns the advance of a space in the first available font of
+// style st.
+func (l *Layout) spaceOf(st uint16) float32 {
 	si := &l.sinfo[st]
 	return spaceAdvance(si.face, si.size)
 }
@@ -397,16 +496,44 @@ func (l *Layout) SelectWordAt(x, y float32) Selection {
 	return Selection{Anchor: start, Focus: end, unit: unitWord, unitStart: start, unitEnd: end}
 }
 
+// AfterSpaces returns the cursor after the spaces at c, up to a line break of
+// the text: where a double click ends its selection on Windows, after the
+// spaces that follow the word (Chromium's AppendTrailingWhitespace).
+func (l *Layout) AfterSpaces(c Cursor) Cursor {
+	c = l.SnapCursor(c)
+	end := c.Offset
+	for i := range l.clusters {
+		k := &l.clusters[i]
+		cs, ce := l.clusterRange(int32(i))
+		if cs < c.Offset || k.flags&cfTag != 0 {
+			continue
+		}
+		if k.flags&(cfBox|cfNewline) != 0 || !l.isSpaceRune(k.r0) {
+			break
+		}
+		end = ce
+	}
+	if end == c.Offset {
+		return c
+	}
+	return l.canon(l.snap(end), Upstream)
+}
+
 // wordAt returns the ends of the word under (x, y) (see SelectWordAt).
 func (l *Layout) wordAt(x, y float32) (start, end Cursor) {
-	li := l.lineAtY(y)
+	li, e, moved := l.movedAt(x, y)
+	if !moved {
+		li = l.lineAtY(y)
+	}
 	var buf [lineElemsBuf]velem
 	elems := l.lineElems(li, buf[:0])
 	if len(elems) == 0 {
 		c := l.hitLine(li, x)
 		return c, c
 	}
-	e, _ := l.nearestStop(elems, x)
+	if !moved {
+		e, _ = l.nearestStop(elems, x)
+	}
 	// Prefer an element with an advance: past the end of a line, the
 	// trailing break or collapsed space is not what the user points at.
 	for e > 0 && !(elems[e].x1 > elems[e].x0) && x >= elems[e].x0 {

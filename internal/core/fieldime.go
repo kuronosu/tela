@@ -94,12 +94,15 @@ func (t *Tree) fieldPaste(f *field) {
 	if t.clip == nil || f.readOnly() {
 		return
 	}
-	t.clip.ReadText(func(s string, err error) {
-		if err != nil || s == "" || !f.alive() || t.foc.el != f.el || f.ed.Composing() {
-			return // the field lost the focus meanwhile: drop it
-		}
-		t.fieldDo(f, edit.Command{Kind: edit.Paste, Text: s})
-	})
+	t.clip.ReadText(func(s string, err error) { t.fieldPasted(f, s, err) })
+}
+
+// fieldPasted pastes s, read for f, into it.
+func (t *Tree) fieldPasted(f *field, s string, err error) {
+	if err != nil || s == "" || !f.alive() || t.foc.el != f.el || f.ed.Composing() {
+		return // the field lost the focus meanwhile: drop it
+	}
+	t.fieldDo(f, edit.Command{Kind: edit.Paste, Text: s})
 }
 
 // ---------------------------------------------------------------------

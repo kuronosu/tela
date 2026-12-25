@@ -150,6 +150,7 @@
 //     selection window, served with TARGETS, TIMESTAMP, MULTIPLE and INCR
 //     above 255 KiB; reads convert TARGETS, then the best target of the
 //     type, one conversion at a time with a 3 s timeout (INCR too).
+//     PRIMARY (platform.PrimarySelection) goes the same way.
 //   - Drag and drop, XDND version 5: target side in dnd.go (XdndAware on
 //     every window, XdndStatus sent after the handler saw each position),
 //     source side in dragsource.go (core pointer and keyboard grabs, a

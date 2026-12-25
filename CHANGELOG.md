@@ -61,6 +61,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Dev mode warns when Tab reaches an element with neither a role nor a name.
 - A click on a notification after its app exited says what to open: `Open: "notes:open?id=3"` in `desktop.Notification` and `NotificationAction` arrives in `desktop.UseLaunch`, with the source `desktop.LaunchNotification`, on Windows and macOS, in the app that the click started or in the one that runs. Without an `OnClick` it arrives there on every system while the app runs (ADR-400).
 - `tela dev` carries the location, the screen kept on, the network, the badge, unsaved changes and the share sheet, as in a plain run (ADR-375).
+- On Linux, what the user selects goes to the primary selection, and a middle click pastes it in a text field, on X11 and on a Wayland compositor that has it. A password never goes there.
+- A double click on Windows selects the spaces after the word too, and a right click on a Mac selects the word under it, or the text of its link, before `OnContextMenu`.
 
 ### Breaking
 
@@ -82,6 +84,11 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - On Windows `tela mcp`, and `tela dev` when it polls, see a save that keeps a file's size and puts back its modification time.
 - On Windows the frame meter and the profiler time with `QueryPerformanceCounter`: fast phases showed 0 ms.
 - The notes example, and `tela new -template notes`, read the keyring at the start only after a sign-in, so a locked one no longer prompts a user who never signed in.
+- Selecting text does more of what a browser does:
+  - `select-none`, `select-text` and `selection:` work on a span inside a paragraph, and an image in a selection is tinted.
+  - What is behind a selection shows through it, as over a colored background.
+  - In a `relative` span that is moved, the highlight is over its background and a click puts the caret where the text is painted.
+  - The rows of a `VirtualList` that a selection covers stay mounted, up to 256, so scrolling no longer clears it.
 - `examples/notes`: with Caps Lock on, Ctrl+D no longer deletes the open note, as only Ctrl+Shift+D should.
 - `kit.Textarea{Rows: n}` is n lines tall and scrolls, as its documentation says; `Rows` did nothing. Leave `Rows` out for a field that grows with its text.
 - `examples/dashboard`, also a template of `tela new`: deleting a task frees its place, so the board no longer says that it is full after twelve new ones, and a new task for a full column says so and is no longer announced as created.

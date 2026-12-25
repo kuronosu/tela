@@ -33,6 +33,8 @@
 //     (clipboard.go) and drag and drop (dnd.go; StartDrag needs version
 //     3). Without it Clipboard reports an error wrapping ErrUnsupported
 //     and no drag reaches the windows.
+//   - zwp_primary_selection_device_manager_v1 (optional): the primary
+//     selection (primary.go).
 //   - zwp_text_input_manager_v3 (optional, version 1): the IME
 //     (textinput.go). Without it SetTextInput only records the state and
 //     no IME events arrive (an IME is then reachable only through the

@@ -362,6 +362,26 @@ func TestClipboard(t *testing.T) {
 	if s := read(); s != "from child ✓" {
 		t.Errorf("read %q after WriteText", s)
 	}
+	// The primary selection is apart.
+	ch := make(chan string, 1)
+	a.ui(func() {
+		ps := a.b.Clipboard().(platform.PrimarySelection)
+		if err := ps.WritePrimary("selected"); err != nil {
+			t.Errorf("WritePrimary: %v", err)
+		}
+		ps.ReadPrimary(func(s string, err error) { ch <- s })
+	})
+	select {
+	case s := <-ch:
+		if got := p.hb.PrimaryText(); s != "selected" || got != s {
+			t.Errorf("the primary selection is %q, the host's %q", s, got)
+		}
+	case <-time.After(waitTimeout):
+		t.Fatal("ReadPrimary never called back")
+	}
+	if s := read(); s != "from child ✓" {
+		t.Errorf("read %q after WritePrimary", s)
+	}
 }
 
 func TestClockMatchesHost(t *testing.T) {

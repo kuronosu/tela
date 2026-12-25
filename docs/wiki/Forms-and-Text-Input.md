@@ -190,9 +190,11 @@ Text outside fields can be selected with the mouse and copied, as on the web: a 
 and a drag select across paragraphs, Shift+click extends, a double click selects a
 word and a triple click a paragraph; Ctrl+C (Command+C on a Mac) copies, Ctrl+A
 selects all, and the cursor is the I-beam over selectable text. `select-none` turns
-it off for a subtree (`select-text` turns it back on), `select-all` selects an
-element whole, and `selection:bg-* selection:text-*` color the highlight, as in a
-field. Buttons, draggable elements, elements with drag handlers and presses of the
+it off for a subtree, or for a span in the middle of a text, which the copy leaves
+out (`select-text` turns it back on), `select-all` selects an element whole, and
+`selection:bg-* selection:text-*` color the highlight, as in a field. On Linux what
+is selected, here or in a field, goes to the primary selection too, and a middle
+click pastes that in a field. Buttons, draggable elements, elements with drag handlers and presses of the
 `aria` hooks (`PressOptions.AllowTextSelectionOnPress` opts in) start no selection;
 an overlay in a `Portal` has a selection of its own, and focusing a field clears it.
 In tests, [`App.SelectedText`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.SelectedText)

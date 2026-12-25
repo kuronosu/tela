@@ -1288,8 +1288,15 @@ func (h *Host) presented(cw *childWin) {
 	}
 }
 
-func (h *Host) clipRead(c *Child, id uint32) {
-	h.b.Clipboard().ReadText(func(text string, err error) {
+func (h *Host) clipRead(c *Child, id uint32, primary bool) {
+	read := h.b.Clipboard().ReadText
+	if primary {
+		read = func(done func(string, error)) { done("", nil) }
+		if p, ok := h.b.Clipboard().(platform.PrimarySelection); ok {
+			read = p.ReadPrimary
+		}
+	}
+	read(func(text string, err error) {
 		e := newMsg(msgClipReply)
 		e.u32(id)
 		e.str(text)
@@ -1303,8 +1310,14 @@ func (h *Host) clipRead(c *Child, id uint32) {
 	})
 }
 
-func (h *Host) clipWrite(c *Child, text string) {
+func (h *Host) clipWrite(c *Child, text string, primary bool) {
 	if c.state == stateDetached {
+		return
+	}
+	if primary {
+		if p, ok := h.b.Clipboard().(platform.PrimarySelection); ok {
+			_ = p.WritePrimary(text) // a display server without one
+		}
 		return
 	}
 	if err := h.b.Clipboard().WriteText(text); err != nil {
@@ -1625,17 +1638,17 @@ func (c *Child) dispatch(t msgType, d *dec) error {
 	case msgPresent:
 		return c.present(d)
 	case msgClipRead:
-		id := d.u32()
+		id, primary := d.u32(), d.boolean()
 		if err := d.end(); err != nil {
 			return err
 		}
-		h.post(func() { h.clipRead(c, id) })
+		h.post(func() { h.clipRead(c, id, primary) })
 	case msgClipWrite:
-		text := d.str()
+		text, primary := d.str(), d.boolean()
 		if err := d.end(); err != nil {
 			return err
 		}
-		h.post(func() { h.clipWrite(c, text) })
+		h.post(func() { h.clipWrite(c, text, primary) })
 	case msgCtlRequest, msgCtlNotify:
 		var in incoming
 		var err error

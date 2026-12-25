@@ -81,7 +81,7 @@ func newFakeX(b *Backend) *fakeX {
 		taken:    map[[2]int]bool{},
 		grabbed:  map[[2]int]bool{},
 	}
-	for a, n := range map[xproto.Atom]string{xproto.AtomString: "STRING", xproto.AtomAtom: "ATOM",
+	for a, n := range map[xproto.Atom]string{xproto.AtomPrimary: "PRIMARY", xproto.AtomString: "STRING", xproto.AtomAtom: "ATOM",
 		xproto.AtomInteger: "INTEGER", xproto.AtomWindow: "WINDOW"} {
 		x.f.names[a] = n
 	}

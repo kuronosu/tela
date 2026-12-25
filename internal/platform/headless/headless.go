@@ -228,6 +228,7 @@ type Backend struct {
 	clock    time.Duration // manual clock
 	settings platform.SystemSettings
 	clip     platform.Data // the clipboard
+	primary  string        // the primary selection
 	drag     *dragState    // the drag in progress (dnd.go)
 	ran      bool          // Run was called
 	active   bool          // a Run, Step or Drain is executing

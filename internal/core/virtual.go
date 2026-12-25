@@ -59,7 +59,8 @@ import (
 // each side (5 by default), plus the item holding the focus and its two
 // neighbors, which stay mounted while it is scrolled away (TanStack's
 // "keep mounted" range), so the focus survives scrolling and Tab moves
-// on from it. A scroll that keeps the visible items and one more on each
+// on from it, and the items that a selection of static text covers when it
+// starts or ends in the list (selRange, 256 at most). A scroll that keeps the visible items and one more on each
 // side inside the built range changes nothing but the offset: that frame
 // only paints. A scroll past it builds the list again: the items that
 // stay keep their nodes (the same node is not built again, so their
@@ -494,23 +495,23 @@ func (vl *vlist) render(p *vprops) node {
 	}
 	n := vl.sizes.len()
 	built := vl.built[:0]
+	add := func(first, last int) {
+		for i := max(first, 0); i <= min(last, n-1); i++ {
+			built = append(built, i)
+		}
+	}
+	add(lo, hi)
+	if keep >= 0 {
+		add(keep-1, keep+1)
+	}
 	// The last sticky item before the range stays mounted: it may be
 	// stuck over the visible items (sticky.go).
-	if sk := vl.stickyBefore(lo); sk >= 0 && (keep < 0 || sk < keep-1) {
-		built = append(built, sk)
+	if sk := vl.stickyBefore(lo); sk >= 0 {
+		add(sk, sk)
 	}
-	for k := max(keep-1, 0); keep >= 0 && k <= keep+1 && k < lo; k++ {
-		built = append(built, k)
-	}
-	if sk := vl.stickyBefore(lo); sk >= 0 && keep >= 0 && sk >= keep-1 && sk > keep+1 {
-		built = append(built, sk)
-	}
-	for i := lo; i <= hi; i++ {
-		built = append(built, i)
-	}
-	for k := max(keep-1, hi+1); keep >= 0 && k <= keep+1 && k < n; k++ {
-		built = append(built, k)
-	}
+	add(vl.selRange())
+	slices.Sort(built)
+	built = slices.Compact(built)
 	vl.built = built
 	for i := range vl.nodes {
 		if _, ok := slices.BinarySearch(built, i); !ok {
@@ -567,6 +568,49 @@ func (vl *vlist) keepIndex() int {
 		}
 	}
 	return -1
+}
+
+// maxSelKept bounds the items that a selection keeps mounted.
+const maxSelKept = 256
+
+// selRange returns the first and last items that the static selection covers
+// when one of its ends is in an item: they stay mounted, so scrolling neither
+// clears the selection (its end unmounts) nor takes text out of its copy. The
+// range is empty (last before first) without one, and for more than
+// maxSelKept items.
+func (vl *vlist) selRange() (first, last int) {
+	t := vl.tree
+	s := &t.tsel
+	outer, _ := vl.boxes()
+	if outer == nil || !s.active() || s.anchor == s.focus || !t.posValid(s.anchor, s.root) || !t.posValid(s.focus, s.root) {
+		return 0, -1
+	}
+	n := vl.sizes.len()
+	// edge returns the item that end p is in, else the list's edge on its
+	// side.
+	inside := false
+	edge := func(p selPos) int {
+		for e := selPosElement(p); e != nil && e != vl.el; e = e.parent {
+			if e.kind == elemPrimitive {
+				if v := e.node.d.virt; v != nil && v.role == virtItem && v.vl == vl {
+					inside = true
+					return v.idx
+				}
+			}
+		}
+		if t.cmpPos(p, selPos{bx: outer}) < 0 {
+			return 0
+		}
+		return n - 1
+	}
+	first, last = edge(s.anchor), edge(s.focus)
+	if first > last {
+		first, last = last, first
+	}
+	if !inside || last-first >= maxSelKept {
+		return 0, -1
+	}
+	return first, last
 }
 
 // ---------------------------------------------------------------------

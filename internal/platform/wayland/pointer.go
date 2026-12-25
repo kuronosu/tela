@@ -34,8 +34,9 @@ type seat struct {
 	// the app: wl_data_device.start_drag needs the press that holds the
 	// implicit grab (dnd.go).
 	pressSerial uint32
-	data        *dataDevice // nil without wl_data_device_manager
-	ti          *textInput  // nil without zwp_text_input_manager_v3
+	data        *dataDevice    // nil without wl_data_device_manager
+	primary     *primaryDevice // nil without zwp_primary_selection_device_manager_v1
+	ti          *textInput     // nil without zwp_text_input_manager_v3
 }
 
 func (b *Backend) addSeat(name, version uint32) {
@@ -44,6 +45,7 @@ func (b *Backend) addSeat(name, version uint32) {
 	s.wl.SetCapabilitiesHandler(s.onCapabilities)
 	b.seats = append(b.seats, s)
 	s.attachDataDevice()
+	s.attachPrimary()
 	s.attachTextInput()
 }
 
@@ -111,6 +113,10 @@ func (s *seat) destroy() {
 	if s.data != nil {
 		s.data.release()
 		s.data = nil
+	}
+	if s.primary != nil {
+		s.primary.release()
+		s.primary = nil
 	}
 	if s.ti != nil {
 		s.ti.release()

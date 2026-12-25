@@ -167,7 +167,7 @@ func TestSelectionRectsProperty(t *testing.T) {
 func checkSelection(t *testing.T, name string, l *Layout, s Selection) {
 	t.Helper()
 	rects := l.SelectionRects(s, nil)
-	plain := l.selectionRects(s, nil, false, true, false)
+	plain := l.selectionRectsIn(s, highlight{layer: AllLayers, noBreaks: true}, nil)
 	a, b := l.ordered(s)
 	// Order, line boxes and disjointness.
 	for i, r := range rects {
@@ -207,7 +207,7 @@ func checkSelection(t *testing.T, name string, l *Layout, s Selection) {
 			var sel []bool
 			switch {
 			case el.ci == ciEllipsis:
-				sel = []bool{l.selectsHidden(li, a, b)}
+				sel = []bool{l.selectsHidden(li, a, b, &highlight{})}
 			case el.box:
 				k := l.clusterText(el.ci)
 				sel = []bool{(a.Offset < k || (a.Offset == k && a.Affinity == Upstream)) && (b.Offset > k || (b.Offset == k && b.Affinity == Downstream))}
