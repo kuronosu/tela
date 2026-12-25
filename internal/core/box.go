@@ -631,6 +631,7 @@ func (p *paragraph) prepare(t *Tree, w float32) {
 // the fragments and the ink when an offset changes.
 func (p *paragraph) offsetInlines(w float32) {
 	if p.lay == nil || len(p.inl) == 0 {
+		p.posInl, p.relOff = p.posInl[:0], 0
 		return
 	}
 	var maxOff float32
@@ -826,7 +827,13 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 		}
 	}
 	if moved {
-		t.semGeomBox(p.atoms[0].parent) // what is on its lines, though its size may be the same
+		// What is on its lines moves, though the sizes of the paragraph and
+		// its boxes may be the same (a new baseline).
+		b := p.atoms[0].parent
+		t.semGeomBox(b)
+		p.ver++
+		t.markPlace(b)
+		p.inkAt = [3]float32{}
 	}
 	p.sized, p.fragAt = full, [2]float32{}
 	p.brokeAt = float32(math.NaN())

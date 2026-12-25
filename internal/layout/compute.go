@@ -209,6 +209,9 @@ func (e *Engine) layout(n Node, in input) output {
 	}
 	d.cache.store(&in, out)
 	if in.run == performLayout {
+		if (leaf || inlineContainer(n) != nil) && d.hasLast && inlineHeightChanged(st, &d.last, &in) {
+			layoutChanged(n)
+		}
 		d.last, d.lastOut, d.hasLast = in, out, true
 		d.boundary = isBoundary(st)
 		d.needLayout = false

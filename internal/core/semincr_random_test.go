@@ -309,9 +309,6 @@ func TestSemanticsRandomChanges(t *testing.T) {
 	}
 	for seed := range seeds {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
-			cl, cy := checkLayout, checkLayers
-			checkLayout, checkLayers = false, false
-			defer func() { checkLayout, checkLayers = cl, cy }()
 			s := &semRand{r: rand.New(rand.NewPCG(uint64(seed), 277))}
 			s.root = &semRandNode{kind: "div", ref: NewElementRef()}
 			for range 40 {

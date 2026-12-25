@@ -196,8 +196,9 @@ func (d *Data) Layout() *Layout { return &d.unrounded }
 // ChangeObserver is implemented by nodes that want to know when their
 // layout result changes: Compute calls LayoutChanged after it records a
 // layout (or the zero layout of a hidden node) that differs from the
-// node's previous one, for any field. core marks the semantics bounds of
-// the box's subtree stale (ADR-277). It must not change the tree.
+// node's previous one, for any field, and when the InlineHeight of a node
+// with inline content changes. core marks the semantics bounds of the box's
+// subtree stale (ADR-277). It must not change the tree.
 type ChangeObserver interface {
 	LayoutChanged()
 }

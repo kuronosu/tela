@@ -307,8 +307,11 @@ func (p *painter) place(bx *Box, parent *Box) {
 	// as bx's scrollport (it clips them), and children in other spaces
 	// (boxes that escape a scroll container) make them unbounded.
 	sub := bx.u
-	if bx.mode == modeParagraph && bx.para != nil && len(bx.para.inl) > 0 {
-		bx.para.setHeight(layout.InlineHeight(bx))
+	if pa := bx.para; pa != nil && bx.mode == modeParagraph && (len(pa.inl) > 0 || len(pa.posInl) > 0) {
+		// Which of its inline elements are positioned, and where: read
+		// below, and selfInk does not always prepare the paragraph.
+		pa.setHeight(layout.InlineHeight(bx))
+		pa.offsetInlines(max(contentRect(bx.u, l).Width(), 0))
 	}
 	ink := p.selfInk(bx)
 	if bx.mode == modeParagraph && bx.para != nil && len(bx.para.inl) > 0 && (bx.scr == nil || !bx.scr.chunked) {
@@ -670,6 +673,9 @@ func (p *painter) selfInk(bx *Box) gfx.Rect {
 	if bx.mode == modeParagraph && bx.para != nil {
 		key.lay = bx.para.lay
 		key.content = contentRect(bx.u, bx.ld.Layout())
+		if bx.para.decorated() {
+			key.ver = bx.para.ver // its inline elements and boxes, and where they are
+		}
 	}
 	if key == bx.inkKey {
 		return bx.selfInkRect
@@ -684,6 +690,7 @@ type inkKey struct {
 	u, content gfx.Rect
 	cs         *style.ComputedStyle
 	lay        *text.Layout
+	ver        uint64
 	chunked    bool
 }
 

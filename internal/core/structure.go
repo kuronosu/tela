@@ -79,8 +79,13 @@ func (t *Tree) restructure(el *Element) {
 		el.boxFrame = t.frame
 		t.restructure(el.styleParent())
 	case bx.inPara != nil:
-		el.boxFrame = t.frame
+		// Not el.boxFrame: when its content is no longer inline, its
+		// owner builds it as a block (ensureBuilt).
 		t.restructure(bx.inPara.owner)
+	case bx.cs.Display == style.DisplayInline && !bx.kind.IsReplaced() && bx.parent != nil && !itemContainer(bx.parent.cs) && t.inlineLevel(el):
+		// It was laid out as a block for the blocks it held, and it holds
+		// none now: it is part of a paragraph again.
+		t.restructure(el.styleParent())
 	default:
 		t.buildBoxes(el)
 	}
@@ -127,6 +132,7 @@ func (t *Tree) buildBoxes(el *Element) {
 				if t.setParagraph(a, items[i:j], el, nil) {
 					nAnon++
 					kids = append(kids, a)
+					t.setAtomKids(a) // those it had when el was no container
 				}
 				i = j
 				continue

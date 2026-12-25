@@ -101,6 +101,15 @@ func inlineHeight(st *Style, in *input) opt {
 	return h.subF(pb + st.scrollbarGutter().y).maxF(0)
 }
 
+// inlineHeightChanged reports whether the InlineHeight of a node with style
+// st differs between two of its full layouts, whose results may be the same.
+func inlineHeightChanged(st *Style, a, b *input) bool {
+	if a.known.h == b.known.h && a.knownDefinite.h == b.knownDefinite.h && a.parent == b.parent && a.sizing == b.sizing {
+		return false
+	}
+	return inlineHeight(st, a) != inlineHeight(st, b)
+}
+
 // Intrinsic returns the min-content and max-content contributions of
 // child i: its margin box widths (percentage margins count as zero).
 func (a *Atoms) Intrinsic(i int) (minW, maxW float32) {

@@ -16,7 +16,8 @@ import (
 // the containment and scroll space of its containing block. So:
 //
 //   - every change to a box's own state marks it (markPlace): a restyle or
-//     an animation step, a new layout (layout.ChangeObserver), new
+//     an animation step, a new layout or a new height for the insets in
+//     percent of its inline elements (layout.ChangeObserver), new
 //     children, a new paragraph or paint of its text, a new image, a new
 //     layout style; the boxes a frame that only repaints placed again
 //     (update) and those whose hit bounds it grew are marked for the next
