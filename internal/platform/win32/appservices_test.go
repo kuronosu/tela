@@ -42,6 +42,8 @@ func TestSettingsFrom(t *testing.T) {
 			platform.SystemSettings{LightMode: true, DoubleClickInterval: ms(500), TextScale: 1, HighContrast: true}},
 		{"text scale", with(func(r *rawSettings) { r.TextScalePercent = 150 }),
 			platform.SystemSettings{LightMode: true, DoubleClickInterval: ms(500), TextScale: 1.5}},
+		{"access keys always underlined", with(func(r *rawSettings) { r.KeyboardCues = true }),
+			platform.SystemSettings{LightMode: true, DoubleClickInterval: ms(500), TextScale: 1, AccessKeyCues: true}},
 	} {
 		got := settingsFrom(tc.in)
 		if got != tc.want {

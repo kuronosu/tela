@@ -71,6 +71,8 @@ type Config struct {
 	TextScale      float64
 	AccentColor    gfx.Color
 	HasAccentColor bool
+	// accessKeyCues is the system's platform.SystemSettings.AccessKeyCues.
+	accessKeyCues bool
 	// IgnoreTextScale keeps 1rem at the theme's size whatever the
 	// system's text scale (tela.App.IgnoreTextScale).
 	IgnoreTextScale bool
@@ -498,7 +500,7 @@ func NewTree(cfg Config) *Tree {
 		t.idPrefix = "t" + strconv.FormatUint(treeSerial.Add(1)-1, 36) + "-"
 	}
 	checkScheme(cfg.ColorScheme)
-	t.env = envState{sysDark: cfg.Dark, sysLight: cfg.Light, noPref: noPreferenceScheme(), sysReduced: cfg.ReducedMotion, sysContrast: cfg.HighContrast, scheme: cfg.ColorScheme,
+	t.env = envState{sysDark: cfg.Dark, sysLight: cfg.Light, noPref: noPreferenceScheme(), sysReduced: cfg.ReducedMotion, sysContrast: cfg.HighContrast, sysCues: cfg.accessKeyCues, scheme: cfg.ColorScheme,
 		sysTextScale: textScaleFactor(cfg.TextScale), ignoreText: cfg.IgnoreTextScale,
 		accent: accentOf(cfg.HasAccentColor, cfg.AccentColor)}
 	t.textScale = t.env.effectiveTextScale()

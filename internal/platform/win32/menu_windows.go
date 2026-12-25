@@ -275,7 +275,7 @@ func (w *Window) menuLoopExited() {
 }
 
 // keyboardCues reports SPI_GETKEYBOARDCUES: whether the access keys are
-// always underlined.
+// always underlined (SystemSettings.AccessKeyCues for the drawn menus).
 func keyboardCues() bool {
 	var on int32
 	r, _, _ := procSystemParametersInfoW.Call(spiGetKeyboardCues, 0, uintptr(unsafe.Pointer(&on)), 0)

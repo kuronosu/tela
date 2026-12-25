@@ -99,7 +99,8 @@ type MenuBarResult[K comparable] struct {
 	// the triggers and in the open menu: while Alt is held, and while the
 	// keyboard is in the bar since ActivationKeys or an access key brought
 	// it there (Windows' keyboard cues; GTK shows them while Alt is
-	// held). Always false under the Mac flavor and without
+	// held); always with Windows' "Underline access keys when available".
+	// Always false under the Mac flavor and without
 	// ActivationKeys.
 	ShowAccessKeys bool
 
@@ -209,6 +210,7 @@ func UseMenuBar[K comparable](o MenuBarOptions[K]) MenuBarResult[K] {
 	r := useRover(o.Keys, o.DisabledKeys, o.Disabled)
 	_, setPressed := tela.UseState(false)
 	_, setCues := tela.UseState(false)
+	cues := core.UseAccessKeyCues()
 	searchT := core.UseTimeout()
 	b := tela.UseOnce(func() *menuBar[K] {
 		return &menuBar[K]{r: r, menuRefs: map[K]tela.ElementRef{}, press: map[K]*pressState{}}
@@ -288,7 +290,7 @@ func UseMenuBar[K comparable](o MenuBarOptions[K]) MenuBarResult[K] {
 		FocusStrategy:  b.strategy,
 		Close:          b.close,
 		Ref:            ref,
-		ShowAccessKeys: keys && (b.altHeld || b.keyMode),
+		ShowAccessKeys: keys && (b.altHeld || b.keyMode || cues),
 		b:              b,
 	}
 }

@@ -86,8 +86,12 @@ type envState struct {
 	// values for the components that read them (owned by the root
 	// element; nil before Mount).
 	dark, reduced, contrast *Value[bool]
-	textScale               *Value[float64]
-	accentV                 *Value[accentColor]
+	// cues is platform.SystemSettings.AccessKeyCues, sysCues its value for
+	// the windows and mounts to come.
+	cues      *Value[bool]
+	sysCues   bool
+	textScale *Value[float64]
+	accentV   *Value[accentColor]
 	// theme holds the parser's theme for UseTheme (theme.go).
 	theme *Value[*style.Theme]
 }
@@ -157,6 +161,7 @@ func (t *Tree) initEnv() {
 	t.env.dark = newValue(t.root, t.env.effectiveDark())
 	t.env.reduced = newValue(t.root, t.env.sysReduced)
 	t.env.contrast = newValue(t.root, t.env.sysContrast)
+	t.env.cues = newValue(t.root, t.env.sysCues)
 	t.env.textScale = newValue(t.root, t.textScale)
 	t.env.accentV = newValue(t.root, t.env.accent)
 	t.env.theme = newValue(t.root, t.parser.Theme())
@@ -179,6 +184,7 @@ func (t *Tree) applyEnv() {
 		t.env.dark.storeUI(dark)
 		t.env.reduced.storeUI(reduced)
 		t.env.contrast.storeUI(contrast)
+		t.env.cues.storeUI(t.env.sysCues)
 		t.env.textScale.storeUI(t.textScale)
 		t.env.accentV.storeUI(t.env.accent)
 	}
@@ -208,7 +214,7 @@ func (t *Tree) SetSystemSettings(s platform.SystemSettings) {
 	t.SetDoubleClickInterval(s.DoubleClickInterval)
 	e := &t.env
 	e.sysDark, e.sysReduced, e.sysContrast = s.DarkMode, s.ReducedMotion, s.HighContrast
-	e.sysLight = s.LightMode
+	e.sysLight, e.sysCues = s.LightMode, s.AccessKeyCues
 	e.sysTextScale = s.TextScaleFactor()
 	e.accent = settingsAccent(s)
 	t.applyEnv()
@@ -223,7 +229,7 @@ func (t *Tree) SetSystemSettings(s platform.SystemSettings) {
 func (cfg *Config) setSystem(s platform.SystemSettings) {
 	cfg.Dark, cfg.Light, cfg.ReducedMotion = s.DarkMode, s.LightMode, s.ReducedMotion
 	cfg.DoubleClickInterval = s.DoubleClickInterval
-	cfg.HighContrast, cfg.TextScale = s.HighContrast, s.TextScale
+	cfg.HighContrast, cfg.TextScale, cfg.accessKeyCues = s.HighContrast, s.TextScale, s.AccessKeyCues
 	a := settingsAccent(s)
 	cfg.AccentColor, cfg.HasAccentColor = a.c, a.ok
 }
@@ -334,6 +340,18 @@ func UseHighContrast() bool {
 	el := envKindSlot(hookHighContrast)
 	return el.tree.env.contrast.Get()
 }
+
+// UseAccessKeyCues reports whether the system wants the access keys of menus
+// always underlined. For packages aria and kit; it is not exposed by tela.
+func UseAccessKeyCues() bool {
+	el := envKindSlot(hookAccessKeyCues)
+	return el.tree.env.cues.Get()
+}
+
+// KeyboardInput reports whether the last input of the window of the component
+// being built was a key and not a pointer press: how a menu that a long press
+// opened knows that no keyboard did. For package kit; it is not a hook.
+func KeyboardInput() bool { return currentElement("KeyboardInput").tree.foc.byKey }
 
 // UseTextScale returns the scale of rem: the system's text scale (1.25
 // when the user asks for text 25% larger), or 1 when the app ignores it

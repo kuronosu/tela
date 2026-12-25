@@ -78,7 +78,8 @@ import (
 //     AccessActionEvent.HasSelection.
 //   - 26: platform contract v25 (ADR-400): Notification.Open,
 //     NotificationAction.Open and the launch source LaunchNotification.
-const ProtocolVersion = 26
+//   - 27: platform contract v26 (ADR-403): SystemSettings.AccessKeyCues.
+const ProtocolVersion = 27
 
 // magic opens the hello message.
 const magic = "TELA"
@@ -250,7 +251,8 @@ func (e *enc) settings(s platform.SystemSettings) {
 	e.str(s.TitleBarButtons) // protocol 7 (ADR-238)
 	e.str(s.UIFontFamily)    // protocol 8 (ADR-244)
 	e.str(s.MonoFontFamily)
-	e.boolean(s.LightMode) // protocol 18 (ADR-304)
+	e.boolean(s.LightMode)     // protocol 18 (ADR-304)
+	e.boolean(s.AccessKeyCues) // protocol 27 (ADR-403)
 }
 func (e *enc) rects(rs []image.Rectangle) {
 	e.u32(uint32(len(rs)))
@@ -332,6 +334,7 @@ func (d *dec) settings() platform.SystemSettings {
 		UIFontFamily:        d.str(),
 		MonoFontFamily:      d.str(),
 		LightMode:           d.boolean(),
+		AccessKeyCues:       d.boolean(),
 	}
 }
 func (d *dec) str() string {

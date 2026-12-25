@@ -17,6 +17,7 @@ import (
 	"github.com/kuronosu/tela/desktop"
 	"github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/i18n"
+	"github.com/kuronosu/tela/internal/core"
 )
 
 // This file is what [DropdownMenu], [Menubar] and [ContextMenu] share: the
@@ -135,8 +136,8 @@ const (
 // have an access key, as in native menus: typed in the open
 // menu, alone or with Alt, it chooses the item (a submenu's item opens the
 // submenu), and the menu shows it underlined while the keyboard's cues
-// are on (Alt held, or the menu opened from the keyboard). AccessKey sets
-// it ('F'): the first character of the label equal to it, in either case,
+// are on (Alt held, the menu opened from the keyboard, or Windows' setting
+// that underlines access keys always). AccessKey sets it ('F'): the first character of the label equal to it, in either case,
 // is underlined, else it is appended ("ファイル(F)"). In the menus of a
 // Menubar that is the window's bar (AppMenu, ActivationKeys), every item
 // without one gets one, by the rule of Windows' native menu bars that the
@@ -684,7 +685,8 @@ type menuPanel[K comparable] struct {
 	isSub bool
 	// autoKeys gives every item an access key (a window's menu bar), and
 	// cues shows them; submenus inherit both. Without cues set by the
-	// caller, a menu opened from the keyboard shows them.
+	// caller, a menu opened from the keyboard shows them, and every one when
+	// the system asks for them.
 	autoKeys, cues bool
 }
 
@@ -740,7 +742,10 @@ func (p menuPanel[K]) Build() tela.Node {
 			o.AccessKey = func(k K) rune { return keys[k].Key }
 		}
 	}
-	cues := p.cues || (!p.isSub && p.strategy != "")
+	// A long press focuses the first item too, but it is no keyboard. As the
+	// menu opened, whatever the user does in it.
+	byKeyboard, _ := tela.UseState(!p.isSub && p.strategy != "" && core.KeyboardInput())
+	cues := core.UseAccessKeyCues() || p.cues || byKeyboard
 	menu := aria.UseMenu(o)
 	r := menuRenderer[K]{component: p.component, st: st, menu: menu, store: p.store, checkIcon: p.checkIcon, radioIcon: p.radioIcon, subIcon: p.subIcon,
 		mac: mac, labels: f, rtl: dir == "rtl", keys: keys, cues: cues}

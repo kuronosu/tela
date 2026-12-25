@@ -286,6 +286,9 @@ func isModifierKey(k platform.Key) bool {
 
 // noteKey records a keydown for the focus-visible heuristic.
 func (t *Tree) noteKey(e platform.KeyEvent) {
+	if !isModifierKey(e.Key) {
+		t.foc.byKey = true
+	}
 	if isModifierKey(e.Key) || e.Mods&(platform.ModCtrl|platform.ModAlt|platform.ModSuper) != 0 {
 		return
 	}

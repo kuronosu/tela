@@ -52,6 +52,7 @@ func readSettings() platform.SystemSettings {
 		HasAccent:           hasAccent,
 		HighContrast:        highContrastOn(),
 		TextScalePercent:    percent,
+		KeyboardCues:        keyboardCues(),
 	})
 }
 

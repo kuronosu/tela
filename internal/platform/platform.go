@@ -555,6 +555,10 @@ type SystemSettings struct {
 	// (ADR-244). Empty means unknown, and always on Windows and macOS,
 	// whose generic families already name the system's faces.
 	UIFontFamily, MonoFontFamily string
+	// AccessKeyCues asks for access keys that are always underlined, not
+	// only while the keyboard is used (Windows' "Underline access keys when
+	// available"): drawn menus follow it (ADR-260).
+	AccessKeyCues bool
 }
 
 // MaxTextScale bounds SystemSettings.TextScale; backends report larger OS

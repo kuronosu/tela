@@ -34,6 +34,9 @@ type rawSettings struct {
 	// HKCU\Software\Microsoft\Accessibility ("Text size" in the Settings
 	// app): 100 to 225; 0 when the value does not exist (100).
 	TextScalePercent uint32
+	// KeyboardCues is SPI_GETKEYBOARDCUES: "Underline access keys when
+	// available".
+	KeyboardCues bool
 }
 
 // settingsFrom builds the platform settings from the values Windows keeps
@@ -48,6 +51,7 @@ func settingsFrom(r rawSettings) platform.SystemSettings {
 		HasAccentColor:      r.HasAccent,
 		HighContrast:        r.HighContrast,
 		TextScale:           textScaleFrom(r.TextScalePercent),
+		AccessKeyCues:       r.KeyboardCues,
 	}
 }
 

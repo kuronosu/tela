@@ -178,6 +178,9 @@ type focusState struct {
 	visible  bool
 	lastType focusType
 	hadKey   bool
+	// byKey reports that the last input was a key, with modifiers or not,
+	// and no pointer press (KeyboardInput).
+	byKey bool
 	// gen counts the elements that gained the focus (AutoFocus checks
 	// that none did since its mount).
 	gen uint64
@@ -441,6 +444,7 @@ func (f *focusState) visibleFor(el *Element) bool {
 
 // noteMouse records a pointer press for the focus-visible heuristic.
 func (t *Tree) noteMouse() {
+	t.foc.byKey = false
 	if t.foc.hadKey {
 		t.foc.hadKey = false
 		t.updateVisible()
