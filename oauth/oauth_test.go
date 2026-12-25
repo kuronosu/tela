@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -564,29 +565,37 @@ func TestClientRefusesCleartext(t *testing.T) {
 	}
 }
 
+// The API sends to another host, which redirects within itself and then back.
 func TestClientDoesNotLeakTokenOnRedirect(t *testing.T) {
 	w := newWorld(t)
 	s := w.signedIn()
-	var leaked atomic.Value
-	other := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		leaked.Store(r.Header.Get("Authorization"))
-	}))
-	defer other.Close()
-	var sawAuth atomic.Value
-	first := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		sawAuth.Store(r.Header.Get("Authorization"))
-		http.Redirect(rw, r, other.URL, http.StatusFound)
-	}))
-	defer first.Close()
-	c := s.Client(ctx(t))
-	if _, err := fetch(c, first.URL); err != nil {
+	var mu sync.Mutex
+	var got []string // who was asked, and with what
+	host := func(name string, to func(path string) string) *httptest.Server {
+		ts := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			kind, _, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+			mu.Lock()
+			got = append(got, strings.TrimSpace(name+r.URL.Path+" "+kind))
+			mu.Unlock()
+			if u := to(r.URL.Path); u != "" {
+				http.Redirect(rw, r, u, http.StatusFound)
+			}
+		}))
+		t.Cleanup(ts.Close)
+		return ts
+	}
+	var api, other *httptest.Server
+	api = host("api", func(path string) string {
+		return map[string]string{"/1": "/2", "/2": other.URL + "/1"}[path]
+	})
+	other = host("other", func(path string) string {
+		return map[string]string{"/1": "/2", "/2": api.URL + "/3"}[path]
+	})
+	if _, err := fetch(s.Client(ctx(t)), api.URL+"/1"); err != nil {
 		t.Fatal(err)
 	}
-	if a, _ := sawAuth.Load().(string); !strings.HasPrefix(a, "Bearer ") {
-		t.Errorf("the API got Authorization %q", a)
-	}
-	if a, _ := leaked.Load().(string); a != "" {
-		t.Errorf("the token went to another host: %q", a)
+	if want := []string{"api/1 Bearer", "api/2 Bearer", "other/1", "other/2", "api/3"}; !slices.Equal(got, want) {
+		t.Errorf("requests %q, want %q", got, want)
 	}
 }
 

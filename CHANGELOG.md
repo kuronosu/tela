@@ -118,6 +118,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Fixed
 
+- Security, `oauth`: `Session.Client` sent the access token to another host when a redirect of the API led there and that host redirected again, within itself. It concerns the apps whose API, or something behind it, redirects to hosts that others control: who controls one could take the token. A chain of redirects that leaves the API's host no longer carries it, not even when it comes back.
 - A `VirtualList` whose items are added or removed out of view scrolls to them: it kept the height it had while the items on screen were the same.
 - A page that a server makes lets a visitor without the program type decimals in a `kit.NumberInput` of floats.
 - `tela dev`: `R` (reload without state) during a reload is not forgotten when a save follows before that reload ends.

@@ -435,8 +435,8 @@ func (s *Session) notify(signedIn bool, storeErr error) {
 // again, the answer is the server's.
 //
 // The token goes only to https URLs (http to a loopback host is accepted,
-// for tests), and a redirect to another host does not carry it. Use the
-// client for the server's API only.
+// for tests). A redirect to another host does not carry it, nor do those that
+// follow. Use the client for the server's API only.
 func (s *Session) Client(ctx context.Context) *http.Client {
 	base := http.DefaultTransport
 	if hc := s.cfg.HTTPClient; hc != nil && hc.Transport != nil {
@@ -461,8 +461,8 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		closeBody()
 		return nil, err
 	}
-	if req.Response != nil && !sameOrigin(req.Response.Request.URL, req.URL) {
-		return t.base.RoundTrip(req) // a redirect elsewhere: no token
+	if redirectedAway(req) {
+		return t.base.RoundTrip(req) // without the token
 	}
 	if req.URL.Scheme != "https" && !isLoopback(req.URL.Hostname()) {
 		closeBody()
@@ -507,6 +507,20 @@ func (t *transport) send(req *http.Request, body io.ReadCloser, tok Token) (*htt
 	r.Body = body
 	r.Header.Set("Authorization", "Bearer "+tok.AccessToken)
 	return t.base.RoundTrip(r)
+}
+
+// redirectedAway reports whether the redirects that led to req left the host
+// of the first request. When they came back to it, req is still what another
+// host asked for.
+func redirectedAway(req *http.Request) bool {
+	for req.Response != nil {
+		from := req.Response.Request
+		if from == nil || !sameOrigin(from.URL, req.URL) {
+			return true
+		}
+		req = from
+	}
+	return false
 }
 
 // sameOrigin reports whether b is a redirect that stays on a's host and
