@@ -147,6 +147,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - A clip that comes or goes around a `blur-*` or a `drop-shadow-*` leaves nothing of it behind.
 - A `Textarea` whose `Rows` change takes its new height.
 - An element that goes from `contents` to a block of its own, without the children it had, no longer keeps their height.
+- A click on a `relative` span that stands outside its paragraph is no longer lost after some layouts.
 - What changes behind an opaque panel on a `backdrop-blur-*` overlay changes in the blur around the panel.
 - `divide-*` draws no line after text that is beside elements, only after elements, as in Tailwind.
 - An `absolute` element without insets follows a change of its display between block and inline, and is no longer placed at a later text when a `Span` without content is before it.

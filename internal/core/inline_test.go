@@ -329,3 +329,38 @@ func TestTextWiderThanBox(t *testing.T) {
 		}
 	}
 }
+
+// TestHitAreaOfInlineElements: where the elements of a paragraph are hit
+// follows its width, whatever the lines were broken at before.
+func TestHitAreaOfInlineElements(t *testing.T) {
+	var build func(int)
+	mount := func(in ...Child) *Tree {
+		tr := newTestTree(t, 300, 100, Component(func() Node {
+			n, set := UseStateSet(0)
+			build = set
+			return div(p(in...), p(Text([]string{"a", "b"}[n])))
+		}), nil)
+		tr.Frame()
+		return tr
+	}
+	t.Run("invisible", func(t *testing.T) {
+		tr := mount(Dir("rtl"), Class("invisible"), Text("some "), span(Text("words")))
+		tr.SetViewport(gfx.Size{W: 200, H: 100})
+		tr.Frame()
+		build(1)
+		tr.Frame() // TELA_CHECK_LAYOUT compares the areas
+	})
+	t.Run("after a size query", func(t *testing.T) {
+		ref := NewElementRef()
+		tr := mount(Class("w-56 text-center"), Text("some "), span(Class("relative left-30"), AttachRef(ref), Text("words")))
+		b := ref.Bounds()
+		pb := tr.rootBox.kids[0].kids[0]
+		pb.para.breakAt(tr, 40)
+		tr.markPlace(pb)
+		build(1)
+		tr.Frame()
+		if got := tr.HitTest(b.X+b.Width/2, b.Y+b.Height/2); got != ref.element() {
+			t.Errorf("a click at %v is on %v", b, got)
+		}
+	})
+}

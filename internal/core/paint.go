@@ -308,10 +308,12 @@ func (p *painter) place(bx *Box, parent *Box) {
 	// (boxes that escape a scroll container) make them unbounded.
 	sub := bx.u
 	if pa := bx.para; pa != nil && bx.mode == modeParagraph && (len(pa.inl) > 0 || len(pa.posInl) > 0) {
-		// Which of its inline elements are positioned, and where: read
-		// below, and selfInk does not always prepare the paragraph.
+		// Which of its inline elements are positioned, and where they all
+		// are: read below, and selfInk does not always prepare the
+		// paragraph (its ink may be cached, or it is invisible), whose
+		// lines a size query leaves at another width.
 		pa.setHeight(layout.InlineHeight(bx))
-		pa.offsetInlines(max(contentRect(bx.u, l).Width(), 0))
+		pa.prepare(t, max(contentRect(bx.u, l).Width(), 0))
 	}
 	ink := p.selfInk(bx)
 	if bx.mode == modeParagraph && bx.para != nil && len(bx.para.inl) > 0 && (bx.scr == nil || !bx.scr.chunked) {

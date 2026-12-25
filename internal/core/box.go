@@ -595,6 +595,7 @@ func (p *paragraph) breakAt(t *Tree, w float32) {
 // painting. When the lines cannot change (both widths fit the whole
 // content), only the alignment is redone.
 func (p *paragraph) prepare(t *Tree, w float32) {
+	defer p.offsetInlines(w)
 	if p.lay == nil {
 		return
 	}
@@ -607,7 +608,6 @@ func (p *paragraph) prepare(t *Tree, w float32) {
 		p.sized, p.fragAt = true, [2]float32{}
 		p.brokeAt = float32(math.NaN())
 	}
-	defer p.offsetInlines(w)
 	if p.brokeAt == w && p.alignedAt == w {
 		return
 	}
