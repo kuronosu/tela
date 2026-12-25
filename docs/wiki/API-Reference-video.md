@@ -23,7 +23,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 ## Overview
 
-Package video plays video files: VP8, VP9 and AV1 in WebM, Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. On Windows and in a browser also what the system decodes: H.264, HEVC and AAC.
+Package video plays video files: VP8, VP9 and AV1 in WebM, Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. On Windows, Linux and in a browser also what the system decodes: H.264, HEVC and AAC.
 
 ### Playing
 

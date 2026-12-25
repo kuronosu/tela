@@ -1,6 +1,6 @@
 // Package video plays video files: VP8, VP9 and AV1 in WebM,
-// Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. On Windows
-// and in a browser also what the system decodes: H.264, HEVC and AAC.
+// Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. On Windows,
+// Linux and in a browser also what the system decodes: H.264, HEVC and AAC.
 //
 // # Playing
 //
@@ -26,9 +26,11 @@
 //	import _ "github.com/kuronosu/tela/video/codecs"
 //
 // H.264, HEVC and AAC need no import: they play with the decoders of the system, on
-// Windows, on macOS and in a browser, and not yet on Linux. Windows has those of
-// H.264, of 8 bits, and AAC, an N edition with its Media Feature Pack, and that of
-// HEVC with "HEVC Video Extensions" from the Microsoft Store.
+// Windows, on Linux, on macOS and in a browser. Windows has those of H.264, of 8
+// bits, and AAC, an N edition with its Media Feature Pack, and that of HEVC with
+// "HEVC Video Extensions" from the Microsoft Store. On Linux the ffmpeg program
+// decodes, 4.4 or later, if it is installed: each video is a process of it, and an app
+// that opens no such file runs none.
 //
 // A file of a codec that is not imported, or that the system does not decode, sets
 // Err with an error that says what is missing and wraps [ErrUnsupported]. A sound

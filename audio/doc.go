@@ -28,9 +28,9 @@
 //
 // WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play, and AAC
 // (.m4a, .aac) with the decoder of the system: on Windows, where an N edition needs
-// its Media Feature Pack, on macOS and in a browser, and not yet on Linux. What does
-// not play, as WMA, is [ErrUnsupported]. The format is recognized by the content of
-// the file.
+// its Media Feature Pack, on Linux, where the ffmpeg program has to be installed, on
+// macOS and in a browser. What does not play, as WMA, is [ErrUnsupported]. The format
+// is recognized by the content of the file.
 //
 // # Media keys
 //

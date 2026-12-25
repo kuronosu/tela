@@ -69,7 +69,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Audio and video
 
 - **Audio (ADR-338 to ADR-340):**
-  - No WMA. No AAC, H.264 nor HEVC on Linux (ADR-415).
+  - No WMA. Fedora's `ffmpeg-free` is untried (ADR-416).
   - On macOS, HE-AAC that only the packets declare plays as plain AAC, without its highs.
   - A damaged MP3 with LAME's tag tells a longer `Duration`.
   - An idle PulseAudio null sink plays the first sound up to 2 s late, and its clock can jump at the start (2 to 4 video frames dropped).

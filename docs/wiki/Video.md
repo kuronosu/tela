@@ -81,8 +81,8 @@ the binary, and how fast it decodes, is in
 A file of a codec that is not imported sets `Err` to an error that names the
 import.
 
-**H.264, HEVC and AAC** need no import: the system decodes them, on Windows, on macOS
-and [in a browser](#in-a-browser), and not yet on Linux. Windows has H.264 (of
+**H.264, HEVC and AAC** need no import: the system decodes them, on Windows, on macOS,
+[on Linux](#on-linux) and [in a browser](#in-a-browser). Windows has H.264 (of
 8 bits) and AAC, an N edition with its Media Feature Pack, and HEVC with "HEVC Video
 Extensions" from the Microsoft Store. Without a decoder they set `Err`, which says
 what is missing (`errors.Is(err, video.ErrUnsupported)`): files of your own play
@@ -109,6 +109,25 @@ the media keys work, with the rules of
 v := video.UsePlayer(video.File(p.Path))
 video.UseMediaSession(v, video.MediaSession{Title: p.Title, OnNext: p.Next})
 ```
+
+## On Linux
+
+Linux has no decoder of its own for H.264, HEVC and AAC, so the `ffmpeg` program
+decodes them, 4.4 or later, if it is installed: `apt install ffmpeg`,
+`pacman -S ffmpeg`, and on Fedora the one of RPM Fusion for HEVC. Your program stays
+static, and one that opens no such file runs nothing.
+
+- **Without it** `Err` says that it has to be installed. An app in a Flatpak or a Snap
+  does not see the one of the system.
+- **A video is a process**, and its AAC sound another. They read and write pipes and get
+  no file name and no network. They wait while the video is paused, and end with the
+  player or the app. If one crashes the video goes on with another.
+- **The first picture** of a file takes about 0.1 s at 1080p and 0.2 s at 4K. A seek
+  takes some 20 ms and up to 0.1 s, in the same process, but one of H.264 to a key frame
+  of an open group of pictures starts another.
+- **It is fast enough for 4K**: some 350 pictures a second of H.264 at 1080p and 100 at
+  4K, on four cores of an i5-10400. `ffmpeg` takes 110 MB for a video of 1080p, and 280 MB
+  for one of 4K (460 MB in HEVC of 10 bits).
 
 ## In a browser
 
@@ -164,7 +183,6 @@ A video that plays is pending as `telatest.PendingVideo`. Its sound is in
 
 ## What is not there
 
-- **H.264, HEVC and AAC** on Linux.
 - **Captions, playback rate, picture-in-picture.**
 
 ## See also

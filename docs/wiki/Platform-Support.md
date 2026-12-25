@@ -127,17 +127,18 @@ Wayland and X11 are the same here, except where a note says so.
 | | Linux | Windows | macOS | Browser |
 |---|---|---|---|---|
 | [Playing sound](Audio): WAV, FLAC, MP3, Vorbis, Opus | Yes | Yes | Yes | Yes |
-| AAC | No | Yes | Partly | Partly |
+| AAC | Partly | Yes | Partly | Partly |
 | Recording | Yes | Yes | Yes | Yes |
 | Media keys and "now playing" | Yes | Yes | Yes | Yes |
 | Shuffle and repeat in "now playing" | Yes | Yes | Yes | No |
 | [Video](Video): VP8, VP9, AV1 | Yes | Yes | Yes | Yes |
-| H.264, HEVC | No | Partly | Partly | Partly |
+| H.264, HEVC | Partly | Partly | Partly | Partly |
 | [Camera](Camera) | Yes | Yes | Partly | Yes |
 
 - **On Linux** the camera needs a `/dev/video*` that the user may open, as those of USB
   have. Some laptops' cameras need libcamera, which Tela does not use, and Flatpak
-  gives an app none without `--device=all`.
+  gives an app none without `--device=all`. AAC, H.264 and HEVC play with the
+  [`ffmpeg` program](Video#on-linux), 4.4 or later, if it is installed.
 - **On Windows** the privacy settings may keep the camera from an app. HEVC needs "HEVC
   Video Extensions" from the Microsoft Store, and an N edition its Media Feature Pack for
   the camera, AAC and H.264.

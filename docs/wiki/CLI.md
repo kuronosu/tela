@@ -1347,7 +1347,8 @@ at offset 8 keeps it from matching a `binfmt_misc` entry, as with any AppImage.
 `Maintainer` is `App.Publisher`: write it as `Name <email>` (without one it is
 `unknown`, and tela says so). The version is made valid for Debian
 (`1.2.0-rc.1` is `1.2.0~rc.1`, so it sorts before `1.2.0`). There are no
-`Depends`, since the program is static. The install and removal scripts run
+`Depends`, since the program is static: say in your download page that H.264, HEVC and
+AAC need [`ffmpeg`](Video#on-linux), if your app plays them. The install and removal scripts run
 `update-mime-database` and `update-desktop-database` when they exist. apt
 manages the install, so package `update` reports `ErrManaged` there.
 
