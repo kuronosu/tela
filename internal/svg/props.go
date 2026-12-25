@@ -146,6 +146,7 @@ type decls struct {
 	hidden, displayNone, overflowVisible, maskTypeAlpha bool
 	clipPath, mask                                      string     // "" with the bit set: none
 	texts                                               []textDecl // text properties (textprops.go)
+	textSize                                            int        // bytes of texts
 
 	// Filters (filter.go): the filter list (nil: none), flood and
 	// lighting colors, and color-interpolation-filters.

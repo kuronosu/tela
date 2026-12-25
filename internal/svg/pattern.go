@@ -150,9 +150,6 @@ func (c *conv) pattern(e *element, bbox gfx.Rect, alpha float32, vp viewport) (p
 			return paintRes{}, false
 		}
 	}
-	for _, p := range chain {
-		c.addWork(p.size)
-	}
 	t := pt.Mul(gfx.Translate(x, y))
 	shares := c.patShares(chain)
 	key := patKey{e: e, alpha: alpha, vp: vp, scale: [4]float32(c.m[:4]), depth: c.useDepth}

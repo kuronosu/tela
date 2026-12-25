@@ -72,11 +72,11 @@ func (c *conv) gradient(g *element, bbox gfx.Rect, path *gfx.Path, alpha float32
 	dynamic := false
 	for _, ge := range chain {
 		for _, s := range ge.children {
-			if s.tag != "stop" {
-				continue
-			}
 			if !c.addWork(64 + s.size) {
 				return paintRes{}, false
+			}
+			if s.tag != "stop" {
+				continue
 			}
 			st := c.styleOf(s)
 			off := float32(0)

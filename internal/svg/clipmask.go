@@ -253,7 +253,6 @@ func (c *conv) maskFor(id string, bbox gfx.Rect, hasBBox bool, vp viewport) (res
 		}
 		inner.t, inner.hasT = bboxTransform(bbox), true
 	}
-	c.addWork(e.size)
 	it := gfx.Identity
 	if inner.hasT {
 		it = inner.t

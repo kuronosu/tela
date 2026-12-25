@@ -33,10 +33,11 @@ const (
 	// each.
 	maxFilter = 2000
 	// maxWork bounds the conversion itself, also of what ends up drawing
-	// nothing and of the documents nested in SVG images: in bytes of
-	// source, with elemWork for an element converted and charWork for a
-	// character laid out; under a second.
+	// nothing and of the documents nested in SVG images: byteWork for a
+	// byte of an attribute that is read, elemWork for an element converted
+	// and charWork for a character laid out; about a second.
 	maxWork  = 1 << 28
+	byteWork = 4
 	elemWork = 512
 	charWork = 256
 	// maxLayers bounds the groups with opacity, masks, blend modes and

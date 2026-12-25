@@ -135,6 +135,7 @@ func (d *decls) declareText(p tprop, value string) {
 }
 
 func (d *decls) setText(p tprop, value string) {
+	d.textSize += len(value)
 	for i := range d.texts {
 		if d.texts[i].p == p {
 			d.texts[i].value = value

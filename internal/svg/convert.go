@@ -143,8 +143,12 @@ func (c *conv) ancestry(e *element) ancestry {
 	return a
 }
 
-// chargeAncestry charges a walk of a.
-func (c *conv) chargeAncestry(a ancestry) { c.addWork(8 * len(a)) }
+// chargeAncestry charges a walk of a that reads its text properties.
+func (c *conv) chargeAncestry(a ancestry) {
+	for _, e := range a {
+		c.addWork(8 + byteWork*declsOf(e).textSize)
+	}
+}
 
 func ancestryIn(e *element, inst []instFrame) ancestry {
 	var out ancestry
@@ -231,12 +235,14 @@ func (c *conv) styleOf(e *element) *style {
 	return &s
 }
 
-// lookup returns the element with the given id.
+// lookup returns the element with the given id, and charges its attributes:
+// each reference to it reads them again.
 func (c *conv) lookup(id string) *element {
-	if id == "" {
-		return nil
+	e := c.ids[id]
+	if e != nil {
+		c.addWork(e.size)
 	}
-	return c.ids[id]
+	return e
 }
 
 // children converts the rendered children of e.
@@ -290,7 +296,7 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 			return node{}, false
 		}
 	case "switch":
-		ch := switchChild(e)
+		ch := c.switchChild(e)
 		if ch == nil {
 			return node{}, false
 		}
@@ -347,13 +353,13 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 // systemLanguage matches English: "en" or a tag that starts with
 // "en-"). title, desc and metadata are not candidates. The chosen child
 // may render nothing (an unsupported element): nothing is drawn then.
-func switchChild(e *element) *element {
+func (c *conv) switchChild(e *element) *element {
 	for _, ch := range e.children {
 		switch ch.tag {
 		case "title", "desc", "metadata":
 			continue
 		}
-		if conditionsPass(ch) {
+		if c.addWork(ch.size); conditionsPass(ch) {
 			return ch
 		}
 	}
@@ -756,7 +762,7 @@ func (c *conv) geometry(e *element, st *style, vp viewport) (gfx.Path, bool) {
 			var p gfx.Path
 			if e.tag == "path" {
 				d := pathData(e)
-				if !c.addWork(4 * len(d)) { // a rule may give it to every element
+				if !c.addWork(byteWork * len(d)) { // a rule may give it to every element
 					return gfx.Path{}, false
 				}
 				p = parsePathData(d)

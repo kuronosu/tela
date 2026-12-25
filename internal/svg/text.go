@@ -81,6 +81,7 @@ type telem struct {
 	anc    ancestry // e, its parent, ... (for the text properties)
 	items  []titem
 	parent *telem
+	hidden bool // it or an element around it has display: none or fails its conditions
 }
 
 // titem is a child of a telem: character data (el nil) or an element.
@@ -100,7 +101,7 @@ func (c *conv) collectText(e *element, st *style, up ancestry) *telem {
 			break
 		}
 	}
-	root := &telem{e: e, tag: "text", st: *st, anc: append(ancestry{e}, up...)}
+	root := &telem{e: e, tag: "text", st: *st, hidden: st.displayNone, anc: append(ancestry{e}, up...)}
 	c.collectContent(root, space, 0)
 	trimText(root, space)
 	return root
@@ -138,11 +139,12 @@ func (c *conv) collectContent(t *telem, space xmlSpace, depth int) {
 			k.tag = "tspan"
 		}
 		k.st = cascade(declsOf(ch), &t.st, false)
+		k.hidden = t.hidden || k.st.displayNone || !conditionsPass(ch)
 		sp := spaceOf(ch, space)
 		if tag == "tref" {
 			if href, ok := ch.href(); ok {
 				if id, ok := parseIRI(href); ok {
-					if target := c.lookup(id); target != nil && knownTree(target) {
+					if target := c.lookup(id); target != nil && c.addWork(treeSize(target)) && knownTree(target) {
 						var b strings.Builder
 						allText(target, &b, 0)
 						if b.Len() > 0 && c.chargeText(utf8.RuneCountInString(b.String())) {
@@ -579,6 +581,9 @@ type textDesc struct {
 // describeText collects the text element e (with computed style st, in the
 // ancestry up) into chunks.
 func (c *conv) describeText(e *element, st *style, up ancestry, vp viewport) *textDesc {
+	if c.textChars > maxTextChars {
+		return nil // no more is counted
+	}
 	root := c.collectText(e, st, up)
 	if c.textChars > maxTextChars || c.err != nil {
 		return nil
@@ -649,9 +654,12 @@ func (b *collector) collect(t *telem) {
 		if n == 0 {
 			continue
 		}
-		if !displayed(t) || !(t.st.fontSize > 0) {
+		if t.hidden || !(t.st.fontSize > 0) {
 			b.chars += n
 			continue
+		}
+		if b.c.err != nil {
+			return
 		}
 		sp := b.c.spanStyle(t, b.vp)
 		if sp.adjust.zero() {
@@ -706,20 +714,10 @@ func chunkAnchor(sp *tspan, vertical bool) anchor {
 	return sp.anchor
 }
 
-// displayed reports whether the content of t is rendered: no element from
-// it to the text element has display: none or fails its conditions.
-func displayed(t *telem) bool {
-	for ; t != nil; t = t.parent {
-		if t.st.displayNone || (t.tag != "text" && !conditionsPass(t.e)) {
-			return false
-		}
-	}
-	return true
-}
-
 // spanStyle returns the style of the character data of t.
 func (c *conv) spanStyle(t *telem, vp viewport) *tspan {
 	a := t.anc
+	c.chargeAncestry(a)
 	st := t.st
 	sp := &tspan{st: &st, size: st.fontSize, computed: st.fontSize, visible: !st.hidden}
 	sp.order = a.paintOrder()
