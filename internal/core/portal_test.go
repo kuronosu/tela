@@ -113,6 +113,35 @@ func TestPortalsStackInMountOrder(t *testing.T) {
 	}
 }
 
+// A Portal is no child of the element that it is written in, as in a browser:
+// a dialog that opens after the last one gives it no space, line or style.
+func TestPortalIsNoSibling(t *testing.T) {
+	step := func(open bool) func() Node {
+		return func() Node {
+			kids := []Child{Key("list"), Class("space-y-4 divide-y-2 divide-red-500"),
+				div(Key("a"), Class("h-6")), div(Key("b"), Class("h-6 last:h-10"))}
+			if open {
+				kids = append(kids, Portal(div(Class("h-5"))))
+			}
+			return div(div(kids...))
+		}
+	}
+	var set func(int)
+	tr := newTestTree(t, 200, 200, Component(func() Node {
+		i, s := UseStateSet(0)
+		set = s
+		return step(i == 1)()
+	}), nil)
+	for i := range 2 {
+		set(i)
+		tr.Frame()
+		wantRect(t, mustFind(t, tr, "list"), 0, 0, 200, 24+16+40)
+	}
+	if b := tr.portals[0].box.ld.Layout(); b.Border.Bottom != 0 || b.Size.H != 200 {
+		t.Errorf("the layer of the Portal is %g high with a line of %g, want the window's 200", b.Size.H, b.Border.Bottom)
+	}
+}
+
 func TestPortalRejectsProps(t *testing.T) {
 	defer func() {
 		if r := recover(); r == nil || !strings.Contains(r.(string), "Portal") {

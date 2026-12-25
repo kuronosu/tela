@@ -298,7 +298,7 @@ func (t *Tree) reportClasses(src string, err error, el *Element) {
 // only:, odd:, even:) among the primitive children of its style parent.
 func (t *Tree) structuralState(el *Element) style.StateFlags {
 	sp := el.styleParent()
-	if sp == nil {
+	if sp == nil || el.box.portal {
 		return style.StateFirst | style.StateLast | style.StateOnly | style.StateOdd
 	}
 	if sp.box.sibFrame != t.frame {
@@ -308,6 +308,9 @@ func (t *Tree) structuralState(el *Element) style.StateFlags {
 			for _, c := range p.children {
 				switch c.kind {
 				case elemPrimitive:
+					if c.box.portal {
+						continue // as in the DOM, where it is a child of the body
+					}
 					c.box.sibIndex = n
 					n++
 				case elemComponent:
@@ -507,6 +510,9 @@ func lastChildElement(el *Element) *Element {
 				return l
 			}
 		case elemPrimitive:
+			if c.box.portal {
+				continue
+			}
 			if cs := c.box.cs; cs != nil && cs.Display == style.DisplayContents {
 				if l := lastChildElement(c); l != nil {
 					return l

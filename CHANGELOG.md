@@ -151,6 +151,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `divide-*` draws no line after text that is beside elements, only after elements, as in Tailwind.
 - An `absolute` element without insets follows a change of its display between block and inline, and is no longer placed at a later text when a `Span` without content is before it.
 - `ElementRef.Bounds` of an element that was shown and is hidden is zero, as it says.
+- A `Portal` is no child of the element it is written in for `space-*`, `divide-*`, `first:`, `last:` and the like: a dialog that opened after a button moved it.
 - `hyphens-auto`: a word that spans split breaks as in a browser, each part in its own language and never between two parts, and the hyphen is selected with the letter before it.
 - Two elements with `Dir` side by side and nothing between them are in the order of the text around them.
 - Installed fonts: a variable font counts with every weight that it has, so it is no longer passed over, or drawn emboldened, for a family with a file of that weight. Text whose language is Chinese, Japanese or Korean is in a font of that region, also when it has some characters that only another one has.
