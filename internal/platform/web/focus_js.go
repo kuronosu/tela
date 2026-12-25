@@ -142,7 +142,7 @@ func (w *Window) setFocused(on bool) {
 
 // settleFocus puts the DOM's focus where the app's focus is.
 func (w *Window) settleFocus() {
-	if !w.focused {
+	if !w.focused || w.ptr.focusing {
 		return
 	}
 	el := w.host

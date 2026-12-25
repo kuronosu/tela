@@ -188,6 +188,8 @@ type pointerState struct {
 	// (dnd.go), which the OS owns: the drag gesture's later updates and
 	// its end are not dispatched.
 	osDrag bool
+	// mayDrag: the press may become one (PressDrags).
+	mayDrag bool
 	// noSelect: a pointerdown handler said the press leaves the static
 	// selection alone (NoTextSelection, textsel.go).
 	noSelect bool
@@ -580,7 +582,7 @@ func (t *Tree) pointerDown(ps *pointerState, e platform.PointerEvent, prev platf
 	if e.Button != platform.ButtonPrimary || ps.pressing {
 		return
 	}
-	ps.pressing, ps.osDrag = true, false
+	ps.pressing, ps.osDrag, ps.mayDrag = true, false, false
 	ps.down = target
 	t.setActive(ps, target)
 	t.in.nextGID++
@@ -755,11 +757,11 @@ func (t *Tree) recognizers(ps *pointerState, target *Element) []gesture.Recogniz
 	locked := t.locked(ps.key.kind) != nil // only the tap (pointerlock.go)
 	if r := t.textDragRecognizer(ps, target); r != nil {
 		// A press on a text field's selection drags it (fielddnd.go).
-		rs = append(rs, r)
+		rs, ps.mayDrag = append(rs, r), true
 	}
 	if r := t.selDragRecognizer(ps); r != nil {
 		// So does a press on the selection of static text (textsel.go).
-		rs = append(rs, r)
+		rs, ps.mayDrag = append(rs, r), true
 	}
 	if t.touchMenu(ps, target) {
 		// A finger that stays asks for the context menu.
@@ -796,6 +798,7 @@ func (t *Tree) recognizers(ps *pointerState, target *Element) []gesture.Recogniz
 		if !locked && (m&dragMask != 0 || el.node.d.draggable) {
 			// A Draggable element's drag starts its drag and drop
 			// (dnd.go).
+			ps.mayDrag = ps.mayDrag || el.node.d.draggable
 			r := &gesture.Drag{
 				OnStart:  func(u gesture.DragUpdate) { t.drag(ps, el, evDragStart, u) },
 				OnUpdate: func(u gesture.DragUpdate) { t.drag(ps, el, evDrag, u) },

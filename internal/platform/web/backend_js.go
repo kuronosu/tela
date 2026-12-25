@@ -35,6 +35,7 @@ type Backend struct {
 	page    page
 	windows windows
 	lock    pointerLock
+	drag    *appDrag // the one the app started, nil without one
 	ls      listeners
 
 	raf        js.Func

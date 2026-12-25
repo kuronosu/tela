@@ -33,7 +33,14 @@ type pointers struct {
 	// fingers are the ones pressed here, and whether the page may zoom with
 	// each.
 	fingers map[int]bool
-	pinch   platform.Pinch // a touchpad's, in Safari
+	// last is the event of the last press or move and press where the last
+	// press was; native, that the browser may drag with it (drag_js.go).
+	last   js.Value
+	press  platform.Point
+	native bool
+	// focusing: the browser gives the focus to host at a mousedown.
+	focusing bool
+	pinch    platform.Pinch // a touchpad's, in Safari
 }
 
 // listenInput follows the window's input.
@@ -68,10 +75,17 @@ func (w *Window) listenPointer() {
 	p.buttons, p.fingers = map[int]platform.Buttons{}, map[int]bool{}
 	p.shown = platform.CursorDefault
 	c := w.pad
-	p.ls.on(c, "pointerdown", w.pointerDown)
-	p.ls.on(c, "pointermove", w.pointerMove)
-	p.ls.on(c, "pointerup", func(e js.Value) { w.pointerUp(e) })
-	p.ls.on(c, "pointercancel", func(e js.Value) {
+	on := func(event string, f func(e js.Value)) {
+		p.ls.on(c, event, func(e js.Value) {
+			if !w.b.dragTook(e) {
+				f(e)
+			}
+		})
+	}
+	on("pointerdown", w.pointerDown)
+	on("pointermove", w.pointerMove)
+	on("pointerup", w.pointerUp)
+	on("pointercancel", func(e js.Value) {
 		delete(p.buttons, e.Get("pointerId").Int())
 		delete(p.fingers, e.Get("pointerId").Int())
 		w.f.end()
@@ -84,14 +98,14 @@ func (w *Window) listenPointer() {
 	})
 	// A finger is over the window only while it is down, which its down and
 	// up say.
-	p.ls.on(c, "pointerenter", func(e js.Value) {
+	on("pointerenter", func(e js.Value) {
 		if e.Get("pointerType").String() == "touch" {
 			return
 		}
 		w.pointer(e, platform.PointerEnter, platform.ButtonNone, p.buttons[e.Get("pointerId").Int()]&domButtons(e))
 		w.b.pump()
 	})
-	p.ls.on(c, "pointerleave", func(e js.Value) {
+	on("pointerleave", func(e js.Value) {
 		if e.Get("pointerType").String() == "touch" {
 			return
 		}
@@ -100,8 +114,21 @@ func (w *Window) listenPointer() {
 	})
 	// The browser moves the focus and starts a selection at a mousedown,
 	// which a touch sends after its pointerup too; the window has moved
-	// the focus itself.
-	p.ls.on(c, "mousedown", func(e js.Value) { e.Call("preventDefault") })
+	// the focus itself. It drags nothing after one that is prevented, nor when
+	// the focus it moves goes on to another element, so that waits.
+	p.ls.on(c, "mousedown", func(e js.Value) {
+		if e.Get("detail").Int() > 1 {
+			w.setNative(false) // Chromium drags nothing with a second click
+		}
+		if !p.native {
+			e.Call("preventDefault")
+			return
+		}
+		p.focusing = true
+		w.b.later(func() { p.focusing = false })
+	})
+	p.ls.on(c, "dragstart", w.dragStart)
+	p.ls.on(c, "dragend", w.dragEnd)
 	p.ls.on(c, "mouseup", func(e js.Value) {
 		if e.Get("button").Int() >= 3 && p.sideUsed {
 			e.Call("preventDefault") // the browser goes back or forward here
@@ -169,6 +196,7 @@ func (w *Window) pointerDown(e js.Value) {
 	if p.captionOf(e) {
 		w.endCaption()
 	}
+	w.setNative(false)
 	btn, held := domButton(e.Get("button").Int()), domButtons(e)
 	at := eventPoint(e, "offsetX", "offsetY")
 	if e.Get("pointerType").String() == "touch" {
@@ -180,11 +208,14 @@ func (w *Window) pointerDown(e js.Value) {
 		w.b.pump()
 		return
 	}
-	p.buttons[id] = held
+	p.buttons[id], p.last, p.press = held, e, at
 	// A touch is captured by its target already.
 	_ = try(func() { w.pad.Call("setPointerCapture", id) })
 	w.pointer(e, platform.PointerDown, btn, held)
 	w.b.pump()
+	if r, ok := w.b.handler.(InputReporter); ok && btn == platform.ButtonPrimary && e.Get("pointerType").String() == "mouse" {
+		w.setNative(r.PressDrags(w))
+	}
 	if e.Get("pointerType").String() == "touch" {
 		r, ok := w.b.handler.(InputReporter)
 		p.fingers[id] = !ok || r.TouchZooms(w, platform.PointerID(id))
@@ -205,6 +236,7 @@ func (w *Window) pointerMove(e js.Value) {
 	if !ours {
 		held = 0
 	}
+	p.last = e
 	if was == held {
 		if held == 0 {
 			w.showCursor(w.cursorAt(eventPoint(e, "offsetX", "offsetY")))
@@ -399,10 +431,7 @@ func (w *Window) safariPinch(e js.Value) {
 	if e.Get("type").String() == "gesturestart" {
 		p.pinch.Begin()
 	}
-	// It has no offsetX.
-	box := w.pad.Call("getBoundingClientRect")
-	at := eventPoint(e, "clientX", "clientY")
-	at.X, at.Y = at.X-float32(box.Get("left").Float()), at.Y-float32(box.Get("top").Float())
+	at := w.padPoint(eventPoint(e, "clientX", "clientY")) // it has no offsetX
 	ev, ok := p.pinch.To(at, number(e.Get("scale"), 1), eventMods(e), w.b.eventTime(e))
 	if !ok {
 		return
@@ -429,6 +458,11 @@ func readKey(e js.Value) domKey {
 
 func (w *Window) keyDown(e js.Value) {
 	k := readKey(e)
+	if d := w.b.drag; d != nil && !d.native && k.Key == "Escape" {
+		e.Call("preventDefault")
+		w.b.endDrag(platform.DropNone)
+		return
+	}
 	w.text.left = false
 	if k.ime() || k.Key == "" {
 		return // its text comes from the text field

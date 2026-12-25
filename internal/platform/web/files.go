@@ -2,8 +2,11 @@ package web
 
 import (
 	"fmt"
+	"image"
 	"path/filepath"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/platform"
 )
@@ -107,6 +110,64 @@ func dropAllowed(s string) platform.DropEffect {
 		return platform.DropAll
 	}
 	return e
+}
+
+// effectAllowed is dropAllowed's inverse.
+func effectAllowed(e platform.DropEffect) string {
+	switch e {
+	case platform.DropCopy | platform.DropMove:
+		return "copyMove"
+	case platform.DropCopy | platform.DropLink:
+		return "copyLink"
+	case platform.DropLink | platform.DropMove:
+		return "linkMove"
+	case platform.DropAll:
+		return "all"
+	}
+	return e.String()
+}
+
+// outgoing is what a drag of the app gives to other pages and programs: the
+// data that is text, and the path of its first file. What is not text goes
+// empty: they see the type, and a browser drags nothing without any. The
+// app's paths say nothing outside it.
+func outgoing(data platform.Data) (text platform.Data, file string) {
+	for _, e := range data {
+		if e.Type == platform.MIMEURIList {
+			if paths, ok := data.Paths(); ok {
+				file = paths[0]
+			}
+			links := slices.DeleteFunc(platform.ParseURIList(e.Bytes), func(u string) bool {
+				return len(u) >= 5 && strings.EqualFold(u[:5], "file:")
+			})
+			if len(links) == 0 {
+				continue
+			}
+			e.Bytes = platform.URIList(links)
+		} else if !utf8.Valid(e.Bytes) {
+			e.Bytes = nil
+		}
+		text = append(text, e)
+	}
+	return text, file
+}
+
+// straight returns img, whose colors are multiplied by their alpha, with the
+// colors as a canvas takes them.
+func straight(img *image.RGBA) *image.RGBA {
+	out := image.NewRGBA(image.Rect(0, 0, img.Rect.Dx(), img.Rect.Dy()))
+	for y := range out.Rect.Dy() {
+		row := out.Pix[y*out.Stride:][:out.Stride]
+		copy(row, img.Pix[img.PixOffset(img.Rect.Min.X, img.Rect.Min.Y+y):])
+		for i := 0; i < len(row); i += 4 {
+			if a := int(row[i+3]); a != 0 && a != 255 {
+				for c := i; c < i+3; c++ {
+					row[c] = uint8(min((int(row[c])*255+a/2)/a, 255))
+				}
+			}
+		}
+	}
+	return out
 }
 
 // telaType maps a type of the browser's to Tela's: domType's inverse.
