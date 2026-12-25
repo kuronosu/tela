@@ -797,7 +797,7 @@ ADR-341 to ADR-345. The owner chose VP8, VP9 and AV1 only (royalty-free; no H.26
 
 **Done when:** `examples/player` plays a video (VP8, VP9 and AV1) with synced controls and sound on Linux; Windows and macOS go to the live checks.
 
-### Phase 35: Web (`v0.14.17`)
+### Phase 35: Web (`v0.15.0`)
 
 ADR-350 to ADR-356. One app for the desktop and the browser, from a page of text to a whole application with a server. Opened by the owner on 2026-12-23, after a prototype and a look at expo/exact, and finished without them the same day.
 
