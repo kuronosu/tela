@@ -2,7 +2,10 @@
 
 package vk
 
-import "unsafe"
+import (
+	"sync/atomic"
+	"unsafe"
+)
 
 // Instance is a VkInstance with the entry points of its instance-level
 // commands. Its methods are those commands; the ones that take a
@@ -60,14 +63,24 @@ func CreateInstance(info *InstanceCreateInfo) (*Instance, error) {
 // Handle returns the VkInstance.
 func (i *Instance) Handle() InstanceHandle { return i.h }
 
+// kept: Destroy left an instance of the process alive.
+var kept atomic.Bool
+
 // Destroy is vkDestroyInstance, after destroying the debug messenger of
 // [NewInstance]. Every device of the instance must be destroyed before.
+//
+// The first instance of the process that it is given stays alive, and with it
+// the drivers in memory. Without an instance the loader unloads them, and
+// glibc does not get back the static TLS of NVIDIA's: after 26 loads the
+// driver did not load again until the process ended.
 func (i *Instance) Destroy() {
 	if i.debugHandle != 0 {
 		i.DestroyDebugUtilsMessengerEXT(i.debugHandle)
 		i.debugHandle = 0
 	}
-	call2(i.fn.DestroyInstance, uintptr(i.h), 0)
+	if !kept.CompareAndSwap(false, true) {
+		call2(i.fn.DestroyInstance, uintptr(i.h), 0)
+	}
 	i.h = 0
 	if i.debug != nil {
 		// Released after the instance: destroying it may still report.

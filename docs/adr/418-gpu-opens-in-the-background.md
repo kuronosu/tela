@@ -7,7 +7,7 @@
 
 - **Nothing waits for the device.** The driver loads beside the start of the app and the device opens beside its first frame, which the CPU rasterizer draws; the GPU takes the windows over with a full frame. The first pictures of a program may so differ from the later ones by the tolerance of ADR-282.
 - **Compiled shaders are kept** in the user's cache folder, `tela/gpu`, a file for each device that every program of Tela shares (about 1 MB). Whatever is wrong with a file costs a compilation, never an error.
-- **What failed is tried again.** A window goes back to the GPU after 1, 4, 16 s and so on, six times at most in a row; a lost device is replaced after 1, 4 and 16 s, as already in a browser.
+- **What failed is tried again.** A window goes back to the GPU after 1, 4, 16 s and so on, six times at most in a row; a lost device is replaced after 1, 4 and 16 s, as already in a browser. One Vulkan instance stays until the process ends: without it NVIDIA's driver, loaded again for each device, did not load after 26 times.
 - **More pipelines of the same shader**, for the insides of images and for soft shadows, and a table for the corners of wide shadows. An image larger than the device's textures is drawn in tiles.
 - A window presented without a copy gives its framebuffer back at rest.
 
