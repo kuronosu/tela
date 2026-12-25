@@ -570,12 +570,23 @@
 //     required, expanded, selected, modal, disclosed, disclosure level and
 //     the rows above and below of tree items and the rows of treegrids
 //     (AXOutlineRow is the subrole of tree items alone, as in Core-AAM,
-//     Chromium and WebKit), the sort direction, AXIndex, AXRows of tables and trees, selected
-//     children, the URL of links, the orientation, the frame in screen
-//     points (window logical pixels are points), parent, children, window,
+//     Chromium and WebKit), the sort direction, AXIndex, AXRows of tables
+//     and trees, selected children, rows and cells, the visible children of
+//     a scroll container, the URL of links, the orientation, the frame in
+//     screen points (window logical pixels are points), parent, children, window,
 //     and hit testing (deepest exposed node, the last child on top).
+//     A text that is an AXTitleUIElement names its controls in
+//     AXServesAsTitleForUIElements.
 //     isAccessibilitySelectorAllowed: offers only the methods that apply to
 //     the node's role, states and actions.
+//   - Tables (AccessTree.Table, computed when a client first asks): a cell's
+//     AXRowIndexRange and AXColumnIndexRange count what is in the tree, from
+//     0, as AXRows, AXRowCount, AXColumnCount and AXCellForColumnAndRow do;
+//     AXARIARowIndex, AXARIAColumnIndex, AXARIARowCount and
+//     AXARIAColumnCount count the whole table, from 1 (as Chromium). The
+//     headers are AXColumnHeaderUIElements and AXRowHeaderUIElements. There
+//     are no AXColumn elements and no AXHeader: the tree has no node for them.
+//     Nor has it one for a scroll bar, so AXVerticalScrollBar is not there.
 //   - Relations and the attributes of the web (AXWebConstants.h, macros
 //     that WebKit and Chromium gave before the SDK had them), listed only
 //     when a node has them: the elements a node controls
@@ -610,7 +621,9 @@
 //     increment, decrement, show menu, setting the focus, a text field's
 //     value and selection, the number of a slider, spinbutton or splitter
 //     (a step toward it when the node only steps), expanded and disclosed (expand, collapse),
-//     selecting an item (its default action), and AXScrollToVisible
+//     selecting an item (added to the selection where several can be, its
+//     default action when it has no other) and unselecting it, the selected
+//     children and rows of a container, and AXScrollToVisible
 //     (scroll into view) through accessibilityActionNames and
 //     accessibilityPerformAction:. Only the node's own actions run. There
 //     is no AXConfirm nor AXCancel (the contract has no such action), and AX
@@ -620,9 +633,9 @@
 //     changed), RowCountChanged, ValueChanged, TitleChanged,
 //     SelectedTextChanged (for the static text, on the texts at the two
 //     ends of the selection), SelectedChildrenChanged (on the item's
-//     container), RowExpanded and RowCollapsed for tree items and rows,
-//     AXExpandedChanged for others, AXInvalidStatusChanged,
-//     AXCurrentStateChanged, FocusedUIElementChanged,
+//     container; SelectedRowsChanged or SelectedCellsChanged on a table),
+//     RowExpanded and RowCollapsed for tree items and rows, AXExpandedChanged for others, AXInvalidStatusChanged,
+//     AXCurrentStateChanged, AXSortDirectionChanged, FocusedUIElementChanged,
 //     and AnnouncementRequested on the window with the announcement and
 //     its priority (assertive: high, polite: medium).
 package cocoa

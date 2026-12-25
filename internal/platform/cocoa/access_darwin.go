@@ -746,8 +746,44 @@ func elementMethods() []darwin.Method {
 		obj("accessibilityChildren", func(c axCall) darwin.ID { return c.w.elements(c.v.kids(c.n.ID)) }),
 		obj(axSelSelectedChildren, func(c axCall) darwin.ID { return c.w.elements(c.v.selectedChildren(c.n.ID)) }),
 		obj(axSelRows, func(c axCall) darwin.ID { return c.w.elements(c.v.rows(c.n.ID)) }),
+		obj(axSelSelectedRows, func(c axCall) darwin.ID { return c.w.elements(c.v.selectedRows(c.n.ID)) }),
+		obj(axSelSelectedCells, func(c axCall) darwin.ID { return c.w.elements(c.v.selectedCells(c.n.ID)) }),
+		integer(axSelRowCount, func(c axCall) int {
+			if t := c.v.table(c.n.ID); t != nil {
+				return len(t.Rows)
+			}
+			return 0
+		}),
+		integer(axSelColumnCount, func(c axCall) int {
+			if t := c.v.table(c.n.ID); t != nil {
+				return t.Cols
+			}
+			return 0
+		}),
+		rng(axSelRowRange, func(c axCall) darwin.NSRange {
+			_, at, _ := c.v.cell(c.n)
+			return darwin.NSRange{Location: uint(at.Row), Length: uint(at.RowSpan)}
+		}),
+		rng(axSelColumnRange, func(c axCall) darwin.NSRange {
+			_, at, _ := c.v.cell(c.n)
+			return darwin.NSRange{Location: uint(at.Col), Length: uint(at.ColSpan)}
+		}),
+		obj(axSelRowHeaders, func(c axCall) darwin.ID { return c.w.elements(c.v.headers(c.n, false)) }),
+		obj(axSelColumnHeaders, func(c axCall) darwin.ID { return c.w.elements(c.v.headers(c.n, true)) }),
+		{Sel: darwin.Sel(axSelCellAt), Fn: func(self darwin.ID, _ darwin.SEL, column, row int) darwin.ID {
+			var res darwin.ID
+			axQuery(self, func(c axCall) {
+				if t := c.v.table(c.n.ID); t != nil {
+					if id := t.At(row, column); c.v.exposed(id) {
+						res = c.w.element(id)
+					}
+				}
+			})
+			return res
+		}},
 		obj(axSelDisclosedRows, func(c axCall) darwin.ID { return c.w.elements(c.v.disclosedRows(c.n.ID)) }),
 		obj(axSelDisclosedByRow, func(c axCall) darwin.ID { return c.w.elementOrNil(c.v.disclosedBy(c.n.ID)) }),
+		obj(axSelTitleFor, func(c axCall) darwin.ID { return c.w.elements(c.v.titleFor(c.n)) }),
 		obj(axSelTitleElement, func(c axCall) darwin.ID { return c.w.elementOrNil(c.v.titleElement(c.n)) }),
 		obj(axSelLinkedElements, func(c axCall) darwin.ID { return c.w.elements(c.v.stand(one(c.n.Controls))) }),
 		obj("accessibilityWindow", func(c axCall) darwin.ID { return c.w.ns }),
@@ -869,11 +905,16 @@ func elementMethods() []darwin.Method {
 		{Sel: darwin.Sel(axSelSetExpanded), Fn: func(self darwin.ID, _ darwin.SEL, expanded bool) { axExpand(self, expanded) }},
 		{Sel: darwin.Sel(axSelSetDisclosed), Fn: func(self darwin.ID, _ darwin.SEL, expanded bool) { axExpand(self, expanded) }},
 		{Sel: darwin.Sel(axSelSetSelected), Fn: func(self darwin.ID, _ darwin.SEL, selected bool) {
-			// Selecting an item is clicking it (AccessKit's mapping); an
-			// item is not unselected by a click.
-			axAct(self, platform.AccessActionDefault, func(c axCall, _ *platform.AccessActionEvent) bool {
-				return selected && c.n.Selected == platform.ToggleFalse
+			axActEvent(self, func(c axCall) (platform.AccessActionEvent, bool) {
+				a, ok := axSetSelected(c.n, selected)
+				return platform.AccessActionEvent{Node: c.n.ID, Action: a}, ok
 			})
+		}},
+		{Sel: darwin.Sel(axSelSetSelectedRows), Fn: func(self darwin.ID, _ darwin.SEL, rows darwin.ID) {
+			axSelectOnly(self, rows, func(c axCall) []platform.AccessID { return c.v.rows(c.n.ID) })
+		}},
+		{Sel: darwin.Sel(axSelSetSelectedKids), Fn: func(self darwin.ID, _ darwin.SEL, items darwin.ID) {
+			axSelectOnly(self, items, func(c axCall) []platform.AccessID { return c.v.items(c.n.ID) })
 		}},
 		// Scrolling into view has no NSAccessibility method: it is the
 		// action AXScrollToVisible of the older, name-based API, whose
@@ -918,6 +959,34 @@ func axFound(self darwin.ID, find func(c axCall) (loc, n int, ok bool)) darwin.N
 		}
 	})
 	return res
+}
+
+// axSelectOnly queues the actions that leave the elements of the NSArray
+// array selected and no other of items, those of the element self.
+func axSelectOnly(self, array darwin.ID, items func(c axCall) []platform.AccessID) {
+	if !responds(array, "objectAtIndex:") {
+		return
+	}
+	axQuery(self, func(c axCall) {
+		objs := darwin.ArrayItems(array)
+		var want []platform.AccessID
+		for _, o := range objs {
+			// The objects are compared, not sent anything: a client may give
+			// any.
+			if e := lookup(o); e.w == c.w && e.n != nil {
+				want = append(want, e.n.ID)
+			}
+		}
+		if len(want) == 0 && len(objs) > 0 {
+			return // none is an element of the window now
+		}
+		for _, e := range c.v.selectOnly(c.n, items(c), want) {
+			if platform.CheckAccessActionEvent(e) == "" {
+				atracef("action %v on %d", e.Action, e.Node)
+				c.w.b.postAccess(c.w, e)
+			}
+		}
+	})
 }
 
 // axExpand queues expand or collapse.

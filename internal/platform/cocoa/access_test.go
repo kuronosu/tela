@@ -446,7 +446,7 @@ func TestAXAttributes(t *testing.T) {
 	if names := axAttributeNames(v, &pw); !slices.Contains(names, "AXSubrole") {
 		t.Errorf("a password field has no AXSubrole: %v", names)
 	}
-	if got := axParamAttributeNames(v, get(8)); len(got) != len(axParamAttrs)-1 || slices.Contains(got, "AXRangeForPosition") {
+	if got := axParamAttributeNames(v, get(8)); len(got) != len(axParamAttrs)-2 || slices.Contains(got, "AXRangeForPosition") || slices.Contains(got, "AXCellForColumnAndRow") {
 		t.Errorf("parameterized attributes of a field = %v", got)
 	}
 	if got := axParamAttributeNames(v, get(5)); got != nil {

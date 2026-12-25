@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/platform"
@@ -21,8 +22,8 @@ import (
 
 // axTree is a window's accessibility tree as the bridge exposes it: the
 // platform tree and, computed per update, the structure AppKit sees. It
-// is immutable once built, like the AccessTree it wraps. Successive trees
-// share what did not change (a persistent map, ADR-277): updateAXTree
+// is immutable once built, like the AccessTree it wraps, but for asked, which
+// has a lock: any thread may ask. Successive trees share what did not change (a persistent map, ADR-277): updateAXTree
 // makes the next one from an update's changes.
 type axTree struct {
 	tree *platform.AccessTree
@@ -38,6 +39,12 @@ type axTree struct {
 	// (lostSince compares in full).
 	lost []platform.AccessID
 	full bool
+
+	asked struct {
+		sync.Mutex
+		tables map[platform.AccessID]*platform.AccessTable
+		titles map[platform.AccessID][]platform.AccessID // nil until asked
+	}
 }
 
 // axEntry is the exposed structure of a node.
@@ -390,6 +397,26 @@ func (v *axTree) titleElement(n *platform.AccessNode) platform.AccessID {
 	return title
 }
 
+// titleFor returns AXServesAsTitleForUIElements of n, the controls whose
+// AXTitleUIElement it is, in tree order.
+func (v *axTree) titleFor(n *platform.AccessNode) []platform.AccessID {
+	if n.Kind != platform.AccessText {
+		return nil
+	}
+	v.asked.Lock()
+	defer v.asked.Unlock()
+	if v.asked.titles == nil {
+		v.asked.titles = map[platform.AccessID][]platform.AccessID{}
+		v.walk(v.root(), func(c *platform.AccessNode) bool {
+			if t := v.titleElement(c); t != 0 {
+				v.asked.titles[t] = append(v.asked.titles[t], c.ID)
+			}
+			return true
+		})
+	}
+	return v.asked.titles[n.ID]
+}
+
 // label returns AXDescription, the name of n, "" when another attribute has
 // it: AXTitleUIElement, or the AXValue of an option.
 func (v *axTree) label(n *platform.AccessNode) string {
@@ -555,18 +582,202 @@ func (v *axTree) index(id platform.AccessID) (int, bool) {
 	return 0, false
 }
 
-// selectedChildren returns the selected items of a container (AXSelected
-// Children): the exposed nodes below id with aria-selected true, in tree
-// order.
-func (v *axTree) selectedChildren(id platform.AccessID) []platform.AccessID {
+// container returns the element that holds the selection an item is part of:
+// its nearest exposed ancestor of a role that selects, else its parent.
+func (v *axTree) container(id platform.AccessID) platform.AccessID {
+	for a := v.up(id); a != 0 && a != v.root(); a = v.up(a) {
+		if selectContainer(v.node(a).Role) {
+			return a
+		}
+	}
+	return v.up(id)
+}
+
+// items returns the items that can be selected in container id, in tree
+// order: the nodes below it with aria-selected, without those of a container
+// inside it.
+func (v *axTree) items(id platform.AccessID) []platform.AccessID {
 	var out []platform.AccessID
 	v.walk(id, func(c *platform.AccessNode) bool {
-		if c.Selected == platform.ToggleTrue {
+		if c.Selected != platform.ToggleUnset {
 			out = append(out, c.ID)
 		}
-		return true
+		return !selectContainer(c.Role)
 	})
 	return out
+}
+
+// selected returns the ones of ids that are selected.
+func (v *axTree) selected(ids []platform.AccessID) []platform.AccessID {
+	return v.filter(ids, func(n *platform.AccessNode) bool { return n.Selected == platform.ToggleTrue })
+}
+
+func (v *axTree) filter(ids []platform.AccessID, keep func(n *platform.AccessNode) bool) []platform.AccessID {
+	var out []platform.AccessID
+	for _, id := range ids {
+		if n := v.node(id); n != nil && keep(n) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// selectedChildren, selectedRows and selectedCells return the selected items
+// of a container (AXSelectedChildren), and those that are rows and cells
+// (AXSelectedRows, AXSelectedCells).
+func (v *axTree) selectedChildren(id platform.AccessID) []platform.AccessID {
+	return v.selected(v.items(id))
+}
+
+func (v *axTree) selectedRows(id platform.AccessID) []platform.AccessID {
+	return v.selected(v.rows(id))
+}
+
+func (v *axTree) selectedCells(id platform.AccessID) []platform.AccessID {
+	return v.filter(v.selectedChildren(id), func(n *platform.AccessNode) bool { return cellRole(n.Role) })
+}
+
+// axSetSelected returns the action that a client asks for on item n when it
+// sets AXSelected. The other items stay as they are where several can be
+// selected. An item without the actions of a selection is clicked, but not
+// when it is already as asked: a click may undo it.
+func axSetSelected(n *platform.AccessNode, selected bool) (a platform.AccessAction, ok bool) {
+	actions := []platform.AccessAction{platform.AccessActionRemoveFromSelection}
+	was := platform.ToggleTrue
+	if selected {
+		actions = []platform.AccessAction{platform.AccessActionAddToSelection, platform.AccessActionSelect, platform.AccessActionDefault}
+		was = platform.ToggleFalse
+	}
+	if n.Selected != was {
+		return 0, false
+	}
+	for _, a := range actions {
+		if n.Actions.Has(a) {
+			return a, true
+		}
+	}
+	return 0, false
+}
+
+// selectOnly returns the actions that leave want selected and no other of
+// items, those of container n (its items, or its rows): what a client asks for
+// when it sets AXSelectedChildren or AXSelectedRows.
+func (v *axTree) selectOnly(n *platform.AccessNode, items, want []platform.AccessID) []platform.AccessActionEvent {
+	want = slices.DeleteFunc(slices.Clone(items), func(id platform.AccessID) bool { return !slices.Contains(want, id) })
+	var out []platform.AccessActionEvent
+	do := func(id platform.AccessID, a platform.AccessAction) bool {
+		if !v.node(id).Actions.Has(a) {
+			return false
+		}
+		out = append(out, platform.AccessActionEvent{Node: id, Action: a})
+		return true
+	}
+	was := v.selected(items)
+	if len(want) == 0 {
+		if len(was) > 0 && !do(n.ID, platform.AccessActionClearSelection) {
+			for _, id := range was {
+				do(id, platform.AccessActionRemoveFromSelection)
+			}
+		}
+		return out
+	}
+	missing := slices.DeleteFunc(slices.Clone(want), func(id platform.AccessID) bool { return slices.Contains(was, id) })
+	if len(missing) == 0 && len(want) == len(was) {
+		return nil
+	}
+	if len(was) > 0 && len(want)-len(missing) == len(was) { // none to unselect
+		for _, id := range missing {
+			do(id, platform.AccessActionAddToSelection)
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	// Selecting one unselects the rest, those that are not in the tree too.
+	if do(want[0], platform.AccessActionSelect) {
+		for _, id := range want[1:] {
+			do(id, platform.AccessActionAddToSelection)
+		}
+		return out
+	}
+	if len(missing) > 0 {
+		if a, ok := axSetSelected(v.node(missing[0]), true); ok {
+			do(missing[0], a)
+		}
+	}
+	return out
+}
+
+// canSelect reports whether a client can set what is selected among items, of
+// container n.
+func (v *axTree) canSelect(n *platform.AccessNode, items []platform.AccessID) bool {
+	return n.Actions.Has(platform.AccessActionClearSelection) || slices.ContainsFunc(items, func(id platform.AccessID) bool {
+		a := v.node(id).Actions
+		return a.Has(platform.AccessActionSelect) || a.Has(platform.AccessActionAddToSelection) || a.Has(platform.AccessActionDefault)
+	})
+}
+
+// visibleChildren returns the children of a scroll container that show in it
+// (AXVisibleChildren).
+func (v *axTree) visibleChildren(n *platform.AccessNode) []platform.AccessID {
+	if !n.Has(platform.AccessScrollable) {
+		return nil
+	}
+	b := n.Bounds
+	return v.filter(v.kids(n.ID), func(c *platform.AccessNode) bool {
+		o := c.Bounds
+		return o.X < b.X+b.W && b.X < o.X+o.W && o.Y < b.Y+b.H && b.Y < o.Y+o.H
+	})
+}
+
+// table returns where the cells of table id are, nil when it is not a table.
+func (v *axTree) table(id platform.AccessID) *platform.AccessTable {
+	v.asked.Lock()
+	defer v.asked.Unlock()
+	t, ok := v.asked.tables[id]
+	if !ok {
+		if t = v.tree.Table(id); t == nil {
+			return nil
+		}
+		if v.asked.tables == nil {
+			v.asked.tables = map[platform.AccessID]*platform.AccessTable{}
+		}
+		v.asked.tables[id] = t
+	}
+	return t
+}
+
+// cell returns where cell n is in its table; ok is false for any other node.
+func (v *axTree) cell(n *platform.AccessNode) (t *platform.AccessTable, c platform.AccessCell, ok bool) {
+	if !cellRole(n.Role) {
+		return nil, c, false
+	}
+	if t = v.table(v.tree.TableOf(n.ID)); t != nil {
+		c, ok = t.Cell(n.ID)
+	}
+	return t, c, ok
+}
+
+// headers returns the column headers of a cell (AXColumnHeaderUIElements) or
+// its row headers (AXRowHeaderUIElements), and all those of a table. A header
+// has none of its own kind, as in Chromium.
+func (v *axTree) headers(n *platform.AccessNode, column bool) []platform.AccessID {
+	role := "rowheader"
+	if column {
+		role = "columnheader"
+	}
+	if t, c, ok := v.cell(n); ok && n.Role != role {
+		return v.stand(t.Headers(c.ID, column))
+	}
+	var out []platform.AccessID
+	if t := v.table(n.ID); t != nil {
+		for i := range t.Cells {
+			if t.Cells[i].Role == role {
+				out = append(out, t.Cells[i].ID)
+			}
+		}
+	}
+	return v.stand(out)
 }
 
 // --- roles ---
@@ -768,6 +979,15 @@ func childrenPresentational(n *platform.AccessNode) bool {
 func tableLike(role string) bool {
 	switch role {
 	case "table", "grid", "treegrid", "tree":
+		return true
+	}
+	return false
+}
+
+// cellRole reports whether role is a cell of a table.
+func cellRole(role string) bool {
+	switch role {
+	case "cell", "gridcell", "columnheader", "rowheader":
 		return true
 	}
 	return false
@@ -1217,6 +1437,18 @@ const (
 	axSelHelp             = "accessibilityHelp"
 	axSelRoleDescription  = "accessibilityRoleDescription"
 	axSelRequired         = "isAccessibilityRequired"
+	axSelTitleFor         = "accessibilityServesAsTitleForUIElements"
+	axSelSelectedRows     = "accessibilitySelectedRows"
+	axSelSelectedCells    = "accessibilitySelectedCells"
+	axSelSetSelectedRows  = "setAccessibilitySelectedRows:"
+	axSelSetSelectedKids  = "setAccessibilitySelectedChildren:"
+	axSelRowCount         = "accessibilityRowCount"
+	axSelColumnCount      = "accessibilityColumnCount"
+	axSelRowRange         = "accessibilityRowIndexRange"
+	axSelColumnRange      = "accessibilityColumnIndexRange"
+	axSelRowHeaders       = "accessibilityRowHeaderUIElements"
+	axSelColumnHeaders    = "accessibilityColumnHeaderUIElements"
+	axSelCellAt           = "accessibilityCellForColumn:row:"
 )
 
 // axAllows reports whether the method sel applies to the exposed node n
@@ -1246,7 +1478,8 @@ func axAllows(v *axTree, n *platform.AccessNode, sel string) (allowed, known boo
 		}
 		return n.Expanded != platform.ToggleUnset && (has(platform.AccessActionExpand) || has(platform.AccessActionCollapse)), true
 	case axSelSetSelected:
-		return n.Selected != platform.ToggleUnset && has(platform.AccessActionDefault), true
+		return n.Selected != platform.ToggleUnset && (has(platform.AccessActionDefault) || has(platform.AccessActionSelect) ||
+			has(platform.AccessActionAddToSelection) || has(platform.AccessActionRemoveFromSelection)), true
 	case axSelNumChars, axSelSelectedText, axSelSelectedRange, axSelStringForRange, axSelLineForIndex,
 		axSelRangeForLine, axSelInsertionLine, axSelVisibleRange, axSelFrameForRange,
 		axSelRangeForIndex, axSelStyleRange, axSelAttributedString:
@@ -1292,6 +1525,25 @@ func axAllows(v *axTree, n *platform.AccessNode, sel string) (allowed, known boo
 		return n.Description != "", true
 	case axSelRequired:
 		return n.Kind == platform.AccessElement, true
+	case axSelTitleFor:
+		return len(v.titleFor(n)) > 0, true
+	case axSelSelectedRows:
+		return tableLike(n.Role), true
+	case axSelSetSelectedRows:
+		return tableLike(n.Role) && v.canSelect(n, v.rows(n.ID)), true
+	case axSelSetSelectedKids:
+		return selectContainer(n.Role) && v.canSelect(n, v.items(n.ID)), true
+	case axSelSelectedCells, axSelRowCount, axSelColumnCount, axSelCellAt:
+		return v.table(n.ID) != nil, true
+	case axSelRowRange, axSelColumnRange:
+		_, _, ok := v.cell(n)
+		return ok, true
+	case axSelRowHeaders, axSelColumnHeaders:
+		if n.Role == "columnheader" && sel == axSelColumnHeaders || n.Role == "rowheader" && sel == axSelRowHeaders {
+			return false, true
+		}
+		_, _, ok := v.cell(n)
+		return ok || v.table(n.ID) != nil, true
 	}
 	return false, false
 }
@@ -1323,8 +1575,9 @@ const (
 	attrOrientation                   // accessibilityOrientation as AXOrientation's string
 	attrSort                          // accessibilitySortDirection as AXSortDirection's string
 	// The attributes of the web, which have no method: a string (axWebText),
-	// an element and an array of elements (axWebNodes).
+	// a number (axWebNumber), an element and an array of elements (axWebNodes).
 	attrText
+	attrNumber
 	attrNode
 	attrNodes
 )
@@ -1361,8 +1614,21 @@ var axAttrs = []axAttr{
 	{"AXModal", "isAccessibilityModal", attrBool, ""},
 	{"AXParent", "accessibilityParent", attrParent, ""},
 	{"AXChildren", "accessibilityChildren", attrObject, ""},
-	{"AXSelectedChildren", axSelSelectedChildren, attrObject, ""},
+	{"AXSelectedChildren", axSelSelectedChildren, attrObject, axSelSetSelectedKids},
+	{"AXVisibleChildren", "", attrNodes, ""},
 	{"AXRows", axSelRows, attrObject, ""},
+	{"AXSelectedRows", axSelSelectedRows, attrObject, axSelSetSelectedRows},
+	{"AXSelectedCells", axSelSelectedCells, attrObject, ""},
+	{"AXRowCount", axSelRowCount, attrInt, ""},
+	{"AXColumnCount", axSelColumnCount, attrInt, ""},
+	{"AXARIARowCount", "", attrNumber, ""},
+	{"AXARIAColumnCount", "", attrNumber, ""},
+	{"AXRowIndexRange", axSelRowRange, attrRange, ""},
+	{"AXColumnIndexRange", axSelColumnRange, attrRange, ""},
+	{"AXARIARowIndex", "", attrNumber, ""},
+	{"AXARIAColumnIndex", "", attrNumber, ""},
+	{"AXRowHeaderUIElements", axSelRowHeaders, attrObject, ""},
+	{"AXColumnHeaderUIElements", axSelColumnHeaders, attrObject, ""},
 	{"AXIndex", axSelIndex, attrInt, ""},
 	{"AXWindow", "accessibilityWindow", attrObject, ""},
 	{"AXTopLevelUIElement", "accessibilityTopLevelUIElement", attrObject, ""},
@@ -1377,6 +1643,7 @@ var axAttrs = []axAttr{
 	{"AXInsertionPointLineNumber", axSelInsertionLine, attrInt, ""},
 	{"AXVisibleCharacterRange", axSelVisibleRange, attrRange, ""},
 	{"AXTitleUIElement", axSelTitleElement, attrObject, ""},
+	{"AXServesAsTitleForUIElements", axSelTitleFor, attrObject, ""},
 	{"AXLinkedUIElements", axSelLinkedElements, attrObject, ""},
 	{"AXDisclosedRows", axSelDisclosedRows, attrObject, ""},
 	{"AXDisclosedByRow", axSelDisclosedByRow, attrObject, ""},
@@ -1409,6 +1676,29 @@ func axWebText(v *axTree, n *platform.AccessNode, name string) string {
 	return ""
 }
 
+// axWebNumber returns the value of n's attribute name of kind attrNumber: the
+// size of a whole table and where a cell is in it, from 1 (aria-rowcount...),
+// of which AXRows and the index ranges have only what is in the tree.
+func axWebNumber(v *axTree, n *platform.AccessNode, name string) (int, bool) {
+	switch name {
+	case "AXARIARowCount", "AXARIAColumnCount":
+		if t := v.table(n.ID); t != nil {
+			if name == "AXARIARowCount" {
+				return t.RowCount, true
+			}
+			return t.ColCount, true
+		}
+	case "AXARIARowIndex", "AXARIAColumnIndex":
+		if _, c, ok := v.cell(n); ok {
+			if name == "AXARIARowIndex" {
+				return c.RowIndex, true
+			}
+			return c.ColIndex, true
+		}
+	}
+	return 0, false
+}
+
 // axWebNodes returns the elements of n's attribute name of kind attrNode or
 // attrNodes.
 func axWebNodes(v *axTree, n *platform.AccessNode, name string) []platform.AccessID {
@@ -1419,6 +1709,8 @@ func axWebNodes(v *axTree, n *platform.AccessNode, name string) []platform.Acces
 		return v.stand(one(n.DescribedBy))
 	case "AXErrorMessageElements":
 		return v.stand(one(n.ErrorMessage))
+	case "AXVisibleChildren":
+		return v.visibleChildren(n)
 	}
 	return nil
 }
@@ -1454,8 +1746,8 @@ func axSort(n *platform.AccessNode) (int, string) {
 	return 0, "AXUnknownSortDirection"
 }
 
-// axParamAttrs are the parameterized attributes of text, each answered
-// by the method named.
+// axParamAttrs are the parameterized attributes, of text and of a table, each
+// answered by the method named.
 var axParamAttrs = []axAttr{
 	{"AXStringForRange", axSelStringForRange, attrObject, ""},
 	{"AXAttributedStringForRange", axSelAttributedString, attrObject, ""},
@@ -1465,6 +1757,7 @@ var axParamAttrs = []axAttr{
 	{"AXRangeForIndex", axSelRangeForIndex, attrRange, ""},
 	{"AXRangeForPosition", axSelRangeForPosition, attrRange, ""},
 	{"AXStyleRangeForIndex", axSelStyleRange, attrRange, ""},
+	{"AXCellForColumnAndRow", axSelCellAt, attrObject, ""},
 }
 
 // axAttrApplies reports whether the attribute a applies to node n: its
@@ -1480,6 +1773,9 @@ func axAttrApplies(v *axTree, n *platform.AccessNode, a axAttr) bool {
 	switch a.kind {
 	case attrText:
 		return axWebText(v, n, a.name) != ""
+	case attrNumber:
+		_, ok := axWebNumber(v, n, a.name)
+		return ok
 	case attrNode, attrNodes:
 		return len(axWebNodes(v, n, a.name)) > 0
 	}
@@ -1499,7 +1795,7 @@ func axAttributeNames(v *axTree, n *platform.AccessNode) []string {
 }
 
 // axParamAttributeNames returns the parameterized attribute names of n:
-// those of text, for a node with one.
+// those of text for a node with one, that of its cells for a table.
 func axParamAttributeNames(v *axTree, n *platform.AccessNode) []string {
 	var out []string
 	for _, a := range axParamAttrs {
@@ -1639,11 +1935,14 @@ const (
 	noteTitle
 	noteSelectedText
 	noteSelectedChildren
+	noteSelectedRows
+	noteSelectedCells
 	noteExpanded
 	noteRowExpanded
 	noteRowCollapsed
 	noteInvalid
 	noteCurrent
+	noteSort
 	noteFocus
 	noteAnnounce
 
@@ -1652,8 +1951,8 @@ const (
 
 // axNoteNames are the notifications' AppKit constants and their values
 // (stable strings of the AX API, used when AppKit lacks a constant; the
-// expanded, invalid and current ones are of AXWebConstants.h, macros without
-// a symbol).
+// expanded, invalid, current and sort direction ones are of AXWebConstants.h,
+// macros without a symbol).
 var axNoteNames = [noteKindCount][2]string{
 	{"NSAccessibilityUIElementDestroyedNotification", "AXUIElementDestroyed"},
 	{"NSAccessibilityLayoutChangedNotification", "AXLayoutChanged"},
@@ -1662,11 +1961,14 @@ var axNoteNames = [noteKindCount][2]string{
 	{"NSAccessibilityTitleChangedNotification", "AXTitleChanged"},
 	{"NSAccessibilitySelectedTextChangedNotification", "AXSelectedTextChanged"},
 	{"NSAccessibilitySelectedChildrenChangedNotification", "AXSelectedChildrenChanged"},
+	{"NSAccessibilitySelectedRowsChangedNotification", "AXSelectedRowsChanged"},
+	{"NSAccessibilitySelectedCellsChangedNotification", "AXSelectedCellsChanged"},
 	{"", "AXExpandedChanged"},
 	{"NSAccessibilityRowExpandedNotification", "AXRowExpanded"},
 	{"NSAccessibilityRowCollapsedNotification", "AXRowCollapsed"},
 	{"", "AXInvalidStatusChanged"},
 	{"", "AXCurrentStateChanged"},
+	{"", "AXSortDirectionChanged"},
 	{"NSAccessibilityFocusedUIElementChangedNotification", "AXFocusedUIElementChanged"},
 	{"NSAccessibilityAnnouncementRequestedNotification", "AXAnnouncementRequested"},
 }
@@ -1772,7 +2074,7 @@ func (cur *axTree) changedTables(old *axTree, u *platform.AccessUpdate, lost []p
 // which AppKit asked for and got empty), the row count changes of
 // tables, then for each changed node that is exposed in both its value,
 // title, text selection, the selection of its container, its expanded and
-// invalid states and aria-current, then the selection of the static text
+// invalid states, aria-current and its sort direction, then the selection of the static text
 // (on the texts of its two ends) and the focus when they moved, and the
 // announcements.
 func axNotes(old, cur *axTree, u *platform.AccessUpdate) []axNote {
@@ -1816,7 +2118,7 @@ func axNotes(old, cur *axTree, u *platform.AccessUpdate) []axNote {
 			}
 		}
 	}
-	containers := map[platform.AccessID]bool{}
+	containers := map[axNote]bool{}
 	for i := range u.Nodes {
 		n := &u.Nodes[i]
 		o := old.node(n.ID)
@@ -1833,9 +2135,18 @@ func axNotes(old, cur *axTree, u *platform.AccessUpdate) []axNote {
 			notes = append(notes, axNote{kind: noteSelectedText, id: n.ID})
 		}
 		if o.Selected != n.Selected {
-			if c := cur.up(n.ID); c != cur.root() && !containers[c] {
-				containers[c] = true
-				notes = append(notes, axNote{kind: noteSelectedChildren, id: c})
+			note := axNote{kind: noteSelectedChildren, id: cur.container(n.ID)}
+			if c := cur.node(note.id); c != nil && tableLike(c.Role) && c.Role != "tree" {
+				switch {
+				case n.Role == "row":
+					note.kind = noteSelectedRows
+				case cellRole(n.Role):
+					note.kind = noteSelectedCells
+				}
+			}
+			if note.id != cur.root() && !containers[note] {
+				containers[note] = true
+				notes = append(notes, note)
 			}
 		}
 		if o.Expanded != n.Expanded {
@@ -1853,6 +2164,9 @@ func axNotes(old, cur *axTree, u *platform.AccessUpdate) []axNote {
 		}
 		if o.Current != n.Current {
 			notes = append(notes, axNote{kind: noteCurrent, id: n.ID})
+		}
+		if o.Sort != n.Sort {
+			notes = append(notes, axNote{kind: noteSort, id: n.ID})
 		}
 		if o.RowCount != n.RowCount && tableLike(n.Role) && !slices.Contains(notes, axNote{kind: noteRowCount, id: n.ID}) {
 			notes = append(notes, axNote{kind: noteRowCount, id: n.ID})
