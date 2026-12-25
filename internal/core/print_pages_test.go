@@ -167,6 +167,19 @@ func TestPrintAbsolutePastItsBox(t *testing.T) {
 	})
 }
 
+// An absolute box does not break the pages around it by its break values, and
+// a forced break in it breaks its content.
+func TestPrintAbsoluteBreakValues(t *testing.T) {
+	checkPrintScenes(t, []printScene{
+		{"its own", div(div(Class("relative"), block("50", "bg-[#ff0000]"), div(Class("absolute top-[60px] right-0 w-[100px] h-[50px] bg-[#00ff00] break-before-page")), block("150", "bg-[#ffff00]")), block("50", "bg-[#ff00ff]")), [][]string{
+			{"20: 0-50 ff0000, 50-200 ffff00, 200-250 ff00ff, 250-300 ffffff", "390: 0-50 ff0000, 50-60 ffff00, 60-110 00ff00, 110-200 ffff00"},
+		}},
+		{"inside", div(div(Class("relative h-[590px] bg-[#c0c0c0]"), div(Class("absolute top-0 right-0 w-[100px]"), block("28", "bg-[#ff0000]"), block("28", "bg-[#00ff00] break-before-page"), block("28", "bg-[#0000ff]")))), [][]string{
+			{"390: 0-28 ff0000, 28-300 c0c0c0"}, {"390: 0-28 00ff00, 28-56 0000ff, 56-290 c0c0c0, 290-300 ffffff"},
+		}},
+	})
+}
+
 // A forced break in an item of a row ends the page for the row: the boxes
 // around it, and the stretched items beside, fill it.
 func TestPrintForcedBreaksInRow(t *testing.T) {

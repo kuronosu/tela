@@ -1726,18 +1726,16 @@ func (g *pageGeom) breakAbs(b *pageBox, d *printDecor) {
 			p.y0 = part.top + pos
 		}
 		end := f.y1
-		if f.y1-at > f1-pos+printEps {
-			br := flowBreak{end: at + f1 - pos, next: &flowAt{y: at + f1 - pos}}
-			if len(f.atoms) > 0 {
-				fc, next, _, _ := g.cutIn(f, flowAt{y: at}, f1-pos, false)
-				br.end, br.next = fc.end, next
+		if len(f.atoms) > 0 {
+			if fc, next, _, _ := g.cutIn(f, flowAt{y: at}, f1-pos, false); next != nil {
+				p.y1, p.end, end = part.top+pos+fc.end-at, part.top+f1, next.y
 			}
-			if br.next != nil {
-				p.y1, p.end, end = part.top+pos+br.end-at, part.top+f1, br.next.y
-				if fixed {
-					p.end = min(p.end, part.top+a.y1)
-				}
-			}
+		} else if f.y1-at > f1-pos+printEps {
+			end = at + f1 - pos
+			p.y1, p.end = part.top+f1, part.top+f1
+		}
+		if fixed {
+			p.end = min(p.end, part.top+a.y1)
 		}
 		a.parts = append(a.parts, p)
 		if i >= last {
@@ -2324,12 +2322,14 @@ func (t *Tree) pageWalk(g *pageGeom, bx *Box, doc *scroller, f, up *pageFlow, pa
 		if ge := rowGroupOf(bx); ge != nil {
 			g.addGroup(ge, bx, edges, parent)
 		}
-		edges.bottoms = append(edges.bottoms, r.Y1)
-		if cs.BreakBefore != style.BreakAuto {
-			edges.marks = append(edges.marks, breakMark{y: r.Y0, b: cs.BreakBefore})
-		}
-		if cs.BreakAfter != style.BreakAuto {
-			edges.marks = append(edges.marks, breakMark{y: r.Y1, b: cs.BreakAfter, after: true})
+		if up == nil || !f.abs { // (an absolute box has none in the flow around it)
+			edges.bottoms = append(edges.bottoms, r.Y1)
+			if cs.BreakBefore != style.BreakAuto {
+				edges.marks = append(edges.marks, breakMark{y: r.Y0, b: cs.BreakBefore})
+			}
+			if cs.BreakAfter != style.BreakAuto {
+				edges.marks = append(edges.marks, breakMark{y: r.Y1, b: cs.BreakAfter, after: true})
+			}
 		}
 		if cs.BreakInside == style.BreakAvoid && r.Y1 > r.Y0 {
 			f.inside = append(f.inside, ySpan{r.Y0, r.Y1})
