@@ -396,7 +396,7 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [389](389-positioned-spans-in-the-stacking-context.md) | 2026-12-24 | Positioned spans are painted and hit among the boxes of their stacking context | amends 268 |
 | [390](390-files-notifications-secrets-on-phones.md) | 2026-12-24 | Files, notifications and secrets on phones: copies to open, documents that get what the app writes, permission at the first notification, Keychain and AndroidKeyStore | proposed; extends 353, 393 |
 | [391](391-camera-and-location-on-phones.md) | 2026-12-25 | The camera and the location on phones: pictures upright, off in the background and back with the app, the location only on the screen, the texts of the questions in the build | proposed; extends 371, 375, 393 |
-| [392](392-each-finger-clicks.md) | 2026-12-25 | Each finger clicks what it taps while others are down, one finger at a time for an element; mouse events stay with the first one | proposed |
+| [392](392-each-finger-clicks.md) | 2026-12-25 | Each finger clicks what it taps while others are down, one finger at a time for an element; mouse events stay with the first one | accepted |
 | [393](393-android-and-ios-experimental.md) | 2026-12-24 | Android and iOS, experimental: no C instead of no cgo, on Go 1.28 | proposed; would amend 001 |
 | [394](394-vulkan-on-android.md) | 2026-12-24 | The GPU on Android: the Vulkan device, a swapchain on the Activity's surface | proposed; amends 281, 289, 393 |
 | [395](395-metal-device.md) | 2026-12-24 | A Metal device, for iOS first | proposed; would extend 281, 282, 288 |

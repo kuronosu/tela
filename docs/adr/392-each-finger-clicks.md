@@ -1,7 +1,7 @@
 # ADR-392: Each finger clicks
 
 - **Date:** 2026-12-25
-- **Status:** Proposed
+- **Status:** Accepted (the owner, 2026-12-25)
 
 ## Decision
 
