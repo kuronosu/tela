@@ -818,6 +818,13 @@ func TestLiveAccessibilityFields(t *testing.T) {
 	time.Sleep(accessDelayForTests)
 	a.Eval(`document.execCommand("cut")`, nil)
 	a.expect("state.name", "ño z bcd")
+	// The caret just after an edit, which no frame has shown yet.
+	a.Eval(`(e => { e.value = "caña 😀 fin"; e.dispatchEvent(new Event("input", {bubbles: true})); e.setSelectionRange(5, 7) })(document.activeElement)`, nil)
+	a.expect("state.name", "caña 😀 fin")
+	time.Sleep(accessDelayForTests)
+	a.expect("[document.activeElement.selectionStart, document.activeElement.selectionEnd].join()", "5,7")
+	a.Type("z")
+	a.expect("state.name", "caña z fin")
 	// A password that a manager, or a reader, writes; and one with the focus.
 	write(fieldEl("secret"), "hunter2")
 	a.expect("state.secret", "hunter2")

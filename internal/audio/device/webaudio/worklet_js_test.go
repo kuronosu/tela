@@ -147,6 +147,19 @@ func TestProcessor(t *testing.T) {
 			}
 		}
 	})
+	t.Run("a late start", func(t *testing.T) {
+		tell, play, _ := begin()
+		play()
+		tell(block(100, 200, 1))
+		tell(block(300, 1000, 1))
+		h := append(play(), append(play(), play()...)...)
+		check(t, h, 240, len(h), 1)
+		for i, last := 0, float32(0); i < len(h); i, last = i+1, h[i] {
+			if d := h[i] - last; d < 0 || d > 1.1/240 {
+				t.Fatalf("frame %d goes from %v to %v", i, last, h[i])
+			}
+		}
+	})
 	t.Run("input", func(t *testing.T) {
 		p := global.Get("telaProcessors").Get("tela-input").New(map[string]any{"processorOptions": map[string]any{"frames": 100, "channels": 2}})
 		in := []any{global.Get("Float32Array").New(quantum).Call("fill", 1), global.Get("Float32Array").New(quantum).Call("fill", 2)}

@@ -1,7 +1,7 @@
 # ADR-424: An indeterminate checkbox
 
 - **Date:** 2026-12-25
-- **Status:** Accepted: the owner approved the props. Extends ADR-097, ADR-100 and ADR-171.
+- **Status:** Accepted: the owner approved it. Extends ADR-097, ADR-100 and ADR-171.
 
 ## Decision
 

@@ -190,17 +190,16 @@ func (a *access) describeField() {
 }
 
 // selectField gives the app the selection r that a reader, or the caret handles
-// of a touch keyboard, made in the hidden input, which holds the part text of the
-// field and had was selected. It reports whether the app is asked.
-func (a *access) selectField(text string, was, r textRange) bool {
+// of a touch keyboard, made in the hidden input, which holds m. It reports
+// whether the app is asked. The place is m's: the selection of the node is that
+// of the last frame, older than an edit that no frame has shown yet.
+func (a *access) selectField(m mirrored, r textRange) bool {
 	e := a.tree.nodes[a.tree.focus]
 	if !a.active || e == nil || !e.field || !e.n.HasSelection {
 		return false
 	}
-	// From the field's own selection: the input may have a part of its text.
-	from := min(e.n.Selection.Anchor, e.n.Selection.Focus) - was.codePoints(text).Anchor
-	s := r.codePoints(text)
-	s.Anchor, s.Focus = max(s.Anchor+from, 0), max(s.Focus+from, 0)
+	s := r.codePoints(m.Text)
+	s.Anchor, s.Focus = s.Anchor+m.Skipped, s.Focus+m.Skipped
 	a.did(platform.AccessActionEvent{Node: a.tree.focus, Action: platform.AccessActionSetSelection, Selection: s}, true)
 	return true
 }

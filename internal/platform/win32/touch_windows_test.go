@@ -80,6 +80,7 @@ func TestFingerMessages(t *testing.T) {
 	b := liveBackend(t)
 	var w *Window
 	var got []string // the UI thread's
+	system := ""     // what Windows may send too
 	started := false
 	steps := make(chan func())
 
@@ -109,6 +110,7 @@ func TestFingerMessages(t *testing.T) {
 				if !mouse {
 					got = slices.DeleteFunc(got, func(s string) bool { return strings.HasPrefix(s, "mouse") })
 				}
+				got = slices.DeleteFunc(got, func(s string) bool { return s == system })
 				if !slices.Equal(got, want) {
 					t.Errorf("%s: %q, want %q", what, got, want)
 				}
@@ -173,6 +175,7 @@ func TestFingerMessages(t *testing.T) {
 			client(wmPointerUp, 8, 100, 100)
 		}, "down 8 100,100", "up 8 100,100")
 		expect("the cursor where the finger left it, then the mouse", true, func() {
+			system = "mouse move" // where the real one is, after a press
 			p := screenAt(w, 50, 100)
 			b.fingerCursor = fingerCursor{true, point{int32(p.X), int32(p.Y)}}
 			sendMessage(w.hwnd, wmMouseMove, 0, lp(50, 100))
@@ -183,6 +186,7 @@ func TestFingerMessages(t *testing.T) {
 			sendMessage(w.hwnd, wmLButtonDown, mkLButton, lp(60, 100))
 			sendMessage(w.hwnd, wmLButtonUp, 0, lp(60, 100))
 		}, "mouse enter", "mouse down", "mouse up")
+		ui(func() { system = "" })
 		ui(func() {
 			// A pen is the mouse that DefWindowProc makes of it.
 			wp, lp := touch.set(ptTouch+1, 9, screenAt(w, 100, 100), pointerInContact, pointerInContact)

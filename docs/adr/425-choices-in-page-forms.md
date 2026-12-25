@@ -1,7 +1,7 @@
 # ADR-425: Checkboxes, radios and selects in the forms of pages
 
 - **Date:** 2026-12-25
-- **Status:** Accepted: the owner asked for it. Amends ADR-364.
+- **Status:** Accepted: the owner approved it. Amends ADR-364.
 
 ## Decision
 

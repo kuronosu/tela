@@ -67,6 +67,11 @@ registerProcessor('tela-output', class extends AudioWorkletProcessor {
 			while (q.length && q[0].end <= frame) this.heard(q.shift());
 			if (this.left) this.level = --this.left ? this.level + this.step : this.goal;
 			const b = q.length && q[0].at <= frame ? q[0] : null;
+			if (b && b != this.now) {
+				this.now = b;
+				// The first of a sound came late too: it begins inside a wave.
+				if (b.at < frame && !this.rise) this.rise = this.fade;
+			}
 			if (b && this.rise) this.rise--;
 			if (this.fall) this.fall--;
 			const gain = this.level * (1 - this.rise / this.fade);

@@ -2,7 +2,9 @@ package web
 
 import (
 	"image"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -64,14 +66,26 @@ func TestDragTypes(t *testing.T) {
 func TestOutgoing(t *testing.T) {
 	entry := func(typ, s string) platform.DataEntry { return platform.DataEntry{Type: typ, Bytes: []byte(s)} }
 	text, links := entry(platform.MIMEText, "é"), entry(platform.MIMEURIList, "https://telaui.dev/\r\n")
+	path := func(p string) (string, string) {
+		if runtime.GOOS == "windows" {
+			p = "C:" + p
+		}
+		uri, err := platform.FileURI(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p, uri
+	}
+	spaced, spacedURI := path("/tmp/a b")
+	plain, plainURI := path("/tmp/c")
 	for _, tc := range []struct {
 		in, want platform.Data
 		file     string
 	}{
 		{platform.Data{text, links}, platform.Data{text, links}, ""},
 		{platform.Data{entry(platform.MIMEPNG, "\x89PNG"), text}, platform.Data{{Type: platform.MIMEPNG}, text}, ""},
-		{platform.Data{entry(platform.MIMEURIList, "file:///tmp/a%20b\r\nfile:///tmp/c\r\n"), text}, platform.Data{text}, "/tmp/a b"},
-		{platform.Data{entry(platform.MIMEURIList, "FILE:///tmp/c\r\nhttps://telaui.dev/\r\n")}, platform.Data{links}, "/tmp/c"},
+		{platform.Data{entry(platform.MIMEURIList, spacedURI+"\r\n"+plainURI+"\r\n"), text}, platform.Data{text}, filepath.FromSlash(spaced)},
+		{platform.Data{entry(platform.MIMEURIList, "FILE"+plainURI[len("file"):]+"\r\nhttps://telaui.dev/\r\n")}, platform.Data{links}, filepath.FromSlash(plain)},
 	} {
 		got, file := outgoing(tc.in)
 		if !reflect.DeepEqual(got, tc.want) || file != tc.file {
