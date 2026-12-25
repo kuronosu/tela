@@ -504,8 +504,7 @@ func accessNode(n *semantics.Node) platform.AccessNode {
 	an.States = accessStates(n)
 	an.Actions = accessActions(n.Actions)
 	// What the app wrote: the name of a file is not always UTF-8.
-	for _, s := range [...]*string{&an.Name, &an.Description, &an.Value, &an.Text, &an.URL, &an.Placeholder, &an.KeyShortcuts,
-		&an.AutomationID, &an.Key} {
+	for _, s := range an.Strings() {
 		*s = accessString(*s)
 	}
 	return an

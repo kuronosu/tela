@@ -532,6 +532,13 @@ func (n *AccessNode) Equal(o *AccessNode) bool {
 		(n.Style == o.Style || n.Style != nil && o.Style != nil && *n.Style == *o.Style) && n.Layout.Equal(o.Layout)
 }
 
+// Strings returns the fields of n that are strings, for what is done to each of
+// them. The remote protocol sends them in this order.
+func (n *AccessNode) Strings() [17]*string {
+	return [...]*string{&n.Role, &n.Name, &n.Description, &n.Value, &n.Text, &n.URL, &n.Placeholder, &n.KeyShortcuts,
+		&n.Sort, &n.Current, &n.HasPopup, &n.Orientation, &n.AutoComplete, &n.Live, &n.Language, &n.Key, &n.AutomationID}
+}
+
 // Clone returns a copy of n that shares nothing with it but what never
 // changes (Layout, Style).
 func (n AccessNode) Clone() AccessNode {
@@ -660,10 +667,9 @@ func CheckAccessUpdate(u *AccessUpdate) {
 				panicf("platform: SetAccessibility: node %d has the invalid toggle %d", n.ID, t)
 			}
 		}
-		for _, s := range [...]string{n.Role, n.Name, n.Description, n.Value, n.Text, n.URL, n.Placeholder, n.KeyShortcuts,
-			n.Sort, n.Current, n.HasPopup, n.Orientation, n.AutoComplete, n.Live, n.Language, n.AutomationID, n.Key} {
-			if !utf8.ValidString(s) {
-				panicf("platform: SetAccessibility: node %d has a string that is not valid UTF-8: %q", n.ID, s)
+		for _, s := range n.Strings() {
+			if !utf8.ValidString(*s) {
+				panicf("platform: SetAccessibility: node %d has a string that is not valid UTF-8: %q", n.ID, *s)
 			}
 		}
 		b := n.Bounds

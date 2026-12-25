@@ -71,6 +71,20 @@ func TestAccessNodeEqualCoversEveryField(t *testing.T) {
 	}
 }
 
+// TestAccessNodeStrings: Strings has every string field.
+func TestAccessNodeStrings(t *testing.T) {
+	n := fullNode()
+	for _, s := range n.Strings() {
+		*s = ""
+	}
+	v := reflect.ValueOf(n)
+	for i := range v.NumField() {
+		if f := v.Field(i); f.Kind() == reflect.String && f.String() != "" {
+			t.Errorf("Strings lacks AccessNode.%s", v.Type().Field(i).Name)
+		}
+	}
+}
+
 func TestAccessNodeIgnored(t *testing.T) {
 	for _, c := range []struct {
 		n    AccessNode
