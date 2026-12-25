@@ -14,8 +14,10 @@
 //	tela lsp      [-v]
 //	tela build    [-o path] [-id ID] [-name NAME] [-version V] [-icon file] [-console] [-tags list] [-ldflags f] [-gcflags f] [-trimpath] [-v] [pkg]
 //	tela build -web [-static] [-server os/arch|none] [-size] [-o path] [-name NAME] [-version V] [-icon file] [build flags] [pkg]
+//	tela build -android [-o path] [-id ID] [-name NAME] [-version V] [-icon file] [-key file.pem] [build flags] [pkg]
 //	tela run      [-id ID] [-name NAME] [-version V] [-tags list] [-ldflags f] [-gcflags f] [-trimpath] [-v] [pkg [args...]]
 //	tela run -web [-addr host:port] [-no-open] [build flags] [pkg]
+//	tela run -android [-device serial] [build flags] [pkg]
 //	tela package  [-format list] [-os list] [-arch list] [-o dir] [-version V] [-icon file] [-sign] [-sign-cmd cmd] [build flags] [pkg]
 //	tela icons gen -pkg <name> [-o outdir] [flags] <dir>
 //	tela new      [-module path] [-skip-deps] <dir>
@@ -95,7 +97,8 @@
 // serve it on this machine; dev reloads the page after each build, with its
 // state (ADR-350). An app whose main calls web.Main has a server too: build
 // writes it as one program with the site in it, and run and dev start it
-// (ADR-355).
+// (ADR-355). With -android, build writes an APK, signed, and run installs it
+// on a phone, opens it and shows its log (ADR-420); Android is experimental.
 //
 // package builds the program for each target (-os and -arch lists) and
 // writes its packages from the app's declaration: on Linux an AppImage on
@@ -133,8 +136,8 @@ Commands:
 	devtools    open the DevTools of a running tela dev session
 	mcp         serve a package's screen to agents (Model Context Protocol)
 	lsp         serve class diagnostics, completion and hover to editors (Language Server Protocol)
-	build       build a program; on macOS, as an application bundle; with -web, as a web app
-	run         build a program and run it; on macOS, as a bundle; with -web, in the browser
+	build       build a program; on macOS, as an application bundle; with -web, as a web app; with -android, as an APK
+	run         build a program and run it; on macOS, as a bundle; with -web, in the browser; with -android, on a phone
 	package     build and package a program for each target (AppImage, deb, flatpak)
 	new         create a new Tela app in a directory
 	icons       generate a Go package of tela.Icon variables from SVG files
@@ -146,6 +149,10 @@ Run "tela help <command>" for details about a command.
 `
 
 func main() {
+	// The go command of an Android build runs tela as its linker (lld.go).
+	if isLinkerCall(os.Args[0]) {
+		os.Exit(runLinkerCall(os.Args, os.Stdout, os.Stderr))
+	}
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 

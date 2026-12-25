@@ -24,12 +24,12 @@ trap 'chmod -R u+w "$work"; rm -r "$work"' EXIT
 export GOTOOLCHAIN=local GOROOT="$go"
 
 # purego before its next release, with what it lacks for this kind of build
-# (purego.patch), through a copy of the program's go.mod.
+# (shim/purego.patch), through a copy of the program's go.mod.
 version=v0.12.0-alpha.2.0.20261218143009-3285936baefd
 purego=$(cd "$work" && GOWORK=off "$go/bin/go" mod download -json "github.com/ebitengine/purego@$version" | sed -n 's/.*"Dir": "\(.*\)".*/\1/p')
 cp -r "$purego" "$work/purego"
 chmod -R u+w "$work/purego"
-patch -s -d "$work/purego" -p1 <"$here/purego.patch"
+patch -s -d "$work/purego" -p1 <"$here/shim/purego.patch"
 gomod=$("$go/bin/go" env GOMOD)
 cp "$gomod" "$work/android.mod"
 cp "${gomod%.mod}.sum" "$work/android.sum"
