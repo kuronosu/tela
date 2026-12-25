@@ -238,7 +238,7 @@ Recipes are at `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -
 - [styling](llms/styling.md): every supported class and variant, what is not implemented, brand themes, aliases, colors, fonts, icons.
 - [canvas](llms/canvas.md): charts, gauges, sketch pads and simulations drawn by a Go function with the browser's 2D context: when it draws, `Value`s, `RequestFrame`, hit testing, testing.
 - [audio](llms/audio.md): `UsePlayer`, formats, media keys, synthesis, recording, devices, testing.
-- [video](llms/video.md): `UsePlayer`, codecs, sync, the camera (browsers), tests.
+- [video](llms/video.md): `UsePlayer`, codecs, sync, the camera (Linux, browsers), tests.
 - [animation](llms/animation.md): transitions, springs, tweens, drawers, enter and exit, layout animations, gradients, motion.
 - [app](llms/app.md): screens (`router`), OAuth sign-in, self-update, `UseDebounced`, `UseCloseRequest`.
 - [web](llms/web.md): client and server (`tela dev -web`), queries, pages, sign-in, deploying.

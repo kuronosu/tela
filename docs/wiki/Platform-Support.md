@@ -134,8 +134,11 @@ Wayland and X11 are the same here, except where a note says so.
 | Shuffle and repeat in "now playing" | Yes | Yes | Yes | No |
 | [Video](Video): VP8, VP9, AV1 | Yes | Yes | Yes | Yes |
 | H.264, HEVC | No | No | No | Partly |
-| [Camera](Camera) | No | No | No | Yes |
+| [Camera](Camera) | Yes | No | No | Yes |
 
+- **On Linux** the camera needs a `/dev/video*` that the user may open, as those of USB
+  have. Some laptops' cameras need libcamera, which Tela does not use, and Flatpak
+  gives an app none without `--device=all`.
 - **In a browser** sound starts after the user clicks or presses a key, the
   microphone and the camera need `https`, and AAC, H.264 and HEVC play where the
   browser has a decoder for them.

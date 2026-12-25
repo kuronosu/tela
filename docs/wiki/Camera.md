@@ -1,8 +1,8 @@
 # Camera
 
 [Package `camera`](https://pkg.go.dev/github.com/kuronosu/tela/camera) shows what
-a camera sees, takes photos and gives the pictures to the app. It works in a
-browser only. Tela has no camera driver for the desktop: there `Err` is
+a camera sees, takes photos and gives the pictures to the app. It works on Linux and
+in a browser. Tela has no camera driver for Windows and macOS yet: there `Err` is
 `camera.ErrUnsupported`, so the same code runs and can say so.
 
 ```go
@@ -40,7 +40,7 @@ fields that only the camera sets.
 
 | Option | |
 |---|---|
-| `Facing(camera.Front)`, `Facing(camera.Back)` | The camera on that side, if there is one |
+| `Facing(camera.Front)`, `Facing(camera.Back)` | The camera on that side, if there is one. Linux does not say the side: any |
 | `DeviceID(id)` | One of `camera.UseDevices()`, and no other |
 | `Size(w, h)`, `FrameRate(fps)` | Wishes: 1280 by 720 and 30 without them; the camera gives the nearest |
 | `Mirror(true)` | `View` shows it as a mirror, as people expect of a front camera. Photos and frames are never mirrored |
@@ -79,7 +79,7 @@ during the call; `f.Image()` is a copy to keep.
 
 | `errors.Is(err, ...)` | |
 |---|---|
-| `camera.ErrPermission` | The user said no, or took it back, or the page's `Permissions-Policy` forbids it. Most browsers do not ask again: the user allows it in the settings of the site |
+| `camera.ErrPermission` | The user said no, or took it back, or the page's `Permissions-Policy` forbids it. Most browsers do not ask again: the user allows it in the settings of the site. On Linux, the user may not open `/dev/video*` |
 | `camera.ErrInsecure` | The page is not on https, nor on localhost |
 | `camera.ErrNoCamera` | There is none, or it was unplugged |
 | `camera.ErrInUse` | Another program has it |
@@ -94,6 +94,25 @@ during the call; `f.Image()` is a copy to keep.
 - `JPEG` writes no metadata: no place, no time, no model.
 - The ID of a camera tells one visitor from another: keep it in the user's settings, and
   do not send it to a server.
+
+## On Linux
+
+It uses the cameras that the kernel has as `/dev/video*` (V4L2): those of USB, and of
+most laptops. Whoever is at the computer may open them, and the system asks nothing, so
+ask in the app. Through SSH, or in a session that the system does not know, the user has
+to be in the group `video`.
+
+- Of what the camera has, Tela takes the size and the rate nearest to yours, and then
+  what costs least. Most USB cameras give 1280 by 720 at 30 a second only as MJPEG, which
+  takes about 10 ms of another core for each picture; 640 by 480 comes uncompressed, for
+  less than 1 ms.
+- The ID is made of the model and the serial number of the camera, so it is the same
+  after a restart and on another port. Of two equal ones without a serial number, one has
+  its port in it.
+- Some laptops have a camera that works only through libcamera, which Tela does not use:
+  `Err` says so. A USB camera works beside it.
+- Tela does not use the camera portal. A Flatpak sees the cameras with `--device=all` in
+  the `finish-args` of its manifest, and a snap with its `camera` interface connected.
 
 ## In a browser
 

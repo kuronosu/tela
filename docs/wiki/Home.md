@@ -78,7 +78,7 @@ func Counter() tela.Node {
 | [SQLite](SQLite) | A database in an app, without cgo |
 | [Audio](Audio) | Playing, synthesizing and recording sound, media keys |
 | [Video](Video) | Playing video, codecs, streams |
-| [Camera](Camera) | The camera and photos, in a browser |
+| [Camera](Camera) | The camera and photos, on Linux and in a browser |
 | [Updates](Updates) | Packages that update themselves from a signed manifest |
 
 **Tools**

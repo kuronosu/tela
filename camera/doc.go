@@ -24,16 +24,22 @@
 //
 // # Where it works
 //
-// In a browser, on a secure page (https, or localhost). The desktop has no
-// camera driver: there Err is [ErrUnsupported], and [Devices] returns it.
+// On Linux, with the cameras that the kernel has as /dev/video*, which are those of
+// USB and of most laptops, and in a browser, on a secure page (https, or
+// localhost). Windows and macOS have no camera driver yet: there Err is
+// [ErrUnsupported], and [Devices] returns it.
 //
-// The pictures go through the path of a video's frames (Texture.SubmitYUV). In a
-// browser each is copied on the page's one thread, between the app's frames: the
-// newest is taken when the last one is done, the others are dropped and none waits.
-// At 1280x720 each takes about 8 ms of that thread when WebGPU draws the app, and
-// about 26 ms when the CPU does, which at 30 a second leaves little for the
-// rest: ask for less there with [Size], as 640x480, which takes 12 ms, or with
-// [FrameRate].
+// Linux asks the user for nothing. It does not say which side a camera looks at
+// either, so [Facing] takes any there.
+//
+// The pictures go through the path of a video's frames (Texture.SubmitYUV). On
+// Linux a goroutine converts them, beside the app: 1280x720 as most cameras give it
+// at 30 a second, MJPEG, takes it about 10 ms each. In a browser each is copied on
+// the page's one thread, between the app's frames: the newest is taken when the
+// last one is done, the others are dropped and none waits. At 1280x720 each takes
+// about 8 ms of that thread when WebGPU draws the app, and about 26 ms when the CPU
+// does, which at 30 a second leaves little for the rest: ask for less there with
+// [Size], as 640x480, which takes 12 ms, or with [FrameRate].
 //
 // # Testing
 //
