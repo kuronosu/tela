@@ -150,7 +150,7 @@ func TestParseDamaged(t *testing.T) {
 		for range 20000 {
 			b := bytes.Clone(box)
 			for range 1 + r.IntN(4) {
-				b[r.IntN(len(b))] = byte(r.Uint32()) & byte(r.Uint32()) // long codes begin with zeros
+				b[r.IntN(len(b))] = byte(r.IntN(256)) >> r.IntN(8) // long codes begin with zeros
 			}
 			p, err := Parse(media.Track{Codec: c.codec, CodecPrivate: b, Width: 16, Height: 16})
 			if err == nil && (p.Width <= 0 || p.Height <= 0 || p.Left < 0 || p.Top < 0 || p.Left+p.Width > maxSize || p.Top+p.Height > 2*maxSize ||
