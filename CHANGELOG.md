@@ -100,6 +100,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Fixed
 
+- A `VirtualList` whose items are added or removed out of view scrolls to them: it kept the height it had while the items on screen were the same.
 - `tela dev`: `R` (reload without state) during a reload is not forgotten when a save follows before that reload ends.
 - `tela mcp --attach`'s `test` writes actions on other windows, replays a resize and dark mode, and writes what came before an action that failed part-way instead of refusing; acting on a text merged from several acts on the one named.
 - `tela mcp` no longer waits out its timeout for a miss in an app that loops on `Texture.NextFrame`: `App.Pending` names such a `UseGo` goroutine once, as `PendingNextFrame`.

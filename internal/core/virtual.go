@@ -463,6 +463,9 @@ func (vl *vlist) sync(p *vprops) {
 	reset := vl.props == nil || p.estFn != vl.estFn || p.fixed != vl.fixed
 	if reset || p.count != vl.sizes.len() {
 		vl.sizes.resize(p.count, p.estimate, reset)
+		if _, content := vl.boxes(); content != nil {
+			content.queueRemap() // its height; the built items may stay the same
+		}
 	}
 	vl.props, vl.estFn, vl.fixed, vl.overscan = p, p.estFn, p.fixed, p.overscan
 	clear(vl.nodes)

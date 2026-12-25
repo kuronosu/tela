@@ -768,6 +768,29 @@ func TestVirtualCountChanges(t *testing.T) {
 	checkContiguous(t, vl)
 }
 
+// TestVirtualCountChangesOutOfView: items added after the window change none
+// of the built ones, and the list scrolls to them.
+func TestVirtualCountChangesOutOfView(t *testing.T) {
+	estimate := func(int) float32 { return 30 }
+	item := func(i int) Node { return div(Class("h-[30px]")) }
+	var set func(int)
+	tr := newTestTree(t, 300, 200, Component(func() Node {
+		var n int
+		n, set = UseStateSet(5)
+		return VirtualList(n, estimate, item, Overscan(0), Class("h-[150px]"))
+	}), nil)
+	tr.Frame()
+	for _, n := range []int{40, 5, 41} {
+		set(n)
+		tr.Frame()
+		vl := onlyList(t, tr)
+		checkContiguous(t, vl)
+		if got := vl.scroller().max.Y; got != float32(30*n-150) {
+			t.Errorf("%d items: the list scrolls to %v, want %v", n, got, 30*n-150)
+		}
+	}
+}
+
 func est60(int) float32 { return 60 }
 
 func TestVirtualNewEstimateFunctionResets(t *testing.T) {
