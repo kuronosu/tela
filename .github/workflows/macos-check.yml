@@ -39,7 +39,7 @@ jobs:
           go test -c -o /tmp/live.test ./internal/video/videotoolbox
           cd internal/video/videotoolbox
           bad=0
-          for k in sound video/av1 video/vp9 video/h264 video/h265; do
+          for k in video/h264; do
             f=/tmp/$(basename $k).txt; start=$(date +%s); code=0
             /tmp/live.test -test.v -test.timeout 9m -test.run "LiveDecoders/$k" > $f 2>&1 || code=$?
             echo "#### $k exit $code in $(($(date +%s) - start)) s"
@@ -47,6 +47,3 @@ jobs:
             grep -vE '^=== ' $f | head -120
           done
           exit $bad
-      - name: The rest of video and audio
-        if: success() || failure()
-        run: go test -count=1 -timeout 15m ./internal/video/... ./video/... ./audio

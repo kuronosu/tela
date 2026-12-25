@@ -4,7 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"math/rand/v2"
-	"sync"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 	"unsafe"
@@ -12,59 +13,12 @@ import (
 	"github.com/ebitengine/purego"
 
 	"github.com/kuronosu/tela/internal/darwin"
-	"github.com/kuronosu/tela/internal/video/codectest"
+	"github.com/kuronosu/tela/internal/video/head"
 	"github.com/kuronosu/tela/internal/video/media"
+	"github.com/kuronosu/tela/internal/video/nal"
+	"github.com/kuronosu/tela/internal/video/sysdec"
 	"github.com/kuronosu/tela/internal/video/sysdec/sysdectest"
 )
-
-// clock logs how long the calls take, and may ask for a decoder in software.
-type clock struct {
-	mac
-	t    *testing.T
-	soft bool
-	say  bool
-}
-
-func (c clock) time(what string, start time.Time) {
-	if d := time.Since(start); c.say || d > 200*time.Millisecond {
-		c.t.Logf("    %s took %v", what, d)
-	}
-}
-
-func (c clock) open(format ref, px uint32, id uintptr) (ref, error) {
-	defer c.time("open", time.Now())
-	defer darwin.Pool()()
-	attributes, spec := darwin.NewDictionary(), darwin.NewDictionary()
-	darwin.DictionarySet(attributes, pixelFormat, darwin.NSNumberInt(int(px)))
-	darwin.DictionarySet(spec, vtConstant("kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder"), darwin.NSBool(!c.soft))
-	var session uintptr
-	if code := sessionCreate(0, uintptr(format), uintptr(spec), uintptr(attributes), &callbackRecord{output, id}, &session); code != 0 {
-		return 0, &status{"VTDecompressionSessionCreate", code}
-	}
-	if c.say {
-		var value uintptr
-		code := copyProperty(session, uintptr(vtConstant("kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder")), 0, &value)
-		c.t.Logf("    in hardware: %v (%d)", value == uintptr(vtTrue()), code)
-	}
-	return ref(session), nil
-}
-
-func (c clock) invalidate(s ref) {
-	defer c.time("invalidate", time.Now())
-	c.mac.invalidate(s)
-}
-
-func (c clock) finish(s ref) {
-	defer c.time("finish", time.Now())
-	c.mac.finish(s)
-}
-
-func (c clock) decode(s, f ref, n uintptr, data []byte) error {
-	defer c.time("decode", time.Now())
-	return c.mac.decode(s, f, n, data)
-}
-
-var copyProperty func(session, key, allocator uintptr, out *uintptr) int32
 
 func lib(name string) uintptr {
 	l, err := purego.Dlopen("/System/Library/Frameworks/"+name+".framework/"+name, purego.RTLD_NOW|purego.RTLD_GLOBAL)
@@ -85,91 +39,108 @@ func symbol(l, name string) darwin.ID {
 func vtConstant(name string) darwin.ID { return symbol("VideoToolbox", name) }
 func vtTrue() darwin.ID                { return symbol("CoreFoundation", "kCFBooleanTrue") }
 
-func TestDiagnoseVP9(t *testing.T) {
+// How a session of VP9 ends without waiting.
+func TestDiagnoseEnds(t *testing.T) {
 	if err := load(); err != nil {
 		t.Fatal(err)
 	}
-	purego.RegisterLibFunc(&copyProperty, lib("VideoToolbox"), "VTSessionCopyProperty")
-	for _, clip := range []string{"vp9.webm", "av1.mp4", "h264-high.mp4"} {
+	var wait func(uintptr) int32
+	purego.RegisterLibFunc(&wait, lib("VideoToolbox"), "VTDecompressionSessionWaitForAsynchronousFrames")
+	var setProperty func(session, key, value uintptr) int32
+	purego.RegisterLibFunc(&setProperty, lib("VideoToolbox"), "VTSessionSetProperty")
+	mac{}.register()
+	for _, clip := range []string{"vp9.webm", "h265-main.mp4"} {
 		track, ps := sysdectest.Read(t, "../sysdec/testdata/"+clip)
-		for _, soft := range []bool{false, true} {
-			t.Logf("== %s, software %v", clip, soft)
-			p := driver(clock{t: t, soft: soft, say: true}).Platform()
+		s := sysdec.Stream{Codec: track.Codec, Box: track.CodecPrivate}
+		if track.Codec == media.VP9 {
+			s.Params = head.Parse(track)
+			s.Box = head.Box(s.Codec, s.Params, track.CodecPrivate, nil)
+		} else {
+			s.Params, _ = nal.Parse(track)
+			s.Box = nil
+		}
+		format, err := mac{}.describe(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range []string{"as it is", "finish", "wait", "finish and wait", "sleep", "only released", "synchronous", "synchronous and wait", "not real time", "real time", "no pixels", "one packet", "key again, then finish and wait"} {
+			attributes := darwin.NewDictionary()
+			if v != "no pixels" {
+				darwin.DictionarySet(attributes, pixelFormat, darwin.NSNumberInt(int(pixelsOf(s.Params))))
+			}
+			var session uintptr
 			start := time.Now()
-			d, err := p.New(track)
-			if err != nil {
-				t.Logf("  %v", err)
+			code := sessionCreate(0, uintptr(format), 0, uintptr(attributes), &callbackRecord{output, 1 << 40}, &session)
+			opened := time.Since(start)
+			if code != 0 {
+				t.Logf("%s, %s: open %v: %d", clip, v, opened, code)
+				time.Sleep(2500 * time.Millisecond)
 				continue
 			}
-			want := map[time.Duration]string{}
-			for round := range 3 {
-				n, first := 0, time.Now()
-				var failed error
-				for i, q := range ps[:12] {
-					fs, err := d.Decode(q)
-					if i < 2 {
-						t.Logf("  round %d: packet %d after %v: %d frames, %v", round, i, time.Since(first), len(fs), err)
-					}
-					if err != nil && failed == nil {
-						failed = err
-					}
-					for _, f := range fs {
-						h := codectest.Hash(f)
-						if w := want[f.PTS]; w != "" && w != h {
-							t.Logf("  round %d: another frame at %v", round, f.PTS)
-						}
-						want[f.PTS] = h
-						f.Done()
-					}
-					n += len(fs)
-				}
-				r := time.Now()
-				d.Reset()
-				t.Logf("  round %d: %d frames, %v; reset in %v", round, n, failed, time.Since(r))
+			switch v {
+			case "real time":
+				setProperty(session, uintptr(vtConstant("kVTDecompressionPropertyKey_RealTime")), uintptr(vtTrue()))
+			case "not real time":
+				setProperty(session, uintptr(vtConstant("kVTDecompressionPropertyKey_RealTime")), uintptr(symbol("CoreFoundation", "kCFBooleanFalse")))
 			}
-			r := time.Now()
-			d.Close()
-			t.Logf("  closed in %v, all in %v", time.Since(r), time.Since(start))
+			list := ps[:12]
+			if v == "one packet" {
+				list = ps[:1]
+			}
+			if strings.HasPrefix(v, "key again") {
+				list = append(slices.Clone(list), ps[0])
+			}
+			decodeFlags = 1
+			if strings.HasPrefix(v, "synchronous") {
+				decodeFlags = 0
+			}
+			var bad error
+			for i, p := range list {
+				if err := decodeWith(ref(session), format, uintptr(i), p.Data); err != nil && bad == nil {
+					bad = err
+				}
+			}
+			decoded := time.Since(start) - opened
+			start = time.Now()
+			if strings.Contains(v, "finish") {
+				sessionFinish(session)
+			}
+			if strings.Contains(v, "wait") {
+				wait(session)
+			}
+			if v == "sleep" {
+				time.Sleep(300 * time.Millisecond)
+			}
+			waited := time.Since(start)
+			start = time.Now()
+			if v != "only released" {
+				sessionInvalidate(session)
+			}
+			ended := time.Since(start)
+			darwin.CFRelease(session)
+			t.Logf("%s, %s: open %v, decode %v (%v), wait %v, end %v, release %v", clip, v, opened, decoded, bad, waited, ended, time.Since(start)-ended)
 		}
 	}
-	track, ps := sysdectest.Read(t, "../sysdec/testdata/vp9.webm")
-	for _, soft := range []bool{false, true} {
-		for _, n := range []int{1, 2, 3, 4, 5, 8} {
-			var ds []media.Decoder
-			var last error
-			for range n {
-				d, err := driver(clock{t: t, soft: soft}).Platform().New(track)
-				if err != nil {
-					last = err
-					continue
-				}
-				ds = append(ds, d)
-			}
-			bad, good := 0, 0
-			var all sync.WaitGroup
-			var mu sync.Mutex
-			for _, d := range ds {
-				all.Go(func() {
-					for _, p := range ps {
-						fs, err := d.Decode(p)
-						mu.Lock()
-						good += len(fs)
-						if err != nil {
-							bad++
-							last = err
-						}
-						mu.Unlock()
-					}
-				})
-			}
-			all.Wait()
-			start := time.Now()
-			for _, d := range ds {
-				d.Close()
-			}
-			t.Logf("soft %v, %d at once: %d made, %d frames, %d failures (%v), closed in %v", soft, n, len(ds), good, bad, last, time.Since(start))
-		}
+}
+
+var decodeFlags uint32
+
+func decodeWith(session, format ref, n uintptr, data []byte) error {
+	var block, sample uintptr
+	size := len(data)
+	if code := blockBufferCreate(0, 0, size, 0, 0, 0, size, memoryNow, &block); code != 0 {
+		return &status{"block", code}
 	}
+	defer darwin.CFRelease(block)
+	blockBufferReplace(&data[0], block, 0, size)
+	if code := sampleBufferCreate(0, block, uintptr(format), 1, 0, 0, 1, &size, &sample); code != 0 {
+		return &status{"sample", code}
+	}
+	defer darwin.CFRelease(sample)
+	if code := sessionDecode(uintptr(session), sample, decodeFlags, n, nil); code != 0 {
+		return &status{"decode", code}
+	}
+	return nil
 }
 
 func TestDiagnoseUnsaid(t *testing.T) {
