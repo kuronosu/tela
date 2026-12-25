@@ -28,26 +28,15 @@ func Get() *Driver {
 }
 
 // The functions, checked with the headers of the SDK of macOS 26.5 (CMSampleBuffer.h,
-// CMFormatDescription.h, CVPixelBuffer.h, CVBuffer.h, CFBase.h, dispatch/queue.h). The
-// references are uintptrs. A CVReturn is 0 for success.
+// CMFormatDescription.h, CVBuffer.h, CFBase.h, dispatch/queue.h). The references are
+// uintptrs.
 var (
 	getImageBuffer func(sample uintptr) uintptr // borrowed
 	getSubType     func(format uintptr) uint32
 	getDimensions  func(format uintptr) uint64 // a CMVideoDimensions: two int32
 
-	lockBaseAddress       func(buffer uintptr, flags uint64) int32
-	unlockBaseAddress     func(buffer uintptr, flags uint64) int32
-	getWidth              func(buffer uintptr) int
-	getHeight             func(buffer uintptr) int
-	getPixels             func(buffer uintptr) uint32
-	getPlaneCount         func(buffer uintptr) int // 0 when it is not in planes
-	getBaseAddress        func(buffer uintptr) unsafe.Pointer
-	getBytesPerRow        func(buffer uintptr) int
-	getBaseAddressOfPlane func(buffer uintptr, plane int) unsafe.Pointer
-	getBytesPerRowOfPlane func(buffer uintptr, plane int) int
-	getHeightOfPlane      func(buffer uintptr, plane int) int
-	copyAttachment        func(buffer, key uintptr, mode *uint32) uintptr
-	cfEqual               func(a, b uintptr) uint8
+	copyAttachment func(buffer, key uintptr, mode *uint32) uintptr
+	cfEqual        func(a, b uintptr) uint8
 
 	newQueue     func(label string, attributes uintptr) uintptr // 0 is a serial one
 	releaseQueue func(queue uintptr)
@@ -79,6 +68,9 @@ type mac struct {
 func (m *mac) load() error {
 	m.once.Do(func() {
 		if m.err = darwin.Load(); m.err == nil {
+			m.err = darwin.LoadPixelBuffer()
+		}
+		if m.err == nil {
 			m.err = m.bind()
 		}
 		if m.err != nil {
@@ -113,17 +105,6 @@ func (m *mac) bind() (err error) {
 		{cm, &getImageBuffer, "CMSampleBufferGetImageBuffer"},
 		{cm, &getSubType, "CMFormatDescriptionGetMediaSubType"},
 		{cm, &getDimensions, "CMVideoFormatDescriptionGetDimensions"},
-		{cv, &lockBaseAddress, "CVPixelBufferLockBaseAddress"},
-		{cv, &unlockBaseAddress, "CVPixelBufferUnlockBaseAddress"},
-		{cv, &getWidth, "CVPixelBufferGetWidth"},
-		{cv, &getHeight, "CVPixelBufferGetHeight"},
-		{cv, &getPixels, "CVPixelBufferGetPixelFormatType"},
-		{cv, &getPlaneCount, "CVPixelBufferGetPlaneCount"},
-		{cv, &getBaseAddress, "CVPixelBufferGetBaseAddress"},
-		{cv, &getBytesPerRow, "CVPixelBufferGetBytesPerRow"},
-		{cv, &getBaseAddressOfPlane, "CVPixelBufferGetBaseAddressOfPlane"},
-		{cv, &getBytesPerRowOfPlane, "CVPixelBufferGetBytesPerRowOfPlane"},
-		{cv, &getHeightOfPlane, "CVPixelBufferGetHeightOfPlane"},
 		{cv, &copyAttachment, "CVBufferCopyAttachment"},
 		{cf, &cfEqual, "CFEqual"},
 		{system, &newQueue, "dispatch_queue_create"},
@@ -491,35 +472,27 @@ func (s *session) picture(sample uintptr) {
 	if buffer == 0 {
 		return // a sample without a picture
 	}
-	const readOnly = 1 // kCVPixelBufferLock_ReadOnly
-	if code := lockBaseAddress(buffer, readOnly); code != 0 {
-		s.to.picture(nil, fmt.Errorf("CVPixelBufferLockBaseAddress: CVReturn %d", code))
+	b := darwin.PixelBuffer(buffer)
+	if err := b.Lock(); err != nil {
+		s.to.picture(nil, err)
 		return
 	}
-	defer unlockBaseAddress(buffer, readOnly)
-	s.to.picture(read(buffer))
+	defer b.Unlock()
+	s.to.picture(read(b))
 }
 
-// read describes a CVPixelBuffer that is locked.
-func read(buffer uintptr) (*convert.Picture, error) {
-	kind := getPixels(buffer)
+// read describes a picture that is locked.
+func read(b darwin.PixelBuffer) (*convert.Picture, error) {
+	kind := b.Format()
 	pixels, f := pixelsOf(kind)
 	if pixels != kind {
 		return nil, fmt.Errorf("its pixels are %q", []byte{byte(kind >> 24), byte(kind >> 16), byte(kind >> 8), byte(kind)})
 	}
-	p := &convert.Picture{Format: f, Width: getWidth(buffer), Height: getHeight(buffer), Matrix: matrixOf(buffer), FullRange: kind == fullRange}
-	set := func(i int, base unsafe.Pointer, stride, height int) {
-		if base != nil && stride > 0 && height > 0 {
-			p.Planes[i], p.Stride[i] = unsafe.Slice((*byte)(base), stride*height), stride
-		}
-	}
-	if n := getPlaneCount(buffer); n == 0 {
-		set(0, getBaseAddress(buffer), getBytesPerRow(buffer), p.Height)
-	} else {
-		for i := range min(n, 2) {
-			set(i, getBaseAddressOfPlane(buffer, i), getBytesPerRowOfPlane(buffer, i), getHeightOfPlane(buffer, i))
-		}
-	}
+	p := &convert.Picture{Format: f, Matrix: matrixOf(uintptr(b)), FullRange: kind == fullRange}
+	p.Width, p.Height = b.Size()
+	planes, stride := b.Planes()
+	copy(p.Planes[:], planes[:])
+	copy(p.Stride[:], stride[:])
 	return p, nil
 }
 

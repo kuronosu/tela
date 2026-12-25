@@ -30,7 +30,9 @@
 // NSNumber and NSURL values and, for tests, the AXUIElement client API
 // (access_darwin.go, opened on first use). The user's preferred languages
 // come from CFLocale, with CoreFoundation of their own so they need no Load
-// ([PreferredLanguages], locale_darwin.go). The gamepads add the
+// ([PreferredLanguages], locale_darwin.go). The camera and the decoders of video
+// read CoreVideo's pictures ([PixelBuffer], pixelbuffer_darwin.go, opened on
+// first use). The gamepads add the
 // GameController and CoreHaptics frameworks (gamecontroller_darwin.go, opened
 // on first use).
 //
