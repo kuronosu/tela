@@ -28,7 +28,7 @@ func TestFieldRTLSelectionGolden(t *testing.T) {
 				input(Key("mixed"), Dir("auto"), Class(field+" text-sm"), DefaultValue(mixed)),
 			)
 			b := headless.New(headless.Options{Size: platform.Size{W: 340, H: 200}, Scale: scale})
-			host, err := NewHost(b, Options{Config: Config{Fonts: testFonts}, Root: root})
+			host, err := NewHost(b, Options{Config: Config{Fonts: testFonts, Flavor: testFlavor}, Root: root})
 			if err != nil {
 				t.Fatal(err)
 			}

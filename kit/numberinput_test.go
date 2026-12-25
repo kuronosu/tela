@@ -256,7 +256,7 @@ func TestNumberInputTyping(t *testing.T) {
 			c.n.OnValueChange = func(v float64) { got = append(got, v) }
 			app := mountNumber(t, c.n)
 			app.Focus(amount)
-			app.Press("Control+a")
+			app.Press("ControlOrMeta+a")
 			app.Type(c.text)
 			app.ExpectValue(amount, c.shown)
 			if !slices.Equal(got, c.changes) {
@@ -389,8 +389,8 @@ func TestNumberInputPaste(t *testing.T) {
 		d.SetText(s)
 		app.SetClipboard(&d)
 		app.Focus(amount)
-		app.Press("Control+a")
-		app.Press("Control+v")
+		app.Press("ControlOrMeta+a")
+		app.Press("ControlOrMeta+v")
 	}
 	paste("12 apples")
 	app.ExpectValue(amount, "7")
@@ -628,7 +628,7 @@ func TestNumberInputLanguage(t *testing.T) {
 	lang.Set("de")
 	app.Advance(0)
 	app.Focus(amount)
-	app.Press("Control+a")
+	app.Press("ControlOrMeta+a")
 	app.Type("2.500,75")
 	app.Expect(amount, telatest.HasValue("2.500,75"))
 	app.Press("ArrowUp")
@@ -641,7 +641,7 @@ func TestNumberInputUnderMin(t *testing.T) {
 	app := telatest.MountFunc(t, func() tela.Node {
 		v := tela.UseValue(-52)
 		return h.Div(kit.NumberInput[int]{AriaLabel: "Amount", Bind: v, Min: new(0)}, kit.Button{Text: "Away"}, h.Text(fmt.Sprint("is ", v.Get())))
-	}, telatest.Theme(kit.Theme()))
+	}, telatest.Theme(kit.Theme()), telatest.PlatformKeys("linux")) // End moves the caret
 	app.Focus(amount)
 	app.Press("End")
 	app.Press("Backspace")
@@ -660,12 +660,12 @@ func TestNumberInputIntegerWithDecimals(t *testing.T) {
 	app := telatest.Mount(t, h.Div(i18n.Provider("es", kit.NumberInput[int]{AriaLabel: "Amount",
 		OnValueChange: func(v int) { got = append(got, v) }}), kit.Button{Text: "Away"}), telatest.Theme(kit.Theme()))
 	app.Focus(amount)
-	app.Press("Control+a")
+	app.Press("ControlOrMeta+a")
 	app.Type("1.5")
 	app.ExpectValue(amount, "1.5")
 	app.Press("Enter")
 	app.ExpectValue(amount, "1")
-	app.Press("Control+a")
+	app.Press("ControlOrMeta+a")
 	app.Type("1.500")
 	app.Press("Enter")
 	app.ExpectValue(amount, "1500")
@@ -680,14 +680,15 @@ func TestNumberInputKeypadPoint(t *testing.T) {
 	t.Parallel()
 	var got float64
 	app := telatest.Mount(t, h.Div(i18n.Provider("es", kit.NumberInput[float64]{AriaLabel: "Amount", DefaultValue: 12500, Step: 0.01,
-		OnValueChange: func(v float64) { got = v }}), kit.Button{Text: "Away"}), telatest.Theme(kit.Theme()))
+		OnValueChange: func(v float64) { got = v }}), kit.Button{Text: "Away"}), telatest.Theme(kit.Theme()),
+		telatest.PlatformKeys("linux")) // End moves the caret
 	app.ExpectValue(amount, "12.500,00")
 	app.Focus(amount)
 	for _, c := range []struct {
 		text, shown string
 		want        float64
 	}{{"1.5", "1,50", 1.5}, {"1234.50", "1234,50", 1234.5}, {"12.345", "12.345,00", 12345}, {"-0.5", "-0,50", -0.5}} {
-		app.Press("Control+a")
+		app.Press("ControlOrMeta+a")
 		app.Type(c.text)
 		app.Press("Enter")
 		app.ExpectValue(amount, c.shown)
@@ -695,7 +696,7 @@ func TestNumberInputKeypadPoint(t *testing.T) {
 			t.Errorf("%s is %v, want %v", c.text, got, c.want)
 		}
 	}
-	app.Press("Control+a")
+	app.Press("ControlOrMeta+a")
 	app.Type("12345")
 	app.Press("Enter")
 	app.Press("End")
