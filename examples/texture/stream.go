@@ -92,8 +92,8 @@ func stream(ctx context.Context, tex *tela.Texture, in *tela.GameInput, ctl *con
 			report(m.status(dev, p, note, size, w, h, ft, moving))
 		}
 		if rest {
-			for !ctl.playing() && tex.Size() == size && ctl.picture() == pic && !ctl.steer(in.Read(), 0) {
-				if !ctl.wait(ctx, p) {
+			for !ctl.playing() && tex.Size() == size && ctl.picture() == pic && !ctl.steer(in.Read(), sinceFrame(time.Time{}, ft.Time)) {
+				if !ctl.wait(ctx, in, p) {
 					return
 				}
 			}
@@ -124,9 +124,7 @@ type controls struct {
 	last   time.Time     // the time of the frame it was advanced to
 	wake   chan struct{} // what a paused loop waits for: something changed
 
-	cams   [len(scenes)]camera
-	locked bool                  // the view has the mouse (lock)
-	held   [len(cameraKeys)]bool // the keys that move the camera (steer)
+	cams [len(scenes)]camera
 }
 
 // picture is what to draw: a scene, in percent of the size it is shown at.
@@ -169,11 +167,23 @@ func (c *controls) changed() {
 	}
 }
 
-// wait blocks until changed is called, or Tela lets go of a buffer of p's,
-// for p to free it if it is of no use any more; it reports false when ctx is
-// done.
-func (c *controls) wait(ctx context.Context, p painter) bool {
+// wait blocks until changed is called, there is input to read, or Tela lets go of
+// a buffer of p's, for p to free it if it is of no use any more; it reports false
+// when ctx is done.
+func (c *controls) wait(ctx context.Context, in *tela.GameInput, p painter) bool {
+	inputCtx, stop := context.WithCancel(ctx)
+	input := make(chan struct{})
+	go func() {
+		defer close(input)
+		in.Wait(inputCtx)
+	}()
+	defer func() {
+		stop()
+		<-input // one Wait at a time
+	}()
 	select {
+	case <-input:
+		return ctx.Err() == nil
 	case <-c.wake:
 		return true
 	case <-p.returned():

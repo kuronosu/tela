@@ -7,44 +7,19 @@ import (
 	. "github.com/kuronosu/tela/h"
 )
 
-// How far the camera goes: for a pixel of the mouse and of the wheel, in a
-// second of a key, and at least for a key that is let go at once.
+// How far the camera goes: for a pixel of the mouse and of the wheel, and in a
+// second of a key, a stick or a trigger.
 const (
 	mouseTurn = 0.0025
 	wheelNear = 0.003
 	keyTurn   = 1.2
 	keyNear   = 0.9
-	keyLeast  = 0.05 // seconds
 )
 
-// cameraKeys are the keys of the camera, by their place on the keyboard: the
-// arrows turn it, as the mouse does, and W A S D move it.
-var cameraKeys = [...]struct {
-	code        tela.KeyCode
-	right, down float64 // turned
-	along, near float64 // moved
-}{
-	{code: tela.CodeArrowLeft, right: -keyTurn},
-	{code: tela.CodeArrowRight, right: keyTurn},
-	{code: tela.CodeArrowUp, down: -keyTurn},
-	{code: tela.CodeArrowDown, down: keyTurn},
-	{code: tela.CodeKeyA, along: -keyTurn},
-	{code: tela.CodeKeyD, along: keyTurn},
-	{code: tela.CodeKeyW, near: keyNear},
-	{code: tela.CodeKeyS, near: -keyNear},
-}
-
-func isCameraKey(e tela.KeyboardEvent) bool {
-	for _, k := range cameraKeys {
-		if e.Code == k.code {
-			return !e.Ctrl && !e.Alt && !e.Meta
-		}
-	}
-	return false
-}
-
 // steer moves the camera of the scene by what the user did, in the time since
-// the frame before, and reports whether it moved.
+// the frame before, and reports whether it moved. The arrows and the right stick
+// turn it, as the mouse does; W, A, S and D, the left stick and the triggers move
+// it.
 func (c *controls) steer(f tela.GameFrame, dt time.Duration) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -54,34 +29,24 @@ func (c *controls) steer(f tela.GameFrame, dt time.Duration) bool {
 	}
 	cam := &c.cams[s]
 	from := *cam
-	if c.locked { // else the pointer only passes over the view
-		cam.turn(s, float64(f.MouseX)*mouseTurn, float64(f.MouseY)*mouseTurn)
-	}
-	cam.move(s, 0, -float64(f.WheelY)*wheelNear)
-	for i, k := range cameraKeys {
-		sec := 0.0
-		if f.Pressed(k.code) {
-			c.held[i], sec = true, keyLeast
-		}
-		if c.held[i] = c.held[i] && f.Down(k.code); c.held[i] {
-			sec += dt.Seconds()
-		}
-		cam.turn(s, k.right*sec, k.down*sec)
-		cam.move(s, k.along*sec, k.near*sec)
-	}
+	m, k, pad := f.Mouse, f.Keys, f.Pad(0)
+	turn, near := keyTurn*dt.Seconds(), keyNear*dt.Seconds()
+	cam.turn(s,
+		float64(m.MovementX)*mouseTurn+float64(k.Axis("ArrowLeft", "ArrowRight")+pad.RightX)*turn,
+		float64(m.MovementY)*mouseTurn+float64(k.Axis("ArrowUp", "ArrowDown")+pad.RightY)*turn)
+	cam.move(s,
+		float64(k.Axis("KeyA", "KeyD")+pad.LeftX)*turn,
+		float64(k.Axis("KeyS", "KeyW")-pad.LeftY+pad.RightTrigger-pad.LeftTrigger)*near-float64(m.WheelY)*wheelNear)
 	return *cam != from
 }
 
-// lock says whether the view has the mouse. Without it the keys that are down
-// do nothing until they are pressed again.
-func (c *controls) lock(locked bool) {
-	c.mu.Lock()
-	c.locked = locked
-	if !locked {
-		clear(c.held[:])
+// isCameraKey reports whether steer reads the key of e.
+func isCameraKey(e tela.KeyboardEvent) bool {
+	switch e.Code {
+	case "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyW", "KeyA", "KeyS", "KeyD":
+		return !e.Ctrl && !e.Alt && !e.Meta
 	}
-	c.mu.Unlock()
-	c.changed()
+	return false
 }
 
 // grip is whether the view has the mouse, for the hint.
@@ -105,18 +70,14 @@ func (g grip) hint() string {
 
 // useCamera gives the element with the props it returns the camera of the
 // scene, and says what in reads. It is a hook. The loop (stream) reads the
-// input once a frame; while it sleeps, the handlers here wake it, and start
-// tells that there is input.
-func useCamera(ctl *controls, on bool, start func()) (in *tela.GameInput, props tela.Prop, g grip) {
+// input, and waits for it while the camera rests. A still has no loop: start
+// makes one, whose first Read has what happened before.
+func useCamera(on bool, start func()) (in *tela.GameInput, props tela.Prop, g grip) {
 	view := tela.UseElementRef()
 	in = tela.UseGameInput(view)
 	g, setGrip := tela.UseState(free)
 	if !on {
 		return in, Ref(view), g
-	}
-	wake := func() {
-		start()
-		ctl.changed()
 	}
 	return in, tela.MergeProps(
 		Ref(view),
@@ -124,9 +85,8 @@ func useCamera(ctl *controls, on bool, start func()) (in *tela.GameInput, props 
 		OnClick(view.RequestPointerLock),
 		OnPointerLockChange(func(locked bool) {
 			if locked {
-				in.Read() // what the pointer did over the view before is not for the camera
+				start()
 			}
-			ctl.lock(locked)
 			setGrip.Update(func(g grip) grip {
 				switch {
 				case locked:
@@ -137,22 +97,16 @@ func useCamera(ctl *controls, on bool, start func()) (in *tela.GameInput, props 
 				return refused
 			})
 		}),
-		OnBlur(view.ExitPointerLock), // with Tab
-		OnPointerMove(func() {
-			if view.PointerLocked() {
-				wake()
-			}
-		}),
 		OnWheel(func(e tela.WheelEvent) {
 			if view.Focused() { // else the page scrolls
 				e.PreventDefault()
-				wake()
+				start()
 			}
 		}),
 		OnKeyDown(func(e tela.KeyboardEvent) {
 			if isCameraKey(e) {
-				e.PreventDefault()
-				wake()
+				e.PreventDefault() // a loop that reads the key does it
+				start()
 			}
 		}),
 	), g

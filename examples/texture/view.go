@@ -71,7 +71,7 @@ func (d Demo) Build() tela.Node {
 	size, setSize := tela.UseState(cmp.Or(d.Size, Medium))
 	pic := picture{scene, percent}
 	ctl := tela.UseOnce(func() *controls { return newControls(d.At, pic) })
-	in, camera, grip := useCamera(ctl, scene.hasCamera(), func() { setStill.Set(false) })
+	in, camera, grip := useCamera(scene.hasCamera(), func() { setStill.Set(false) })
 	status := useFrames(tex, in, ctl, d, choice{pic: pic, mode: mode, paused: paused, speed: speed, still: still})
 	hint := tela.UseElementRef()
 

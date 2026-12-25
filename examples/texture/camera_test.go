@@ -10,8 +10,6 @@ import (
 
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
-	"github.com/kuronosu/tela/internal/core"
-	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/testutil/idle"
 	"github.com/kuronosu/tela/telatest"
 )
@@ -219,9 +217,9 @@ func TestCameraReducedMotion(t *testing.T) {
 	idle.Zero(t, "reduced motion, turned", idle.Watch(a))
 }
 
-// rig is a view whose keys can be held down, which telatest cannot do.
+// rig is a view of the planet, paused, whose camera the test reads.
 type rig struct {
-	*idle.Host
+	*telatest.App
 	t   *testing.T
 	ctl *controls
 	tex *tela.Texture
@@ -229,89 +227,77 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	r := &rig{t: t, ctl: newControls(0, picture{Planet, 25})}
-	r.Host = idle.Mount(t, tela.C(func() tela.Node {
+	r.App = telatest.Mount(t, tela.C(func() tela.Node {
 		r.tex = tela.UseTexture()
-		in, camera, _ := useCamera(r.ctl, true, func() {})
+		in, camera, _ := useCamera(true, func() {})
 		useFrames(r.tex, in, r.ctl, Demo{}, choice{pic: r.ctl.picture(), mode: Software, paused: true, speed: 1})
 		return Texture(r.tex, Class("h-full w-full"), AutoFocus(true), camera)
-	}), 160, 90, core.Config{})
-	r.until("the first frame", func() bool { return r.tex.Stats().Shown > 0 })
+	}), telatest.Size(160, 90), telatest.NoSettle(), telatest.Timeout(30*time.Second))
+	r.WaitFor("the first frame", func() bool { return r.tex.Stats().Shown > 0 })
 	return r
-}
-
-func (r *rig) key(act platform.KeyAction, code platform.KeyCode, repeat bool) {
-	r.Win.Inject(platform.KeyEvent{Action: act, Code: code, Key: "x", Repeat: repeat})
-	r.B.Drain(r.H)
-}
-
-// until runs the window's frames until cond holds.
-func (r *rig) until(what string, cond func() bool) {
-	r.t.Helper()
-	for end := time.Now().Add(30 * time.Second); !cond(); time.Sleep(100 * time.Microsecond) {
-		if time.Now().After(end) {
-			r.t.Fatalf("still waiting for %s", what)
-		}
-		r.B.Advance(r.B.FrameInterval())
-		r.B.Wake()
-		r.B.Drain(r.H)
-	}
 }
 
 // rests checks that the camera stops, and the loop with it.
 func (r *rig) rests(what string) {
 	r.t.Helper()
-	r.until(what+": the loop to sleep", func() bool { return asleep(r.tex) && len(r.Busy()) == 0 })
+	r.WaitFor(what+": the loop to sleep", func() bool { return asleep(r.tex) })
 	cam, n := r.ctl.camera(), r.tex.Stats().Submitted
-	r.Idle(what)
+	idle.Zero(r.t, what, idle.Watch(r.App))
 	if got := r.ctl.camera(); got != cam || r.tex.Stats().Submitted != n {
 		r.t.Errorf("%s: the camera went from %+v to %+v, in %d frames", what, cam, got, r.tex.Stats().Submitted-n)
 	}
 }
 
 // TestCameraHeldKey: a key moves the camera while it is down, up to its reach.
-// What takes the mouse or the focus away stops it, until it is pressed again.
 func TestCameraHeldKey(t *testing.T) {
 	r := newRig(t)
-	const d = platform.CodeKeyD
-	turns := func(what string) {
+	turned := func(what string) {
 		t.Helper()
 		from := r.ctl.camera().yaw
-		r.key(platform.KeyPress, d, false)
-		r.until(what, func() bool { return r.ctl.camera().yaw < from-0.5 })
+		r.WaitFor(what, func() bool { return r.ctl.camera().yaw < from-0.5 })
 	}
-	turns("D")
-	r.key(platform.KeyRelease, d, false)
+	r.KeyDown("d")
+	turned("D")
+	r.KeyUp("d")
 	r.rests("D let go")
 
 	cam := r.ctl.camera()
-	r.Win.Inject(platform.PointerEvent{Action: platform.PointerMove, Pos: platform.Point{X: 20, Y: 45}})
-	r.Win.Inject(platform.PointerEvent{Action: platform.PointerMove, Pos: platform.Point{X: 80, Y: 45}})
-	r.B.Drain(r.H)
-	r.ctl.changed() // the loop reads it, as while the scene plays
+	r.MouseMove(20, 45)
+	r.MouseMove(80, 45)
 	r.rests("the pointer over the scene")
 	if got := r.ctl.camera(); got != cam {
 		t.Errorf("the pointer over the scene turned the camera from %+v to %+v", cam, got)
 	}
-	r.Win.Inject(platform.PointerEvent{Action: platform.PointerDown, Pos: platform.Point{X: 80, Y: 45}, Button: platform.ButtonPrimary, Buttons: platform.ButtonPrimary.Mask()})
-	r.Win.Inject(platform.PointerEvent{Action: platform.PointerUp, Pos: platform.Point{X: 80, Y: 45}, Button: platform.ButtonPrimary})
-	r.until("the mouse", r.Win.PointerLocked)
-	turns("D with the mouse")
-	r.Win.Inject(platform.KeyEvent{Action: platform.KeyPress, Code: platform.CodeEscape, Key: platform.KeyEscape})
-	r.B.Drain(r.H)
-	r.rests("the mouse given back with D down")
-	r.key(platform.KeyPress, d, true)
-	r.rests("a repeat of D")
-	r.key(platform.KeyRelease, d, false)
-
-	turns("D again")
-	r.Win.SetFocused(false)
-	r.B.Drain(r.H)
-	r.rests("another window with D down")
-	r.Win.SetFocused(true)
-	r.B.Drain(r.H)
-	r.rests("the window again")
-
-	r.key(platform.KeyPress, platform.CodeKeyW, false)
-	r.until("the end of W", func() bool { return r.ctl.camera().near == reaches[Planet].near })
+	r.KeyDown("w")
+	r.WaitFor("the end of W", func() bool { return r.ctl.camera().near == reaches[Planet].near })
 	r.rests("W down at the end")
+	r.KeyDown("d")
+	turned("D with W")
+	r.KeyUp("w")
+	r.KeyUp("d")
+	r.rests("both let go")
+}
+
+// TestCameraGamepad: a gamepad moves the camera, also from rest.
+func TestCameraGamepad(t *testing.T) {
+	r := newRig(t)
+	pad := r.ConnectGamepad("Pad")
+	r.rests("a gamepad at rest")
+	for _, c := range []struct {
+		what string
+		hold func(on float32)
+		went func(from, to camera) bool
+	}{
+		{"the right stick", func(on float32) { pad.RightStick(on, 0) }, func(from, to camera) bool { return to.yaw > from.yaw+0.2 }},
+		{"the left stick", func(on float32) { pad.LeftStick(on, 0) }, func(from, to camera) bool { return to.yaw < from.yaw-0.2 }},
+		{"the right trigger", func(on float32) { pad.Triggers(0, on) }, func(from, to camera) bool { return to.near > from.near+0.2 }},
+		{"the left trigger", func(on float32) { pad.Triggers(on, 0) }, func(from, to camera) bool { return to.near < from.near-0.2 }},
+		{"the left stick up", func(on float32) { pad.LeftStick(0, -on) }, func(from, to camera) bool { return to.near > from.near+0.2 }},
+	} {
+		from := r.ctl.camera()
+		c.hold(1)
+		r.WaitFor(c.what, func() bool { return c.went(from, r.ctl.camera()) })
+		c.hold(0)
+		r.rests(c.what + " let go")
+	}
 }

@@ -8,7 +8,8 @@ label and beside the controls.
 
 Click the planet or the mountains to look around with the mouse; Escape gives it
 back. W, A, S, D and the wheel move the camera and the arrows turn it, so the
-keyboard alone is enough. The satin is a cloth without a place to stand, so it
+keyboard alone is enough. On a gamepad the right stick turns it, the left one moves
+it and the triggers go nearer and farther. The satin is a cloth without a place to stand, so it
 has no camera and leaves the mouse alone.
 
 ![texture](../../docs/images/texture.png)
@@ -35,7 +36,7 @@ drawn on the page's one thread at a lower resolution.
 |---|---|
 | `main.go`, `view.go` | The window and its controls |
 | `frames.go`, `stream.go` | What uses Tela's textures: the hook that fills the window's texture, and the loop that draws |
-| `input.go` | The mouse and the keys of the camera |
+| `input.go` | The mouse, the keys and the gamepad of the camera |
 | `painter.go`, `software.go`, `gpu_linux.go`, `status.go` | Who draws a frame and submits it, and what the window says of it |
 | `camera.go`, `scene.go`, `shade.go`, `planet.go`, `mountains.go`, `satin.go`, `shaders/` | The camera and the scenes, which know nothing of Tela |
 | `vulkan/` | The example's own Vulkan renderer |
@@ -45,8 +46,8 @@ drawn on the page's one thread at a lower resolution.
 | Topic | What to look at | Where |
 |---|---|---|
 | A loop that follows the window | A `tela.UseGo` goroutine waits for `Texture.NextFrame`, draws at a share of `Texture.Size` and submits. There is no timer: paused or out of sight, nothing runs. `Texture.OnResize` wakes a paused loop | `stream.go`, `frames.go` |
-| A camera with the mouse | `ElementRef.RequestPointerLock` on a click, `OnPointerLockChange` for the hint, and `tela.UseGameInput`, whose `Read` the loop calls once a frame, in its own goroutine. Losing the mouse or the focus stops the keys that are down | `input.go`, `stream.go` |
-| Input while the loop sleeps | `Read` wakes nobody: the handlers of the same events do, so a paused scene draws a frame for a motion and none at rest | `input.go` |
+| A camera with the mouse, the keys and a gamepad | `ElementRef.RequestPointerLock` on a click, `OnPointerLockChange` for the hint, and `tela.UseGameInput`, whose `Read` the loop calls once a frame, in its own goroutine | `input.go`, `stream.go` |
+| Input while the loop sleeps | The loop rests in `GameInput.Wait`, so a paused scene draws a frame for a motion, of a gamepad too, and none at rest. A still has no loop: a click, the wheel or a key starts one | `input.go`, `stream.go` |
 | Frames without a copy | `Texture.Device` names Tela's GPU and its formats; each buffer is imported once (`Texture.Import`) and submitted with a `tela.SyncFile`, and `Release` gives it back | `gpu_linux.go`, `vulkan/` |
 | Frames as pixels | `Texture.SubmitImage`, which works everywhere and is the fallback when Vulkan fails (the window says why) | `software.go`, `painter.go` |
 | Another GPU | Linear buffers in system memory for a GPU that is not Tela's | `gpu_linux.go` |
