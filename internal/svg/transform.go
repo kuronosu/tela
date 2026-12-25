@@ -17,32 +17,46 @@ import (
 // (fill-box), whose corner is then the origin's zero, as in Chromium.
 
 // cssTransform is a parsed transform: t, or fns when it depends on the
-// reference box or on a font (t is then the one of a box without size and
-// the default font, which is enough to estimate the work of drawing).
+// reference box or on a font, or has 3D functions (t is then the one of a box
+// without size and the default font, about 0 0, which is enough to estimate
+// the work of drawing).
 type cssTransform struct {
 	t     gfx.Affine
 	fns   []cssFn
 	solid bool // fns have 3D functions
 }
 
-// in returns the transform for a reference box of the size of vp.
-func (t *cssTransform) in(vp viewport, f fonts) gfx.Affine {
-	switch {
-	case t.fns == nil:
-		return t.t
-	case t.solid:
-		m := identity3
+// about returns the transform about o, for a reference box of the size of vp.
+func (t *cssTransform) about(o origin, vp viewport, f fonts) gfx.Affine {
+	if t.solid {
+		m := move4(o[0], o[1], o[2])
 		for i := range t.fns {
 			k := t.fns[i].solid3(vp, f)
 			m = m.mul(&k)
 		}
+		back := move4(-o[0], -o[1], -o[2])
+		m = m.mul(&back)
 		return gfx.Affine{float32(m[0][0]), float32(m[0][1]), float32(m[1][0]), float32(m[1][1]), float32(m[3][0]), float32(m[3][1])}
 	}
-	m := gfx.Identity
-	for i := range t.fns {
-		m = m.Mul(t.fns[i].flat(vp, f))
+	m := t.t
+	if t.fns != nil {
+		m = gfx.Identity
+		for i := range t.fns {
+			m = m.Mul(t.fns[i].flat(vp, f))
+		}
 	}
-	return m
+	if m == gfx.Identity || o[0] == 0 && o[1] == 0 {
+		return m
+	}
+	return gfx.Translate(o[0], o[1]).Mul(m).Mul(gfx.Translate(-o[0], -o[1]))
+}
+
+// origin is where a transform is applied about.
+type origin [3]float32
+
+// originIn returns transform-origin o in a reference box of the size of vp.
+func originIn(o [3]length, vp viewport, f fonts) origin {
+	return origin{o[0].resolve(axisX, vp, f), o[1].resolve(axisY, vp, f), o[2].resolve(axisX, vp, f)}
 }
 
 // elemTransform returns the transform of e about its origin, and whether
@@ -59,7 +73,7 @@ func elemTransform(e *element, vp viewport, f fonts, box func() (gfx.Rect, bool)
 		b, _ := box()
 		vp, at = viewport{b.Width(), b.Height()}, gfx.Pt(b.X0, b.Y0)
 	}
-	m := aboutOrigin(e, t.in(vp, f), vp, f, at)
+	m := aboutOrigin(e, t, vp, f, at)
 	return m, m != gfx.Identity
 }
 
@@ -76,7 +90,7 @@ func (c *conv) paintTransform(chain []*element, name string, vp viewport) (gfx.A
 		if !ok {
 			continue
 		}
-		return aboutOrigin(e, t, vp, c.styleOf(e).fonts(), gfx.Point{}), true
+		return aboutOrigin(e, cssTransform{t: t}, vp, c.styleOf(e).fonts(), gfx.Point{}), true
 	}
 	return gfx.Identity, false
 }
@@ -97,29 +111,22 @@ func ownTransform(e *element) (cssTransform, bool) {
 
 // aboutOrigin returns t applied about e's transform-origin, in the
 // reference box of size vp at at.
-func aboutOrigin(e *element, t gfx.Affine, vp viewport, f fonts, at gfx.Point) gfx.Affine {
-	if t == gfx.Identity {
-		return t
-	}
-	ox, oy := at.X, at.Y
+func aboutOrigin(e *element, t cssTransform, vp viewport, f fonts, at gfx.Point) gfx.Affine {
+	var o origin
 	if d := declsOf(e); d.hasOrigin {
-		ox += d.origin[0].resolve(axisX, vp, f)
-		oy += d.origin[1].resolve(axisY, vp, f)
+		o = originIn(d.origin, vp, f)
 	}
-	if ox == 0 && oy == 0 {
-		return t
-	}
-	return gfx.Translate(ox, oy).Mul(t).Mul(gfx.Translate(-ox, -oy))
+	o[0], o[1] = o[0]+at.X, o[1]+at.Y
+	return t.about(o, vp, f)
 }
 
-// parseTransformOrigin parses transform-origin: one to three values, of
-// which the first two are the x and y offsets (lengths, percentages or
-// the keywords left, center, right, top and bottom); the z offset is
-// ignored.
-func parseTransformOrigin(s string) ([2]length, bool) {
+// parseTransformOrigin parses transform-origin: one to three values, the x
+// and y offsets (lengths, percentages or the keywords left, center, right,
+// top and bottom) and the z offset, a length.
+func parseTransformOrigin(s string) ([3]length, bool) {
 	f := splitTop(s, cssSpace)
 	if len(f) == 0 || len(f) > 3 {
-		return [2]length{}, false
+		return [3]length{}, false
 	}
 	center := length{v: 50, u: uPercent}
 	type val struct {
@@ -146,34 +153,35 @@ func parseTransformOrigin(s string) ([2]length, bool) {
 	}
 	a, ok := parse(f[0])
 	if !ok {
-		return [2]length{}, false
+		return [3]length{}, false
 	}
 	if len(f) == 1 {
 		if a.isYOnly {
-			return [2]length{center, a.l}, true
+			return [3]length{center, a.l}, true
 		}
-		return [2]length{a.l, center}, true
+		return [3]length{a.l, center}, true
 	}
 	b, ok := parse(f[1])
 	if !ok {
-		return [2]length{}, false
+		return [3]length{}, false
 	}
+	var z length
 	if len(f) == 3 {
-		if z, ok := parseLength(f[2]); !ok || !z.isAbsolute() {
-			return [2]length{}, false
+		if z, ok = parseLength(f[2]); !ok || !z.isAbsolute() {
+			return [3]length{}, false
 		}
 	}
 	switch {
 	case a.isYOnly || b.isXOnly:
 		// Two keywords in the order y x.
 		if a.kw == "" || b.kw == "" || a.isXOnly || b.isYOnly {
-			return [2]length{}, false
+			return [3]length{}, false
 		}
-		return [2]length{b.l, a.l}, true
+		return [3]length{b.l, a.l, z}, true
 	case a.isYOnly && b.isYOnly, a.isXOnly && b.isXOnly:
-		return [2]length{}, false
+		return [3]length{}, false
 	}
-	return [2]length{a.l, b.l}, true
+	return [3]length{a.l, b.l, z}, true
 }
 
 // parseCSSTransform parses the transform property in CSS syntax: none or
@@ -182,8 +190,9 @@ func parseTransformOrigin(s string) ([2]length, bool) {
 // rad or turn for angles) or be a calc(). SVG's own syntax, which CSS does
 // not accept in places (rotate with a center, arguments without commas),
 // is accepted as well. An element of an SVG is flat: of a list with 3D
-// functions what stays is the 2D part of their product, without the
-// perspective (Blink's AffineTransform::FromTransform).
+// functions what stays is the 2D part of their product with the origin, whose
+// perspective row is dropped, not applied (Blink's
+// AffineTransform::FromTransform).
 func parseCSSTransform(s string) (cssTransform, bool) {
 	none := cssTransform{t: gfx.Identity}
 	s = strings.TrimSpace(s)
@@ -225,8 +234,8 @@ func parseCSSTransform(s string) (cssTransform, bool) {
 	if len(m.fns) == 0 {
 		return none, true
 	}
-	m.t = m.in(viewport{}, fonts{defaultFontSize, defaultFontSize})
-	if !relative {
+	m.t = m.about(origin{}, viewport{}, fonts{defaultFontSize, defaultFontSize})
+	if !relative && !m.solid {
 		m.fns = nil
 	}
 	return m, m.t.IsFinite()
@@ -349,10 +358,10 @@ func (f *cssFn) relative() bool {
 }
 
 // solid reports a function that may turn a list out of its plane, or that
-// only shows after one that does.
+// only shows with one that does or about an origin out of it.
 func (f *cssFn) solid() bool {
 	switch f.name {
-	case "rotatex", "rotatey", "rotate3d", "matrix3d", "translatez", "translate3d", "scalez", "scale3d":
+	case "rotatex", "rotatey", "rotate3d", "matrix3d", "translatez", "translate3d", "scalez", "scale3d", "perspective":
 		return true
 	}
 	return false
@@ -399,38 +408,39 @@ func (f *cssFn) flat(vp viewport, fs fonts) gfx.Affine {
 	case "skewy":
 		return gfx.Affine{1, tanDeg(a[0].v), 0, 1, 0, 0}
 	}
-	return gfx.Identity // perspective
+	return gfx.Identity
 }
 
-// mat3 is a 3D transform without its perspective row, as the columns of a
-// 3x4 matrix.
-type mat3 [4][3]float64
+// mat4 is a 3D transform, as the columns of a 4x4 matrix.
+type mat4 [4][4]float64
 
-var identity3 = mat3{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {}}
+var identity4 = mat4{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}
 
-func (a *mat3) mul(b *mat3) mat3 {
-	var m mat3
+func move4(x, y, z float32) mat4 {
+	m := identity4
+	m[3] = [4]float64{float64(x), float64(y), float64(z), 1}
+	return m
+}
+
+func (a *mat4) mul(b *mat4) mat4 {
+	var m mat4
 	for c := range m {
 		for r := range m[c] {
-			v := float64(a[0][r]*b[c][0]) + float64(a[1][r]*b[c][1]) + float64(a[2][r]*b[c][2])
-			if c == 3 {
-				v += a[3][r]
-			}
-			m[c][r] = v
+			m[c][r] = float64(a[0][r]*b[c][0]) + float64(a[1][r]*b[c][1]) + float64(a[2][r]*b[c][2]) + float64(a[3][r]*b[c][3])
 		}
 	}
 	return m
 }
 
 // solid3 returns the transform of any function.
-func (f *cssFn) solid3(vp viewport, fs fonts) mat3 {
-	a, m := f.args, identity3
-	z := func(i int) float64 { return float64(a[i].l.resolve(axisX, viewport{}, fs)) }
+func (f *cssFn) solid3(vp viewport, fs fonts) mat4 {
+	a, m := f.args, identity4
+	z := func(i int) float32 { return a[i].l.resolve(axisX, viewport{}, fs) }
 	switch f.name {
 	case "translatez":
-		m[3][2] = z(0)
+		return move4(0, 0, z(0))
 	case "translate3d":
-		m[3] = [3]float64{float64(a[0].l.resolve(axisX, vp, fs)), float64(a[1].l.resolve(axisY, vp, fs)), z(2)}
+		return move4(a[0].l.resolve(axisX, vp, fs), a[1].l.resolve(axisY, vp, fs), z(2))
 	case "scalez":
 		m[2][2] = float64(a[0].v)
 	case "scale3d":
@@ -441,6 +451,8 @@ func (f *cssFn) solid3(vp viewport, fs fonts) mat3 {
 		return turn3(0, 1, 0, a[0].v)
 	case "rotate3d":
 		return turn3(float64(a[0].v), float64(a[1].v), float64(a[2].v), a[3].v)
+	case "perspective":
+		m[2][3] = -1 / float64(max(z(0), 1)) // (CSS Transforms 2, section 13.1)
 	case "matrix3d":
 		for i := range m {
 			for j := range m[i] {
@@ -457,20 +469,20 @@ func (f *cssFn) solid3(vp viewport, fs fonts) mat3 {
 
 // turn3 returns a rotation about the axis (x, y, z), a direction; none is no
 // rotation (CSS Transforms 2, section 14).
-func turn3(x, y, z float64, deg float32) mat3 {
+func turn3(x, y, z float64, deg float32) mat4 {
 	l := math.Sqrt(float64(x*x) + float64(y*y) + float64(z*z))
 	if l == 0 {
-		return identity3
+		return identity4
 	}
 	x, y, z = x/l, y/l, z/l
 	s32, c32 := sinCosDeg(deg)
 	s, c := float64(s32), float64(c32)
 	k := 1 - c
 	xy, xz, yz := float64(float64(x*y)*k), float64(float64(x*z)*k), float64(float64(y*z)*k)
-	return mat3{
-		{float64(float64(x*x)*k) + c, xy + float64(z*s), xz - float64(y*s)},
-		{xy - float64(z*s), float64(float64(y*y)*k) + c, yz + float64(x*s)},
-		{xz + float64(y*s), yz - float64(x*s), float64(float64(z*z)*k) + c},
-		{},
+	return mat4{
+		{float64(float64(x*x)*k) + c, xy + float64(z*s), xz - float64(y*s), 0},
+		{xy - float64(z*s), float64(float64(y*y)*k) + c, yz + float64(x*s), 0},
+		{xz + float64(y*s), yz - float64(x*s), float64(float64(z*z)*k) + c, 0},
+		{0, 0, 0, 1},
 	}
 }

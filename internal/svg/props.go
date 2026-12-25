@@ -159,7 +159,7 @@ type decls struct {
 	// transform-origin and transform-box.
 	cssTransform    cssTransform
 	hasCSSTransform bool
-	origin          [2]length
+	origin          [3]length
 	hasOrigin       bool
 	fillBox         bool // transform-box
 

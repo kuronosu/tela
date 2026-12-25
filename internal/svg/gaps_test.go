@@ -14,22 +14,24 @@ import (
 func TestTransformOrigin(t *testing.T) {
 	cases := []struct {
 		in   string
-		want [2]length
+		want [3]length
 		ok   bool
 	}{
-		{"center", [2]length{{v: 50, u: uPercent}, {v: 50, u: uPercent}}, true},
-		{"top", [2]length{{v: 50, u: uPercent}, {v: 0, u: uPercent}}, true},
-		{"left", [2]length{{v: 0, u: uPercent}, {v: 50, u: uPercent}}, true},
-		{"right bottom", [2]length{{v: 100, u: uPercent}, {v: 100, u: uPercent}}, true},
-		{"bottom right", [2]length{{v: 100, u: uPercent}, {v: 100, u: uPercent}}, true},
-		{"calc(10px + 5px) 1em", [2]length{{v: 15, u: uCalc}, {v: 1, u: uEm}}, true},
-		{"25% top", [2]length{{v: 25, u: uPercent}, {v: 0, u: uPercent}}, true},
-		{"100px 10px 5px", [2]length{{v: 100, u: uPx}, {v: 10, u: uPx}}, true},
-		{"10 20", [2]length{{v: 10, u: uNone}, {v: 20, u: uNone}}, true},
-		{"top 10px", [2]length{}, false},
-		{"left right", [2]length{}, false},
-		{"", [2]length{}, false},
-		{"1 2 3 4", [2]length{}, false},
+		{"center", [3]length{{v: 50, u: uPercent}, {v: 50, u: uPercent}}, true},
+		{"top", [3]length{{v: 50, u: uPercent}, {v: 0, u: uPercent}}, true},
+		{"left", [3]length{{v: 0, u: uPercent}, {v: 50, u: uPercent}}, true},
+		{"right bottom", [3]length{{v: 100, u: uPercent}, {v: 100, u: uPercent}}, true},
+		{"bottom right", [3]length{{v: 100, u: uPercent}, {v: 100, u: uPercent}}, true},
+		{"calc(10px + 5px) 1em", [3]length{{v: 15, u: uCalc}, {v: 1, u: uEm}}, true},
+		{"25% top", [3]length{{v: 25, u: uPercent}, {v: 0, u: uPercent}}, true},
+		{"100px 10px 5px", [3]length{{v: 100, u: uPx}, {v: 10, u: uPx}, {v: 5, u: uPx}}, true},
+		{"bottom left 1em", [3]length{{v: 0, u: uPercent}, {v: 100, u: uPercent}, {v: 1, u: uEm}}, true},
+		{"10px 10px 5%", [3]length{}, false},
+		{"10 20", [3]length{{v: 10, u: uNone}, {v: 20, u: uNone}}, true},
+		{"top 10px", [3]length{}, false},
+		{"left right", [3]length{}, false},
+		{"", [3]length{}, false},
+		{"1 2 3 4", [3]length{}, false},
 	}
 	for _, c := range cases {
 		got, ok := parseTransformOrigin(c.in)
@@ -69,7 +71,7 @@ func TestCSSTransform(t *testing.T) {
 	}
 	for _, c := range cases {
 		ct, ok := parseCSSTransform(c.in)
-		got := ct.in(viewport{200, 100}, fonts{16, 16})
+		got := ct.about(origin{}, viewport{200, 100}, fonts{16, 16})
 		if ok != c.ok {
 			t.Errorf("%q: ok %v", c.in, ok)
 			continue
@@ -120,7 +122,7 @@ func TestTransformsAsChromium(t *testing.T) {
 		{`style="transform:scale3d(50%,2,1)"`, gfx.Scale(.5, 2)},
 		{`style="transform:scale(50%)"`, gfx.Scale(.5, .5)},
 		{`style="transform:matrix3d(1,2,0,0,3,4,0,0,0,0,9,0,5,6,8,1)"`, gfx.Affine{1, 2, 3, 4, 5, 6}},
-		// 3D: the flat part of the product, without perspective.
+		// 3D: the flat part of the product with the origin, its perspective dropped.
 		{`style="transform:rotateX(60deg)"`, gfx.Scale(1, .5)},
 		{`style="transform:perspective(100px) rotateY(60deg)"`, gfx.Scale(.5, 1)},
 		{`style="transform:perspective(100px) translateZ(50px)"`, gfx.Identity},
@@ -130,6 +132,9 @@ func TestTransformsAsChromium(t *testing.T) {
 		{`style="font-size:20px;transform:rotateY(60deg) translateZ(2em)"`, gfx.Affine{.5, 0, 0, 1, 34.641, 0}},
 		{`style="transform:scale3d(1,1,2) rotateY(60deg) translateZ(10px)"`, gfx.Affine{.5, 0, 0, 1, 8.66, 0}},
 		{`style="transform:rotateX(60deg);transform-origin:center"`, gfx.Affine{1, 0, 0, .5, 0, 25}},
+		{`style="transform:perspective(100px) rotateY(60deg);transform-origin:50px 50px"`, gfx.Affine{.933, .433, 0, 1, 3.349, -21.651}},
+		{`style="transform:translate(50px,50px) perspective(100px) rotateY(60deg) translate(-50px,-50px)"`, gfx.Affine{.933, .433, 0, 1, 3.349, -21.651}},
+		{`style="transform:translate(50px,50px) perspective(100px) translateZ(50px) translate(-50px,-50px)"`, gfx.Translate(-25, -25)},
 		// calc() and the units of the font.
 		{`style="font-size:20px;transform:translate(1em,.5ex)"`, gfx.Translate(20, 5)},
 		{`style="transform:translateX(calc(10% - 5px))"`, gfx.Translate(15, 0)},

@@ -250,13 +250,11 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 		sz := d.Size()
 		svp := viewport{sz.W, sz.H}
 		f := st.fonts()
-		t := ct.in(svp, f)
-		o := [2]length{{v: 50, u: uPercent}, {v: 50, u: uPercent}}
+		o := [3]length{{v: 50, u: uPercent}, {v: 50, u: uPercent}}
 		if rd.hasOrigin {
 			o = rd.origin
 		}
-		ox, oy := o[0].resolve(axisX, svp, f), o[1].resolve(axisY, svp, f)
-		d.rootT = gfx.Translate(ox, oy).Mul(t).Mul(gfx.Translate(-ox, -oy))
+		d.rootT = ct.about(originIn(o, svp, f), svp, f)
 		d.hasRootT = d.rootT != gfx.Identity
 	}
 	c.m, c.page = gfx.Identity, float64(c.rootRect.Width())*float64(c.rootRect.Height())
