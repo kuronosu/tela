@@ -30,6 +30,16 @@ func clipScenes() []clipScene {
 	add("outline", inPage(div(Class("size-10 outline-4 outline-blue-500 "+red))), "", "overflow-hidden")
 	add("span", inPage(p(Text("a "), span(Class("relative top-5 "+red), Text("span")))), "", "overflow-hidden")
 
+	// A clip comes around a layer with filters (recut).
+	around := func(kid Node) func(string) Node {
+		return func(class string) Node { return div(Class("p-10"), div(Class("h-20 "+class), kid)) }
+	}
+	for _, fx := range []string{"blur-md", "drop-shadow-2xl", "drop-shadow-md"} {
+		add(fx, around(div(Class("size-20 "+red+fx))), "", "overflow-hidden")
+		add(fx+", rounded", around(div(Class("size-20 "+red+fx))), "", "rounded-xl overflow-clip")
+	}
+	add("outside the clip", around(div(Class("relative top-21 size-6 blur-md "+red))), "", "overflow-hidden")
+
 	return out
 }
 

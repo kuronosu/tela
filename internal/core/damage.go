@@ -275,8 +275,12 @@ func (d *damager) run() Damage {
 			kb++
 		}
 		if matchedA[k] {
-			pairB[seqB[kb]] = i
+			j := seqB[kb]
+			pairB[j] = i
 			kb++
+			if d.unitA[i] < 0 && A.LayerReach(i) > 0 && A.BoundsAt(i) != B.BoundsAt(j) {
+				d.recut(i, j)
+			}
 			continue
 		}
 		// An old command lies before every new command whose partner
@@ -326,6 +330,23 @@ func (d *damager) run() Damage {
 	return d.finish(shifts)
 }
 
+// recut damages what a layer with filters, matched old command i and new
+// command j, shows in one frame only: a clip around it came, went or moved.
+// The content of the layer matches, and what the filters paint around it is
+// no command.
+func (d *damager) recut(i, j int) {
+	pos, kind := d.pos, d.kind
+	d.pos, d.kind = 2*j, rectOther
+	a, b := d.devRect(d.a.dl.BoundsAt(i)), d.devRect(d.b.dl.BoundsAt(j))
+	for _, r := range subtract(a, b) {
+		d.add(grow(r, d.reachA[i]))
+	}
+	for _, r := range subtract(b, a) {
+		d.add(grow(r, d.reachB[j]))
+	}
+	d.pos, d.kind = pos, kind
+}
+
 // devRect returns the device pixels of root-space rectangle r.
 func (d *damager) devRect(r gfx.Rect) image.Rectangle {
 	if r.Empty() {
@@ -369,7 +390,7 @@ func (d *damager) add(r image.Rectangle) {
 const (
 	rectNew   = iota // the device bounds of an unmatched new command
 	rectOld          // the device bounds of an unmatched old command
-	rectOther        // a shift's damage, a backdrop filter's grown output
+	rectOther        // a shift's damage, a backdrop filter's grown output, a cut layer's
 )
 
 // reaches returns, for every command of dl, the device reach of the
