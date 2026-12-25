@@ -201,7 +201,10 @@ func (m *mac) listen() error {
 	note := darwin.Sel("telaNote:")
 	c, err := darwin.RegisterClass("TelaCamera", darwin.GetClass("NSObject"), protocols, []darwin.Method{
 		{Sel: darwin.Sel("captureOutput:didOutputSampleBuffer:fromConnection:"), Fn: func(_ darwin.ID, _ darwin.SEL, output, sample, _ darwin.ID) {
-			if s := m.find(func(s *session) bool { return s.output == output }); s != nil {
+			m.mu.Lock()
+			s := m.running[output]
+			m.mu.Unlock()
+			if s != nil {
 				s.picture(uintptr(sample))
 			}
 		}},
@@ -223,16 +226,16 @@ func (m *mac) listen() error {
 	return nil
 }
 
-// find returns the camera that is on and is so, or nil.
-func (m *mac) find(so func(*session) bool) *session {
+// find returns the sessions that are on and are so: two may have the same camera.
+func (m *mac) find(so func(*session) bool) (list []*session) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, s := range m.running {
 		if so(s) {
-			return s
+			list = append(list, s)
 		}
 	}
-	return nil
+	return list
 }
 
 // heard hears a notification, on the thread that posts it. The object is a session or a
@@ -245,7 +248,7 @@ func (m *mac) heard(name, object, info darwin.ID) {
 		}
 		if named(noteDisconnected) {
 			id := text(object, "uniqueID")
-			if s := m.find(func(s *session) bool { return s.id == id }); s != nil {
+			for _, s := range m.find(func(s *session) bool { return s.id == id }) {
 				s.to.failed(&failure{"AVFoundationErrorDomain", wasDisconnected, "the device was disconnected"})
 			}
 		}
@@ -257,13 +260,12 @@ func (m *mac) heard(name, object, info darwin.ID) {
 		}
 		return
 	}
-	s := m.find(func(s *session) bool { return s.session == object })
-	switch {
-	case s == nil:
-	case named(noteError):
-		s.to.failed(problem(send(info, "objectForKey:", errorKey)))
-	default:
-		s.to.halted()
+	for _, s := range m.find(func(s *session) bool { return s.session == object }) {
+		if named(noteError) {
+			s.to.failed(problem(send(info, "objectForKey:", errorKey)))
+		} else {
+			s.to.halted()
+		}
 	}
 }
 

@@ -45,6 +45,17 @@ func TestSystem(t *testing.T) {
 	}
 }
 
+// All that show a camera that is unplugged are told.
+func TestFind(t *testing.T) {
+	m := &mac{running: map[darwin.ID]*session{1: {id: "a"}, 2: {id: "b"}, 3: {id: "a"}}}
+	if l := m.find(func(s *session) bool { return s.id == "a" }); len(l) != 2 || l[0] == l[1] {
+		t.Errorf("%d sessions", len(l))
+	}
+	if l := m.find(func(s *session) bool { return s.id == "c" }); len(l) != 0 {
+		t.Errorf("%d sessions of none", len(l))
+	}
+}
+
 // TestLiveCamera turns on the first camera of the Mac, with its light, for a second at
 // each size. It looks at the size, the rate and the average lightness of the pictures,
 // and keeps none. It has to be asked for by its name: nobody expects the camera from all
