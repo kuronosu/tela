@@ -16,7 +16,7 @@
 
 ## Why
 
-A game reads all its input in one place. The shape was tried by three people who did not know it, in three rounds: two of them wrote games that jumped or clicked on Alt+Tab while `Released` came with the loss of the focus.
+A game reads all its input in one place. The shape was tried in three rounds by agents that did not know it: two of the three wrote games that jumped or clicked on Alt+Tab while `Released` came with the loss of the focus.
 
 ## Not in it
 

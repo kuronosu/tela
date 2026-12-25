@@ -38,9 +38,10 @@ Tela by hand on one yet.
 - **Lock of the mouse:** on Wayland the compositor decides whether it gives it. The
   motion has no acceleration on Linux and Windows; on macOS and in some browsers
   it has the system's.
-- **Gamepads:** on Windows those that work as an Xbox one, four at most; a PlayStation
-  or a Switch gamepad needs something like Steam Input. In a browser those that it
-  knows, from the first button that the user presses, on pages over `https`.
+- **Gamepads:** new, and tried only with simulated ones on every system. On Windows
+  those that work as an Xbox one, four at most; a PlayStation or a Switch gamepad
+  needs something like Steam Input. In a browser those that it knows, from the first
+  button that the user presses, on pages over `https`.
 - **Touch:** on X11 and Windows a finger moves the pointer, as a mouse. In a
   browser it is a finger, with scrolling, pinching and `touch-*` classes.
 - **Clipboard in a browser:** the browser decides which types a page may read,
