@@ -76,8 +76,8 @@ func TestFieldTypingUncontrolled(t *testing.T) {
 	if v := x.value("in"); v != "ab" {
 		t.Fatalf("initial value %q", v)
 	}
-	if s, e := x.selection("in"); s != 0 || e != 0 {
-		t.Errorf("initial selection %d %d, want the caret at the start (Chromium)", s, e)
+	if s, e := x.selection("in"); s != 2 || e != 2 {
+		t.Errorf("initial selection %d %d, want the caret at the end", s, e)
 	}
 	x.tree().FocusNode(0) // no-op on an unknown node
 	x.tab()

@@ -145,7 +145,7 @@ func TestTypeBudget(t *testing.T) {
 	w := a.Measure(func() { a.Type("s") })
 	checkBudgets(t, "typing a key in the report's name field", workCounts("type", w,
 		typeFrames, typeBuilds, typeStyles, typeLaidOut, typePaints, typePlaced)...)
-	a.ExpectValue(name, "ssQ3 revenue summary") // autofocus puts the caret at the start
+	a.ExpectValue(name, "Q3 revenue summaryss") // autofocus puts the caret at the end
 	a.Advance(11 * time.Second)
 	a.ExpectIdle()
 }

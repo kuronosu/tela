@@ -575,12 +575,23 @@ func (t *Tree) mountField(el *Element) {
 		initial = *fp.bind.cur.Load()
 	}
 	f.ed = edit.New(initial, f.options())
-	// Chromium puts the caret at the start of an initial value.
-	f.ed.Select(0, 0)
+	at := f.firstCaret()
+	f.ed.Select(at, at)
 	f.raw = f.ed.RawValue()
-	f.selStart, f.selEnd = 0, 0
+	f.selStart, f.selEnd = at, at
 	f.bindTo(fp.bind)
 	t.fieldStates(f)
+}
+
+// firstCaret returns where the caret of a field is before anything moves it: at
+// the end of an Input's text and at the start of a Textarea's, as Chromium does
+// with what React does: it sets the property value of an input, which moves the
+// caret, and writes a textarea's text as its content, which does not.
+func (f *field) firstCaret() int {
+	if f.multi {
+		return 0
+	}
+	return len(f.ed.Value())
 }
 
 // updateField brings the field of el up to date with its new node.

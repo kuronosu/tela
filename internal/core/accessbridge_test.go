@@ -242,7 +242,7 @@ func TestAccessClipboard(t *testing.T) {
 	}
 
 	act("Name", cp, 6, 11)
-	if n := x.node("textbox", "Name"); clip() != "world" || focused() != "" || n.Selection != (platform.AccessSelection{}) {
+	if n := x.node("textbox", "Name"); clip() != "world" || focused() != "" || n.Selection != (platform.AccessSelection{Anchor: 11, Focus: 11}) {
 		t.Errorf("copy of a range: clipboard %q, focus %q, selection %+v", clip(), focused(), n.Selection)
 	}
 	act("Name", cut) // nothing selected

@@ -166,7 +166,9 @@ code. Offsets are UTF-8 byte offsets of the value:
 - [`ElementRef.Select`](API-Reference-tela#func-elementref-select) selects all of it.
 - [`ElementRef.SetSelectionRange`](API-Reference-tela#func-elementref-setselectionrange) selects part of it and
   [`ElementRef.SelectionRange`](API-Reference-tela#func-elementref-selectionrange) returns the selection.
-- [`ElementRef.Focus`](API-Reference-tela#func-elementref-focus) focuses the field.
+- [`ElementRef.Focus`](API-Reference-tela#func-elementref-focus) focuses the field. The first time, its caret is at
+  the end of the text an `Input` appeared with and at the start of a `Textarea`'s, as
+  with React in a browser; so with `AutoFocus`. Later it is where the user left it.
 
 ```go
 func Search() tela.Node {
