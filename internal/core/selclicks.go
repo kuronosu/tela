@@ -45,12 +45,8 @@ func (t *Tree) contextSelect(ps *pointerState, target *Element) {
 	if ps.noSelect || !t.pointerHitAt(ps).text || t.onSel(ps.pos) {
 		return
 	}
-	bx := t.geomBox(target)
-	if ok, _ := canStartSel(target); !ok || bx == nil {
-		return
-	}
-	root := t.selRoot(bx)
-	if root == nil {
+	root := t.selRoot(t.geomBox(target))
+	if ok, _ := canStartSel(target); !ok || root == nil {
 		return
 	}
 	var a, b selPos

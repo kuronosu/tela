@@ -1345,11 +1345,7 @@ func (t *Tree) selPress(ps *pointerState, target *Element) {
 	if !ok {
 		return
 	}
-	bx := t.geomBox(target)
-	if bx == nil {
-		return
-	}
-	root := t.selRoot(bx)
+	root := t.selRoot(t.geomBox(target))
 	if root == nil {
 		return
 	}
@@ -1684,9 +1680,7 @@ func (t *Tree) SelectedText() string { return t.selectedText() }
 func (t *Tree) selectAll() {
 	var root *Box
 	if el := t.foc.el; el != nil && el.mounted {
-		if bx := t.geomBox(el); bx != nil {
-			root = t.selRoot(bx)
-		}
+		root = t.selRoot(t.geomBox(el))
 	}
 	if root == nil && t.tsel.active() {
 		root = t.tsel.root
@@ -1694,9 +1688,12 @@ func (t *Tree) selectAll() {
 	if root == nil {
 		root = t.rootBox
 	}
-	if root == nil {
-		return
+	if root != nil {
+		t.selectAllIn(root)
 	}
+}
+
+func (t *Tree) selectAllIn(root *Box) {
 	if a, b, ok := t.selBounds(root); ok {
 		t.tsel.unit = selChar
 		t.setSel(root, a, b)

@@ -553,10 +553,7 @@ func (t *Tree) touchDo(item platform.EditItems) {
 		case platform.EditCopy:
 			t.copySel()
 		case platform.EditSelectAll:
-			if a, b, ok := t.selBounds(t.tsel.root); ok {
-				t.tsel.unit = selChar
-				t.setSel(t.tsel.root, a, b)
-			}
+			t.selectAllIn(t.tsel.root)
 		}
 		return
 	}
