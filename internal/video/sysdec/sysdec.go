@@ -1,18 +1,24 @@
-// Package sysdec is what the drivers of the systems' decoders of H.264 and H.265
-// have in common (ADR-415), so that a driver only decodes: it reads the parameters
-// of a track, gives its packets as the system wants them, puts the frames in the
-// order they are shown with their times, and starts again after a failure.
+// Package sysdec is what the drivers of the systems' decoders of video have in common
+// (ADR-415), so that a driver only decodes: it reads the parameters of a track, gives
+// its packets as the system wants them, puts the frames in the order they are shown with
+// their times, and starts again after a failure.
+//
+// VP8, VP9 and AV1 have no parameter sets and their frames are in order: a driver gets
+// the packets of an MP4 of them, whatever the file is, and is made again when a key frame
+// has other parameters (Stream).
 //
 // It imports nothing of a system. The AAC of a system is package aac's.
 package sysdec
 
 import (
+	"bytes"
 	"container/heap"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/kuronosu/tela/internal/video/codec"
+	"github.com/kuronosu/tela/internal/video/head"
 	"github.com/kuronosu/tela/internal/video/media"
 	"github.com/kuronosu/tela/internal/video/nal"
 )
@@ -25,8 +31,12 @@ type Driver struct {
 	Open func(Stream) (Codec, error)
 	// AnnexB is whether the system wants a start code before each NAL unit, and the
 	// parameter sets with the first packet. Without it packets are as in the file,
-	// and a system that needs the sets takes them, or the box, from Stream.
+	// and a system that needs the sets takes them, or the box, from Stream. It is
+	// nothing to VP8, VP9 and AV1.
 	AnnexB bool
+	// AnyPixels is whether it may decode VP9 and AV1 of other pixels than 4:2:0 in 8 or
+	// 10 bits, which is all that Open is asked for without it.
+	AnyPixels bool
 	// Sorted is whether the pictures come out in the order they are shown. If they
 	// come out in that of the packets, they wait here for those that go before.
 	Sorted bool
@@ -36,10 +46,31 @@ type Driver struct {
 }
 
 // Stream is what a decoder is made for.
+//
+// That of H.264 and H.265 is what the file says, for as long as it plays: the packets
+// may have others (nal.Params.Update).
+//
+// That of VP8, VP9 and AV1 is what the key frames say: before one with another size,
+// depth, chroma, range or sequence header, the decoder that there is gives what it has
+// (Flush), is closed, and Open is asked for another. The first one, which is all that
+// tells whether the system plays a file (media.Platform.Supports), is of what the file
+// says, which may be little: 4:2:0 in 8 bits, with no Box for AV1. It gets no packet
+// if the first key frame says something else. So one that costs much is better made with
+// the first packet, or with the Box.
 type Stream struct {
-	nal.Params // of the box: the first packet may have others
-	Codec      media.Codec
-	Box        []byte // the avcC or hvcC box of the track
+	// Params are the size, the depth, the chroma (head.C440 besides those of H.264) and
+	// the range, and of VP9 and AV1 the profile, the level and the tier. The Sets,
+	// LengthSize, Reorder, Left and Top are of H.264 and H.265 alone.
+	//
+	// The frames after a key frame of VP9 and AV1 may be smaller or larger than it, and
+	// one of AV1 smaller than its stream: the size of a Picture is what the system says
+	// that it is.
+	nal.Params
+	Codec media.Codec
+	// Box is the avcC or hvcC box of the track, as the file has it, or the vpcC or av1C
+	// that an MP4 would have, whatever the file is. VP8 has none, and AV1 has none until
+	// a key frame if the file does not say it.
+	Box []byte
 }
 
 // Codec is a decoder of the system. It is used by one goroutine at a time, but not
@@ -52,6 +83,12 @@ type Codec interface {
 	// other has the same, and they are in the order the pictures are shown, for the
 	// systems that sort them (some sort only the times, and give the first of them to
 	// the first picture).
+	//
+	// data is, for H.264 and H.265, as Driver.AnnexB says. For the others it is that of
+	// an MP4: a frame of VP8; one of VP9, or a superframe, of which one is shown; or a
+	// temporal unit of AV1, without its delimiter, and with the sequence header at each
+	// key frame though the file has it apart. A packet may give no picture, of a
+	// frame that others need (head.Shown), and gives one at most.
 	Decode(at int64, data []byte) ([]Picture, error)
 	// Flush returns the pictures that are left. Afterwards, as after Reset, the
 	// next packet is a key frame, with the parameter sets.
@@ -85,31 +122,56 @@ func (p platform) Supports(t media.Track) error {
 
 // New implements media.Platform.
 func (p platform) New(t media.Track) (media.Decoder, error) {
-	if t.Codec != media.H264 && t.Codec != media.HEVC {
+	file := Stream{Codec: t.Codec, Box: t.CodecPrivate}
+	units := false
+	switch t.Codec {
+	case media.H264, media.HEVC:
+		if len(t.CodecPrivate) == 0 {
+			return nil, media.ErrPlatform{Why: fmt.Sprintf("the file does not say the parameters of its %v track", t.Codec)}
+		}
+		var err error
+		if file.Params, err = nal.Parse(t); err != nil {
+			return nil, err
+		}
+		units = true
+	case media.VP8, media.VP9, media.AV1:
+		file.Params = head.Parse(t)
+		file.Box = file.box(t.CodecPrivate, file.sequence())
+	default:
 		return nil, media.ErrPlatform{Why: fmt.Sprintf("this computer has no decoder for %v", t.Codec)}
 	}
-	if len(t.CodecPrivate) == 0 {
-		return nil, media.ErrPlatform{Why: fmt.Sprintf("the file does not say the parameters of its %v track", t.Codec)}
-	}
-	params, err := nal.Parse(t)
-	if err != nil {
-		return nil, err
-	}
-	d := &decoder{Driver: p.Driver, codec: t.Codec, box: t.CodecPrivate, file: params, params: params, from: start, key: true, waiting: map[int64]waiting{}}
-	switch {
-	case params.Chroma != 1 || params.BitDepth != 8 && params.BitDepth != 10:
-		return nil, media.ErrPlatform{Why: fmt.Sprintf("this computer has no decoder for %v but in 4:2:0 of 8 or 10 bits", t.Codec)}
-	case params.Width <= 0 || params.Height <= 0:
+	d := &decoder{Driver: p.Driver, units: units, file: file, now: file, params: file.Params, from: start, key: true, waiting: map[int64]waiting{}}
+	if file.Width <= 0 || file.Height <= 0 {
 		return nil, media.ErrPlatform{Why: fmt.Sprintf("the file does not say the size of its %v track", t.Codec)}
 	}
 	if err := d.open(); err != nil && !d.gone(err) {
 		var no media.ErrPlatform
 		if !errors.As(err, &no) {
-			no.Why = fmt.Sprintf("this computer has no decoder for %v of %dx%d in %d bits (%v)", t.Codec, params.Width, params.Height, params.BitDepth, err)
+			no.Why = fmt.Sprintf("this computer has no decoder for %v of %dx%d in %d bits (%v)", t.Codec, file.Width, file.Height, file.BitDepth, err)
 		}
 		return nil, no
 	}
 	return d, nil
+}
+
+// sequence is the sequence header of the Box of an AV1 stream, nil if it has none.
+func (s Stream) sequence() []byte {
+	if s.Codec != media.AV1 || len(s.Box) < 4 {
+		return nil
+	}
+	return head.Sequence(s.Box[4:])
+}
+
+// box is the Box of a stream of VP8, VP9 or AV1 whose file has another, which it is if
+// it says the same. seq is the sequence header of AV1.
+func (s Stream) box(file, seq []byte) []byte {
+	switch {
+	case s.Codec == media.VP8 || s.Codec == media.AV1 && seq == nil:
+		return nil
+	case s.Codec == media.AV1 && bytes.Equal(seq, Stream{Codec: s.Codec, Box: file}.sequence()):
+		return file
+	}
+	return head.Box(s.Codec, s.Params, file, seq)
 }
 
 // decoder is a media.Decoder over a Codec.
@@ -119,9 +181,9 @@ func (p platform) New(t media.Track) (media.Decoder, error) {
 // codec.Losses).
 type decoder struct {
 	Driver
-	codec  media.Codec
-	box    []byte
-	file   nal.Params // of the box
+	units  bool       // the packets are of NAL units: H.264 or H.265
+	file   Stream     // what the file says
+	now    Stream     // what c is made for: file, if units
 	params nal.Params // of the last packet
 	c      Codec      // nil after a failure, until the next key frame
 	key    bool       // the next packet has to be a key frame
@@ -161,6 +223,9 @@ func (d *decoder) place(p media.Packet) int64 {
 		d.from += d.most + gap - at
 		at = d.most + gap
 	}
+	if !d.units { // their times may be the same, of one that is not shown and the next
+		at = max(at, d.most+1)
+	}
 	for {
 		if _, taken := d.waiting[at]; !taken {
 			break
@@ -174,7 +239,11 @@ func (d *decoder) place(p media.Packet) int64 {
 func (d *decoder) gone(err error) bool { return d.Gone != nil && d.Gone(err) }
 
 func (d *decoder) open() error {
-	c, err := d.Open(Stream{Params: d.file, Codec: d.codec, Box: d.box})
+	s := d.now
+	if plain := s.Chroma == 1 && (s.BitDepth == 8 || s.BitDepth == 10); !plain && (d.units || !d.AnyPixels) {
+		return media.ErrPlatform{Why: fmt.Sprintf("this computer has no decoder for %v but in 4:2:0 of 8 or 10 bits", s.Codec)}
+	}
+	c, err := d.Open(s)
 	if err == nil {
 		d.c = c
 	}
@@ -195,14 +264,22 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 			return before, err
 		}
 	}
-	d.last = p.Place
-	if p.Key {
-		if d.key {
-			d.params = d.file // the ones it starts with
+	if !d.units {
+		p.Place = p.DTS // not every container of theirs says the other
+		data, more, err := d.follow(p)
+		before, p.Data = append(before, more...), data
+		if err != nil {
+			return before, err
 		}
-		d.params = d.params.Update(d.codec, p.Data)
+	}
+	d.last = p.Place
+	if p.Key && d.units {
+		if d.key {
+			d.params = d.file.Params // the ones it starts with
+		}
+		d.params = d.params.Update(d.file.Codec, p.Data)
 		d.leading = d.key
-	} else if d.leading && d.codec == media.HEVC && nal.Skipped(p.Data, d.params.LengthSize) {
+	} else if d.leading && d.file.Codec == media.HEVC && nal.Skipped(p.Data, d.params.LengthSize) {
 		return nil, nil
 	}
 	if d.c == nil {
@@ -211,7 +288,7 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 		}
 	}
 	data := p.Data
-	if d.AnnexB {
+	if d.AnnexB && d.units {
 		d.data = d.data[:0]
 		if d.key {
 			for _, s := range d.params.Sets {
@@ -233,6 +310,47 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 		return d.failure(frames, err)
 	}
 	return frames, nil
+}
+
+// follow returns the data of a packet of VP8, VP9 or AV1 for the codec. At a key frame it
+// reads the parameters, and ends the codec if it is of others: the frames are those that
+// it had.
+//
+// A header that is damaged is left for the system to find.
+func (d *decoder) follow(p media.Packet) (data []byte, before []media.Frame, err error) {
+	data = p.Data
+	if d.file.Codec == media.AV1 {
+		data = head.Undelimited(data)
+	}
+	if !p.Key {
+		return data, nil, nil
+	}
+	next := d.file
+	var seq []byte
+	if next.Codec == media.AV1 {
+		if seq = head.Sequence(data); seq == nil {
+			if d.key { // the one it starts with
+				seq = d.file.sequence()
+			} else {
+				seq = d.now.sequence()
+			}
+			data = append(bytes.Clone(seq), data...)
+		}
+	}
+	params, ok := head.Key(next.Codec, next.Params, data, seq)
+	if !ok {
+		return data, nil, nil
+	}
+	next.Params = params
+	next.Box = next.box(d.file.Box, seq)
+	if d.c != nil && (params.Width != d.now.Width || params.Height != d.now.Height || !bytes.Equal(next.Box, d.now.Box)) {
+		if before, err = d.Flush(); err != nil {
+			return nil, before, err
+		}
+		d.shut()
+	}
+	d.now, d.params = next, params
+	return data, before, nil
 }
 
 func (d *decoder) Flush() ([]media.Frame, error) {
@@ -304,10 +422,14 @@ func (d *decoder) failure(out []media.Frame, err error) ([]media.Frame, error) {
 	d.drop()
 	d.shut()
 	kind := media.ErrFormat
-	if d.losses.Failed(d.last, d.gone(err)) {
+	// One of VP8, VP9 and AV1 may turn out to be of what the system does not decode, at a
+	// key frame. Another try is of no use, and Tela's own decoder may be there (package
+	// media).
+	never := !d.units && errors.As(err, new(media.ErrPlatform))
+	if !never && d.losses.Failed(d.last, d.gone(err)) {
 		kind = media.ErrLost
 	}
-	return out, fmt.Errorf("%w: the %v decoder of this computer: %w", kind, d.codec, err)
+	return out, fmt.Errorf("%w: the %v decoder of this computer: %w", kind, d.file.Codec, err)
 }
 
 // drop forgets the packets whose pictures did not come, and those that wait.

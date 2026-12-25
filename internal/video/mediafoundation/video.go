@@ -12,6 +12,9 @@ import (
 // newVideo returns the decoders of video of a system.
 func newVideo(open func(sysdec.Stream) (transform, error)) sysdec.Driver {
 	return sysdec.Driver{AnnexB: true, Sorted: true, Open: func(s sysdec.Stream) (sysdec.Codec, error) {
+		if s.Codec != media.H264 && s.Codec != media.HEVC {
+			return nil, media.ErrPlatform{Why: fmt.Sprintf("this computer has no decoder for %v", s.Codec)}
+		}
 		if s.Codec == media.H264 && s.BitDepth != 8 {
 			return nil, media.ErrPlatform{Why: fmt.Sprintf("Windows has no decoder for H.264 of %d bits", s.BitDepth)}
 		}

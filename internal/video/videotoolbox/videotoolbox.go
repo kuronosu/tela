@@ -200,6 +200,9 @@ var decoders struct {
 }
 
 func open(sys system, s sysdec.Stream) (sysdec.Codec, error) {
+	if s.Codec != media.H264 && s.Codec != media.HEVC {
+		return nil, media.ErrPlatform{Why: fmt.Sprintf("this computer has no decoder for %v", s.Codec)}
+	}
 	d := &decoder{sys: sys, file: s, now: s, fresh: true, wake: make(chan struct{}, 1)}
 	decoders.Lock()
 	decoders.last++
