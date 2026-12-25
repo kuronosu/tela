@@ -11,6 +11,7 @@ import (
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/style"
 	"github.com/kuronosu/tela/internal/text"
+	"github.com/kuronosu/tela/internal/text/edit"
 )
 
 // Selection of static text (ADR-271; ARCHITECTURE sections 11 and 14).
@@ -1614,33 +1615,19 @@ func (t *Tree) expandAll(a, b selPos) (selPos, selPos) {
 }
 
 // selKey runs the selection's key bindings for keydown e, with the focus
-// outside text fields; it reports whether e was one.
+// outside text fields: those with which a field copies and selects all,
+// without Shift or Alt. It reports whether e was one.
 func (t *Tree) selKey(e KeyboardEvent) bool {
-	var copyKey, all bool
-	if t.flavor == platform.FlavorMac {
-		if e.Meta && !e.Ctrl && !e.Alt && !e.Shift {
-			switch shortcutLetter(e) {
-			case "c":
-				copyKey = true
-			case "a":
-				all = true
-			}
-		}
-	} else if e.Ctrl && !e.Alt && !e.Meta && !e.Shift {
-		switch {
-		case shortcutLetter(e) == "c", e.Key == KeyValue(platform.KeyInsert):
-			copyKey = true
-		case shortcutLetter(e) == "a":
-			all = true
-		}
+	if e.Shift || e.Alt {
+		return false
 	}
-	switch {
-	case copyKey:
+	switch cmd, _ := fieldBinding(t.flavor, true, e, ""); cmd.Kind {
+	case edit.Copy:
 		if txt := t.selectedText(); txt != "" {
 			t.writeClipboard(txt)
 		}
 		return true
-	case all:
+	case edit.SelectAll:
 		t.selectAll()
 		t.putPrimary()
 		return true

@@ -159,6 +159,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - The menus that Tela draws underline their access keys always when Windows is set to, as its native menus do, and a menu opened by a long press no longer shows them.
 - A `kit.Input` with an icon button as its `EndContent`, and a `kit.Alert` with a small `Action`, no longer build twice when they mount.
 - Dev mode warns about a `tela.Preview` below the root with a `Theme` or a `ColorScheme`, which it ignores.
+- With a layout that has Home on the A key, as Neo's fourth layer, Ctrl+Home outside a text field goes to the top of the page and no longer selects all the text.
 
 ## [0.14.17] - 2026-12-24
 
