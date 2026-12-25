@@ -87,9 +87,9 @@ func KeepPreviousData() QueryOption { return func(o *queryOptions) { o.keepsPrev
 // one answer and one call. What is known is shown from the first build, and
 // asked for again if it is not up to date ([StaleTime]): when the component
 // mounts, when the window or the tab gets the focus back, when a browser has a
-// network again, and after an [Invalidates] or an Invalidate. A request that nobody shows any more is
-// cancelled, and its answer is kept for five minutes. A new req shows its own
-// answer; do not change Data, which others show too.
+// network again, and after an [Invalidates] or an Invalidate. A request that
+// nobody shows any more is cancelled, and its answer is kept for five minutes.
+// A new req shows its own answer; do not change Data, which others show too.
 func UseQuery[Req, Resp any](f QueryFunc[Req, Resp], req Req, opts ...QueryOption) QueryResult[Resp] {
 	d := f.query()
 	var o queryOptions

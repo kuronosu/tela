@@ -22,8 +22,8 @@ import (
 // frames follow.
 //
 // The output of each packet is placed at the packet's time, so the pre-skip of
-// Opus and the delay of AAC's encoder (whose first packets have negative times) and the gaps of the file come
-// out as the container says: what is before the start is dropped, and a hole is
+// Opus and the delay of AAC's encoder (whose first packets have negative times)
+// and the gaps of the file come out as the container says: what is before the start is dropped, and a hole is
 // silence. A file without sound, or whose sound is not decoded, gives
 // silence for as long as the video lasts, which the player plays on no device
 // (Nowhere): the frames then follow the clock of the computer.

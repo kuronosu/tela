@@ -79,9 +79,9 @@ type Config struct {
 	// Content-Security-Policy; set one too).
 	Page func(w http.ResponseWriter, err error)
 
-	// HTTPClient makes the requests to the server (token, device,
-	// revocation). Default: a client with a 30 s timeout that does not
-	// follow redirects.
+	// HTTPClient makes the requests to the server (its metadata, token,
+	// device, revocation). Default: a client with a 30 s timeout that does
+	// not follow redirects.
 	HTTPClient *http.Client
 
 	// RefreshMargin is how long before it expires an access token is
