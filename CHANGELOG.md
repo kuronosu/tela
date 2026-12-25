@@ -23,9 +23,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 ### Added
 
 - The guide for coding agents has a recipe `app`: `router`, OAuth sign-in, self-update, `UseDebounced` and `UseCloseRequest`.
-
 - `kit.Markdown` has footnotes, `[^1]` and `[^1]: text`, with links both ways and a "Footnotes" region; their names are the built-in labels `tela.markdown.footnotes`, `.footnote` and `.footnoteBack`. Its headings have GitHub's anchors, and a link to `#anchor` moves the focus to the heading and scrolls it to the top, without calling `OnLink` (ADR-401).
-
 - Desktop programs have what browsers had (ADR-375):
   - `desktop.UseKeepAwake` keeps the screen on, and so does a playing video.
   - `desktop.UseOnline` tells whether there is a network.
@@ -72,7 +70,6 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 ### Changed
 
 - `oauth`: a 401 to a request of `Session.Client` is answered with a refreshed token and one retry, when the body can be read again; the redirect of a sign-in is checked against the issuer the server publishes (RFC 9207); and a rotated refresh token that cannot be stored shows in `SignedIn`'s error and `State.Err` (ADR-401).
-
 - A `router.Router` keeps the last 50 entries of its history, as Chromium does; in a browser the browser bounds its own (ADR-401).
 - Smaller programs, with nothing to do in the app: on Linux an app that uses `desktop` (a tray icon, a single instance, notifications, dialogs) is about 5 MB smaller, one with `kit` 5.6 MB (22.1 to 16.5) and any other 0.5 MB; on Windows and macOS an app with `kit` is 1.3 MB smaller and one with a tray icon 0.6 to 0.7 MB; in a browser one with `kit`, 0.7 MB.
 - A large grid lays out what changed. A new text in a cell of a `kit.Table` of 2000 rows without `RowHeight` took a frame of 49 to 57 ms and takes 1 to 2 ms; if it changes the width of its column, 69 to 92 ms and now 26 to 28 ms. The grid keeps about 140 bytes a cell for it.
@@ -82,13 +79,9 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 - `tela mcp --attach`'s `test` writes actions on other windows, replays a resize and dark mode, and writes what came before an action that failed part-way instead of refusing; acting on a text merged from several acts on the one named.
 - `tela mcp` no longer waits out its timeout for a miss in an app that loops on `Texture.NextFrame`: `App.Pending` names such a `UseGo` goroutine once, as `PendingNextFrame`.
-
 - On Windows `tela mcp`, and `tela dev` when it polls, see a save that keeps a file's size and puts back its modification time.
-
 - On Windows the frame meter and the profiler time with `QueryPerformanceCounter`: fast phases showed 0 ms.
-
 - The notes example, and `tela new -template notes`, read the keyring at the start only after a sign-in, so a locked one no longer prompts a user who never signed in.
-
 - `examples/notes`: with Caps Lock on, Ctrl+D no longer deletes the open note, as only Ctrl+Shift+D should.
 - `kit.Textarea{Rows: n}` is n lines tall and scrolls, as its documentation says; `Rows` did nothing. Leave `Rows` out for a field that grows with its text.
 - `examples/dashboard`, also a template of `tela new`: deleting a task frees its place, so the board no longer says that it is full after twelve new ones, and a new task for a full column says so and is no longer announced as created.
