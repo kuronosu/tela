@@ -30,6 +30,21 @@ import "github.com/kuronosu/tela/internal/core"
 //     its pace.
 //   - Device says which device to render on, and Stats counts the frames.
 //
+// An application that uses Vulkan itself waits for Device before its first
+// call to Vulkan:
+//
+//	tela.UseGo(func(ctx context.Context) {
+//	    dev := tex.Device()        // waits for Tela's GPU to open
+//	    r, err := newRenderer(dev) // the application's: vkCreateInstance...
+//	    ...
+//	}, tela.Once)
+//
+// A build with -tags telagpu loads Vulkan's driver beside the start of the
+// app, and NVIDIA's for Linux ends the process with a segmentation fault if
+// another thread asks for the extensions of Vulkan
+// (vkEnumerateInstanceExtensionProperties) meanwhile. It is loaded once: a
+// device that Tela opens later, after a loss, needs no wait.
+//
 // A texture whose component unmounted is closed: its methods return
 // [ErrTextureClosed].
 type Texture = core.Texture

@@ -8506,6 +8506,18 @@ Its methods are safe from any goroutine:
 - NextFrame blocks until the window starts its next frame, to render at its pace.
 - Device says which device to render on, and Stats counts the frames.
 
+An application that uses Vulkan itself waits for Device before its first call to Vulkan:
+
+```go
+tela.UseGo(func(ctx context.Context) {
+    dev := tex.Device()        // waits for Tela's GPU to open
+    r, err := newRenderer(dev) // the application's: vkCreateInstance...
+    ...
+}, tela.Once)
+```
+
+A build with -tags telagpu loads Vulkan's driver beside the start of the app, and NVIDIA's for Linux ends the process with a segmentation fault if another thread asks for the extensions of Vulkan (vkEnumerateInstanceExtensionProperties) meanwhile. It is loaded once: a device that Tela opens later, after a loss, needs no wait.
+
 A texture whose component unmounted is closed: its methods return [`ErrTextureClosed`](#variables).
 
 `Texture` is an alias of `core.Texture`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:

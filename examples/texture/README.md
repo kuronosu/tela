@@ -48,7 +48,7 @@ drawn on the page's one thread at a lower resolution.
 | A loop that follows the window | A `tela.UseGo` goroutine waits for `Texture.NextFrame`, draws at a share of `Texture.Size` and submits. There is no timer: paused or out of sight, nothing runs. `Texture.OnResize` wakes a paused loop | `stream.go`, `frames.go` |
 | A camera with the mouse, the keys and a gamepad | `ElementRef.RequestPointerLock` on a click, `OnPointerLockChange` for the hint, and `tela.UseGameInput`, whose `Read` the loop calls once a frame, in its own goroutine | `input.go`, `stream.go` |
 | Input while the loop sleeps | The loop rests in `GameInput.Wait`, so a paused scene draws a frame for a motion, of a gamepad too, and none at rest. A still has no loop: a click, the wheel or a key starts one | `input.go`, `stream.go` |
-| Frames without a copy | `Texture.Device` names Tela's GPU and its formats; each buffer is imported once (`Texture.Import`) and submitted with a `tela.SyncFile`, and `Release` gives it back | `gpu_linux.go`, `vulkan/` |
+| Frames without a copy | `Texture.Device` names Tela's GPU and its formats, and is asked before Vulkan is opened: it waits for Tela to load the driver; each buffer is imported once (`Texture.Import`) and submitted with a `tela.SyncFile`, and `Release` gives it back | `gpu_linux.go`, `vulkan/` |
 | Frames as pixels | `Texture.SubmitImage`, which works everywhere and is the fallback when Vulkan fails (the window says why) | `software.go`, `painter.go` |
 | Another GPU | Linear buffers in system memory for a GPU that is not Tela's | `gpu_linux.go` |
 | Reduced motion | `tela.UseReducedMotion`: a still until Play, or until the camera turns | `view.go` |

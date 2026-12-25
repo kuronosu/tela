@@ -38,7 +38,7 @@ func stream(ctx context.Context, tex *tela.Texture, in *tela.GameInput, ctl *con
 	if err != nil {
 		return
 	}
-	dev := tex.Device()
+	dev := tex.Device() // before Vulkan: see tela.Texture
 	p, note := openPainter(tex, dev, mode)
 	defer func() { go p.close() }() // it waits for Tela
 	// use makes another painter draw from now on. The frame on screen is

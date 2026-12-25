@@ -72,7 +72,9 @@ var kept atomic.Bool
 // The first instance of the process that it is given stays alive, and with it
 // the drivers in memory. Without an instance the loader unloads them, and
 // glibc does not get back the static TLS of NVIDIA's: after 26 loads the
-// driver did not load again until the process ended.
+// driver did not load again until the process ended. It also crashes while it
+// loads, when another thread asks for the extensions of Vulkan (an
+// application that uses it too): so that happens once, at the start.
 func (i *Instance) Destroy() {
 	if i.debugHandle != 0 {
 		i.DestroyDebugUtilsMessengerEXT(i.debugHandle)
