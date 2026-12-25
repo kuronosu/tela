@@ -135,6 +135,8 @@ func TestCheckAccessUpdate(t *testing.T) {
 		}},
 		{"toggle", "invalid toggle", func(u *AccessUpdate) { u.Nodes[1].Checked = 7 }},
 		{"utf-8", "not valid UTF-8", func(u *AccessUpdate) { u.Nodes[1].Name = "\xff" }},
+		{"utf-8 ID", "not valid UTF-8", func(u *AccessUpdate) { u.Nodes[1].AutomationID = "\xff" }},
+		{"utf-8 key", "not valid UTF-8", func(u *AccessUpdate) { u.Nodes[1].Key = "\xff" }},
 		{"NaN", "must be finite", func(u *AccessUpdate) { u.Nodes[1].Bounds.X = float32(math.NaN()) }},
 		{"scroll", "it must be finite", func(u *AccessUpdate) { u.Nodes[1].Scroll.Y = float32(math.Inf(1)) }},
 		{"origin", "it must be finite", func(u *AccessUpdate) { u.Nodes[1].Origin.X = float32(math.NaN()) }},

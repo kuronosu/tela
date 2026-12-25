@@ -661,7 +661,7 @@ func CheckAccessUpdate(u *AccessUpdate) {
 			}
 		}
 		for _, s := range [...]string{n.Role, n.Name, n.Description, n.Value, n.Text, n.URL, n.Placeholder, n.KeyShortcuts,
-			n.Sort, n.Current, n.HasPopup, n.Orientation, n.AutoComplete, n.Live, n.Language} {
+			n.Sort, n.Current, n.HasPopup, n.Orientation, n.AutoComplete, n.Live, n.Language, n.AutomationID, n.Key} {
 			if !utf8.ValidString(s) {
 				panicf("platform: SetAccessibility: node %d has a string that is not valid UTF-8: %q", n.ID, s)
 			}
