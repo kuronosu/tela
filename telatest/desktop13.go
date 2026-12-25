@@ -292,6 +292,22 @@ func (a *App) Clipboard() *tela.DataTransfer {
 	return core.NewDataTransfer(a.backend.ClipboardData())
 }
 
+// PrimarySelection returns the text of Linux's primary selection, after settling
+// the app: the text last selected, which a middle click pastes. It is "" when
+// nothing was selected, and with the keys of a system that has none
+// ([PlatformKeys]).
+//
+//	app := telatest.Mount(t, Article(), telatest.PlatformKeys("linux"))
+//	app.DoubleClick(telatest.ByText("Hello"))
+//	if got := app.PrimarySelection(); got != "Hello" {
+//	    t.Errorf("the primary selection is %q", got)
+//	}
+func (a *App) PrimarySelection() string {
+	a.tb.Helper()
+	a.settleAfter()
+	return a.backend.PrimaryText()
+}
+
 // SetClipboard puts dt's content on the clipboard, as another application
 // copying it would (nil empties it), for the app to paste.
 //

@@ -6,6 +6,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/telatest"
 )
 
@@ -77,6 +78,15 @@ func TestSettersKeepTheOtherSettings(t *testing.T) {
 	app.ExpectText("scheme=Dark motion=false contrast=true scale=1.25")
 	app.SetTextScale(2)
 	app.ExpectText(fmt.Sprintf("scheme=Dark motion=false contrast=true scale=%g", 2.0))
+}
+
+func TestSetAccessKeyCues(t *testing.T) {
+	app := telatest.Mount(t, tela.C(func() tela.Node { return Textf("cues=%v", core.UseAccessKeyCues()) }), telatest.HighContrast())
+	app.ExpectText("cues=false")
+	app.SetAccessKeyCues(true)
+	app.ExpectText("cues=true")
+	app.SetAccessKeyCues(false)
+	app.ExpectText("cues=false")
 }
 
 func TestSetTextScaleChecked(t *testing.T) {

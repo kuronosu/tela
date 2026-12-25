@@ -537,7 +537,7 @@ desktop, and the test plays the part of the OS or the user. As with the other
 |---|---|
 | Global shortcuts | `app.GlobalShortcuts()` lists what is registered (`ID`, `Keys`, `Status`, `Trigger`). `app.PressShortcut(id)` and `ReleaseShortcut(id)` are the user pressing it (the test fails if it is not bound). `app.SetShortcutStatus(id, desktop.ShortcutTaken, "")` plays the OS: taken, refused, revoked, or bound to other keys (`desktop.ShortcutBound` with a trigger). `app.SetShortcutUnassigned(id)` is Hyprland, bound with no keys (an empty `Trigger`); `app.FailShortcuts(desktop.ErrAppNotRegistered)` makes later registrations fail as on a Linux desktop without the app's entry |
 | Launches | `app.InjectLaunch(desktop.Launch{Args: ...})` is a second start that forwards its arguments: the window comes forward and `UseLaunch` runs. `Source: desktop.LaunchOpened` is a link or a file from the OS, and `Source: desktop.LaunchNotification` a click on a notification that an earlier process left, with its link in `Args`; `AtStart: true` says it started the app. `SingleInstance` claims nothing in tests. `telatest.StartLaunch(desktop.Launch{Args: ..., AtLogin: true})` is the app's own start: `UseLaunch` gets it once (Source `LaunchStart`, `AtStart`, and `AtLogin` for a start at login). `app.AskForFileDefaults(true)` plays Windows: `desktop.MakeDefault` of a file type returns `DefaultAsked` (see `app.DefaultsAsked()`) until `app.SetDefaultHandler` plays the user's choice |
-| Clipboard | `app.Clipboard()` returns a `*tela.DataTransfer` with what the app copied. `app.SetClipboard(&dt)` is another application copying (nil empties it); then `app.Press("ControlOrMeta+V")` |
+| Clipboard | `app.Clipboard()` returns a `*tela.DataTransfer` with what the app copied. `app.SetClipboard(&dt)` is another application copying (nil empties it); then `app.Press("ControlOrMeta+V")`. `app.PrimarySelection()` is the text of Linux's primary selection |
 | Secrets | `app.StoredSecret(name)` and `app.SetStoredSecret(name, b)` read and seed the keyring; `app.FailSecrets(desktop.ErrSecretCanceled)` makes every secret call fail (nil stops it); `app.Unsupported(telatest.Secrets)` is a desktop without a keyring |
 | Location | A request waits until the test answers, as for a user who reads the question. `app.SetLocation(desktop.Location{Latitude: 4.711, Longitude: -74.0721, Accuracy: 20})` allows it and puts the device there; again, it moves. `app.FailLocation(desktop.ErrLocationDenied)` is the user saying no (nil: waiting again). `app.LocationRequests()` lists the accuracy of what goes on: empty before the user acts and after the component is gone. `app.Unsupported(telatest.Location)` is a system without it |
 | Trash | `desktop.MoveToTrash` moves the file into a temporary folder of the test, so it leaves its place; `app.Trashed()` lists the paths. `app.FailTrash(err)` makes every call fail (nil stops it); `app.Unsupported(telatest.Trash)` is a desktop without a trash, where the file stays |
@@ -589,7 +589,7 @@ func TestReadout(t *testing.T) {
 	app := telatest.Mount(t, Readout{}, telatest.TextScale(1.5), telatest.HighContrast())
 	app.ExpectText("Text scale 1.50")
 
-	app.SetTextScale(2) // also SetDarkMode, SetReducedMotion, SetHighContrast, SetAccentColor
+	app.SetTextScale(2) // also SetDarkMode, SetReducedMotion, SetHighContrast, SetAccessKeyCues, SetAccentColor
 	app.ExpectText("Text scale 2.00")
 	app.Golden("readout_big.png") // rem values doubled; px values did not move
 }

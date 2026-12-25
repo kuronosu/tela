@@ -54,6 +54,14 @@ func (a *App) SetHighContrast(high bool) {
 	a.updateSettings(func(s *platform.SystemSettings) { s.HighContrast = high })
 }
 
+// SetAccessKeyCues changes whether the system asks to underline the access keys
+// of the menus always (Windows' "Underline access keys when available"), not
+// only once the menu bar has the keyboard: kit's menus do.
+func (a *App) SetAccessKeyCues(on bool) {
+	a.tb.Helper()
+	a.updateSettings(func(s *platform.SystemSettings) { s.AccessKeyCues = on })
+}
+
 // SetTextScale changes the system's text scale: 1rem becomes the theme's
 // rem times scale, so type, rem-based spacing and breakpoints change
 // (tela.UseTextScale), unless the app ignores it (tela.App.IgnoreTextScale).

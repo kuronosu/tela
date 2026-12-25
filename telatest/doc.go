@@ -190,10 +190,10 @@
 // # System settings
 //
 // [App.SetDarkMode], [App.SetReducedMotion], [App.SetHighContrast],
-// [App.SetTextScale], [App.SetAccentColor] and [App.ClearAccentColor]
-// change what the system says while the app is mounted, as the user does in
-// the system's settings; the components that read the setting rebuild. The
-// options [Dark], [ReducedMotion], [HighContrast], [TextScale] and
+// [App.SetAccessKeyCues], [App.SetTextScale], [App.SetAccentColor] and
+// [App.ClearAccentColor] change what the system says while the app is
+// mounted, as the user does in the system's settings; the components that
+// read the setting rebuild. The options [Dark], [ReducedMotion], [HighContrast], [TextScale] and
 // [AccentColor] set it at Mount.
 //
 // [PlatformKeys] gives the app another platform's key conventions (the text
