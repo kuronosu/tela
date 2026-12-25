@@ -334,7 +334,12 @@ type Node struct {
 	// of the transformed box. For an inline element or a text, it bounds
 	// its text on screen; for an element without a box of its own
 	// (display: contents), its children. Zero for hidden nodes.
-	Bounds   gfx.Rect
+	Bounds gfx.Rect
+	// Scroller and Origin are set only in the tree that core makes for the
+	// accessibility bridges, where Bounds and Layout are measured from the
+	// content of a scroll container: platform.AccessNode has what they are.
+	Scroller NodeID
+	Origin   gfx.Point
 	Children []*Node
 }
 

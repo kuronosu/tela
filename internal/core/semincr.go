@@ -27,11 +27,12 @@ import (
 // subtree of a box whose bounds may have moved (semGeom): a layout result
 // that changed (layout.ChangeObserver), a paint-phase transform or
 // position, a scroll offset, a sticky or floating shift, a box's scroll
-// space, a paragraph laid out again. The focus and the viewport are
-// compared at the start of a build. A mark sets semKids on the ancestors
-// (up to the tree's root), so that the build finds the marked elements
-// from the root: an element with flags set has all its ancestors marked
-// semKids, until the build visits it.
+// space, a paragraph laid out again. In the tree for an accessibility
+// bridge a scroll offset marks the container's node alone (semPlace,
+// accessplace.go). The focus and the viewport are compared at the start of
+// a build. A mark sets semKids on the ancestors (up to the tree's root), so
+// that the build finds the marked elements from the root: an element with
+// flags set has all its ancestors marked semKids, until the build visits it.
 //
 // # Build
 //
@@ -39,11 +40,12 @@ import (
 // the one of its last build, gives the node it gave then, with its whole
 // subtree: the new tree shares it with the last one. Where only the geometry
 // is marked (a scroll), the subtree gets copies of its nodes with the bounds of
-// now (semShift): names and states do not follow them. The others are built
-// again; a node built again that equals its old one (same values, same
-// children) is replaced by the old one, so that an unchanged subtree keeps
-// its pointer across trees and consumers (the OS accessibility bridges,
-// access.go) compare subtrees by pointer. The ancestors of a marked
+// now (semShift): names and states do not follow them; one marked semPlace
+// gives a copy of its node alone (semPlaceAlone). The others are built again; a
+// node built again that equals its old one (same values, same children) is
+// replaced by the old one, so that an unchanged subtree keeps its pointer
+// across trees and consumers (the OS accessibility bridges, access.go) compare
+// subtrees by pointer. The ancestors of a marked
 // element are built again too: a name computed from content, the bounds
 // of an element without a box of its own and the set positions of a set
 // container (semantics.NumberSet, run when a container is built, with
@@ -74,9 +76,10 @@ var checkSemantics = os.Getenv(envCheckSemantics) == "1"
 
 // Semantics flags of an Element (semFlags).
 const (
-	semSelf uint8 = 1 << iota // its own node may have changed
-	semKids                   // a descendant is marked
-	semGeom                   // the bounds of its subtree may have changed
+	semSelf  uint8 = 1 << iota // its own node may have changed
+	semKids                    // a descendant is marked
+	semGeom                    // the bounds of its subtree may have changed
+	semPlace                   // its own bounds or offsets may have changed (accessplace.go)
 )
 
 // semForce says which unmarked elements of a subtree a build does not leave
@@ -159,6 +162,9 @@ func (t *Tree) semStyled(bx *Box, old, cs *style.ComputedStyle) {
 	if old == nil || cs == nil || old.Display != cs.Display || old.Visibility != cs.Visibility || old.Text.Language != cs.Text.Language {
 		t.semMark(bx.el, semSelf)
 	}
+	if old != nil && cs != nil && old.Visibility != cs.Visibility {
+		t.semScrollerSet(bx)
+	}
 	if old == nil || cs == nil || old.Position != cs.Position || containsByStyle(old) != containsByStyle(cs) || old.Transform != cs.Transform ||
 		bx.inPara != nil && old.Inset != cs.Inset { // it moves on its line (offsetInlines)
 		t.semGeomBox(bx)
@@ -174,6 +180,14 @@ func (t *Tree) semPainted(bx *Box, old *style.ComputedStyle) {
 		return
 	}
 	if old == nil || cs == nil || old.Transform != cs.Transform || old.Position != cs.Position {
+		t.semGeomBox(bx)
+	}
+}
+
+// semScrollerSet notes that bx became a scroll container, or shows or hides as
+// one: its content is measured from it, or no longer (semScrolls).
+func (t *Tree) semScrollerSet(bx *Box) {
+	if t.sem.access && bx.scr != nil {
 		t.semGeomBox(bx)
 	}
 }
@@ -317,6 +331,7 @@ func (t *Tree) semUnmount(el *Element) {
 	if s.volatile != nil {
 		delete(s.volatile, el)
 	}
+	delete(s.loose, el)
 }
 
 // semPending reports whether something changed since the tree was last
@@ -423,6 +438,7 @@ func (t *Tree) semPass() {
 		root.Bounds = gfx.Rect{X1: t.viewport.W, Y1: t.viewport.H}
 		root.Actions = semantics.ActionCopy
 		semScroll(t.rootBox.scr, root)
+		t.semOriginAt(t.rootBox, root)
 		force := semUnforced
 		if t.root.sem.flags&semGeom != 0 {
 			force = semMoved
@@ -477,7 +493,7 @@ func unfocusableIn(p *Element) bool {
 func (t *Tree) semReuse(el *Element, parent *semantics.Node, inh semInherit, force semForce) bool {
 	s := &t.sem
 	es := &el.sem
-	if !s.reuse || s.checking || force == semAll || es.flags&^semGeom != 0 || es.gen == 0 {
+	if !s.reuse || s.checking || force == semAll || es.flags&^(semGeom|semPlace) != 0 || es.gen == 0 {
 		return false
 	}
 	if force == semMoved {
@@ -491,8 +507,12 @@ func (t *Tree) semReuse(el *Element, parent *semantics.Node, inh semInherit, for
 	if force != semUnforced || es.in != inh {
 		return false
 	}
-	if es.node != nil {
-		parent.Children = append(parent.Children, es.node)
+	n := es.node
+	if es.flags&semPlace != 0 {
+		n = t.semPlaceAlone(el)
+	}
+	if n != nil {
+		parent.Children = append(parent.Children, n)
 	}
 	return true
 }
@@ -519,19 +539,9 @@ func (t *Tree) semShift(el *Element, kids []*semantics.Node, transformed bool) [
 		return kids // an empty text, or not styled yet
 	}
 	n := *old
-	shown := !old.Has(semantics.StateHidden)
-	same := false
-	if el.kind == elemText {
-		if shown {
-			n.Bounds, n.Layout = t.textBounds(el, transformed), t.semTextLayout(el)
-			if n.Layout != nil {
-				n.Style = &es.in.txt.style
-			}
-		}
-		same = true
-	} else {
-		bx := el.box
-		transformed = transformed || !paintStyle(bx).Transform.IsIdentity()
+	same := true
+	if el.kind == elemPrimitive {
+		transformed = transformed || !paintStyle(el.box).Transform.IsIdentity()
 		n.Children = nil
 		if len(old.Children) > 0 {
 			n.Children = make([]*semantics.Node, 0, len(old.Children))
@@ -540,28 +550,9 @@ func (t *Tree) semShift(el *Element, kids []*semantics.Node, transformed bool) [
 			n.Children = t.semShift(c, n.Children, transformed)
 		}
 		same = slices.Equal(n.Children, old.Children)
-		if n.Has(semantics.StateScrollable) {
-			n.Scroll = bx.scr.access()
-		}
-		if shown && bx.fld != nil && fieldTextRole(n.Role) {
-			if n.Layout = t.semFieldLayout(bx.fld); n.Layout != nil {
-				n.Style = &t.semText(es.in.txt, bx, true).style
-			}
-		}
-		if shown || n.Decorative {
-			n.Bounds = gfx.Rect{}
-			t.semBounds(el, &n, es.in.none || bx.cs.Display == style.DisplayNone, transformed)
-		}
 	}
-	if n.Layout == nil {
-		n.Style = nil
-	}
-	if same && n.Bounds == old.Bounds && n.Scroll == old.Scroll && (n.Layout == nil) == (old.Layout == nil) && n.Layout.Equal(old.Layout) {
-		return append(kids, old)
-	}
-	c := n // in the heap, only now
-	es.node, es.gen = &c, t.sem.gen
-	return append(kids, &c)
+	t.semGeometry(el, &n, es.in)
+	return append(kids, t.semKeepPlace(el, &n, same))
 }
 
 // semKeep records the node n built for el (nil for none), with inherited
@@ -732,7 +723,8 @@ func semNodeEqual(a, b *semantics.Node) bool {
 		a.Orientation != b.Orientation || a.AutoComplete != b.AutoComplete ||
 		a.Controls != b.Controls || a.ActiveDescendant != b.ActiveDescendant ||
 		a.DescribedBy != b.DescribedBy || a.ErrorMessage != b.ErrorMessage || !slices.Equal(a.LabelledBy, b.LabelledBy) ||
-		a.Language != b.Language || a.Inline != b.Inline || a.Key != b.Key || a.Scroll != b.Scroll || a.Bounds != b.Bounds || len(a.Children) != len(b.Children) {
+		a.Language != b.Language || a.Inline != b.Inline || a.Key != b.Key || a.Scroll != b.Scroll || a.Bounds != b.Bounds ||
+		a.Scroller != b.Scroller || a.Origin != b.Origin || len(a.Children) != len(b.Children) {
 		return false
 	}
 	if (a.Selection == nil) != (b.Selection == nil) || a.Selection != nil && *a.Selection != *b.Selection {

@@ -1065,13 +1065,20 @@ func (t *Tree) paraToWindow(bx *Box, r gfx.Rect) gfx.Rect {
 
 // paraOrigin returns the origin of the text layout of paragraph box bx:
 // its content box in window coordinates before transforms, scrolled.
-func (t *Tree) paraOrigin(bx *Box) gfx.Point {
+func (t *Tree) paraOrigin(bx *Box) gfx.Point { return t.paraOriginIn(bx, nil) }
+
+// paraOriginIn is paraOrigin measured from the content of s, which may be bx
+// itself (semTextScroller), or from the window's when s is nil.
+func (t *Tree) paraOriginIn(bx, s *Box) gfx.Point {
 	l := bx.ld.Layout()
-	o := t.semOrigin(bx).Add(gfx.Point{X: l.Border.Left + l.Padding.Left, Y: l.Border.Top + l.Padding.Top})
-	if s := bx.scr; s != nil {
-		o = o.Sub(s.soff)
+	o := gfx.Point{X: l.Border.Left + l.Padding.Left, Y: l.Border.Top + l.Padding.Top}
+	if bx == s {
+		return o
 	}
-	return o
+	if bx.scr != nil {
+		o = o.Sub(bx.scr.soff)
+	}
+	return o.Add(t.semOriginIn(bx, s))
 }
 
 // paraTextMatrix returns the map from the text coordinates of paragraph

@@ -88,8 +88,8 @@ func BenchmarkAccessChange10k(b *testing.B) {
 		b.Run(c.name, func(b *testing.B) {
 			a := &accessView{first: true}
 			benchSemanticsChange(b, c.f, func(tr *Tree) {
-				tr.semTexts(true) // as setAccessActive
-				if _, ok := a.update(tr.Semantics()); !ok && !a.first {
+				tr.semAccess(true) // as setAccessActive
+				if _, ok := a.update(tr.accessSemantics()); !ok && !a.first {
 					b.Fatal("no update")
 				}
 			})
@@ -107,7 +107,7 @@ func BenchmarkAccessChange10k(b *testing.B) {
 func benchAccessCost(b *testing.B, root Node, nodes int, change func(tr *Tree, i int)) {
 	b.Helper()
 	tr := newTestTree(b, 800, 600, root, nil)
-	tr.semTexts(true) // as setAccessActive
+	tr.semAccess(true) // as setAccessActive
 	tr.Frame()
 	a := &accessView{first: true}
 	a.sem = tr.accessSemantics()

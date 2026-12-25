@@ -269,14 +269,18 @@ func (t *Tree) textDragImage(d *textDrag, s float64, hot image.Point) (*image.RG
 // window coordinates as it is painted: the text's origin and scroll, then
 // the transforms of its box and of its ancestors (fieldToWindow's, as one
 // matrix, so that a rotation or a skew is kept; transformMatrix).
-func (t *Tree) fieldTextMatrix(f *field) gfx.Affine {
+func (t *Tree) fieldTextMatrix(f *field) gfx.Affine { return t.fieldTextMatrixIn(f, nil) }
+
+// fieldTextMatrixIn is fieldTextMatrix to coordinates measured from the content
+// of s, the scroller of f's box, or from the window's when s is nil.
+func (t *Tree) fieldTextMatrixIn(f *field, s *Box) gfx.Affine {
 	bx := f.bx
 	x, y := f.textOrigin()
-	o := t.semOrigin(bx).Add(gfx.Point{X: x, Y: y})
-	if s := bx.scr; s != nil && f.multi {
-		o = o.Sub(s.soff)
+	o := t.semOriginIn(bx, s).Add(gfx.Point{X: x, Y: y})
+	if bx.scr != nil && f.multi {
+		o = o.Sub(bx.scr.soff)
 	}
-	return t.transformMatrix(bx, o)
+	return t.transformMatrixIn(bx, s, o)
 }
 
 // transformMatrix returns the map from coordinates whose origin is the
@@ -285,13 +289,19 @@ func (t *Tree) fieldTextMatrix(f *field) gfx.Affine {
 // its ancestors, innermost first. It is transformUp as one matrix: a
 // rotation or a skew is kept, where transformUp keeps a bounding box.
 func (t *Tree) transformMatrix(bx *Box, o gfx.Point) gfx.Affine {
+	return t.transformMatrixIn(bx, nil, o)
+}
+
+// transformMatrixIn is transformMatrix for a point o measured from the content
+// of s, or from the window's when s is nil (transformUpIn as one matrix).
+func (t *Tree) transformMatrixIn(bx, s *Box, o gfx.Point) gfx.Affine {
 	m := gfx.Translate(o.X, o.Y)
+	in := true
 	for b := bx; b != nil && b != t.rootBox; b = b.parent {
-		cs := paintStyle(b)
-		if cs == nil || cs.Transform.IsIdentity() {
-			continue
+		in = in && b != s
+		if cs := paintStyle(b); cs != nil && !cs.Transform.IsIdentity() {
+			m = t.transformIn(b, s, in).Mul(m)
 		}
-		m = cs.Transform.Matrix(gfx.RectFromOriginSize(t.semOrigin(b), b.ld.Layout().Size)).Mul(m)
 	}
 	return m
 }

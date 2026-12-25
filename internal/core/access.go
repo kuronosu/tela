@@ -165,12 +165,12 @@ func (h *Host) setAccessActive(v *winView, active bool) {
 	}
 	if !active {
 		v.acc = nil
-		v.tree.semTexts(false)
+		v.tree.semAccess(false)
 		v.tree.OnSemanticsStale(nil)
 		return
 	}
 	v.acc = &accessView{first: true}
-	v.tree.semTexts(true)
+	v.tree.semAccess(true)
 	// A change without a frame (an AriaLabelFn's Value) wakes the loop:
 	// the update goes out at the end of the turn that handles the wake
 	// (syncAccess), with whatever else changed in it.
@@ -481,6 +481,8 @@ func accessNode(n *semantics.Node) platform.AccessNode {
 		Key:              n.Key,
 		Scroll:           n.Scroll,
 		Bounds:           accessRect(n.Bounds),
+		Scroller:         platform.AccessID(n.Scroller),
+		Origin:           accessPoint(n.Origin),
 	}
 	for _, id := range n.LabelledBy {
 		an.LabelledBy = append(an.LabelledBy, platform.AccessID(id))
@@ -593,14 +595,20 @@ func accessActions(s semantics.Action) platform.AccessActions {
 // accessRect returns r as a platform rectangle: finite, with no negative
 // size.
 func accessRect(r gfx.Rect) platform.Rect {
-	fin := func(v float32) float32 {
-		if v != v || math.IsInf(float64(v), 0) {
-			return 0
-		}
-		return v
-	}
-	x0, y0, x1, y1 := fin(r.X0), fin(r.Y0), fin(r.X1), fin(r.Y1)
+	x0, y0, x1, y1 := accessNumber(r.X0), accessNumber(r.Y0), accessNumber(r.X1), accessNumber(r.Y1)
 	return platform.Rect{X: x0, Y: y0, W: max(x1-x0, 0), H: max(y1-y0, 0)}
+}
+
+func accessPoint(p gfx.Point) platform.Point {
+	return platform.Point{X: accessNumber(p.X), Y: accessNumber(p.Y)}
+}
+
+// accessNumber returns v, or 0 when it is not finite.
+func accessNumber(v float32) float32 {
+	if v != v || math.IsInf(float64(v), 0) {
+		return 0
+	}
+	return v
 }
 
 // --- announcements ---

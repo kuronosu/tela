@@ -105,7 +105,7 @@ func (t *Tree) restyle(el *Element) {
 	t.markPlace(bx)
 	t.textColorRestyled(el, old, cs)
 	t.semStyled(bx, old, cs)
-	if t.sem.texts && texts != nil && textStyled(texts, semTextStyleOf(bx)) {
+	if t.sem.access && texts != nil && textStyled(texts, semTextStyleOf(bx)) {
 		t.semMark(el, semSelf)
 	}
 	if pb := bx.inPara; pb != nil && pb.para != nil {

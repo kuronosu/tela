@@ -383,11 +383,11 @@ func TestAccessActions(t *testing.T) {
 	if menus != 1 {
 		t.Errorf("%d context menus after show menu", menus)
 	}
-	list := x.node("list", "Rows")
-	top := list.Bounds.Y
+	bounds := func(role, name string) platform.Rect { return x.w.AccessTree().Bounds(x.node(role, name).ID) }
+	top := bounds("list", "Rows").Y
 	do("button", "Target", platform.AccessActionScrollIntoView, nil)
-	if tg := x.node("button", "Target"); tg.Bounds.Y+tg.Bounds.H != top+160 {
-		t.Errorf("target at %v after scroll into view; the list's bottom is %v", tg.Bounds, top+160)
+	if tg := bounds("button", "Target"); tg.Y+tg.H != top+160 {
+		t.Errorf("target at %v after scroll into view; the list's bottom is %v", tg, top+160)
 	}
 	y := keyed(x.h.tree, "list").box.scr.pos.Y
 	do("list", "Rows", platform.AccessActionScrollBy, func(e *platform.AccessActionEvent) { e.DY = -30 })

@@ -319,12 +319,23 @@ func TestSemanticsRandomChanges(t *testing.T) {
 				_, s.build = UseStateSet(0)
 				return div(Class("h-full overflow-auto"), s.element(s.root))
 			}), &logs)
-			tr.semTexts(seed%2 == 0)
+			tr.semAccess(seed%2 == 0)
 			tr.Frame()
 			a := &accessView{first: true}
-			root := tr.Semantics()
-			a.update(root)
+			root := tr.accessSemantics()
+			var at accessPlaces
 			var done []string
+			sync := func() {
+				u, send := a.update(root)
+				if !tr.sem.access || !send {
+					return
+				}
+				at.apply(t, u)
+				if d := at.diff(tr); d != "" {
+					t.Fatalf("after %q: %s", done, d)
+				}
+			}
+			sync()
 			defer func() {
 				if e := recover(); e != nil {
 					t.Fatalf("after %q: %v", done, e)
@@ -336,8 +347,8 @@ func TestSemanticsRandomChanges(t *testing.T) {
 					done = append(done, s.step(tr))
 				}
 				tr.Frame()
-				root = tr.Semantics()
-				a.update(root)
+				root = tr.accessSemantics()
+				sync()
 				for n, c := range was {
 					if !semNodeEqual(n, &c) {
 						t.Fatalf("after %q: node %d of the tree before was written:\n%s\nbefore:\n%s", done, n.ID, semFields(n), semFields(&c))

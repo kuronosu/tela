@@ -14,10 +14,11 @@ import (
 
 // Where the lines and the characters of a text are, for the accessibility
 // bridges (ADR-376). A node gets it only in the trees of a window whose
-// bridge is active (semState.texts): a reference to the paragraph's
+// bridge is active (semState.access): a reference to the paragraph's
 // geometry (text.Geometry, a snapshot that later layouts leave alone) and
 // the matrix that paints it. The bridge computes lines from it when its AT
-// asks, on its own goroutine.
+// asks, on its own goroutine. The matrix goes to where the node's bounds are
+// measured from (accessplace.go).
 
 // accessText is a platform.AccessTextSource: the bytes [off, end) of a
 // layout's text, painted with m. A node's Text (or Value) is those bytes.
@@ -60,32 +61,32 @@ func (a *accessText) Chars(i int) []platform.AccessChar {
 	return out
 }
 
-// semTexts turns the layouts of texts in the semantics tree on or off, for
-// the accessibility bridge.
-func (t *Tree) semTexts(on bool) {
-	if t.sem.texts != on {
-		t.sem.texts = on
-		t.sem.root = nil // all of it again
+// semAccess makes the semantics tree one for the accessibility bridge, or no
+// longer (semState.access).
+func (t *Tree) semAccess(on bool) {
+	if s := &t.sem; s.access != on {
+		s.access = on
+		s.root, s.loose, s.window, s.windowOf = nil, nil, nil, nil // all of it again
 	}
 }
 
-// semTextLayout returns the layout of text element el, nil when it is not
-// wanted or there is none.
-func (t *Tree) semTextLayout(el *Element) *platform.AccessTextLayout {
+// semTextLayout returns the layout of text element el measured from the content
+// of s, nil when it is not wanted or there is none.
+func (t *Tree) semTextLayout(el *Element, s *Box) *platform.AccessTextLayout {
 	p := el.paraBox
-	if !t.sem.texts || !t.semLaidOut(p) {
+	if !t.sem.access || !t.semLaidOut(p) {
 		return nil
 	}
 	off, end := int(el.paraOff), int(el.paraOff)+len(el.text)
 	if end > len(p.para.text) || p.para.text[off:end] != el.text {
 		return nil // as in textBounds
 	}
-	return platform.NewAccessTextLayout(&accessText{g: p.para.lay.Geometry(), off: off, end: end, m: t.paraTextMatrix(p), str: el.text})
+	return platform.NewAccessTextLayout(&accessText{g: p.para.lay.Geometry(), off: off, end: end, m: t.transformMatrixIn(p, s, t.paraOriginIn(p, s)), str: el.text})
 }
 
 // semFieldLayout is semTextLayout for the text of field f.
 func (t *Tree) semFieldLayout(f *field) *platform.AccessTextLayout {
-	if !t.sem.texts || !t.ownBox(f.el, false) || !t.inTree(f.bx) {
+	if !t.sem.access || !t.ownBox(f.el, false) || !t.inTree(f.bx) {
 		return nil
 	}
 	lay := f.layout()
@@ -93,7 +94,7 @@ func (t *Tree) semFieldLayout(f *field) *platform.AccessTextLayout {
 		return nil
 	}
 	s := lay.Text()
-	return platform.NewAccessTextLayout(&accessText{g: lay.Geometry(), end: len(s), m: t.fieldTextMatrix(f), str: s})
+	return platform.NewAccessTextLayout(&accessText{g: lay.Geometry(), end: len(s), m: t.fieldTextMatrixIn(f, t.semScroller(f.bx)), str: s})
 }
 
 // semTextInherit is what the content of an element has from it that few
@@ -102,7 +103,7 @@ type semTextInherit struct {
 	// lang is the language of the nearest node around that is not hidden
 	// (the bridges get no hidden one).
 	lang string
-	// style is set with semState.texts only.
+	// style is set with semState.access only.
 	style platform.AccessTextStyle
 }
 
@@ -134,7 +135,7 @@ func (t *Tree) semText(around *semTextInherit, bx *Box, shown bool) *semTextInhe
 	if shown {
 		v.lang = cs.Text.Language
 	}
-	if t.sem.texts {
+	if t.sem.access {
 		ts := cs.TextStyle()
 		v.style = platform.AccessTextStyle{
 			Size:          cs.Text.FontSize,

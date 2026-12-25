@@ -806,7 +806,7 @@ func (t *Tree) updateScroller(bx *Box) {
 		if bx.scr != nil {
 			t.dropScroller(bx)
 			t.semMark(bx.el, semSelf) // no longer scrollable
-			t.semGeomBox(bx)          // its content is not scrolled any more
+			t.semGeomBox(bx)          // its content is not scrolled any more, nor placed by it
 		}
 		return
 	}
@@ -815,6 +815,7 @@ func (t *Tree) updateScroller(bx *Box) {
 		s = &scroller{box: bx}
 		bx.scr = s
 		t.scr.addScroller(s)
+		t.semScrollerSet(bx)
 	}
 	x, y := overflowAxes(cs)
 	s.userX, s.userY = userAxis(x), userAxis(y)

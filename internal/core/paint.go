@@ -568,7 +568,7 @@ func (p *painter) offset(s *scroller) {
 	off := gfx.Point{X: p.snap(pos.X), Y: p.snap(pos.Y)}
 	if off != s.soff {
 		s.soff = off
-		p.t.semGeomBox(s.box) // its content moved
+		p.t.semScrolled(s.box)
 		p.t.scr.moved = true
 	}
 	s.chunked = s.max.X > 0 || s.max.Y > 0 || off != (gfx.Point{})

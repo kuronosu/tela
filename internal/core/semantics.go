@@ -115,10 +115,16 @@ type semState struct {
 	// element changed places since the last build.
 	volatile map[*Element][]semDep
 	moved    bool
-	// texts reports that the nodes of texts have a Layout and a Style
-	// (semTexts); txts are the values of semInherit.txt.
-	texts bool
-	txts  map[semTextInherit]*semTextInherit
+	// access reports that the tree is for the accessibility bridge
+	// (semAccess): the nodes of texts have a Layout and a Style, and the
+	// bounds are measured from what scrolls the nodes (accessplace.go);
+	// loose are the elements that a scroll places again, and window is the
+	// tree with the bounds in the window, made of windowOf for the consumers
+	// that are not the bridge. txts are the values of semInherit.txt.
+	access           bool
+	loose            map[*Element]struct{}
+	window, windowOf *semantics.Node
+	txts             map[semTextInherit]*semTextInherit
 	// byID maps node IDs to the mounted elements that have them.
 	byID map[semantics.NodeID]*Element
 	next uint64
@@ -237,10 +243,21 @@ func (t *Tree) semFns(el *Element, a *ariaProps) semFnVals {
 // nothing is dirty, the same tree is returned again. Call it on the UI
 // thread. Built for a consumer (a tool, a test), it is not charged to the
 // frame profile (instrument_prof.go).
-func (t *Tree) Semantics() *semantics.Node { return t.semanticsTree(false) }
+func (t *Tree) Semantics() *semantics.Node {
+	root := t.semanticsTree(false)
+	s := &t.sem
+	if !s.access {
+		return root
+	}
+	if s.windowOf != root {
+		s.window, s.windowOf = placedSemantics(root), root
+	}
+	return s.window
+}
 
 // accessSemantics is Semantics for the accessibility bridge (access.go),
-// the app's own work, which the frame profile charges.
+// the app's own work, which the frame profile charges, with the bounds as the
+// bridge gets them (accessplace.go).
 func (t *Tree) accessSemantics() *semantics.Node { return t.semanticsTree(true) }
 
 func (t *Tree) semanticsTree(charged bool) *semantics.Node {
@@ -342,10 +359,7 @@ func (t *Tree) semElement(el *Element, parent *semantics.Node, inh semInherit, f
 			if inh.hidden || inh.invisible || el.inert || el.outside == outsideYes {
 				n.States |= semantics.StateHidden
 			} else {
-				n.Bounds = t.textBounds(el, inh.transformed)
-				if n.Layout = t.semTextLayout(el); n.Layout != nil {
-					n.Style = &inh.txt.style
-				}
+				t.semTextGeometry(el, n, inh)
 			}
 		}
 		if n = t.semKeep(el, old, oldGen, n, inh, false); n != nil {
@@ -795,23 +809,32 @@ func (t *Tree) rangeValue(el *Element, a *ariaProps) string {
 
 // semBounds sets the bounds of node n of primitive el, which is not
 // hidden, after its children's (see the comment at the top of
-// semantics.go); none and transformed are as in semInherit, el included.
+// semantics.go), and what they are measured from (accessplace.go); none and
+// transformed are as in semInherit, el included.
 func (t *Tree) semBounds(el *Element, n *semantics.Node, none, transformed bool) {
 	bx := el.box
 	if t.ownBox(el, none) {
-		n.Bounds = gfx.RectFromOriginSize(t.semOrigin(bx), bx.ld.Layout().Size)
+		s := t.semScroller(bx)
+		n.Bounds, n.Scroller = gfx.RectFromOriginSize(t.semOriginIn(bx, s), bx.ld.Layout().Size), t.semScrollerID(s)
 		if transformed {
-			n.Bounds = t.transformUp(bx, n.Bounds)
+			n.Bounds = t.transformUpIn(bx, s, n.Bounds)
 		}
+		t.semOriginAt(bx, n)
+		t.semNote(el, transformed && t.semLoose(bx, s))
 		return
 	}
+	n.Bounds, n.Scroller = gfx.Rect{}, 0
+	loose := false
 	for _, c := range n.Children {
-		n.Bounds = n.Bounds.Union(c.Bounds)
+		loose = t.semUnion(n, c.Bounds, t.semScrollerOf(c)) || loose
 	}
 	if !none && bx.inPara != nil {
 		// An inline element: its fragments (padding included).
-		n.Bounds = n.Bounds.Union(t.inlineBounds(el, transformed))
+		s := t.semTextScroller(bx.inPara)
+		loose = t.semUnion(n, t.inlineBounds(el, s, transformed), s) || loose ||
+			transformed && t.semLoose(bx.inPara, s)
 	}
+	t.semNote(el, loose)
 }
 
 // semRole returns the role of el and whether it is explicit (see the
@@ -1299,18 +1322,19 @@ func (t *Tree) ownBox(el *Element, none bool) bool {
 // offsets painted last of the scroll containers on its containing-block
 // chain (fixed boxes do not move with the viewport), as paint.go's place
 // computes it.
-func (t *Tree) semOrigin(bx *Box) gfx.Point {
+func (t *Tree) semOrigin(bx *Box) gfx.Point { return t.semOriginIn(bx, nil) }
+
+// semOriginIn is semOrigin measured from the content of s, the scroller of bx
+// (semScroller), or from the window's when s is nil.
+func (t *Tree) semOriginIn(bx, s *Box) gfx.Point {
 	var o gfx.Point
-	for b := bx; b != nil; b = b.parent {
+	for b := bx; b != s; b = b.parent {
 		o = o.Add(b.ld.Layout().Location)
 	}
 	for b := bx; ; {
 		o = o.Add(ownShift(b)) // a stuck box (sticky.go), a floating one (floating.go)
 		cb := containingBlock(b)
-		if cb == nil {
-			break
-		}
-		if cs := paintStyle(b); cs != nil && cs.Position == style.PositionFixed && cb == t.rootBox {
+		if cb == s || cb == nil || fixedToWindow(b, cb) {
 			break
 		}
 		if cb.scr != nil {
@@ -1340,23 +1364,46 @@ func (t *Tree) boxWindowRect(bx *Box) gfx.Rect {
 // transformUp maps r, in the untransformed window coordinates of bx's
 // subtree, through the transforms of bx and its ancestors (innermost
 // first, as paint nests them; the root's is not painted).
-func (t *Tree) transformUp(bx *Box, r gfx.Rect) gfx.Rect {
+func (t *Tree) transformUp(bx *Box, r gfx.Rect) gfx.Rect { return t.transformUpIn(bx, nil, r) }
+
+// transformUpIn is transformUp for r measured from the content of s, or from the
+// window's when s is nil.
+func (t *Tree) transformUpIn(bx, s *Box, r gfx.Rect) gfx.Rect {
+	in := true
 	for b := bx; b != nil && b != t.rootBox; b = b.parent {
-		cs := paintStyle(b)
-		if cs == nil || cs.Transform.IsIdentity() {
-			continue
+		in = in && b != s
+		if cs := paintStyle(b); cs != nil && !cs.Transform.IsIdentity() {
+			r = t.transformIn(b, s, in).TransformRect(r)
 		}
-		box := gfx.RectFromOriginSize(t.semOrigin(b), b.ld.Layout().Size)
-		r = cs.Transform.Matrix(box).TransformRect(r)
 	}
 	return r
 }
 
+// transformIn returns the matrix of the transform of b, a box inside what s
+// contains (in), measured from the content of s, or from the window's when s is
+// nil. For s and what is around it, it is the matrix without its translation,
+// which moves the origin of the content (semContentOrigin).
+func (t *Tree) transformIn(b, s *Box, in bool) gfx.Affine {
+	var o gfx.Point
+	switch {
+	case !in:
+	case s != nil && t.semScroller(b) != s:
+		o = t.semOrigin(b).Sub(t.semOrigin(s)).Add(s.scr.soff) // it stays when s scrolls (semLoose)
+	default:
+		o = t.semOriginIn(b, s)
+	}
+	m := paintStyle(b).Transform.Matrix(gfx.RectFromOriginSize(o, b.ld.Layout().Size))
+	if !in {
+		m[4], m[5] = 0, 0
+	}
+	return m
+}
+
 // textBounds returns the bounds of text element el: the union of the
-// selection rectangles of its text in the paragraph that lays it out, in
-// window coordinates; zero when it is not laid out. transformed reports
-// that a box around it may have a transform.
-func (t *Tree) textBounds(el *Element, transformed bool) gfx.Rect {
+// selection rectangles of its text in the paragraph that lays it out, measured
+// from the content of s (nil: in window coordinates); zero when it is not laid
+// out. transformed reports that a box around it may have a transform.
+func (t *Tree) textBounds(el *Element, s *Box, transformed bool) gfx.Rect {
 	p := el.paraBox
 	if !t.semLaidOut(p) {
 		return gfx.Rect{}
@@ -1365,14 +1412,14 @@ func (t *Tree) textBounds(el *Element, transformed bool) gfx.Rect {
 	if end > len(p.para.text) || p.para.text[off:end] != el.text {
 		return gfx.Rect{} // a stale location: the text moved
 	}
-	return t.paraBounds(p, p.para.lay.SelectionRects(text.NewSelection(text.Cursor{Offset: off}, text.Cursor{Offset: end}), t.sem.rects[:0]), transformed)
+	return t.paraBounds(p, p.para.lay.SelectionRects(text.NewSelection(text.Cursor{Offset: off}, text.Cursor{Offset: end}), t.sem.rects[:0]), s, transformed)
 }
 
 // elemBounds returns the bounds of el as the semantics tree gives them.
 func (t *Tree) elemBounds(el *Element) gfx.Rect {
 	switch el.kind {
 	case elemText:
-		return t.textBounds(el, true)
+		return t.textBounds(el, nil, true)
 	case elemPrimitive:
 		if t.ownBox(el, false) && t.inTree(el.box) {
 			return t.boxWindowRect(el.box)
@@ -1386,20 +1433,21 @@ func (t *Tree) elemBounds(el *Element) gfx.Rect {
 		u = u.Union(t.elemBounds(c))
 	}
 	if el.kind == elemPrimitive && el.box.inPara != nil {
-		u = u.Union(t.inlineBounds(el, true))
+		u = u.Union(t.inlineBounds(el, nil, true))
 	}
 	return u
 }
 
 // inlineBounds returns the union of the border boxes of the fragments of
-// inline element el (inline.go) in window coordinates, zero when it has
-// none; transformed reports that a box around it may have a transform.
-func (t *Tree) inlineBounds(el *Element, transformed bool) gfx.Rect {
+// inline element el (inline.go) measured from the content of s (nil: in window
+// coordinates), zero when it has none; transformed reports that a box around it
+// may have a transform.
+func (t *Tree) inlineBounds(el *Element, s *Box, transformed bool) gfx.Rect {
 	p := el.box.inPara
 	if !t.semLaidOut(p) {
 		return gfx.Rect{}
 	}
-	return t.paraBounds(p, p.para.inlineRects(el, t.sem.rects[:0]), transformed)
+	return t.paraBounds(p, p.para.inlineRects(el, t.sem.rects[:0]), s, transformed)
 }
 
 // semLaidOut reports whether paragraph box p (nil for none) is laid out
@@ -1416,10 +1464,10 @@ func (t *Tree) semLaidOut(p *Box) bool {
 }
 
 // paraBounds returns the union of rects (in the content box of paragraph
-// box p, in t.sem.rects, which it gets back emptied for reuse) in window
-// coordinates, zero when it is empty; transformed reports that a box
-// around p may have a transform.
-func (t *Tree) paraBounds(p *Box, rects []gfx.Rect, transformed bool) gfx.Rect {
+// box p, in t.sem.rects, which it gets back emptied for reuse) measured from the
+// content of s (nil: in window coordinates), zero when it is empty; transformed
+// reports that a box around p may have a transform.
+func (t *Tree) paraBounds(p *Box, rects []gfx.Rect, s *Box, transformed bool) gfx.Rect {
 	var u gfx.Rect
 	for _, r := range rects {
 		u = u.Union(r)
@@ -1429,10 +1477,10 @@ func (t *Tree) paraBounds(p *Box, rects []gfx.Rect, transformed bool) gfx.Rect {
 	if u.Empty() {
 		return gfx.Rect{}
 	}
-	o := t.paraContentOrigin(p, false)
+	o := t.paraOriginIn(p, s)
 	u = u.Translate(o.X, o.Y)
 	if transformed {
-		u = t.transformUp(p, u)
+		u = t.transformUpIn(p, s, u)
 	}
 	return u
 }
@@ -1443,21 +1491,14 @@ func (t *Tree) paraBounds(p *Box, rects []gfx.Rect, transformed bool) gfx.Rect {
 // or, target, where it will be when the scroll containers reach their
 // targets (targetRect).
 func (t *Tree) paraContentOrigin(p *Box, target bool) gfx.Point {
-	l := p.ld.Layout()
-	var o gfx.Point
-	if target {
-		r := t.targetRect(p)
-		o = gfx.Point{X: r.X0, Y: r.Y0}
-	} else {
-		o = t.semOrigin(p)
+	if !target {
+		return t.paraOrigin(p)
 	}
-	o = o.Add(gfx.Point{X: l.Border.Left + l.Padding.Left, Y: l.Border.Top + l.Padding.Top})
+	l := p.ld.Layout()
+	r := t.targetRect(p)
+	o := gfx.Point{X: r.X0, Y: r.Y0}.Add(gfx.Point{X: l.Border.Left + l.Padding.Left, Y: l.Border.Top + l.Padding.Top})
 	if s := p.scr; s != nil { // a paragraph that scrolls its own text
-		if target {
-			o = o.Sub(s.flip(s.target()))
-		} else {
-			o = o.Sub(s.soff)
-		}
+		o = o.Sub(s.flip(s.target()))
 	}
 	return o
 }
