@@ -14,6 +14,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **File watcher on Windows:** on a file system that keeps no change time (FAT), the poller, which only stands in for the native watcher, and `tela mcp` miss a write that keeps the size and puts back the modification time.
 - **Browser services (ADR-370 to ADR-375):** desktops have no camera, Linux no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`.
 - **Pointer lock (ADR-404):** on Wayland without `wp_cursor_shape_manager_v1` the cursor stays visible. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. When the system refuses a request that Tela had given up after a second, a newer request of that second is refused with it. `tela mcp` does not record the motion of a locked mouse.
+- **Gamepads (ADR-407):** on Windows four at most, and only those that XInput has: a PlayStation or a Switch pad needs something like Steam Input to translate it.
 - **AT-SPI (ADR-387):** no Hypertext, whose U+FFFC Orca's default script drops with the link's words.
 - **UI Automation (ADR-387):** two scrolls that a client asks for before the app answers the first count from the same offset. The window's text is made again after each update that a client asks it for (17 ms for 10,000 texts, off the UI thread).
 - **Packaging and updates (ADR-295, ADR-296):**
@@ -157,6 +158,7 @@ The project's VM has no GPU, runs at scale 1 and draws square corners. Checks ma
 - [ ] Video: the player and `kit.Video` in fullscreen
 - [ ] Browser services (ADR-375): the badge, also after a change of the scale, a logout with unsaved changes, also with the window hidden in the tray, the share sheet, the location prompt
 - [ ] Pointer lock (ADR-404): `TELA_LIVE=1 go test -run TestLivePointerLock ./internal/platform/win32/` with its window in front; then with a real mouse the unit of the motion, one of 8000 reports a second, Alt+Tab, Win+L and a UAC prompt during a lock, and in a remote desktop and a virtual machine turning on and on past the edge
+- [ ] Gamepads (ADR-407), which have never run with a pad: every button (Guide too, with the Game Bar), sticks and triggers of an Xbox pad by cable, dongle and Bluetooth; which motor is the low one, and that both stop on Alt+Tab and at exit; unplugged and plugged in again during a game; the CPU that the polling of a real pad takes
 
 ### Browsers
 
