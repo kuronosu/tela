@@ -63,7 +63,7 @@ import (
 )
 
 // locales are the locales whose data is generated: the languages of
-// CLDR's modern coverage that golang.org/x/text has plural rules for,
+// CLDR's modern coverage,
 // plus the regional variants whose date patterns differ from their
 // language's. Other locales resolve to the closest one with language
 // matching (en-NZ to en-001, es-PE to es-419, pt-BR to pt). Adding one is
