@@ -236,6 +236,8 @@ type packet struct {
 	err     error
 }
 
+var trace func(id, n uintptr, code int32, flags uint32, image uintptr)
+
 // decoders are those that a session may call, by the number that it was made with:
 // macOS holds no pointer of Go's, and may call after the end.
 var decoders struct {

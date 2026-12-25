@@ -148,7 +148,10 @@ func bind() (err error) {
 	// The callback has two more arguments, the time and the duration, which are CMTimes
 	// by value. They are of 24 bytes, so arm64 passes their addresses and amd64 has them
 	// on the stack, after these and without moving any.
-	output = purego.NewCallback(func(id, n uintptr, code int32, _ uint32, image uintptr) uintptr {
+	output = purego.NewCallback(func(id, n uintptr, code int32, flags uint32, image uintptr) uintptr {
+		if trace != nil {
+			trace(id, n, code, flags, image)
+		}
 		came(id, n, ref(image), code)
 		return 0
 	})

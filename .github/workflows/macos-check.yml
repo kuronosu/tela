@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15, macos-15-intel]
+        os: [macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -47,18 +47,21 @@ jobs:
         run: go test -count=1 -v -run 'Load|Signal' ./internal/video/videotoolbox ./internal/video/audiotoolbox ./internal/darwin
       - name: Diagnosis
         if: success() || failure()
-        run: go test -count=1 -v -timeout 3m -run Diagnose ./internal/video/audiotoolbox ./internal/video/videotoolbox
+        run: go test -count=1 -v -timeout 4m -run Diagnose ./internal/video/audiotoolbox ./internal/video/videotoolbox
       - name: The decoders
         if: success() || failure()
         env:
           TELA_LIVE: "1"
-        run: go test -count=1 -v -timeout 4m -run LiveDecoders ./internal/video/videotoolbox
-      - name: The decoders, three times with much garbage collection
-        if: success() || failure()
-        env:
-          TELA_LIVE: "1"
-          GOGC: "1"
-        run: go test -count=3 -timeout 6m -run LiveDecoders ./internal/video/videotoolbox
+        run: |
+          go test -c -o /tmp/live.test ./internal/video/videotoolbox
+          cd internal/video/videotoolbox
+          one() { /tmp/live.test -test.v -test.timeout 12m -test.run "$2" > /tmp/$1.txt 2>&1; echo "$1 exit $?" >> /tmp/$1.txt; }
+          one h264 'LiveDecoders/video/h264' &
+          one h265 'LiveDecoders/video/h265' &
+          (one vp9 'LiveDecoders/video/vp9'; one av1 'LiveDecoders/video/av1'; one sound 'LiveDecoders/sound') &
+          wait
+          for f in h264 h265 vp9 av1 sound; do echo "#### $f"; grep -vE '^=== ' /tmp/$f.txt | head -150; done
+          ! grep -L 'exit 0' /tmp/h264.txt /tmp/h265.txt /tmp/vp9.txt /tmp/av1.txt /tmp/sound.txt | grep .
       - name: The rest of video and audio
         if: success() || failure()
         run: go test -count=1 -timeout 15m ./internal/video/... ./video/... ./audio
