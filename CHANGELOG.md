@@ -97,6 +97,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Installed fonts: a variable font counts with every weight that it has, so it is no longer passed over, or drawn emboldened, for a family with a file of that weight. Text whose language is Chinese, Japanese or Korean is in a font of that region, also when it has some characters that only another one has.
 - An emoji in italic text is slanted, as in a browser.
 - The language of an `i18n.Provider` above a `Window` reaches that window: its CJK font, glyph forms and hyphenation.
+- `i18n.Currency` writes the symbol and the name of the currencies that ended since 2020, such as BGN and HRK ("5,00 лв." in Bulgarian): it wrote their code.
 - `examples/notes`: with Caps Lock on, Ctrl+D no longer deletes the open note, as only Ctrl+Shift+D should.
 - `kit.Textarea{Rows: n}` is n lines tall and scrolls, as its documentation says; `Rows` did nothing. Leave `Rows` out for a field that grows with its text.
 - `examples/dashboard`, also a template of `tela new`: deleting a task frees its place, so the board no longer says that it is full after twelve new ones, and a new task for a full column says so and is no longer announced as created.

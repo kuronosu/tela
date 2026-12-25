@@ -20,13 +20,18 @@ import (
 // region, the currency symbols of every CLDR locale) and
 // localenumbers_gen.go (for the generated locales: the compact decimal and
 // currency patterns and the currency names with their plural forms).
-// Only the currencies some region uses today (CLDR's currencyData, no end
-// date, legal tender) have symbols and names; others are written with
+// Only the currencies some region uses today, or used at firstEnd (CLDR's
+// currencyData, legal tender), have symbols and names; others are written with
 // their ISO code, as ICU does for a code it has no data for.
+
+// firstEnd is the first end date of a former currency that keeps its symbol and
+// names: amounts in HRK or BGN are still written. ICU's data in browsers keeps
+// about the same.
+const firstEnd = "2020-01-01"
 
 const (
 	// currencySymbolsFile has, per CLDR locale, the symbol and the narrow
-	// symbol of the current currencies where they differ from the closest
+	// symbol of those currencies where they differ from the closest
 	// ancestor by truncation (es-MX from es, the root "und" in full):
 	// {"<locale>": {"<code>": ["<symbol>", "<narrow>"]}}.
 	currencySymbolsFile = "currencySymbols.json"
@@ -453,7 +458,7 @@ func undoSymbolDiffs(diffs map[string]map[string][2]string, locs []string) (map[
 
 // fetchCurrencyData vendors supplemental currencyData (the fractions, and
 // for each region its current tender currencies, in CLDR's order) and
-// returns the current currencies, sorted.
+// returns the currencies that have symbols and names, sorted.
 func fetchCurrencyData(dir, version string) ([]string, error) {
 	b, err := get(fmt.Sprintf(rawCurrencies, version))
 	if err != nil {
@@ -484,11 +489,16 @@ func fetchCurrencyData(dir, version string) ([]string, error) {
 			m, _ := e.(map[string]any)
 			for code, info := range m {
 				im, _ := info.(map[string]any)
-				if _, ended := im["_to"]; ended || im["_tender"] == "false" {
+				if im["_tender"] == "false" {
 					continue
 				}
-				cur = append(cur, map[string]any{code: pick(im, "_from")})
-				seen[code] = true
+				end, _ := im["_to"].(string) // "2023-01-01"
+				if end == "" || end >= firstEnd {
+					seen[code] = true
+				}
+				if end == "" {
+					cur = append(cur, map[string]any{code: pick(im, "_from")})
+				}
 			}
 		}
 		if len(cur) > 0 {
