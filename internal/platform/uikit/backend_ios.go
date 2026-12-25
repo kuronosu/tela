@@ -65,6 +65,12 @@ type Backend struct {
 
 	touches map[objc.ID]platform.PointerID
 	lastID  platform.PointerID
+
+	// desktop_ios.go, share_ios.go
+	lastTouch cgPoint
+	document  document
+	share     *shareSheet
+	network   networkWatch
 }
 
 var _ platform.Backend = (*Backend)(nil)
@@ -120,7 +126,7 @@ func (b *Backend) Settings() platform.SystemSettings {
 func (b *Backend) Clipboard() platform.Clipboard { return &b.clip }
 
 // Desktop: see platform.Backend.
-func (b *Backend) Desktop() platform.Desktop { return platform.UnsupportedDesktop{} }
+func (b *Backend) Desktop() platform.Desktop { return desktop{b: b} }
 
 // NewWindow: see platform.Backend. An app has one window here, so the layers
 // above draw dialogs inside it.
@@ -420,6 +426,7 @@ func (b *Backend) touch(a platform.PointerAction, set objc.ID) {
 			continue
 		}
 		p := objc.Send[cgPoint](t, selLocationInView, b.view)
+		b.lastTouch = p
 		at := objc.Send[float64](t, selTimestamp) - b.uptime
 		e := platform.PointerEvent{Action: a, Kind: platform.PointerTouch, ID: id,
 			Pos: platform.Point{X: float32(p.X), Y: float32(p.Y)}, Time: max(time.Duration(at*float64(time.Second)), 0)}
