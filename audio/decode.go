@@ -319,7 +319,8 @@ func foreign(head []byte, has func(off int, magic string) bool) error {
 // Format is the format of the samples.
 func (d *Decoder) Format() Format { return d.d.Format() }
 
-// Tags is what the recording says about itself.
+// Tags is what the recording says about itself. A chained Ogg stream has several,
+// one after another: they are those of what Read gave last.
 func (d *Decoder) Tags() Tags { return d.d.Tags() }
 
 // Duration is how long the whole sound lasts, in seconds; +Inf if it is not

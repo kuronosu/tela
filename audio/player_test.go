@@ -3,6 +3,7 @@ package audio_test
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -791,5 +793,68 @@ func TestStreamIgnoresItsContext(t *testing.T) {
 	s.app.Advance(50 * time.Millisecond)
 	if s.Err.Get() != nil || s.Duration.Get() != 0.1 {
 		t.Errorf("the next source: %v, %v", s.Err.Get(), s.Duration.Get())
+	}
+}
+
+// song of a chain: silk.opus, which lasts 2 s, with a title.
+func titled(t testing.TB, title string) []byte {
+	t.Helper()
+	data, err := os.ReadFile("../internal/audio/opus/testdata/silk.opus")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The second page has the comments, and nothing else.
+	at := bytes.Index(data[4:], []byte("OggS")) + 4
+	next := at + 4 + bytes.Index(data[at+4:], []byte("OggS"))
+	comments := append([]byte("OpusTags\x00\x00\x00\x00\x01\x00\x00\x00"), byte(len(title)+6), 0, 0, 0)
+	comments = append(comments, "TITLE="+title...)
+	page := append(slices.Clone(data[at:at+26]), 1, byte(len(comments)))
+	page = append(page, comments...)
+	copy(page[22:], make([]byte, 4))
+	var sum uint32
+	for _, b := range page {
+		sum ^= uint32(b) << 24
+		for range 8 {
+			sum = sum<<1 ^ 0x04c11db7&-(sum>>31)
+		}
+	}
+	binary.LittleEndian.PutUint32(page[22:], sum)
+	return slices.Concat(data[:at], page, data[next:])
+}
+
+// The tags of a chain change when its next song is heard, not before, and come
+// back with a seek.
+func TestTagsOfAChain(t *testing.T) {
+	chain := slices.Concat(titled(t, "One"), titled(t, "Two"))
+	radio := stream("radio", func(context.Context) (io.Reader, error) { return bytes.NewReader(chain), nil })
+	for _, src := range []audio.Source{audio.Bytes(chain), radio} {
+		s := play(t, src, nil)
+		expect := func(when, want string) {
+			t.Helper()
+			s.settle()
+			if got := s.Tags.Get().Title; got != want {
+				t.Errorf("%v, %s: the title is %q, want %q", src, when, got, want)
+			}
+		}
+		s.Play()
+		s.app.Advance(1900 * time.Millisecond)
+		expect("at 1.9 s", "One")
+		s.app.Advance(300 * time.Millisecond)
+		expect("at 2.2 s", "Two")
+		if src == radio {
+			continue
+		}
+		if d := s.Duration.Get(); d != 4 {
+			t.Errorf("Duration %v, want 4", d)
+		}
+		s.Seek(1)
+		s.app.Advance(100 * time.Millisecond)
+		expect("back in the first", "One")
+		s.Pause()
+		s.Seek(3)
+		s.app.Advance(100 * time.Millisecond)
+		s.Play()
+		s.app.Advance(100 * time.Millisecond)
+		expect("in the second", "Two")
 	}
 }

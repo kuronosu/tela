@@ -1,6 +1,7 @@
 package audio
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -63,7 +64,9 @@ type track struct {
 	// Of fill only.
 	dec *Decoder
 	at  int64 // the decoder's frame
-	buf []float32
+	// said are its tags, one value while they are the same.
+	said *Tags
+	buf  []float32
 
 	mu sync.Mutex
 
@@ -87,7 +90,7 @@ type track struct {
 	format    pcm.Format
 	nowhere   bool  // it has no sound: it plays on no device (a silent video)
 	length    int64 // -1 if unknown
-	tags      Tags
+	tags      *Tags // those of what is heard, nil if unknown
 	ended     bool
 	err       error // it stopped for it
 	reload    bool  // and the source has to be opened again
@@ -301,13 +304,14 @@ type status struct {
 	time, duration         float64
 	paused, ended, waiting bool
 	err                    error
+	tags                   *Tags
 }
 
 func (t *track) status() status {
 	s := status{time: t.seconds()}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	s.paused, s.ended, s.waiting, s.err = !t.play, t.ended, t.waiting(), t.err
+	s.paused, s.ended, s.waiting, s.err, s.tags = !t.play, t.ended, t.waiting(), t.err, t.tags
 	switch {
 	case !t.loaded:
 	case t.length < 0:
@@ -338,6 +342,9 @@ func (t *track) position() (frame int64, rate int, goal float64) {
 		case t.seekTo >= 0:
 			return t.seekTo, t.format.Rate, 0
 		case !t.running:
+			if t.cur != nil {
+				t.follow(t.cur.rd)
+			}
 			return t.hold, t.format.Rate, 0
 		}
 		out, cuts := t.out, t.cuts
@@ -350,7 +357,17 @@ func (t *track) position() (frame int64, rate int, goal float64) {
 		if !ok || pos < t.contentAt {
 			return t.hold, t.format.Rate, 0
 		}
-		return t.cur.media(t.heard(pos)), t.format.Rate, 0
+		f := t.heard(pos)
+		t.follow(f)
+		return t.cur.media(f), t.format.Rate, 0
+	}
+}
+
+// follow takes the tags of the frame of the ring that is heard, which a
+// chained stream changes as it goes. t.mu is held.
+func (t *track) follow(frame int64) {
+	if tags := t.cur.tagsAt(frame); tags != nil {
+		t.tags = tags
 	}
 }
 
@@ -445,7 +462,9 @@ func (t *track) load() {
 	t.mu.Lock()
 	t.loaded = true
 	t.decodeErr = nil
-	t.format, t.length, t.tags = f, d.d.Length(), d.Tags()
+	tags := d.Tags()
+	t.said = &tags
+	t.format, t.length, t.tags = f, d.d.Length(), t.said
 	if n, ok := d.d.(interface{ Nowhere() bool }); ok {
 		t.nowhere = n.Nowhere()
 	}
@@ -453,9 +472,7 @@ func (t *track) load() {
 		t.goal = 0
 	}
 	t.seekGoal()
-	tags := t.tags
 	t.mu.Unlock()
-	t.p.publishTags(t, tags)
 	t.p.publish(t)
 	t.helm.Poke()
 }
@@ -505,6 +522,9 @@ func (t *track) decode(r *ring, n int) {
 		return
 	}
 	before := r.ready()
+	if got > 0 {
+		r.tag(t.saying())
+	}
 	r.write(t.buf[:got*t.format.Channels])
 	if err != nil {
 		r.eof = true
@@ -517,6 +537,16 @@ func (t *track) decode(r *ring, n int) {
 	if tell {
 		t.helm.Poke()
 	}
+}
+
+// saying returns the tags of what the decoder gave last.
+func (t *track) saying() *Tags {
+	tags := t.dec.Tags()
+	if s := t.said; s.Title != tags.Title || s.Artist != tags.Artist || s.Album != tags.Album || s.Track != tags.Track ||
+		!bytes.Equal(s.Cover, tags.Cover) {
+		t.said = &Tags{tags.Title, tags.Artist, tags.Album, tags.Track, tags.Cover}
+	}
+	return t.said
 }
 
 // around goes on with the start of the sound after its end, if it loops.
@@ -760,7 +790,7 @@ func (t *track) openDevice(cfg device.Config) (device.Stream, error) {
 func (t *track) title() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.tags.Title != "" {
+	if t.tags != nil && t.tags.Title != "" {
 		return t.tags.Title
 	}
 	name, _ := t.p.owner.App()

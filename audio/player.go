@@ -39,6 +39,7 @@ type Player struct {
 	// Muted is whether it is silenced, without changing Volume.
 	Muted *tela.Value[bool]
 	// Tags is what the file says about itself: the title, the artist, the cover.
+	// A network radio in Ogg changes them with each song.
 	Tags *tela.Value[Tags]
 	// Err is why it does not play, nil if nothing failed: the source cannot be
 	// opened or decoded, there is no device. Play tries again.
@@ -261,7 +262,6 @@ func (p *Player) load(src Source, o playerOptions) {
 	p.mu.Unlock()
 
 	old.close(false)
-	p.Tags.Set(Tags{})
 	p.changed()
 	var loading func()
 	if src.kind != sourceStream && !src.IsZero() {
@@ -301,6 +301,13 @@ func (p *Player) publishValues(t *track) (changed bool) {
 	set(p.Ended, s.ended, was.ended, all)
 	set(p.Waiting, s.waiting, was.waiting, all)
 	set(p.Err, s.err, was.err, all)
+	if s.tags != was.tags || all {
+		if s.tags == nil {
+			p.Tags.Set(Tags{})
+		} else {
+			p.Tags.Set(*s.tags)
+		}
+	}
 	// The time going on is not news; going back is (a loop, a seek).
 	back := s.time < was.time-0.25
 	s.time, was.time = 0, 0
@@ -398,20 +405,6 @@ func (p *Player) Time() time.Duration {
 		return time.Duration(goal * float64(time.Second))
 	}
 	return Format{Rate: rate, Channels: 1}.Duration(f)
-}
-
-// publishTags sets Tags, which the track read from the file, if it is still the
-// player's.
-func (p *Player) publishTags(t *track, tags Tags) {
-	p.mu.Lock()
-	current := !p.closed && p.t.Load() == t
-	if current {
-		p.Tags.Set(tags)
-	}
-	p.mu.Unlock()
-	if current {
-		p.changed()
-	}
 }
 
 // observer is a function that [Player.observe] calls.

@@ -81,7 +81,6 @@ type Decoder struct {
 	p      *pager
 	s      Stream
 	format pcm.Format
-	tags   pcm.Tags
 
 	// The chain, if the source can seek.
 	links   []link
@@ -133,7 +132,7 @@ func NewDecoder(r io.Reader, s Stream) (*Decoder, error) {
 	if err := d.open(); err != nil {
 		return nil, notOgg(err)
 	}
-	d.format, d.tags = d.info.Format, d.info.Tags
+	d.format = d.info.Format
 	if d.p.seek != nil {
 		if err := d.scan(); err != nil {
 			return nil, err
@@ -144,7 +143,9 @@ func NewDecoder(r io.Reader, s Stream) (*Decoder, error) {
 
 func (d *Decoder) Format() pcm.Format { return d.format }
 func (d *Decoder) Length() int64      { return d.length }
-func (d *Decoder) Tags() pcm.Tags     { return d.tags }
+
+// Tags implements pcm.Decoder: those of the link being decoded.
+func (d *Decoder) Tags() pcm.Tags { return d.info.Tags }
 
 // open reads the headers of the link that starts at the next page.
 func (d *Decoder) open() error {

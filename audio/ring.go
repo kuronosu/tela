@@ -17,6 +17,14 @@ type ring struct {
 	lo, hi int64 // the frames it holds
 	rd     int64 // the next one to play
 	eof    bool  // nothing comes after hi
+
+	tags []ringTags // in order
+}
+
+// ringTags are the tags of the frames from one on.
+type ringTags struct {
+	from int64
+	tags *Tags
 }
 
 func newRing(f pcm.Format, ahead, back int64) *ring {
@@ -27,6 +35,32 @@ func newRing(f pcm.Format, ahead, back int64) *ring {
 // reset empties it, for the frames of the sound from base on.
 func (r *ring) reset(base int64) {
 	r.base, r.around, r.lo, r.hi, r.rd, r.eof = base, 0, 0, 0, 0, false
+	r.tags = nil
+}
+
+// tag says the tags of the frames that are written next.
+func (r *ring) tag(tags *Tags) {
+	if n := len(r.tags); n > 0 && r.tags[n-1].tags == tags {
+		return
+	}
+	for len(r.tags) > 1 && r.tags[1].from <= r.lo {
+		r.tags = r.tags[1:]
+	}
+	r.tags = append(r.tags, ringTags{r.hi, tags})
+}
+
+// tagsAt returns the tags of a frame, nil if they are not known.
+func (r *ring) tagsAt(frame int64) (tags *Tags) {
+	if r == nil {
+		return nil
+	}
+	for _, t := range r.tags {
+		if t.from > frame {
+			break
+		}
+		tags = t.tags
+	}
+	return tags
 }
 
 // room is how many frames to write.

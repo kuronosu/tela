@@ -82,6 +82,28 @@ var files = map[string][]testLink{
 		{serial: 4, packets: 100, largest: 300, perPage: 20, start: 5000, noEOS: true},
 		{serial: 5, packets: 150, largest: 300, perPage: 20},
 	},
+	// Files joined, whose streams have the serials of others.
+	"joined": {
+		{serial: 1, packets: 400, largest: 3000, perPage: 7},
+		{serial: 1, packets: 400, largest: 3000, perPage: 7},
+	},
+	"joined, a long one last": {
+		{serial: 1, packets: 200, largest: 3000, perPage: 7, video: true},
+		{serial: 1, packets: 900, largest: 3000, perPage: 7, video: true, trim: 9},
+	},
+	"joined, a short one last": {
+		{serial: 1, packets: 900, largest: 3000, perPage: 7},
+		{serial: 1, packets: 3, largest: 30, perPage: 7},
+	},
+	"joined with others": {
+		{serial: 1, packets: 300, largest: 3000, perPage: 7},
+		{serial: 1, packets: 300, largest: 3000, perPage: 7},
+		{serial: 2, packets: 300, largest: 3000, perPage: 7},
+		{serial: 3, packets: 200, largest: 3000, perPage: 7},
+		{serial: 1, packets: 300, largest: 3000, perPage: 7},
+		{serial: 3, packets: 300, largest: 3000, perPage: 7},
+		{serial: 1, packets: 300, largest: 3000, perPage: 7},
+	},
 }
 
 func TestDecoder(t *testing.T) {
@@ -245,6 +267,76 @@ func TestDamage(t *testing.T) {
 			})
 		}
 	}
+}
+
+// The tags are those of the link that Read gives, also after a seek.
+func TestTagsOfLinks(t *testing.T) {
+	for _, name := range []string{"plain", "chain", "joined"} {
+		rnd := rand.New(rand.NewPCG(1, 1))
+		var m muxer
+		length, want := m.file(rnd, files[name]...)
+		check := func(d *Decoder, from int64) {
+			t.Helper()
+			buf := make([]float32, 2*512)
+			for at := from; at < length; {
+				n, err := d.Read(buf)
+				if err != nil {
+					t.Fatal(err)
+				}
+				// The samples of a link tell which it is.
+				if got, want := d.Tags().Title, m.titles[int(want[at])/1_000_000]; got != want {
+					t.Fatalf("%s: the title at frame %d is %q, want %q", name, at, got, want)
+				}
+				at += int64(n)
+			}
+		}
+		d, err := NewDecoder(bytes.NewReader(m.out), new(testStream))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := d.Tags().Title; got != m.titles[0] {
+			t.Fatalf("%s: the title is %q once open, want %q", name, got, m.titles[0])
+		}
+		check(d, 0)
+		for range 20 {
+			at := rnd.Int64N(length)
+			if err := d.SeekFrame(at); err != nil {
+				t.Fatal(err)
+			}
+			check(d, at)
+		}
+		if d, err = NewDecoder(&forward{r: bytes.NewReader(m.out)}, new(testStream)); err != nil {
+			t.Fatal(err)
+		}
+		check(d, 0)
+	}
+}
+
+// Opening a file with one stream reads a few parts of it.
+func TestOpenReads(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(1, 1))
+	var m muxer
+	m.file(rnd, testLink{serial: 1, packets: 6000, largest: 3000, perPage: 7})
+	r := &counting{ReadSeeker: bytes.NewReader(m.out)}
+	d, err := NewDecoder(r, new(testStream))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.n -= d.data; r.n > 3*(maxPage+chunk) {
+		t.Errorf("%d bytes of %d read after the headers", r.n, len(m.out))
+	}
+}
+
+// counting counts what is read.
+type counting struct {
+	io.ReadSeeker
+	n int64
+}
+
+func (c *counting) Read(b []byte) (int, error) {
+	n, err := c.ReadSeeker.Read(b)
+	c.n += int64(n)
+	return n, err
 }
 
 func TestChainOfAnotherFormat(t *testing.T) {

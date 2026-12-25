@@ -69,7 +69,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 - **Audio (ADR-338 to ADR-340):**
   - AAC plays only in a browser. There is no WMA, and encoders write no tags.
-  - Chained Ogg gives the tags of its first link, and plays in part when the first and last links share a serial. A damaged MP3 with LAME's tag tells a longer `Duration`.
+  - A damaged MP3 with LAME's tag tells a longer `Duration`.
   - A paused network radio goes on with old data. System controls count time while a player is `Waiting`. MPRIS has no shuffle or repeat.
   - `UseDevices` stays empty if no sound server ran when it mounted. An idle PulseAudio null sink plays the first sound up to 2 s late, and its clock can jump at the start (2 to 4 video frames dropped).
 - **Video files (ADR-341):**

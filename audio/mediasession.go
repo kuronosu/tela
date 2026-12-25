@@ -245,12 +245,16 @@ func (e *mediaEntry) session(app string, now time.Duration) (s platform.MediaSes
 	p := e.spec.Player
 	t := p.t.Load()
 	t.mu.Lock()
-	loaded, failed, tags, stream := t.loaded, t.err != nil, t.tags, t.streamed()
+	loaded, failed, stream := t.loaded, t.err != nil, t.streamed()
 	t.mu.Unlock()
 	if !loaded && !failed && !stream {
 		return s, false
 	}
 	st := t.status()
+	var tags Tags
+	if st.tags != nil {
+		tags = *st.tags
+	}
 	p.mu.Lock()
 	level := float64(p.level())
 	p.mu.Unlock()
