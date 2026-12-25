@@ -1,6 +1,7 @@
 package gpu
 
 import (
+	"image"
 	"math"
 	"slices"
 
@@ -23,6 +24,9 @@ import (
 // and it is the one unused for longest, or when a frame draws a later image
 // of the same stream. The memory of an imported buffer is a texture already
 // (import.go).
+//
+// An image larger than the device's textures is drawn in blocks of pixels,
+// each from a texture that holds a tile of it (drawTiles).
 
 // drawImage encodes a DrawImage.
 func (e *Encoder) drawImage(c gfx.DrawImage) {
@@ -63,7 +67,9 @@ func (e *Encoder) drawImage(c gfx.DrawImage) {
 	if !ok || !bounds.Overlaps(st.scissor) {
 		return
 	}
-	if lim := e.res.limits.MaxTextureSize; img.Width() > lim || img.Height() > lim {
+	lim := e.res.limits.MaxTextureSize
+	large := pic == nil && (img.Width() > lim || img.Height() > lim)
+	if large && lim < minImageTile {
 		e.unsupported("DrawImage (an image larger than the device's textures)")
 		return
 	}
@@ -74,26 +80,16 @@ func (e *Encoder) drawImage(c gfx.DrawImage) {
 	w, h := float64(img.Width()), float64(img.Height())
 	sx0, sy0, sx1, sy1 := float64(src.X0), float64(src.Y0), float64(src.X1), float64(src.Y1)
 
-	var in instance
-	quad := e.begin(&in, bounds)
-	ox, oy := float64(quad.Min.X), float64(quad.Min.Y)
-	var flags uint32
-	if sh.local {
-		flags |= FlagShapeLocal
-	}
-	sh.put(&in, SlotShape, ox, oy)
-	// The functions of the pixel center, for centers relative to the
-	// origin.
-	in.floats(SlotPaint, ua, ub, uc+float64(ua*ox)+float64(ub*oy), 0)
-	in.floats(SlotPaint+1, va, vb, vc+float64(va*ox)+float64(vb*oy), 0)
+	m := imageMap{ua: ua, ub: ub, uc: uc, va: va, vb: vb, vc: vc}
 	if c.Sampling == gfx.SampleNearest {
+		m.kind = PaintImageNearest
 		// The range of the pixel indices.
 		ilo, ihi := math.Floor(sx0), min(math.Ceil(sx1)-1, w-1)
 		jlo, jhi := math.Floor(sy0), min(math.Ceil(sy1)-1, h-1)
-		ilo, jlo = max(min(ilo, ihi), 0), max(min(jlo, jhi), 0)
-		in.floats(SlotPaint+2, ilo, ihi, jlo, jhi)
-		flags |= PaintImageNearest << FlagPaintShift
+		m.ulo, m.uhi = max(min(ilo, ihi), 0), ihi
+		m.vlo, m.vhi = max(min(jlo, jhi), 0), jhi
 	} else {
+		m.kind = PaintImageLinear
 		// The range of u-0.5 and v-0.5: the pixel centers of src.
 		centers := func(lo, hi, size float64) (float64, float64) {
 			a, b := lo, hi-1
@@ -103,11 +99,16 @@ func (e *Encoder) drawImage(c gfx.DrawImage) {
 			}
 			return min(max(a, 0), size-1), min(max(b, 0), size-1)
 		}
-		ulo, uhi := centers(sx0, sx1, w)
-		vlo, vhi := centers(sy0, sy1, h)
-		in.floats(SlotPaint+2, ulo, uhi, vlo, vhi)
-		flags |= PaintImageLinear << FlagPaintShift
+		m.ulo, m.uhi = centers(sx0, sx1, w)
+		m.vlo, m.vhi = centers(sy0, sy1, h)
 	}
+	if large {
+		e.drawTiles(img, &m, &sh, st, bounds)
+		return
+	}
+	var in instance
+	quad := e.begin(&in, bounds)
+	flags := m.put(&in, quad, image.Rect(0, 0, img.Width(), img.Height()))
 	if pic != nil {
 		e.sources = [3]Source{Source(pic.id)}
 	} else if p := e.yuvOf(img); p != nil {
@@ -117,8 +118,130 @@ func (e *Encoder) drawImage(c gfx.DrawImage) {
 	} else {
 		e.image = e.useImage(img, img)
 	}
-	e.emitShape(&in, flags, st, quad, sh.inside(), false)
+	e.emitImage(&in, flags, &sh, st, quad)
 	e.image, e.sources = 0, [3]Source{}
+}
+
+// imageMap maps the center of a device pixel to the coordinates of an image,
+// u = ua*x + ub*y + uc and v likewise, and says how the image is sampled
+// there: within the range of pixels ulo to uhi and vlo to vhi.
+type imageMap struct {
+	ua, ub, uc, va, vb, vc float64
+	ulo, uhi, vlo, vhi     float64
+	kind                   uint32
+}
+
+// put writes the paint of an instance over quad whose texture holds the
+// pixels of the image in tile, and returns its flags.
+func (m *imageMap) put(in *instance, quad, tile image.Rectangle) uint32 {
+	// The functions of the pixel center, for centers relative to the origin.
+	ox, oy := float64(quad.Min.X), float64(quad.Min.Y)
+	tx, ty := float64(tile.Min.X), float64(tile.Min.Y)
+	in.floats(SlotPaint, m.ua, m.ub, m.uc+float64(m.ua*ox)+float64(m.ub*oy)-tx, 0)
+	in.floats(SlotPaint+1, m.va, m.vb, m.vc+float64(m.va*ox)+float64(m.vb*oy)-ty, 0)
+	in.floats(SlotPaint+2,
+		max(m.ulo-tx, 0), min(m.uhi-tx, float64(tile.Dx()-1)),
+		max(m.vlo-ty, 0), min(m.vhi-ty, float64(tile.Dy()-1)))
+	return m.kind << FlagPaintShift
+}
+
+// emitImage emits an instance that paints a DrawImage's shape over quad.
+func (e *Encoder) emitImage(in *instance, flags uint32, sh *shape, st *state, quad image.Rectangle) {
+	if sh.local {
+		flags |= FlagShapeLocal
+	}
+	sh.put(in, SlotShape, float64(quad.Min.X), float64(quad.Min.Y))
+	e.emitShape(in, flags, st, quad, sh.inside(), false)
+}
+
+// The tiles of an image larger than the device's textures: squares of
+// maxImageTile pixels, or of the largest texture. Each has an eighth in
+// common with the next one, so that whatever a small block of the screen
+// samples lies in one tile.
+const (
+	maxImageTile = 1024
+	minImageTile = 128
+)
+
+// tileID marks the IDs of the textures of tiles, which have the ID of the
+// image and the number of the tile, from tileShift on.
+const (
+	tileID    = 1 << 61
+	tileShift = 40
+	imageMask = 1<<tileShift - 1
+)
+
+// drawTiles draws an image larger than the device's textures, whose shape sh
+// covers bounds. The bounds are cut into blocks so small that the pixels of
+// the image one shows lie in one tile, whose texture it samples. A pixel of
+// the screen is in one block, and is what one texture would give. The blocks
+// do not depend on the region, as begin's quads.
+func (e *Encoder) drawTiles(img *gfx.Image, m *imageMap, sh *shape, st *state, bounds image.Rectangle) {
+	side := min(maxImageTile, e.res.limits.MaxTextureSize)
+	common := side / 8
+	step := side - common
+	// A block of n pixels samples within (n-1)*scale of its first one, and
+	// two pixels around that on each side.
+	scale := max(math.Abs(m.ua)+math.Abs(m.ub), math.Abs(m.va)+math.Abs(m.vb))
+	n := 1 + int(min(float64(common-8)/scale, 1<<20))
+	bounds = bounds.Intersect(e.lim)
+	vis := bounds.Intersect(st.scissor)
+	if vis.Empty() {
+		return
+	}
+	type piece struct{ tile, quad image.Rectangle }
+	var pieces []piece
+	// tile returns the start of the tile for a block whose first coordinate
+	// is u.
+	tile := func(u, lo, hi float64) int {
+		first := int(min(max(u-0.5, lo), hi)) - 2
+		return max(first, 0) / step * step
+	}
+	for y := bounds.Min.Y + (vis.Min.Y-bounds.Min.Y)/n*n; y < vis.Max.Y; y += n {
+		for x := bounds.Min.X + (vis.Min.X-bounds.Min.X)/n*n; x < vis.Max.X; x += n {
+			quad := image.Rect(x, y, x+n, y+n).Intersect(bounds)
+			// The coordinates at the block's middle, and the smallest.
+			cx, cy := float64(quad.Min.X+quad.Max.X)/2, float64(quad.Min.Y+quad.Max.Y)/2
+			dx, dy := float64(quad.Dx()-1)/2, float64(quad.Dy()-1)/2
+			u, v := m.ua*cx+m.ub*cy+m.uc, m.va*cx+m.vb*cy+m.vc
+			du, dv := math.Abs(m.ua)*dx+math.Abs(m.ub)*dy, math.Abs(m.va)*dx+math.Abs(m.vb)*dy
+			tx, ty := tile(u-du, m.ulo, m.uhi), tile(v-dv, m.vlo, m.vhi)
+			pieces = append(pieces, piece{image.Rect(tx, ty, min(tx+side, img.Width()), min(ty+side, img.Height())), quad})
+		}
+	}
+	// One draw call for each tile: the blocks share no pixel.
+	sortFunc(pieces, func(a, b *piece) bool {
+		return a.tile.Min.Y < b.tile.Min.Y || a.tile.Min.Y == b.tile.Min.Y && a.tile.Min.X < b.tile.Min.X
+	})
+	cols := (img.Width() + step - 1) / step
+	for _, p := range pieces {
+		var in instance
+		quad := e.begin(&in, p.quad)
+		flags := m.put(&in, quad, p.tile)
+		e.image = e.useTile(img, p.tile, p.tile.Min.Y/step*cols+p.tile.Min.X/step)
+		e.emitImage(&in, flags, sh, st, quad)
+	}
+	e.image = 0
+}
+
+// useTile is useImage for tile n of img, its pixels in r.
+func (e *Encoder) useTile(img *gfx.Image, r image.Rectangle, n int) uint64 {
+	res := e.res
+	id := img.ID() | tileID | uint64(n)<<tileShift
+	if im := res.images[id]; im != nil {
+		im.used = res.frame
+		return id
+	}
+	pix := make([]byte, 4*r.Dx()*r.Dy())
+	src, stride := img.Pix(), img.Stride()
+	for y := range r.Dy() {
+		at := (r.Min.Y+y)*stride + 4*r.Min.X
+		copy(pix[4*y*r.Dx():4*(y+1)*r.Dx()], src[at:])
+	}
+	im := &imageTex{bytes: int64(len(pix)), used: res.frame, stream: img.Stream(), tile: true}
+	res.setBase(id, im, img.ID())
+	e.addImage(ImageUpload{ID: id, Width: r.Dx(), Height: r.Dy(), Pix: pix}, im)
+	return id
 }
 
 // useImage makes sure the device has the texture of img when the frame is
@@ -187,9 +310,10 @@ func (e *Encoder) addImage(up ImageUpload, im *imageTex) {
 	if im.stream != 0 {
 		// The frames of the stream before this one are not drawn again: a
 		// stream holds one texture, not those of a second of frames. (The
-		// texture of a frame's planes has the image's ID with yuvID.)
+		// textures of a frame's planes and tiles have the image's ID and
+		// bits above it.)
 		for k, o := range r.images {
-			if o.stream == im.stream && k&^yuvID < id&^yuvID && o.used != r.frame {
+			if o.stream == im.stream && k&imageMask < id&imageMask && o.used != r.frame {
 				e.giveUp(k, o)
 			}
 		}

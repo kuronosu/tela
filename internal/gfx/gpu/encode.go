@@ -452,7 +452,7 @@ func (e *Encoder) Rest(lists ...*gfx.DisplayList) *Frame {
 	}
 	res.graphs.markImages(res) // bounded, and costly to make again
 	for id, im := range res.images {
-		if im.used != res.frame {
+		if max(im.used, im.shown) != res.frame {
 			res.releaseImage(id, im)
 		}
 	}

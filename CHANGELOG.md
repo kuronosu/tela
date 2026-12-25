@@ -108,6 +108,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - With `-tags telagpu`:
   - The window opens as soon as with the CPU rasterizer, which draws until the GPU is ready: 38 ms in place of 172 for `examples/hello` on an RTX 3060 Ti, and in place of 1.6 s the first time an application ran. The compiled shaders are kept in the user's cache folder, under `tela/gpu`.
   - A window that the GPU failed to draw goes back to it after a while, and a GPU that was lost (a driver reset, a sleep) is opened again; before, the CPU rasterizer drew until the app ended.
+  - An image larger than the GPU's textures, such as a long screenshot, is drawn by the GPU; before, the CPU rasterizer drew its window.
 
 ### Fixed
 
