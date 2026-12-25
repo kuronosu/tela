@@ -212,8 +212,8 @@ type MenuItem[K comparable] struct {
 	// checkbox toggled in a row.
 	KeepOpen bool
 	// AccessKey is the item's access key (mnemonic), a letter or a digit
-	// (see "Access keys"); 0 leaves it to the menu: a Menubar's menus give
-	// every item one, the other menus none.
+	// (see "Access keys"); 0 leaves it to the menu: those of a Menubar that is
+	// the window's bar give every item one, the other menus none.
 	AccessKey rune
 	// OnSelect is called when a plain item is chosen.
 	OnSelect func()

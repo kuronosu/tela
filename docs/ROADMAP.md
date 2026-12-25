@@ -17,7 +17,7 @@
 
 ### Waits for the owner
 
-- [ ] Create the tag `v0.15.0` on the commit that closes the version
+- [ ] Create the tag `v0.15.0` on the commit that closes the version: `v0.14.16`, the only one tagged, has the two security faults of `oauth` that it fixes
 - [ ] Approve ADR-345 (Direct3D textures), once it has run on Windows
 - [ ] Decide on the tests that are skipped, and look at the first runs of the two new CI jobs, `test-browser` and `codec-vectors` (ADR-386), which have run on this machine only
 - [ ] Listen to the three accessibility bridges with Orca, NVDA and VoiceOver: only tests have read them since ADR-376
@@ -48,6 +48,8 @@ Not planned; the owner can reopen any of them.
 - **Text:** a `Button` starts no text selection, though a selection that crosses it copies its text; `hyphenate-character` and `hyphenate-limit-chars` have no Tailwind utilities; hyphenation is Chromium's on Linux and Windows everywhere; text with no language hyphenates in the default one, as in Blink.
 - **Accessibility:** an `aria-label` alone in a live region is not announced, or a toast would end with the name of its Close button (ADR-376); the UI Automation and NSAccessibility bridges never deactivate, because neither system tells when the last client leaves.
 - **Shadows under a skew** differ between the backends by up to 15 levels: the GPU blurs in the element's space, as CSS defines; the CPU rasterizer in the device's, as Skia does for a layer that is not composited.
+- **macOS** has no text size for the whole system, so the text scale is always 1 there.
+- **Gamepads:** no motion sensors, touchpads, lights, wheels or flight sticks (ADR-407).
 - **Contrast of `kit`:** the muted text on `muted` (4.34:1: Avatar's fallback, `examples/chat`) and the focused destructive item of a menu in light (3.99:1) stay as shadcn/ui's, by the owner's decision.
 - **Looks:** `looks/aqua`'s Default and Link buttons keep macOS's accent at 2.8 to 4.6:1 (ADR-264); a date range under RTL reads start to end from the right, as in Chromium.
 - **Files and associations (ADR-262):** associations have no roles on Linux and Windows, and macOS cannot clear a user's default. On Windows, and on file systems without an atomic exchange (NFS, SMB, FAT), a store write between its check and the rename can be lost.
@@ -87,13 +89,14 @@ Out of scope for now, but kept open: a decision to add the platform items needs 
 - **3D** (exploratory, ADR first; transforms stay 2D until then): an application can already show its own 3D rendering through External textures
 - **Video decoded on the GPU** (VA-API, Vulkan Video, Media Foundation and VideoToolbox without a copy to memory): the decoders of ADR-415 and ADR-416 give each picture in memory. The frames that one leaves on the GPU would come in through the imports of External textures (dmabuf, Direct3D)
 - **Colour and cost of video pictures:** a scaled YUV frame costs 3 to 4 times an RGBA image on an integrated GPU (UHD 630: 4K at half size 14.5 ms against 3.9), and a frame drawn again is converted again (once per submitted frame into an RGBA texture would do). Only centred chroma siting; no transfer function, HDR, alpha plane or YUV dmabufs. VP9 in sRGB and AV1 with the identity matrix report `MatrixUnspecified` (the planes are G, B, R: it needs a value of `media.Matrix`, its own path in `gfx.YUV.ToRGBA` and in the shader, and goldens)
+- **More of video and audio:** captions, playback rate (keeping the pitch), picture-in-picture, HLS and DASH; no DRM (ADR-341)
 - **Functions of a server with any parameters**: functions marked `//tela:server` and a generator, a prototype on the local branch `proto-server-functions`. Today a call takes `ctx` and one value (ADR-377); the generator adds two files and a second name per function
 - **More browser APIs**, when an app needs them: push notifications (a page that is closed; needs a server and the service worker of `-offline`), passkeys (WebAuthn, beside `web.Sessions`), long computations off the page's thread (Go has one there; a Go program per worker starts in about 25 ms, takes 27 MB, needs no headers, and four divide a computation by 3.9 and a CPU frame by 3.1; what Tela could give them by itself is little: with WebGPU the page's thread has no drawing left to divide, on the CPU it is 40 to 70% of a frame; Go's own threads are a prototype, `GOWASM=threads`, golang/go#83098)
 - **ALSA without a sound server, and PipeWire's own protocol:** added to `internal/audio/device` when something needs them; PipeWire is reached through its PulseAudio server meanwhile
-- **Android / iOS:** touch, virtual keyboard, app lifecycle, safe areas
+- **Android / iOS:** an experiment on the local branches `experimental-mobile*`, not part of a phase; ADR numbers 390 to 399 are theirs
 - **Embedded web content:** a webview or HTML component (contradicts "no webview", ADR-001)
 - **Context-click selection in grid, tree and tag collections** (ADR-247): when Tela has such collections with selection, a right or Control click on an unselected item selects it first, as list boxes do.
-- **`tela add` and a component registry.** Picked up when `kit` has real users or a third party wants to publish components. `kit` is written meanwhile as self-contained files (no `internal/` imports, tokens instead of fixed colors), so a move to copied-source distribution stays cheap. Design questions for the ADR:
+- **`tela add` and a component registry.** Picked up when `kit` has real users or a third party wants to publish components. `kit` is written as separate files with tokens instead of fixed colors, but ten of them import `internal/core` or `internal/gfm` today (`grep tela/internal kit/*.go`): what they use needs a public form before they can be copied. Design questions for the ADR:
   - **Unit of distribution:** copied source (shadcn style), Go modules, or a hybrid (copied source for UI components, modules for logic-heavy packages)
   - **Registry format:** static JSON index plus files over HTTPS with content hashes, the Go module proxy, or a git repository
   - **Updates:** a lockfile with per-file hashes and a three-way `tela diff` / `tela update`, so local edits survive

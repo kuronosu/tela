@@ -450,7 +450,7 @@ type ToastIcons struct {
 // around the app, and the components below it show toasts with a handle
 // from [UseToast]:
 //
-//	tela.Main(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}, Theme: &theme})
+//	tela.Main(kit.App(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}}))
 //
 //	toast := kit.UseToast()
 //	toast.Success("Saved")

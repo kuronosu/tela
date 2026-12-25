@@ -14,7 +14,8 @@ import (
 type PrintResult struct {
 	// Printed is set when the user chose to print and the job reached the
 	// OS (the printer itself may still fail later, which is not
-	// reported). False with a nil error: the user canceled.
+	// reported). False with a nil error: the user canceled. A browser
+	// does not tell what the user chose: it is always set there.
 	Printed bool
 	// Paper is the paper the user chose, in logical pixels as it is named
 	// (portrait: A4 is 793.7 × 1122.5 whatever the orientation), where the
@@ -52,9 +53,9 @@ type PrintResult struct {
 // thread, exactly once: with Printed false and a nil error when the user
 // canceled, and with the error when the PDF could not be written or the
 // dialog could not be shown (errors.Is(err, [ErrUnsupported]): on Linux,
-// no XDG Desktop Portal with printing). The returned error says no app
-// runs, and done is then never called. Tests answer the dialog with
-// telatest's App.AnswerPrintDialog.
+// no XDG Desktop Portal with printing; in a browser, no PDF viewer). The
+// returned error says no app runs, and done is then never called. Tests
+// answer the dialog with telatest's App.AnswerPrintDialog.
 func Print(doc *tela.Document, done func(PrintResult, error), opts ...DialogOption) error {
 	switch {
 	case done == nil:

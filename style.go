@@ -104,7 +104,7 @@ func PaddingXY(x, y float32) StyleProp { return prop(style.PaddingXY(x, y)) }
 // Margin sets the margin of the four sides in pixels.
 func Margin(px float32) StyleProp { return prop(style.Margin(px)) }
 
-// Gap sets the row and column gap of a flex container in pixels.
+// Gap sets the row and column gap of a flex or grid container in pixels.
 func Gap(px float32) StyleProp { return prop(style.Gap(px)) }
 
 // Left sets the left inset of a positioned element in pixels.
@@ -156,8 +156,8 @@ func Radius(px float32) StyleProp { return prop(style.Radius(px)) }
 // Opacity sets the opacity from 0 (transparent) to 1.
 func Opacity(v float32) StyleProp { return prop(style.Opacity(v)) }
 
-// ZIndex sets an explicit z-index (it applies to positioned elements and
-// flex items).
+// ZIndex sets an explicit z-index (it applies to positioned elements and to
+// the items of flex and grid containers).
 func ZIndex(z int) StyleProp { return prop(style.ZIndexOf(int32(z))) }
 
 // Translate moves the element by x and y pixels without affecting layout.

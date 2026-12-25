@@ -46,7 +46,7 @@ its fields to `Prefs` and `changed`).
 | Tokens only | No `dark:` class: the neutrals are light and dark pairs of tokens. The few fixed colors are content (swatches, miniatures) | `theme.go` |
 | Picture cards as radios | `kit.RadioGroup` with `Render`: a button that takes `RadioState.Props` and `Indicator`, styled with `aria-checked:`, with arrows, roles and names | `controls.go`, `develop.go`, `safelight.go` |
 | Fields that depend on others | Quality only for JPEG and HEIC, the custom size only for "Custom", the watermark preview only when it is on | `export.go` |
-| Confirmations and toasts | `kit.AlertDialog` for Discard and sign out; Ctrl+S (Cmd+S) saves from any control | `savebar.go`, `window.go` |
+| Confirmations and toasts | `kit.AlertDialog` for Discard and sign out; Ctrl+S (Cmd+S) saves from any control | `savebar.go`, `account.go`, `window.go` |
 | A folder chooser with a fallback | `desktop.PickFolder`, and a toast where there is none | `state.go` |
 
 `lucide/` is a subset of Lucide made with `tela icons gen`. It also holds the

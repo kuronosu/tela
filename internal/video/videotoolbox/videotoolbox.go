@@ -206,7 +206,9 @@ type decoder struct {
 	file sysdec.Stream
 	now  sysdec.Stream // with the parameter sets that came in the packets
 	// fresh is whether the next packet starts again with the parameters of the file.
-	fresh           bool
+	fresh bool
+	// busy is whether the session got packets since it began, or since a Flush.
+	busy            bool
 	format, session ref // 0 until there are parameter sets
 	pool            planes.Pool
 	last            uintptr // the number of the last packet
@@ -278,6 +280,7 @@ func (d *decoder) units() bool { return d.file.Codec == media.H264 || d.file.Cod
 func (d *decoder) start(format ref) (err error) {
 	d.format = format
 	d.session, err = d.sys.open(format, pixelsOf(d.now.Params), d.id)
+	d.busy = false
 	return err
 }
 
@@ -313,7 +316,7 @@ func (d *decoder) Decode(at int64, data []byte) (before []sysdec.Picture, err er
 	if d.units() {
 		before, err = d.follow(data)
 	} else if d.session == 0 {
-		err = errors.New("the packet does not have the parameters")
+		err = d.again()
 	}
 	if err != nil {
 		return before, err
@@ -332,6 +335,7 @@ func (d *decoder) Decode(at int64, data []byte) (before []sysdec.Picture, err er
 		}
 	}
 	d.last++
+	d.busy = true
 	n := d.last
 	d.mu.Lock()
 	d.queue = append(d.queue, &packet{n: n, at: at, params: d.now.Params})
@@ -342,6 +346,18 @@ func (d *decoder) Decode(at int64, data []byte) (before []sysdec.Picture, err er
 	}
 	pictures, err := d.take(inFlight, false)
 	return append(before, pictures...), err
+}
+
+// again makes the session of VP9 or AV1 that a Reset ended.
+func (d *decoder) again() error {
+	if d.file.Codec == media.AV1 && d.file.Box == nil {
+		return errors.New("the packet does not have the parameters")
+	}
+	format, err := d.sys.describe(d.file)
+	if err != nil {
+		return err
+	}
+	return d.start(format)
 }
 
 // follow has the session decode with the parameter sets that a packet has, or those of
@@ -607,9 +623,12 @@ func (d *decoder) Flush() ([]sysdec.Picture, error) {
 		return nil, nil
 	}
 	d.sys.finish(d.session)
+	d.busy = false
 	return d.take(0, true)
 }
 
+// Reset ends the session of a stream that stops midway: the H.264 decoder in software
+// that Macs have fails at a key frame which does not follow what it had.
 func (d *decoder) Reset() error {
 	d.fresh, d.hidden = true, nil
 	d.mu.Lock()
@@ -620,6 +639,9 @@ func (d *decoder) Reset() error {
 		if p.image != 0 {
 			d.sys.release(p.image)
 		}
+	}
+	if d.busy {
+		d.stop()
 	}
 	return nil
 }

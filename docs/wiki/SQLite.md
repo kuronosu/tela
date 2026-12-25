@@ -61,7 +61,7 @@ WAL (write-ahead log) turns a write into appending to `app.db-wal`: it is what
 makes saving as the user types cheap. The `-wal` and `-shm` files belong to the
 database; copy all of them, or close the database first (a clean close folds
 the log into the main file). `db.Close()` when the app quits: `tela.Main`
-returns when the last window closes, so call it after.
+returns then, so call it after.
 
 ## Migrations
 

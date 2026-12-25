@@ -76,11 +76,11 @@ type ListBoxOptions[K comparable] struct {
 	// DisallowSelectAll turns off Ctrl+A (Cmd+A on a Mac) in a multiple
 	// selection.
 	DisallowSelectAll bool
-	// OnAction is called when an item is activated: with Enter, with a
-	// tap, or with a click when nothing is selected (SelectionBehavior
-	// "toggle") or the list does not select (SelectionMode "none"). With
-	// SelectionBehavior "replace" and a selection, a click selects and a
-	// double click or Enter runs the action.
+	// OnAction is called when an item is activated with a click, a tap or
+	// Enter. In a list that selects, with SelectionBehavior "toggle", they
+	// do it only while nothing is selected, and select after that; with
+	// "replace" a click selects, and a double click, a tap or Enter runs
+	// the action.
 	OnAction func(K)
 	// Orientation is "vertical" (the default; ArrowUp and ArrowDown move
 	// the focus) or "horizontal" (ArrowLeft and ArrowRight).

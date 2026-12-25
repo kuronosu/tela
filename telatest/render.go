@@ -97,7 +97,7 @@ func Render(root tela.Component, opts ...Option) (img *image.RGBA, err error) {
 
 // AriaSnapshot mounts root and returns its semantics tree as a Playwright
 // aria snapshot, without a trailing newline: the YAML `tela inspect --aria`
-// prints.
+// prints, without its [src=...].
 func AriaSnapshot(root tela.Component, opts ...Option) (yaml string, err error) {
 	cfg, size, err := headlessSetup(root, opts)
 	if err != nil {

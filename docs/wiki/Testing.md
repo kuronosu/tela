@@ -55,13 +55,17 @@ running the cleanups of its effects. Options configure it:
 | [`telatest.Scale`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Scale) | Display scale; goldens are `w*scale` by `h*scale` pixels |
 | [`telatest.Dark`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Dark) | The system prefers dark: `dark:` classes apply |
 | [`telatest.ColorScheme`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#ColorScheme)(s) | The app's color scheme, like `tela.App.ColorScheme` (`tela.Light`, `tela.Dark`, `tela.System`) |
+| [`telatest.Theme`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Theme)(t) | The app's [theme](Theming): `telatest.Theme(kit.Theme())` for a screen of `kit` |
 | [`telatest.ReducedMotion`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#ReducedMotion) | The system asks for reduced motion |
 | [`telatest.ClassicScrollbars`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#ClassicScrollbars), [`telatest.InstantScroll`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#InstantScroll), [`telatest.RootClass`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#RootClass) | The `tela.App` fields of the same name |
-| [`telatest.NoDev`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#NoDev) | Turns dev mode off, to test what a release build does. Apps run in dev mode by default: a dev error (an unknown class) **fails the test** at the action that triggered it, a dev panic (an unknown role, a hook outside its component) fails it like any panic, and a dev warning (a list without keys, nil dependencies...) is a test log line. `TELA_DEV=1` or `TELA_DEV=0` overrides the option. |
+| [`telatest.NoDev`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#NoDev) | Turns dev mode off, to test what a release build does. Apps run in dev mode by default: a dev error (an unknown class) **fails the test** at the action that triggered it, a dev panic (an unknown role, a hook outside its component) fails it like any panic, and a dev warning (a list without keys, dependencies that cannot be compared...) is a test log line. `TELA_DEV=1` or `TELA_DEV=0` overrides the option. |
 | [`telatest.AllowDev`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#AllowDev) | Substrings of dev errors that do not fail the test |
 | [`telatest.Timeout`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Timeout) | How long waits last before failing (default 5 s of wall-clock time) |
 | [`telatest.Debug`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Debug), [`telatest.DebugClock`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#DebugClock) | Debug overlays drawn into screenshots; see [CLI](CLI#debug-overlays) |
 | [`telatest.CheckDamage`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#CheckDamage) | Compares every frame with a full rendering (for tests of rendering) |
+| [`telatest.URL`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#URL)(path) | Runs the app at an address, as in a browser: `app.URL()`, `BrowserBack` and `BrowserForward` follow the [router](Routing) |
+
+The sections below have the options of what they are about.
 
 [`telatest.MountFunc`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#MountFunc)(t, fn) is `Mount(t, tela.C(fn))`, for a test
 that mounts a function (a closure written in the test, or the private
@@ -69,8 +73,9 @@ function of a component). To mount a component with a public wrapper, as
 above, pass the wrapper's result: `Mount(t, Counter())`.
 
 An `App` is used from the goroutine of its test. State setters and `tela.Post`
-may be called from any goroutine; do not mount apps that use `Post` from
-parallel tests.
+may be called from any goroutine. In parallel tests each app gets the functions posted
+from its test's goroutine and from its `UseGo` goroutines; one that posts from another
+(a `go` statement, a `time.AfterFunc`) belongs in a test that is not parallel.
 
 ## Locators
 
@@ -136,9 +141,9 @@ ones send key events to the focused element.
 enabled, in view (it scrolls it into view) and not covered by another element.
 Before and after, the app is *settled*: pending state updates are applied and
 frames run until nothing is dirty and no animation or scroll fling is running.
-An app that never goes quiet (an endless animation, a goroutine that sets state
-all the time) is not waited for: it is logged once and actions then run only a
-few frames. This is decided in app time, so a slow machine never cuts a finite
+Infinite animations (`animate-spin`) are not waited for. Neither is an app that never
+goes quiet otherwise (a goroutine that sets state all the time): it is logged once and
+actions then run only a few frames. This is decided in app time, so a slow machine never cuts a finite
 animation short.
 
 ## Expectations
@@ -154,7 +159,7 @@ arrives.
 | [`App.ExpectCount`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.ExpectCount)(l, n) | The locator matches exactly `n` elements |
 | [`App.ExpectFocused`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.ExpectFocused) | The located element has the keyboard focus |
 | [`App.ExpectValue`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.ExpectValue) | The located text field holds the value |
-| [`App.Expect`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Expect)(l, states...) | The located element has all the states: [`telatest.Checked`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Checked), `Pressed`, `Selected`, `Expanded`, `Disabled`, `Focused`, `Invalid` (each takes a `bool`), [`telatest.Sort`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Sort)(order), [`telatest.Current`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Current)(token), [`telatest.HasName`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#HasName) and [`telatest.HasValue`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#HasValue); the widget properties the aria snapshot does not print, [`telatest.HasPopup`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#HasPopup)(kind), [`telatest.ActiveDescendant`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#ActiveDescendant)(loc) (or [`NoActiveDescendant`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#NoActiveDescendant)()) and [`telatest.Controls`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Controls)(loc), where `loc` locates the one element the reference must point to. The failure shows the element's actual states and its aria line |
+| [`App.Expect`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Expect)(l, states...) | The located element has all the states: [`telatest.Checked`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Checked), `Pressed`, `Selected`, `Expanded`, `Disabled`, `Focused`, `Invalid` (each takes a `bool`), [`telatest.Sort`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Sort)(order), [`telatest.Current`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Current)(token), [`telatest.HasName`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#HasName) and [`telatest.HasValue`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#HasValue); the widget properties the aria snapshot does not print, [`telatest.HasRange`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#HasRange)(now, min, max), [`telatest.HasPopup`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#HasPopup)(kind), [`telatest.ActiveDescendant`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#ActiveDescendant)(loc) (or [`NoActiveDescendant`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#NoActiveDescendant)()) and [`telatest.Controls`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Controls)(loc), where `loc` locates the one element the reference must point to. The failure shows the element's actual states and its aria line |
 | [`App.ExpectAria`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.ExpectAria) | The aria snapshot equals the YAML (dedented, so a raw string may be indented) |
 | [`App.WaitFor`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.WaitFor)(what, cond) | `cond()` reports true: for conditions locators cannot see |
 | [`App.ExpectIdle`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.ExpectIdle) | Nothing asks for a frame or waits for a deadline: a forgotten `UseInterval`, an endless animation or a toast's timer fail it, naming what is pending |
@@ -216,7 +221,7 @@ app.ExpectAccessible(telatest.DisableRules("target-size"))
 
 The rules have axe's IDs (`aria-command-name`, `aria-input-field-name`, `aria-toggle-field-name`, `aria-dialog-name`, `aria-required-attr`, `aria-valid-attr-value`, `focus-order-semantics`, `target-size`...); [`telatest.Rules()`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Rules) lists them with their impact and tags. Options follow `@axe-core/playwright`: `WithRules(ids...)` and `WithTags("wcag2aa")` run only those, `DisableRules(ids...)` accepts one rule's violations for one call, and `Exclude(locator)` leaves out a subtree. [`App.Audit`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Audit) returns the `[]Violation` instead of failing. `target-size` is WCAG 2.2's 2.5.8: 24x24 CSS pixels, or a 24 px circle with no other target in it; inline links and disabled controls are exempt.
 
-Six more rules look at what is on screen rather than at the tree: `color-contrast` (WCAG 1.4.3, on the colors the frame composites) and `click-events-have-key-events` run by default; `text-clipped`, `text-overlap`, `target-overlap` and `focus-visible` (Tab through the screen and compare frames) run when you name them, with `WithRules` or `WithTags("layout")`, since a layout check judges one window size. Each is a heuristic that skips what it cannot judge (text over an image or gradient, truncation on purpose, overlays, text fields' caret); [`tela check` and `tela verify`](CLI#tela-check-and-tela-verify) run them all over a package's screens in light and dark, at several widths, with large text, right-to-left and in another language.
+Six more rules look at what is on screen rather than at the tree: `color-contrast` (WCAG 1.4.3, on the colors the frame composites) and `click-events-have-key-events` run by default; `text-clipped`, `text-overlap`, `target-overlap` and `focus-visible` (Tab through the screen and compare frames) run when you name them, with `WithRules` or, for the first three, `WithTags("layout")`, since a layout check judges one window size and the last one moves the focus. Each is a heuristic that skips what it cannot judge (text over an image or gradient, truncation on purpose, overlays, text fields' caret); [`tela check` and `tela verify`](CLI#tela-check-and-tela-verify) run them all over a package's screens in light and dark, at several widths, with large text, right-to-left and in another language.
 
 ## The clock
 
@@ -301,6 +306,16 @@ app awake without matching text. A `tela.UseGo` goroutine that has not
 returned is pending too (`PendingGo`): nothing waits for it, as it may live as
 long as its component, and `ExpectIdle` does not count it.
 
+### Canvases and textures
+
+A [canvas](Canvas) that asks for frames with `RequestFrame` moves with `Advance`. For a
+[texture](Hooks#external-textures-usetexture) the test plays what renders it:
+`app.TextureSize(loc)` is the size to render at, and `app.SubmitTexture(loc, img)` (or
+`SubmitTextureYUV`) shows a frame. When the app has a goroutine that loops on
+`NextFrame`, `app.StepTexture(loc)` runs one frame and waits until that goroutine has
+rendered it, so a golden does not depend on timing. `telatest.WithTextureDevice` plays
+the GPU that imports the app's buffers.
+
 ## Goldens
 
 [`App.Golden`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Golden) compares the window's pixels with `testdata/<name>` next
@@ -342,8 +357,8 @@ func Thumbnail() (*image.RGBA, error) {
 ## Testing the app as it runs
 
 [`telatest.MountApp`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#MountApp)(t, App) mounts `App.Root` in a window configured like
-the app: its size, `RootClass`, `ColorScheme`, `Theme`, `ClassAliases`,
-scrollbar and scroll settings and `Dev`. It is the same `App` that
+the app: its size, `RootClass`, `ColorScheme`, `Theme`, `ClassAliases`, `Fonts`,
+`Hyphenation`, scrollbar and scroll settings and `Dev`. It is the same `App` that
 `tela.Main(App)` runs and that `tela snapshot` reads from the package, so the
 test, the PNG and the window agree; options after it override the app:
 
@@ -360,12 +375,12 @@ func TestNotes(t *testing.T) {
 something else (a struct component, a [`tela.Preview`](https://pkg.go.dev/github.com/kuronosu/tela#Preview)) in the app's window:
 `telatest.Mount(t, Previews["mocked"], telatest.FromApp(App))`.
 
-`MountApp` also applies the fields of the OS window: `Title`, the size
-limits, `FixedSize`, `Frameless`, `AlwaysOnTop`, `Hidden`, `Icon`, `TitleBar`,
-`Backdrop`, `Placement` and `OnClose` (`FromApp` does not, so tools that only render the screen see it
-visible). The options `telatest.Title`, `MinSize`, `MaxSize`, `FixedSize`,
-`Frameless`, `AlwaysOnTop`, `StartHidden`, `Icon`, `TitleBar`, `Backdrop`,
-`Placement`, `OnClose` and `Screen` (the size of the fake screen that maximized windows fill) set them by
+`MountApp` also applies the fields of the OS window: `Title`, `AppID`, the size
+limits, `FixedSize`, `Frameless`, `TitleBarOverlay`, `Transparent`, `AlwaysOnTop`, `Hidden`,
+`Icon`, `TitleBar`, `Backdrop`, `Placement`, `OnClose` and `OnQuit` (`FromApp` applies only
+`Transparent`, so tools that only render the screen see it visible). The options `telatest.Title`, `AppID`,
+`MinSize`, `MaxSize`, `FixedSize`, `Frameless`, `TitleBarOverlay`, `Transparent`,
+`AlwaysOnTop`, `StartHidden`, `Icon`, `TitleBar`, `Backdrop`, `Placement`, `OnClose`, `OnQuit` and `Screen` (the size of the fake screen that maximized windows fill) set them by
 hand for `Mount`.
 
 A tool that drives the app from another program (Appium, FlaUI, XCUITest, dogtail)
@@ -509,6 +524,9 @@ func TestDropFiles(t *testing.T) {
 
 	if app.DropFiles(telatest.ByTestID("drop"), path) == tela.DropNone {
 		t.Fatal("the drop was refused")
+	}
+	if len(dropped) != 1 || dropped[0] != path {
+		t.Errorf("dropped %v", dropped)
 	}
 }
 ```

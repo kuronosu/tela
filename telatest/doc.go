@@ -300,8 +300,8 @@
 // unless a [Tolerance] is given (Tela renders the same pixels on every
 // platform); [App.GoldenScales] makes one golden per display
 // scale. TELA_UPDATE=1 go test regenerates goldens.
-// [App.AriaSnapshot] returns the YAML that `tela inspect` prints, and
-// [App.ExpectAria] and [App.AriaGolden] compare it.
+// [App.AriaSnapshot] returns the YAML that `tela inspect` prints, without
+// its [src=...], and [App.ExpectAria] and [App.AriaGolden] compare it.
 //
 // # Debug overlays
 //

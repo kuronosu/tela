@@ -430,7 +430,7 @@ func CompactDisplay(m CompactDisplayMode) NumberOption {
 }
 
 // Number formats v for the Formatter's locale: grouping, decimal
-// separator and digits follow it ("1.234,5" in Spanish, "1,234.5" in
+// separator and digits follow it ("1.234,5" in German, "1,234.5" in
 // English); see [NumberOption] for percentages, currencies, signs and
 // notations.
 func (f Formatter) Number(v float64, opts ...NumberOption) string {
@@ -449,7 +449,7 @@ func (f Formatter) formatNumber(v any, c numberConfig) string {
 // Lists.
 
 // List joins items as a sentence fragment for the Formatter's locale:
-// "a, b and c" in English, "a, b y c" in Spanish, "a、b、c" in Japanese. A
+// "a, b, and c" in English, "a, b y c" in Spanish, "a、b、c" in Japanese. A
 // single item is returned as is, an empty list is "". Locales without
 // data use English patterns.
 func (f Formatter) List(items []string) string {
@@ -499,6 +499,6 @@ func FormatDateTime(t time.Time, dateStyle, timeStyle DateStyle) string {
 	return Formatter{}.DateTime(t, dateStyle, timeStyle)
 }
 
-// FormatList joins items for the current locale ("a, b and c"); see
+// FormatList joins items for the current locale ("a, b, and c"); see
 // [Formatter.List].
 func FormatList(items []string) string { return Formatter{}.List(items) }

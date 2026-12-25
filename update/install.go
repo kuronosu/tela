@@ -25,8 +25,8 @@ const MarkerName = "tela-install.json"
 //	  "format": "zip",
 //	  "appID": "com.example.notes",
 //	  "version": "1.2.0",
-//	  "exe": "Notes.exe",
-//	  "files": ["Notes.exe", "LICENSE.txt", "tela-install.json"]
+//	  "exe": "notes.exe",
+//	  "files": ["notes.exe", "LICENSE.txt", "tela-install.json"]
 //	}
 //
 // Apply replaces only the entries of the folder that the old and the new

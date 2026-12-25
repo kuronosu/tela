@@ -45,7 +45,7 @@ Each finding is printed with its source line, so that it can be opened:
 	settings.go:42: color-contrast (serious): text is #9f9fa9 on #ffffff: contrast 2.63:1, text needs 4.5:1 (WCAG 2.2 AA 1.4.3)
 	    element: text "Quarterly revenue" in p (class "text-sm text-zinc-400")
 	    fix: raise the contrast to 4.5:1: ...
-	    in: Overview, light, dark
+	    in: Overview / light, dark
 
 The line is where the app made the element (a library component's is the
 line that wrote it); a finding of a preview has the preview's name in
@@ -85,7 +85,7 @@ each rule says what it does not see:
 	click-events-have-key-events
 	                 an element with a click handler that cannot take the
 	                 focus (not inside or around something that can)
-	aria-*, role-img-alt, focus-order-semantics, set-position
+	aria-*, role-img-alt, focusable-name, focus-order-semantics, set-position
 	                 the names, states and references of the semantics tree
 
 Flags:

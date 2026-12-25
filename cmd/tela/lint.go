@@ -36,8 +36,8 @@ Rules, each with the message and the "did you mean" of dev mode:
 	role    h.Role with an unknown ARIA role
 	aria    h.AriaCurrent, h.AriaSort, h.AriaHasPopup, h.AriaOrientation and
 	        h.AriaAutoComplete with a value outside their tokens
-	prop    h.Dir, h.Type (and the Type of kit.Button and kit.Input) and
-	        tela.Ease with a value they do not take
+	prop    h.Dir, h.Lang, h.Type (and the Type of kit.Button and kit.Input)
+	        and tela.Ease with a value they do not take
 	key     two siblings with the same constant h.Key; the items of an
 	        h.Map or h.MapIndex without a key
 	hooks   a hook called conditionally, in a loop, after an early return,
@@ -101,7 +101,8 @@ Flags:
 
 	-json    print the findings as a JSON array of objects with file, line,
 	         col, rule, severity ("error", or "warning" for what dev mode only
-	         warns about), message and, when there is one, suggestion
+	         warns about), message and, when there is one, suggestion, and
+	         fixable (true) when -fix has a fix for it
 	-tests   lint the _test.go files too
 	-fix     apply the fixes of the findings that have one (the fragment,
 	         stale-set and migrate rules), rewriting the files

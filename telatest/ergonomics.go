@@ -26,12 +26,13 @@ func MountFunc(tb testing.TB, fn func() tela.Node, opts ...Option) *App {
 
 // MountApp shows app.Root in a headless window configured like the app,
 // the way [tela.Main] shows it in a real one, and returns the running app.
-// The size, root class, color scheme, theme, class aliases, scrollbar
-// and scroll settings and Dev of the app apply (see [FromApp]), and so do
-// the fields of the OS window: Title, AppID, the size limits, FixedSize,
-// Frameless, AlwaysOnTop, Hidden, Icon, Placement and OnClose (see
-// [Title], [MinSize], [Frameless], [StartHidden], [Placement] and
-// [OnClose], the options that set them by hand). A Hidden app starts with
+// The size, root class, color scheme, theme, class aliases, fonts,
+// scrollbar and scroll settings and Dev of the app apply (see [FromApp]),
+// and so do the fields of the OS window: Title, AppID, the size limits,
+// FixedSize, Frameless, TitleBarOverlay, Transparent, AlwaysOnTop, Hidden,
+// Icon, TitleBar, Backdrop, Placement, OnClose and OnQuit (see [Title],
+// [MinSize], [Frameless], [StartHidden], [Placement] and [OnClose], the
+// options that set them by hand). A Hidden app starts with
 // its window hidden, and without an OnClose the app quits when its main
 // window is asked to close ([App.RequestClose], [App.ExpectQuit]). The
 // options override all of them. It fails the test when app.Root is nil.

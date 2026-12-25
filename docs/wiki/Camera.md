@@ -88,6 +88,7 @@ during the call; `f.Image()` is a copy to keep.
 | `camera.ErrNoCamera` | There is none, or it was unplugged |
 | `camera.ErrInUse` | Another program has it, or another `UseCamera` of the app |
 | `camera.ErrUnsupported` | No camera on this system, or in this browser |
+| `camera.ErrNotOpen` | Only of `Photo` and `JPEG`: the camera is closed or still starting |
 
 ## Privacy
 
@@ -133,7 +134,7 @@ that other programs make.
 - The ID is the same after a restart, on the same port. On another port a camera without a
   serial number may have another.
 - An N edition of Windows needs its Media Feature Pack, and a Windows Server the feature
-  Server-Media-Foundation: without them `Err` is `camera.ErrUnsupported` and says so.
+  Server-Media-Foundation: without them `Err` is `camera.ErrUnsupported`.
 - An [MSIX](CLI#msix) declares the camera with `tela.Services{Camera: "why"}`.
 
 ## On macOS

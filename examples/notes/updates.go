@@ -13,12 +13,12 @@ import (
 )
 
 // Updates (package update). Where Notes's updates are and the key
-// that signs them are given when the program is packaged, with the linker's
-// -X flag on these variables:
+// that signs them are given when the program is packaged, in this folder, with
+// the linker's -X flag on these variables:
 //
 //	tela package -os linux,windows,darwin -arch amd64 -version 1.1.0 \
 //	    -ldflags "-X main.updateURL=https://telaui.dev/notes/manifest.json -X main.updateKey=ed25519:..." \
-//	    ./examples/notes
+//	    .
 //
 // Without them (go run, tela dev, the tests) Notes does not check for
 // updates. With them it checks once at start, on a goroutine of its own

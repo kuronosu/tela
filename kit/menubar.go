@@ -50,7 +50,8 @@ type MenubarMenu[K comparable] struct {
 	Label string
 	// AccessKey is the menu's access key, a letter or a digit: Alt and the
 	// key open the menu (see Menubar's "Keyboard"); 0 leaves it to the
-	// bar, which gives each menu one. It reaches a native bar too.
+	// bar, which gives each menu one when it is the window's. It reaches a
+	// native bar too.
 	AccessKey rune
 	// Disabled makes the menu impossible to open.
 	Disabled bool
@@ -107,8 +108,8 @@ type MenubarMenu[K comparable] struct {
 // OS's window menu bar: the menus are given to the window
 // (desktop.MenuBar) and the component draws nothing where it is. A window
 // has a native bar on Windows when it has the OS's title bar; a frameless
-// window (kit.TitleBar draws its own), Linux, and a window of a tree with no
-// running app have none, and there the drawn bar replaces it: the native
+// window (kit.TitleBar draws its own), Linux, macOS (which has the app's bar,
+// below), and a window of a tree with no running app have none, and there the drawn bar replaces it: the native
 // attempt reports it after the component's first frame, so the drawn bar
 // appears one frame later. A bar's own Native setting wins over the app's.
 //

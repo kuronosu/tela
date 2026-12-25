@@ -17,8 +17,8 @@ func Card() tela.Node {
 
 One class serves both schemes: `bg-card` is white in the light scheme and
 near-black in the dark one, without a `dark:` pair. Tokens work with every
-color utility (`bg-`, `text-`, `border-` and its sides, `outline-`, `ring-`,
-`ring-offset-`, `inset-ring-`, `shadow-`, `inset-shadow-`, `drop-shadow-`,
+color utility (`bg-`, `text-`, `border-` and its sides, `divide-`, `fill-`,
+`stroke-`, `outline-`, `ring-`, `ring-offset-`, `inset-ring-`, `shadow-`, `inset-shadow-`, `drop-shadow-`,
 `text-shadow-`, `decoration-`, `caret-`, `from-`/`via-`/`to-`), with the
 opacity modifier (`ring-ring/50`, `bg-primary/[0.85]`), under any variant
 (`hover:bg-accent`, `placeholder:text-muted-foreground`,
@@ -86,7 +86,7 @@ func main() {
   shadcn/ui v4's theme. The default, 0, keeps Tailwind's radius scale; set 10
   for shadcn/ui's look.
 - **Fonts.** `FontSans` is the family put before the stack of `font-sans` and
-  of the default text, `FontMono` before that of `font-mono` (code, kbd, pre).
+  of the default text, `FontMono` before that of `font-mono` (the font of `Code` too).
   The stacks are the generic names `ui-sans-serif, system-ui, sans-serif` and
   `ui-monospace, monospace`, which resolve to the system's fonts or to the
   app's own ([Fonts](Fonts)).

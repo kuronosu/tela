@@ -173,10 +173,11 @@ func main() { tela.Main(App) }
 |---|---|
 | `Width`, `Height` | The size of the window, unless `--size` is given (both must be set; otherwise 960x640) |
 | `RootClass`, `ColorScheme`, `Theme`, `ClassAliases` | Applied, as in the window; the app's `ColorScheme` overrides `--dark`, as it overrides the system in a window, and a preview's `Theme` and `ColorScheme` override the app's |
-| `ClassicScrollbars`, `InstantScroll`, `NativeMenus`, `IgnoreTextScale`, `ThemeTransitions`, `Dev` | Applied (`Dev` false silences the dev messages) |
+| `Fonts`, `Hyphenation`, `ClassicScrollbars`, `InstantScroll`, `NativeMenus`, `IgnoreTextScale`, `ThemeTransitions`, `Transparent`, `Dev` | Applied (`Dev` false silences the dev messages) |
 | `Root` | The screen when the package has no `Preview` or `Previews`; otherwise ignored |
 | `Title`, `AppID`, `DevState` | Ignored (`DevState` is for `tela dev`) |
-| `MinWidth`, `MinHeight`, `MaxWidth`, `MaxHeight`, `FixedSize`, `Frameless`, `AlwaysOnTop`, `Hidden`, `Icon`, `TitleBar`, `Backdrop`, `Placement`, `OnClose` | Ignored: they shape the OS window, not its content. The windows a `tela.Window` opens are not rendered (the main window only), and the `desktop` calls return an error (no running app) |
+| `Publisher`, `Description`, `Category`, `Schemes`, `FileTypes`, `Services` | Ignored: they are [the packages'](#the-declaration-and-the-version) |
+| `MinWidth`, `MinHeight`, `MaxWidth`, `MaxHeight`, `FixedSize`, `Frameless`, `TitleBarOverlay`, `AlwaysOnTop`, `Hidden`, `Icon`, `TitleBar`, `Backdrop`, `Placement`, `OnClose`, `OnQuit` | Ignored: they shape the OS window, not its content. The windows a `tela.Window` opens are not rendered (the main window only), and the `desktop` calls reach the fake desktop of `telatest`: nothing is shown on yours and no dialog is answered |
 
 [`telatest.MountApp`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#MountApp)(t, App) mounts the same `App` in a test, and
 [`telatest.FromApp`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#FromApp)(App) gives the options of an `App` to
@@ -220,10 +221,10 @@ CGO_ENABLED=0 go test ./...
 | `-template name` | What to start from: `counter` (the default), `web`, `notes`, `settings` or `dashboard`; see below |
 | `-skip-deps` | Do not run `go get` and `go mod tidy` (offline, or no `go` command); the command prints what to run |
 
-The app requires the `tela` module at the version of the `tela` binary when
-that is a release (`go install ...@v0.9.1` gives apps on v0.9.1), and at the
-latest release when the binary was built from a checkout. A directory that is
-not empty is refused and left untouched.
+The app requires the `tela` module at the version of the `tela` binary
+(`go install ...@v0.9.1` gives apps on v0.9.1; a binary built from a clean
+checkout, that commit), and at the latest release when the binary has none. A
+directory that is not empty is refused and left untouched.
 
 ### Files for coding agents
 
@@ -305,9 +306,9 @@ tela snapshot --film 600ms --every 50ms --apng motion.png -o motion-sheet.png ./
 The output is a **contact sheet**: a grid of the frames, each scaled down and
 captioned with its time (`0 ms`, `50 ms`...). More than 24 frames are sampled
 evenly for the sheet, the first and last always in it. A film is at most 60
-frames and 30 s, so `SPAN / every` must stay within 60. `--apng` also writes
-every frame as an **animated PNG**, which plays in browsers and image viewers;
-browsers play frames shorter than 20 ms slower than asked.
+frames and 30 s, the first at 0 ms, so `SPAN / every` must stay within 59.
+`--apng` also writes every frame as an **animated PNG**, which plays in browsers
+and image viewers; browsers play frames shorter than 20 ms slower than asked.
 
 A film starts at the mount, or with `--click`, `--hover` or `--press` at an
 action: the screen is settled first, the action runs, and the first frame is
@@ -403,8 +404,8 @@ Windows and macOS (13 or later).
 
 A component whose hooks changed (one added, removed or of another type) starts
 fresh, with its children. A component you rename keeps its state when it stays
-at the same place in the tree with the same hooks; another component that takes
-its place does not. Every value of yours that cannot be kept is named once on
+at the same place in the tree, declared at the same line of the same file, with
+the same hooks; another component that takes its place does not. Every value of yours that cannot be kept is named once on
 the terminal, and `-v` lists at each reload every slot that reset, Tela's own
 included (a press, a hover, a timer). Animations restart from rest and effects
 run again, as on a new mount. State outside the tree (package variables,
@@ -476,12 +477,11 @@ the tray and the windows a
 [`tela.Window`](Windows-and-Desktop#several-windows) opens. Those windows are
 matched across a reload by their place in the tree, so a preferences window
 stays where it was while you edit its content (it opens anew if its
-`Frameless`, `FixedSize`, `Modal` or parent changed). A window hidden to the
-tray stays hidden, and trays and notifications are not duplicated by the effects
-that run again. Known limits: a window that a new build opens only later (from
-an effect) closes and reopens on reload, and a dialog opened at startup shows
-again on every reload. What differs for drags, global shortcuts, single instance
-and link registration is in
+`Frameless`, `TitleBarOverlay`, `Transparent`, `FixedSize`, `Modal` or parent
+changed). A window hidden to the tray stays hidden, and trays and notifications are not duplicated by the effects
+that run again. A window that an effect opens when the app starts keeps its place
+too, and a dialog opened at startup is not shown again on every reload. What
+differs for drags, global shortcuts, single instance and link registration is in
 [Desktop Integration](Desktop-Integration#under-tela-dev).
 
 **Windows and Microsoft Defender:** Defender scans every new executable on its
@@ -599,7 +599,7 @@ Anything computed (`"p-" + strconv.Itoa(n)`) is skipped, never guessed.
 | `class` | Unknown, unsupported and invalid classes in `h.Class` and `h.Exit`, the `Class` and `...Class` fields of `kit` components, the string fields of `kit` recipes, `App.RootClass`, `telatest.RootClass` and the values of `ClassAliases`. Aliases and theme colors declared in the linted packages are known, so lint `./...` and write color names as constants |
 | `role` | `h.Role` with a role that is not a WAI-ARIA 1.2 role |
 | `aria` | `h.AriaCurrent`, `h.AriaSort`, `h.AriaHasPopup`, `h.AriaOrientation` and `h.AriaAutoComplete` with a value outside their tokens |
-| `prop` | `h.Dir`, `h.Type`, the `Type` of `kit.Button` and `kit.Input`, and `tela.Ease`, with a value they do not take |
+| `prop` | `h.Dir`, `h.Lang`, `h.Type`, the `Type` of `kit.Button` and `kit.Input`, and `tela.Ease`, with a value they do not take |
 | `key` | Two siblings with the same constant key, and an `h.Map` or `h.MapIndex` whose function returns elements without a `Key`. Severity `warning`, as in dev mode |
 | `hooks` | A hook called conditionally, in a loop, after an early return, outside a component or a custom hook (`UseXxx` or `useXxx` that calls a hook), or in a function literal that is not a component; and a component that uses hooks called directly instead of through `tela.C`, `tela.CP` or an element |
 | `fragment` | `h.Fragment(x)` of a single child: write `x`. Reported, with a fix, only where removing the wrapper still type-checks and keeps the child's state |
@@ -627,7 +627,7 @@ only a reason: `//tela:ignore -- generated`) covers every rule.
 
 | Flag | Does |
 |---|---|
-| `-json` | Prints the findings as a JSON array of `{file, line, col, rule, severity, message, suggestion}` (`suggestion` only when the message proposes a replacement; `severity` is `error` or `warning`; `[]` when there is nothing) |
+| `-json` | Prints the findings as a JSON array of `{file, line, col, rule, severity, message, suggestion, fixable}` (`suggestion` only when the message proposes a replacement; `fixable` only when `-fix` has a fix; `severity` is `error` or `warning`; `[]` when there is nothing) |
 | `-tests` | Lints the `_test.go` files too (by default they are skipped: tests often use a wrong class on purpose) |
 | `-fix` | Applies the fixes of the findings that have one (the `fragment`, `stale-set` and `migrate` rules): the files are rewritten and formatted with gofmt, an import that the fix left unused is removed, and a file whose fixed text would not parse is left as it was. It prints `fixed N findings in M files` on standard error and reports what is left. Review the result with `git diff` |
 
@@ -843,8 +843,9 @@ writes `checkout_flow_test.go` in the package (or `path`, a `_test.go` file in
 its directory), then runs `go vet` and `go test` on it and reports the result
 with the source. It records the acting calls since the screen was last mounted:
 `click`, `fill`, `press`, `hover`, `scroll`, `drag`, `wait`, `resize`, the
-actions of `film`, and `prefer` where `telatest` has the method (dark mode,
-reduced motion, high contrast, text scale, locale). `open` starts another mount
+actions of `film`, and `prefer` (dark mode, reduced motion, high contrast, the
+coarse pointer, text scale, locale; a direction is a mount of its own). `open`
+starts another mount
 in the same test; a change of the Go source starts the recording over. Each
 action is the `telatest` call for it:
 
@@ -922,6 +923,7 @@ because the app, its clock and its window are yours and `tela dev`'s:
 | `film` | Takes the frames the window presents every `every` ms of real time over `span` ms, after an `action` or not; `apng` writes in the module of `tela dev`'s package |
 | `test` | Writes the acting calls since the last build as a `telatest` test, which mounts the screen headlessly at the window's size and scale. Another window is `app.Window(title)`, and a window resized or a system gone dark between two actions is replayed. The app's state when recording started is not in the test: act from a fresh start. An action that failed part-way, or on a window whose title another one has, ends the recording: the test holds what came before |
 | `resize`, `open`, `prefer` | Not available: the window and the system's preferences are yours; use the headless server |
+| `check`, `verify` | Not served: they judge the package's source, not a window; use the headless server, or [the commands](#tela-check-and-tela-verify) |
 
 `[src=]` is known only for what the app built since the first call: an element
 built earlier has none until it rebuilds. Paths are relative to the directory
@@ -1290,8 +1292,8 @@ They are checked before anything is built (the schemes and file types as
 costs no build. The icon is `icon.svg` or `icon.png` (512 px or more) in the
 package's folder, or `-icon`. The version is `-version`, else the module's
 version as the go command stamps it, else `0.0.0`.
-Each Linux package holds the program as `usr/bin/<name>` with its freedesktop.org
-metadata: `<AppID>.desktop` (`StartupWMClass` is the app ID, which Tela sets as
+Each Linux package holds the program as `usr/bin/<name>` (`/app/bin/<name>` in
+the flatpak) with its freedesktop.org metadata: `<AppID>.desktop` (`StartupWMClass` is the app ID, which Tela sets as
 the Wayland app ID and the X11 class; `MimeType` has the file types and schemes
 the app opens), the AppStream `<AppID>.metainfo.xml`, a shared-mime-info package
 for the file types and the icon in the hicolor theme.
@@ -1498,6 +1500,7 @@ App Installer installs only signed packages, and the server must send the files
 with their types (`application/msix`, `application/appinstaller`). package
 `update` reports `ErrManaged` in an MSIX install: the `.appinstaller` updates
 it. Without the flag, tela says that no `.appinstaller` was written.
+
 ### Signing
 
 Linux packages have no signing tool to run: `-sign` does nothing there and says
@@ -1640,6 +1643,7 @@ fading ones. The CLI does not draw overlays.
 | `TELA_BACKEND=...` | Chooses the window backend: `wayland`, `x11` (Linux), `win32` (Windows) or `cocoa` (macOS), or `headless`. On Linux, Wayland is tried first by default, then X11 |
 | `TELA_CHECK_DAMAGE=1` | In `telatest`, compares every frame with a full rendering (slow) |
 | `TELA_RENDERER=cpu`, `gpu` | In a build with `-tags telagpu`, chooses who draws the windows (default: the GPU when a device initializes) |
+| `TELA_GPU_DEVICE=...` | In such a build, chooses the GPU: its index, or a part of its name |
 
 ## For agents
 

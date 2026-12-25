@@ -284,7 +284,7 @@ func Spring(opts ...AnimationOption) AnimationOption { return core.Spring(opts..
 //	        Text(msg))
 //	}
 //
-//	Presence(If(saved, tela.C(func() tela.Node { return Toast("Saved") })))
+//	Presence(If(saved, tela.CP(Toast, "Saved")))
 func UsePresence() (present bool, done func()) { return core.UsePresence() }
 
 // UsePresenceTween is the entrance and the exit of a component inside a

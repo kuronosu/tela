@@ -160,8 +160,8 @@ down) and at least two stops from [`tela.Stop`](https://pkg.go.dev/github.com/ku
 [`tela.StopAt`](https://pkg.go.dev/github.com/kuronosu/tela#StopAt) (a percentage of the gradient line). Colors interpolate in Oklab,
 like Tailwind v4.
 
-The same goes for `bg-linear-*`, `bg-radial` and `bg-conic` with a number, a direction or nothing, unless `/srgb` follows
-(`bg-linear-to-r/srgb`, `bg-radial/srgb`). A gradient you write as CSS text
+The same goes for `bg-linear-*` with a direction or an angle, `bg-radial`, and `bg-conic` with or without an angle, unless `/srgb`
+follows (`bg-linear-to-r/srgb`, `bg-radial/srgb`). A gradient you write as CSS text
 (`bg-[linear-gradient(...)]`, `bg-linear-[to_right,#f00,#00f]`) interpolates in sRGB, as CSS does, unless it says
 `in oklab` (`bg-[linear-gradient(to_right_in_oklab,#f00,#00f)]`). Other color spaces (`in oklch`, `in hsl`) are not supported.
 
@@ -187,7 +187,7 @@ func Hero() tela.Node {
 Paths are relative to the root of the file system (`/img/hero.jpg` and
 `./img/hero.jpg` are the same file). Several `Assets` calls are searched in
 the order they were made. PNG, JPEG, GIF (first frame) and WebP are decoded
-once, turned as their Exif data says, and cached. A missing file paints nothing and is reported in dev mode
+when first used, turned as their Exif data says, and kept while an element shows them. A missing file paints nothing and is reported in dev mode
 with the path and the registered file systems. For an image you already
 decoded, use `Style(tela.BgImage(img))`; the background classes apply to it
 too. Sizes (`bg-cover`, `bg-contain`, `bg-auto`, `bg-[length:96px_auto]`),
@@ -277,6 +277,12 @@ clicks. Variants work on it (`hover:[clip-path:circle(75%)]`), and
 arbitrary property is `[animation-delay:150ms]` (also negative,
 `[animation-delay:-0.3s]`), the delay of an `animate-*` class; `delay-*` and
 `animation-delay-*` set it too (see [Animation](Animation)).
+
+**Zooming something large.** While the transform of a box with
+`will-change-transform` changes, as that of a map or a drawing with
+[`tela.ScaleFn`](https://pkg.go.dev/github.com/kuronosu/tela#ScaleFn), frames show a
+picture of its content, moved and scaled, which may be a little soft. It is drawn
+sharp again shortly after the last change.
 
 **Grid areas.** Tailwind has no utility for `grid-template-areas` either:
 write one quoted string per row, with underscores for spaces, and place the
@@ -448,7 +454,7 @@ there is no low-contrast setting. A component that needs the setting in Go reads
 [`tela.UseHighContrast`](https://pkg.go.dev/github.com/kuronosu/tela#UseHighContrast).
 
 **The text scale** is how much the user asked the system to enlarge text (Windows'
-"Text size", GNOME's text scaling factor; 1.25 is 25% larger). Tela applies it the
+"Text size", GNOME's text scaling factor, the browser's font size; 1.25 is 25% larger). Tela applies it the
 way a browser applies its default font size: **1rem is the theme's rem (16 px)
 times the scale**. So every `rem` value grows together: the `text-*` sizes, the
 spacing and sizes Tailwind writes in rem (`p-4`, `gap-2`, `h-10`, `w-64`,

@@ -20,8 +20,8 @@ const (
 	// drawn otherwise (the default). The zero value.
 	NativeAuto NativeMode = iota
 	// NativeOn uses the OS's menu where the platform has one, whatever
-	// the app asks. Where it has none (Linux, a browser, a menu bar on a
-	// frameless Windows window) the menu is drawn.
+	// the app asks. Where it has none (Linux, a browser, the menu bar of a
+	// macOS window or of a frameless Windows one) the menu is drawn.
 	NativeOn
 	// NativeOff always draws the menu in the kit's look, so a menu can
 	// stay drawn while the app's others are native.

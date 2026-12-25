@@ -31,7 +31,7 @@ func Greeting(name string) tela.Node {
 }
 ```
 
-To keep collisions with the importing package unlikely, h exports only element constructors (Div, Span, Text, Button, Input...), props (Class, Style, Key, the semantics props Role and Aria..., the field props, the custom title bar props and the On... event handlers) and the helpers If, IfElse (for nodes and props alike), Map, MapIndex, MapKeyed, Range, Fragment, TextFn (text that a Value changes without rebuilding the component), Portal (content shown above the window's content, for modals, menus and tooltips), VirtualList and Presence (enter and exit animations).
+To keep collisions with the importing package unlikely, h exports only element constructors (Div, Span, Text, Button, Input...), props (Class, Style, Key, the semantics props Role and Aria..., the field props, the custom title bar props and the On... event handlers) and the helpers If, IfElse (for nodes and props alike), Map, MapIndex, MapKeyed, Range, Nodes, Fragment, TextFn (text that a Value changes without rebuilding the component), Scale (a Value times a number, for a deferred style prop), Portal (content shown above the window's content, for modals, menus and tooltips), VirtualList and Presence (exit animations).
 
 Every event handler takes a func(), a func of its event, or the result of tela.StopPropagation(f), which stops the event's propagation and then calls f.
 
@@ -1357,7 +1357,7 @@ fmt.Println(app.AriaSnapshot())
 func Key[K comparable](k K) tela.Prop
 ```
 
-Key gives an element an identity among its siblings: when a list changes, the element with the same key keeps its state wherever it moves. k is a comparable value, such as an item ID: a slice, a map or a func does not compile, and a nil interface, or one holding a value that cannot be compared, panics. Elements built from data (Map) should have keys. A component or a fragment takes its key from tela.WithKey.
+Key gives an element an identity among its siblings: when a list changes, the element with the same key keeps its state wherever it moves. k is a comparable value, such as an item ID: a slice, a map or a func does not compile, and a nil interface, or one holding a value that cannot be compared, panics. Elements built from data (Map) should have keys. A Fragment, a Portal, a Presence and tela.C, tela.CP and tela.Memo take a Key too; a struct component takes its key from tela.WithKey.
 
 ### func Label
 

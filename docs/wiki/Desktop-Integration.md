@@ -86,7 +86,7 @@ func (d DropZone) Build() tela.Node {
 	if depth > 0 {
 		border, label = "border-primary bg-primary/5", "Release to add them"
 	}
-	return Div(Class("rounded-lg border-2 border-dashed p-8 text-center", border),
+	return Div(Class("rounded-lg border-2 border-dashed p-8 text-center", border), TestID("drop"),
 		OnDragEnter(func(e tela.DragEvent) {
 			if files(e.DataTransfer) {
 				setDepth.Update(func(n int) int { return n + 1 })
@@ -366,8 +366,9 @@ The handler gets the process's *own* start once, and every forwarded start after
 that; `l.Source` tells them apart: `LaunchStart`, `LaunchForwarded` (another process
 of the app), `LaunchOpened` (the OS opened a link or a file with the running app:
 on macOS a link clicked or a file opened from the Finder, including the one that
-started the app, which comes just after the start), or `LaunchNotification` (a
-click on a [notification](Windows-and-Desktop#notifications) with an `Open` link).
+started the app, which comes just after the start; on Linux a call over D-Bus, which
+few launchers make), or `LaunchNotification` (a click on a
+[notification](Windows-and-Desktop#notifications) with an `Open` link).
 Launches that arrive before the
 app's first frame wait for it. So the same code handles
 `notes todo.md` typed into a terminal whether or not the app is running. `Files()`
@@ -431,6 +432,10 @@ holds the association instead. Show that in your preferences, with a Register an
 an Unregister button and, when the app is registered but not the default, a "Make
 default" one.
 
+An app that opens the files without editing them registers
+`noteFiles.WithRole(desktop.HandlerViewer)`, which macOS tells apart, and
+`desktop.HandlerNone` gives a file type its name and icon without opening it.
+
 The functions work without a running app, so an installer or a `setup`
 subcommand can call them with
 [`desktop.ForApp(desktop.HandlerApp{ID, Name, Exec, Args, Icon})`](API-Reference-desktop#func-forapp)
@@ -466,8 +471,9 @@ desktop.AddRecentDocument(path) // after opening or saving a file
   `Launch.AtLogin` in [`UseLaunch`](#one-instance-and-launches). Windows uses the
   registry's Run key and Linux an XDG autostart entry (in Flatpak the Background
   portal, which may ask the user). macOS needs version 13 or later and an app
-  bundle, and the user may have to approve it in Login Items. Under `tela dev`,
-  turning it on returns `ErrDevExecutable`.
+  bundle, and the user may have to approve it in Login Items. In an MSIX package both
+  calls return `ErrUnsupported`. Under `tela dev`, turning it on returns
+  `ErrDevExecutable`.
 - **Tasks** are entries the system shows beside the app: the jump list on the
   Windows task bar, the Dock menu on macOS, the launcher's menu on Linux (which
   needs [`RegisterApp`](#global-shortcuts)'s entry, else `ErrAppNotRegistered`).
@@ -524,9 +530,9 @@ The errors tell you what to do:
 | `ErrSecretTooLarge` | The value is above `desktop.MaxSecretSize` | Store a key, not the data |
 
 The secrets need a running app (`tela.Run` or `telatest`); in `tela snapshot` they
-return an error. `examples/notes` uses them for **locked notes**: a random AES key
+are kept in memory. `examples/notes` uses them for **locked notes**: a random AES key
 made when the first note is locked and kept as the secret `library-key`, with the
-notes in `notes.json` holding only ciphertext.
+library on disk holding only their ciphertext.
 
 ## Location
 
@@ -648,9 +654,9 @@ drawn. To make every menu native, set `tela.App{NativeMenus: true}`; a menu's ow
 the rest are native.
 
 Where the platform has no such menu, the drawn one is used without any check of
-yours: Linux always draws, a frameless Windows window has no native menu bar (its
-title bar is yours), and a macOS window has none of its own (the bar there is
-[the app's](#the-apps-menu-bar)). A native context menu leaves the drawn state, `Open` and
+yours: Linux and the browser always draw, a frameless or `TitleBarOverlay` Windows
+window has no native menu bar (its title bar is yours), and a macOS window has none
+of its own (the bar there is [the app's](#the-apps-menu-bar)). A native context menu leaves the drawn state, `Open` and
 `OnOpenChange` untouched. `DropdownMenu` stays drawn: it hangs off a button and has
 no OS counterpart.
 
@@ -663,9 +669,10 @@ accelerator text is only shown: handle the keys yourself with `OnKeyDown`.
 
 Below kit, [`desktop.PopupMenu(win, at, items, done)`](API-Reference-desktop#func-popupmenu)
 and the component [`desktop.MenuBar{Menus, OnError}`](API-Reference-desktop#type-menubar)
-are the OS's menus, with `desktop.MenuItem` (the same type as the tray's, plus
-`Accelerator`). They report `ErrUnsupported` where the platform has none, so you can
-draw your own, as kit does:
+are the OS's menus, with the tray's `desktop.MenuItem`. `Accelerator` is the shortcut
+shown beside an item, and `AccessKey: 'o'` the letter of its label that Windows
+underlines. They report `ErrUnsupported` where the platform has none, so you can draw
+your own, as kit does:
 
 ```go
 err := desktop.PopupMenu(win, tela.Point{X: e.X, Y: e.Y}, items, nil)
@@ -707,8 +714,8 @@ desktop.AppMenuBar{
 - **Windows:** it becomes the bar of every framed window that has no
   `desktop.MenuBar` of its own, windows opened later included. A window's own
   `MenuBar` wins on that window. `AppItems` are ignored.
-- **Elsewhere** (Linux, frameless windows): `OnError` gets an error wrapping
-  `ErrUnsupported` and the app draws the menu (kit does).
+- **Elsewhere** (Linux, the browser, frameless and `TitleBarOverlay` windows):
+  `OnError` gets an error wrapping `ErrUnsupported` and the app draws the menu (kit does).
 - **`NativeOnly: true`** gives the bar only where it is the app's (macOS): no window
   bars on Windows, `ErrUnsupported` to `OnError` elsewhere. An app that handles its
   keys itself on Windows and Linux declares its macOS bar this way, on every
@@ -719,9 +726,10 @@ desktop.AppMenuBar{
 **Roles** are the OS's standard items, with Electron's names: `RoleUndo`,
 `RoleRedo`, `RoleCut`, `RoleCopy`, `RolePaste`, `RoleSelectAll`, `RoleMinimize`,
 `RoleZoom`, `RoleClose`, and the menus `RoleEditMenu`, `RoleWindowMenu` and
-`RoleHelpMenu`. An item with a `Role` and no `Label` gets the role's English label
-("Select All"), and an Edit or Window menu with no `Submenu` gets the standard
-items. On macOS the items are AppKit's own, acting on the key window and its focused
+`RoleHelpMenu`. An item with a `Role` and no `Label` gets the role's label
+("Select All", which your catalogs can
+[translate](Internationalization#telas-own-texts)), and an Edit or Window menu with
+no `Submenu` gets the standard items. On macOS the items are AppKit's own, acting on the key window and its focused
 field. Where the OS only reports the choice (Windows, drawn menus, tests), package
 desktop carries it out: minimize, zoom and close act on the window, and the edit
 roles send the focused element the shortcut of its platform (Command+C on a Mac),
@@ -782,9 +790,8 @@ from that:
 
 - **Drags** are forwarded to the active child, and the host answers the OS with
   the latest answer it has, one round trip late: on Windows, a drag that just
-  entered is refused until the next `DragOver`, on X11 the answer waits for the next
-  motion, and a `SetDropEffect` made while handling the drop does not reach the
-  source. Your handlers are unchanged.
+  entered is refused until the next `DragOver`, and on X11 the answer waits for the
+  next motion. Your handlers are unchanged.
 - **Global shortcuts** are held by the host, like trays. An equal re-registration is
   not sent again, so the Wayland portal does not ask on every save; changes apply
   when the new build is promoted, and the shortcut stays after a crash of the

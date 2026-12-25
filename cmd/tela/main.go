@@ -3,22 +3,26 @@
 // Commands:
 //
 //	tela snapshot [--size WxH] [--scale N] [--dark] [--preview NAME] [-o out.png] <pkg>
+//	tela snapshot --film SPAN [--every DUR] [--apng anim.png] [--click LOC | --hover LOC | --press KEY] [flags] <pkg>
+//	tela snapshot --pdf out.pdf [--dark] [--preview NAME] <pkg>
 //	tela inspect  [--aria | --layout] [--size WxH] [--dark] [--preview NAME] <pkg>
 //	tela lint     [-json] [-tests] [-fix] [packages]
 //	tela check    [--preview NAME] [--size WxH] [--rules LIST] [--disable LIST] [-json] <pkg>
-//	tela verify   [--preview NAME] [--size WxH] [--widths LIST] [--text-scale N] [--lang TAG] [-json] <pkg>
-//	tela dev      [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [-codecs] [-v] [pkg]
+//	tela verify   [--preview NAME] [--size WxH] [--widths LIST] [--text-scale N] [--lang TAG] [--rules LIST] [--disable LIST] [-json] <pkg>
+//	tela dev      [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-codecs] [-v] [pkg [args...]]
 //	tela dev -web [-addr host:port] [-no-open] [-codecs] [--preview NAME] [--no-state] [-v] [pkg]
 //	tela devtools [-addr ADDRESS]
 //	tela mcp      [--size WxH] [--scale N] [--dark] [--preview NAME] [-v] [pkg]
+//	tela mcp --attach [-v] [addr]
 //	tela lsp      [-v]
 //	tela build    [-o path] [-id ID] [-name NAME] [-version V] [-icon file] [-console] [-codecs] [-tags list] [-ldflags f] [-gcflags f] [-trimpath] [-v] [pkg]
-//	tela build -web [-static] [-codecs] [-server os/arch|none] [-size] [-o path] [-name NAME] [-version V] [-icon file] [build flags] [pkg]
+//	tela build -web [-static] [-offline] [-codecs] [-server os/arch|none] [-size] [-o path] [-name NAME] [-version V] [-icon file] [build flags] [pkg]
 //	tela run      [-id ID] [-name NAME] [-version V] [-codecs] [-tags list] [-ldflags f] [-gcflags f] [-trimpath] [-v] [pkg [args...]]
 //	tela run -web [-addr host:port] [-no-open] [build flags] [pkg]
 //	tela package  [-format list] [-os list] [-arch list] [-o dir] [-version V] [-icon file] [-sign] [-sign-cmd cmd] [build flags] [pkg]
+//	tela package -web [-static] [-offline] [-codecs] [-os list] [-arch list] [-o dir] [-version V] [-icon file] [-name NAME] [pkg]
 //	tela icons gen -pkg <name> [-o outdir] [flags] <dir>
-//	tela new      [-module path] [-skip-deps] <dir>
+//	tela new      [-module path] [-template name] [-skip-deps] <dir>
 //	tela update   keygen|sign|manifest [flags]
 //	tela version
 //
@@ -30,7 +34,8 @@
 // *tela.App; a variable App of another type is ignored) sets
 // the size, root class, color scheme, theme and class aliases of the render,
 // so the image matches the window; alone, its Root is the screen. The dev
-// warnings of the screen go to standard error. snapshot writes a PNG; inspect prints
+// warnings of the screen go to standard error. snapshot writes a PNG (a contact
+// sheet of the first moments with --film, a PDF with --pdf); inspect prints
 // the aria snapshot as YAML (--aria, the default) or the layout tree as
 // JSON (--layout).
 //
@@ -38,17 +43,16 @@
 // the go command compiles into the package (through an overlay, so the
 // directory is not touched), which means they need the go command in PATH
 // and a package in a module that requires Tela (the generated code uses
-// the public telatest entry point, ADR-059).
+// the public telatest entry point).
 //
 // icons gen turns a directory of SVG files into a Go package with one
-// tela.Icon variable per file (ADR-102); it does not run the package's code
+// tela.Icon variable per file; it does not run the package's code
 // and needs neither the go command nor a module.
 //
 // check and verify mount a package's screens headlessly as snapshot does and
-// run telatest's accessibility audit and layout rules on them (ADR-306,
-// ADR-312): check the default preview in light and dark, verify every
-// preview in a matrix of widths, large text, right-to-left and another
-// language. Each finding names its rule, the element's aria line, its source
+// run telatest's accessibility audit and layout rules on them: check the
+// default preview in light and dark, verify every preview in a matrix of
+// widths, large text, right-to-left and another language. Each finding names its rule, the element's aria line, its source
 // line and the fix; the exit status is 1 when there is one.
 //
 // lint checks the Go source of the packages (default ./...) for the mistakes
@@ -56,29 +60,31 @@
 // duplicate or missing keys, misused hooks; and for two bugs that nothing
 // reports: a Setter.Set that overwrites an earlier one, and an argument of
 // h.If that panics when its condition is false. It type-checks the source
-// with the standard library and reuses the runtime's own checks (ADR-173);
+// with the standard library and reuses the runtime's own checks;
 // it does not run the code, and needs the go command in PATH. It prints
 // file:line:col: rule: message and exits 1 when it reports something.
 //
 // dev runs a package's app as a child process under a window it owns,
 // rebuilds it with -tags teladev when its sources change and swaps the
 // running process for the new build, keeping the state of its components
-// (ADR-111, ADR-115). Like snapshot, a package that is not a package main
+// and hooks. Like snapshot, a package that is not a package main
 // runs its Preview, Previews or App.
 //
 // devtools opens the DevTools window of a running tela dev session: the
 // element tree with a pick tool and why each element rendered, the
-// accessibility tree, a frame profiler and the log (ADR-299); tela dev
+// accessibility tree, a frame profiler and the log; tela dev
 // --devtools starts it beside the app.
 //
-// mcp is a Model Context Protocol server on standard input and output
-// (ADR-174): an agent drives the package's screen, mounted headlessly with
+// mcp is a Model Context Protocol server on standard input and output:
+// an agent drives the package's screen, mounted headlessly with
 // telatest in a process that stays up between calls, through the tools
 // snapshot (the aria snapshot with [ref=eN] marks), screenshot, click,
-// hover, fill, press, scroll, drag, resize, open, wait, inspect and lint.
+// hover, fill, press, scroll, drag, resize, open, wait, inspect, state,
+// logs, perf, prefer, lint, check, verify, film and test.
 // Before each call it rebuilds and remounts when the sources changed, and a
 // compile error is that call's result while the last good build keeps
-// answering.
+// answering. With --attach it drives the real windows of a running tela dev
+// session instead.
 //
 // lsp is a Language Server Protocol server on standard input and output, for
 // an editor to run beside gopls on the Go files of a Tela app: the findings
@@ -89,23 +95,24 @@
 // GOARCH. For darwin it writes a macOS application bundle, <Name>.app, whose
 // Info.plist names the app's ID (read from the package's tela.App, or -id);
 // for windows it writes the executable as a GUI program with the app's icon
-// and version information (ADR-294); elsewhere it writes the plain
+// and version information; elsewhere it writes the plain
 // executable. run builds the same bundle in
 // the user cache folder, under a folder named by the app's ID, and runs the
-// executable inside it with the terminal attached (ADR-224, ADR-227). With
+// executable inside it with the terminal attached. With
 // -web, build writes a web app, a folder for any web host, and run and dev
 // serve it on this machine; dev reloads the page after each build, with its
-// state (ADR-350). An app whose main calls web.Main has a server too: build
-// writes it as one program with the site in it, and run and dev start it
-// (ADR-355).
+// state. An app whose main calls web.Main has a server too: build
+// writes it as one program with the site in it, and run and dev start it.
 //
 // package builds the program for each target (-os and -arch lists) and
 // writes its packages from the app's declaration: on Linux an AppImage on
-// Tela's own runtime, a deb and a flatpak manifest, with the same bytes for
-// the same inputs (ADR-295).
+// Tela's own runtime, a deb and a flatpak manifest; for Windows a zip and an
+// MSIX; for macOS the bundle in a zip and, on a Mac, a dmg; with -web, the
+// web app.
 //
 // new creates an app in a new directory: a go.mod that requires Tela, a
-// counter in main.go, a telatest test, a README and a .gitignore (ADR-128).
+// window with a counter (or the app of -template), a telatest test, a README,
+// a .gitignore and the files for coding agents.
 // It runs go get and go mod tidy unless -skip-deps is given.
 //
 // tela add is deferred (docs/ROADMAP.md, Deferred); see docs/ARCHITECTURE.md

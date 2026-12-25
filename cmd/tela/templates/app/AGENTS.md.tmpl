@@ -1,7 +1,7 @@
 # Agent instructions
 
-{{.Title}} is a [Tela](https://github.com/kuronosu/tela) app: a desktop UI in
-pure Go (no cgo, no webview) with a React-like API and Tailwind classes.
+{{.Title}} is a [Tela](https://github.com/kuronosu/tela) app: a UI in pure Go
+(no cgo, no webview) with a React-like API and Tailwind classes.
 Everything runs with `CGO_ENABLED=0`.
 
 ## Read first
@@ -26,7 +26,7 @@ so do Tailwind v4 class names (`Class("flex gap-4 rounded-lg bg-primary")`).
 Ask who owns each piece of data: one component (`UseState`), the app (a model
 in plain Go and a state with its actions) or a server (package `web`). Views
 show data and call actions. Files are named for their subject. The guide is
-https://github.com/kuronosu/tela/wiki/App-Structure.
+https://telaui.dev/docs/app-structure/.
 
 ## The loop
 

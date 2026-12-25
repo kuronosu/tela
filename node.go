@@ -101,7 +101,7 @@ type Child = core.Child
 type Prop = core.Prop
 
 // WithKey returns the node of c with the key k, whatever its kind: a node
-// that cannot take the h.Key prop (a component or a fragment), or a
+// that is already built, where the h.Key prop cannot be added, or a
 // struct component, WithKey(Card{...}, id). k is a comparable value, such
 // as an ID: a slice or a map does not compile, and a nil interface, or one
 // holding a value that cannot be compared, panics. A nil c gives nil; a

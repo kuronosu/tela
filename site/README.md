@@ -31,7 +31,7 @@ site builds, and the frames say what is missing.
 ## Deploying (ADR-229)
 
 Tags and manual runs deploy <https://telaui.dev> (`.github/workflows/site.yml`);
-pushes to `main` and pull requests only build and check it.
+pushes to a branch and pull requests only build and check it.
 
 - A release tag (`v0.13.3`) deploys the whole site from that tag.
 - A site tag deploys the site code of its commit with the docs of the latest
@@ -51,7 +51,7 @@ pushes to `main` and pull requests only build and check it.
 - `src/pages/index.astro` is the landing page (`/`), with `src/components/landing/`
   (the screenshot and comparison components) and `src/assets/landing/`, the PNGs
   that `tela snapshot` renders from the Go snippets. The hero counter is
-  `../examples/counter/main.go` itself (comments and `Preview` stripped), and the
+  `../examples/counter/main.go` itself (comments stripped), and the
   example screenshots come from `../docs/images`.
 - `snippets/` is a Go module (`go.mod` of its own, `replace` to this checkout)
   with the five programs behind the code and PNG tabs, plus `lintdemo`, the

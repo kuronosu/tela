@@ -61,9 +61,10 @@ type FileType struct {
 // packages turn them into what each system asks for: the Info.plist's usage
 // descriptions (NS...UsageDescription) and the macOS entitlements, the MSIX
 // manifest's capabilities, the flatpak manifest's permissions. What the app
-// does not declare stays closed in a sandbox, and on macOS the first use of
-// a service without its usage string ends the process, so declare each one
-// the app uses.
+// does not declare stays closed in a sandbox. On macOS a service without its
+// usage string does not work: packages audio, camera and desktop return an
+// error, and the system may end a program that asks for it by itself. So
+// declare each one the app uses.
 //
 // The first seven fields are the text the system shows when it asks the user
 // for permission, in the user's language; empty means the app does not use

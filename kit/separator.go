@@ -71,7 +71,7 @@ func init() {
 // Radix's decorative separator; Semantic gives it the separator role.
 //
 //	kit.Separator{}
-//	h.Div(cls("flex h-5 items-center gap-4"), h.Text("Blog"), kit.Separator{Orientation: kit.Vertical}, h.Text("Docs"))
+//	h.Div(h.Class("flex h-5 items-center gap-4"), h.Text("Blog"), kit.Separator{Orientation: kit.Vertical}, h.Text("Docs"))
 //
 // A Caption puts a label in the middle of the line, as login forms do:
 //

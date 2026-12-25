@@ -23,7 +23,7 @@ const (
 	// Failed: State.Err says why the sign-in failed (it matches
 	// ErrAccessDenied for a user who said no, ErrExpired for a device code
 	// that expired, ErrStateMismatch, or is an error of the network or the
-	// server).
+	// server), or why the stored tokens could not be read.
 	Failed
 )
 
@@ -52,7 +52,8 @@ type State struct {
 	// Err is why the status is Failed. With SignedIn it means the
 	// tokens could not be stored in the secure storage, at the sign-in or
 	// when a refresh rotated the refresh token: the account works until the
-	// app quits.
+	// app quits. With SignedOut it is what went wrong in a SignOut: the server
+	// did not revoke the tokens, or the stored ones could not be deleted.
 	Err error
 	// Device is the code to show while a device sign-in is in progress
 	// (SigningIn after SignInWithDevice); nil otherwise.

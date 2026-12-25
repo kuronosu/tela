@@ -18,10 +18,10 @@
 // Style, Key, the semantics props Role and Aria..., the field props, the
 // custom title bar props and the On... event handlers) and the helpers If,
 // IfElse (for nodes and props alike), Map, MapIndex, MapKeyed, Range,
-// Fragment, TextFn (text that a Value changes without rebuilding the
-// component), Portal (content shown above the window's content, for modals,
-// menus and tooltips), VirtualList and Presence (enter and exit
-// animations).
+// Nodes, Fragment, TextFn (text that a Value changes without rebuilding the
+// component), Scale (a Value times a number, for a deferred style prop),
+// Portal (content shown above the window's content, for modals,
+// menus and tooltips), VirtualList and Presence (exit animations).
 //
 // Every event handler takes a func(), a func of its event, or the result of
 // tela.StopPropagation(f), which stops the event's propagation and then

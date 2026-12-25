@@ -185,10 +185,8 @@ func (mac) describe(s sysdec.Stream) (ref, error) {
 		atoms, extensions := darwin.NewDictionary(), darwin.NewDictionary()
 		darwin.DictionarySet(atoms, darwin.AutoString(kind.box), box)
 		darwin.DictionarySet(extensions, extensionAtoms, atoms)
-		if s.Codec == media.VP9 || s.Codec == media.AV1 {
-			// Without it the pictures are of the limited range, which macOS would convert.
-			darwin.DictionarySet(extensions, fullRange, darwin.NSBool(s.FullRange))
-		}
+		// Without it the pictures are of the limited range, which macOS would convert.
+		darwin.DictionarySet(extensions, fullRange, darwin.NSBool(s.FullRange))
 		if code := formatCreate(0, kind.code, int32(s.Width), int32(s.Height), uintptr(extensions), &format); code != 0 {
 			return 0, &status{"CMVideoFormatDescriptionCreate", code}
 		}

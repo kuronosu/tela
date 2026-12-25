@@ -51,7 +51,7 @@ Tela nor the system decodes, such as AAC on a Linux without `ffmpeg`) says so, a
 `music/` has six short pieces made for this example, in Opus, MP3, FLAC and Ogg
 Vorbis, and `clips/golden-hour.webm` is 12 seconds of VP9 with Opus. All are
 synthetic, the project's own and under its license. Make them again (it needs
-ffmpeg with libvorbis, libopus and libmp3lame) with:
+ffmpeg with libvorbis, libopus, libmp3lame and libvpx-vp9) with:
 
 ```sh
 CGO_ENABLED=0 go run ./examples/player/gen -o examples/player/music

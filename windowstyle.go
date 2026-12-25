@@ -19,8 +19,10 @@ import "github.com/kuronosu/tela/internal/core"
 // of a decorated window (Background, Text: the title and the glyphs of
 // the caption buttons) and to its border (Border, also the thin border
 // Windows 11 draws around a Frameless window). Windows 10, macOS, Linux
-// (Wayland and X11), browsers and headless ignore them, as does a decorated
-// window on Wayland whose compositor draws no title bar for it. The dark or
+// (Wayland and X11) and headless ignore them, as does a decorated
+// window on Wayland whose compositor draws no title bar for it. In a
+// browser Background and Text color the title bar of a [Window], which is a
+// box in the page, and nothing shows for the main window. The dark or
 // light title bar already follows the app's color scheme
 // ([App].ColorScheme); these colors are on top of it. Changing the field of an open [Window]
 // updates the window.

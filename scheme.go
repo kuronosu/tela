@@ -34,7 +34,7 @@ const (
 //	    if tela.UseColorScheme() == tela.Dark {
 //	        src = darkLogo
 //	    }
-//	    return Img(SrcImage(src), Alt("Tela"))
+//	    return Img(Src(src), Alt("Tela"))
 //	}
 //
 // Classes do not need it: dark:bg-slate-900 already follows the scheme.

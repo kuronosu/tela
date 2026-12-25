@@ -37,9 +37,11 @@
 //     likes, such as icons/lucide. Where shadcn draws an icon itself, the
 //     field has Lucide's as its default (the X of Dialog.CloseIcon).
 //
-// Because a struct component compares its fields to skip a build, a
-// component given a func (OnClick) or a slice builds on every parent build;
-// that is cheap, and tela.Callback makes it skippable when it matters.
+// A struct component compares its fields to skip a build, and one with a
+// func field (OnClick, set or not) or a slice cannot be compared, so it
+// builds on every parent build. That is cheap. When it matters, put it in a
+// component of your own whose fields can be compared: a [tela.Callback] in
+// place of the func.
 //
 // # Controlled and uncontrolled
 //

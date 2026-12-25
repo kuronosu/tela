@@ -44,7 +44,7 @@ type Theme struct {
 	// set 10 for shadcn/ui's look.
 	Radius float32
 	// FontSans and FontMono are font family names for font-sans (also
-	// the default text font) and font-mono (code, kbd, pre, samp), put
+	// the default text font) and font-mono (the font of h.Code too), put
 	// before the default stacks, which stay as fallbacks: font-sans is
 	// ui-sans-serif, system-ui, sans-serif and font-mono ui-monospace,
 	// monospace, the system's interface and monospace fonts. ""

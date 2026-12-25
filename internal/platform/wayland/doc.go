@@ -164,8 +164,8 @@
 // # Clipboard
 //
 // Clipboard is the wl_data_device selection of the seat whose keyboard
-// focuses one of our windows (else the first seat). There is no primary
-// selection (middle-click paste).
+// focuses one of our windows (else the first seat). The primary selection
+// (middle-click paste) is in primary.go.
 //
 // Write (and WriteText, which is Write of TextData) creates a
 // wl_data_source offering every entry under each of its

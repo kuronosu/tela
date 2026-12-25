@@ -109,7 +109,8 @@ position, wait until the app has stopped drawing and answer with the new
 snapshot; screenshot is the frame the window presents, in real pixels at the
 display's scale. tela dev rebuilds on save: the next result says so and refs
 are matched again by role and name. resize, open and prefer are not
-available (the window and the system's preferences are the person's), film
+available (the window and the system's preferences are the person's), nor are
+check and verify (they judge the package's source, not a window); film
 takes the real window's frames, test writes the session's actions as a test
 that mounts the screen headlessly, and wait waits real time. Run it in the
 directory tela dev runs in, so the source lines and lint find the package.

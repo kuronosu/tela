@@ -17,11 +17,11 @@ type Notification struct {
 	// Body is the text below it; may be empty.
 	Body string
 	// Icon is the notification's image, the same picture at one or more
-	// sizes; empty uses the app's icon.
+	// sizes; empty uses the app's icon. A browser does not show it.
 	Icon []image.Image
-	// Actions are buttons on the notification. Windows before 10 1809
-	// shows none (its balloon notifications have no buttons): keep every
-	// action reachable from the app too.
+	// Actions are buttons on the notification. A browser and Windows
+	// before 10 1809 show none, and later Windows the first five: keep
+	// every action reachable from the app too.
 	Actions []NotificationAction
 	// OnClick runs when the user clicks the notification itself, while the
 	// process that showed it runs.

@@ -22,11 +22,11 @@ tela inspect .                 # print what it contains, as text
 Install the `tela` command once with
 `CGO_ENABLED=0 go install github.com/kuronosu/tela/cmd/tela@latest`.
 
-When it grows, [App Structure](https://github.com/kuronosu/tela/wiki/App-Structure)
+When it grows, [App Structure](https://telaui.dev/docs/app-structure/)
 says where its data, its rules and its screens go.
 
 {{if eq .Template "web"}}The guide to web apps is
-https://github.com/kuronosu/tela/wiki/Web-Apps.
+https://telaui.dev/docs/web-apps/.
 
 {{end}}To ship it on Windows without a console window:
 `go build -trimpath -ldflags="-H=windowsgui"`.

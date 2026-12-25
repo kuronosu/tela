@@ -1,8 +1,8 @@
 // Package adwaita is the look of GNOME (libadwaita): a header bar that holds
 // the navigation, the location and the search entry, a sidebar of the same
 // gray, rounded rows with a tinted selection, 6 and 8 px radii and the blue
-// 3584E4 accent. The font is Adwaita Sans; the embedded Inter is the
-// fallback.
+// 3584E4 accent. The font is Adwaita Sans, or the system's where it
+// is not installed.
 //
 // The header bar is drawn inside the client area, with a lead over the sidebar
 // (Regions.ToolbarLead) for the sidebar toggle and the main menu. The look

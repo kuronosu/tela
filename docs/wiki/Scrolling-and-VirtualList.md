@@ -26,7 +26,8 @@ window from scrolling and scroll an inner element instead.
 
 ### Scrollbars and animation
 
-By default scrollbars are thin overlay bars that appear while scrolling.
+By default scrollbars are thin overlay bars that appear while scrolling and when
+the mouse is near the edge.
 [`tela.App`](https://pkg.go.dev/github.com/kuronosu/tela#App) has two switches, and each has a class for a single element:
 
 | [`tela.App`](https://pkg.go.dev/github.com/kuronosu/tela#App) field | Class | Effect |

@@ -45,17 +45,20 @@ jobs:
       - name: The frameworks
         if: success() || failure()
         run: go test -count=1 -v -run 'Load|Signal' ./internal/video/videotoolbox ./internal/video/audiotoolbox ./internal/darwin
+      - name: Diagnosis
+        if: success() || failure()
+        run: go test -count=1 -v -timeout 3m -run Diagnose ./internal/video/audiotoolbox ./internal/video/videotoolbox
       - name: The decoders
         if: success() || failure()
         env:
           TELA_LIVE: "1"
-        run: go test -count=1 -v -timeout 10m -run LiveDecoders ./internal/video/videotoolbox
+        run: go test -count=1 -v -timeout 4m -run LiveDecoders ./internal/video/videotoolbox
       - name: The decoders, three times with much garbage collection
         if: success() || failure()
         env:
           TELA_LIVE: "1"
           GOGC: "1"
-        run: go test -count=3 -timeout 10m -run LiveDecoders ./internal/video/videotoolbox
+        run: go test -count=3 -timeout 6m -run LiveDecoders ./internal/video/videotoolbox
       - name: The rest of video and audio
         if: success() || failure()
         run: go test -count=1 -timeout 15m ./internal/video/... ./video/... ./audio

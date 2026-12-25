@@ -975,9 +975,10 @@ func (a *App) noFrameMessage() string {
 }
 
 // AriaSnapshot returns the app's semantics tree as a Playwright aria
-// snapshot, the YAML that `tela inspect` prints, without a trailing
-// newline, after settling the app (under [NoSettle], handling only the
-// work due: running animations stay where they are). For a counter:
+// snapshot, the YAML that `tela inspect` prints without its [src=...]
+// ([App.AriaSnapshotSources] has them) nor a trailing newline, after
+// settling the app (under [NoSettle], handling only the work due: running
+// animations stay where they are). For a counter:
 //
 //	snap := app.AriaSnapshot()
 //	// - heading "Count: 1" [level=1]

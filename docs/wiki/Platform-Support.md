@@ -43,7 +43,8 @@ Tela by hand on one yet.
   needs something like Steam Input. In a browser those that it knows, from the first
   button that the user presses, on pages over `https`.
 - **Touch:** new on Linux and Windows, and not yet tried on a real touch screen.
-  X11 needs XInput 2.2 (2012). On Windows a pen moves the pointer, as a mouse.
+  X11 needs XInput 2.2 (2012). Outside a browser a pen moves the pointer, as a
+  mouse.
 - **Clipboard in a browser:** the browser decides which types a page may read,
   and may ask the user.
 - **Dragging out:** in a browser `OnDrag`, which moves things inside the app,
@@ -57,7 +58,7 @@ Tela by hand on one yet.
 | [Several windows](Windows-and-Desktop#several-windows) | Yes | Yes | Yes | Yes | Partly |
 | [Custom title bars](Windows-and-Desktop#custom-title-bars) | Yes | Yes | Yes | Yes | Partly |
 | Fullscreen | Yes | Yes | Yes | Yes | Yes |
-| Setting and restoring the position | Partly | Yes | Yes | Yes | No |
+| Setting and restoring the position | Partly | Yes | Yes | Yes | Partly |
 | Always on top | No | Yes | Yes | Yes | No |
 | Transparent windows | Yes | Partly | Yes | Yes | No |
 | Material behind the window (Mica, vibrancy, blur) | Partly | Partly | Partly | Yes | No |
@@ -65,7 +66,7 @@ Tela by hand on one yet.
 | Holding a logout, or the closing of a tab, with unsaved changes | Partly | Partly | Yes | Yes | Yes |
 
 - **In a browser** the page is the main window. The others are boxes inside it,
-  which may have a title bar of the app's.
+  which have a position and may have a title bar of the app's.
 - **Position on Wayland:** an app cannot place its windows. The compositor puts
   them back where they were if it has session restore.
 - **Transparent windows on X11** need a compositor running.
@@ -86,7 +87,7 @@ Wayland and X11 are the same here, except where a note says so.
 |---|---|---|---|---|
 | [File dialogs](Windows-and-Desktop#dialogs) | Partly | Yes | Yes | Yes |
 | [Message boxes](Windows-and-Desktop#message-boxes) | Yes | Yes | Yes | Yes |
-| [Notifications](Windows-and-Desktop#notifications) | Yes | Yes | Partly | Yes |
+| [Notifications](Windows-and-Desktop#notifications) | Yes | Yes | Partly | Partly |
 | [A notification clicked after the app exited](Windows-and-Desktop#notifications) | No | Yes | Yes | No |
 | [Tray icon](Windows-and-Desktop#the-tray) | Partly | Yes | Yes | No |
 | [Native menus](Desktop-Integration#native-menus) | No | Yes | Yes | No |
@@ -119,8 +120,9 @@ Wayland and X11 are the same here, except where a note says so.
 - **Windows**: an MSIX package cannot turn on its own start at login. Sharing, and
   notifications that outlive the app, need Windows 10 1809.
 - **Browser**: files are in the browser's storage. What needs permission asks the
-  user, and location needs `https`. Sharing and the number on the icon depend on
-  the browser, and the number on the page being installed as an app.
+  user, and location needs `https`. A notification has no buttons. Sharing and the
+  number on the icon depend on the browser, and the number on the page being
+  installed as an app.
 
 ## Sound, video and camera
 

@@ -54,8 +54,8 @@ Flags:
 	               (no pixel goldens: see the README they come with)
 	-skip-deps       do not run go get and go mod tidy (no network, no go command)
 
-The tela module is required at the version of this binary when it is a
-release, and at the latest release otherwise.
+The tela module is required at the version of this binary (a release, or the
+commit of a clean checkout), and at the latest release when it has none.
 `
 
 //go:generate go run ../../internal/gen/apptemplates

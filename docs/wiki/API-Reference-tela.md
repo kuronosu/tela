@@ -666,7 +666,7 @@ func main() {
 }
 ```
 
-where Counter is a function that returns tela.C(counter). Main returns when the window is closed. Like Run, it must be called from the main goroutine, and it panics when app.Root is nil.
+where Counter is a function that returns tela.C(counter). Main returns when the app quits, as Run does. Like Run, it must be called from the main goroutine, and it panics when app.Root is nil.
 
 **Example**
 
@@ -1320,7 +1320,7 @@ func Toast(msg string) tela.Node {
         Text(msg))
 }
 
-Presence(If(saved, tela.C(func() tela.Node { return Toast("Saved") })))
+Presence(If(saved, tela.CP(Toast, "Saved")))
 ```
 
 **Example**
@@ -2046,9 +2046,9 @@ type App struct {
     // compile: unknown classes are printed on standard error; unknown
     // roles, input types and easings panic with the closest valid name;
     // hooks called in another order or outside their component panic
-    // with the fix; likely mistakes (lists without keys, nil
-    // dependencies, a Value read while changes are queued...) are printed
-    // as warnings. It costs some speed.
+    // with the fix; likely mistakes (lists without keys, dependencies
+    // that cannot be compared, a Value read while changes are queued...)
+    // are printed as warnings. It costs some speed.
     //
     // Nil, the default, means on unless the program is a release build:
     // go run and go build in a source checkout give development builds,
@@ -3451,7 +3451,7 @@ func Logo() tela.Node {
     if tela.UseColorScheme() == tela.Dark {
         src = darkLogo
     }
-    return Img(SrcImage(src), Alt("Tela"))
+    return Img(Src(src), Alt("Tela"))
 }
 ```
 
@@ -6709,7 +6709,7 @@ return Div(Button(OnClick(print), Class("print:hidden"), Text("Print")),
 func WithKey[K comparable](c Node, k K) Node
 ```
 
-WithKey returns the node of c with the key k, whatever its kind: a node that cannot take the h.Key prop (a component or a fragment), or a struct component, WithKey(Card{...}, id). k is a comparable value, such as an ID: a slice or a map does not compile, and a nil interface, or one holding a value that cannot be compared, panics. A nil c gives nil; a [`Prop`](#type-prop) panics.
+WithKey returns the node of c with the key k, whatever its kind: a node that is already built, where the h.Key prop cannot be added, or a struct component, WithKey(Card{...}, id). k is a comparable value, such as an ID: a slice or a map does not compile, and a nil interface, or one holding a value that cannot be compared, panics. A nil c gives nil; a [`Prop`](#type-prop) panics.
 
 ```go
 Map(cards, func(c CardData) tela.Node {
@@ -7667,7 +7667,7 @@ type Services struct {
 }
 ```
 
-Services are the parts of the system the app uses, in [`App`](#type-app).Services. The packages turn them into what each system asks for: the Info.plist's usage descriptions (NS...UsageDescription) and the macOS entitlements, the MSIX manifest's capabilities, the flatpak manifest's permissions. What the app does not declare stays closed in a sandbox, and on macOS the first use of a service without its usage string ends the process, so declare each one the app uses.
+Services are the parts of the system the app uses, in [`App`](#type-app).Services. The packages turn them into what each system asks for: the Info.plist's usage descriptions (NS...UsageDescription) and the macOS entitlements, the MSIX manifest's capabilities, the flatpak manifest's permissions. What the app does not declare stays closed in a sandbox. On macOS a service without its usage string does not work: packages audio, camera and desktop return an error, and the system may end a program that asks for it by itself. So declare each one the app uses.
 
 The first seven fields are the text the system shows when it asks the user for permission, in the user's language; empty means the app does not use the service. The booleans say the app uses the service.
 
@@ -8012,7 +8012,7 @@ FontWeight sets the font weight, from 100 to 900.
 func Gap(px float32) StyleProp
 ```
 
-Gap sets the row and column gap of a flex container in pixels.
+Gap sets the row and column gap of a flex or grid container in pixels.
 
 #### func Height
 
@@ -8304,7 +8304,7 @@ WidthFn defers Width, in pixels, to the layout phase: a change of the Values fn 
 func ZIndex(z int) StyleProp
 ```
 
-ZIndex sets an explicit z-index (it applies to positioned elements and flex items).
+ZIndex sets an explicit z-index (it applies to positioned elements and to the items of flex and grid containers).
 
 #### func (StyleProp) Build
 
@@ -8902,7 +8902,7 @@ type Theme struct {
     // set 10 for shadcn/ui's look.
     Radius float32
     // FontSans and FontMono are font family names for font-sans (also
-    // the default text font) and font-mono (code, kbd, pre, samp), put
+    // the default text font) and font-mono (the font of h.Code too), put
     // before the default stacks, which stay as fallbacks: font-sans is
     // ui-sans-serif, system-ui, sans-serif and font-mono ui-monospace,
     // monospace, the system's interface and monospace fonts. ""
@@ -9033,7 +9033,7 @@ tela.App{
 }
 ```
 
-Windows 11 (build 22000 and later) applies them to the native title bar of a decorated window (Background, Text: the title and the glyphs of the caption buttons) and to its border (Border, also the thin border Windows 11 draws around a Frameless window). Windows 10, macOS, Linux (Wayland and X11), browsers and headless ignore them, as does a decorated window on Wayland whose compositor draws no title bar for it. The dark or light title bar already follows the app's color scheme ([`App`](#type-app).ColorScheme); these colors are on top of it. Changing the field of an open [`Window`](#type-window) updates the window.
+Windows 11 (build 22000 and later) applies them to the native title bar of a decorated window (Background, Text: the title and the glyphs of the caption buttons) and to its border (Border, also the thin border Windows 11 draws around a Frameless window). Windows 10, macOS, Linux (Wayland and X11) and headless ignore them, as does a decorated window on Wayland whose compositor draws no title bar for it. In a browser Background and Text color the title bar of a [`Window`](#type-window), which is a box in the page, and nothing shows for the main window. The dark or light title bar already follows the app's color scheme ([`App`](#type-app).ColorScheme); these colors are on top of it. Changing the field of an open [`Window`](#type-window) updates the window.
 
 `TitleBarColors` is an alias of `core.TitleBarColors`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
@@ -9560,8 +9560,9 @@ type Window struct {
     // the app's default icon.
     Icon []image.Image
     // TitleBar sets the colors of the native title bar and border on
-    // Windows 11; see [TitleBarColors]. The zero value keeps the
-    // system's. Other platforms ignore it.
+    // Windows 11, and of the title bar of the window's box in a browser;
+    // see [TitleBarColors]. The zero value keeps the system's. Other
+    // platforms ignore it.
     TitleBar TitleBarColors
     // Backdrop is the system material behind the window (Mica, Mica Alt,
     // Acrylic): on Windows 11 22H2, as a vibrancy material on macOS, and
@@ -9612,7 +9613,7 @@ The fields are applied when they change: a new Title, Width and Height, size lim
 
 On a desktop whose compositor draws no title bars (GNOME on Wayland), a framed window gets Tela's fallback title bar unless its content has a title bar of its own; see [`App`](#type-app).
 
-tela snapshot, tela inspect and tela mcp show the main window only; in tests, telatest's App.Windows and App.Window reach the others. Under tela dev the other windows keep their parent, modality and window control, and an open window survives a reload (it is keyed by its place in the tree).
+tela snapshot, tela inspect and tela mcp (without --attach) show the main window only; in tests, telatest's App.Windows and App.Window reach the others. Under tela dev the other windows keep their parent, modality and window control, and an open window survives a reload (it is keyed by its place in the tree).
 
 #### func (Window) Build
 
@@ -9841,7 +9842,7 @@ Unmaximize asks the OS to restore a maximized window to its size.
 type WindowPlacement = core.WindowPlacement
 ```
 
-WindowPlacement is where a window is: Width and Height (its logical size outside maximized and fullscreen), X and Y (the position in physical pixels of the desktop, when HasPosition: never on Wayland), Maximized, Fullscreen and RestoreToken (the OS's session restore token; on Wayland it lets the compositor put the window back where supported). Save it ([`WindowHandle`](#type-windowhandle).Placement) and give it back as App.Placement or Window.Placement: the window opens where the user left it. The zero value means nothing is known.
+WindowPlacement is where a window is: Width and Height (its logical size outside maximized and fullscreen), X and Y (the position on the desktop, in physical pixels, in points on macOS, and in a browser that of the window's box in the page; when HasPosition: never on Wayland, nor for the main window in a browser), Maximized, Fullscreen and RestoreToken (the OS's session restore token; on Wayland it lets the compositor put the window back where supported). Save it ([`WindowHandle`](#type-windowhandle).Placement) and give it back as App.Placement or Window.Placement: the window opens where the user left it. The zero value means nothing is known.
 
 `WindowPlacement` is an alias of `core.WindowPlacement`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
@@ -9871,7 +9872,7 @@ type WindowPlacement struct {
 type WindowState = core.WindowState
 ```
 
-WindowState is the state of a window ([`WindowHandle`](#type-windowhandle).State): Maximized, Fullscreen and Minimized as the OS reports them (Wayland cannot report minimized windows), Focused (the active window), Hidden (the app hid it), Suspended (the system shows nothing of it now: a browser's tab in the background, a window that a Wayland compositor says is out of sight; false on the other systems), ClientSideDecorations (the OS draws no title bar: the app draws one, as a frameless or TitleBarOverlay window does, and so on a Wayland desktop without server-side decorations, such as GNOME; there Tela draws a plain one for a framed window that has none of its own, see [`App`](#type-app)) and TitleBarControls (the [`Rect`](#type-rect) the OS's window buttons cover in a TitleBarOverlay window, in the window's logical pixels: macOS's traffic lights, which the app's title bar leaves free; the zero Rect elsewhere) and Transparent (a Transparent window whose OS shows its transparent pixels: false where it cannot, as on X11 without a compositing manager, and the window is then opaque).
+WindowState is the state of a window ([`WindowHandle`](#type-windowhandle).State): Maximized, Fullscreen and Minimized as the OS reports them (Wayland cannot report minimized windows), Focused (the active window), Hidden (the app hid it), Suspended (the system shows nothing of it now: a browser's tab in the background, a window that a Wayland compositor says is out of sight; false on the other systems), ClientSideDecorations (the OS draws no title bar: the app draws one, as a frameless or TitleBarOverlay window does, and so on a Wayland desktop without server-side decorations, such as GNOME; there Tela draws a plain one for a framed window that has none of its own, see [`App`](#type-app)) and TitleBarControls (the [`Rect`](#type-rect) the OS's window buttons cover in a TitleBarOverlay window, in the window's logical pixels: macOS's traffic lights, or the caption buttons of Windows 11, which the app's title bar leaves free; the zero Rect elsewhere) and Transparent (a Transparent window whose OS shows its transparent pixels: false where it cannot, as on X11 without a compositing manager, and the window is then opaque).
 
 `WindowState` is an alias of `core.WindowState`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 

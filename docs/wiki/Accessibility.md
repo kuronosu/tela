@@ -9,9 +9,9 @@ understand a screen.
 ## Screen readers
 
 There is nothing to turn on in the app. Tela gives the tree to the system's
-accessibility interface, and builds and sends it only while an assistive
-technology is active (a browser does not say whether one is, so a web app always
-does):
+accessibility interface, and builds and sends it only when an assistive
+technology asks for it (a browser does not say whether one does, so a web app
+always sends it):
 
 | Where | Through |
 |---|---|
@@ -54,7 +54,11 @@ Two limits to know:
 | [`P`](https://pkg.go.dev/github.com/kuronosu/tela/h#P) | `paragraph` |
 | [`Img`](https://pkg.go.dev/github.com/kuronosu/tela/h#Img) | `img` (named by [`Alt`](https://pkg.go.dev/github.com/kuronosu/tela/h#Alt)) |
 | [`A`](https://pkg.go.dev/github.com/kuronosu/tela/h#A) with [`Href`](https://pkg.go.dev/github.com/kuronosu/tela/h#Href) | `link` |
-| [`Input`](https://pkg.go.dev/github.com/kuronosu/tela/h#Input), [`Textarea`](https://pkg.go.dev/github.com/kuronosu/tela/h#Textarea) | `textbox` (named by its [`Label`](https://pkg.go.dev/github.com/kuronosu/tela/h#Label)) |
+| [`Input`](https://pkg.go.dev/github.com/kuronosu/tela/h#Input), [`Textarea`](https://pkg.go.dev/github.com/kuronosu/tela/h#Textarea) | `textbox` (named by its [`Label`](https://pkg.go.dev/github.com/kuronosu/tela/h#Label)); `searchbox` with `Type("search")` |
+| [`Strong`](https://pkg.go.dev/github.com/kuronosu/tela/h#Strong), [`Em`](https://pkg.go.dev/github.com/kuronosu/tela/h#Em), [`Code`](https://pkg.go.dev/github.com/kuronosu/tela/h#Code) | `strong`, `emphasis`, `code` |
+| [`VirtualList`](https://pkg.go.dev/github.com/kuronosu/tela/h#VirtualList) | `list`, and `listitem` for its items |
+| [`Form`](https://pkg.go.dev/github.com/kuronosu/tela/h#Form) with a name | `form` |
+| [`Icon`](https://pkg.go.dev/github.com/kuronosu/tela/h#Icon), [`Canvas`](https://pkg.go.dev/github.com/kuronosu/tela/h#Canvas) with a name | `img` (without one an `Icon` is hidden) |
 | [`Div`](https://pkg.go.dev/github.com/kuronosu/tela/h#Div), [`Span`](https://pkg.go.dev/github.com/kuronosu/tela/h#Span) | none |
 
 Elements without a role are left out of the snapshot, and their text is merged

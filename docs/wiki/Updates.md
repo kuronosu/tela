@@ -239,6 +239,9 @@ app to show.
 | `flatpak` | `$FLATPAK_ID` or `/.flatpak-info` | flatpak: `ErrManaged` |
 | `msix` | the process has a package identity | its `.appinstaller` file or the Store: `ErrManaged` |
 
+In a browser there is nothing to install: a page gets the new version when it is
+loaded again, and `Check` and `Restart` return an error.
+
 `Config.Format` forces a format. Downloads go to the app's cache folder and
 resume where they stopped. The new copy is unpacked there and renamed into
 place, or copied next to the install first when the cache is on another
@@ -334,8 +337,8 @@ an update:
   "format": "zip",
   "appID": "com.example.notes",
   "version": "1.2.0",
-  "exe": "Notes.exe",
-  "files": ["Notes.exe", "LICENSE.txt", "tela-install.json"]
+  "exe": "notes.exe",
+  "files": ["notes.exe", "tela-install.json"]
 }
 ```
 

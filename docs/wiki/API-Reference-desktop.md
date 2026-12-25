@@ -53,7 +53,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 ## Overview
 
-Package desktop gives a Tela app the services of the desktop it runs on: file and folder dialogs, message boxes, notifications, a tray icon, the app's own folders, a settings store and windows that open where the user left them. It has one API on Linux (Wayland and X11, through the XDG Desktop Portal and the freedesktop D-Bus services), Windows and macOS, and in the headless backend of telatest and tela snapshot. A browser has some of it (dialogs, notifications, printing, the clipboard, sharing, location); the rest returns [`ErrUnsupported`](#variables) there.
+Package desktop gives a Tela app the services of the desktop it runs on: file and folder dialogs, message boxes, notifications, a tray icon, the app's own folders, a settings store and windows that open where the user left them. It has one API on Linux (Wayland and X11, through the XDG Desktop Portal and the freedesktop D-Bus services), Windows and macOS, and in the headless backend of telatest and tela snapshot. A browser has no tray, native menus, global shortcuts, single instance, links and file types, secrets, trash, tasks, recent documents or start at login: they report [`ErrUnsupported`](#variables) there.
 
 ### Dialogs
 
@@ -91,7 +91,7 @@ theme, setTheme := desktop.UseSetting("theme", "system")
 
 ### Location
 
-[`CurrentLocation`](#func-currentlocation) asks once where the device is and [`UseLocation`](#func-uselocation) follows it. The user is asked the first time: call them in answer to an action, and say why.
+[`CurrentLocation`](#func-currentlocation) asks once where the device is and [`UseLocation`](#func-uselocation) follows it. The user may be asked the first time: call them in answer to an action, and say why.
 
 ### Logs and crash reports
 
@@ -570,7 +570,7 @@ if errors.Is(err, desktop.ErrUnsupported) {
 }
 ```
 
-The zero WindowHandle means the window the call comes from. The returned error says the menu could not be shown, and done is then never called: no running app, or no native context menus (errors.Is(err, [`ErrUnsupported`](#variables)): Linux, where Tela draws every menu). Call it on the UI thread. Tests answer the menu with telatest's App.ChoosePopupItem and App.DismissPopupMenu.
+The zero WindowHandle means the window the call comes from. The returned error says the menu could not be shown, and done is then never called: no running app, or no native context menus (errors.Is(err, [`ErrUnsupported`](#variables)): Linux and browsers, where Tela draws every menu). Call it on the UI thread. Tests answer the menu with telatest's App.ChoosePopupItem and App.DismissPopupMenu.
 
 **Example**
 
@@ -620,7 +620,7 @@ desktop.Print(doc, func(r desktop.PrintResult, err error) {
 
 The dialog starts with the document's paper and orientation, and names the job with [`Title`](#func-title), else the document's title; [`Parent`](#func-parent) makes it modal to a window. The other options are ignored. On Linux and macOS the OS prints the document's PDF; on Windows Tela draws each page at the printer's resolution. Both happen off the UI thread: the PDF is written on a goroutine of its own, while the app goes on running frames, and the dialog opens when it is done.
 
-Call it on the UI thread. It returns at once; done runs later on the UI thread, exactly once: with Printed false and a nil error when the user canceled, and with the error when the PDF could not be written or the dialog could not be shown (errors.Is(err, [`ErrUnsupported`](#variables)): on Linux, no XDG Desktop Portal with printing). The returned error says no app runs, and done is then never called. Tests answer the dialog with telatest's App.AnswerPrintDialog.
+Call it on the UI thread. It returns at once; done runs later on the UI thread, exactly once: with Printed false and a nil error when the user canceled, and with the error when the PDF could not be written or the dialog could not be shown (errors.Is(err, [`ErrUnsupported`](#variables)): on Linux, no XDG Desktop Portal with printing; in a browser, no PDF viewer). The returned error says no app runs, and done is then never called. Tests answer the dialog with telatest's App.AnswerPrintDialog.
 
 ### func ReadClipboard
 
@@ -879,7 +879,7 @@ kit.Switch{AriaLabel: "Open at login", Checked: &atLogin, OnCheckedChange: func(
 }}
 ```
 
-Where the desktop has no such service (a macOS program outside a bundle) the error wraps [`ErrUnsupported`](#variables). Under tela dev the program is a temporary build, which must not start at login: turning it on returns an error wrapping [`ErrDevExecutable`](#variables).
+Where the desktop has no such service (a macOS program outside a bundle, a Windows one in an MSIX package) the error wraps [`ErrUnsupported`](#variables). Under tela dev the program is a temporary build, which must not start at login: turning it on returns an error wrapping [`ErrDevExecutable`](#variables).
 
 **Example**
 
@@ -1334,7 +1334,7 @@ desktop.AppMenuBar{
 }
 ```
 
-Where the platform has an app menu bar (macOS), it is the menu bar of every window, and macOS always puts the app's own menu first (About, then AppItems such as Settings…, then Services, Hide, Hide Others, Show All and Quit). On Windows, where each framed window has a menu bar, it becomes the bar of every framed window that has no [`MenuBar`](#type-menubar) of its own, including windows that open later; a window's own MenuBar wins on that window. AppItems are ignored there. Elsewhere (Linux; frameless and TitleBarOverlay windows; a tree with no window of a running app, as in tela snapshot; with NativeOnly, everywhere but the platform's app menu bar) OnError receives an error wrapping [`ErrUnsupported`](#variables) after the first build, and the app draws its menu instead (kit's Menubar with AppMenu does). Nil OnError reports it as a dev warning. Two mounted AppMenuBars: the later one wins, with a dev warning.
+Where the platform has an app menu bar (macOS), it is the menu bar of every window, and macOS always puts the app's own menu first (About, then AppItems such as Settings…, then Services, Hide, Hide Others, Show All and Quit). On Windows, where each framed window has a menu bar, it becomes the bar of every framed window that has no [`MenuBar`](#type-menubar) of its own, including windows that open later; a window's own MenuBar wins on that window. AppItems are ignored there. Elsewhere (Linux; browsers; frameless and TitleBarOverlay windows; a tree with no window of a running app, as in tela snapshot; with NativeOnly, everywhere but the platform's app menu bar) OnError receives an error wrapping [`ErrUnsupported`](#variables) after the first build, and the app draws its menu instead (kit's Menubar with AppMenu does). Nil OnError reports it as a dev warning. Two mounted AppMenuBars: the later one wins, with a dev warning.
 
 Choosing an item runs its OnSelect on the UI thread. Role items ([`Role`](#type-role)) without an OnSelect are carried out by the OS where it can (macOS) and by package desktop elsewhere, on the window with the keyboard focus.
 
@@ -2049,7 +2049,7 @@ desktop.MenuBar{
 }
 ```
 
-Most desktops have no native window menu bars (Linux; frameless windows, which draw their own title bar; macOS, whose menu bar belongs to the app: a window's own bar is unsupported there, use [`AppMenuBar`](#type-appmenubar)), and where there is no window of a running app (tela snapshot): there OnError receives an error wrapping [`ErrUnsupported`](#variables) after the first build, and the app draws its menu instead (kit's Menubar does). Accelerator texts are only shown: handle the keys yourself. A window's own MenuBar wins over the app's [`AppMenuBar`](#type-appmenubar) on that window. Tests choose items with telatest's App.ChooseMenuItem.
+Most desktops have no native window menu bars (Linux; browsers; frameless windows, which draw their own title bar; macOS, whose menu bar belongs to the app: a window's own bar is unsupported there, use [`AppMenuBar`](#type-appmenubar)), and where there is no window of a running app (tela snapshot): there OnError receives an error wrapping [`ErrUnsupported`](#variables) after the first build, and the app draws its menu instead (kit's Menubar does). Accelerator texts are only shown: handle the keys yourself. A window's own MenuBar wins over the app's [`AppMenuBar`](#type-appmenubar) on that window. Tests choose items with telatest's App.ChooseMenuItem.
 
 **Example**
 
@@ -2184,11 +2184,11 @@ type Notification struct {
     // Body is the text below it; may be empty.
     Body string
     // Icon is the notification's image, the same picture at one or more
-    // sizes; empty uses the app's icon.
+    // sizes; empty uses the app's icon. A browser does not show it.
     Icon []image.Image
-    // Actions are buttons on the notification. Windows before 10 1809
-    // shows none (its balloon notifications have no buttons): keep every
-    // action reachable from the app too.
+    // Actions are buttons on the notification. A browser and Windows
+    // before 10 1809 show none, and later Windows the first five: keep
+    // every action reachable from the app too.
     Actions []NotificationAction
     // OnClick runs when the user clicks the notification itself, while the
     // process that showed it runs.
@@ -2235,7 +2235,8 @@ NotificationAction is a button of a notification.
 type PrintResult struct {
     // Printed is set when the user chose to print and the job reached the
     // OS (the printer itself may still fail later, which is not
-    // reported). False with a nil error: the user canceled.
+    // reported). False with a nil error: the user canceled. A browser
+    // does not tell what the user chose: it is always set there.
     Printed bool
     // Paper is the paper the user chose, in logical pixels as it is named
     // (portrait: A4 is 793.7 × 1122.5 whatever the orientation), where the
