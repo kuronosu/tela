@@ -401,6 +401,7 @@ func (p *Pads) active() bool {
 	return slices.ContainsFunc(p.readers, func(r *Reader) bool { return r.started && r.on })
 }
 
+// wakes says that the driver is about to be active.
 func (p *Pads) wakes() {
 	p.mu.Lock()
 	p.waking = true

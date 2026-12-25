@@ -18,10 +18,6 @@ import (
 // between two of them.
 const period = 4
 
-// maxEffect is the longest effect that Chromium plays, in milliseconds; it
-// refuses a longer one.
-const maxEffect = 5000
-
 var lastID atomic.Uint64
 
 // Driver reads the pads of the page.
@@ -242,7 +238,8 @@ func (d *Driver) Rumble(id gamepad.ID, low, high float32, dur time.Duration) {
 	try(func() {
 		var p js.Value
 		if low > 0 || high > 0 {
-			ms := min(math.Ceil(float64(dur)/float64(time.Millisecond)), maxEffect)
+			// Chromium refuses more than 5 s, the most that Pads asks for.
+			ms := math.Ceil(float64(dur) / float64(time.Millisecond))
 			p = motors.Call("playEffect", "dual-rumble", map[string]any{"duration": ms, "strongMagnitude": low, "weakMagnitude": high})
 		} else {
 			p = motors.Call("reset")

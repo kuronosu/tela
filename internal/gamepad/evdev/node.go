@@ -243,8 +243,8 @@ func (n *node) rumble(low, high float32, d time.Duration) {
 		return
 	}
 	e := effect{Type: ffRumble, ID: n.effect, Strong: motor(low), Weak: motor(high)}
-	// Never 0, which has no end; 0x7fff is the most that input.h allows.
-	e.Length = uint16(max(1, min(d.Milliseconds(), math.MaxInt16)))
+	// Never 0, which has no end; input.h allows 0x7fff, more than Pads asks for.
+	e.Length = uint16(max(1, d.Milliseconds()))
 	if n.ioctl(iow(nrSetFF, unsafe.Sizeof(e)), unsafe.Pointer(&e)) != nil {
 		return
 	}
@@ -257,4 +257,4 @@ func (n *node) play(times int32) {
 	n.f.Write(unsafe.Slice((*byte)(unsafe.Pointer(&e)), eventSize))
 }
 
-func motor(v float32) uint16 { return uint16(math.Round(float64(max(0, min(v, 1))) * math.MaxUint16)) }
+func motor(v float32) uint16 { return uint16(math.Round(float64(v) * math.MaxUint16)) }
