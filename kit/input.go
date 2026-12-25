@@ -11,6 +11,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 )
 
 // InputStyle is the recipe of [Input] (shadcn/ui's Input).
@@ -183,13 +184,13 @@ func (i Input) Build() tela.Node {
 	s := &UseStyle().Input
 	// The same hooks with and without an EndContent.
 	endRef := tela.UseElementRef()
-	endSize := tela.UseSize(endRef)
+	end := core.UseFittedSize(endRef, func(s tela.Size) tela.Size { return tela.Size{Width: endPadding(i, s.Width)} })
 	hasEnd := i.IconEnd != (tela.Icon{}) || i.EndContent != nil
 	hasIcons := i.Icon != (tela.Icon{}) || hasEnd
 	inputClass := joinClass(s.Root, i.Class, i.InputClass)
 	if hasIcons {
 		inputClass = joinClass(s.Root, "peer", when(i.Icon != (tela.Icon{}), s.PadStart), when(hasEnd, s.PadEnd),
-			endPadding(i, endSize.Get().Width), i.InputClass)
+			when(i.EndContent != nil, padClass(end.Get().Width)), i.InputClass)
 	}
 	kids := []tela.Child{h.Class(inputClass), i.Props}
 	if i.Type != "" {
@@ -213,12 +214,12 @@ func (i Input) Build() tela.Node {
 		icon(i.IconEnd, s.Icon, s.IconEnd, s.IconDisabled, s.IconInvalid), action)
 }
 
-// endPadding is the padding class that makes room for an EndContent w px
-// wide, when that is more than the recipe's PadEnd gives (w is 0 until the
-// content is laid out, and for a field without one).
-func endPadding(i Input, w float32) string {
+// endPadding is the padding that makes room for an EndContent w px wide, when
+// that is more than the recipe's PadEnd gives, else 0 (w is 0 until the content
+// is laid out, and for a field without one).
+func endPadding(i Input, w float32) float32 {
 	if i.EndContent == nil || w <= 0 {
-		return ""
+		return 0
 	}
 	inset := float32(inputActionInset)
 	if i.IconEnd != (tela.Icon{}) {
@@ -226,6 +227,14 @@ func endPadding(i Input, w float32) string {
 	}
 	pad := float32(math.Ceil(float64(inset + w + inputActionGap)))
 	if pad <= inputPadEnd {
+		return 0
+	}
+	return pad
+}
+
+// padClass is the class of an end padding of pad px, none for 0.
+func padClass(pad float32) string {
+	if pad == 0 {
 		return ""
 	}
 	return fmt.Sprintf("pe-[%gpx]", pad)

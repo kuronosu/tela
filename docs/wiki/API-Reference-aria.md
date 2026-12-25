@@ -3530,7 +3530,8 @@ type MenuBarResult[K comparable] struct {
     // the triggers and in the open menu: while Alt is held, and while the
     // keyboard is in the bar since ActivationKeys or an access key brought
     // it there (Windows' keyboard cues; GTK shows them while Alt is
-    // held). Always false under the Mac flavor and without
+    // held); always with Windows' "Underline access keys when available".
+    // Always false under the Mac flavor and without
     // ActivationKeys.
     ShowAccessKeys bool
     // contains filtered or unexported fields

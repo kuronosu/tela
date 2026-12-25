@@ -6809,7 +6809,7 @@ var Previews = tela.Previews{
 }
 ```
 
-A Preview is itself a Component that builds Wrap(Root): the CLI mounts exactly that, and a test mounts a preview the way the CLI does with telatest.Mount(t, Previews\["mocked"\]), which applies its Theme and ColorScheme too, as does an App whose Root is a Preview, for tela.Run and tela.Main. Only a Preview that is the root counts: the theme and the color scheme belong to the window, so one that a component returns, deeper in the tree, applies its Wrap and not its Theme or ColorScheme.
+A Preview is itself a Component that builds Wrap(Root): the CLI mounts exactly that, and a test mounts a preview the way the CLI does with telatest.Mount(t, Previews\["mocked"\]), which applies its Theme and ColorScheme too, as does an App whose Root is a Preview, for tela.Run and tela.Main. Only a Preview that is the root counts: the theme and the color scheme belong to the window, so one that a component returns, deeper in the tree, applies its Wrap and not its Theme or ColorScheme, and dev mode warns.
 
 **Example**
 
@@ -6831,7 +6831,7 @@ for _, name := range inboxPreviews.Names() {
 func (p Preview) Build() Node
 ```
 
-Build returns the node the preview mounts: Root, or Wrap(Root) when Wrap is set. It panics when Root is nil.
+Build returns the node the preview mounts: Root, or Wrap(Root) when Wrap is set. It panics when Root is nil. In dev mode it warns when it is not the root and has a Theme or a ColorScheme, which only the root's count.
 
 ### type Previews
 

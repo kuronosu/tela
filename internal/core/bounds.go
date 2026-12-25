@@ -133,6 +133,8 @@ func (t *Tree) boundsAfterFrame() {
 type sizeFollow struct {
 	ref *elemRef
 	v   *Value[Size]
+	// fit, when set, is what the Value holds of a size (UseFittedSize).
+	fit func(Size) Size
 }
 
 func (f *sizeFollow) unmount(t *Tree) {
@@ -154,16 +156,21 @@ func (f *sizeFollow) unmount(t *Tree) {
 // OpacityFn, BgFn) follows in that frame; a component that reads it
 // rebuilds, and a layout-phase prop lays out, in the next frame. The same
 // Value is returned on every build.
-func UseSize(r ElementRef) *Value[Size] {
+func UseSize(r ElementRef) *Value[Size] { return UseFittedSize(r, nil) }
+
+// UseFittedSize is UseSize whose Value holds fit of the size (nil: the size
+// itself), so a component that reads it builds again only when what it makes of
+// the size changes, not after every mount. For package kit.
+func UseFittedSize(r ElementRef, fit func(Size) Size) *Value[Size] {
 	if r.r == nil {
 		panic("tela: UseSize(zero ElementRef): pass the ElementRef returned by tela.UseElementRef and attach it with h.Ref to the element")
 	}
 	el, i := nextSlot(hookSize)
 	if f, ok := existingSlot[*sizeFollow](el, i, "UseSize"); ok {
-		f.ref = r.r // a build: the frame lays out and checks it
+		f.ref, f.fit = r.r, fit // a build: the frame lays out and checks it
 		return f.v
 	}
-	f := &sizeFollow{ref: r.r, v: newValue(el, Size{})}
+	f := &sizeFollow{ref: r.r, v: newValue(el, Size{}), fit: fit}
 	el.hooks = append(el.hooks, f)
 	el.tree.bnd.sizes = append(el.tree.bnd.sizes, f)
 	return f.v
@@ -186,7 +193,11 @@ func (t *Tree) elemSize(r *elemRef) Size {
 func (t *Tree) syncSizes() {
 	for _, f := range t.bnd.sizes {
 		if f.v.el.mounted {
-			if s := t.elemSize(f.ref); s != *f.v.cur.Load() {
+			s := t.elemSize(f.ref)
+			if f.fit != nil {
+				s = f.fit(s)
+			}
+			if s != *f.v.cur.Load() {
 				PublishValue(f.v, s)
 			}
 		}

@@ -6,11 +6,11 @@
 package kit
 
 import (
-	"fmt"
 	"math"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 )
 
 // AlertStyle is the recipe of [Alert] (shadcn/ui's Alert, AlertTitle and
@@ -130,7 +130,12 @@ func (a Alert) Build() tela.Node {
 	s := &UseStyle().Alert
 	// The same hooks with and without an Action.
 	actionRef := tela.UseElementRef()
-	actionSize := tela.UseSize(actionRef)
+	room := core.UseFittedSize(actionRef, func(s tela.Size) tela.Size {
+		if s.Width <= alertActionFree {
+			return tela.Size{}
+		}
+		return tela.Size{Width: float32(math.Ceil(float64(s.Width))) + alertActionInset + alertActionGap}
+	})
 	role := a.Role
 	if role == "" {
 		role = "alert"
@@ -150,10 +155,6 @@ func (a Alert) Build() tela.Node {
 	if a.Action != nil {
 		action = h.Div(h.Ref(actionRef), cls(s.Action), a.Action)
 	}
-	room := ""
-	if w := actionSize.Get().Width; a.Action != nil && w > alertActionFree {
-		room = fmt.Sprintf("pe-[%gpx]", math.Ceil(float64(w))+alertActionInset+alertActionGap)
-	}
-	return h.Div(cls(s.Root, pick("Alert", "Variant", s.Variants, a.Variant), when(hasIcon, s.WithIcon), when(a.Action != nil, s.WithAction), room, a.Class),
+	return h.Div(cls(s.Root, pick("Alert", "Variant", s.Variants, a.Variant), when(hasIcon, s.WithIcon), when(a.Action != nil, s.WithAction), when(a.Action != nil, padClass(room.Get().Width)), a.Class),
 		h.Role(role), a.Props, icon(a.Icon, s.Icon), title, desc, action)
 }

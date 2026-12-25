@@ -107,3 +107,10 @@ func DevWarning() func(key string, msg func() string) {
 	t := currentElement("DevWarning").tree
 	return t.warnOnce
 }
+
+// BuildingRoot reports whether the component being built is what its tree was
+// mounted with, for what only a root can set (tela.Preview's Theme).
+func BuildingRoot() bool {
+	el := currentElement("BuildingRoot")
+	return el.parent == el.tree.root
+}

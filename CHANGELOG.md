@@ -121,6 +121,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - SVG: the geometry properties of CSS (`r`, `width`, `d`, ...) beat the attributes, as in browsers; `calc()` is read in every length, attributes included; CSS transforms take `em`, `rem`, `calc()` and 3D functions, of which the flat part is drawn; `mask-image: url()`, the `mask` shorthand with a position, a size or `no-repeat`, and the color of the root's `background` work; an entity may hold other entities, within the limits against hostile files; and sibling selectors no longer end in `ErrTooComplex` with thousands of siblings.
 - Printing, as Chromium does it: shadows, outlines and filters cross the end of a page once instead of showing again at the top of the next; absolute boxes in a box split across pages are placed in its fragments, and their text is not cut; a forced break in an item of a row fills the page, with every line; the background goes on beside a repeated table header; and an opaque row has no light lines between its items at 125, 150 and 300 dpi.
 - The menus that Tela draws underline their access keys always when Windows is set to, as its native menus do, and a menu opened by a long press no longer shows them.
+- A `kit.Input` with an icon button as its `EndContent`, and a `kit.Alert` with a small `Action`, no longer build twice when they mount.
+- Dev mode warns about a `tela.Preview` below the root with a `Theme` or a `ColorScheme`, which it ignores.
 
 ## [0.14.17] - 2026-12-24
 
