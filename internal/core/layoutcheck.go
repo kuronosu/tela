@@ -38,10 +38,9 @@ func (t *Tree) checkLayoutStyles() {
 	}
 	var walk func(p *Box)
 	walk = func(p *Box) {
-		last := spaceLast(p)
 		for _, k := range p.kids {
 			if !k.deferLayout && k.cs != nil {
-				ls := mapLayoutStyle(k, p, hasSpaceAfter(k, last))
+				ls := mapLayoutStyle(k, p)
 				keepGrid(&ls, &k.ls)
 				if ls != k.ls {
 					panic(fmt.Sprintf("tela: %s: the layout style of %s is stale:\nhas:  %+v\nwant: %+v", envCheckLayout, t.describeBox(k), k.ls, ls))

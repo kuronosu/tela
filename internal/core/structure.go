@@ -231,6 +231,9 @@ func (t *Tree) buildBoxes(el *Element) {
 		t.markPlace(bx)
 		t.dirty()
 	}
+	if hasSpace(bx.cs) {
+		t.remapSpace(bx) // its last child may be another
+	}
 	t.boxFree.put(kids)
 	t.itemFree.put(items)
 }
@@ -458,6 +461,9 @@ func (t *Tree) addInline(a *paraAssembler, el *Element, para *Box, owner *Elemen
 	}
 	t.itemFree.put(items)
 	a.closeInline(k)
+	if hasSpace(bx.cs) {
+		t.remapSpace(bx) // its last child may be another
+	}
 }
 
 // textStyle returns the style of the text of element el in the paragraph

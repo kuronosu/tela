@@ -149,3 +149,35 @@ func TestSpaceInParagraphFollowsTheContainerStyle(t *testing.T) {
 		}
 	}
 }
+
+// The space follows a change of the container's class and of its last child,
+// for its atomic inlines and those of a span too.
+func TestSpaceFollowsTheChildren(t *testing.T) {
+	btn := func(key string) Node { return button(Key(key), Class("h-6 w-20 bg-red-500")) }
+	block := func(key string) Node { return div(Key(key), Class("h-6 bg-green-500")) }
+	inDiv := func(class string, kids ...Child) func() Node {
+		return func() Node {
+			return div(div(append([]Child{Class(class)}, kids...)...), block("after"))
+		}
+	}
+	inSpan := func(class string, kids ...Child) func() Node {
+		return func() Node { return p(span(append([]Child{Class(class)}, kids...)...)) }
+	}
+	abs := div(Key("abs"), Class("absolute size-4 bg-blue-500"))
+	for _, c := range []struct {
+		name     string
+		from, to func() Node
+	}{
+		{"x on", inDiv("", btn("a"), btn("b"), block("c")), inDiv("space-x-4", btn("a"), btn("b"), block("c"))},
+		{"x off", inDiv("space-x-4", btn("a"), btn("b"), block("c")), inDiv("", btn("a"), btn("b"), block("c"))},
+		{"y", inDiv("space-y-4", btn("a"), btn("b"), block("c")), inDiv("space-y-1", btn("a"), btn("b"), block("c"))},
+		{"span", inSpan("space-x-4", btn("a"), btn("b")), inSpan("space-x-1", btn("a"), btn("b"))},
+		{"out of flow in a span", inSpan("space-x-4", abs, btn("b")), inSpan("space-x-1", abs, btn("b"))},
+		{"a block after a button", inDiv("space-y-4", block("a"), btn("b")), inDiv("space-y-4", block("a"), btn("b"), block("c"))},
+		{"one less in a span", inSpan("space-x-4", btn("a"), btn("b"), div(Class("hidden"))), inSpan("space-x-4", btn("a"), btn("b"))},
+		{"the last was hidden", inDiv("space-y-4", block("a"), div(Class("hidden"))), inDiv("space-y-4", block("a"))},
+		{"the last is hidden", inDiv("space-y-4", block("a")), inDiv("space-y-4", block("a"), div(Class("hidden")))},
+	} {
+		t.Run(c.name, func(t *testing.T) { likeMounted(t, 200, 120, c.from, c.to) })
+	}
+}

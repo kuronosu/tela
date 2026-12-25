@@ -614,7 +614,7 @@ func (t *Tree) remapOne(b *Box) {
 	if p == nil || b.el == nil || !b.el.mounted || b.cs == nil || p.cs == nil {
 		return
 	}
-	ls := mapLayoutStyle(b, p, hasSpaceAfter(b, spaceLast(p)))
+	ls := mapLayoutStyle(b, p)
 	keepGrid(&ls, &b.ls)
 	if ls != b.ls {
 		b.ls = ls
