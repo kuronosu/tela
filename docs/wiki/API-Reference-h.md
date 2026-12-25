@@ -60,6 +60,8 @@ func Signup() tela.Node {
 }
 ```
 
+[`BindValue`](#func-bindvalue) binds a field to a tela.Value, or to one field of the struct in it.
+
 ## Functions
 
 ### func A

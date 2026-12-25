@@ -58,4 +58,7 @@
 //	            Class("rounded-md border border-slate-300 px-3 py-2 invalid:border-red-500")),
 //	        Button(Class("rounded-md bg-indigo-600 px-4 py-2 text-white"), Text("Sign up")))
 //	}
+//
+// [BindValue] binds a field to a tela.Value, or to one field of the struct in
+// it.
 package h

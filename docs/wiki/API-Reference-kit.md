@@ -151,7 +151,8 @@ Every component has the same few fields, with the same meaning:
 
 - Class is added to the classes of the root element after the component's own, and Tela's class order is last-wins, so Class overrides the look with no merging: Class: "w-full" widens a Card, Class: "rounded-full" rounds a Button.
 - Props is a tela.Child with more props for the root element, such as h.Key, h.TestID or h.OnMouseEnter(...). It takes one value: merge several with tela.MergeProps(h.TestID("save"), h.OnMouseEnter(warm)).
-- Children is a tela.Component, the content of the component. A component with several parts has a slot for each as a tela.Component field (kit.Card has Title, Description, Action, Children and Footer); nil leaves a slot out. A slot that is only text for assistive technologies, such as a Field's Label, Description and Error, is a string. The Class of a part is named after it: HeaderClass, FooterClass.
+- Text is the label of a Button, Badge, Toggle, Label or Tooltip, and Children (Content in a Tooltip) is the content as a tela.Component; in those it is drawn in place of Text.
+- A component with several parts has a tela.Component field for each (kit.Card has Action, Children and Footer); nil leaves it out. A part that is nearly always text is a string (Title, Description, a Field's Label and Error), with a second field for a component in its place: TitleContent, DescriptionContent. The Class of a part is named after it: HeaderClass, FooterClass.
 - Behavior fields are named after the HTML or React prop they stand for: Disabled, OnClick, Type, Placeholder, Name, ID, ReadOnly, AutoFocus, MaxLength. Variant and Size choose among the looks of the recipe.
 - Icons are slots: every icon a component draws is a tela.Icon field (Button.Icon and IconEnd, Badge.Icon), so an app uses the icon set it likes, such as icons/lucide. Where shadcn draws an icon itself, the field has Lucide's as its default (the X of Dialog.CloseIcon).
 
@@ -176,7 +177,7 @@ open := tela.UseValue(false)
 kit.Dialog{BindOpen: open, Title: "Welcome"}
 ```
 
-A DefaultValue is a pointer when the zero value of its type is a valid value, so that "no default" and "the zero value" differ: a choice among keys (the int 0 can be a tab), a slider (0 can be where it starts) and a color (the zero Color is transparent black) take new(...) of the value (kit.Tabs\[int\]{DefaultValue: new(0)}), and nil leaves the choice to the component. Where the zero value means "none" it stays a value: a string, an aria.Date, an aria.DateRange.
+A DefaultValue is a pointer when the zero value of its type is a valid value, so that "no default" and "the zero value" differ: a choice among keys (the int 0 can be a tab), a slider (0 can be where it starts) and a color (the zero Color is transparent black) take new(...) of the value (kit.Tabs\[int\]{DefaultValue: new(0)}), and nil leaves the choice to the component. Where the zero value means "none" it stays a value: a string, an aria.Date, an aria.DateRange. So it does in a [`NumberInput`](#type-numberinput).
 
 ### Customization, in three levels
 
@@ -187,6 +188,8 @@ theme := kit.Theme()
 theme.Colors["primary"] = tela.SchemeColor{Light: tela.Hex("#4f46e5"), Dark: tela.Hex("#818cf8")}
 tela.Main(kit.App(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme}))
 ```
+
+[`App`](#func-app) gives a window the theme, when it has none, and its background and text color.
 
 2\. Recipes. The whole look of a component is data: a [`Style`](#type-style) has one struct of class strings per component (ButtonStyle, CardStyle...), with a Root for the root element and a field for each other part, variant and size. [`DefaultStyle`](#func-defaultstyle) returns a copy of the defaults to edit and [`StyleProvider`](#type-styleprovider) applies the edited one to a subtree, as h.Scheme does for the color scheme:
 
@@ -243,7 +246,7 @@ day, setDay := tela.UseState(aria.Date{})
 kit.DatePicker{Value: &day, OnValueChange: setDay.Set, Min: aria.Today()}
 ```
 
-A [`Field`](#type-field) is the usual way to put a label, a control, help text and an error together: it ties them with an id, so the label names the control and clicking it focuses the control, and the control is described by the error or the help text. Input, Textarea, Select, DatePicker, DateRangePicker, ColorInput, Checkbox and Switch take the field's id; a ColorPicker gives it to its hex field.
+A [`Field`](#type-field) is the usual way to put a label, a control, help text and an error together: it ties them with an id, so the label names the control and clicking it focuses the control, and the control is described by the error or the help text. Input, Textarea, NumberInput, Select, DatePicker, DateRangePicker, ColorInput, Checkbox and Switch take the field's id; a ColorPicker gives it to its hex field.
 
 ```go
 kit.Field{Label: "Email", Description: "We never share it.", Error: errs.Email,
@@ -323,7 +326,7 @@ kit.Tabs[string]{Tabs: []kit.Tab[string]{
 Toasts have no component to place: a [`Toaster`](#type-toaster) goes once around the app, and any component below it gets a handle with [`UseToast`](#func-usetoast) and shows toasts with it, from a handler or from any goroutine (the handle is comparable and every method is safe to call from any goroutine; there is no global):
 
 ```go
-tela.Main(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}})
+tela.Main(kit.App(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}}))
 
 toast := kit.UseToast()
 id := toast.Loading("Uploading…")

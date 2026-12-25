@@ -101,7 +101,7 @@ kit.Input{DefaultValue: "Ana"}                      // uncontrolled
 | Open or closed | `Open *bool`, `DefaultOpen`, `OnOpenChange func(bool)`; `BindOpen` is the first and the last in one |
 | A choice among keys | `Value *K`, `DefaultValue *K`, `OnValueChange func(K)` (`new("pro")`; nil is no default, so the zero key can be a real one) |
 | Several choices | `aria.Selection[K]`: `Selected`, `DefaultSelected`, `OnSelectionChange` |
-| A number, a date, a color | `Value *float64` (`*T` in a `NumberInput[T]`), `*aria.Date`, `*aria.DateRange`, `*tela.Color`, the same three names. `DefaultValue` is a pointer where the zero value is a valid one (`Slider`: `new(0.0)`; `ColorPicker`, `ColorInput`: `new(tela.Hex("#6366f1"))`, nil is opaque black) and a plain value where the zero means none (`aria.Date`, `aria.DateRange`) |
+| A number, a date, a color | `Value *float64` (`*T` in a `NumberInput[T]`), `*aria.Date`, `*aria.DateRange`, `*tela.Color`, the same three names. `DefaultValue` is a pointer where the zero value is a valid one (`Slider`: `new(0.0)`; `ColorPicker`, `ColorInput`: `new(tela.Hex("#6366f1"))`, nil is opaque black) and a plain value where the zero means none (`aria.Date`, `aria.DateRange`) and in a `NumberInput` |
 
 In dev mode a controlled value without its callback says so when the user changes
 it: the control would go back to what it had, with nothing to explain it.
@@ -249,7 +249,7 @@ func App() tela.Node {
 
 ```go
 kit.Button{Variant: "glass", Text: "Share"} // defined by the recipe above
-kit.Button{Variant: "glas"}                           // dev mode panics: did you mean "glass"?
+kit.Button{Variant: "glas"}                 // dev mode panics: did you mean "glass"?
 ```
 
 A `Variant` or `Size` the active recipe does not define panics in dev mode,
@@ -483,7 +483,7 @@ any component below it gets a handle with `kit.UseToast()`. The handle is
 comparable and every method is safe from any goroutine; there is no global.
 
 ```go
-tela.Main(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}, Theme: &theme})
+tela.Main(kit.App(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}}))
 
 toast := kit.UseToast()
 id := toast.Loading("Uploading...")
@@ -750,7 +750,7 @@ func Notes() tela.Node {
 }
 
 // main: a frameless window.
-tela.Main(tela.App{Title: "Notes", Frameless: true, Root: tela.C(Notes)})
+tela.Main(kit.App(tela.App{Title: "Notes", Frameless: true, Root: tela.C(Notes)}))
 ```
 
 The look is the platform's (`kit.Windows`: 32 px, the title at the start, flat

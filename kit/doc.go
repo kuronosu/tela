@@ -20,13 +20,15 @@
 //   - Props is a tela.Child with more props for the root element, such as
 //     h.Key, h.TestID or h.OnMouseEnter(...). It takes one value: merge
 //     several with tela.MergeProps(h.TestID("save"), h.OnMouseEnter(warm)).
-//   - Children is a tela.Component, the content of the component. A
-//     component with several parts has a slot for each as a tela.Component
-//     field (kit.Card has Title, Description, Action, Children and Footer);
-//     nil leaves a slot out. A slot that is only text for assistive
-//     technologies, such as a Field's Label, Description and Error, is a
-//     string. The Class of a part is named after it: HeaderClass,
-//     FooterClass.
+//   - Text is the label of a Button, Badge, Toggle, Label or Tooltip, and
+//     Children (Content in a Tooltip) is the content as a tela.Component; in
+//     those it is drawn in place of Text.
+//   - A component with several parts has a tela.Component field for each
+//     (kit.Card has Action, Children and Footer); nil leaves it out. A part
+//     that is nearly always text is a string (Title, Description, a Field's
+//     Label and Error), with a second field for a component in its place:
+//     TitleContent, DescriptionContent. The Class of a part is named after
+//     it: HeaderClass, FooterClass.
 //   - Behavior fields are named after the HTML or React prop they stand for:
 //     Disabled, OnClick, Type, Placeholder, Name, ID, ReadOnly, AutoFocus,
 //     MaxLength. Variant and Size choose among the looks of the recipe.
@@ -69,7 +71,7 @@
 // color (the zero Color is transparent black) take new(...) of the value
 // (kit.Tabs[int]{DefaultValue: new(0)}), and nil leaves the choice to the
 // component. Where the zero value means "none" it stays a value: a string,
-// an aria.Date, an aria.DateRange.
+// an aria.Date, an aria.DateRange. So it does in a [NumberInput].
 //
 // # Customization, in three levels
 //
@@ -80,6 +82,9 @@
 //	theme := kit.Theme()
 //	theme.Colors["primary"] = tela.SchemeColor{Light: tela.Hex("#4f46e5"), Dark: tela.Hex("#818cf8")}
 //	tela.Main(kit.App(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme}))
+//
+// [App] gives a window the theme, when it has none, and its background and
+// text color.
 //
 // 2. Recipes. The whole look of a component is data: a [Style] has one
 // struct of class strings per component (ButtonStyle, CardStyle...), with a
@@ -163,8 +168,8 @@
 // A [Field] is the usual way to put a label, a control, help text
 // and an error together: it ties them with an id, so the label names the
 // control and clicking it focuses the control, and the control is described
-// by the error or the help text. Input, Textarea, Select, DatePicker,
-// DateRangePicker, ColorInput, Checkbox and Switch take the field's id; a
+// by the error or the help text. Input, Textarea, NumberInput, Select,
+// DatePicker, DateRangePicker, ColorInput, Checkbox and Switch take the field's id; a
 // ColorPicker gives it to its hex field.
 //
 //	kit.Field{Label: "Email", Description: "We never share it.", Error: errs.Email,
@@ -281,7 +286,7 @@
 // with it, from a handler or from any goroutine (the handle is comparable and
 // every method is safe to call from any goroutine; there is no global):
 //
-//	tela.Main(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}})
+//	tela.Main(kit.App(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}}))
 //
 //	toast := kit.UseToast()
 //	id := toast.Loading("Uploading…")
