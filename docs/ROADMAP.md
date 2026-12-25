@@ -27,10 +27,6 @@
 
 - [x] `kit.NumberInput` (ADR-388)
 
-### Refactors not started
-
-- [ ] From the complexity review of 2026-10-31: split `resolveMotion` (`internal/core/valueanim.go`) into collecting and building, and put the text fields' key bindings in one table per flavor. (The supervisor of `tela dev` has explicit states.)
-
 ### How checks run on the owner's machine
 
 - Live window checks run in a separate headless sway with a virtual pointer, not in the owner's Hyprland session, which changes antialiased edges by one or two levels.
