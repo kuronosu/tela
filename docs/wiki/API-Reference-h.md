@@ -1674,7 +1674,7 @@ OnCompositionUpdate calls handler when the text an input method composes changes
 func OnContextMenu[F ~func() | ~func(tela.MouseEvent)](handler F) tela.Prop
 ```
 
-OnContextMenu calls handler when the secondary (right) button is released over the element, and on a Mac (the Mac flavor) when the primary button of a Control+click is, which then makes no click. A finger that stays down on the element for 500 ms calls it too, unless [`OnLongPress`](#func-onlongpress) is on its path, and makes no click.
+OnContextMenu calls handler when the secondary (right) button is released over the element, and on a Mac (the Mac flavor) when the primary button of a Control+click is, which then makes no click. A finger or a pen that stays down on the element for 500 ms calls it too, unless [`OnLongPress`](#func-onlongpress) is on its path, and makes no click.
 
 ```go
 Div(OnContextMenu(func(e tela.MouseEvent) { openMenu(e.X, e.Y) }))
