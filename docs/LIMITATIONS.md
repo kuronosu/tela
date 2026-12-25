@@ -41,10 +41,10 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **kit (ADR-263):** an `Input` whose `EndContent` is wider than an icon button, and an `Alert` whose `Action` is over 60 px, rebuild once after mount. The Chromium pages of Tela-only pieces need the Tailwind CLI.
 - **SVG (ADR-095, ADR-329):** in CSS, ignored are `min()`, `max()` and `clamp()`, the `translate`, `scale` and `rotate` properties, gradients and images in the root's `background`, and a `mask` with more than one layer or with a gradient (Chromium draws them). Text past 2^19 characters is not drawn.
 - **Printing against Chromium (ADR-330, ADR-334):**
-  - Text that overflows a row's item sideways is torn after a break: each item would need a list of its own, which its positioned descendants leave.
+  - Text that overflows a row's item sideways is torn after a break: its positioned descendants leave a list of its own.
   - An absolute box that sticks out of its containing block is kept whole, which can end the page earlier; Chromium cuts it.
-  - A row whose container is translucent, or has no background of its own, can show a light line between items that paint side by side at 125, 150 and 300 dpi, and any box one where a page's part meets the fill below it.
-  - After a forced break, an item stretched to its row's height goes on with all its height that is left, so the row can be taller there; in a padded row, the bottom padding stays on the first page beside a stretched item.
+  - At 125, 150 and 300 dpi, a light line can show between touching items of a row whose container is translucent or has no background, and where a page's part meets the fill below it.
+  - After a forced break, a stretched item keeps all its height that is left, so the row can be taller; in a padded row, the bottom padding beside it stays on the first page.
 - **Router, Markdown, OAuth (ADR-298):** Alt+Left navigates a `Router` behind a modal dialog, as in Chromium. `kit.Markdown` builds the blocks out of view. `oauth` has no DPoP.
 - **Examples:** `notes` and `dashboard` write many text sizes in px, which large text does not grow.
 
