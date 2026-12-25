@@ -46,13 +46,8 @@ type stream struct {
 
 // start turns the camera on, with the light.
 func (s *stream) start() error {
-	w, h, rate := s.cfg.Width, s.cfg.Height, s.cfg.Rate
-	if w <= 0 || h <= 0 {
-		w, h = 1280, 720
-	}
-	if rate <= 0 {
-		rate = 30
-	}
+	wish := convert.Wish(s.cfg.Width, s.cfg.Height, s.cfg.Rate)
+	w, h, rate := wish.Width, wish.Height, wish.Rate
 	m, ok := best(modes(s.file, w, h, rate), w, h, rate)
 	if !ok {
 		return fmt.Errorf("%w: no format that Tela reads", device.ErrUnsupported)

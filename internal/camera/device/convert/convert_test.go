@@ -123,6 +123,43 @@ func TestFrame(t *testing.T) {
 	}
 }
 
+// A negative stride is a picture from the bottom up, in a packed format.
+func TestBottomUp(t *testing.T) {
+	for _, f := range []Format{YUYV, UYVY, NV12, I420} {
+		for _, pad := range []int{0, 6} {
+			p, want := source(f, 38, 5, pad)
+			mem, stride := p.Planes[0], p.Stride[0]
+			flipped := make([]byte, 0, len(mem))
+			for y := range 5 {
+				if len(mem) >= stride*5 {
+					flipped = append(flipped, mem[stride*(4-y):][:stride]...)
+				}
+			}
+			p.SetPlanes(flipped[:max(0, len(flipped)-pad)], -stride)
+			m, err := new(Pool).Frame(&p)
+			if f == NV12 || f == I420 {
+				if err == nil {
+					t.Errorf("%v from the bottom up", f)
+				}
+				continue
+			}
+			if err != nil {
+				t.Errorf("%v: %v", f, err)
+				continue
+			}
+			for i := range want {
+				if !bytes.Equal(m.Planes[i], want[i]) {
+					t.Errorf("%v with a padding of %d: plane %d is wrong", f, pad, i)
+				}
+			}
+			p.Planes[0] = p.Planes[0][:len(p.Planes[0])-1]
+			if _, err := new(Pool).Frame(&p); err == nil {
+				t.Errorf("%v: a cut picture is whole", f)
+			}
+		}
+	}
+}
+
 // What the memory holds is less than a picture: no plane leaves it.
 func TestSetPlanesShort(t *testing.T) {
 	for _, f := range []Format{I420, NV12, YUYV, UYVY, MJPEG} {

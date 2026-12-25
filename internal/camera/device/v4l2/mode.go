@@ -3,9 +3,7 @@
 package v4l2
 
 import (
-	"cmp"
 	"math"
-	"slices"
 	"unsafe"
 
 	"github.com/kuronosu/tela/internal/camera/device/convert"
@@ -132,32 +130,20 @@ func (m mode) rates(f file, rate float64) (list []mode) {
 	return list
 }
 
-// best is the mode that is nearest to a wish, and of those that are as near, the
-// cheapest to convert. The distance is that of a browser (the fitness distance of
-// getUserMedia): the size and the rate count the same. So a USB 2 camera, which
-// gives large pictures without compression 5 or 10 times a second, gives them as
-// MJPEG for 30.
+// best is the mode that is nearest to a wish (convert.Nearest).
 func best(list []mode, w, h int, rate float64) (mode, bool) {
-	if len(list) == 0 {
+	all := make([]convert.Mode, len(list))
+	for i, m := range list {
+		all[i] = convert.Mode{Format: m.format, Width: m.width, Height: m.height}
+		if m.interval.Den != 0 {
+			all[i].Rate = m.rate()
+		}
+	}
+	i := convert.Nearest(all, convert.Mode{Width: w, Height: h, Rate: rate})
+	if i < 0 {
 		return mode{}, false
 	}
-	off := func(a, b float64) float64 { return math.Abs(a-b) / max(a, b) }
-	offRate := func(m mode) float64 {
-		if m.interval.Den == 0 {
-			return 0
-		}
-		return off(m.rate(), rate)
-	}
-	away := func(m mode) float64 {
-		d := off(float64(m.width), float64(w)) + off(float64(m.height), float64(h))
-		if r := offRate(m); r > 0.1 { // 27 are as good as 30
-			d += r
-		}
-		return math.Round(100 * d)
-	}
-	return slices.MinFunc(list, func(a, b mode) int {
-		return cmp.Or(cmp.Compare(away(a), away(b)), cmp.Compare(a.format, b.format), cmp.Compare(offRate(a), offRate(b)))
-	}), true
+	return list[i], true
 }
 
 // colors are those of the samples, with the defaults of V4L2_MAP_YCBCR_ENC_DEFAULT

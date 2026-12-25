@@ -49,7 +49,8 @@ type Picture struct {
 	Format        Format
 	Width, Height int
 	// Planes are those of the format, and Stride the bytes from a row of each to
-	// the next. MJPEG has the file in the first, and no stride.
+	// the next. MJPEG has the file in the first, and no stride. YUYV and UYVY may
+	// have a negative one: then the first row in memory is the last of the picture.
 	Planes [3][]byte
 	Stride [3]int
 	// Matrix and FullRange are those of the samples. MJPEG has always JPEG's:
@@ -68,7 +69,7 @@ func (p *Picture) SetPlanes(mem []byte, stride int) {
 		p.Stride[0] = p.Width
 	}
 	next := func(i, stride, h int) {
-		n := min(len(mem), p.Stride[i-1]*h)
+		n := max(0, min(len(mem), p.Stride[i-1]*h))
 		p.Planes[i-1], mem = mem[:n], mem[n:]
 		p.Planes[i], p.Stride[i] = mem, stride
 	}
@@ -151,8 +152,13 @@ func (pool *Pool) Frame(p *Picture) (media.Frame, error) {
 	default:
 		return m, fmt.Errorf("pictures of the format %d", p.Format)
 	}
+	stride, top := p.Stride, 0 // the first row of a packed format
+	if stride[0] < 0 && m.Chroma == media.Chroma422 {
+		stride[0] = -stride[0]
+		top = stride[0] * (h - 1)
+	}
 	for i, s := range src {
-		if s.h > 0 && (p.Stride[i] < s.w || len(p.Planes[i]) < p.Stride[i]*(s.h-1)+s.w) {
+		if s.h > 0 && (stride[i] < s.w || len(p.Planes[i]) < stride[i]*(s.h-1)+s.w) {
 			return m, errShort
 		}
 	}
@@ -170,7 +176,7 @@ func (pool *Pool) Frame(p *Picture) (media.Frame, error) {
 		rows(v, p.Planes[2], cw, p.Stride[2], ch)
 	default:
 		for r := range h {
-			unpack(y[r*w:][:w], u[r*cw:][:cw], v[r*cw:][:cw], p.Planes[0][r*p.Stride[0]:][:4*cw], p.Format == UYVY)
+			unpack(y[r*w:][:w], u[r*cw:][:cw], v[r*cw:][:cw], p.Planes[0][top+r*p.Stride[0]:][:4*cw], p.Format == UYVY)
 		}
 	}
 	m.Planes, m.Stride = [3][]byte{y, u, v}, [3]int{w, cw, cw}
