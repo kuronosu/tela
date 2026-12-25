@@ -640,6 +640,8 @@ type utility struct {
 	neg    bool
 	parse  handler
 	values func(th *Theme) []string // the suffixes after "root-"; "" is the bare root
+	// bareMod: the bare root takes a modifier (bg-radial/srgb).
+	bareMod bool
 }
 
 type registry struct {
@@ -682,6 +684,11 @@ func (r *registry) resolve(c *pctx, util string, neg bool) (Op, error) {
 	}
 	if o, ok, err := try(util, ""); ok {
 		return o, err
+	}
+	if i := lastTopSlash(util); i > 0 && slices.ContainsFunc(r.byRoot[util[:i]], func(u *utility) bool { return u.bareMod }) {
+		if o, ok, err := try(util[:i], util[i:]); ok {
+			return o, err
+		}
 	}
 	// Roots from the longest: "border-t-red-500" tries border-t-red,
 	// then border-t, then border. Dashes inside brackets do not split.

@@ -96,6 +96,7 @@ func registerColors(r *registry) {
 		g := g
 		r.add(g.root, true, func(c *pctx, a *arg) (Op, error) { return gradientUtility(c, a, g.kind) },
 			func(*Theme) []string { return gradientValues(g.kind) })
+		r.order[len(r.order)-1].bareMod = g.kind != GradientLinear // which needs a direction
 	}
 	for _, d := range []string{"t", "tr", "r", "br", "b", "bl", "l", "tl"} {
 		r.alias("bg-gradient-to-"+d, "bg-linear-to-"+d)

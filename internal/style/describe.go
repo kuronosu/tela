@@ -1,6 +1,7 @@
 package style
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -870,11 +871,9 @@ func bgFn(c *descCtx, v string) []Declaration {
 	if n, ok := strings.CutPrefix(v, "linear-"); ok && isNumber(n) {
 		return ds("background-image", "linear-gradient("+c.neg2(n)+"deg, var(--tw-gradient-stops))")
 	}
-	if v == "radial" {
-		return ds("background-image", "radial-gradient(in oklab, var(--tw-gradient-stops))")
-	}
-	if v == "conic" {
-		return ds("background-image", "conic-gradient(in oklab, var(--tw-gradient-stops))")
+	switch kind, mod, _ := strings.Cut(v, "/"); kind {
+	case "radial", "conic":
+		return ds("background-image", kind+"-gradient(in "+cmp.Or(mod, "oklab")+", var(--tw-gradient-stops))")
 	}
 	if a, ok := arbitrary(v); ok {
 		if strings.HasPrefix(a, "url(") {

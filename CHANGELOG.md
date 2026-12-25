@@ -51,6 +51,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `kit.UseMarkdown`: the headings of a document, for a table of contents, and `ScrollTo` one of them: `kit.Markdown{Doc: doc}`. `MarkdownStyle` has `FootnoteRef` and `Footnotes` (ADR-412).
 - `oauth.Config.Issuer`: the endpoints that the server publishes (RFC 8414, OpenID Connect Discovery) in place of written ones, and the issuer of every redirect checked. `oauthtest` publishes its own (ADR-412).
 - Tailwind's `pointer-coarse:`, `pointer-fine:`, `any-pointer-coarse:` and `any-pointer-fine:`, for larger targets where the user points with a finger, on every system and in the pages of a site, and `tela.UseCoarsePointer` for another layout. They follow the devices while the app runs. In tests, `telatest.CoarsePointer` and `App.SetCoarsePointer`; in `tela mcp`, `prefer {"coarsePointer": true}` (ADR-414).
+- `bg-radial/srgb`, `bg-radial/oklab`, `bg-conic/srgb` and `bg-conic/oklab`, as Tailwind has them.
 - `h.AriaColCount`, `h.AriaColIndex`, `h.AriaColSpan` and `h.AriaRowSpan`, for the tables and grids that an app builds itself (ADR-412).
 - A program that tests an app from outside finds an element by its `h.ID`: the AutomationId on Windows, the AXIdentifier on macOS, the AccessibleId and the attribute `id` on Linux. An ID of `tela.UseID` is not one (ADR-412).
 - `telatest`: `App.SetAccessKeyCues`, the system's setting to always underline the access keys of the menus, and `App.PrimarySelection`, the text of Linux's primary selection (ADR-412).

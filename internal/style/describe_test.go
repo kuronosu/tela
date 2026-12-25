@@ -84,6 +84,8 @@ func TestDescribe(t *testing.T) {
 
 		// Backgrounds, sizes and the other keywords.
 		{"bg-conic-45", "background-image: conic-gradient(from 45deg in oklab, var(--tw-gradient-stops))"},
+		{"bg-conic", "background-image: conic-gradient(in oklab, var(--tw-gradient-stops))"},
+		{"bg-radial/srgb", "background-image: radial-gradient(in srgb, var(--tw-gradient-stops))"},
 		{"-bg-conic-45", "background-image: conic-gradient(from -45deg in oklab, var(--tw-gradient-stops))"},
 		{"bg-left-bottom", "background-position: left bottom"},
 		{"bg-position-top-right", "background-position: top right"},
