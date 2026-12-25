@@ -239,7 +239,7 @@ func nodeStates(w *snapshot, v *vnode) stateSet {
 	// Hidden nodes are not sent: every node is visible; showing when it
 	// is on the window's content area.
 	s.set(stateVisible)
-	if root := w.root(); root != nil && intersects(n.Bounds, root.n.Bounds) {
+	if root := w.root(); root != nil && intersects(w.view.bounds(v), w.view.bounds(root)) {
 		s.set(stateShowing)
 	}
 	if n.Has(platform.AccessFocusable) {

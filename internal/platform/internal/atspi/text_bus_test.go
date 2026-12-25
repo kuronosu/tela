@@ -11,6 +11,7 @@ import (
 	"github.com/godbus/dbus/v5"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/platformtest"
 )
 
 // laid gives text node n a layout with the lines given, each a run of
@@ -160,6 +161,12 @@ func TestBridgeWords(t *testing.T) {
 // window's scale, from the screen's or the parent's corner.
 func TestBridgeTextExtents(t *testing.T) {
 	_, w, a := showText(t)
+	t.Run("window", func(t *testing.T) { testBridgeTextExtents(t, w, a) })
+	replaceTree(t, w, platformtest.AccessScrolled(textTree(), platform.Point{X: 12, Y: 700}))
+	t.Run("scrolled", func(t *testing.T) { testBridgeTextExtents(t, w, a) })
+}
+
+func testBridgeTextExtents(t *testing.T, w *Window, a *at) {
 	p, area := pathOf(w, 2), pathOf(w, 9)
 	for _, scale := range []int32{1, 2} {
 		w.SetGeometry(float64(scale), image.Pt(100, 50), true)

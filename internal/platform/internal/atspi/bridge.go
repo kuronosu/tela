@@ -842,7 +842,7 @@ func (b *Bridge) treeChanged(w *Window, j job) {
 		// to tell it), then the focus (treeEvents).
 		b.emit(w.path, eventWindowIface, "Activate", "", 0, 0, dbus.MakeVariant(s.title))
 	}
-	b.treeEvents(w, old, &s, ch, full)
+	b.treeEvents(w, old, &s, j.changed, ch, full)
 	for _, a := range ann {
 		pol := int32(livePolite)
 		if a.Assertive {

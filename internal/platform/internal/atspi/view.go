@@ -470,12 +470,15 @@ func (x *vnode) name() string {
 func (v *view) hit(x *vnode, px, py float32) *vnode {
 	for i := len(x.children) - 1; i >= 0; i-- {
 		c := v.get(x.children[i])
-		if c != nil && contains(c.n.Bounds, px, py) {
+		if c != nil && contains(v.bounds(c), px, py) {
 			return v.hit(c, px, py)
 		}
 	}
 	return x
 }
+
+// bounds returns the rectangle of x (window logical px).
+func (v *view) bounds(x *vnode) platform.Rect { return v.tree.Bounds(x.n.ID) }
 
 func contains(r platform.Rect, x, y float32) bool {
 	return x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H
@@ -523,8 +526,9 @@ func (s *snapshot) extents(r platform.Rect, coord uint32, parent *vnode) (x, y, 
 		}
 	case coordParent:
 		if parent != nil {
-			fx -= parent.n.Bounds.X * sc
-			fy -= parent.n.Bounds.Y * sc
+			at := s.view.bounds(parent)
+			fx -= at.X * sc
+			fy -= at.Y * sc
 		}
 	}
 	return round32(fx), round32(fy), round32(r.W * sc), round32(r.H * sc)
@@ -546,8 +550,9 @@ func (s *snapshot) point(x, y int32, coord uint32, parent *vnode) (float32, floa
 		}
 	case coordParent:
 		if parent != nil {
-			fx += parent.n.Bounds.X * sc
-			fy += parent.n.Bounds.Y * sc
+			at := s.view.bounds(parent)
+			fx += at.X * sc
+			fy += at.Y * sc
 		}
 	}
 	return fx / sc, fy / sc

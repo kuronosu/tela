@@ -129,11 +129,11 @@ func (v *view) charRect(x *vnode, rs []rune, o int) platform.Rect {
 	for i := len(ps) - 1; i >= 0; i-- {
 		if p := ps[i]; o >= p.start || i == 0 {
 			// The line break after a piece is where its text ends.
-			c, _ := p.n.Layout.CharAt(min(max(o-p.start, 0), p.count))
+			c, _ := v.tree.Layout(p.n.ID).CharAt(min(max(o-p.start, 0), p.count))
 			return c.Rect
 		}
 	}
-	return guessCharRect(x.n.Bounds, rs, o)
+	return guessCharRect(v.bounds(x), rs, o)
 }
 
 // rangeRect returns the box around the characters [start, end) of rs, the
@@ -141,9 +141,9 @@ func (v *view) charRect(x *vnode, rs []rune, o int) platform.Rect {
 func (v *view) rangeRect(x *vnode, rs []rune, start, end int) platform.Rect {
 	ps := v.laidOut(x)
 	if ps == nil {
-		r := guessCharRect(x.n.Bounds, rs, start)
+		r := guessCharRect(v.bounds(x), rs, start)
 		if end > start {
-			r = union(r, guessCharRect(x.n.Bounds, rs, end-1))
+			r = union(r, guessCharRect(v.bounds(x), rs, end-1))
 		}
 		return r
 	}
@@ -153,7 +153,7 @@ func (v *view) rangeRect(x *vnode, rs []rune, start, end int) platform.Rect {
 		if end <= p.start || start >= p.start+p.count {
 			continue
 		}
-		for _, r := range p.n.Layout.RangeRects(start-p.start, end-p.start) {
+		for _, r := range v.tree.Layout(p.n.ID).RangeRects(start-p.start, end-p.start) {
 			if some {
 				r = union(out, r)
 			}
@@ -171,16 +171,17 @@ func (v *view) rangeRect(x *vnode, rs []rune, start, end int) platform.Rect {
 func (v *view) offsetAt(x *vnode, rs []rune, px, py float32) int {
 	ps := v.laidOut(x)
 	if ps == nil {
-		return guessOffsetAt(x.n.Bounds, rs, px, py)
+		return guessOffsetAt(v.bounds(x), rs, px, py)
 	}
-	if !contains(x.n.Bounds, px, py) {
+	if !contains(v.bounds(x), px, py) {
 		return -1
 	}
 	// Of the pieces' nearest characters, one on the line of the point.
 	at, bestX, bestY := -1, math.Inf(1), math.Inf(1)
 	for _, p := range ps {
-		o := p.n.Layout.OffsetAt(px, py)
-		c, _ := p.n.Layout.CharAt(o)
+		l := v.tree.Layout(p.n.ID)
+		o := l.OffsetAt(px, py)
+		c, _ := l.CharAt(o)
 		dx, dy := outside(px, c.Rect.X, c.Rect.W), outside(py, c.Rect.Y, c.Rect.H)
 		if dy < bestY || dy == bestY && dx < bestX {
 			at, bestX, bestY = p.start+min(o, p.count), dx, dy

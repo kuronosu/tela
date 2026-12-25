@@ -154,7 +154,7 @@ func BenchmarkAccessNotch(b *testing.B) {
 				cur := &snapshot{scale: 1}
 				var ch viewChanges
 				cur.view, ch = updateView(s.view, next, ids, removed)
-				br.treeEvents(w, s, cur, ch, false)
+				br.treeEvents(w, s, cur, ids, ch, false)
 				tree, s = next, cur
 			}
 		})

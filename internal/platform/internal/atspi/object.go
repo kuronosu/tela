@@ -722,7 +722,7 @@ func (c *call) parentNode() *vnode {
 }
 
 func (c *call) extents(coord int) extents {
-	x, y, w, h := c.s.extents(c.v.n.Bounds, uint32(coord), c.parentNode())
+	x, y, w, h := c.s.extents(c.s.view.bounds(c.v), uint32(coord), c.parentNode())
 	return extents{x, y, w, h}
 }
 
@@ -734,14 +734,14 @@ func (c *call) component(name string) ([]any, error) {
 			return nil, err
 		}
 		px, py := c.s.point(int32(a[0]), int32(a[1]), uint32(a[2]), c.parentNode())
-		return []any{contains(c.v.n.Bounds, px, py)}, nil
+		return []any{contains(c.s.view.bounds(c.v), px, py)}, nil
 	case "GetAccessibleAtPoint":
 		a, err := c.ints(3)
 		if err != nil {
 			return nil, err
 		}
 		px, py := c.s.point(int32(a[0]), int32(a[1]), uint32(a[2]), c.parentNode())
-		if c.v != c.s.root() && !contains(c.v.n.Bounds, px, py) {
+		if c.v != c.s.root() && !contains(c.s.view.bounds(c.v), px, py) {
 			return []any{c.b.nullRef()}, nil
 		}
 		hit := c.s.view.hit(c.v, px, py)

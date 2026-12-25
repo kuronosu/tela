@@ -27,7 +27,9 @@ import (
 //   - object:state-changed:<state> for each AT-SPI state that changed
 //     (checked, expanded, selected, pressed, busy, enabled, invalid-entry,
 //     showing...), focused last: off on the old focus, then on on the
-//     new one;
+//     new one; showing also for the nodes that a scroll brings into the
+//     window or takes out of it, which the update does not hold
+//     (scrollEvents);
 //   - object:text-changed:delete and insert for a text that changed (the
 //     smallest replaced span), object:text-caret-moved and
 //     object:text-selection-changed for a field's caret and selection;
@@ -42,7 +44,8 @@ import (
 //     about the item that has it;
 //   - object:active-descendant-changed when aria-activedescendant moves;
 //   - object:bounds-changed, only when an AT registered for it (it would
-//     follow every scroll);
+//     follow every scroll), and of what a scroll moves only for the nodes
+//     in the window;
 //   - window:activate and deactivate, and the frame's active state, from
 //     the window's focus; window:create and destroy and the
 //     application's children-changed when windows come and go.
@@ -118,8 +121,9 @@ func boolInt(v bool) int32 {
 
 // treeEvents reports the changes from old to cur of window w's tree:
 // those of the exposed nodes that ch names (touched in that order, parents
-// first), or of every node when full is set (a view built in full).
-func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, ch viewChanges, full bool) {
+// first), or of every node when full is set (a view built in full). changed are
+// the nodes of the update.
+func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, changed []platform.AccessID, ch viewChanges, full bool) {
 	ov, nv := old.view, cur.view
 	bounds := b.boundsListened()
 	visit := func(x *vnode) {
@@ -159,6 +163,9 @@ func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, ch viewChanges, full 
 		if x := cur.node(id); x != nil {
 			visit(x)
 		}
+	}
+	if !full {
+		b.scrollEvents(w, old, cur, changed, bounds)
 	}
 	if b.wk.listeners.wants("object:textselectionchanged") {
 		for _, id := range nv.selectionChanged(ov, ch) {
@@ -248,10 +255,45 @@ func (b *Bridge) nodeEvents(w *Window, old, cur *snapshot, o, x *vnode, bounds b
 	if o.hasText && x.hasText {
 		b.textEvents(path, o, x)
 	}
-	if bounds && on.Bounds != nn.Bounds {
-		ex, ey, ew, eh := cur.extents(nn.Bounds, coordScreen, nil)
-		b.emit(path, eventObjectIface, "BoundsChanged", "", 0, 0, dbus.MakeVariant(extents{ex, ey, ew, eh}))
+	if bounds {
+		if now := cur.view.bounds(x); now != old.view.bounds(o) {
+			b.boundsEvent(path, cur, now)
+		}
 	}
+}
+
+func (b *Bridge) boundsEvent(path dbus.ObjectPath, cur *snapshot, r platform.Rect) {
+	ex, ey, ew, eh := cur.extents(r, coordScreen, nil)
+	b.emit(path, eventObjectIface, "BoundsChanged", "", 0, 0, dbus.MakeVariant(extents{ex, ey, ew, eh}))
+}
+
+// scrollEvents reports the nodes that the update changed only by moving a scroll
+// container that they are in: those that come into the window or leave it, as
+// libatspi keeps the states it read, and for an AT that asked for the bounds,
+// those that are in it or were. The others have moved too, but libatspi asks for
+// the extents each time.
+func (b *Bridge) scrollEvents(w *Window, old, cur *snapshot, changed []platform.AccessID, bounds bool) {
+	if !bounds && !b.wk.listeners.wants("object:statechanged:showing") {
+		return
+	}
+	ov, nv := old.view, cur.view
+	before, after := ov.bounds(ov.root), nv.bounds(nv.root)
+	nv.tree.Moved(ov.tree, changed, func(n *platform.AccessNode, was, now platform.Rect) {
+		showed, shows := intersects(was, before), intersects(now, after)
+		if !showed && !shows {
+			return
+		}
+		x := nv.get(n.ID)
+		if x == nil || ov.get(n.ID) == nil {
+			return // not exposed, or it was not
+		}
+		if showed != shows {
+			b.emit(w.objectPath(x), eventObjectIface, "StateChanged", stateNames[stateShowing], boolInt(shows), 0, noData)
+		}
+		if bounds {
+			b.boundsEvent(w.objectPath(x), cur, now)
+		}
+	})
 }
 
 // childrenEvents reports the change of x's exposed children (see the top
