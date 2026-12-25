@@ -662,10 +662,21 @@ func (b *menuBar[K]) close() {
 // a menu that was replaced by another one closes late, and must not close
 // the new one.
 func (b *menuBar[K]) closeIf(k K) {
-	if b.switching || !b.has || b.cur != k {
+	if b.switching || !b.has || b.cur != k || b.touched() {
 		return
 	}
 	b.close()
+}
+
+// touched reports whether the focus is on the trigger of another menu for a
+// touch that is about to open it: the focus comes just before the release.
+func (b *menuBar[K]) touched() bool {
+	for k, st := range b.press {
+		if k != b.cur && st.pressed && st.overTarget && st.kind == PointerTouch && b.r.refFor(k).Focused() {
+			return true
+		}
+	}
+	return false
 }
 
 // toggle opens the menu with key k, or closes it when it is open.

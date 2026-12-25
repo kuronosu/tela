@@ -32,11 +32,12 @@ import (
 //
 // The default action of a touch press, the focus and the caret, waits for the
 // release, as in browsers, where a touch has its mouse events after it lifts:
-// a finger that scrolls neither moves the focus nor drops a selection. A tap
-// puts the caret, a double tap selects a word, a triple one the paragraph, and
-// a long press selects a word (iOS moves the caret there, under a loupe: here
-// its handle does). A tap where the caret already is shows the menu, for a
-// paste.
+// a finger that scrolls neither moves the focus nor drops a selection. It comes
+// before pointerup, whose handlers may move the focus: a press of package
+// aria's that closes a dialog does. A tap puts the caret, a double tap selects a
+// word, a triple one the paragraph, and a long press selects a word (iOS moves
+// the caret there, under a loupe: here its handle does). A tap where the caret
+// already is shows the menu, for a paste.
 //
 // # Handles
 //

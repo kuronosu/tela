@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/aria"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/telatest"
@@ -298,9 +299,7 @@ func TestTouchField(t *testing.T) {
 	// A scroll or a press that goes away does not focus: only a tap does.
 	f := a.Finger()
 	f.Down(x, y)
-	if strings.Contains(a.AriaSnapshot(), "[active]") {
-		t.Error("focused by the press")
-	}
+	a.Expect(telatest.ByTestID("name"), telatest.Focused(false))
 	f.Up()
 	a.ExpectFocused(telatest.ByTestID("name"))
 	wantMenu(t, a, "")
@@ -330,6 +329,35 @@ func TestTouchField(t *testing.T) {
 	a.ExpectValue(telatest.ByTestID("name"), " uno")
 	a.Type("x") // typing takes all away
 	wantMenu(t, a, "")
+}
+
+// TestTouchFocus: what the handlers of a release focus stays focused, as with a
+// mouse, whose press moved the focus before them.
+func TestTouchFocus(t *testing.T) {
+	role := telatest.ByRole
+	a := mountTouch(t, func() tela.Node {
+		in := tela.UseElementRef()
+		b := aria.UseButton(aria.ButtonOptions{OnPress: func(aria.PressEvent) { in.Focus() }})
+		return Div(Class("flex flex-col gap-10 p-4"),
+			Input(Ref(in), AriaLabel("Name")), Button(b.Props, Text("Write")),
+			kit.Popover{Trigger: kit.Button{Text: "Open"}, Children: Text("inside")},
+			kit.Dialog{Trigger: kit.Button{Text: "Edit"}, Title: "Edit it"},
+			Div(TestID("out"), Class("mt-60"), Text("other")))
+	})
+	for _, c := range []struct {
+		taps []telatest.Locator
+		want telatest.Locator
+	}{
+		{[]telatest.Locator{role("button", "Write")}, role("textbox", "Name")},
+		{[]telatest.Locator{role("button", "Open"), telatest.ByTestID("out")}, role("button", "Open")},
+		{[]telatest.Locator{role("button", "Edit"), role("button", "Close")}, role("button", "Edit")},
+	} {
+		for _, l := range c.taps {
+			a.Tap(l)
+			a.Advance(time.Second)
+		}
+		a.ExpectFocused(c.want)
+	}
 }
 
 func TestTouchFieldKinds(t *testing.T) {

@@ -588,6 +588,13 @@ func (t *Tree) pointerDown(ps *pointerState, e platform.PointerEvent, prev platf
 }
 
 func (t *Tree) pointerUp(ps *pointerState, e platform.PointerEvent) {
+	if el := ps.tap; el != nil && ps.pressing {
+		// Before the events of the release, whose handlers may move the focus,
+		// as a mouse does it at its press.
+		ps.tap = nil
+		t.touchTap(ps, el)
+		t.flushDiscrete()
+	}
 	target, _ := t.pointerTarget(ps)
 	ps.target = target
 	// side: the release of the back or forward button that nothing took
@@ -636,10 +643,6 @@ func (t *Tree) pointerUp(ps *pointerState, e platform.PointerEvent) {
 		t.fieldPointerUp(ps, false)
 		t.selPointerUp(ps, false)
 		t.touchReleased(ps)
-		if el := ps.tap; el != nil {
-			ps.tap = nil
-			t.touchTap(ps, el)
-		}
 		// Routes the release: the click (tap), the end of a drag.
 		t.in.arena.Up(t.gestureEvent(ps, e.Time))
 		ctxClick, ps.ctxClick = ps.ctxClick, false
