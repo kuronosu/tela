@@ -3,7 +3,6 @@ package videotoolbox
 import (
 	"errors"
 	"fmt"
-	"runtime"
 	"sync"
 	"unsafe"
 
@@ -130,16 +129,6 @@ func bind() (err error) {
 	return nil
 }
 
-// pool opens an autorelease pool and returns what ends it, on the same thread.
-func pool() func() {
-	runtime.LockOSThread()
-	p := darwin.PoolPush()
-	return func() {
-		darwin.PoolPop(p)
-		runtime.UnlockOSThread()
-	}
-}
-
 // mac is this Mac.
 type mac struct{}
 
@@ -147,7 +136,7 @@ func (mac) describe(s sysdec.Stream) (ref, error) {
 	if err := load(); err != nil {
 		return 0, err
 	}
-	defer pool()()
+	defer darwin.Pool()()
 	var format uintptr
 	if s.Box != nil {
 		codec, name := uint32(codecH264), "avcC"
@@ -179,7 +168,7 @@ func (mac) describe(s sysdec.Stream) (ref, error) {
 }
 
 func (mac) open(format ref, pixels uint32, id uintptr) (ref, error) {
-	defer pool()()
+	defer darwin.Pool()()
 	attributes := darwin.NewDictionary()
 	darwin.DictionarySet(attributes, pixelFormat, darwin.NSNumberInt(int(pixels)))
 	var session uintptr
@@ -197,7 +186,7 @@ func (mac) decode(session, format ref, n uintptr, data []byte) error {
 	if len(data) == 0 {
 		return errors.New("an empty packet")
 	}
-	defer pool()()
+	defer darwin.Pool()()
 	var block, sample uintptr
 	size := len(data)
 	if code := blockBufferCreate(0, 0, size, 0, 0, 0, size, memoryNow, &block); code != 0 {
@@ -220,12 +209,12 @@ func (mac) decode(session, format ref, n uintptr, data []byte) error {
 func (mac) finish(session ref) { sessionFinish(uintptr(session)) }
 
 func (mac) invalidate(session ref) {
-	defer pool()()
+	defer darwin.Pool()()
 	sessionInvalidate(uintptr(session))
 }
 
 func (mac) read(picture ref, f func(pixels) error) error {
-	defer pool()()
+	defer darwin.Pool()()
 	b := darwin.PixelBuffer(picture)
 	if err := b.Lock(); err != nil {
 		return err

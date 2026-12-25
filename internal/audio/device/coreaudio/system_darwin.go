@@ -265,18 +265,8 @@ func getString(object, selector uint32) (string, int32) {
 
 // goString reads a string in a pool of its own: these threads have none.
 func goString(s darwin.ID) string {
-	defer pool()()
+	defer darwin.Pool()()
 	return darwin.GoString(s)
-}
-
-// pool opens an autorelease pool and returns what ends it, on the same thread.
-func pool() func() {
-	runtime.LockOSThread()
-	p := darwin.PoolPush()
-	return func() {
-		darwin.PoolPop(p)
-		runtime.UnlockOSThread()
-	}
 }
 
 // mac is the system of this Mac.

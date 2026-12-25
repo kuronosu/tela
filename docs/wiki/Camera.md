@@ -26,8 +26,8 @@ func Scanner() tela.Node {
 
 The camera is on, with its light, from the moment a component with `UseCamera` is
 mounted until it unmounts, so show that component when the user asks for the
-camera. `cam.Close()` turns it off before that, and waits until it is, and `cam.Open()` on again;
-`camera.StartClosed()` waits for the first `Open`. When the user leaves the page the
+camera. `cam.Close()` turns it off before that, and returns once it is off;
+`cam.Open()` turns it on again. `camera.StartClosed()` waits for the first `Open`. When the user leaves the page the
 light goes out too. In a browser's hidden tab the camera stays on, and gives no
 pictures until the tab is seen.
 
