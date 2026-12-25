@@ -47,8 +47,9 @@ type hostGPU struct {
 	trace  bool
 	// present is the value of EnvPresent: "", "copy" or "dmabuf".
 	present string
-	// losses counts the devices lost in a row, and usedAt is the backend
-	// time at which the last one opened (goneGPU).
+	// losses counts the devices lost in a row, and the tries that opened
+	// none; usedAt is the backend time at which the last device opened or
+	// was lost (goneGPU).
 	losses int
 	usedAt time.Duration
 	// start is the device being opened (gpuopen.go), nil when none is.
@@ -317,6 +318,7 @@ func (h *Host) goneGPU(err error) bool {
 	if h.backend.Now()-h.gpu.usedAt > gpuSteady {
 		h.gpu.losses = 0
 	}
+	h.gpu.usedAt = h.backend.Now() // the tries that follow are in a row
 	h.gpu.losses++
 	if h.gpu.losses > gpuReopens || h.ended || errors.Is(err, gpu.ErrUnavailable) {
 		return false
