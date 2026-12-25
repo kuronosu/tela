@@ -79,30 +79,21 @@ func (t *Tree) fieldContextSelect(ps *pointerState, f *field) {
 	if s, e, _ := f.ed.SelectionRange(); t.foc.el == f.el && t.inSelection(f, ps.pos, s, e) {
 		return
 	}
-	if !t.fieldTake(f) {
-		return
+	if t.fieldTake(f) {
+		t.fieldDoAt(f, edit.Command{Kind: edit.SelectWordAt}, ps.pos)
 	}
-	pt := t.fieldPoint(f, ps.pos)
-	r := f.ed.Do(edit.Command{Kind: edit.SelectWordAt, X: pt.X, Y: pt.Y}, f.layout())
-	t.caretReset(f)
-	t.fieldChangedBy(f, r, false)
-	t.fieldSelect(f, true)
 }
 
-// fieldTake gives the focus to f and ends its composition, for a press that
-// is not the primary button's, and reports whether f can take a command that
-// needs its layout.
+// fieldTake gives the focus to f and ends its composition, for a press that is
+// not the primary button's or a long one, and reports whether f can take a
+// command that needs its layout.
 func (t *Tree) fieldTake(f *field) bool {
 	t.mouseFocus(f.el)
 	t.flushDiscrete()
 	if !f.alive() || t.foc.el != f.el {
 		return false
 	}
-	if f.ed.Composing() {
-		t.finishComposition(f)
-		t.ime.reset = true
-	}
-	return f.alive() && f.layout() != nil
+	return t.endComposition(f) && f.layout() != nil
 }
 
 // primary returns the primary selection, nil where there is none.
@@ -143,7 +134,7 @@ func (t *Tree) primaryPress(ps *pointerState, target *Element, prevented bool) {
 		return
 	}
 	if t.fieldTake(f) {
-		t.fieldClickAt(f, ps.pos, false)
+		t.fieldDoAt(f, edit.Command{Kind: edit.ClickAt}, ps.pos)
 		ps.pasteIn = f
 	}
 }

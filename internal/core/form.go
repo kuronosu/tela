@@ -726,11 +726,7 @@ func (t *Tree) fillElement(el *Element, s string) error {
 	if t.foc.el != el {
 		return fmt.Errorf("%w: %s", ErrNotFocusable, t.describe(el))
 	}
-	if f.ed.Composing() {
-		t.finishComposition(f)
-		t.ime.reset = true
-	}
-	if !f.alive() {
+	if !t.endComposition(f) {
 		return fmt.Errorf("%w: %s", ErrNodeGone, t.describe(el))
 	}
 	t.fieldChanged(f, f.ed.Do(edit.Command{Kind: edit.SelectAll}, nil))

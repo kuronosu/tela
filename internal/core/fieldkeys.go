@@ -342,9 +342,9 @@ func (t *Tree) fieldSelect(f *field, user bool) {
 	t.flushDiscrete()
 }
 
-// checkSelect records the selection of f without firing OnSelect (a
+// noteSelect records the selection of f without firing OnSelect (a
 // value set by code moves the caret silently).
-func (f *field) checkSelect(bool) {
+func (f *field) noteSelect() {
 	f.selStart, f.selEnd, _ = f.ed.SelectionRange()
 }
 
@@ -381,15 +381,7 @@ func (t *Tree) fieldPress(ps *pointerState, target *Element, focused bool) {
 	if f == nil || !f.alive() || t.foc.el != target || outermostDisabled(target) != nil {
 		return
 	}
-	if f.ed.Composing() {
-		t.finishComposition(f)
-		t.ime.reset = true
-		if !f.alive() {
-			return
-		}
-	}
-	lay := f.layout()
-	if lay == nil {
+	if !t.endComposition(f) || f.layout() == nil {
 		return
 	}
 	if focused && t.selectionDraggable(ps, f) {
@@ -400,21 +392,35 @@ func (t *Tree) fieldPress(ps *pointerState, target *Element, focused bool) {
 		t.in.fsel = &fieldSelPress{f: f, ps: ps}
 		return
 	}
-	pt := t.fieldPoint(f, ps.pos)
-	cmd := edit.Command{Kind: edit.ClickAt, X: pt.X, Y: pt.Y, Extend: ps.mods&platform.ModShift != 0}
+	cmd := edit.Command{Kind: edit.ClickAt, Extend: ps.mods&platform.ModShift != 0}
 	switch {
 	case ps.clickCount == 2:
-		cmd = edit.Command{Kind: edit.SelectWordAt, X: pt.X, Y: pt.Y}
+		cmd = edit.Command{Kind: edit.SelectWordAt}
 	case ps.clickCount >= 3:
-		cmd = edit.Command{Kind: edit.SelectParagraphAt, X: pt.X, Y: pt.Y}
+		cmd = edit.Command{Kind: edit.SelectParagraphAt}
 	}
-	r := f.ed.Do(cmd, lay)
-	t.caretReset(f)
-	t.fieldChangedBy(f, r, false) // the caret is under the pointer
-	t.fieldSelect(f, true)
+	t.fieldDoAt(f, cmd, ps.pos)
 	if ps.key.kind != platform.PointerTouch {
 		t.in.fdrag = &fieldDrag{f: f, ps: ps}
 	}
+}
+
+// fieldDoAt runs cmd, which puts the caret or selects at a point, at the window
+// point p.
+func (t *Tree) fieldDoAt(f *field, cmd edit.Command, p gfx.Point) {
+	if lay := f.layout(); lay != nil {
+		pt := t.fieldPoint(f, p)
+		cmd.X, cmd.Y = pt.X, pt.Y
+		t.fieldSet(f, f.ed.Do(cmd, lay))
+	}
+}
+
+// fieldSet follows a change r of the selection of f by a pointer, which the
+// caret is under.
+func (t *Tree) fieldSet(f *field, r edit.Result) {
+	t.caretReset(f)
+	t.fieldChangedBy(f, r, false)
+	t.fieldSelect(f, true)
 }
 
 // fieldDragTo extends the dragged selection to the pointer.
@@ -459,9 +465,7 @@ func (t *Tree) fieldDragAt(f *field, pt gfx.Point) {
 	}
 	r := f.ed.Do(edit.Command{Kind: edit.DragTo, X: pt.X, Y: pt.Y}, lay)
 	if r.SelectionChanged {
-		t.caretReset(f)
-		t.fieldChangedBy(f, r, false)
-		t.fieldSelect(f, true)
+		t.fieldSet(f, r)
 	}
 }
 
@@ -495,7 +499,7 @@ func (t *Tree) fieldPointerUp(ps *pointerState, cancel bool) {
 	if d := t.in.fsel; d != nil && d.ps == ps {
 		t.in.fsel = nil
 		if f := d.f; !cancel && f.alive() && t.foc.el == f.el && !f.ed.Composing() {
-			t.fieldClickAt(f, ps.pos, false)
+			t.fieldDoAt(f, edit.Command{Kind: edit.ClickAt}, ps.pos)
 		}
 	}
 }

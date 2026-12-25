@@ -285,12 +285,8 @@ func (t *Tree) fieldDrop(f *field, p gfx.Point, s string, move *textDrag) {
 	if !f.alive() || t.foc.el != f.el {
 		return
 	}
-	if f.ed.Composing() {
-		t.finishComposition(f)
-		t.ime.reset = true
-		if !f.alive() {
-			return
-		}
+	if !t.endComposition(f) {
+		return
 	}
 	if lay := f.layout(); lay != nil {
 		pt := t.fieldPoint(f, p)

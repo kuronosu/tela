@@ -203,26 +203,12 @@ func (t *Tree) textDragStart(d *fieldSelPress, u gesture.DragUpdate) {
 		// move's fieldPointerMove, then the next ones).
 		t.flushDiscrete()
 		if f.alive() && t.foc.el == f.el && ps.pressing && !f.ed.Composing() {
-			t.fieldClickAt(f, press, false)
+			t.fieldDoAt(f, edit.Command{Kind: edit.ClickAt}, press)
 			t.in.fdrag = &fieldDrag{f: f, ps: ps}
 		}
 		return
 	}
 	t.flushDiscrete()
-}
-
-// fieldClickAt puts the caret of f under the window point p (ClickAt,
-// with Shift: extend).
-func (t *Tree) fieldClickAt(f *field, p gfx.Point, extend bool) {
-	lay := f.layout()
-	if lay == nil {
-		return
-	}
-	pt := t.fieldPoint(f, p)
-	r := f.ed.Do(edit.Command{Kind: edit.ClickAt, X: pt.X, Y: pt.Y, Extend: extend}, lay)
-	t.caretReset(f)
-	t.fieldChangedBy(f, r, false) // the caret is under the pointer
-	t.fieldSelect(f, true)
 }
 
 // dragImageAlpha is the opacity of the drag image of a selection

@@ -707,7 +707,7 @@ func (t *Tree) setFieldValue(f *field, s string) {
 	f.edited = false
 	f.raw = f.ed.RawValue()
 	t.fieldChanged(f, r)
-	f.checkSelect(false)
+	f.noteSelect()
 }
 
 // restoreControlled shows the Value prop again after an event (React's

@@ -671,40 +671,17 @@ func (t *Tree) touchStaticWord(ps *pointerState, target *Element) {
 
 func (t *Tree) touchFieldWord(ps *pointerState, f *field) {
 	t.touchTook(ps)
-	if !f.alive() {
+	if !f.alive() || !t.fieldTake(f) {
 		return
 	}
-	t.mouseFocus(f.el)
-	if !f.alive() || t.foc.el != f.el {
-		return
-	}
-	if f.ed.Composing() {
-		t.finishComposition(f)
-		t.ime.reset = true
-		if !f.alive() {
-			return
-		}
-	}
-	lay := f.layout()
-	if lay == nil {
-		return
-	}
-	pt := t.fieldPoint(f, ps.pos)
-	if w, ok := wordNear(lay, pt); ok {
+	if w, ok := wordNear(f.layout(), t.fieldPoint(f, ps.pos)); ok {
 		t.fieldSet(f, f.ed.Reselect(w))
 		t.in.fdrag = &fieldDrag{f: f, ps: ps}
 		t.touch.word = ps
 	} else {
-		t.fieldClickAt(f, ps.pos, false)
+		t.fieldDoAt(f, edit.Command{Kind: edit.ClickAt}, ps.pos)
 	}
 	t.touchShow(touchField, f, true)
-}
-
-// fieldSet follows a change of the selection of f.
-func (t *Tree) fieldSet(f *field, r edit.Result) {
-	t.caretReset(f)
-	t.fieldChangedBy(f, r, false)
-	t.fieldSelect(f, true)
 }
 
 // touchTap is the default action of a tap of ps on target: what a mouse does

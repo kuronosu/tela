@@ -602,7 +602,7 @@ func (t *Tree) devRestoreField(f *field, st *edit.DevState) bool {
 	f.raw = f.ed.RawValue()
 	t.fieldChanged(f, r)
 	t.fieldStates(f)
-	f.selStart, f.selEnd, _ = f.ed.SelectionRange()
+	f.noteSelect()
 	return true
 }
 
@@ -624,7 +624,7 @@ func (t *Tree) devRestoreComposition(f *field, c edit.DevComposition) bool {
 	f.raw = f.ed.RawValue()
 	t.fieldChanged(f, r)
 	t.fieldStates(f)
-	f.selStart, f.selEnd, _ = f.ed.SelectionRange()
+	f.noteSelect()
 	t.caretReset(f)
 	return true
 }

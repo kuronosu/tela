@@ -183,7 +183,7 @@ func (t *Tree) fieldFocused(f *field, typ focusType) {
 	if typ == focusKeyboard {
 		r := f.ed.Do(edit.Command{Kind: edit.SelectAll}, nil)
 		t.fieldChanged(f, r)
-		f.selStart, f.selEnd, _ = f.ed.SelectionRange()
+		f.noteSelect()
 	}
 	if typ != focusMouse {
 		f.reveal()
@@ -305,6 +305,16 @@ func (t *Tree) HandleIMESession(active bool) {
 	if f := t.focusedField(); f != nil && f.ed.Composing() {
 		t.finishComposition(f)
 	}
+}
+
+// endComposition finishes the composition of f, if there is one, for a change
+// that the input method did not ask for, and reports whether f is still there.
+func (t *Tree) endComposition(f *field) bool {
+	if f.ed.Composing() {
+		t.finishComposition(f)
+		t.ime.reset = true
+	}
+	return f.alive()
 }
 
 // finishComposition commits the preedit of f as it is and fires
