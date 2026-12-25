@@ -182,14 +182,14 @@ func TestNestedEntities(t *testing.T) {
 		{"in markup", dtd(`<!ENTITY e "<rect width='9' height='9' fill='&f;'/>"><!ENTITY f "#00ff00">`, `&e;`), "#00ff00"},
 		{"markup in markup", dtd(`<!ENTITY g "<g>&e;</g>"><!ENTITY e "<rect width='9' height='9' fill='#00ff00'/>">`, `&g;`), "#00ff00"},
 		{"character references", dtd(`<!ENTITY e "&#60;rect width='9' height='9' fill='&#x23;00ff00'/>">`, `&e;`), "#00ff00"},
+		{"after a comment", `<!-- <!DOCTYPE svg [ -->` + dtd(`<!ENTITY e "<rect width='9' height='9' fill='&f;'/>"><!ENTITY f "#00ff00">`, `&e;`), "#00ff00"},
 		{"a cycle that nothing uses", dtd(`<!ENTITY a "&b;"><!ENTITY b "&a;">`, `<rect width="9" height="9" fill="#00ff00"/>`), "#00ff00"},
 	} {
 		if got := dump(t, c.src, Options{}); !strings.Contains(got, c.want) {
 			t.Errorf("%s: want %s, got\n%s", c.name, c.want, got)
 		}
 	}
-	m := map[string]string{}
-	if err := declareEntities(m, []byte(`DOCTYPE svg [<!ENTITY a "x &#38;amp; y"><!ENTITY b "&#65;&#38;#66;&amp;lt;">]`)); err != nil || m["a"] != "x & y" || m["b"] != "AB&lt;" {
+	if m, _, err := declareEntities(`DOCTYPE svg [<!ENTITY a "x &#38;amp; y"><!ENTITY b "&#65;&#38;#66;&amp;lt;">]`, nil); err != nil || m["a"] != "x & y" || m["b"] != "AB&lt;" {
 		t.Errorf("references: %q, %v", m, err)
 	}
 	if _, err := Parse([]byte(dtd(`<!ENTITY a "&b;"><!ENTITY b "&a;">`, `<desc>&a;</desc>`))); err == nil {
