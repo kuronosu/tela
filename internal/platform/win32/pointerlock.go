@@ -104,19 +104,12 @@ func movesHold(msg uint32, wparam uintptr) bool {
 	return false
 }
 
-// endsLock reports whether a message ends the lock: the window goes, or
-// Windows starts a modal loop, whose menu or frame needs the pointer. Losing
-// the focus ends it too (setFocused).
+// endsLock reports whether a message ends the lock: what takes the fingers from
+// the app does, and so do the end of the window and the start of a modal loop,
+// whose menu or frame needs the pointer. Losing the focus ends it too
+// (setFocused).
 func endsLock(msg uint32, wparam uintptr) bool {
-	switch msg {
-	case wmEnterMenuLoop, wmEnterSizeMove, wmCancelMode, wmDestroy:
-		return true
-	case wmEnable, wmShowWindow:
-		return wparam == 0 // disabled, hidden
-	case wmSize:
-		return wparam == sizeMinimized
-	}
-	return false
+	return msg == wmEnterMenuLoop || msg == wmEnterSizeMove || msg == wmDestroy || endsTouch(msg, wparam)
 }
 
 // lock makes every event come from pos until unlock, with no enter, leave nor
