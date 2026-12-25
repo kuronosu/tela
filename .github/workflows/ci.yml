@@ -169,7 +169,7 @@ jobs:
           CGO_ENABLED: "0"
         shell: bash # with pipefail
         run: |
-          go test -v -run '^TestVectors$' ./video/... ./internal/audio/opus | tee "$RUNNER_TEMP/vectors.log"
+          go test -count=1 -v -run '^TestVectors$' ./video/... ./internal/audio/opus | tee "$RUNNER_TEMP/vectors.log"
           if grep -q -- '--- SKIP' "$RUNNER_TEMP/vectors.log"; then echo "a test skipped: files are missing"; exit 1; fi
 
   test-browser:
