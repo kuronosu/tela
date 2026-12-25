@@ -186,3 +186,21 @@ func TestShown(t *testing.T) {
 		}
 	}
 }
+
+func TestJoin(t *testing.T) {
+	hidden, shown := []byte{0x84, 1, 2}, bytes.Repeat([]byte{0x86}, 300)
+	two := Join(hidden, shown)
+	if got := superframe(two); len(got) != 2 || !bytes.Equal(got[0], hidden) || !bytes.Equal(got[1], shown) {
+		t.Errorf("%x", got)
+	}
+	if Shown(media.VP9, hidden) || !Shown(media.VP9, two) {
+		t.Error("which are shown")
+	}
+	three := Join(hidden, two)
+	if got := superframe(three); len(got) != 3 || !bytes.Equal(got[2], shown) {
+		t.Errorf("with a superframe: %x", got)
+	}
+	if got := Join(three, three, three); got != nil {
+		t.Errorf("nine frames: %d bytes", len(got))
+	}
+}

@@ -12,6 +12,7 @@ package head
 import (
 	"bytes"
 	"encoding/binary"
+	"slices"
 
 	"github.com/kuronosu/tela/internal/video/media"
 	"github.com/kuronosu/tela/internal/video/nal"
@@ -291,6 +292,24 @@ func superframe(data []byte) [][]byte {
 		data = data[s:]
 	}
 	return out
+}
+
+// Join returns the superframe of the frames of some packets of VP9, in their order, or
+// nil if they are more than the 8 that it holds.
+func Join(packets ...[]byte) []byte {
+	var frames [][]byte
+	for _, p := range packets {
+		frames = append(frames, superframe(p)...)
+	}
+	if len(frames) == 0 || len(frames) > 8 {
+		return nil
+	}
+	mark := byte(0xc0 | 3<<3 | len(frames) - 1) // sizes of 4 bytes
+	index := []byte{mark}
+	for _, f := range frames {
+		index = binary.LittleEndian.AppendUint32(index, uint32(len(f)))
+	}
+	return slices.Concat(slices.Concat(frames...), index, []byte{mark})
 }
 
 // vp9Start reads the start of an uncompressed header, up to show_frame.
