@@ -187,3 +187,20 @@ func TestSkipped(t *testing.T) {
 		t.Error("a damaged packet is taken for a picture")
 	}
 }
+
+func TestClosed(t *testing.T) {
+	for packet, want := range map[string]bool{
+		"00000002061200000002658800000002659a": true,
+		"0000000267640000000241e0":             false,
+		"":                                     false,
+		"00000009658800":                       false, // cut
+	} {
+		b, err := hex.DecodeString(packet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if Closed(b, 4) != want {
+			t.Errorf("%s: %v", packet, !want)
+		}
+	}
+}

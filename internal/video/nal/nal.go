@@ -583,3 +583,13 @@ func Skipped(data []byte, lengthSize int) (skipped bool) {
 	})
 	return skipped
 }
+
+// Closed reports whether an H.264 packet is of an IDR picture: neither it nor what comes
+// after needs what is before.
+func Closed(data []byte, lengthSize int) (closed bool) {
+	each(data, lengthSize, func(unit []byte) bool {
+		closed = unit[0]&31 == 5
+		return !closed
+	})
+	return closed
+}

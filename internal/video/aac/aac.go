@@ -76,6 +76,7 @@ type Params struct {
 	// Object is the audio object type: 2 is AAC-LC, 5 and 29 are HE-AAC.
 	Object         int
 	Rate, Channels int // of the sound, as far as the file says
+	CoreRate       int // of what the packets have, 1024 samples each: Rate, or its half
 }
 
 // config is what an AudioSpecificConfig (ISO/IEC 14496-3, 1.6.2.1) says.

@@ -26,7 +26,7 @@ func openCodec(t media.Track) (Codec, config, error) {
 	if err != nil {
 		return nil, c, err
 	}
-	p := Params{Config: t.CodecPrivate, Object: c.object, Rate: c.rate, Channels: c.channels}
+	p := Params{Config: t.CodecPrivate, Object: c.object, Rate: c.rate, Channels: c.channels, CoreRate: c.coreRate}
 	if p.Channels == 0 {
 		p.Channels = max(t.Channels, 1)
 	}
