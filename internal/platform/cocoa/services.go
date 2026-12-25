@@ -2,11 +2,9 @@ package cocoa
 
 import (
 	"fmt"
-	"hash/fnv"
 	"io/fs"
 	"math"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/kuronosu/tela/internal/platform"
@@ -136,61 +134,6 @@ var errNoBundle = fmt.Errorf("cocoa: Notify: macOS shows notifications only for 
 // notifications off.
 var errNotificationsDenied = fmt.Errorf("cocoa: Notify: notifications are turned off for this app "+
 	"(System Settings > Notifications): %w", platform.ErrUnsupported)
-
-// noteIdentifier returns the UNNotificationRequest identifier of a
-// notification: the process's prefix (unique per run, so a notification
-// left in Notification Center by an earlier run is not taken for one of
-// this run) and the ID.
-func noteIdentifier(prefix string, id platform.NotificationID) string {
-	return prefix + strconv.FormatUint(uint64(id), 10)
-}
-
-// noteID returns the ID of a request identifier made by noteIdentifier
-// with prefix, or false for another run's or app's.
-func noteID(prefix, identifier string) (platform.NotificationID, bool) {
-	rest, ok := strings.CutPrefix(identifier, prefix)
-	if !ok {
-		return 0, false
-	}
-	n, err := strconv.ParseUint(rest, 10, 32)
-	if err != nil || n == 0 {
-		return 0, false
-	}
-	return platform.NotificationID(n), true
-}
-
-// noteEvent returns the NotificationEvent of a response with the action
-// identifier action to notification id: the default action (a click on
-// the notification) is NotificationActivated, the dismiss action (a
-// category with the custom dismiss option) NotificationClosed, and any
-// other an action of the app's.
-func noteEvent(id platform.NotificationID, action, defaultAction, dismissAction string) platform.NotificationEvent {
-	switch action {
-	case defaultAction:
-		return platform.NotificationEvent{ID: id, Kind: platform.NotificationActivated}
-	case dismissAction:
-		return platform.NotificationEvent{ID: id, Kind: platform.NotificationClosed}
-	}
-	return platform.NotificationEvent{ID: id, Kind: platform.NotificationActionInvoked, Action: action}
-}
-
-// noteCategory returns the identifier of the UNNotificationCategory of a
-// notification with actions: one category per distinct list of actions
-// (IDs and labels), registered once per process. Every category has the
-// custom dismiss option, so a dismissal is reported.
-func noteCategory(actions []platform.NotificationAction) string {
-	if len(actions) == 0 {
-		return "dev.telaui.notification"
-	}
-	h := fnv.New64a()
-	for _, a := range actions {
-		h.Write([]byte(a.ID))
-		h.Write([]byte{0})
-		h.Write([]byte(a.Label))
-		h.Write([]byte{0})
-	}
-	return fmt.Sprintf("dev.telaui.notification.%016x", h.Sum64())
-}
 
 // --- tray ---
 

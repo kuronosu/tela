@@ -5,6 +5,8 @@
     <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- The user is asked when the app first notifies. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application android:label="APP_NAME" android:extractNativeLibs="false" android:debuggable="true"
         android:theme="@android:style/Theme.DeviceDefault.DayNight">
         <activity android:name="dev.telaui.TelaActivity" android:exported="true" android:launchMode="singleTask"

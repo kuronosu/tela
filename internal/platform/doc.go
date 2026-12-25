@@ -707,7 +707,9 @@
 // (combase, Windows 10 1809 and later, ADR-235), else NIF_INFO balloons
 // without actions (a click is NotificationActivated, a timeout or
 // dismissal NotificationClosed). A toast clicked after the app exited
-// starts it through a COM activator (contract v15, ADR-297).
+// starts it through a COM activator (contract v15, ADR-297). Browsers and
+// phones have documents and not paths: the dialogs give paths of their own
+// (ADR-353, ADR-390).
 //
 // Phase 13 (ADR-209, ADR-210) adds drag and drop, clipboard data, native
 // menus, global shortcuts, system settings v2, secrets, single instance,

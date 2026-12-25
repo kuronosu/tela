@@ -18,6 +18,7 @@ import java.util.List;
  */
 final class Share {
     static final int CANCELED = 0, CHOSEN = 1, FAILED = 2;
+    static final int CODE = 1; // of its result
 
     // The sheet that is open, or 0. Of the process: an activity may end meanwhile.
     private static int open;
@@ -41,7 +42,7 @@ final class Share {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         open = id;
         try {
-            a.startActivityForResult(Intent.createChooser(i, null, chosen.getIntentSender()), 1);
+            a.startActivityForResult(Intent.createChooser(i, null, chosen.getIntentSender()), CODE);
         } catch (RuntimeException e) { // a text over the limit of a transaction, about 1 MB
             String why = e.toString();
             Shim.send(why, 0, why.length());

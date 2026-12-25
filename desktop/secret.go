@@ -34,7 +34,8 @@ var ErrSecretTooLarge = platform.ErrSecretTooLarge
 // SetSecret stores secret under name in the OS's secure storage, for this
 // app ([AppID]), replacing an earlier value: the Credential Manager on
 // Windows, the Keychain on macOS, the Secret Service (GNOME Keyring,
-// KWallet) on Linux. Use it
+// KWallet) on Linux, the Keychain on an iPhone, and on Android a file of the app
+// enciphered with a key of the system's keystore. Use it
 // for passwords, tokens and encryption keys, never in a plain file.
 //
 //	tela.UseGo(func(ctx context.Context) {
