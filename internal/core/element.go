@@ -374,6 +374,7 @@ func (t *Tree) reconcileEntries(parent *Element, entries []flatEntry) {
 		if o, ok := idx[id]; ok && o.sameType(e.n) {
 			delete(idx, id)
 			o.reused = true
+			t.sem.moved = true // the order of the labels of an ID (semReordered)
 			o.sub = e.sub
 			t.update(o, e.n)
 			kids[i] = o

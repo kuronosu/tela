@@ -53,10 +53,11 @@ import (
 // subtree (AriaLabelledBy, AriaDescribedBy, the labels of a field or a
 // button, aria-controls and -activedescendant) make the element
 // volatile: it records what it read (semDep), and when one of those was
-// built again in the pass (or unmounted, or a ref moved, or an ID or a
-// Label's For changed anywhere), a second pass builds it again. A pass does
-// not visit what has no style yet or is leaving: the text that an element
-// takes from there is compared instead (semRenamed).
+// built again in the pass (or unmounted, or a ref moved), a second pass builds
+// it again. A change of an ID, or of a Label's For, marks the elements that
+// have the ID (semLabelled). A pass does not visit what has no style yet or is
+// leaving: the text that an element takes from there is compared instead
+// (semRenamed).
 //
 // # Check
 //
@@ -107,14 +108,6 @@ type semElemState struct {
 type semDep struct {
 	ref *elemRef
 	el  *Element
-}
-
-// semVolatile is the record of a volatile element.
-type semVolatile struct {
-	deps []semDep
-	// labels: it reads the labels of an ID or a Label ancestor, which any
-	// change of the IDs and Labels' For may change.
-	labels bool
 }
 
 // semMark marks el's semantics with flags f (see the top of the file).
@@ -291,12 +284,27 @@ func semSameWidget(a, b *ariaWidget) bool {
 		(a.setNumber == nil) == (b.setNumber == nil) && a.errorMsg == b.errorMsg && a.selCan == b.selCan
 }
 
-// semLabelsChanged notes a change of the IDs or of a Label's For: the
-// elements named by their labels are built again.
-func (t *Tree) semLabelsChanged() {
-	if t.sem.root != nil {
-		t.sem.labels = true
-		t.sem.pending = true
+// semLabelled notes that the elements with the ID id, or the Labels for it, are
+// others: those that have it may be named by other labels (labelsOf).
+func (t *Tree) semLabelled(id string) {
+	if t.sem.root == nil || id == "" {
+		return
+	}
+	for _, el := range t.ids[id] {
+		if el.mounted {
+			t.semMark(el, semSelf)
+		}
+	}
+}
+
+// semReordered marks the elements whose labels may be others because elements
+// changed places: an ID names the first element that has it, and the labels of
+// one name it in tree order.
+func (t *Tree) semReordered() {
+	for id, els := range t.ids {
+		if len(els) > 1 || len(t.labels[id]) > 1 {
+			t.semLabelled(id)
+		}
 	}
 }
 
@@ -343,16 +351,19 @@ func (t *Tree) buildSemantics(charged bool) {
 		}
 		t.semMark(t.foc.el, semSelf)
 	}
+	if s.reuse && s.moved {
+		t.semReordered()
+	}
 	first := s.gen + 1
 	t.semPass()
 	if s.reuse && len(s.volatile) > 0 {
 		again := false
-		for el, v := range s.volatile {
+		for el, deps := range s.volatile {
 			if !el.mounted {
 				delete(s.volatile, el)
 				continue
 			}
-			if el.sem.seen != first && (s.labels && v.labels || semDepsChanged(v.deps, first) || t.semRenamed(el, v.deps)) {
+			if el.sem.seen != first && (semDepsChanged(deps, first) || t.semRenamed(el, deps)) {
 				t.semMark(el, semSelf)
 				again = true
 			}
@@ -361,7 +372,7 @@ func (t *Tree) buildSemantics(charged bool) {
 			t.semPass() // no name goes through the labels of what labels it
 		}
 	}
-	s.pending, s.labels = false, false
+	s.pending, s.moved = false, false
 	s.focus, s.viewport, s.rootEl = t.foc.el, t.viewport, t.root
 }
 
@@ -620,46 +631,45 @@ func (t *Tree) semTrackVolatile(el *Element) {
 	if s.checking {
 		return
 	}
-	var v semVolatile
+	var deps []semDep
 	if a := el.node.d.aria; a != nil {
 		for _, r := range a.labelledBy {
-			v.deps = append(v.deps, semDep{ref: r, el: r.el})
+			deps = append(deps, semDep{ref: r, el: r.el})
 		}
 		if r := a.describedBy; r != nil {
-			v.deps = append(v.deps, semDep{ref: r, el: r.el})
+			deps = append(deps, semDep{ref: r, el: r.el})
 		}
 		if w := a.w; w != nil {
 			if r := w.controls; r != nil {
-				v.deps = append(v.deps, semDep{ref: r, el: r.el})
+				deps = append(deps, semDep{ref: r, el: r.el})
 			}
 			if r := w.activeDesc; r != nil {
-				v.deps = append(v.deps, semDep{ref: r, el: r.el})
+				deps = append(deps, semDep{ref: r, el: r.el})
 			}
 			if r := w.errorMsg; r != nil {
-				v.deps = append(v.deps, semDep{ref: r, el: r.el})
+				deps = append(deps, semDep{ref: r, el: r.el})
 			}
 		}
 	}
 	if el.box.fld != nil || el.box.kind == style.KindButton {
-		v.labels = el.node.d.id != ""
 		for _, l := range t.labelsOf(el) {
-			v.deps = append(v.deps, semDep{el: l})
+			deps = append(deps, semDep{el: l})
 		}
 		for a := el.styleParent(); a != nil; a = a.styleParent() { // out of a portal too
 			if a.box.kind == style.KindLabel {
-				v.deps, v.labels = append(v.deps, semDep{el: a}), true
+				deps = append(deps, semDep{el: a})
 				break
 			}
 		}
 	}
-	if len(v.deps) == 0 && !v.labels {
+	if len(deps) == 0 {
 		delete(s.volatile, el)
 		return
 	}
 	if s.volatile == nil {
-		s.volatile = make(map[*Element]semVolatile)
+		s.volatile = make(map[*Element][]semDep)
 	}
-	s.volatile[el] = v
+	s.volatile[el] = deps
 }
 
 // semNodeEqual reports whether a and b hold the same values and the same

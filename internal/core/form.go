@@ -104,9 +104,9 @@ func (t *Tree) setID(el *Element, old string) {
 	if old == id {
 		return
 	}
-	t.semLabelsChanged()
 	if old != "" {
 		indexRemove(t.ids, old, el)
+		t.semLabelled(old)
 	}
 	if id != "" {
 		if t.dev {
@@ -116,6 +116,7 @@ func (t *Tree) setID(el *Element, old string) {
 			t.devIDs = append(t.devIDs, id)
 		}
 		indexAdd(&t.ids, id, el)
+		t.semLabelled(id)
 	}
 }
 
@@ -160,25 +161,25 @@ func (t *Tree) setLabelFor(el *Element, old string) {
 	if old == id || el.box.kind != style.KindLabel {
 		return
 	}
-	t.semLabelsChanged()
 	if old != "" {
 		indexRemove(t.labels, old, el)
 	}
 	if id != "" {
 		indexAdd(&t.labels, id, el)
 	}
+	t.semLabelled(old)
+	t.semLabelled(id)
 }
 
 // unmountIndexed forgets primitive el in the indexes of IDs and labels.
 func (t *Tree) unmountIndexed(el *Element) {
-	if el.node.d.id != "" || el.box.kind == style.KindLabel {
-		t.semLabelsChanged()
-	}
 	if id := el.node.d.id; id != "" {
 		indexRemove(t.ids, id, el)
+		t.semLabelled(id)
 	}
 	if id := forID(el.node.d); id != "" && el.box.kind == style.KindLabel {
 		indexRemove(t.labels, id, el)
+		t.semLabelled(id)
 	}
 }
 

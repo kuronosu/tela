@@ -111,10 +111,10 @@ type semState struct {
 	checking bool
 	last     *semantics.Node
 	// volatile holds the elements whose semantics read elements outside
-	// their subtree; labels reports a change of the IDs or of a Label's
-	// For since the last build.
-	volatile map[*Element]semVolatile
-	labels   bool
+	// their subtree, and what they read; moved reports that children of an
+	// element changed places since the last build.
+	volatile map[*Element][]semDep
+	moved    bool
 	// texts reports that the nodes of texts have a Layout and a Style
 	// (semTexts); txts are the values of semInherit.txt.
 	texts bool
