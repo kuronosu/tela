@@ -23,12 +23,14 @@ does):
 A screen reader can read and operate an app: names, roles, states and values;
 text by the lines on screen, soft wraps included, by words and by characters,
 with their fonts, colors and language; the labels, description and error message
-of a control; live regions, announced without moving the focus; and setting a
-slider, splitter or color area to a number at once.
+of a control; live regions, announced without moving the focus; tables and grids
+with their headers and spans, also of rows that are not loaded; selecting an item
+of a list without opening it, and scrolling the list; and setting a slider,
+splitter or color area to a number at once.
 
 **What has been tried.** Orca and NVDA have been used to read, navigate and
 operate a sign-in form. What the bridges give about text lines, styles,
-languages and settable values came after that and has only been checked by
+languages, tables and settable values came after that and has only been checked by
 tests. VoiceOver and Narrator have not been listened to, and no screen reader
 has been tried with a browser build. Try your app with the screen readers your
 users have.
