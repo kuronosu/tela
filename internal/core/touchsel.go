@@ -827,7 +827,11 @@ func (t *Tree) touchDragged(ps *pointerState, a platform.PointerAction) {
 		t.fieldPointerMove(ps)
 		t.selPointerMove(ps)
 		return
-	case platform.PointerUp, platform.PointerCancel:
+	case platform.PointerUp:
+		if ps.buttons&platform.ButtonPrimary.Mask() != 0 {
+			return // another button, of a pen
+		}
+	case platform.PointerCancel:
 	default:
 		return
 	}

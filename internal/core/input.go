@@ -326,6 +326,7 @@ func (t *Tree) HandlePointer(e platform.PointerEvent) {
 	switch d := t.touch.drag; {
 	case d != nil && d.ps == ps:
 		t.touchDragged(ps, e.Action)
+		t.pressEnded()
 		return
 	case e.Action != platform.PointerDown:
 	case prev == 0 && t.touchGrab(ps, e):
@@ -352,7 +353,12 @@ func (t *Tree) HandlePointer(e platform.PointerEvent) {
 	clear(in.leaves)
 	clear(in.enters)
 	in.leaves, in.enters = in.leaves[:0], in.enters[:0]
-	if len(in.afterPress) > 0 && !in.pressed() {
+	t.pressEnded()
+}
+
+// pressEnded runs what waited for no pointer to be pressed (AfterPress).
+func (t *Tree) pressEnded() {
+	if in := &t.in; len(in.afterPress) > 0 && !in.pressed() {
 		after := in.afterPress
 		in.afterPress = nil
 		for _, f := range after {

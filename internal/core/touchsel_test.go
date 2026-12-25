@@ -153,7 +153,8 @@ func TestTouchHandleDragLost(t *testing.T) {
 	}
 }
 
-// TestPenOnHandle: a pen drags a handle too.
+// TestPenOnHandle: a pen drags a handle too, whatever its other button does,
+// and what waits for its release runs then.
 func TestPenOnHandle(t *testing.T) {
 	x := newInput(t, div(Class("p-4 text-base"), p(Text("one two three four five six seven"))), 300, 300)
 	x.touch(platform.PointerDown, 25, 28)
@@ -164,11 +165,21 @@ func TestPenOnHandle(t *testing.T) {
 	px, py := e.at.X0+8, e.at.Y1+10
 	x.send(kindEv(platform.PointerMove, platform.PointerPen, px, py))
 	x.send(kindEv(platform.PointerDown, platform.PointerPen, px, py))
+	ended := false
+	x.tree().in.afterPress = append(x.tree().in.afterPress, func() { ended = true })
+	for _, a := range []platform.PointerAction{platform.PointerDown, platform.PointerUp} {
+		e := kindEv(a, platform.PointerPen, px, py)
+		e.Button = platform.ButtonSecondary
+		if e.Buttons = platform.ButtonPrimary.Mask(); a == platform.PointerDown {
+			e.Buttons |= e.Button.Mask()
+		}
+		x.send(e)
+	}
 	x.send(kindEv(platform.PointerMove, platform.PointerPen, px+60, py))
 	x.send(kindEv(platform.PointerUp, platform.PointerPen, px+60, py))
 	x.frame()
-	if got := x.tree().selectedText(); len(got) < 8 || x.tree().touch.ui.handles != 2 {
-		t.Errorf("selected %q, %+v", got, x.tree().touch.ui)
+	if got := x.tree().selectedText(); len(got) < 8 || x.tree().touch.ui.handles != 2 || !ended {
+		t.Errorf("selected %q, %+v; ended %v", got, x.tree().touch.ui, ended)
 	}
 	// Elsewhere it is a press like the mouse's.
 	x.send(kindEv(platform.PointerDown, platform.PointerPen, 200, 200))
