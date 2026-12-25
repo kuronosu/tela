@@ -8,6 +8,7 @@ import (
 	"image"
 	"os"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -52,6 +53,9 @@ type hostGPU struct {
 	usedAt time.Duration
 	// start is the device being opened (gpuopen.go), nil when none is.
 	start *gpuStart
+	// tookOver: the GPU took the windows over from the CPU rasterizer,
+	// whose memory is still to be given back (gpuTick).
+	tookOver bool
 	// quitting: the app quits (Host.Quit), and the swapchains on the
 	// windows are gone, before the backend destroys the windows when its
 	// loop ends: the frames handled until then are read back, and no
@@ -324,6 +328,7 @@ func (h *Host) goneGPU(err error) bool {
 // takeOverGPU asks the windows, which the CPU rasterizer draws, for a frame
 // of the GPU that opened.
 func (h *Host) takeOverGPU() {
+	h.gpu.tookOver = true
 	for _, v := range h.views {
 		if v.fb != nil {
 			v.stale = true
@@ -498,6 +503,7 @@ func (h *Host) rasterize(v *winView, full bool) Damage {
 			// window is gone (gpuFailed closed it already).
 			v.gpu.wsurf.Close()
 		}
+		needPixels(v.fb)
 		return v.tree.RasterizeFrame(v.fb, &v.renderer, full)
 	}
 	if v.gpu.surf == nil {
@@ -601,6 +607,7 @@ func (h *Host) directFailed(v *winView, err error) error {
 	}
 	if err != nil {
 		h.gpuFailed(v, err)
+		needPixels(v.fb)
 		v.tree.RasterizeFrame(v.fb, &v.renderer, true)
 		v.gpu.lag, v.stale = false, false // the framebuffer holds the frame
 	}
@@ -699,6 +706,18 @@ func (h *Host) gpuTick(now time.Duration) {
 				if v.chain() != nil {
 					v.chain().Trim() // the buffers a slower OS needed
 				}
+				if s := v.gpu.surf; s != nil && s.Behind() && v.fb != nil && !v.gpu.lag {
+					// Nothing reads the framebuffer of a window presented
+					// without a copy (needPixels).
+					v.fb = &image.RGBA{Stride: v.fb.Stride, Rect: v.fb.Rect}
+				}
+			}
+			if h.gpu.tookOver && !onPage {
+				// What the CPU rasterizer drew the frames before the GPU's
+				// with is free, and more than the app will use again (80 MB
+				// at 2560x1440 with blurs): the runtime would keep it.
+				h.gpu.tookOver = false
+				go debug.FreeOSMemory()
 			}
 		}
 	}

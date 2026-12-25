@@ -831,6 +831,7 @@ func resizeFramebuffer(fb *image.RGBA, size image.Point) *image.RGBA {
 	switch {
 	case fb == nil:
 		pix = make([]byte, n)
+	case fb.Pix == nil: // the GPU's frames need none (needPixels)
 	case n <= cap(fb.Pix) && cap(fb.Pix) < 2*n:
 		pix = fb.Pix[:n]
 	default:

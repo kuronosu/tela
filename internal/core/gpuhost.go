@@ -183,7 +183,9 @@ package core
 // after the last frame of a window drawn by the GPU, when all of them
 // rest, by the Host's timer like the rasterizer's scratch memory
 // (ADR-241), and the swapchains give up the buffers beyond two. The
-// windows' targets keep their pixels: the trim asks for no frame.
+// windows' targets keep their pixels: the trim asks for no frame. The
+// framebuffer of a window presented without a copy goes too (needPixels),
+// and, once, what the CPU rasterizer drew the frames before the GPU's with.
 
 // EnvRenderer is the environment variable that chooses the renderer of
 // the windows' frames in a build with the tag telagpu: "cpu" or "gpu"

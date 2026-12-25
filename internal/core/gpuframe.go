@@ -230,11 +230,20 @@ func (s *GPUSurface) Sync(fb *image.RGBA) error {
 	if fb.Rect != (image.Rectangle{Max: s.target.Size()}) {
 		return fmt.Errorf("gpu: a framebuffer of %v beside a target of %v", fb.Rect, s.target.Size())
 	}
+	needPixels(fb)
 	if err := s.target.ReadPixels(fb, fb.Rect); err != nil {
 		return s.g.note(err)
 	}
 	s.behind = false
 	return nil
+}
+
+// needPixels gives fb its pixels when a window at rest gave them back
+// (Host.gpuTick), before they are written.
+func needPixels(fb *image.RGBA) {
+	if fb.Pix == nil {
+		fb.Pix = make([]byte, fb.Stride*fb.Rect.Dy())
+	}
 }
 
 // fit gives the surface a target of the given size: a new one, which
@@ -309,6 +318,10 @@ func (t *Tree) RasterizeFrameGPU(fb *image.RGBA, s *GPUSurface, r *raster.Render
 	}
 	var err error
 	s.Stats = GPUFrameStats{}
+	debug := hasDebug && t.dbg.flags != 0
+	if !s.direct || debug {
+		needPixels(fb)
+	}
 	draw := func(dst *image.RGBA, full bool) Damage {
 		d, e := t.rasterizeAppGPU(dst, s, full)
 		if e == nil {
@@ -319,10 +332,11 @@ func (t *Tree) RasterizeFrameGPU(fb *image.RGBA, s *GPUSurface, r *raster.Render
 		s.Release()
 		s.Stats.Fallback = true
 		s.behind = false // the CPU rasterizer draws the whole of dst
+		needPixels(dst)
 		return t.rasterizeApp(dst, r, true)
 	}
 	var d Damage
-	if !hasDebug || t.dbg.flags == 0 {
+	if !debug {
 		d = draw(fb, full)
 	} else {
 		// The overlays are drawn over the frame read back.

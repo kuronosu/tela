@@ -122,6 +122,62 @@ func TestGPUDirectRetry(t *testing.T) {
 	})
 }
 
+// TestGPUDirectFramebuffer rests a window presented without a copy: it gives
+// back its framebuffer, also through a resize, and has it again, whole, for
+// who reads it and for the CPU rasterizer.
+func TestGPUDirectFramebuffer(t *testing.T) {
+	gputest.EachDevice(t, func(t *testing.T, dev gpu.Device) {
+		var set Setter[int]
+		x := newDirectRig(t, dev, Options{Root: counterPage(&set)}, 320, 240, 1, dmabufWayland)
+		v := x.view(x.main())
+		change := func(what string) {
+			t.Helper()
+			set.Update(func(v int) int { return v + 1 })
+			x.settle(what)
+		}
+		rest := func(what string) {
+			t.Helper()
+			change(what)
+			x.b.Advance(2 * RasterSettle)
+			x.deliver()
+			if !x.direct() || v.fb.Pix != nil {
+				t.Fatalf("%s: direct %v, a framebuffer of %d bytes at rest", what, x.direct(), len(v.fb.Pix))
+			}
+		}
+		x.settle("mount")
+		rest("at rest")
+		change("a frame after it")
+		x.main().Resize(platform.Size{W: 300, H: 260})
+		x.settle("resized")
+		if v.fb.Pix != nil {
+			t.Error("the resize made a framebuffer that nothing reads")
+		}
+		if p, ok := firstDiff(x.h.FramePixels(x.pw(x.main())), x.main().Frame()); !ok {
+			t.Errorf("FramePixels differs from the frame presented at %v", p)
+		}
+		rest("read, and at rest again")
+		v.tree.SetDebug(DebugLayout) // drawn over the frame read back
+		v.win.RequestFrame()
+		x.step("overlays")
+		v.tree.SetDebug(0)
+		rest("without them")
+		x.c.fake.fail = func(op string) error {
+			if op == "Draw" {
+				return errInjected
+			}
+			return nil
+		}
+		change("the failure")
+		x.c.fake.fail = nil
+		x.b.Advance(time.Second)
+		rest("the GPU again")
+		x.d.failPresent = errInjected
+		change("read back")
+		x.d.failPresent = nil
+		x.c.finish(x.h)
+	})
+}
+
 // openRig is a Host that opens its own GPU, as Run does.
 type openRig struct {
 	b   *headless.Backend
