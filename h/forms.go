@@ -155,7 +155,9 @@ func AutoComplete(s string) tela.Prop { return core.AutoComplete(s) }
 func SpellCheck(on bool) tela.Prop { return core.SpellCheck(on) }
 
 // Name names a text field or a button in its form (HTML's name): it is the
-// field of the request that a form with web.SubmitTo sends the text as.
+// field of the request that a form with web.SubmitTo sends the text as. An element
+// with the props of aria.UseCheckbox, a radio or the trigger of aria.UseSelect
+// takes it too, and sends what is checked or chosen.
 func Name(s string) tela.Prop { return core.Name(s) }
 
 // ID gives an element an identifier, unique in the window, that a Label's

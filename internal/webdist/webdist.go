@@ -238,7 +238,7 @@ func (s Site) write(p Program, ahead *Screen, shell bool) ([]byte, error) {
 			if shell {
 				at = nil // the server knows the address
 			}
-			if first, err = configure(aheadJS, at); err != nil {
+			if first, err = configure(string(tightJS([]byte(aheadJS))), at); err != nil {
 				return nil, err
 			}
 		}

@@ -1460,9 +1460,9 @@ on it focuses the trigger) and `ValueProps` the element that shows the value;
 too.
 
 The list lives in the component that calls the hook, and its items are rendered
-by you only while `sel.Open`. There is no hidden native `<select>`: a `Form`
-does not submit the value, read `sel.Selected` (`sel.Selected.First()` is the
-key) in `OnSubmit`.
+by you only while `sel.Open`. With an `h.Name` on the trigger a form of
+[`web.SubmitTo`](Web-Apps#forms) sends the key; in another form read `sel.Selected`
+(`sel.Selected.First()` is the key) in `OnSubmit`.
 
 ### Comboboxes: `UseCombobox`
 
@@ -1560,7 +1560,7 @@ focuses the input; without one, give `AriaLabel`.
 - When the focused item goes, the focus moves like react-stately's `useListState`
   does (the item that took its place, never a disabled one, going back at the
   end), and a collection that had the focus keeps it.
-- Select: no hidden native select (a `Form` does not submit it), the popover is
+- Select: no hidden native select (`h.Name` on the trigger sends the key), the popover is
   non-modal by default, and an item is chosen on the click (React Aria selects on
   the press's release, so a press that starts on the trigger can be dragged onto
   an item); the trigger's `aria-labelledby` points at the value and label elements

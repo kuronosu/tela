@@ -77,6 +77,10 @@ type Switch struct {
 	OnCheckedChange func(bool)
 	// Disabled makes the switch inert and dims it.
 	Disabled bool
+	// Name is the field of the request, a bool, that a form with web.SubmitTo
+	// sends it as. In a page without the program leave the state to the switch
+	// (DefaultChecked).
+	Name string
 	// Required marks the switch as one the user must turn on
 	// (aria-required).
 	Required bool
@@ -132,6 +136,6 @@ func (s Switch) Build() tela.Node {
 	if s.AriaLabel != "" {
 		kids = append(kids, h.AriaLabel(s.AriaLabel))
 	}
-	kids = append(kids, h.Span(cls(r.Thumb, pick("Switch", "Size", r.ThumbSizes, s.Size), s.ThumbClass)))
+	kids = append(kids, choiceName(s.Name), h.Span(cls(r.Thumb, pick("Switch", "Size", r.ThumbSizes, s.Size), s.ThumbClass)))
 	return h.Button(kids...)
 }

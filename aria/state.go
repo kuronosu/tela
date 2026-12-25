@@ -37,6 +37,12 @@ func (s *boolState) request(next bool) {
 	}
 }
 
+// reset brings back the default of an uncontrolled state, and tells nobody.
+func (s *boolState) reset(def bool) {
+	s.cur = def
+	s.setCur.Set(def)
+}
+
 // listens is whether a request for a change has any effect: an
 // uncontrolled state takes it, a controlled one only when its owner
 // listens (onChange).

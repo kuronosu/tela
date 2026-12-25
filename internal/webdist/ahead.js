@@ -10,10 +10,11 @@
 	const path = (url) => url.pathname.replace(/\/(index\.html)?$/, '');
 	if (at != null && path(location) != path(new URL('./' + at, d.baseURI))) d.documentElement.classList.add('tela-other');
 	// Links work at once. What else the visitor does here is for the program,
-	// which takes it before its first frame (internal/core/ahead.go): the text
-	// typed in the fields, the focus, the last button that was pressed, and how
-	// far the page and the boxes in it are scrolled. An
-	// element is known by its place among those of its kind, and by its words.
+	// which takes it before its first frame (internal/core/ahead.go): what was
+	// typed, checked or chosen in the fields, the focus, the last button that was
+	// pressed, and how far the page and the boxes in it are scrolled. An
+	// element is known by its place among those of its kind, and by its words, or
+	// its name when it is checked or chosen.
 	const typed = new Set();
 	let pressed;
 	const screen = () => d.getElementById('tela-ahead');
@@ -21,14 +22,15 @@
 	on('input', (e) => typed.add(e.target));
 	on('click', (e) => { pressed = e.target.closest('button') || pressed; });
 	on('submit', (e) => {
-		e.preventDefault(); // the program's OnSubmit
+		// It is for the program's OnSubmit.
+		e.preventDefault();
 		pressed = e.submitter || pressed;
 	});
 	const about = (el) => {
 		const button = el.localName == 'button';
-		const all = [...screen().querySelectorAll(button ? 'button' : 'input:not([type=hidden]),textarea')];
+		const all = [...screen().querySelectorAll(button ? 'button' : 'input:not([type=hidden]),select,textarea')];
 		const words = el.getAttribute('aria-label') || (button ? el.textContent : el.placeholder);
-		return { button, at: all.indexOf(el), of: all.length, words, value: el.value, start: el.selectionStart, end: el.selectionEnd };
+		return { button, at: all.indexOf(el), of: all.length, words, name: el.name, value: el.value, checked: el.checked, start: el.selectionStart, end: el.selectionEnd };
 	};
 	// The page scrolls in the screen when that has the window's height, else in
 	// what the screen is in, which is another element once the program starts.
@@ -46,7 +48,7 @@
 		const has = (el) => el && screen()?.contains(el) && !d.documentElement.classList.contains('tela-other');
 		return {
 			fields: [...typed].filter(has).map(about),
-			focus: has(el) && el.matches('input,textarea,button') ? about(el) : null,
+			focus: has(el) && el.matches('input,select,textarea,button') ? about(el) : null,
 			click: has(pressed) ? about(pressed) : null,
 			scrolled: has(screen()) ? scrolled() : [],
 		};

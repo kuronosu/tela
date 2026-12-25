@@ -86,7 +86,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - Two tabs that rewrite one big file may keep the earlier one; a hidden tab that is killed can lose the last change of a file over 100 KB.
 - A drag takes out of the page only what is text, and one file of up to 32 MB in the browsers that take it (`DownloadURL`: Chromium's); another tab of the app gets no files or images. One of a finger or a pen stays in the page. Of a proxy's headers only `X-Forwarded-Proto` is read.
 - Sound uses the default output. 1080p video needs WebGPU and https.
-- In a server's pages `i18n.T` and Tela's own labels keep the server's language; `i18n.UseLocale` gives the visitor's. Forms without the program have no checkbox, select or files. Offline, an app with a server opens only the program's page.
+- In a server's pages `i18n.T` and Tela's own labels keep the server's language; `i18n.UseLocale` gives the visitor's. Forms without the program send no files, and the list of a select in them has no icons. Offline, an app with a server opens only the program's page.
 
 ### Tools and tests
 

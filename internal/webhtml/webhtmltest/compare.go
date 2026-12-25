@@ -37,6 +37,8 @@ type Screen struct {
 	Edge, Mean float64
 	// Skip names boxes that are known to differ, by a part of their class.
 	Skip []string
+	// Served is for a page of a server (webhtml.Options).
+	Served bool
 }
 
 // Widths are the windows that a screen is compared in: a phone, a tablet
@@ -116,7 +118,7 @@ func Compare(t *testing.T, s Screen) []Result {
 			case tela.Dark:
 				cfg.ColorScheme = core.ColorSchemeDark
 			}
-			r := webhtml.New(webhtml.Options{Config: cfg, Fonts: coreFonts, Size: gfx.Size{W: float32(w), H: float32(s.Height)}, Probe: true})
+			r := webhtml.New(webhtml.Options{Config: cfg, Fonts: coreFonts, Size: gfx.Size{W: float32(w), H: float32(s.Height)}, Probe: true, Served: s.Served})
 			page, err := r.Render(core.NodeOf(s.App.Root), s.Path)
 			if err != nil {
 				t.Fatal(err)
