@@ -35,7 +35,7 @@
 
 - Live window checks run in a separate headless sway with a virtual pointer, not in the owner's Hyprland session, which changes antialiased edges by one or two levels.
 - Wine runs in a Docker container limited to 4 CPUs and 8 GB, never on the host (it froze it once).
-- `go test ./...` runs once, at the end of a batch of work.
+- `go test ./...` runs only at the close of a phase or a version; before that, only the tests a change needs (ADR-405).
 - Slow in one process, so give them `-timeout` or split them by `-test.run`: the race detector on `internal/core` (over 15 minutes), `internal/gfx/raster` for arm64 under qemu (about 10), `examples/dashboard` (7 to 9 on a 4-vCPU CI runner). The dashboard's damage checks play one scale each; `TELA_CHECK_DAMAGE=1` plays all.
 
 ## Phases

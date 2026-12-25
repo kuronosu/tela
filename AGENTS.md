@@ -26,21 +26,22 @@ Fixes and work between phases are released the same way, with the same rule for 
 
 ## Rules
 
-- **Never use cgo.** Run everything with `CGO_ENABLED=0`; a dependency that needs cgo is not acceptable. The one exception is the race detector, which needs cgo: `CGO_ENABLED=1 go test -race` is allowed as a verification tool only (the main session runs it on the packages with concurrency; see Commands); nothing is ever built or shipped with cgo.
+- **Never use cgo.** Run everything with `CGO_ENABLED=0`; a dependency that needs cgo is not acceptable. The one exception is the race detector, for verification only.
 - **Approved dependencies only.** See ARCHITECTURE §2; a new one needs an ADR.
 - **Ported code** keeps its original copyright notice and is listed in `THIRD_PARTY.md`.
 - **Do not rewrite `ARCHITECTURE.md`.** To change a decision, add an ADR file `docs/adr/NNN-title.md` with the next number, add its row to `docs/adr/README.md`, and minimally adjust the affected section. ADRs are short (decision, why, what it changes; about 1 KB): details go to doc comments and tests. Small fixes (typos, clarifications) are fine.
 - **Respect layer dependency rules** (ARCHITECTURE §5). Nothing in `internal/` becomes public without an ADR.
 - **Everything in English:** code, comments, commits and docs.
+- **Only the tests a change needs (ADR-405).** Test what you changed and what it can break: by name (`-run`) while you work, those packages once at the end and once at the merge. Heavy commands one at a time, all agents together, with `nice -n 19` and `-p 2`. No `./...` nor the gate's `test` step before a phase or version closes.
 - **Visual work is tested with headless goldens.** When you change rendering, generate a snapshot and look at it.
 - **Breaking changes ship a `tela lint -fix` rewrite (ADR-305)** in `internal/lint/migrations.go`; each Breaking entry of the changelog ends with `migrate: <ID>`, or `migrate: none -- <why>`.
 - **Three attempts per failure (ADR-290).** After three failed fixes, stop and report each attempt (hypothesis, change, result) with a way out: a test that reproduces it, a roadmap task, or a decision for the main session. Regenerating goldens, raising a tolerance, skipping a test, lengthening a timeout or retrying inside a test is descoping, reported as such. The main session delegates one failure at most three times, then asks the owner.
 - **Apparatus by approval (ADR-290).** Remove apparatus freely; add it only with the owner's approval (a subagent: when its brief asks): CI jobs, tools, agent instructions, `TELA_*` switches, skips, lint ignores, tolerance overrides, documents.
-- **Pushing (ADR-220).** By default nothing is pushed: the owner pushes. When the owner allows it in a session, the main session may push commits to a work branch (never `main`) to run CI there, and watch the runs with `gh`. Never push tags, never force-push, never push `main`; merging the branch into `main` stays local, and the owner pushes it. Subagents never push.
+- **Pushing (ADR-220).** By default nothing is pushed: the owner pushes. When the owner allows it, the main session may push a work branch to run CI there, and watch it with `gh`. Never push tags, never force-push, never push `main`; merging into `main` stays local. Subagents never push.
 
 ## Delegation (Claude Code)
 
-The main session plans, delegates, verifies and updates the roadmap. The owner picks its model. Implementation goes to the project subagents in `.claude/agents/`, which have model and effort fixed in their frontmatter:
+The main session plans, delegates and verifies; the owner picks its model. Implementation goes to the subagents in `.claude/agents/`, whose frontmatter fixes model and effort:
 
 | Agent | Model / effort | Use for |
 |---|---|---|
@@ -53,24 +54,25 @@ A phase in `docs/ROADMAP.md` may name a model and effort for its agents' tasks. 
 
 Main-session workflow per task:
 
-1. **Plan.** Split the phase into tasks of a size worth a fresh agent (one package or one algorithm). Don't delegate tiny edits; do them directly.
-2. **Brief.** Give each agent a self-contained prompt: goal, files/packages in scope, the ARCHITECTURE sections to read (agents always read §1–§5 and §19, then only those, ADR-219), done criteria. Agents start without conversation context.
+1. **Plan.** Split the phase into tasks of a size worth a fresh agent (one package or one algorithm). Do tiny edits directly.
+2. **Brief.** Give each agent a self-contained prompt: goal, files/packages in scope, the ARCHITECTURE sections to read (besides §1–§5 and §19, ADR-219), done criteria, and the tests to run.
 3. **Sequence.** Run agents sequentially by default: layers depend on each other. Run in parallel only for independent packages, each with `isolation: "worktree"`, then integrate.
-4. **Verify.** Never accept a report at face value: rerun the gate and look at any snapshot and changed golden.
-5. **Record.** Update `docs/ROADMAP.md` yourself, or via `tela-chore`.
+4. **Verify.** Never accept a report at face value: rerun the affected tests and the gate without `test`; look at changed goldens.
+5. **Record.** Update `docs/ROADMAP.md`.
 
 If an agent reports a design conflict, the main session decides. If the decision changes ARCHITECTURE, record it as an ADR.
 
 ## Commands
 
 ```bash
-CGO_ENABLED=0 go run ./internal/gate                # the gate: every check but the full suite (ADR-290)
-CGO_ENABLED=0 go test ./...                         # the full suite: end of a batch, phase close
-TELA_UPDATE=1 CGO_ENABLED=0 go test ./...           # regenerate goldens (review the diff)
+CGO_ENABLED=0 go test -p 2 -run 'TestA|TestB' ./internal/core  # while you work
+CGO_ENABLED=0 go run ./internal/gate -skip test     # the gate, without its tests (ADR-290)
+CGO_ENABLED=0 go test ./...                         # the full suite: phase or version close
+TELA_UPDATE=1 CGO_ENABLED=0 go test ./kit           # regenerate goldens (review the diff)
 TELA_LIVE=1 CGO_ENABLED=0 go test ./internal/platform/...  # tests that open real windows
-CGO_ENABLED=1 go test -race -timeout 30m ./internal/core/... . ./internal/platform/...  # race detector (verification only; internal/core takes ~15 min)
+CGO_ENABLED=1 go test -race -timeout 30m ./internal/core/... . ./internal/platform/...  # race detector (internal/core takes ~15 min)
 CGO_ENABLED=0 GOARCH=arm64 go test -short -timeout 40m -exec qemu-aarch64-static ./internal/gfx/...  # pixel determinism (ADR-027)
 
 # Windows via Wine (if installed)
-CGO_ENABLED=0 GOOS=windows go test -exec wine ./...
+CGO_ENABLED=0 GOOS=windows go test -exec wine ./internal/platform/win32
 ```

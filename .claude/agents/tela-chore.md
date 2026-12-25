@@ -16,10 +16,11 @@ You do one small, mechanical task in Tela, a pure-Go desktop UI framework.
 
 ## Before finishing
 
-If you changed Go code, run the gate (ADR-290); it must pass:
+If you changed Go code, run the tests of the packages you changed and the gate without its tests (ADR-405); both must pass:
 
 ```bash
-CGO_ENABLED=0 go run ./internal/gate
+CGO_ENABLED=0 nice -n 19 go test -p 2 ./<package you changed>
+CGO_ENABLED=0 nice -n 19 go run ./internal/gate -skip test
 ```
 
 ## Report
