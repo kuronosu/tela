@@ -8,6 +8,7 @@ import (
 
 	"github.com/ebitengine/purego"
 
+	"github.com/kuronosu/tela/internal/darwin"
 	"github.com/kuronosu/tela/internal/video/aac"
 )
 
@@ -87,10 +88,17 @@ func bind() (err error) {
 	return nil
 }
 
-// mac is this Mac.
+// mac is this Mac. Its converter may be in another process, and a signal of Go's may break
+// it for good, as it did on an iPhone with the codes '!con' and '!tim', which no header
+// has: every call to it is within darwin.WithoutSignals.
 type mac struct{}
 
-func (mac) formats(kind uint32, cookie []byte) (list []streamFormat) {
+func (m mac) formats(kind uint32, cookie []byte) (list []streamFormat) {
+	darwin.WithoutSignals(func() { list = m.list(kind, cookie) })
+	return list
+}
+
+func (mac) list(kind uint32, cookie []byte) (list []streamFormat) {
 	info := formatInfo{format: streamFormat{format: kind}, cookie: unsafe.Pointer(&cookie[0]), size: uint32(len(cookie))}
 	var items [8]formatItem
 	size := uint32(unsafe.Sizeof(items))
@@ -108,17 +116,22 @@ func (mac) formats(kind uint32, cookie []byte) (list []streamFormat) {
 }
 
 func (m mac) open(from, to streamFormat, cookie []byte, layout uint32) (ref uintptr, err error) {
+	darwin.WithoutSignals(func() { ref, err = m.create(from, to, cookie, layout) })
+	return ref, err
+}
+
+func (mac) create(from, to streamFormat, cookie []byte, layout uint32) (ref uintptr, err error) {
 	if code := converterNew(&from, &to, &ref); code != 0 {
 		return 0, &status{"AudioConverterNew", code}
 	}
 	if code := converterSetProperty(ref, fourCC("dmgc"), uint32(len(cookie)), unsafe.Pointer(&cookie[0])); code != 0 {
-		m.dispose(ref)
+		converterDispose(ref)
 		return 0, &status{"the parameters", code}
 	}
 	if layout != 0 {
 		l := channelLayout{tag: layout}
 		if code := converterSetProperty(ref, fourCC("ocl "), uint32(unsafe.Sizeof(l)), unsafe.Pointer(&l)); code != 0 {
-			m.dispose(ref)
+			converterDispose(ref)
 			return 0, &status{"the order of the channels", code}
 		}
 	}
@@ -128,10 +141,10 @@ func (m mac) open(from, to streamFormat, cookie []byte, layout uint32) (ref uint
 func (mac) fill(ref, id uintptr, out []float32, channels int) (frames int, code int32) {
 	n := uint32(len(out) / channels)
 	list := bufferList{buffers: 1, channels: uint32(channels), bytes: uint32(4 * len(out)), data: uintptr(unsafe.Pointer(&out[0]))}
-	code = converterFill(ref, proc, id, &n, &list, nil)
+	darwin.WithoutSignals(func() { code = converterFill(ref, proc, id, &n, &list, nil) })
 	runtime.KeepAlive(out)
 	return int(n), code
 }
 
-func (mac) reset(ref uintptr)   { converterReset(ref) }
-func (mac) dispose(ref uintptr) { converterDispose(ref) }
+func (mac) reset(ref uintptr)   { darwin.WithoutSignals(func() { converterReset(ref) }) }
+func (mac) dispose(ref uintptr) { darwin.WithoutSignals(func() { converterDispose(ref) }) }
