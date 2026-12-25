@@ -70,6 +70,11 @@ func TestPrimarySelection(t *testing.T) {
 		t.Errorf("ReadPrimary = %q, %v", got.text, got.err)
 	}
 
+	// A compositor that says it again: the offer is destroyed once.
+	h.fc.send(dev, 1, theirs)
+	h.fc.until(primaryOff + ".destroy")
+	h.fc.quiet(20*time.Millisecond, primaryOff+".destroy")
+
 	// Ours: with the serial of the latest input (a key press), served, and
 	// read from memory.
 	h.fc.sendRaw(cat(keyMsg(kb, keyA, 1), keyMsg(kb, keyA, 0)))

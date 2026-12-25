@@ -95,7 +95,9 @@ func (d *primaryDevice) onSelection(e protocols.ZwpPrimarySelectionDeviceV1Selec
 	case o == nil || o.wl != e.Id:
 		o.destroy()
 		d.own = false
-		e.Id.Destroy() // not announced: a compositor bug; no MIME types
+		if !e.Id.Destroyed() { // else d.selection, said again
+			e.Id.Destroy() // not announced: a compositor bug; no MIME types
+		}
 	case d.source != nil && (&dataOffer{mimes: o.mimes}).has(d.source.marker):
 		d.own = true
 		o.destroy()
