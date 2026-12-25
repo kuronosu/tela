@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"fmt"
 	"go/version"
@@ -17,7 +18,17 @@ import (
 // its own, which leaves the app's go.mod as it is, and works in a workspace,
 // where -modfile does not.
 
-const puregoModule = "github.com/ebitengine/purego"
+const (
+	puregoModule = "github.com/ebitengine/purego"
+	// puregoVersion is the version that puregoPatch is for: a later one than
+	// go.mod's.
+	puregoVersion = "v0.12.0-alpha.2.0.20261218143009-3285936baefd"
+)
+
+// puregoPatch is a unified diff, with the paths under a/ and b/.
+//
+//go:embed purego.patch
+var puregoPatch []byte
 
 // patchedPurego returns the folder of the copy of purego version with patch,
 // making it the first time. Its path has the version and a hash of the patch,

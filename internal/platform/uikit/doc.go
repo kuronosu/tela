@@ -18,11 +18,12 @@
 // What the program prints goes to Documents/tela.log, which the Files app
 // shows: a phone has no other place to read a panic without a Mac. Nor does
 // it have a place to set an environment variable: the program takes those of
-// the file tela.env in its bundle, when there is one (TELA_RENDERER=cpu, one
-// to a line).
+// the file tela.env in its bundle, where tela run writes its own (TELA_RENDERER
+// and the like, one to a line).
 //
-// build.sh makes an unsigned .ipa on any system, with stub libraries that
-// name the system's functions (iosld) in place of Apple's SDK.
+// tela build -ios makes the app on any system (cmd/tela/ios_build.go, ADR-420),
+// with stub libraries that name the system's functions in place of Apple's SDK
+// (cmd/tela/lld_apple.go), and tela run -ios shows its log.
 //
 // The view is a UITextInput, so the keyboard reads the text around the caret,
 // corrects words and composes (textinput_ios.go). Of a keyboard with keys, the

@@ -16,11 +16,11 @@
 
 **Android's Activity** asks for what only Java can: focus, headphones, the microphone's permission (`Sound.java`, `internal/androidsound`). Go still never calls Java.
 
-**The microphone** needs `Services.Microphone` (`MICROPHONE="why"` in the build script of iOS until ADR-420 is done); without it, `ErrPermission`.
+**The microphone** needs `Services.Microphone`; without it, `ErrPermission`.
 
 ## Limits
 
-- Sound in the background: iOS only with `BACKGROUND=audio`, untested; Android needs a foreground service.
+- Sound in the background: iOS needs `UIBackgroundModes` in the Info.plist, which nothing writes yet (untested); Android needs a foreground service.
 - Playing stops other apps' music, short sounds too. One output and one input are listed.
 - Android gives its fast mixer only to callbacks: without MMAP, some 100 ms or more of latency. The way out is a callback in assembly, as the Mac's.
 - No media session (lock screen, headset buttons).

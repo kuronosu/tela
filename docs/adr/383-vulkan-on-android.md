@@ -28,4 +28,4 @@ The device needed no change: in the emulator the screens are the CPU's within on
 
 ## Changes
 
-`internal/platform/androidsurface.go`, `android/surface_android.go`, `android/shim/purego.patch`; `internal/vk/surface.go`; `internal/gfx/gpu/vulkan_swapchain_surface.go` (Windows' code, now shared) and `vulkan_swapchain_android.go`; `internal/core/gpuwin_android.go`.
+`internal/platform/androidsurface.go`, `android/surface_android.go`, `cmd/tela/purego.patch`; `internal/vk/surface.go`; `internal/gfx/gpu/vulkan_swapchain_surface.go` (Windows' code, now shared) and `vulkan_swapchain_android.go`; `internal/core/gpuwin_android.go`.

@@ -26,7 +26,7 @@ func (d desktop) FollowLocation(precise bool, f func(platform.Location, error)) 
 			Name:     "uikit",
 			Settings: "Settings, Privacy & Security, Location Services",
 			NoKey: "its Info.plist has no " + corelocation.Key + ", without which iOS does not answer; " +
-				"build it with LOCATION=\"why the app needs the location\"",
+				"declare Services.Location in its tela.App",
 		},
 		Owner: b, Main: b.onMain, Guard: func(f func()) { f() },
 		Release: func(all ...darwin.ID) {

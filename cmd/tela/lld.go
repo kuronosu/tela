@@ -31,6 +31,9 @@ type linkConfig struct {
 	LLD string
 	// Before and After go around the arguments of the Go linker.
 	Before, After []string
+	// AppleSources, for a program of iOS, are the folders of its packages
+	// (appleLink).
+	AppleSources []string
 }
 
 // isLinkerCall reports whether argv0 names tela's linker.
@@ -81,6 +84,9 @@ func runLinkerCall(argv []string, stdout, stderr io.Writer) int {
 		var cfg linkConfig
 		if err := json.Unmarshal(data, &cfg); err != nil {
 			return err
+		}
+		if len(cfg.AppleSources) > 0 {
+			return appleLink(cfg, argv[1:], stdout, stderr)
 		}
 		if probe, supported := linkerProbe(argv[1:]); probe {
 			if !supported {

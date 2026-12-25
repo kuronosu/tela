@@ -43,7 +43,7 @@ func TestAndroidArguments(t *testing.T) {
 		{run, []string{"-android", "-addr", ":1", "."}, "-addr and -no-open"},
 		{run, []string{"-android", "-no-open", "."}, "-addr and -no-open"},
 		{run, []string{"-android", ".", "one", "two"}, "takes no arguments"},
-		{run, []string{"-android", "-key", "k.pem", "."}, "not defined"},
+		{run, []string{"-android", "-key", "k.pem", "."}, "is for tela build"},
 	} {
 		if err := tc.parse(tc.args...); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%q: %v, want %q", tc.args, err, tc.want)
@@ -106,7 +106,7 @@ func TestAndroidTagsAndLdflags(t *testing.T) {
 		{buildOptions{Tags: "telagpu"}, "", "telagpu"},
 		{buildOptions{NoTags: true}, "-tags=c", ""},
 	} {
-		if got := androidTags(tc.opts, tc.goflags); got != tc.want {
+		if got := phoneTags(tc.opts, tc.goflags); got != tc.want {
 			t.Errorf("%+v %q: %q, want %q", tc.opts, tc.goflags, got, tc.want)
 		}
 	}
@@ -121,7 +121,7 @@ func TestAndroidTagsAndLdflags(t *testing.T) {
 		{buildOptions{}, "-ldflags=-v", "-s -w -v -extld=/t/tela-extld"},
 		{buildOptions{Ldflags: "-X main.a=b"}, "-ldflags=-v", "-s -w -X main.a=b -extld=/t/tela-extld"},
 	} {
-		if got, err := androidLdflags(tc.opts, tc.goflags, "/t/tela-extld"); err != nil || got != tc.want {
+		if got, err := phoneLdflags(tc.opts, tc.goflags, "/t/tela-extld"); err != nil || got != tc.want {
 			t.Errorf("%+v %q: %q, %v, want %q", tc.opts, tc.goflags, got, err, tc.want)
 		}
 	}
@@ -134,7 +134,7 @@ func TestAPKPath(t *testing.T) {
 		dir:                         filepath.Join(dir, "My App.apk"),
 		filepath.Join(dir, "new"):   filepath.Join(dir, "new", "My App.apk"),
 	} {
-		if got, err := apkPath(out, "My App"); err != nil || got != want {
+		if got, err := phonePackagePath(out, "My App", ".apk"); err != nil || got != want {
 			t.Errorf("-o %s: %q, %v, want %q", out, got, err, want)
 		}
 	}

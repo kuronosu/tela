@@ -44,8 +44,8 @@ func init() {
 }
 
 // setEnv sets the environment variables of a file, a NAME=value to a line,
-// which build.sh puts in the app of a test: a phone has no other way to give
-// a program one.
+// which tela run -ios puts in the app: a phone has no other way to give a
+// program one.
 func setEnv(path string) {
 	b, err := os.ReadFile(path)
 	if err != nil {

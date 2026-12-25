@@ -66,7 +66,7 @@ const (
 func allowed(status int, usage string) (ask bool, err error) {
 	switch {
 	case usage == "":
-		return false, fmt.Errorf("%w: its Info.plist has no %s, and iOS ends an app that asks without one; build it with CAMERA=\"why the app uses the camera\"", device.ErrPermission, usageKey)
+		return false, fmt.Errorf("%w: its Info.plist has no %s, and iOS ends an app that asks without one; declare Services.Camera in its tela.App", device.ErrPermission, usageKey)
 	case status == authorized:
 		return false, nil
 	case status == notDetermined:

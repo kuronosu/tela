@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestImports(t *testing.T) {
+func TestAppleImports(t *testing.T) {
 	dir := t.TempDir()
 	src := `package p
 
@@ -18,7 +18,7 @@ func TestImports(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "p.go"), []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := imports([]string{dir})
+	got, err := appleImports([]string{dir, filepath.Join(dir, "none")})
 	if err != nil {
 		t.Fatal(err)
 	}

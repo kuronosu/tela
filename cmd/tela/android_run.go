@@ -97,9 +97,15 @@ func (p androidPhone) install(path, id string) error {
 	return nil
 }
 
-// start opens the app anew.
+// start opens the app anew, with the development switches, which its Activity
+// takes from a debuggable app's intent (SWITCHES in TelaActivity.java).
 func (p androidPhone) start(id string) error {
-	out, err := p.shell("am", "start", "-S", "-n", id+"/"+androidActivity)
+	args := []string{"am", "start", "-S", "-n", id + "/" + androidActivity}
+	for _, s := range phoneSwitches() {
+		name, value, _ := strings.Cut(s, "=")
+		args = append(args, "--es", name, value)
+	}
+	out, err := p.shell(args...)
 	if err != nil || strings.Contains(out, "Error:") || strings.Contains(out, "Exception") {
 		if err == nil {
 			err = errors.New("am start failed")
@@ -302,7 +308,7 @@ func (p androidPhone) open(id string, stdout, stderr io.Writer, stop <-chan os.S
 
 // runAndroid implements tela run -android.
 func runAndroid(goBin string, opts buildOptions, stdout, stderr io.Writer) (int, error) {
-	if err := checkAndroidFlags(&opts); err != nil {
+	if err := checkAndroidFlags(&opts, "run"); err != nil {
 		return 1, err
 	}
 	path, err := findADB(androidSDKs())

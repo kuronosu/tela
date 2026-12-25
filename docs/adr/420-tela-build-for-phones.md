@@ -11,7 +11,7 @@
 - An `.apk` is signed with a debug key that Tela makes on each computer, or with the user's.
 - `tela dev` reinstalls the app and gives it back its state. Drawing on the computer and sending the picture was the alternative: quicker, but it tries neither the phone's GPU nor its camera or sound.
 - The ID, the name, the icon and the permissions come from `tela.App` and its `Services`.
-- Tela writes the package, its manifest and its signature itself, and has the Java shim compiled: no JDK and no Android SDK. It needs Go 1.28, LLVM's lld, and to install `adb` or libimobiledevice.
+- Tela writes the package, its manifest and its signature itself, and has the Java shim compiled: no JDK and no Android SDK. It needs Go 1.28 and LLVM's lld, and to install on a phone `adb`, or for an iPhone the `usbmuxd` service, which Tela talks to itself. The user opens the app on an iPhone.
 
 ## Why
 

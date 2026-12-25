@@ -5,15 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/cmd/tela/internal/apk"
-	"github.com/kuronosu/tela/cmd/tela/internal/appbundle"
 	"github.com/kuronosu/tela/internal/platform/android/shim"
 )
 
@@ -52,27 +49,13 @@ func androidLinkConfig(lld string, arch androidArch, stubs string) linkConfig {
 	return linkConfig{LLD: lld, Before: before, After: after}
 }
 
-// checkAndroidFlags refuses the flags that say nothing about an Android app.
-func checkAndroidFlags(o *buildOptions) error {
-	switch {
-	case o.Web:
-		return errors.New("-web and -android are two builds; give one")
-	case o.Console:
-		return errors.New("-console is for Windows programs; what an Android app prints goes to its log, which tela run -android shows")
-	case o.Size:
-		return errors.New("-size lists the packages of a web build; it says nothing about an Android app")
-	case o.Static.set:
-		return errors.New("-static is about the pages of a web build; an Android app has none")
-	case o.Offline.set:
-		return errors.New("-offline is about the pages of a web build; an Android app works without a network as it is")
-	case o.Server != "":
-		return errors.New("-server is about the server of a web build; an Android app has none")
-	case o.Addr != "" || o.NoOpen:
-		return errors.New("-addr and -no-open are about the server of a web build; an Android app has none")
-	case len(o.Args) > 0:
-		return fmt.Errorf("an Android app takes no arguments, and there are some after the package (%s); flags go before it", strings.Join(o.Args, " "))
+// checkAndroidFlags refuses the flags that an Android app has no use for.
+// command is "build" or "run".
+func checkAndroidFlags(o *buildOptions, command string) error {
+	if command == "run" && o.Key != "" {
+		return errors.New("tela run signs an Android app with this computer's debug key; -key is for tela build")
 	}
-	return nil
+	return checkPhoneFlags(o, "Android")
 }
 
 // androidTargetArch is the architecture that tela build -android makes:
@@ -153,166 +136,45 @@ func androidKey(path string) (key *apk.Key, debuggable bool, err error) {
 	return key, true, err
 }
 
-// androidTags are the build tags: telagpu, so the app draws with the phone's
-// GPU (ADR-383), and the user's, from -tags or else from GOFLAGS. -tags ""
-// builds without any.
-func androidTags(opts buildOptions, goflags string) string {
-	if opts.NoTags {
-		return ""
-	}
-	user := tagsValue(opts.Tags)
-	if opts.Tags == "" {
-		for _, f := range splitGoFlags(goflags) {
-			if name, value, ok := goFlag(f); ok && name == "tags" {
-				user = tagsValue(value)
-			}
-		}
-	}
-	if !slices.Contains(user, "telagpu") {
-		user = append([]string{"telagpu"}, user...)
-	}
-	return strings.Join(user, ",")
-}
-
-// androidLdflags are the linker flags: without the symbol table and DWARF, as
-// for any program that is downloaded, then the user's, and the external
-// linker last, which is tela's.
-func androidLdflags(opts buildOptions, goflags, linker string) (string, error) {
-	user := linkerFlags(opts, goflags, false)
-	if user == "" {
-		for _, f := range splitGoFlags(goflags) {
-			if name, value, ok := goFlag(f); ok && name == "ldflags" {
-				user = value
-			}
-		}
-	}
-	extld, err := extldFlag(linker)
-	if err != nil {
-		return "", err
-	}
-	return strings.Join(strings.Fields("-s -w "+user), " ") + " " + extld, nil
-}
-
 // androidApp compiles the program of opts for arch, with what it needs in the
 // folder work, and describes its APK.
 func androidApp(goBin string, opts buildOptions, arch, command, work string, stderr io.Writer) (apk.App, error) {
 	none := apk.App{}
-	work, err := filepath.Abs(work)
-	if err != nil {
-		return none, err
-	}
 	on := androidArches[arch]
 	lld, err := findLLD("ld.lld", androidSDKs())
 	if err != nil {
 		return none, err
 	}
-	tool, err := newBindingsTool(goBin, "android", arch, opts.Verbose, stderr)
+	b, err := newPhoneBuild(goBin, "android", arch, command+" -android", opts, work, stderr)
 	if err != nil {
 		return none, err
 	}
-	purego, err := patchedPurego(tool, shim.PuregoVersion, shim.PuregoPatch(), work)
-	if err != nil {
+	if err := checkAndroidID(b.app.ID); err != nil {
 		return none, err
 	}
-	// The program has the path of what replaces a module written in it: one
-	// next to go.work says nothing of this computer's folders. Windows may not
-	// allow the link.
-	replacement := "./purego"
-	if os.Symlink(purego, filepath.Join(work, replacement)) != nil {
-		replacement = purego
-	}
-	workspace, err := workspaceWith(tool, work, puregoModule, replacement)
-	if err != nil {
-		return none, err
-	}
-	if opts.Verbose {
-		fmt.Fprintf(stderr, "linker %s\npurego %s\n", lld, purego)
-	}
-	var goEnv struct{ GOFLAGS string }
-	if err := tool.json("", nil, &goEnv, "env", "-json", "GOFLAGS"); err != nil {
-		return none, err
-	}
-	opts.Tags = androidTags(opts, goEnv.GOFLAGS)
-	opts.base = workspaceEnv(tool.env, workspace, goEnv.GOFLAGS)
-	t, err := resolveBuildTarget(goBin, opts, "build")
-	if err != nil {
-		return none, err
-	}
-	id, err := resolveIdentity(opts, t, command+" -android", stderr)
-	if err != nil {
-		return none, err
-	}
-	if err := checkAndroidID(id.ID); err != nil {
-		return none, err
-	}
-	declared, err := bundleApp(opts, t, id, stderr)
-	if err != nil {
-		return none, err
-	}
-	app := apk.App{ID: id.ID, Name: id.Name}
-	app.Permissions, app.Features = androidPermissions(declared.Services)
-	if declared.Icon != nil {
-		if app.Icon, err = declared.Icon.PNG(192); err != nil {
+	app := apk.App{ID: b.app.ID, Name: b.app.Name, Dex: shim.Dex()}
+	app.Permissions, app.Features = androidPermissions(b.app.Services)
+	if b.app.Icon != nil {
+		if app.Icon, err = b.app.Icon.PNG(192); err != nil {
 			return none, err
 		}
 	}
-
-	stubs := filepath.Join(work, "stubs")
+	stubs := filepath.Join(b.work, "stubs")
 	if err := stubLibraries(lld, on.emulation, stubs, androidLibraries); err != nil {
 		return none, err
 	}
-	linker, err := installLinker(work, androidLinkConfig(lld, on, stubs))
-	if err != nil {
+	lib := filepath.Join(b.work, "lib", on.abi, "libapp.so")
+	if err := b.compile(lib, androidLinkConfig(lld, on, stubs), "-buildmode=c-shared"); err != nil {
 		return none, err
 	}
-	ldflags, err := androidLdflags(opts, t.goflags, linker)
-	if err != nil {
-		return none, err
-	}
-	lib := filepath.Join(work, "lib", on.abi, "libapp.so")
-	args := []string{"build", "-buildmode=c-shared", "-trimpath", "-tags=" + opts.Tags, "-ldflags=" + ldflags}
-	if opts.Gcflags != "" {
-		args = append(args, "-gcflags="+opts.Gcflags)
-	}
-	cmd := exec.Command(goBin, append(args, "-o", lib, "--", opts.Pkg)...)
-	cmd.Env = opts.env()
-	cmd.Stdout, cmd.Stderr = stderr, stderr
-	if err := cmd.Run(); err != nil {
-		return none, fmt.Errorf("go build failed: %v", err)
-	}
-	// The version written into the program, else the one the go command
-	// stamped.
-	app.Version = opts.Version
-	if app.Version == "" {
-		app.Version = moduleVersion(lib)
-	}
-	app.Dex = shim.Dex()
+	app.Version = b.version(lib)
 	app.Libs = map[string]string{on.abi: lib}
 	return app, nil
 }
 
-// apkPath is where tela build writes the APK: out when it ends in .apk, else
-// <out>/<Name>.apk (out defaults to the current folder).
-func apkPath(out, name string) (string, error) {
-	if out == "" {
-		out = "."
-	}
-	abs, err := filepath.Abs(out)
-	if err != nil {
-		return "", err
-	}
-	if !strings.EqualFold(filepath.Ext(abs), ".apk") {
-		abs = filepath.Join(abs, appbundle.FileName(name)+".apk")
-	}
-	if st, err := os.Stat(abs); err == nil && st.IsDir() {
-		return "", fmt.Errorf("%s is a folder; remove it or choose another -o", abs)
-	}
-	return abs, nil
-}
-
 // buildAndroid implements tela build -android and returns the path it wrote.
 func buildAndroid(goBin string, opts buildOptions, stderr io.Writer) (string, error) {
-	if err := checkAndroidFlags(&opts); err != nil {
+	if err := checkAndroidFlags(&opts, "build"); err != nil {
 		return "", err
 	}
 	arch, err := androidTargetArch()
@@ -333,7 +195,7 @@ func buildAndroid(goBin string, opts buildOptions, stderr io.Writer) (string, er
 		return "", err
 	}
 	app.Debuggable = debuggable
-	out, err := apkPath(opts.Out, app.Name)
+	out, err := phonePackagePath(opts.Out, app.Name, ".apk")
 	if err != nil {
 		return "", err
 	}

@@ -6,8 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/kuronosu/tela/internal/platform/android/shim"
 )
 
 const testPatch = `A comment.
@@ -78,7 +76,7 @@ func TestPuregoPatch(t *testing.T) {
 		name, lines = "", nil
 	}
 	created := false
-	for _, l := range strings.Split(string(shim.PuregoPatch()), "\n") {
+	for _, l := range strings.Split(string(puregoPatch), "\n") {
 		switch {
 		case strings.HasPrefix(l, "--- "):
 			save()
@@ -101,7 +99,7 @@ func TestPuregoPatch(t *testing.T) {
 		}
 	}
 	save()
-	if err := applyPatch(dir, shim.PuregoPatch()); err != nil {
+	if err := applyPatch(dir, puregoPatch); err != nil {
 		t.Fatal(err)
 	}
 	added, err := os.ReadFile(filepath.Join(dir, "dlfcn_nocgo_android.go"))

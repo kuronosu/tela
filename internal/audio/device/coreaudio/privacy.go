@@ -49,7 +49,7 @@ type privacy interface {
 // asks ends with "Abort trap: 6" (github.com/microsoft/vscode/issues/95062).
 func askMicrophone(p privacy) error {
 	if onPhone && p.usage() == "" {
-		return fmt.Errorf("%w: its Info.plist has no %s, and iOS ends an app that asks without one; build it with MICROPHONE=\"why the app listens\"", device.ErrPermission, micUsage)
+		return fmt.Errorf("%w: its Info.plist has no %s, and iOS ends an app that asks without one; declare Services.Microphone in its tela.App", device.ErrPermission, micUsage)
 	}
 	if p.bundled() && p.usage() == "" {
 		return fmt.Errorf("%w: its bundle has no %s in the Info.plist, and macOS ends an app that asks without one; declare Services: tela.Services{Microphone: \"why the app listens\"} in the tela.App, which tela build, tela run and tela package write there", device.ErrPermission, micUsage)
