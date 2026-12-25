@@ -1097,10 +1097,14 @@ func (t *Tree) HandleScroll(e platform.ScrollEvent) {
 		// activation is cancelled by a WM_MOUSEWHEEL too.
 		t.loneAlt = false
 		pos := gfx.Point{X: e.Pos.X, Y: e.Pos.Y}
-		target, _ := t.hitTest(pos)
+		target := t.locked(e.Kind)
+		if target == nil {
+			target, _ = t.hitTest(pos)
+		}
 		if target == nil {
 			return
 		}
+		t.gameMouse(target, gfx.Point{}, d)
 		we := WheelEvent{X: pos.X, Y: pos.Y, DeltaX: d.X, DeltaY: d.Y}
 		we.Shift, we.Ctrl, we.Alt, we.Meta = modifiers(e.Mods)
 		st := fire(t, evWheel, target, we, true)
@@ -1736,7 +1740,7 @@ func (t *Tree) scrollAfterFrame() {
 // (Rehovered). Pressed and captured pointers keep their target.
 func (t *Tree) rehover() {
 	for _, ps := range t.in.ptrs {
-		if !ps.inside || ps.key.kind == platform.PointerTouch || ps.buttons != 0 || ps.capture != nil {
+		if !ps.inside || ps.key.kind == platform.PointerTouch || ps.buttons != 0 || ps.capture != nil || t.locked(ps.key.kind) != nil {
 			continue
 		}
 		target, _ := t.hitPointer(ps)

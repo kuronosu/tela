@@ -82,6 +82,16 @@ type Ref[T any] = core.Ref[T]
 //   - ScrollToIndex(i, align) scrolls an h.VirtualList to item i, placed
 //     as [ScrollAlign] says, and keeps it there while the items around it
 //     are measured; it does nothing for other elements.
+//   - RequestPointerLock asks for the lock of the mouse, to turn a camera or
+//     drag a value without an edge (the DOM's requestPointerLock): its pointer
+//     is hidden and stays where it is, and every event of the mouse is the
+//     element's, with the distance it moved in MovementX and MovementY. A press
+//     then clicks, but starts no drag. h.OnPointerLockChange tells the answer.
+//     ExitPointerLock releases it, and so does the user with Escape, which the
+//     app does not see; so do the window losing the focus and the element
+//     unmounting or getting hidden, disabled or behind a modal.
+//     PointerLocked reports whether the element has it. When another element
+//     asks, the lock moves to it.
 //   - Text fields (h.Input, h.Textarea): Value returns the value (the DOM's
 //     input.value: mainly for uncontrolled fields), Select selects all of
 //     it, SetSelectionRange(start, end) selects part of it and
@@ -512,6 +522,62 @@ func UseRef[T any](initial T) *Ref[T] { return core.UseRef(initial) }
 //	    return Div(Ref(input), TabIndex(0), Class("rounded-md p-2 focus:ring-2"), Text("Search"))
 //	}
 func UseElementRef() ElementRef { return core.UseElementRef() }
+
+// GameInput is the input of an element as state that a loop reads once a frame,
+// returned by [UseGameInput]: the same pointer on every build. Its Read returns
+// what happened since the Read before, a [GameFrame], and forgets it. It is
+// safe from any goroutine and allocates nothing. It has one reader: of two, each
+// event reaches one.
+type GameInput = core.GameInput
+
+// GameFrame is what [GameInput] Read returns: how far the mouse moved (MouseX,
+// MouseY) and its wheel scrolled (WheelX, WheelY) since the Read before, in the
+// units of [MouseEvent] and [WheelEvent], and the physical keys. Down(code)
+// reports whether a key is down now, and Pressed(code) whether it went down
+// since the Read before, even if it is up again: a quick press is never missed.
+// The codes are those of KeyboardEvent.Code, the place of the key whatever the
+// layout: "KeyW", "ArrowUp", "Space" ([CodeKeyW]...). In dev mode a code that no
+// key has panics.
+type GameFrame = core.GameFrame
+
+// UseGameInput returns a [GameInput] with the mouse and the keyboard of the
+// element view is attached to, for a loop that draws frames: a Canvas, or a
+// goroutine that renders to a [Texture].
+//
+//	view := tela.UseElementRef()
+//	in := tela.UseGameInput(view)
+//	paused, setPaused := tela.UseState(true)
+//	return Div(Class("relative h-full"),
+//	    Canvas(func(c *tela.Canvas) {
+//	        f := in.Read() // what happened since the last read
+//	        cam.Turn(f.MouseX*sens, f.MouseY*sens)
+//	        if f.Down("KeyW") {
+//	            cam.Forward(c.Delta)
+//	        }
+//	        if f.Pressed("Space") {
+//	            player.Jump() // even if it was already released
+//	        }
+//	        scene.Draw(c, cam)
+//	        c.RequestFrame()
+//	    }, Ref(view), TabIndex(0), Class("size-full"),
+//	        OnClick(func() { view.RequestPointerLock() }),
+//	        OnPointerLockChange(func(locked bool) { setPaused.Set(!locked) })),
+//	    If(paused, Text("Click to play")))
+//
+// The keys count while the view, or something inside it, has the keyboard focus,
+// so it needs an h.TabIndex; all of them go up when it loses it. The mouse and
+// its wheel count while their events go to the view, or inside it, and it has
+// the focus or the lock of the mouse ([ElementRef] RequestPointerLock). The view
+// is in the window of the component.
+//
+// It only listens: handlers get the same events, whether they stop them or not,
+// and so do the defaults of the keys. Space and the arrows scroll what is around
+// the view, and Tab moves the focus; the view keeps them with a handler:
+//
+//	OnKeyDown(func(e tela.KeyboardEvent) { e.PreventDefault() })
+//
+// Buttons are events (h.OnPointerDown, h.OnClick).
+func UseGameInput(view ElementRef) *GameInput { return core.UseGameInput(view) }
 
 // UseScroll returns two [Value] objects that follow the scroll offsets of the
 // element ref is attached to (zero while it is not a mounted scrolling

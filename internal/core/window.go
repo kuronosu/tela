@@ -373,6 +373,7 @@ func (v *winView) setHidden(hidden bool) {
 	}
 	v.hidden = hidden
 	if hidden {
+		v.tree.endLock(true)
 		// A hidden window gets no frames; the one that shows it again is
 		// rasterized in full into a new framebuffer (the backend's copy
 		// of the frame is all a hidden window needs).
@@ -1113,6 +1114,7 @@ func (h *Host) cut(v *winView, press bool, now time.Duration) bool {
 // does when it takes the input away: a pointercancel for the pointers
 // that are pressed, a leave for those inside the window.
 func (t *Tree) cancelPointers(now time.Duration) {
+	t.endLock(true)
 	for _, k := range t.pointerKeys() {
 		ps := t.in.ptrs[k]
 		if ps == nil {

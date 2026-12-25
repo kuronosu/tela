@@ -509,6 +509,14 @@ func (h *Host) handle(w platform.Window, e platform.Event) {
 		h.updateCursor(v)
 		h.syncTextInput(v)
 		h.armTimer()
+	case platform.PointerLockEvent:
+		t.HandlePointerLock(e)
+		h.updateCursor(v)
+		h.syncTextInput(v)
+		if t.lock.on {
+			h.syncRegions(v)
+		}
+		h.armTimer()
 	case platform.CaptionClickEvent:
 		// A click the OS took in a caption region: a press outside the
 		// open overlays (overlay.go, ADR-252). Pick mode keeps it from the
@@ -604,7 +612,7 @@ func inputEvent(e platform.Event) bool {
 	switch e.(type) {
 	case platform.PointerEvent, platform.CaptionClickEvent, platform.ScrollEvent, platform.KeyEvent,
 		platform.IMEEvent, platform.IMESessionEvent, platform.DragEvent, platform.DragDoneEvent,
-		platform.MenuEvent, platform.AccessActionEvent:
+		platform.MenuEvent, platform.AccessActionEvent, platform.PointerLockEvent:
 		return true
 	}
 	return false
@@ -735,8 +743,12 @@ func (h *Host) syncTextInput(v *winView) {
 	v.win.SetTextInput(st)
 }
 
-// updateCursor sets window v's cursor when its tree's changed.
+// updateCursor sets window v's cursor when its tree's changed. While the
+// mouse is locked there is none to see.
 func (h *Host) updateCursor(v *winView) {
+	if v.tree.lock.on {
+		return
+	}
 	if c := v.tree.Cursor(); c != v.cursor {
 		v.cursor = c
 		v.win.SetCursor(c)
@@ -751,7 +763,7 @@ func (h *Host) syncRegions(v *winView) {
 	if t.reg.n == 0 && len(v.regions) == 0 {
 		return
 	}
-	pick := t.Picking()
+	pick := t.Picking() || t.lock.on
 	if f := t.stats.Frames; v.regInit && f == v.regFrame && pick == v.regPick {
 		return
 	}
@@ -759,7 +771,8 @@ func (h *Host) syncRegions(v *winView) {
 	out := v.regBuf[:0]
 	if !pick {
 		// Pick mode sends none: a press on the title bar picks what is
-		// there instead of moving the window (instrument_pick.go).
+		// there instead of moving the window (instrument_pick.go). Nor does
+		// a lock of the mouse, whose presses are the locked element's.
 		out = t.hitRegions(out)
 	}
 	v.regBuf = out

@@ -332,6 +332,22 @@ func OnPointerLeave[F ~func() | ~func(tela.PointerEvent)](handler F) tela.Prop {
 	return onEvent[tela.PointerEvent]("pointerleave", "OnPointerLeave", handler)
 }
 
+// OnPointerLockChange calls handler when the element gets the lock of the mouse
+// that ref.RequestPointerLock asked for (true), and when the lock ends or is
+// refused (false): the user pressed Escape, the window lost the focus, the
+// element was hidden, disabled or unmounted, the system said no. Each request
+// is answered with one false, after its true if it got one. It does not bubble.
+//
+//	Canvas(draw, Ref(view), TabIndex(0),
+//	    OnClick(func() { view.RequestPointerLock() }),
+//	    OnPointerLockChange(func(locked bool) { setPaused.Set(!locked) }))
+func OnPointerLockChange(handler func(locked bool)) tela.Prop {
+	if handler == nil {
+		panic("h: OnPointerLockChange(nil): pass a handler, for example OnPointerLockChange(func(locked bool) { ... })")
+	}
+	return core.On("pointerlockchange", handler)
+}
+
 // OnLongPress calls handler when the primary button (or a touch) stays
 // pressed on the element for 500 ms without moving more than a few pixels
 // (4 for a mouse, 18 for touch and pens). The press then does not click

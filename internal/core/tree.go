@@ -228,6 +228,10 @@ type Tree struct {
 	// dirRebuild: the style phase marked its readers to build again;
 	// inStyle: the style phase runs.
 	dirHooks, dirRebuild, inStyle bool
+	// lock is the pointer lock (pointerlock.go), and games are the mounted
+	// UseGameInput slots (gameinput.go).
+	lock  lockState
+	games []*GameInput
 	// flavor is Config.Flavor resolved: never platform.FlavorHost.
 	flavor platform.Flavor
 

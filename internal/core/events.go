@@ -147,6 +147,12 @@ type MouseEvent struct {
 	Button MouseButton
 	// Buttons are the buttons held after the event.
 	Buttons MouseButtons
+	// MovementX and MovementY are, in OnMouseMove, the distance from the
+	// mouse's move before, in logical pixels. While an element has the mouse
+	// locked (ElementRef.RequestPointerLock) they are how far the mouse itself
+	// moved. They are 0 in the other events, and in the move that enters the
+	// window.
+	MovementX, MovementY float32
 	// Modifier keys held during the event; Meta is the Windows, Command
 	// or Super key.
 	Shift, Ctrl, Alt, Meta bool
@@ -194,6 +200,9 @@ type PointerEvent struct {
 	// enter and leave); Buttons the buttons held after the event.
 	Button  MouseButton
 	Buttons MouseButtons
+	// MovementX and MovementY are, in OnPointerMove, the distance from the
+	// pointer's move before (see MouseEvent).
+	MovementX, MovementY float32
 	// Modifier keys held during the event.
 	Shift, Ctrl, Alt, Meta bool
 	// Kind is the device: mouse, touch or pen.
@@ -514,6 +523,7 @@ const (
 	evDragOver
 	evDragLeave
 	evDrop
+	evPointerLockChange // pointerlock.go; its handler takes no event
 	numEventKinds
 )
 
@@ -557,6 +567,8 @@ var eventNames = [numEventKinds]string{
 	evDragOver:  "dragover",
 	evDragLeave: "dragleave",
 	evDrop:      "drop",
+
+	evPointerLockChange: "pointerlockchange",
 }
 
 func (k eventKind) String() string {
@@ -600,6 +612,11 @@ func (k eventKind) handlerType() (name string, is func(h any) bool) {
 		return "func(tela.SelectEvent)", isHandler[SelectEvent]
 	case k == evSubmit:
 		return "func(tela.SubmitEvent)", isHandler[SubmitEvent]
+	case k == evPointerLockChange:
+		return "func(locked bool)", func(h any) bool {
+			f, ok := h.(func(bool))
+			return ok && f != nil
+		}
 	}
 	return "func(tela.PointerEvent)", isHandler[PointerEvent]
 }
@@ -677,8 +694,8 @@ func (d *desc) mouseLongPress() bool {
 // and "blur" (func(FocusEvent)), "wheel" (func(WheelEvent)), "scroll"
 // (func(ScrollEvent)), "beforeinput" (func(InputEvent)), "change"
 // (func(ChangeEvent)), "compositionstart", "compositionupdate" and
-// "compositionend" (func(CompositionEvent)), "select" (func(SelectEvent))
-// and "submit" (func(SubmitEvent)). It panics on another name or handler
+// "compositionend" (func(CompositionEvent)), "select" (func(SelectEvent)),
+// "submit" (func(SubmitEvent)) and "pointerlockchange" (func(bool)). It panics on another name or handler
 // type.
 func On(event string, handler any) Prop {
 	k := eventKindOf(event)

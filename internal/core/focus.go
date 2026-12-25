@@ -231,6 +231,9 @@ func (t *Tree) SetWindowFocused(focused bool) {
 	if f.window == focused {
 		return
 	}
+	if !focused {
+		t.endLock(true) // the backend did already
+	}
 	if focused {
 		// An element that stopped being focusable while the window was
 		// inactive is blurred silently: it never received OnFocus.
@@ -310,7 +313,14 @@ func tabRank(el *Element) (int32, bool) {
 // focusable reports whether el can take the focus now (see the comment at
 // the top of focus.go).
 func (t *Tree) focusable(el *Element) bool {
-	if el == nil || !el.mounted || el.parent == nil || !focusTarget(el) {
+	return el != nil && el.mounted && focusTarget(el) && t.usable(el)
+}
+
+// usable reports whether the user can act on el, as far as the focus and the
+// lock of the mouse go: it is mounted, visible, neither disabled nor inert,
+// and not outside the active modal overlay.
+func (t *Tree) usable(el *Element) bool {
+	if !el.mounted || el.parent == nil {
 		return false
 	}
 	cs := el.box.cs
@@ -336,6 +346,7 @@ func (t *Tree) focusable(el *Element) bool {
 // A focus given back by tela dev before its first style phase waits for
 // the frame's fix-up (devFocusWaits; release builds have no such focus).
 func (t *Tree) fixFocus() {
+	t.fixLock() // pointerlock.go
 	if el := t.foc.el; el != nil && !devFocusWaits(el) && !t.focusable(el) {
 		t.setFocus(nil, focusScript)
 	}
@@ -456,6 +467,7 @@ func (t *Tree) noteMouse() {
 // match the focused element, changing only the elements whose states
 // differ.
 func (t *Tree) syncFocus() {
+	t.gameFocus() // gameinput.go
 	f := &t.foc
 	var want *Element
 	if f.window && f.el != nil && f.el.mounted {
@@ -713,7 +725,7 @@ func (t *Tree) checkTabStop(el *Element) {
 // recovery of a lost focus (lostWork).
 
 // focusWork does the focus work queued by the builds: it blurs a focused
-// element that stopped being focusable, focuses the AutoFocus element of
+// element that stopped being focusable (and ends such a lock of the mouse), focuses the AutoFocus element of
 // the commit once it has a style, and restores the focus of unmounted
 // scopes. The recovery of a focus lost inside a containing scope waits
 // for the layout effects (lostWork).
@@ -848,7 +860,7 @@ func (t *Tree) scopeAutoFocus() {
 
 // focusPending reports whether focusWork has anything to do.
 func (t *Tree) focusPending() bool {
-	return t.foc.el != nil || t.foc.auto != nil || len(t.foc.restores) > 0 || len(t.foc.scopeAuto) > 0
+	return t.foc.el != nil || t.lock.el != nil || t.foc.auto != nil || len(t.foc.restores) > 0 || len(t.foc.scopeAuto) > 0
 }
 
 // mountFocus records the focus props of a primitive being mounted.
@@ -898,6 +910,9 @@ func (t *Tree) updateFocus(el *Element, old *desc) {
 // is focused nothing is (no OnBlur; React), until the containing scope
 // around it, if any, takes the focus back (noteLost).
 func (t *Tree) unmountFocus(el *Element) {
+	if t.lock.el == el {
+		t.endLock(true)
+	}
 	f := &t.foc
 	if r := el.node.d.ref; r != nil && r.el == el {
 		r.el = nil

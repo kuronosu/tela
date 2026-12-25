@@ -377,6 +377,8 @@ func devSlotKind(el *Element, j int) hookKind {
 		return hookWindowSpec
 	case *Texture:
 		return hookTexture
+	case *GameInput:
+		return hookGameInput
 	case envHook:
 		return hookKind(h)
 	case nil:

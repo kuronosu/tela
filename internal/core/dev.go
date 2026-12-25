@@ -399,6 +399,7 @@ const (
 	hookAccentColor   // UseAccentColor (env.go)
 	hookAsync         // UseAsync (async.go)
 	hookTexture       // UseTexture (texture.go)
+	hookGameInput     // UseGameInput (gameinput.go)
 	hookAccessKeyCues // core.UseAccessKeyCues, for aria and kit (env.go)
 )
 
@@ -444,6 +445,7 @@ var hookNames = [...]string{
 	hookAccentColor:   "UseAccentColor",
 	hookAsync:         "UseAsync",
 	hookTexture:       "UseTexture",
+	hookGameInput:     "UseGameInput",
 	hookAccessKeyCues: "aria's UseAccessKeyCues",
 }
 

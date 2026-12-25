@@ -142,6 +142,11 @@ type pointerState struct {
 	buttons platform.Buttons
 	mods    platform.Modifiers
 	inside  bool // over the window (mouse and pen)
+	// last is where the pointer's move before was, or the event that found
+	// it, when known is set, and motion the distance from it to a move
+	// (MovementX and MovementY), or the locked mouse's.
+	last, motion gfx.Point
+	known        bool
 
 	// target is the latest target; over is the boundary chain (target up
 	// to the root) whose enter events fired.
@@ -287,8 +292,15 @@ func (t *Tree) HandlePointer(e platform.PointerEvent) {
 		}
 		in.ptrs[key] = ps
 	}
+	locked := t.locked(e.Kind) != nil
 	prev := ps.buttons
 	moved := ps.pos != gfx.Point{X: e.Pos.X, Y: e.Pos.Y}
+	if e.Motion != (platform.Point{}) {
+		if !locked && !moved {
+			return // the motion of a lock that ended
+		}
+		moved = true
+	}
 	ps.pos = gfx.Point{X: e.Pos.X, Y: e.Pos.Y}
 	ps.buttons, ps.mods = e.Buttons, e.Mods
 	t.scr.now = max(t.scr.now, e.Time)
@@ -296,10 +308,14 @@ func (t *Tree) HandlePointer(e platform.PointerEvent) {
 		// A moved pointer ends a wheel transaction (scroll.go).
 		t.breakLatch()
 	}
+	ps.move(e, locked)
 	switch e.Action {
 	case platform.PointerEnter, platform.PointerMove:
 		t.pointerMove(ps, e)
 	case platform.PointerLeave:
+		if locked {
+			break
+		}
 		t.pointerLeave(ps)
 	case platform.PointerDown:
 		t.pointerDown(ps, e, prev)
@@ -321,6 +337,26 @@ func (t *Tree) HandlePointer(e platform.PointerEvent) {
 	}
 }
 
+// move takes the position of e into ps.last, and the distance from it into
+// ps.motion.
+func (ps *pointerState) move(e platform.PointerEvent, locked bool) {
+	ps.motion = gfx.Point{}
+	switch {
+	case locked:
+		ps.motion = gfx.Point{X: e.Motion.X, Y: e.Motion.Y}
+		ps.known = false // where the pointer is after the lock is not known
+		return
+	case e.Action == platform.PointerLeave:
+		ps.known = false
+		return
+	case e.Action == platform.PointerMove && ps.known:
+		ps.motion = ps.pos.Sub(ps.last)
+	case e.Action != platform.PointerMove && e.Action != platform.PointerEnter && ps.known:
+		return // the next move tells this distance too
+	}
+	ps.last, ps.known = ps.pos, true
+}
+
 // pressed reports whether a button of a pointer is down.
 func (in *inputState) pressed() bool {
 	for _, ps := range in.ptrs {
@@ -332,9 +368,12 @@ func (in *inputState) pressed() bool {
 }
 
 // pointerTarget returns the element pointer events of ps target: the
-// capture target, else the element under the pointer, and the scrollbar
-// part under it when it hit tested.
+// element that has the mouse locked, the capture target, else the element
+// under the pointer, and the scrollbar part under it when it hit tested.
 func (t *Tree) pointerTarget(ps *pointerState) (*Element, barHit) {
+	if el := t.locked(ps.key.kind); el != nil {
+		return el, barHit{}
+	}
 	if c := ps.capture; c != nil {
 		if c.mounted {
 			return c, barHit{}
@@ -348,20 +387,34 @@ func (t *Tree) pointerTarget(ps *pointerState) (*Element, barHit) {
 }
 
 func (t *Tree) pointerMove(ps *pointerState, e platform.PointerEvent) {
-	ps.inside = true
+	locked := t.locked(ps.key.kind) != nil
+	if locked && e.Action == platform.PointerEnter {
+		return
+	}
+	ps.inside = ps.inside || !locked
 	target, _ := t.pointerTarget(ps)
 	ps.target = target
+	if ps.key.kind == platform.PointerMouse {
+		t.gameMouse(target, ps.motion, gfx.Point{})
+	}
 	if !ps.panned {
 		// A panned touch left its chain at the pointercancel
 		// (panRecognizer) and enters nothing until it lifts.
-		if ps.key.kind != platform.PointerTouch || ps.buttons != 0 {
+		if !locked && (ps.key.kind != platform.PointerTouch || ps.buttons != 0) {
 			t.updateOver(ps, target)
 		}
 		t.fireBoundary(ps)
-		fire(t, evPointerMove, target, t.pointerEvent(ps, platform.ButtonNone), true)
+		pe := t.pointerEvent(ps, platform.ButtonNone)
+		pe.MovementX, pe.MovementY = ps.motion.X, ps.motion.Y
+		fire(t, evPointerMove, target, pe, true)
 		if ps.primary && !ps.noMouse {
-			fire(t, evMouseMove, target, t.mouseEvent(ps, platform.ButtonNone, 0), true)
+			me := t.mouseEvent(ps, platform.ButtonNone, 0)
+			me.MovementX, me.MovementY = ps.motion.X, ps.motion.Y
+			fire(t, evMouseMove, target, me, true)
 		}
+	}
+	if locked {
+		return // no gesture, selection or scrollbar follows the mouse
 	}
 	if ps.pressing {
 		t.in.arena.Move(t.gestureEvent(ps, e.Time))
@@ -396,10 +449,13 @@ func (t *Tree) pointerDown(ps *pointerState, e platform.PointerEvent, prev platf
 		t.in.arena.Cancel(t.gestureEvent(ps, e.Time))
 		t.clearActive(ps)
 	}
-	ps.inside = true
+	locked := t.locked(ps.key.kind) != nil
+	ps.inside = ps.inside || !locked
 	target, bar := t.pointerTarget(ps)
 	ps.target = target
-	t.updateOver(ps, target)
+	if !locked {
+		t.updateOver(ps, target)
+	}
 	t.fireBoundary(ps)
 	// A press stops kinetic scrolling.
 	t.stopFlings()
@@ -448,11 +504,13 @@ func (t *Tree) pointerDown(ps *pointerState, e platform.PointerEvent, prev platf
 		if prev == 0 && e.Button == platform.ButtonPrimary && !prevented && bar.s == nil {
 			focused := t.foc.el == target
 			t.mouseFocus(target)
-			// A press in a text field puts its caret (fieldkeys.go), so
-			// focusing it revealed nothing (fieldFocused).
-			t.fieldPress(ps, target, focused)
-			// Elsewhere it may select static text (textsel.go).
-			t.selPress(ps, target)
+			if t.locked(ps.key.kind) == nil {
+				// A press in a text field puts its caret (fieldkeys.go), so
+				// focusing it revealed nothing (fieldFocused).
+				t.fieldPress(ps, target, focused)
+				// Elsewhere it may select static text (textsel.go).
+				t.selPress(ps, target)
+			}
 		}
 	}
 	if e.Button == platform.ButtonMiddle {
@@ -551,18 +609,23 @@ func (t *Tree) pointerCancel(ps *pointerState, e platform.PointerEvent) {
 	if !ps.panned { // a pan cancelled it already
 		fire(t, evPointerCancel, target, t.pointerEvent(ps, platform.ButtonNone), true)
 	}
+	t.dropPress(ps, e.Time)
+	t.flushDiscrete()
+	t.endPress(ps)
+}
+
+// dropPress ends the press of ps without a click: its gestures are cancelled.
+func (t *Tree) dropPress(ps *pointerState, now time.Duration) {
 	ps.outside = nil
 	if ps.pressing {
 		ps.pressing = false
 		t.fieldPointerUp(ps, true)
 		t.selPointerUp(ps, true)
-		t.in.arena.Cancel(t.gestureEvent(ps, e.Time))
+		t.in.arena.Cancel(t.gestureEvent(ps, now))
 		t.in.clicks.Reset()
 		t.clearActive(ps)
 		ps.down = nil
 	}
-	t.flushDiscrete()
-	t.endPress(ps)
 }
 
 // endPress ends the capture once every button is up: a touch contact is
@@ -617,6 +680,7 @@ func (t *Tree) gestureEvent(ps *pointerState, at time.Duration) gesture.Event {
 // take no part.
 func (t *Tree) recognizers(ps *pointerState, target *Element) []gesture.Recognizer {
 	var rs []gesture.Recognizer
+	locked := t.locked(ps.key.kind) != nil // only the tap (pointerlock.go)
 	if r := t.textDragRecognizer(ps, target); r != nil {
 		// A press on a text field's selection drags it (fielddnd.go).
 		rs = append(rs, r)
@@ -645,12 +709,12 @@ func (t *Tree) recognizers(ps *pointerState, target *Element) []gesture.Recogniz
 			}
 		}
 		m := el.node.d.evMask
-		if m&evLongPress.mask() != 0 && (ps.key.kind != platform.PointerMouse || el.node.d.mouseLongPress()) {
+		if !locked && m&evLongPress.mask() != 0 && (ps.key.kind != platform.PointerMouse || el.node.d.mouseLongPress()) {
 			// A touch-only long press (OnTouchLongPress) leaves a mouse
 			// press to the click.
 			rs = append(rs, &gesture.LongPress{OnLongPress: func(ge gesture.Event) { t.longPress(ps, el, ge) }})
 		}
-		if m&dragMask != 0 || el.node.d.draggable {
+		if !locked && (m&dragMask != 0 || el.node.d.draggable) {
 			// A Draggable element's drag starts its drag and drop
 			// (dnd.go).
 			r := &gesture.Drag{
@@ -745,8 +809,8 @@ func (t *Tree) drag(ps *pointerState, el *Element, k eventKind, u gesture.DragUp
 // NextDeadline reports when the tree needs TickGestures, in the backend
 // clock: a long press waiting for its timeout, overlay scrollbars
 // waiting to fade, a caret waiting to blink, a UseInterval due, the
-// delay of a drag's autoscroll (fielddnd.go). ok is
-// false when nothing waits: an idle app arms no timer.
+// delay of a drag's autoscroll (fielddnd.go), an answer to a request for
+// the lock of the mouse (pointerlock.go). ok is false when nothing waits: an idle app arms no timer.
 func (t *Tree) NextDeadline() (at time.Duration, ok bool) { return t.nextDeadline(0) }
 
 // nextDeadline is NextDeadline of the deadlines after past, 0 for all.
@@ -776,6 +840,7 @@ func (t *Tree) nextWaitDeadline(past time.Duration) (at time.Duration, ok bool) 
 	next(t.scrollDeadline())
 	next(t.intervalDeadline())
 	next(t.dragAutoscrollDeadline())
+	next(t.lockDeadline())
 	next(t.PictureDeadline())
 	return at, ok
 }
@@ -791,6 +856,7 @@ func (t *Tree) TickGestures(now time.Duration) {
 	t.tickCaret(now)
 	t.tickIntervals(now)
 	t.tickDragAutoscroll()
+	t.tickLock(now)
 	t.tickPictures(now)
 }
 

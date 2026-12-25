@@ -204,6 +204,10 @@ func (t *Tree) HandleKey(e platform.KeyEvent) {
 		t.inputUsed = true
 		return // pick mode took it (instrument_pick.go)
 	}
+	if t.lockKey(e) {
+		t.inputUsed = true
+		return // the Escape that releases the mouse (pointerlock.go)
+	}
 	t.fixFocus()
 	if e.Action == platform.KeyPress {
 		// A focus lost inside a containing scope by a commit whose frame
@@ -223,6 +227,7 @@ func (t *Tree) HandleKey(e platform.KeyEvent) {
 	ke.Shift, ke.Ctrl, ke.Alt, ke.Meta = modifiers(e.Mods)
 	target := t.keyTarget()
 	t.scr.now = max(t.scr.now, e.Time)
+	t.gameKey(e)
 	if e.Action == platform.KeyPress {
 		t.noteKey(e)
 		st := fire(t, evKeyDown, target, ke, true)

@@ -184,9 +184,17 @@ func (a *App) pointer(act platform.PointerAction, p platform.Point, button platf
 	a.settleAfter()
 }
 
-// moveTo moves the pointer, unless it is already there.
+// moveTo moves the pointer, unless it is already there. A locked mouse stays
+// where it is, and its events go to the element that has it.
 func (a *App) moveTo(p platform.Point) {
 	a.tb.Helper()
+	if locked, in := a.tree.LockedAt(p.X, p.Y); locked {
+		if !in {
+			a.fatalf("the mouse cannot go to (%g, %g): another element has it locked (RequestPointerLock) and gets all its events. "+
+				"Release it as a user does, with app.Press(\"Escape\"), or move it with app.MoveMouseBy", p.X, p.Y)
+		}
+		return
+	}
 	if a.hasPos && a.pos == p {
 		return
 	}
@@ -486,6 +494,34 @@ func (a *App) MouseMove(x, y float32) {
 	a.tb.Helper()
 	a.mustBeOpen()
 	a.moveTo(platform.Point{X: x, Y: y})
+}
+
+// MoveMouseBy moves the mouse by (dx, dy) logical pixels. While an element has
+// it locked (RequestPointerLock) that is the motion the element gets, in
+// MovementX and MovementY and in tela.GameInput, and the pointer stays; else the
+// pointer moves that far from where it is.
+//
+//	app.Click(telatest.ByRole("img", "Level 1")) // its OnClick locks the mouse
+//	app.MoveMouseBy(40, 0)                       // turns the camera
+//	app.Press("Escape")                          // releases it, as the user does
+func (a *App) MoveMouseBy(dx, dy float32) {
+	a.tb.Helper()
+	a.mustBeOpen()
+	if a.win.PointerLocked() {
+		a.win.Inject(platform.PointerEvent{Action: platform.PointerMove, Motion: platform.Point{X: dx, Y: dy}, Buttons: a.held, Mods: a.mods})
+		a.settleAfter()
+		return
+	}
+	a.moveTo(platform.Point{X: a.pos.X + dx, Y: a.pos.Y + dy})
+}
+
+// RefusePointerLock makes the system refuse the lock of the mouse to the
+// elements that ask for it from now on, as a browser or a Wayland compositor may
+// (their h.OnPointerLockChange gets false), or grant it again.
+func (a *App) RefusePointerLock(refuse bool) {
+	a.tb.Helper()
+	a.mustBeOpen()
+	a.win.RefusePointerLock(refuse)
 }
 
 // MouseDown presses the primary button at the pointer's position (move it

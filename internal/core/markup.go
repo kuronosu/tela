@@ -511,6 +511,8 @@ func programHook(slot any) hookKind {
 		return hookWindowSpec
 	case *Texture:
 		return hookTexture
+	case *GameInput:
+		return hookGameInput
 	}
 	return 0
 }
