@@ -683,7 +683,7 @@ func (t *Tree) pointerCancel(ps *pointerState, e platform.PointerEvent) {
 
 // dropPress ends the press of ps without a click: its gestures are cancelled.
 func (t *Tree) dropPress(ps *pointerState, now time.Duration) {
-	ps.outside = nil
+	ps.outside, ps.middle, ps.pasteIn = nil, nil, nil
 	if ps.pressing {
 		ps.pressing = false
 		t.fieldPointerUp(ps, true)

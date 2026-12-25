@@ -282,6 +282,14 @@ func TestPrimarySelection(t *testing.T) {
 	if s, e := x.selection("f"); s != 9 || e != 9 {
 		t.Errorf("the caret is at [%d, %d), want 9", s, e)
 	}
+	// One that the system took away pastes nothing when its button goes up.
+	mid, p := platform.ButtonMiddle, inField("f", 9)
+	x.send(ptr(platform.PointerDown, p.X, p.Y, mid, mid.Mask()), ptr(platform.PointerCancel, p.X, p.Y, platform.ButtonNone, 0),
+		ptr(platform.PointerUp, p.X, p.Y, mid, 0))
+	x.b.Drain(x.h)
+	if got := x.value("f"); got != "0123brave456789" {
+		t.Errorf("a cancelled middle press made the value %q", got)
+	}
 	// Selections in fields: by the keyboard and by the pointer.
 	x.press(platform.KeyHome, platform.CodeHome, platform.ModShift)
 	if got := x.b.PrimaryText(); got != "0123brave" {
