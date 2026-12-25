@@ -45,12 +45,12 @@ build() {
 	mkdir -p "$work/stub-$1" "$work/apk/lib/$abi"
 	# Empty libraries stand for the system's: the linker writes their names
 	# down, and the phone's loader finds the symbols.
-	for l in c dl log android aaudio; do
+	for l in c dl log android aaudio mediandk; do
 		clang --target=$triple-linux-android31 -shared -nostdlib -fuse-ld=lld -Wl,-soname,lib$l.so -o "$work/stub-$1/lib$l.so" -x assembler /dev/null
 	done
 	cat >"$work/ld-$1" <<LD
 #!/bin/sh
-exec clang --target=$triple-linux-android31 -fuse-ld=lld -nostdlib "-L$work/stub-$1" "\$@" -Wl,--no-as-needed -landroid -laaudio -llog -ldl -lc -Wl,--unresolved-symbols=ignore-all -Wl,-z,max-page-size=16384
+exec clang --target=$triple-linux-android31 -fuse-ld=lld -nostdlib "-L$work/stub-$1" "\$@" -Wl,--no-as-needed -landroid -laaudio -lmediandk -llog -ldl -lc -Wl,--unresolved-symbols=ignore-all -Wl,-z,max-page-size=16384
 LD
 	chmod +x "$work/ld-$1"
 	GOEXPERIMENT=cgobindings CGO_ENABLED=bindings CC=/nonexistent GOOS=android GOARCH=$1 \
