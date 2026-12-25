@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/platformtest"
 	"github.com/kuronosu/tela/internal/utf16x"
 )
 
@@ -96,6 +97,7 @@ func TestAXTreeExposure(t *testing.T) {
 			t.Errorf("exposedAncestor(%d) = %d, want %d", id, got, want)
 		}
 	}
+	scrolled := newAXTree(applyTree(t, nil, platformtest.AccessScrolled(platform.AccessUpdate{Nodes: sampleNodes(), Root: 1, Focus: 5}, platform.Point{Y: 500})))
 	if f := v.focus(); f != 5 {
 		t.Errorf("focus = %d, want 5", f)
 	}
@@ -105,6 +107,9 @@ func TestAXTreeExposure(t *testing.T) {
 	}{{20, 50, 5}, {150, 50, 7}, {20, 15, 2}, {20, 160, 11}, {195, 5, 0}, {20, 85, 0}} {
 		if got := v.hitTest(v.root(), c.x, c.y); got != c.want {
 			t.Errorf("hitTest(%g, %g) = %d, want %d", c.x, c.y, got, c.want)
+		}
+		if got := scrolled.hitTest(v.root(), c.x, c.y); got != c.want {
+			t.Errorf("hitTest(%g, %g) of a scrolled window = %d, want %d", c.x, c.y, got, c.want)
 		}
 	}
 	if got := v.selectedChildren(9); !slices.Equal(got, []platform.AccessID{10}) {

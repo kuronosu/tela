@@ -791,7 +791,7 @@ func elementMethods() []darwin.Method {
 		obj("accessibilityTopLevelUIElement", func(c axCall) darwin.ID { return c.w.ns }),
 		{Sel: darwin.Sel("accessibilityFrame"), Fn: func(self darwin.ID, _ darwin.SEL) darwin.CGRect {
 			var res darwin.CGRect
-			axQuery(self, func(c axCall) { res = c.w.screenRect(c.n.Bounds) })
+			axQuery(self, func(c axCall) { res = c.w.screenRect(c.v.tree.Bounds(c.n.ID)) })
 			return res
 		}},
 		{Sel: asel.hitTest, Fn: func(self darwin.ID, _ darwin.SEL, p darwin.CGPoint) darwin.ID {
@@ -854,7 +854,7 @@ func elementMethods() []darwin.Method {
 		{Sel: darwin.Sel(axSelRangeForPosition), Fn: func(self darwin.ID, _ darwin.SEL, p darwin.CGPoint) darwin.NSRange {
 			return axFound(self, func(c axCall) (int, int, bool) {
 				x, y := c.w.viewPoint(p)
-				return textRangeAt(c.n, x, y)
+				return c.v.textRangeAt(c.n, x, y)
 			})
 		}},
 		// A node's text has one style.
@@ -865,7 +865,7 @@ func elementMethods() []darwin.Method {
 			var res darwin.CGRect
 			axQuery(self, func(c axCall) {
 				if loc, n, ok := axRange(r); ok {
-					res = c.w.screenRect(textFrame(c.n, loc, n))
+					res = c.w.screenRect(c.v.textFrame(c.n, loc, n))
 				}
 			})
 			return res

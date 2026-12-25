@@ -434,11 +434,7 @@ func (v *axTree) label(n *platform.AccessNode) string {
 func (v *axTree) hitTest(from platform.AccessID, x, y float32) platform.AccessID {
 	kids := v.kids(from)
 	for i := len(kids) - 1; i >= 0; i-- {
-		n, ok := v.tree.Node(kids[i])
-		if !ok {
-			continue
-		}
-		b := n.Bounds
+		b := v.tree.Bounds(kids[i])
 		if x >= b.X && x < b.X+b.W && y >= b.Y && y < b.Y+b.H {
 			return v.hitTest(kids[i], x, y)
 		}
@@ -723,9 +719,9 @@ func (v *axTree) visibleChildren(n *platform.AccessNode) []platform.AccessID {
 	if !n.Has(platform.AccessScrollable) {
 		return nil
 	}
-	b := n.Bounds
+	b := v.tree.Bounds(n.ID)
 	return v.filter(v.kids(n.ID), func(c *platform.AccessNode) bool {
-		o := c.Bounds
+		o := v.tree.Bounds(c.ID)
 		return o.X < b.X+b.W && b.X < o.X+o.W && o.Y < b.Y+b.H && b.Y < o.Y+o.H
 	})
 }
@@ -1277,16 +1273,17 @@ func insertionLine(n *platform.AccessNode) int {
 // textFrame returns the box, in window logical pixels, around the
 // characters of a UTF-16 range of n's text; for a range without any that
 // shows, where the caret goes at its start.
-func textFrame(n *platform.AccessNode, loc, length int) platform.Rect {
+func (v *axTree) textFrame(n *platform.AccessNode, loc, length int) platform.Rect {
 	s, _ := axText(n)
 	start, end := u16ToCP(s, loc), u16ToCP(s, loc+length)
-	rects := n.Layout.RangeRects(start, end)
+	layout := v.tree.Layout(n.ID)
+	rects := layout.RangeRects(start, end)
 	if len(rects) == 0 {
-		if c, ok := n.Layout.CharAt(start); ok {
+		if c, ok := layout.CharAt(start); ok {
 			c.Rect.W = 0
 			return c.Rect
 		}
-		return n.Bounds
+		return v.tree.Bounds(n.ID)
 	}
 	r := rects[0]
 	x1, y1 := r.X+r.W, r.Y+r.H
@@ -1300,8 +1297,9 @@ func textFrame(n *platform.AccessNode, loc, length int) platform.Rect {
 
 // textRangeAt returns the UTF-16 range of the character of n's text nearest
 // to a point in window logical pixels; false without a layout.
-func textRangeAt(n *platform.AccessNode, x, y float32) (loc, length int, ok bool) {
-	c, ok := n.Layout.CharAt(n.Layout.OffsetAt(x, y))
+func (v *axTree) textRangeAt(n *platform.AccessNode, x, y float32) (loc, length int, ok bool) {
+	layout := v.tree.Layout(n.ID)
+	c, ok := layout.CharAt(layout.OffsetAt(x, y))
 	if !ok {
 		return 0, 0, false
 	}

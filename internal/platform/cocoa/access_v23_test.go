@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/platformtest"
 )
 
 // Tests of what the bridge does with contract v23 (ADR-376): lines and boxes
@@ -31,6 +32,13 @@ func wrapped() *platform.AccessTextLayout {
 		{at(4, 100, 70, 10), at(5, 110, 70, 10), at(6, 120, 70, 0)},
 		{at(7, 100, 90, 10)},
 	})
+}
+
+// inWindow returns two windows with n alone at its place, one of them scrolled.
+func inWindow(t *testing.T, n platform.AccessNode) []*axTree {
+	t.Helper()
+	u := platform.AccessUpdate{Root: 99, Focus: 99, Nodes: []platform.AccessNode{{ID: 99, Kind: platform.AccessRoot, Children: []platform.AccessID{n.ID}}, n}}
+	return []*axTree{newAXTree(applyTree(t, nil, u)), newAXTree(applyTree(t, nil, platformtest.AccessScrolled(u, platform.Point{X: 3, Y: 40})))}
 }
 
 func TestAXTextLayout(t *testing.T) {
@@ -66,17 +74,21 @@ func TestAXTextLayout(t *testing.T) {
 		{50, 10, platform.Rect{X: 110, Y: 90, W: 0, H: 20}},  // past it
 		{8, 100, platform.Rect{X: 100, Y: 90, W: 10, H: 20}}, // clamped
 	} {
-		if got := textFrame(&n, c.loc, c.n); got != c.want {
-			t.Errorf("frame for %d+%d = %v, want %v", c.loc, c.n, got, c.want)
+		for _, v := range inWindow(t, n) {
+			if got := v.textFrame(v.node(n.ID), c.loc, c.n); got != c.want {
+				t.Errorf("frame for %d+%d = %v, want %v", c.loc, c.n, got, c.want)
+			}
 		}
 	}
 	for _, c := range []struct {
 		x, y float32
 		want rng
 	}{{115, 60, rng{1, 2, true}}, {105, 75, rng{5, 1, true}}, {112, 95, rng{8, 1, true}}, {0, 0, rng{0, 1, true}}} {
-		loc, l, ok := textRangeAt(&n, c.x, c.y)
-		if got := (rng{loc, l, ok}); got != c.want {
-			t.Errorf("range at %g, %g = %v, want %v", c.x, c.y, got, c.want)
+		for _, v := range inWindow(t, n) {
+			loc, l, ok := v.textRangeAt(v.node(n.ID), c.x, c.y)
+			if got := (rng{loc, l, ok}); got != c.want {
+				t.Errorf("range at %g, %g = %v, want %v", c.x, c.y, got, c.want)
+			}
 		}
 	}
 	for u, want := range map[int]rng{0: {0, 1, true}, 1: {1, 2, true}, 2: {1, 2, true}, 8: {8, 1, true}, 9: {}, -1: {}} {
@@ -109,11 +121,13 @@ func TestAXTextLayout(t *testing.T) {
 	if loc, l, ok := textRangeForLine(&n, 0); loc != 0 || l != 8 || !ok {
 		t.Errorf("without a layout, range for line 0 = %d+%d %v, want 0+8", loc, l, ok)
 	}
-	if got := textFrame(&n, 1, 2); got != n.Bounds {
-		t.Errorf("without a layout, frame = %v, want the element's", got)
-	}
-	if _, _, ok := textRangeAt(&n, 115, 60); ok {
-		t.Errorf("without a layout there is a range for a position")
+	for _, v := range inWindow(t, n) {
+		if got := v.textFrame(v.node(n.ID), 1, 2); got != n.Bounds {
+			t.Errorf("without a layout, frame = %v, want the element's", got)
+		}
+		if _, _, ok := v.textRangeAt(v.node(n.ID), 115, 60); ok {
+			t.Errorf("without a layout there is a range for a position")
+		}
 	}
 	if loc, l, ok := textRangeForIndex(&n, 2); loc != 1 || l != 2 || !ok {
 		t.Errorf("without a layout, range for index 2 = %d+%d %v, want 1+2", loc, l, ok)

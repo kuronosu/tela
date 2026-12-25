@@ -35,7 +35,7 @@ func axTableTree() platform.AccessUpdate {
 	wide := el(21, "gridcell", "Unknown")
 	wide.ColIndex, wide.ColSpan = 3, 2
 	list := el(30, "listbox", "Fruit", 31, 32, 33)
-	list.States, list.Bounds = platform.AccessScrollable, platform.Rect{Y: 40, W: 100, H: 40}
+	list.States, list.Bounds, list.Origin = platform.AccessScrollable, platform.Rect{Y: 40, W: 100, H: 40}, platform.Point{Y: 40}
 	list.Actions = platform.AccessActionsOf(platform.AccessActionClearSelection)
 	nodes := []platform.AccessNode{root, grid, head, name, age, town, one, ana, n, x, two, wide}
 	for i, s := range []string{"Apple", "Banana", "Cherry"} {
@@ -43,7 +43,7 @@ func axTableTree() platform.AccessUpdate {
 		o.Selected = platform.ToggleFalse
 		o.Actions = platform.AccessActionsOf(platform.AccessActionDefault, platform.AccessActionSelect,
 			platform.AccessActionAddToSelection, platform.AccessActionRemoveFromSelection)
-		o.Bounds = platform.Rect{Y: 40 + 20*float32(i), W: 100, H: 20}
+		o.Bounds, o.Scroller = platform.Rect{Y: 20 * float32(i), W: 100, H: 20}, 30
 		if i == 0 {
 			o.Selected = platform.ToggleTrue
 		}
@@ -111,6 +111,13 @@ func TestAXTable(t *testing.T) {
 	}
 	if got := v.visibleChildren(v.node(30)); !slices.Equal(got, []platform.AccessID{31, 32}) {
 		t.Errorf("the list shows %v, want 31 and 32", got)
+	}
+	// The list scrolled by an item sends itself alone.
+	list := v.node(30).Clone()
+	list.Origin.Y -= 20
+	down := updateAXTree(v, applyTree(t, v.tree, platform.AccessUpdate{Root: v.root(), Focus: v.root(), Nodes: []platform.AccessNode{list}}), []platform.AccessID{30}, nil)
+	if got := down.visibleChildren(down.node(30)); !slices.Equal(got, []platform.AccessID{32, 33}) {
+		t.Errorf("the scrolled list shows %v, want 32 and 33", got)
 	}
 	if got := v.titleFor(v.node(41)); !slices.Equal(got, []platform.AccessID{42}) || v.titleFor(v.node(40)) != nil {
 		t.Errorf("the label is the title of %v, want 42", got)
