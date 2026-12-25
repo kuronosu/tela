@@ -37,7 +37,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### Layout, drawing and input
 
-- **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted.
+- **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted. An `absolute` element inside a button, or another atomic inline, of a `relative` span is placed in the next positioned box around the paragraph, not in the span.
 - **Layout against Chromium:** a `min-h-*` over `h-fit` gives its height to a child in percent. A `w-min flex-wrap` row is too wide with an item whose basis is larger than its content. `width: stretch` does nothing on a canvas or a field in a flex container, a canvas with `min-w-0` widens a `w-min` grid, and fields with margins that are children of a block can differ in size.
 - **kit (ADR-263):** an `Input` whose `EndContent` is wider than an icon button, and an `Alert` whose `Action` is over 60 px, rebuild once after mount.
 - **SVG (ADR-095, ADR-329):** in CSS, ignored are `min()`, `max()` and `clamp()`, the `translate`, `scale` and `rotate` properties, gradients and images in the root's `background`, and a `mask` with more than one layer or with a gradient (Chromium draws them). Text past 2^19 characters is not drawn.
