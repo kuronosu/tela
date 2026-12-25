@@ -489,7 +489,7 @@ func TestFailures(t *testing.T) {
 		{"a directory", audio.File(t.TempDir()), nil, "directory"},
 		{"text", audio.Bytes([]byte("this is not a sound, of any kind at all")), audio.ErrFormat, "not WAV"},
 		{"nothing", audio.Bytes(nil), audio.ErrFormat, "no data"},
-		{"AAC", audio.Bytes([]byte("\x00\x00\x00\x20ftypM4A \x00\x00\x00\x00")), audio.ErrUnsupported, "convert it"},
+		{"AAC", audio.File("../internal/video/aac/testdata/chirp.m4a"), audio.ErrUnsupported, "convert it"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := play(t, c.src, []audio.PlayerOption{audio.Autoplay(true)})

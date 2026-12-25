@@ -299,7 +299,7 @@ func TestNotASound(t *testing.T) {
 		"<html><body>404</body></html>":        audio.ErrFormat,
 		"MThd\x00\x00\x00\x06":                 audio.ErrUnsupported,
 		"FORM\x00\x00\x00\x00AIFF":             audio.ErrUnsupported,
-		"\xff\xf1\x50\x80\x00\x1f\xfc":         audio.ErrUnsupported, // AAC
+		"\xff\xf1\x50\x80\x01\x3f\xfc\x00\x00": audio.ErrUnsupported, // AAC
 		"ID3\x04\x00\x00\x00\x00\x00\x01":      audio.ErrFormat,
 		strings.Repeat("no sound here ", 1000): audio.ErrFormat,
 	} {

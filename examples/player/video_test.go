@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"strings"
@@ -218,7 +219,8 @@ func TestVideoOfTheUser(t *testing.T) {
 	}
 	dir := t.TempDir()
 	ramp := tempCopy(t, dir, "ramp.webm", webm)
-	phone := tempCopy(t, dir, "phone.mp4", h264)
+	// As it is, some systems play it.
+	phone := tempCopy(t, dir, "phone.mp4", bytes.ReplaceAll(h264, []byte("avc1"), []byte("mp4v")))
 
 	a := mount(t, windowW, windowH, Player{})
 	a.Click(telatest.ByRole("button", "Open files"))
@@ -237,7 +239,7 @@ func TestVideoOfTheUser(t *testing.T) {
 	a.ExpectText("0:01 / 0:02")
 	a.ExpectRole("button", "ramp Video 0:02") // its length is in the queue now
 
-	// H.264 does not play, and the player says so, with a way to try again.
+	// MPEG-4 Visual does not play, and the player says so, with a way to try again.
 	a.Click(telatest.ByRole("button", "").Filter(telatest.HasText("phone")))
 	titleIs(a, "phone")
 	a.ExpectText("This video does not play")
