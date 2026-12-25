@@ -647,6 +647,8 @@ type EventProp struct {
 	// noMouse marks a long-press handler that is not for the mouse
 	// (OnTouchLongPress): it does not make a mouse press join the arena.
 	noMouse bool
+	// choice marks a handler of ChoiceProps.
+	choice bool
 }
 
 // OnTouchLongPress adds a long-press handler for touch contacts and pens

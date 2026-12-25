@@ -1,0 +1,15 @@
+/* A checkbox, a radio or a select that the browser changes and sends by itself
+   (choice.go): the field lies over the element with the classes of Tela's. */
+:where(.tela-pick){position:relative}
+:where(.tela-button){display:inline-block;text-align:center;cursor:pointer;-webkit-user-select:none;user-select:none}
+:where(.tela-middle){align-content:center}
+:where(.tela-fit){width:fit-content}
+:where(.tela-pick:has(>:focus-visible)){outline:auto}
+.tela-pick>*{pointer-events:none}
+.tela-pick>:first-child{pointer-events:inherit;position:absolute;inset:0;width:100%;height:100%;cursor:inherit}
+.tela-pick>input{opacity:0}
+.tela-pick:not(:has(>:checked)) .tela-mark{visibility:hidden}
+.tela-pick>select{-webkit-appearance:none;appearance:none;padding:inherit;padding-block:0;padding-inline-end:2.25rem;border-radius:inherit;outline:0;font:inherit;letter-spacing:inherit;color:inherit;background:none;text-overflow:ellipsis}
+.tela-pick option,.tela-pick optgroup{color:CanvasText}
+.tela-value{visibility:hidden;width:var(--tela-width)}
+#tela-ahead .tela-value{width:auto}

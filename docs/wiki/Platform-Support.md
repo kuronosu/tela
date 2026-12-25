@@ -25,7 +25,7 @@ Tela by hand on one yet.
 | Input methods (Japanese, Chinese...) | Yes | Yes | Yes | Yes | Yes |
 | Clipboard: text, HTML, images, files | Yes | Yes | Yes | Yes | Partly |
 | Dropping files and data on the app | Yes | Yes | Yes | Yes | Yes |
-| Dragging data out of an element | Yes | Yes | Yes | Yes | No |
+| Dragging data out of an element | Yes | Yes | Yes | Yes | Partly |
 | [Screen readers](Accessibility) | Yes | Yes | Yes | Yes | Yes |
 | Following dark mode, reduced motion and contrast | Yes | Yes | Yes | Yes | Yes |
 | Following the system's text size | Yes | Yes | Yes | No | Yes |
@@ -47,9 +47,10 @@ Tela by hand on one yet.
   mouse.
 - **Clipboard in a browser:** the browser decides which types a page may read,
   and may ask the user.
-- **Dragging out:** in a browser `OnDrag`, which moves things inside the app,
-  works; `h.Draggable`, which gives data to another element or application, does
-  not.
+- **Dragging out:** in a browser, inside the app a drag carries everything. Other
+  tabs, pages and programs get its text, HTML, links and types of your own that are
+  text, and a file, one at a time and up to 32 MB, where the browser can (Chromium's
+  only). What a finger or a pen drags stays in the page.
 
 ## Windows
 

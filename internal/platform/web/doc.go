@@ -126,6 +126,12 @@
 // download, when the app closes it. A folder can only be read. The dialogs
 // need the user's gesture.
 //
+// # Drags
+//
+// Drags are the browser's (HTML's), over the app and out of it, and carry what
+// setData takes: text. The app itself gets all of its data back, whatever its
+// types. Those of a finger or a pen stay in the page. See drag_js.go.
+//
 // # Windows
 //
 // The main window is the element. The others float inside it, in a frame
@@ -160,6 +166,10 @@ type InputReporter interface {
 	// TouchZooms reports whether the page may zoom with a finger that was
 	// just pressed in w and another one.
 	TouchZooms(w platform.Window, id platform.PointerID) bool
+	// PressDrags reports whether the app may start a drag (StartDrag) with
+	// the button of the mouse that was just pressed in w: the browser is left
+	// that press, to carry the drag.
+	PressDrags(w platform.Window) bool
 	// FocusLeft says that the keyboard focus goes from w to another element
 	// of the page, before the FocusEvent. Nothing in the window keeps the
 	// focus to have it back, as it does when the browser itself loses it:

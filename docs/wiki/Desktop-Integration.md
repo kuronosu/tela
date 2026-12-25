@@ -39,9 +39,9 @@ notes encrypted with a key in the keyring.
 Drag and drop is HTML's. It works inside a window, between the windows of the
 app and with other applications: a file manager drops files on your window, your
 window drops text in an editor. The data goes through the OS where it can, so
-the drag leaves the window. In a browser, targets accept what is dropped from
-outside, but an `h.Draggable` element cannot start a drag: its `OnDragEnd` runs at
-once with `tela.DropNone`, so move things there with the drag gesture (`OnDrag`).
+the drag leaves the window. In a browser it is the browser's own drag: other tabs,
+pages and programs get what is text in it, and what a finger or a pen drags stays in
+the page.
 
 There are two roles. A **target** accepts a drag, and a **source** starts one.
 Elements that are neither keep the drag *gesture* (`OnDragStart`, `OnDrag`,

@@ -390,6 +390,9 @@ func (w *Window) Close() {
 	if p := w.parent; p != nil {
 		p.children = slices.DeleteFunc(p.children, func(c *Window) bool { return c == w })
 	}
+	if d := w.b.drag; d != nil && d.w == w {
+		w.b.endDrag(platform.DropNone)
+	}
 	ws := &w.b.windows
 	w.SetUnsaved(false)
 	w.UnlockPointer()
@@ -573,4 +576,17 @@ func eventPoint(e js.Value, x, y string) platform.Point {
 
 func (b *Backend) after(d time.Duration, f func()) *time.Timer {
 	return time.AfterFunc(d, func() { b.loop.Post(f); b.signal() })
+}
+
+// later runs f once the browser is done with the event it is in. A timer of
+// Go's may run before that.
+func (b *Backend) later(f func()) {
+	var fn js.Func
+	fn = js.FuncOf(func(js.Value, []js.Value) any {
+		fn.Release()
+		f()
+		b.pump()
+		return nil
+	})
+	global.Call("setTimeout", fn)
 }

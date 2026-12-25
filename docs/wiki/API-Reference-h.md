@@ -1091,7 +1091,7 @@ func Href(url string) tela.Prop
 
 Href sets the destination of an A. Tela does not open links by itself: handle OnClick (with tela.OpenURL, or use router.Link). As in browsers, the A is then a link: the pointer shows the hand over it (cursor-pointer) unless its classes set another cursor.
 
-In a browser, a click with Ctrl (Command on macOS) or Shift, or with the middle button, does open the address, in another tab or window, unless a handler calls PreventDefault. An OnClick of the A that takes no event does not run for such a click; one that takes it does, and says with PreventDefault that the click is its own.
+In a browser, a click with Ctrl (Command on macOS) or Shift, or with the middle button, does open the address, in another tab or window, unless a handler calls PreventDefault, and so does Enter with those keys. An OnClick of the A that takes no event does not run for such a click; one that takes it does, and says with PreventDefault that the click is its own.
 
 ### func ID
 
@@ -1559,7 +1559,7 @@ MaxLength limits what the user can type or paste into a text field to n UTF-16 c
 func Name(s string) tela.Prop
 ```
 
-Name names a text field or a button in its form (HTML's name): it is the field of the request that a form with web.SubmitTo sends the text as.
+Name names a text field or a button in its form (HTML's name): it is the field of the request that a form with web.SubmitTo sends the text as. An element with the props of aria.UseCheckbox, a radio or the trigger of aria.UseSelect takes it too, and sends what is checked or chosen.
 
 ### func Nodes
 

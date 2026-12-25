@@ -151,3 +151,25 @@ func TestTouchUsed(t *testing.T) {
 		x.send(e)
 	}
 }
+
+// TestPressDrags: the presses that a browser is left to drag with.
+func TestPressDrags(t *testing.T) {
+	drags := Draggable(true)
+	x := newInput(t, div(Class("flex flex-col"),
+		div(Key("plain"), Class("h-10")),
+		div(Key("own"), Class("h-10"), On("drag", func(DragEvent) {})),
+		div(Key("card"), Class("h-10"), drags),
+		div(Class("h-10"), drags, div(Key("inside"), Class("size-full"))),
+		div(Class("h-10"), Disabled(true), div(Key("off"), Class("size-full"), drags))), 200, 200)
+	for key, want := range map[string]bool{"plain": false, "own": false, "card": true, "inside": true, "off": false} {
+		at := mustFind(t, x.tree(), key).Rect
+		x.send(ptr(platform.PointerDown, at.X0+5, at.Y0+5, platform.ButtonPrimary, platform.ButtonPrimary.Mask()))
+		if got := x.h.PressDrags(x.w); got != want {
+			t.Errorf("a press on %s drags: %v, want %v", key, got, want)
+		}
+		x.send(ptr(platform.PointerUp, at.X0+5, at.Y0+5, platform.ButtonPrimary, 0))
+		if x.h.PressDrags(x.w) {
+			t.Errorf("%s released still drags", key)
+		}
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 )
 
 // The icons Select draws, from Lucide (ISC, see THIRD_PARTY.md); each is
@@ -192,6 +193,11 @@ type Select[K comparable] struct {
 	OnOpenChange func(open bool)
 	// Placeholder is shown while nothing is chosen.
 	Placeholder string
+	// Name is the field of the request that a form with web.SubmitTo sends the
+	// chosen key as; the keys are then strings, numbers or bools. In a page
+	// without the program leave the value to the component (DefaultValue): it is a
+	// select of the browser there, with its list, without the icons of the items.
+	Name string
 	// Size is Default (36 px) or Sm (32 px).
 	Size Size
 	// Disabled makes the select inert and dims it.
@@ -302,12 +308,23 @@ func (s Select[K]) Build() tela.Node {
 	if check == (tela.Icon{}) {
 		check = selectCheck
 	}
+	placeholder := st.Placeholder
+	if s.Name != "" && core.InPage() {
+		// The browser may choose an option without the program.
+		placeholder = ""
+		for c := range strings.FieldsSeq(st.Placeholder) {
+			placeholder += " placeholder-shown:" + c
+		}
+	}
 	kids := []tela.Child{
 		sel.TriggerProps, h.Type("button"),
-		cls(st.Root, pick("Select", "Size", st.Sizes, s.Size), when(!hasCurrent, st.Placeholder), s.Class),
+		cls(st.Root, pick("Select", "Size", st.Sizes, s.Size), when(!hasCurrent, placeholder), s.Class),
 		s.Props,
 		h.Span(sel.ValueProps, cls(st.Value), icon(currentItem.Icon, st.ValueIcon), h.Text(sel.Value)),
 		icon(ic, st.Icon),
+	}
+	if s.Name != "" {
+		kids = append(kids, h.Name(s.Name), core.OptionGroups(func(i int) string { return s.Items[i].Group }))
 	}
 	id := s.ID
 	if id == "" {

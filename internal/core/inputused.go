@@ -110,3 +110,16 @@ func (t *Tree) touchUsed(id platform.PointerID, d gfx.Point) bool {
 	s, contained := t.pickScroller(ps.down, gfx.Point{X: -d.X, Y: -d.Y})
 	return s != nil || contained
 }
+
+// PressDrags reports whether the button of the mouse that is pressed in window
+// w may start a drag and drop: it was pressed on a Draggable element or on
+// selected text. The browser starts its drags by itself, so it is told of such
+// a press before there is a drag. UI thread.
+func (h *Host) PressDrags(w platform.Window) bool {
+	v := h.viewOf(w)
+	if v == nil {
+		return false
+	}
+	ps := v.tree.in.ptrs[pointerKey{platform.PointerMouse, 0}]
+	return ps != nil && ps.pressing && ps.mayDrag
+}

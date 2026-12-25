@@ -588,6 +588,9 @@ kit.Slider{Value: &volume, OnValueChange: setVolume.Set, Max: 100, Step: 5, Aria
 kit.Progress{Value: 62, AriaLabel: "Storage used"}
 ```
 
+With a `Name`, a checkbox, a switch, a radio group and a `Select` are fields of a form of
+[`web.SubmitTo`](Web-Apps#forms), also in a page without the program.
+
 A value that changes many times a second goes in a deferred form, read later
 than the component's build. `Progress.ValueFn` is read when the bar is painted
 and when the semantics tree is built, so a download or a tween moves the bar,

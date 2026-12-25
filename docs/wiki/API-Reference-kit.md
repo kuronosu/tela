@@ -1328,6 +1328,10 @@ type Checkbox struct {
     OnCheckedChange func(bool)
     // Disabled makes the checkbox inert and dims it.
     Disabled bool
+    // Name is the field of the request, a bool, that a form with web.SubmitTo
+    // sends it as. In a page without the program leave the state to the checkbox
+    // (DefaultChecked).
+    Name string
     // Required marks the checkbox as one the user must check
     // (aria-required).
     Required bool
@@ -4315,6 +4319,10 @@ type RadioGroup[K comparable] struct {
     // OnValueChange is called with the next key when the user checks an
     // option. For a controlled group it is how the change is asked for.
     OnValueChange func(K)
+    // Name is the field of the request that a form with web.SubmitTo sends the
+    // checked key as; the keys are then strings, numbers or bools. In a page
+    // without the program leave the value to the group (DefaultValue).
+    Name string
     // Orientation is Vertical (the default) or Horizontal; it is the
     // group's aria-orientation and the arrangement of the options.
     Orientation Orientation
@@ -4478,6 +4486,10 @@ type RadioState struct {
     // stop and handlers (a click, Space and the arrow keys check it). Give
     // them to the one element the user presses, usually an h.Button, and
     // style it with the checked: and aria-checked: variants.
+    //
+    // In a page without the program the browser checks the options of a group
+    // with a Name, and nothing is built again: those variants follow it, and what
+    // Render does with Checked does not.
     Props tela.Prop
     // Indicator is the circle of the default look (with its dot while
     // Checked), not interactive: put it in your item to keep the familiar
@@ -4603,6 +4615,11 @@ type Select[K comparable] struct {
     OnOpenChange func(open bool)
     // Placeholder is shown while nothing is chosen.
     Placeholder string
+    // Name is the field of the request that a form with web.SubmitTo sends the
+    // chosen key as; the keys are then strings, numbers or bools. In a page
+    // without the program leave the value to the component (DefaultValue): it is a
+    // select of the browser there, with its list, without the icons of the items.
+    Name string
     // Size is Default (36 px) or Sm (32 px).
     Size Size
     // Disabled makes the select inert and dims it.
@@ -5245,6 +5262,10 @@ type Switch struct {
     OnCheckedChange func(bool)
     // Disabled makes the switch inert and dims it.
     Disabled bool
+    // Name is the field of the request, a bool, that a form with web.SubmitTo
+    // sends it as. In a page without the program leave the state to the switch
+    // (DefaultChecked).
+    Name string
     // Required marks the switch as one the user must turn on
     // (aria-required).
     Required bool

@@ -34,8 +34,8 @@ func aheadInput() aheadState {
 			}
 			return -1
 		}
-		return &aheadRef{button: v.Get("button").Bool(), at: num("at"), of: num("of"), words: str("words"),
-			value: str("value"), start: num("start"), end: num("end")}
+		return &aheadRef{button: v.Get("button").Bool(), checked: v.Get("checked").Truthy(), at: num("at"), of: num("of"), words: str("words"),
+			name: str("name"), value: str("value"), start: num("start"), end: num("end")}
 	}
 	list := func(name string) (all []js.Value) {
 		if v := in.Get(name); v.Type() == js.TypeObject {

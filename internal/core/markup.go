@@ -97,6 +97,8 @@ type MarkupNode struct {
 	Events []string
 
 	Field  *MarkupField
+	Choice *MarkupChoice
+	Mark   Mark
 	Action *FormAction // of a Form
 	Button string      // the type of a button
 	For    string      // the ID a Label names
@@ -130,6 +132,14 @@ type MarkupField struct {
 	Own                      bool   // the field has an OwnValue
 	ReadOnly                 bool
 	MaxLength, Rows          int
+}
+
+// MarkupChoice is what a checkbox, a radio or a select says.
+type MarkupChoice struct {
+	*Choice
+	Name string // "" for one that no form sends
+	// Events are those of the node without the handlers that make the choice.
+	Events []string
 }
 
 // MarkupImage is the source of an Img: one of its fields.
@@ -594,6 +604,10 @@ func (b *markupBuilder) primitive(el *Element, comp string) *MarkupNode {
 	if n.Kind == style.KindButton {
 		n.Button = buttonType(d)
 	}
+	n.Mark = d.mark
+	var shown style.StateFlags
+	n.Choice, shown = d.choice.markup(el)
+	n.States |= shown
 	if fp := d.fp; fp != nil {
 		n.For, n.Action = fp.forID, fp.action
 	}
