@@ -193,8 +193,6 @@ var (
 		func(c *Config) string { return c.TokenURL }, func(m *serverMetadata) string { return m.TokenEndpoint }}
 	deviceEndpoint = endpoint{"DeviceURL", "device_authorization_endpoint",
 		func(c *Config) string { return c.DeviceURL }, func(m *serverMetadata) string { return m.DeviceEndpoint }}
-	revokeEndpoint = endpoint{"RevokeURL", "revocation_endpoint",
-		func(c *Config) string { return c.RevokeURL }, func(m *serverMetadata) string { return m.RevocationEndpoint }}
 )
 
 // endpoint returns the URL of e, of the Config or else of what the Issuer
