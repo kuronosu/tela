@@ -54,7 +54,7 @@ Tools:
 	            dx, dy
 	drag        drag from an element or point to another, or by dx, dy
 	resize      change the window's size or scale, keeping the state
-	open        mount another preview, scheme or size afresh; without
+	open        mount another preview, size or scale afresh; without
 	            arguments, list the previews
 	wait        advance the app's clock (ms), or wait for a text
 	inspect     the layout tree (JSON), whole or one element
@@ -65,7 +65,8 @@ Tools:
 	perf        the last frames' time per phase and counts, or the frames the
 	            last action caused
 	prefer      reduced motion, high contrast, a finger for a mouse, text
-	            scale, locale, direction and dark mode, live where the app can take them
+	            scale, locale, direction and dark mode, live where the app
+	            can take them
 	lint        tela lint -json on the package
 	check       look for cut-off or overlapping text, low contrast, small
 	            targets and focus problems on the screen, in light and dark
@@ -110,8 +111,8 @@ display's scale. tela dev rebuilds on save: the next result says so and refs
 are matched again by role and name. resize, open and prefer are not
 available (the window and the system's preferences are the person's), film
 takes the real window's frames, test writes the session's actions as a test
-that mounts the screen headlessly, and wait waits real time. Run it in the directory tela dev runs in, so the
-source lines and lint find the package.
+that mounts the screen headlessly, and wait waits real time. Run it in the
+directory tela dev runs in, so the source lines and lint find the package.
 
 Flags:
 

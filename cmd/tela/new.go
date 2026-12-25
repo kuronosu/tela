@@ -26,8 +26,9 @@ Creates a Tela app in <dir>: a go.mod, a main.go with the window, a counter
 to show in it, a test that runs without a window, a README and a .gitignore,
 and for coding agents an AGENTS.md (CLAUDE.md imports it) and an .mcp.json
 that starts "tela mcp" on the app. <dir> is created when it does not exist;
-it may be an existing empty directory, or "." for the current one. Then it adds the tela module to go.mod and runs go mod tidy, so
-the app is ready to run:
+it may be an existing empty directory, or "." for the current one. Then it
+adds the tela module to go.mod and runs go mod tidy, so the app is ready to
+run:
 
 	tela new my-app
 	cd my-app

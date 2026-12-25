@@ -137,7 +137,7 @@ Commands:
 	lsp         serve class diagnostics, completion and hover to editors (Language Server Protocol)
 	build       build a program; on macOS, as an application bundle; with -web, as a web app
 	run         build a program and run it; on macOS, as a bundle; with -web, in the browser
-	package     build and package a program for each target (AppImage, deb, flatpak)
+	package     build and package a program for each target (AppImage, deb, flatpak, zip, MSIX, app, dmg, web)
 	new         create a new Tela app in a directory
 	icons       generate a Go package of tela.Icon variables from SVG files
 	update      make signing keys, update manifests and their signatures

@@ -158,11 +158,11 @@ built it: it has no developer identity and is not notarized. Distribution
 
 Flags:
 
-	-o path        where to write. For a web app: its folder. For a bundle: a folder to create
-	               <Name>.app in, or a path ending in .app (default: the
-	               current folder). Otherwise the executable file, or a folder
-	               to write it in (default: named after the package, in the
-	               current folder)
+	-o path        where to write. For a web app: its folder. For a bundle:
+	               a folder to create <Name>.app in, or a path ending in .app
+	               (default: the current folder). Otherwise the executable
+	               file, or a folder to write it in (default: named after the
+	               package, in the current folder)
 	-static        (with -web) only the pages, without the program; =false:
 	               with it also when no page needs it
 	-offline       (with -web) a service worker, to open the app without a

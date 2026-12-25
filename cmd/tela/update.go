@@ -78,9 +78,9 @@ required), with one artifact per file: its size and SHA-256, and its URL,
 the file's name relative to the manifest, or under -base-url. A release
 already in the channel keeps the fields not given as flags; an artifact for
 the same target is replaced. Fields that this tela does not know are kept,
-but those of an artifact whose file changed. Each run sets the publication time to now and
-the expiry to now plus -expires, so run it without a release to extend a
-manifest before it expires. Then sign it (or give -key here).
+but those of an artifact whose file changed. Each run sets the publication
+time to now and the expiry to now plus -expires, so run it without a release
+to extend a manifest before it expires. Then sign it (or give -key here).
 
 A file's target comes from its name as tela package writes it,
 <name>-<version>-<os>-<arch>.<ext>: .AppImage is appimage, .deb deb,

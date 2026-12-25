@@ -104,10 +104,10 @@ Flags:
 	         warns about), message and, when there is one, suggestion
 	-tests   lint the _test.go files too
 	-fix     apply the fixes of the findings that have one (the fragment,
-	         stale-set and migrate rules), rewriting the files (gofmt-formatted; a file
-	         whose fixed text would not parse is left as it was), and report
-	         what is left. Review the result with git diff; no other rule has
-	         a fix
+	         stale-set and migrate rules), rewriting the files
+	         (gofmt-formatted; a file whose fixed text would not parse is
+	         left as it was), and report what is left. Review the result
+	         with git diff; no other rule has a fix
 `
 
 // lintOptions are the parsed arguments of `tela lint`.
