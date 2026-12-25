@@ -261,6 +261,26 @@ func (s runeSet) Len() int {
 	return n
 }
 
+// common returns the number of characters that are in both sets.
+func (s runeSet) common(o runeSet) int {
+	n := 0
+	for i, j := 0, 0; i < len(s) && j < len(o); {
+		a, b := &s[i], &o[j]
+		if a.ref == b.ref {
+			for k, w := range a.set {
+				n += bits.OnesCount32(w & b.set[k])
+			}
+		}
+		if a.ref <= b.ref {
+			i++
+		}
+		if b.ref <= a.ref {
+			j++
+		}
+	}
+	return n
+}
+
 // Add adds r.
 func (s *runeSet) Add(r rune) { s.addRange(r, r) }
 

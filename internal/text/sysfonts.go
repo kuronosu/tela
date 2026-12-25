@@ -771,22 +771,15 @@ func (s *systemFonts) scriptSupport(script language.Script) []string {
 			runes = append(runes, r)
 		}
 	}
-	if stride := (len(runes) + maxScriptProbes - 1) / maxScriptProbes; stride > 1 {
-		for i := 0; i*stride < len(runes); i++ {
-			runes[i] = runes[i*stride]
-		}
-		runes = runes[:(len(runes)+stride-1)/stride]
+	var probes runeSet
+	for i, stride := 0, (len(runes)+maxScriptProbes-1)/maxScriptProbes; i < len(runes); i += stride {
+		probes.Add(runes[i])
 	}
 	score := map[string]int{}
 	best := 0
 	for i := range s.entries {
 		e := &s.entries[i]
-		n := 0
-		for _, r := range runes {
-			if e.runes.Contains(r) {
-				n++
-			}
-		}
+		n := e.runes.common(probes)
 		if n > score[e.family] {
 			score[e.family] = n
 		}
