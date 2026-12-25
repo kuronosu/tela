@@ -131,13 +131,18 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
-        Share.closed();
+        if (request == Share.CODE) {
+            Share.closed();
+        } else {
+            Documents.closed(this, request, result, data);
+        }
     }
 
     @Override
     protected void onDestroy() {
-        if (isFinishing()) {
-            Share.closed(); // nobody would tell
+        if (isFinishing()) { // nobody would tell
+            Share.closed();
+            Documents.gone();
         }
         getMainLooper().getQueue().removeOnFileDescriptorEventListener(signal.getFileDescriptor());
         super.onDestroy();

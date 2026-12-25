@@ -4,12 +4,14 @@ package android
 
 import (
 	"errors"
+	"os"
 	"time"
 
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/internal/keyboard"
 	"github.com/kuronosu/tela/internal/platform/internal/loop"
 	"github.com/kuronosu/tela/internal/platform/internal/network"
+	"github.com/kuronosu/tela/internal/platform/internal/userfiles"
 )
 
 // Backend is Android's. See the package documentation.
@@ -24,8 +26,11 @@ type Backend struct {
 	text    textSync      // text_android.go
 	held    keyboard.Held // the keys that are down
 	network network.State
-	follows bool    // the Activity was asked for the network
-	share   sharing // desktop_android.go
+	follows bool             // the Activity was asked for the network
+	share   sharing          // desktop_android.go
+	copies  *userfiles.Place // dialogs_android.go
+	dialog  dialog
+	saved   saved
 
 	// back is how far a Back is (goBack): 0 for none, else the next event
 	// of backKeys, a press and a release for each; backUsed: the app used
@@ -56,6 +61,7 @@ func New() (platform.Backend, error) {
 	b.look = host.look
 	host.mu.Unlock()
 	b.clip.b = b
+	b.copies = userfiles.NewPlace(os.TempDir())
 	b.loop = loop.New(loop.Options[*Window]{
 		Now:     b.Now,
 		Notify:  host.signal,

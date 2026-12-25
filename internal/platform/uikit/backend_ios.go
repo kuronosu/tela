@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"math"
 	"os"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unsafe"
@@ -19,6 +20,7 @@ import (
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/internal/keyboard"
 	"github.com/kuronosu/tela/internal/platform/internal/loop"
+	"github.com/kuronosu/tela/internal/platform/internal/userfiles"
 )
 
 // Backend is iOS's. See the package documentation.
@@ -75,6 +77,15 @@ type Backend struct {
 	document  document
 	share     *shareSheet
 	network   networkWatch
+
+	// dialogs_ios.go
+	copies  *userfiles.Place
+	dialogs objc.ID // the delegate of the dialogs
+	dialog  fileDialog
+	saved   savedFiles
+
+	laterMu sync.Mutex
+	later   []func() // onMain
 }
 
 var _ platform.Backend = (*Backend)(nil)
@@ -95,6 +106,7 @@ func New() (platform.Backend, error) {
 	b.uptime = objc.Send[float64](send(class("NSProcessInfo"), "processInfo"), sel("systemUptime"))
 	b.look = platform.SystemSettings{LightMode: true, ReducedMotion: reduceMotion(), HighContrast: darkerColors()}
 	b.clip.b = b
+	b.copies = userfiles.NewPlace(os.TempDir())
 	b.pumpFn = purego.NewCallback(func(uintptr) { b.queued.Store(false); b.pump() })
 	b.loop = loop.New(loop.Options[*Window]{
 		Now:     b.Now,
@@ -171,6 +183,25 @@ func (b *Backend) signal() {
 	}
 }
 
+// onMain runs f in the main thread, in a later pass. Safe from any goroutine
+// and any thread of the system.
+func (b *Backend) onMain(f func()) {
+	b.laterMu.Lock()
+	b.later = append(b.later, f)
+	b.laterMu.Unlock()
+	b.signal()
+}
+
+func (b *Backend) runLater() {
+	b.laterMu.Lock()
+	later := b.later
+	b.later = nil
+	b.laterMu.Unlock()
+	for _, f := range later {
+		f()
+	}
+}
+
 // standIn is how long a frame waits for the display link before the loop
 // gives it anyway.
 const standIn = 100 * time.Millisecond
@@ -189,6 +220,7 @@ func (b *Backend) pump() {
 		return // the pass that runs, or launched, comes back for the rest
 	}
 	b.pumping = true
+	b.runLater()
 	w := b.open()
 	if w != nil && w.VsyncPending() && b.shown && b.Now()-b.asked >= standIn {
 		w.vsync(false)

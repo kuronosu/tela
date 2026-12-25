@@ -31,6 +31,15 @@ final class Services {
                 case "share":
                     Share.open(a, Integer.parseInt(r[1]), r[2], r[3], Arrays.asList(r).subList(4, r.length));
                     break;
+                case "pick":
+                    Documents.pick(a, Integer.parseInt(r[1]), r[2], r[3].equals("1"), Arrays.asList(r).subList(4, r.length));
+                    break;
+                case "create":
+                    Documents.create(a, Integer.parseInt(r[1]), r[3]);
+                    break;
+                case "write":
+                    Documents.write(a, Integer.parseInt(r[1]), r[2]);
+                    break;
                 case "seal":
                 case "unseal":
                     Secrets.run(r[0].equals("seal"), Integer.parseInt(r[1]), r[2], r[3]);

@@ -17,6 +17,9 @@ import (
 //	open    URI
 //	view    path
 //	share   id, title, text, paths...
+//	pick    id, folder, "1" for several files, extensions...
+//	create  id, folder, name
+//	write   id (of the create), path
 //	seal    id, what it is about, data (both in base 64)
 //	unseal  the same
 func request(parts ...string) []uint16 {
