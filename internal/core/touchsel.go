@@ -108,6 +108,10 @@ type touchSel struct {
 	word *pointerState
 	// scrolled is the time of the last step of an autoscroll.
 	scrolled time.Duration
+	// all: there is nothing more to select in the root, as of allGen, the
+	// textSel.gen of a range and a tree.
+	all    bool
+	allGen uint64
 	// ui is what the tree shows of it, check that the build has to change it,
 	// and again that a frame has to look (afterFrame).
 	ui    touchUI
@@ -286,16 +290,18 @@ func (t *Tree) touchItems() platform.EditItems {
 	if !s.menu || s.drag != nil || s.word != nil || t.scrollMoving() {
 		return 0
 	}
-	var items platform.EditItems
 	if s.mode == touchStatic {
-		items = platform.EditCopy
-		if a, b, ok := t.selBounds(t.tsel.root); ok {
-			if x, y := t.selOrdered(); t.cmpPos(a, x) != 0 || t.cmpPos(b, y) != 0 {
-				items |= platform.EditSelectAll
-			}
+		if sel := &t.tsel; s.allGen != sel.gen {
+			a, b, _ := t.selBounds(sel.root)
+			x, y := t.selOrdered()
+			s.all, s.allGen = t.cmpPos(a, x) == 0 && t.cmpPos(b, y) == 0, sel.gen
 		}
-		return items
+		if s.all {
+			return platform.EditCopy
+		}
+		return platform.EditCopy | platform.EditSelectAll
 	}
+	var items platform.EditItems
 	f := s.f
 	from, to, _ := f.ed.SelectionRange()
 	ro := f.readOnly()

@@ -1018,8 +1018,11 @@ func (t *Tree) checkSel() {
 	} else if checkLayout {
 		t.checkHighlights()
 	}
-	if !t.touchValid() {
+	switch s := &t.touch; {
+	case !t.touchValid():
 		t.touchOff()
+	case s.mode == touchStatic && s.ui.items != 0 && s.ui.items != t.touchItems():
+		s.again = true // there is more to select, or no more
 	}
 }
 
@@ -1702,7 +1705,7 @@ func (t *Tree) selectAll() {
 
 // selBounds returns the first and last positions of the selectable text
 // in the subtree of bx, in document order: the walk goes down before it
-// goes on, so the first selectable paragraph starts first, but the text
+// goes on, so the last selectable paragraph ends last, but the text
 // of a paragraph after an atomic inline comes after the atom's.
 func (t *Tree) selBounds(bx *Box) (a, b selPos, ok bool) {
 	var walk func(bx *Box)
@@ -1710,19 +1713,22 @@ func (t *Tree) selBounds(bx *Box) (a, b selPos, ok bool) {
 		if bx.ls.Display == layout.DisplayNone || bx.cs == nil {
 			return
 		}
+		var end selPos
 		if selectableBox(bx) {
 			s, e := docBounds(bx)
 			if a.bx == nil {
 				a = selPos{bx, s}
 			}
-			if end := (selPos{bx, e}); b.bx == nil || t.cmpPos(end, b) > 0 {
-				b = end
-			}
+			end = selPos{bx, e}
+			b = end
 		}
 		for _, k := range bx.kids {
 			if !(k.portal && bx == t.rootBox) {
 				walk(k)
 			}
+		}
+		if end.bx != nil && t.cmpPos(end, b) > 0 {
+			b = end
 		}
 	}
 	walk(bx)

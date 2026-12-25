@@ -153,6 +153,51 @@ func TestTouchHandleDragLost(t *testing.T) {
 	}
 }
 
+// TestTouchMenuWork: while the menu shows, a frame costs the same whatever the
+// length of the page, and Select All goes and comes back with what there is.
+func TestTouchMenuWork(t *testing.T) {
+	var add Setter[int]
+	open := func(n int) *inputHarness {
+		x := newInput(t, Component(func() Node {
+			n, set := UseState(n)
+			add = set
+			ps := []Child{Class("h-full overflow-y-auto p-4 text-base")}
+			for i := range n {
+				ps = append(ps, p(Key(i), Text("words")))
+			}
+			return div(ps...)
+		}), 300, 300)
+		x.touch(platform.PointerDown, 25, 28)
+		x.hold(600 * time.Millisecond)
+		x.touch(platform.PointerUp, 25, 28)
+		x.frame()
+		x.frame()
+		return x
+	}
+	allocs := func(n int) float64 {
+		tr := open(n).tree()
+		return testing.AllocsPerRun(5, func() { tr.requestRepaint(); tr.Frame() })
+	}
+	if short, long := allocs(20), allocs(400); long > short+20 {
+		t.Errorf("a frame allocates %v times with 20 paragraphs and %v with 400", short, long)
+	}
+	x := open(2)
+	want := func(when string, items platform.EditItems) {
+		t.Helper()
+		x.b.Drain(x.h)
+		x.frame()
+		x.frame()
+		if got := x.tree().touch.ui.items; got != items {
+			t.Errorf("%s: %v, want %v", when, got, items)
+		}
+	}
+	want("a word", platform.EditCopy|platform.EditSelectAll)
+	x.tree().touchDo(platform.EditSelectAll)
+	want("all", platform.EditCopy)
+	add.Set(3)
+	want("another paragraph", platform.EditCopy|platform.EditSelectAll)
+}
+
 // TestPenOnHandle: a pen drags a handle too, whatever its other button does,
 // and what waits for its release runs then.
 func TestPenOnHandle(t *testing.T) {
