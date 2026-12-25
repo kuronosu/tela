@@ -250,6 +250,8 @@ func TestUnreadable(t *testing.T) {
 			f.feeds[0].Picture(func(*media.Frame, *planes.Pool) error { return errors.New("strange pixels") })
 		}
 		time.Sleep(time.Second)
+		a.mu.Lock()
+		defer a.mu.Unlock()
 		if len(a.errs) != 1 || !errors.Is(a.errs[0], device.ErrUnsupported) || f.state() != "0 1" {
 			t.Errorf("told %v, on and turned on %s", a.errs, f.state())
 		}
