@@ -119,6 +119,25 @@ func TestSystemParagraphPick(t *testing.T) {
 	}
 }
 
+// Kana take the family of the language's region (as in Chromium on Linux), also
+// when a font of hentaigana, most of the script's characters, is installed.
+func TestSystemParagraphPickKana(t *testing.T) {
+	kana := runeRange(0x3041, 0x3096) + runeRange(0x30A1, 0x30FA)
+	s := synthetic("",
+		entry("notosanscjkjp", StyleNormal, 400, kana),
+		entry("notosanscjkkr", StyleNormal, 400, kana),
+		entry("notosanscjksc", StyleNormal, 400, kana),
+		entry("notoserifhentaigana", StyleNormal, 400, runeRange(0x1B001, 0x1B11E)+runeRange(0x3041, 0x3046)),
+	)
+	for region, want := range map[string]string{"": "notosanscjkjp", "jp": "notosanscjkjp", "kr": "notosanscjkkr", "sc": "notosanscjksc"} {
+		for _, text := range []string{"かな", "カナ", "かなカナ"} {
+			if got := s.pickFamily([]rune(text), language.Han, fbRequest{weight: 400, prefs: regionsFrom(region), region: region}, Query{}); got != want {
+				t.Errorf("%s in region %q: %s, want %s", text, region, got, want)
+			}
+		}
+	}
+}
+
 // A family of the language's region that has only another weight does not go
 // before one of another region that has every character.
 func TestSystemParagraphPickWeight(t *testing.T) {

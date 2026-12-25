@@ -764,8 +764,8 @@ func (s *systemFonts) scriptSupport(script language.Script) []string {
 	}
 	var runes []rune
 	for _, rg := range language.ScriptRanges {
-		if rg.Script != script {
-			continue
+		if rg.Script != script || script == language.Hiragana && rg.Start > 0xFFFF {
+			continue // hentaigana: they outnumber the kana of text, and only a font of theirs has them
 		}
 		for r := rg.Start; r <= rg.End; r++ {
 			runes = append(runes, r)
