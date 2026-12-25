@@ -818,7 +818,7 @@ func (a *App) ChoosePopupItem(path ...string)
 ChoosePopupItem chooses an item of the open native context menu (the oldest, if several), named by its label, and for an item in a submenu by the labels of the submenus first, as ClickTrayItem does: its OnSelect runs, then the menu's done, and the app settles. It fails the test when no menu is open, or the item is missing, disabled, or opens a submenu.
 
 ```go
-app.RightClick(telatest.ByText("groceries.md"))
+app.Click(telatest.ByText("groceries.md"), telatest.Right())
 app.ChoosePopupItem("Rename…")
 ```
 
@@ -3005,7 +3005,7 @@ func (a *App) UnsavedChanges() bool
 UnsavedChanges reports whether the app says that one of its windows has changes the user did not save (tela.UseUnsavedChanges), after settling the app: a browser asks then before the user leaves the page.
 
 ```go
-app.Type(telatest.ByRole("textbox", "Text"), "a line")
+app.Fill(telatest.ByRole("textbox", "Text"), "a line")
 if !app.UnsavedChanges() {
     t.Error("the page can be closed without a question")
 }

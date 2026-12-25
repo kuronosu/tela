@@ -870,7 +870,7 @@ func SetStartAtLogin(on bool) error
 SetStartAtLogin makes the desktop start the app when the user logs in (on), or stops it (off), as a settings screen's "Open at login" switch does: on Windows the Run key of the user's registry, on Linux an XDG autostart entry ($XDG_CONFIG_HOME/autostart/\<AppID\>.desktop; in a Flatpak sandbox the Background portal, which may ask the user), on macOS 13 and later the app's login item (SMAppService), which needs the app to be a bundle (tela build, tela run) and which the user may have to approve in System Settings › Login Items. A start at login is told by [`Launch`](#type-launch).AtLogin. Nothing is written when nothing changes.
 
 ```go
-kit.Switch{Label: "Open at login", Checked: atLogin, OnChange: func(on bool) {
+kit.Switch{AriaLabel: "Open at login", Checked: &atLogin, OnCheckedChange: func(on bool) {
     if err := desktop.SetStartAtLogin(on); err != nil {
         toast.Error("Could not change it", kit.ToastDescription(err.Error()))
         return

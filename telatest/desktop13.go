@@ -389,7 +389,7 @@ func (a *App) openPopup(what string) headless.Dialog {
 // runs, then the menu's done, and the app settles. It fails the test when
 // no menu is open, or the item is missing, disabled, or opens a submenu.
 //
-//	app.RightClick(telatest.ByText("groceries.md"))
+//	app.Click(telatest.ByText("groceries.md"), telatest.Right())
 //	app.ChoosePopupItem("Rename…")
 func (a *App) ChoosePopupItem(path ...string) {
 	a.tb.Helper()

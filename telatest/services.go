@@ -12,7 +12,7 @@ import (
 // changes the user did not save (tela.UseUnsavedChanges), after settling the
 // app: a browser asks then before the user leaves the page.
 //
-//	app.Type(telatest.ByRole("textbox", "Text"), "a line")
+//	app.Fill(telatest.ByRole("textbox", "Text"), "a line")
 //	if !app.UnsavedChanges() {
 //	    t.Error("the page can be closed without a question")
 //	}

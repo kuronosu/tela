@@ -9667,8 +9667,10 @@ WindowHandle is a window of the app: the one a component renders in ([`UseWindow
 - Hide and Show: hide the window (it stays open, with its state) and show it again (activated). The app keeps running while its windows are hidden: App.OnClose can hide the main window to keep the app in the tray. A hidden or minimized window draws nothing, but its components build, its effects run and its Windows open as usual (a tray menu declared in it follows its state); it draws the current state when it shows.
 - Focus: raise the window and give it the keyboard focus, bringing it back from minimized.
 - Close: ask to close the window as its close button does (its OnClose runs; for the main window App.OnClose, or the app quits).
+- Destroy: close it without asking the UseCloseRequest handlers, once the user answered their question.
 - State() WindowState: maximized, fullscreen, minimized, focused, hidden, suspended (out of sight), whether the app draws the title bar (ClientSideDecorations) and where the OS's window buttons are over it (TitleBarControls). Read in a component's body, it rebuilds the component when the state changes.
 - Placement() WindowPlacement: where the window is, to save and give back as App.Placement or Window.Placement next time.
+- ActiveElement() (ElementRef, bool): the element that has the focus.
 - IsZero() bool: the zero handle (no window).
 
 The requests are safe from any goroutine: they are made on the UI thread, in order with the state updates. The OS may refuse one (a tiling window manager does not maximize); State says what happened. The handle of a closed window, or one in tela snapshot (no window), does nothing.

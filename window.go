@@ -192,6 +192,8 @@ func (w Window) spec() core.ChildWindowSpec {
 //     back from minimized.
 //   - Close: ask to close the window as its close button does (its
 //     OnClose runs; for the main window App.OnClose, or the app quits).
+//   - Destroy: close it without asking the UseCloseRequest handlers, once
+//     the user answered their question.
 //   - State() WindowState: maximized, fullscreen, minimized, focused,
 //     hidden, suspended (out of sight), whether the app draws the title bar
 //     (ClientSideDecorations) and where the OS's window buttons are over
@@ -199,6 +201,7 @@ func (w Window) spec() core.ChildWindowSpec {
 //     component when the state changes.
 //   - Placement() WindowPlacement: where the window is, to save and give
 //     back as App.Placement or Window.Placement next time.
+//   - ActiveElement() (ElementRef, bool): the element that has the focus.
 //   - IsZero() bool: the zero handle (no window).
 //
 // The requests are safe from any goroutine: they are made on the UI
