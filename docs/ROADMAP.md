@@ -75,8 +75,8 @@ Android, then iOS ([ADR-382](adr/382-android-and-ios-experimental.md), proposed;
 - [x] The system's decoders on both, H.264, HEVC and AAC, and VP9 and AV1 where the chip has them ([ADR-387](adr/387-system-codecs-on-phones.md)); in the Android emulator
 - [x] The decoders on an iPhone 17: H.264, HEVC of 8 and 10 bits, VP9, AV1 and AAC, to the last bit; 1.5 ms for a frame of 1080p
 - [ ] A decoder of the iPhone gave nothing for 2 s or more three times in two runs, with a file or in the player, and never in the 1,500 rounds made to see it: find out why (Tela makes it again after 500 ms)
-- [x] Selecting text with a finger, the system's edit menu and its text size ([ADR-388](adr/388-touch-text-selection.md)); in the Android emulator
-- [ ] The same on an iPhone (compiled only); the magnifier, haptics, dragging the selected text, Back taking the handles away on Android; `examples/dashboard` with large text
+- [x] Selecting text with a finger, the system's edit menu and its text size ([ADR-388](adr/388-touch-text-selection.md)); on an iPhone 17 and in the Android emulator
+- [ ] Selecting text: the magnifier, haptics, dragging the selected text, Back taking the handles away on Android; `examples/dashboard` with large text
 - [ ] The decoders: HE-AAC, the background; the same code on a Mac, with its tests (`system_darwin_test.go`); frames without a copy (`CVMetalTextureCache`, `AImageReader`); a stream whose size changes; an Android file whose profile no decoder has plays without a picture or an error
 - [ ] Sound: calls and headphones on an iPhone; in the background, and the lock screen's controls; a sound that does not stop other apps' music; the latency on Android (150 ms, the samples come from a goroutine); once in the emulator a stream took no more samples after a pause of 3.5 s, and 180 more pauses did not show it again
 - [ ] The audio tests on a Mac (`TELA_LIVE=1`): `system_darwin.go` was split for iOS (`toolbox_darwin.go`) and only compiled
