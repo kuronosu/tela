@@ -12,22 +12,26 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/kuronosu/tela/internal/androidsound"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/android/appmain"
 )
 
 // What poll tells the Activity to do. Keep in step with Shim.java.
 const (
-	flagFrame     = 1 << iota // call vsync at the display's next frame
-	flagShowKeys              // show the keyboard
-	flagHideKeys              // hide it
-	flagText                  // take the text field, which is not what the keyboard has
-	flagFinish                // the program ended
-	flagWriteClip             // take the text for the clipboard
-	flagReadClip              // answer with the clipboard
-	flagClipTypes             // answer whether it has a text
-	flagBars                  // take the colors under the system's bars
-	flagLeave                 // go to the background: the app has nothing to go back to
+	flagFrame      = 1 << iota // call vsync at the display's next frame
+	flagShowKeys               // show the keyboard
+	flagHideKeys               // hide it
+	flagText                   // take the text field, which is not what the keyboard has
+	flagFinish                 // the program ended
+	flagWriteClip              // take the text for the clipboard
+	flagReadClip               // answer with the clipboard
+	flagClipTypes              // answer whether it has a text
+	flagBars                   // take the colors under the system's bars
+	flagLeave                  // go to the background: the app has nothing to go back to
+	flagFocus                  // ask for the audio focus
+	flagUnfocus                // give it back
+	flagMicrophone             // ask for the permission to record
 )
 
 // hostState is what the Activity and the backend share. An Activity can come
@@ -63,6 +67,27 @@ var host = func() *hostState {
 	}
 	return &hostState{fd: fd, notify: make(chan struct{}, 1), field: -1}
 }()
+
+// The audio driver works without the backend, through the Activity (ADR-386).
+func init() {
+	androidsound.Host(func(w androidsound.Want) {
+		switch w {
+		case androidsound.Focus:
+			host.ask(flagFocus, flagUnfocus)
+		case androidsound.Unfocus:
+			host.ask(flagUnfocus, flagFocus)
+		case androidsound.Microphone:
+			host.ask(flagMicrophone, 0)
+		}
+	})
+}
+
+// Java_dev_telaui_Shim_sound has an androidsound.Event.
+//
+//export Java_dev_telaui_Shim_sound
+func Java_dev_telaui_Shim_sound(env, class unsafe.Pointer, event int32) {
+	androidsound.Tell(androidsound.Event(event))
+}
 
 // post leaves f for the UI goroutine.
 func (h *hostState) post(f func(*Backend)) {

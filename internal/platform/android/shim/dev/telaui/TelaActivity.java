@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.MessageQueue;
@@ -87,6 +88,7 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         bars(getResources().getConfiguration());
         view.requestFocus();
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, Shim::back);
@@ -102,6 +104,23 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
     @Override
     public void onBackPressed() {
         Shim.back();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        Shim.sound(Sound.SHOWN);
+    }
+
+    @Override
+    protected void onStop() {
+        Shim.sound(Sound.HIDDEN);
+        super.onStop();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        Sound.answered(results);
     }
 
     @Override
@@ -236,6 +255,15 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         }
         if ((f & Shim.LEAVE) != 0) {
             moveTaskToBack(true);
+        }
+        if ((f & Shim.UNFOCUS) != 0) {
+            Sound.unfocus(this);
+        }
+        if ((f & Shim.FOCUS) != 0) {
+            Sound.focus(this);
+        }
+        if ((f & Shim.MICROPHONE) != 0) {
+            Sound.microphone(this);
         }
         if ((f & Shim.FINISH) != 0) {
             finishAndRemoveTask();

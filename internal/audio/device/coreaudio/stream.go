@@ -3,6 +3,7 @@
 package coreaudio
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -62,6 +63,8 @@ type stream struct {
 	running bool
 	closing bool // the unit must go, for good
 	err     error
+	held    bool      // it runs, but the system keeps the sound for a while
+	yields  uint64    // system.yields when it was started
 	lostAt  time.Time // since when there is no device
 	tries   int       // since then
 	retry   *time.Timer
@@ -187,15 +190,22 @@ func (s *stream) adjust() error {
 	s.mu.Lock()
 	running, reopen, stuck, code, doubled := s.running, s.reopen, s.stuck, s.code, s.doubled
 	s.reopen = false
+	yielded := running && s.cfg.Yields && s.yields != s.d.sys.yields()
 	s.mu.Unlock()
+	if yielded {
+		return device.ErrYielded
+	}
+	held := running && s.d.sys.held()
+	running = running && !held
 	if stuck > stalls {
-		return fmt.Errorf("%w: %q does not run (OSStatus %d)", device.ErrNoDevice, s.on.name, code)
+		return fmt.Errorf("%w: %q does not run (status %d)", device.ErrNoDevice, s.on.name, code)
 	}
 	h, err := s.d.pick(s.cfg.Device, s.out, false)
 	if err != nil {
 		return err
 	}
-	if s.unit != nil && (reopen || !s.on.same(&h)) {
+	as := s.as(h)
+	if s.unit != nil && (reopen || !s.on.same(&as)) {
 		s.shut()
 	}
 	if s.holds.id != 0 && s.holds.id != h.id {
@@ -208,6 +218,8 @@ func (s *stream) adjust() error {
 		ask = min(ask, 4*cutCycle)
 	}
 	h.buffer = s.d.want(s, &h, cycleFrames(&h, ask, doubled))
+	changed := was != h.buffer
+	h = s.as(h)
 	if s.unit == nil {
 		if err := s.fit(h); err != nil {
 			return err
@@ -216,7 +228,7 @@ func (s *stream) adjust() error {
 	s.mu.Lock()
 	s.hw = h
 	s.level()
-	if was != h.buffer {
+	if changed {
 		s.base = mark{after: time.Now().Add(stall / 6)}
 	}
 	if !s.lostAt.IsZero() && !running {
@@ -230,14 +242,28 @@ func (s *stream) adjust() error {
 		}
 		s.started = true
 		s.mu.Lock()
-		s.live, s.lostAt, s.tries = true, time.Time{}, 0
+		s.live, s.held, s.lostAt, s.tries = true, false, time.Time{}, 0
 		s.seenAt = time.Now()
 		s.base = mark{after: s.seenAt.Add(stall / 6)}
 		s.mu.Unlock()
 	case !running && s.started:
 		s.halted()
 	}
+	s.mu.Lock()
+	s.held = held
+	if held {
+		s.clock.Hold(time.Now())
+	}
+	s.mu.Unlock()
 	return nil
+}
+
+// as is h as this stream's unit sees it.
+func (s *stream) as(h hardware) hardware {
+	if s.out {
+		return h
+	}
+	return h.in(s.format.Rate)
 }
 
 // fit opens the unit on h.
@@ -315,6 +341,10 @@ func (s *stream) orphan(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closing || s.err != nil {
+		return
+	}
+	if errors.Is(err, device.ErrYielded) {
+		go s.fail(err)
 		return
 	}
 	now := time.Now()
@@ -498,6 +528,9 @@ func (s *stream) observe(now time.Time) {
 	}
 	old := s.seen
 	s.seen, s.seenAt, s.stuck = c, now, 0
+	if s.held {
+		return // the last cycle before it was: the position stays
+	}
 	dev := pcm.Format{Rate: s.hw.rate}
 	// When the first frame of the cycle is at the device. The proc runs a
 	// cycle and the safety offset before it, for an output.
@@ -513,14 +546,18 @@ func (s *stream) observe(now time.Time) {
 			timed = false // a device was seen to give nonsense (Chromium)
 		}
 	}
+	late := dev.Duration(int64(s.hw.latency)) // between the device and the air
+	if timed && s.hw.heard {
+		late = 0
+	}
 	if s.out {
 		if c.got > 0 {
-			s.clock.Report(int64(c.frame), at.Add(dev.Duration(int64(s.hw.latency))), true)
+			s.clock.Report(int64(c.frame), at.Add(late), true)
 		}
 	} else {
 		// The frames that wait have the numbers after those given.
 		waits := int64(c.frame - atomic.LoadUint64(&s.ring.read))
-		s.clock.Report(s.given+waits*int64(s.format.Rate)/int64(s.hw.rate), at.Add(-dev.Duration(int64(s.hw.latency))), true)
+		s.clock.Report(s.given+waits*int64(s.format.Rate)/int64(s.hw.rate), at.Add(-late), true)
 	}
 	if c.lacks != old.lacks {
 		s.stats.Underruns += int64(c.lacks - old.lacks)
@@ -534,7 +571,7 @@ func (s *stream) observe(now time.Time) {
 			}
 		}
 	}
-	if timed {
+	if timed && !s.hw.heard {
 		s.skipped(c, at, now)
 	}
 }
@@ -581,8 +618,9 @@ func (s *stream) Start() error {
 	if err := s.check(); err != nil || s.stop != nil {
 		return err
 	}
+	s.d.sys.wanted()
 	s.mu.Lock()
-	s.running = true
+	s.running, s.yields = true, s.d.sys.yields()
 	if c, ok := s.ring.last(); ok {
 		s.seen = c // it is of before
 	}
@@ -633,6 +671,9 @@ func (s *stream) flushLocked(now time.Time) {
 		return
 	}
 	s.ring.skip(0)
+	if !s.running {
+		s.ring.stale.Store(true)
+	}
 	if !s.live {
 		s.ring.drop(s.ring.written) // no cycle will
 	}

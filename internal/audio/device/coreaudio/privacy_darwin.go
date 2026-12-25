@@ -73,7 +73,7 @@ func openAVFoundation() (mediaType darwin.ID, err error) {
 	return mediaType, nil
 }
 
-func (mac) askMicrophone() error {
+func (toolbox) askMicrophone() error {
 	mediaType, err := avFoundation()
 	if err != nil {
 		return fmt.Errorf("asking for the microphone: %w", err)

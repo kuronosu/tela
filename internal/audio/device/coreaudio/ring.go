@@ -60,7 +60,11 @@ type ring struct {
 	lastErr uint64
 	list    bufferList
 
-	keep [2][]float32 // what buf and scratch point to
+	keep   [2][]float32  // what buf and scratch point to
+	notify chan struct{} // to wake the stream's goroutine from Go (softproc.go)
+	// stale says that a stopped stream was flushed: a unit that keeps samples of
+	// its own while it is stopped has to drop them.
+	stale atomic.Bool
 }
 
 // bufferList is an AudioBufferList of one AudioBuffer (CoreAudioBaseTypes.h).
@@ -102,7 +106,7 @@ func (r *ring) next() *ring {
 	read := max(atomic.LoadUint64(&r.read), atomic.LoadUint64(&r.floor))
 	return &ring{
 		buf: r.buf, mask: r.mask, stride: r.stride, scratch: r.scratch, fits: r.fits, keep: r.keep,
-		signal: r.signal, sem: r.sem,
+		signal: r.signal, sem: r.sem, notify: r.notify,
 		run: atomic.LoadUint64(&r.run), low: atomic.LoadUint64(&r.low),
 		written: atomic.LoadUint64(&r.written), read: read, floor: read,
 	}

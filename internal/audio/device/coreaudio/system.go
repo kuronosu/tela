@@ -4,7 +4,8 @@ package coreaudio
 
 import "time"
 
-// system is what the driver asks of CoreAudio (system_darwin.go), so that the
+// system is what the driver asks of CoreAudio (system_darwin.go, and
+// system_ios.go for a phone), so that the
 // tests run all the rest on any machine. Its calls may take long, such as
 // waiting for a Bluetooth device, and none is made with a lock held that a
 // listener or a method of a stream takes.
@@ -25,6 +26,16 @@ type system interface {
 	// the list of devices and the default ones for object 0, change. changed
 	// returns at once.
 	listen(object uint32, changed func()) (stop func())
+	// held tells that the system keeps the sound from this app for a while, as
+	// a phone does during a call: the units do not run, and what started them
+	// waits. yields counts the times that what the user started has to pause
+	// (device.Config.Yields). The listeners of object 0 are told when they
+	// change. Both answer at once. A Mac does neither.
+	held() bool
+	yields() uint64
+	// wanted tells that the app starts a stream, which is a reason to take back
+	// the sound that another one took for good. It answers at once.
+	wanted()
 	// open returns the unit of a stream, stopped.
 	open(unitConfig) (unit, error)
 	semaphore() semaphore
@@ -51,6 +62,23 @@ type hardware struct {
 	// safety is the frames between the end of a cycle and the device, and
 	// latency those from there to the speaker, or the microphone.
 	safety, latency uint32
+	// anyRate tells that a unit captures in the rate it is asked for.
+	anyRate bool
+	// heard tells that the host times of the cycles are those at the speaker, or
+	// at the microphone, and that the unit counts by itself, in ring.lacks, the
+	// cycles that the device skips. Before it knows a time it gives none.
+	heard bool
+}
+
+// in is the device as an input of that rate sees it.
+func (h hardware) in(rate int) hardware {
+	if h.anyRate && h.rate > 0 && h.rate != rate {
+		for _, n := range []*uint32{&h.buffer, &h.safety, &h.latency} {
+			*n = uint32(int64(*n) * int64(rate) / int64(h.rate))
+		}
+		h.rate = rate
+	}
+	return h
 }
 
 // same tells whether a unit opened on h goes on as it is.

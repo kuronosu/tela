@@ -4,6 +4,7 @@ package coreaudio
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 
 	"github.com/kuronosu/tela/internal/audio/device"
@@ -47,6 +48,9 @@ type privacy interface {
 // a text; the integrated terminals of editors may not, and then a program that
 // asks ends with "Abort trap: 6" (github.com/microsoft/vscode/issues/95062).
 func askMicrophone(p privacy) error {
+	if onPhone && p.usage() == "" {
+		return fmt.Errorf("%w: its Info.plist has no %s, and iOS ends an app that asks without one; build it with MICROPHONE=\"why the app listens\"", device.ErrPermission, micUsage)
+	}
 	if p.bundled() && p.usage() == "" {
 		return fmt.Errorf("%w: its bundle has no %s in the Info.plist, and macOS ends an app that asks without one; declare Services: tela.Services{Microphone: \"why the app listens\"} in the tela.App, which tela build, tela run and tela package write there", device.ErrPermission, micUsage)
 	}
@@ -54,7 +58,7 @@ func askMicrophone(p privacy) error {
 	case micAuthorized:
 		return nil
 	case micRestricted:
-		return fmt.Errorf("%w: a profile or the parental controls of this Mac forbid it", device.ErrPermission)
+		return fmt.Errorf("%w: a profile or the parental controls of this device forbid it", device.ErrPermission)
 	case micNotDetermined:
 	default: // micDenied
 		return denied()
@@ -76,7 +80,14 @@ func askMicrophone(p privacy) error {
 	return nil
 }
 
+// onPhone tells iOS, whose output unit (RemoteIO) is an AUHAL without a choice
+// of the device.
+const onPhone = runtime.GOOS == "ios"
+
 func denied() error {
+	if onPhone {
+		return fmt.Errorf("%w: the user said no (Settings, Privacy & Security, Microphone)", device.ErrPermission)
+	}
 	return fmt.Errorf("%w: the user said no (System Settings, Privacy & Security, Microphone)", device.ErrPermission)
 }
 

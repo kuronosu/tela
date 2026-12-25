@@ -4,6 +4,14 @@
 // unit for each stream, through purego (system_darwin.go). All that needs no
 // Mac builds on Linux too, where the tests run it on a scripted CoreAudio.
 //
+// On iOS (ADR-386, experimental) the units are RemoteIO's, on the one route
+// that AVAudioSession tells (system_ios.go), and they run while the app has
+// the phone's sound (session.go): a call or the background makes the streams
+// wait. The rest below holds there too.
+//
+// On Android (ADR-386, experimental) nothing is CoreAudio's: AAudio is below the
+// same streams (system_android.go), with procs in Go (softproc.go).
+//
 // References: Apple's headers of the macOS 15.5 SDK, its Technical Note
 // TN2091, and, for what they do not say, Chromium's media/audio (BSD),
 // Mozilla's cubeb-coreaudio-rs (ISC), PortAudio and miniaudio. Nothing is
@@ -48,6 +56,7 @@ package coreaudio
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -117,7 +126,12 @@ func newDriver(sys system) *Driver {
 }
 
 // Name implements device.Driver.
-func (d *Driver) Name() string { return "coreaudio" }
+func (d *Driver) Name() string {
+	if runtime.GOOS == "android" {
+		return "aaudio"
+	}
+	return "coreaudio"
+}
 
 // spawn runs f on a goroutine that Close waits for.
 func (d *Driver) spawn(f func()) {
@@ -229,7 +243,7 @@ func (d *Driver) pick(name string, out, strict bool) (hardware, error) {
 	}
 	id := d.sys.byDefault(!out)
 	if id == 0 {
-		return hardware{}, fmt.Errorf("%w: macOS has no default one", device.ErrNoDevice)
+		return hardware{}, fmt.Errorf("%w: the system has no default one", device.ErrNoDevice)
 	}
 	h, err := d.sys.describe(id, !out)
 	if err != nil {

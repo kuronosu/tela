@@ -29,7 +29,12 @@
 // tag cgobindings: Go's own runtime/cgo, no C source and no C compiler. See
 // build.sh.
 //
-// What is missing: accessibility, services of package desktop, passwords that
-// the system fills in, handles and a menu for the selection, images in the
+// The sound is the audio driver's (internal/audio/device/coreaudio), which asks
+// the Activity for the audio focus and the microphone (Sound.java) through
+// internal/androidsound.
+//
+// What is missing: sound in the background and the media session,
+// accessibility, services of package desktop, passwords that the system fills
+// in, handles and a menu for the selection, images in the
 // clipboard, and DNS.
 package android

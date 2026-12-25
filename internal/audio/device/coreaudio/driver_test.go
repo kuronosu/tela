@@ -901,3 +901,80 @@ func TestCloseWhileOpening(t *testing.T) {
 		})
 	}
 }
+
+// TestHeld keeps the sound from the app for longer than a stream looks for a
+// device, as a call does on a phone.
+func TestHeld(t *testing.T) {
+	script(t, func(t *testing.T, m *fakeMac, d *Driver) {
+		m.withSpeakers()
+		s, _ := play(t, d, device.Config{Failed: func(err error) { t.Errorf("it failed: %v", err) }})
+		s.Start()
+		time.Sleep(300 * time.Millisecond)
+		u := m.onlyUnit(t)
+		m.keep(true)
+		synctest.Wait()
+		if len(m.running()) != 0 {
+			t.Fatal("it plays while the sound is not its own")
+		}
+		at := position(t, s)
+		time.Sleep(time.Minute)
+		if p := position(t, s); p != at {
+			t.Errorf("held, the position went from %d to %d", at, p)
+		}
+		m.keep(false)
+		time.Sleep(300 * time.Millisecond)
+		if p := position(t, s); p < at+12000 || m.onlyUnit(t) != u {
+			t.Errorf("given back, the position is %d, and was %d", p, at)
+		}
+		frames, _ := u.played(2)
+		inOrder(t, frames, 1) // nothing was lost
+		if st := s.Stats(); st != (device.Stats{}) {
+			t.Errorf("%+v", st)
+		}
+
+		// Stopped and started meanwhile, it waits too.
+		m.keep(true)
+		s.Stop()
+		s.Start()
+		time.Sleep(10 * time.Second)
+		if len(m.running()) != 0 {
+			t.Error("it plays while the sound is not its own")
+		}
+		s.Stop()
+		m.keep(false)
+		time.Sleep(100 * time.Millisecond)
+		if len(m.running()) != 0 {
+			t.Error("a stopped stream runs")
+		}
+	})
+}
+
+// TestYields ends the streams of what the user started, and those only.
+func TestYields(t *testing.T) {
+	script(t, func(t *testing.T, m *fakeMac, d *Driver) {
+		m.withSpeakers()
+		failed := make(chan error, 10)
+		music, _ := play(t, d, device.Config{Yields: true, Failed: func(err error) { failed <- err }})
+		paused, _ := play(t, d, device.Config{Yields: true, Failed: func(err error) { t.Errorf("a stopped stream failed: %v", err) }})
+		game, _ := play(t, d, device.Config{Failed: func(err error) { t.Errorf("it failed: %v", err) }})
+		music.Start()
+		game.Start()
+		time.Sleep(200 * time.Millisecond)
+		m.keep(true) // also one that waits
+		m.yield()
+		synctest.Wait()
+		if len(failed) != 1 || <-failed != device.ErrYielded || music.Start() != device.ErrYielded {
+			t.Error("the music did not yield")
+		}
+		m.keep(false)
+		time.Sleep(200 * time.Millisecond)
+		m.onlyUnit(t)
+		if err := paused.Start(); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(100 * time.Millisecond)
+		if len(m.running()) != 2 {
+			t.Error("what the user started after it does not play")
+		}
+	})
+}

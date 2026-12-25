@@ -5,10 +5,11 @@
 #
 # arch is amd64 (an emulator) or arm64 (a phone); both by default. TAGS are the
 # build tags, telagpu by default: the program draws with the phone's GPU
-# (TAGS= builds without it, and without purego). It needs Go 1.28 (GO28, by
-# default ~/sdk/go1.28rc1), clang and lld as a linker, a JDK, patch, and the
-# SDK's platform 36 and build tools 36 (ANDROID_HOME). It needs no NDK and
-# compiles no C.
+# (TAGS= builds without it, and without purego). MICROPHONE, not empty, lets the
+# app ask for the microphone. It needs Go 1.28 (GO28, by default
+# ~/sdk/go1.28rc1), clang and lld as a linker, a JDK, patch, and the SDK's
+# platform 36 and build tools 36 (ANDROID_HOME). It needs no NDK and compiles no
+# C.
 set -eu
 pkg=$1 id=$2 name=$3 out=$(realpath -m "$4")
 shift 4
@@ -44,12 +45,12 @@ build() {
 	mkdir -p "$work/stub-$1" "$work/apk/lib/$abi"
 	# Empty libraries stand for the system's: the linker writes their names
 	# down, and the phone's loader finds the symbols.
-	for l in c dl log android; do
+	for l in c dl log android aaudio; do
 		clang --target=$triple-linux-android31 -shared -nostdlib -fuse-ld=lld -Wl,-soname,lib$l.so -o "$work/stub-$1/lib$l.so" -x assembler /dev/null
 	done
 	cat >"$work/ld-$1" <<LD
 #!/bin/sh
-exec clang --target=$triple-linux-android31 -fuse-ld=lld -nostdlib "-L$work/stub-$1" "\$@" -Wl,--no-as-needed -landroid -llog -ldl -lc -Wl,--unresolved-symbols=ignore-all -Wl,-z,max-page-size=16384
+exec clang --target=$triple-linux-android31 -fuse-ld=lld -nostdlib "-L$work/stub-$1" "\$@" -Wl,--no-as-needed -landroid -laaudio -llog -ldl -lc -Wl,--unresolved-symbols=ignore-all -Wl,-z,max-page-size=16384
 LD
 	chmod +x "$work/ld-$1"
 	GOEXPERIMENT=cgobindings CGO_ENABLED=bindings CC=/nonexistent GOOS=android GOARCH=$1 \
@@ -64,6 +65,9 @@ mkdir "$work/classes"
 javac -nowarn -source 11 -target 11 -Xlint:-options -classpath "$jar" -d "$work/classes" "$here"/shim/dev/telaui/*.java
 "$bt/d8" --min-api 31 --lib "$jar" --output "$work/apk" "$work"/classes/dev/telaui/*.class
 sed "s/APP_ID/$id/; s/APP_NAME/$name/" "$here/shim/AndroidManifest.xml" >"$work/AndroidManifest.xml"
+if [ -n "${MICROPHONE:-}" ]; then
+	sed -i 's|^    <application|    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n&|' "$work/AndroidManifest.xml"
+fi
 "$bt/aapt2" link -I "$jar" --manifest "$work/AndroidManifest.xml" -o "$work/base.apk"
 # Stored, not compressed: the system maps the library from the APK.
 (cd "$work/apk" && zip -q -0 -r "$work/base.apk" .)
