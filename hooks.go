@@ -694,8 +694,8 @@ const (
 // the game reads it. The others, and the shortcuts with Ctrl, Alt or Meta, work as
 // always. To the loop a key is a key: Ctrl+S has KeyS down too.
 //
-// The system's gamepads are opened at the app's first call of Pad, so the frames
-// after that one have them.
+// The system's gamepads are opened at the app's first call of Pad. The frame of a
+// view's first call has none, and the ones after it do.
 //
 // Handlers get the same events, whether the loop reads them or not. An event counts
 // before its handlers run, so a Read after them has it.

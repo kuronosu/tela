@@ -5119,7 +5119,7 @@ type GameFrame struct {
 func (f GameFrame) Pad(i int) Gamepad
 ```
 
-Pad returns gamepad i, from 0. Without one it is at rest, and Rumble does nothing. The first call in the app opens the gamepads of the system, which the frames after it have.
+Pad returns gamepad i, from 0. Without one it is at rest, and Rumble does nothing. The first call in the app opens the gamepads of the system. The frames after the view's first call have them.
 
 ### type GameInput
 
@@ -5186,7 +5186,7 @@ The view is in the window of the component. The keys count while the view, or so
 
 The keys that the loop asks for are the game's while the view itself has the focus: Space and the arrows do not scroll the page, for example, and Tab stays if the game reads it. The others, and the shortcuts with Ctrl, Alt or Meta, work as always. To the loop a key is a key: Ctrl+S has KeyS down too.
 
-The system's gamepads are opened at the app's first call of Pad, so the frames after that one have them.
+The system's gamepads are opened at the app's first call of Pad. The frame of a view's first call has none, and the ones after it do.
 
 Handlers get the same events, whether the loop reads them or not. An event counts before its handlers run, so a Read after them has it.
 

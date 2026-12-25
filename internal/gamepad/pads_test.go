@@ -88,6 +88,10 @@ func TestReader(t *testing.T) {
 	expect("pressed again", w, w, 0)
 
 	r.Start()
+	if !r.Fresh() || news != 1 {
+		t.Errorf("started with a pad there: fresh %v, told %d times", r.Fresh(), news)
+	}
+	r.Read()
 	news = 0
 	hold(West)
 	if r.Fresh() || news != 0 {

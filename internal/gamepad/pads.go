@@ -120,13 +120,17 @@ func (r *Reader) Close() {
 	p.changed()
 }
 
-// Start opens the driver if it is the first one. It does not wait for it.
+// Start opens the driver if it is the first one, without waiting for it. The pads
+// that another reader has already are new to r.
 func (r *Reader) Start() {
 	p := r.p
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !r.started {
 		r.started = true
+		if slices.ContainsFunc(p.slots[:], func(s slot) bool { return s.on }) {
+			r.tell()
+		}
 		p.changed()
 	}
 }

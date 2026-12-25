@@ -441,7 +441,7 @@ func TestGameInputWait(t *testing.T) {
 	waits("its end", true, func() { x.send(up(60, 50)) })
 	waits("a lock", true, func() { x.view.RequestPointerLock(); x.b.Drain(x.h) })
 	waits("a pad before Pad", false, func() { x.h.pads.Connected(1, "Pad") })
-	x.in.Read().Pad(0)
+	waits("the first Pad, of an app that has a pad", true, func() { x.in.Read().Pad(0) })
 	waits("a stick", true, func() { x.h.pads.State(1, gamepad.State{LeftX: 1}) })
 	waits("the stick held", false, func() { x.h.pads.State(1, gamepad.State{LeftX: 1}) })
 	waits("the frame after a tap of the pad", true, func() {
@@ -492,8 +492,9 @@ func TestGameInputCanvas(t *testing.T) {
 	var in *GameInput
 	var view ElementRef
 	draws, turned := 0, float32(0)
-	held := false
+	held, connected := false, false
 	pads := gamepad.New(nil)
+	pads.Connected(2, "There already")
 	root := Component(func() Node {
 		view = UseElementRef()
 		in = UseGameInput(view)
@@ -502,6 +503,7 @@ func TestGameInputCanvas(t *testing.T) {
 			draws++
 			turned += f.Mouse.MovementX + f.Pad(0).RightX
 			held = f.Keys.Down("KeyA") || f.Mouse.Down(MouseButtonLeft) || f.Pad(0).Down("South")
+			connected = f.Pad(0).Connected
 		}))
 	})
 	b := headless.New(headless.Options{Size: platform.Size{W: 300, H: 200}})
@@ -519,6 +521,9 @@ func TestGameInputCanvas(t *testing.T) {
 		}
 	}
 	settle()
+	if !connected || draws != 2 {
+		t.Errorf("the pad that was there: connected %v after %d draws, want 2", connected, draws)
+	}
 	expect := func(what string, want bool, act func()) {
 		t.Helper()
 		n := draws
@@ -529,6 +534,8 @@ func TestGameInputCanvas(t *testing.T) {
 		}
 	}
 	view.Focus()
+	settle()
+	pads.Disconnected(2)
 	settle()
 	expect("nothing", false, func() {})
 	expect("the pointer over it", true, func() { x.send(move(50, 50), move(60, 50)) })

@@ -168,8 +168,8 @@ func (s *keySet) addAll(o *keySet) {
 }
 
 // Pad returns gamepad i, from 0. Without one it is at rest, and Rumble does
-// nothing. The first call in the app opens the gamepads of the system, which the
-// frames after it have.
+// nothing. The first call in the app opens the gamepads of the system. The frames
+// after the view's first call have them.
 func (f GameFrame) Pad(i int) Gamepad {
 	if f.in == nil {
 		return Gamepad{}
