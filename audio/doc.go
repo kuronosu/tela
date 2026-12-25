@@ -37,7 +37,9 @@
 // pause, stop, seek, next and previous. The title, artist and cover come from the
 // file's [Tags], or from the app.
 //
-//	audio.UseMediaSession(audio.MediaSession{Player: p, OnNext: next, OnPrevious: prev})
+//	audio.UseMediaSession(p, audio.MediaSession{OnNext: next, OnPrevious: prev})
+//
+// A video has the same, with video.UseMediaSession.
 //
 // # Samples
 //

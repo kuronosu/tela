@@ -69,6 +69,13 @@
 // starts with it. A loop shows the first frame of the next time around without
 // a gap: it is decoded before the end.
 //
+// # Media keys
+//
+// [UseMediaSession] shows what a player plays in the system's "now playing" and
+// makes the media keys work, as audio.UseMediaSession does for a sound.
+//
+//	video.UseMediaSession(v, video.MediaSession{Title: "Trailer"})
+//
 // # What it costs
 //
 // A paused player runs nothing: no goroutine, no timer, no frame. One that

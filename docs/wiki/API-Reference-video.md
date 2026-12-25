@@ -12,8 +12,9 @@ This page is generated from the doc comments of the package; the same text is on
 
 - [Overview](#overview)
 - [Variables](#variables)
-- Functions: [`Autoplay`](#func-autoplay) · [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Loop`](#func-loop) · [`Muted`](#func-muted) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`UsePlayer`](#func-useplayer)
+- [Functions](#functions): [`Autoplay`](#func-autoplay) · [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Loop`](#func-loop) · [`Muted`](#func-muted) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`UseMediaSession`](#func-usemediasession) · [`UsePlayer`](#func-useplayer)
 - [Types](#types)
+  - [`type MediaSession`](#type-mediasession)
   - [`type Player`](#type-player): [`UsePlayer`](#func-useplayer) · [`Pause`](#func-player-pause) · [`Play`](#func-player-play) · [`Seek`](#func-player-seek) · [`SetMuted`](#func-player-setmuted) · [`SetVolume`](#func-player-setvolume) · [`State`](#func-player-state) · [`Texture`](#func-player-texture) · [`Time`](#func-player-time) · [`Toggle`](#func-player-toggle) · [`View`](#func-player-view)
   - [`type PlayerOption`](#type-playeroption): [`Autoplay`](#func-autoplay) · [`InitialVolume`](#func-initialvolume) · [`Loop`](#func-loop) · [`Muted`](#func-muted) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice)
   - [`type Source`](#type-source): [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`IsZero`](#func-source-iszero) · [`String`](#func-source-string)
@@ -66,6 +67,14 @@ The sound is the clock: a frame is submitted when the speaker plays its time ([`
 
 Seek goes exactly to its time: the frame shown is the one that covers it, decoded from the key frame before it, also while paused, and the sound starts with it. A loop shows the first frame of the next time around without a gap: it is decoded before the end.
 
+### Media keys
+
+[`UseMediaSession`](#func-usemediasession) shows what a player plays in the system's "now playing" and makes the media keys work, as audio.UseMediaSession does for a sound.
+
+```go
+video.UseMediaSession(v, video.MediaSession{Title: "Trailer"})
+```
+
 ### What it costs
 
 A paused player runs nothing: no goroutine, no timer, no frame. One that plays decodes up to 200 ms of frames ahead (8 at most, about 25 MB at 1080p) on one goroutine, which the decoders of VP9 and AV1 spread over half of GOMAXPROCS (at most 4 and 8), so that a key frame that takes longer than an interval to decode does not make the next ones late; a timer submits each to the texture when its time comes, with no copy: the planes go to the GPU, or to the CPU rasterizer's conversion. A file that can seek is read twice, by the sound and by the picture.
@@ -98,7 +107,52 @@ var (
 
 The errors of this package say what happened and to what; these are the ones to tell apart with errors.Is.
 
+## Functions
+
+### func UseMediaSession
+
+```go
+func UseMediaSession(player *Player, s MediaSession)
+```
+
+UseMediaSession puts what player plays in the system's media controls ("now playing"), and answers the media keys, for as long as the component is mounted and the player has a source:
+
+```go
+func Clip(p ClipProps) tela.Node {
+    v := video.UsePlayer(video.File(p.Path))
+    video.UseMediaSession(v, video.MediaSession{Title: p.Title})
+    ...
+}
+```
+
+It follows the rules of audio.UseMediaSession, and an app has one session for both: that of the player, of a sound or of a video, that was started last. An app that plays both can give the same MediaSession to the two hooks.
+
 ## Types
+
+### type MediaSession
+
+```go
+type MediaSession = audio.MediaSession
+```
+
+MediaSession is what the system shows of what an app plays, a video or a sound: that of package audio.
+
+`MediaSession` is an alias of `audio.MediaSession`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type MediaSession struct {
+    // Title, Artist and Album are what the system shows. What is empty is the
+    // Tags of the player's file, and the Title, else the app's title.
+    Title, Artist, Album string
+    // Artwork is the cover, a PNG or JPEG file. Empty: the cover of the player's
+    // Tags, if it is one of them.
+    Artwork []byte
+    // OnNext and OnPrevious are called, on the UI thread, when the user asks for
+    // the next or the previous one. A nil one is a button that the system
+    // does not offer.
+    OnNext, OnPrevious func()
+}
+```
 
 ### type Player
 

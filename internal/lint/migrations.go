@@ -218,4 +218,52 @@ func card(name string, n int, note tela.Component) tela.Node {
 `,
 		},
 	},
+	{
+		ID:     "media-session-player",
+		Since:  "v0.14.18",
+		Note:   "audio.MediaSession has no Player since v0.14.18: the player is the first argument, audio.UseMediaSession(player, audio.MediaSession{Title: title})",
+		Custom: mediaSessionPlayer,
+		Example: Example{
+			Old: `package example
+
+import "github.com/kuronosu/tela/audio"
+
+type deck struct{ music *audio.Player }
+
+func (d *deck) use(title string, next func()) {
+	audio.UseMediaSession(audio.MediaSession{Player: d.music})
+	audio.UseMediaSession(audio.MediaSession{Player: d.music, Title: title})
+	audio.UseMediaSession(audio.MediaSession{Title: title, Player: d.music})
+	audio.UseMediaSession(audio.MediaSession{
+		Player: d.music, Title: title,
+		OnNext: next,
+	})
+	audio.UseMediaSession(audio.MediaSession{
+		Title:  title,
+		Player: d.music, // the one that sounds
+	})
+}
+`,
+			New: `package example
+
+import "github.com/kuronosu/tela/audio"
+
+type deck struct{ music *audio.Player }
+
+func (d *deck) use(title string, next func()) {
+	audio.UseMediaSession(d.music, audio.MediaSession{})
+	audio.UseMediaSession(d.music, audio.MediaSession{Title: title})
+	audio.UseMediaSession(d.music, audio.MediaSession{Title: title})
+	audio.UseMediaSession(d.music, audio.MediaSession{
+		Title:  title,
+		OnNext: next,
+	})
+	audio.UseMediaSession(d.music, audio.MediaSession{
+		Title: title,
+		// the one that sounds
+	})
+}
+`,
+		},
+	},
 }

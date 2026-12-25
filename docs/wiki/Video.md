@@ -90,6 +90,17 @@ writes it, IVF, and an MP4 whose index comes first (ffmpeg's
 `-movflags +faststart`, or a fragmented one); another MP4 fails with
 `video.ErrNotSeekable`. A stream does not seek or loop.
 
+## Media keys
+
+`video.UseMediaSession` puts the video in the system's media controls and makes
+the media keys work, with the rules of
+[`audio.UseMediaSession`](Audio#media-keys-and-now-playing):
+
+```go
+v := video.UsePlayer(video.File(p.Path))
+video.UseMediaSession(v, video.MediaSession{Title: p.Title, OnNext: p.Next})
+```
+
 ## In a browser
 
 An app built for the web decodes with the browser's own decoders, through
@@ -146,7 +157,6 @@ A video that plays is pending as `telatest.PendingVideo`. Its sound is in
 
 - **H.264, HEVC and AAC** outside a browser.
 - **Captions, playback rate, picture-in-picture.**
-- **Media keys** for a video: `audio.UseMediaSession` takes an `audio.Player`.
 
 ## See also
 

@@ -31,6 +31,8 @@ Controls of your own: read the time in `TextFn` or a slider's `ValueSource`, nev
 
 **Rules and options** are audio's: a new source loads paused unless `Autoplay(true)`; `Muted(true)` starts muted (autoplaying videos usually are); `InitialVolume`, `OnEnded`, `OnError`, `OutputDevice`, `Name`. **Sources**: `video.Path`, `FS`, `File`, `Bytes`, `Stream(key, open)`. A `Stream` plays WebM as live encoders write it, IVF, or an MP4 whose index is first; another MP4 fails with `video.ErrNotSeekable`. A stream does not seek or loop.
 
+**Media keys and now playing:** `video.UseMediaSession(v, video.MediaSession{Title: "Trailer", OnNext: next})`, as in recipe audio.
+
 **Testing.** The video plays on the app's fake speaker and clock: advance it and read pixels.
 
 ```go
@@ -66,7 +68,7 @@ func TestTrailer(t *testing.T) {
 
 **Camera** (package `camera`): in browsers only, on a secure page; on a desktop `Err` is `camera.ErrUnsupported`. `cam := camera.UseCamera()`, `cam.View(...)`, `cam.JPEG(85)`; mount it when the user asks for it.
 
-**Controls:** `kit.Video{Player: p}` (recipe kit): play, seek, volume, time, fullscreen, keys. **Not there:** H.264, HEVC and AAC on a desktop, captions, playback rate, media keys for a video (`audio.UseMediaSession` takes an `audio.Player`).
+**Controls:** `kit.Video{Player: p}` (recipe kit): play, seek, volume, time, fullscreen, keys. **Not there:** H.264, HEVC and AAC on a desktop, captions, playback rate.
 
 ## Common mistakes
 

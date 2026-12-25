@@ -61,10 +61,9 @@ func session(t testing.TB, src audio.Source, spec audio.MediaSession, opts ...te
 	r := &radio{}
 	hook := func() tela.Node {
 		s := spec
-		s.Player = r.Player
 		s.OnNext = func() { r.nexts++ }
 		s.OnPrevious = func() { r.prevs++ }
-		audio.UseMediaSession(s)
+		audio.UseMediaSession(r.Player, s)
 		return nil
 	}
 	inner := func() tela.Node {
@@ -260,7 +259,7 @@ func TestMediaSessionLoopJumps(t *testing.T) {
 	src := audio.Bytes(encoded(t, audio.WAV, mono, sine(10*time.Second, 440)))
 	app := telatest.Mount(t, tela.C(func() tela.Node {
 		p := audio.UsePlayer(src, audio.Loop(true), audio.Autoplay(true))
-		audio.UseMediaSession(audio.MediaSession{Player: p})
+		audio.UseMediaSession(p, audio.MediaSession{})
 		return Div(Text("loop"))
 	}))
 	app.Advance(9 * time.Second)
@@ -316,12 +315,12 @@ func TestMediaSessionOfTheLatestPlayer(t *testing.T) {
 		return Div(
 			tela.C(func() tela.Node {
 				a = audio.UsePlayer(audio.Bytes(tagged(encoded(t, audio.WAV, mono, sine(time.Minute, 440)), "A", "")))
-				audio.UseMediaSession(audio.MediaSession{Player: a})
+				audio.UseMediaSession(a, audio.MediaSession{})
 				return Div(Text("a"))
 			}),
 			If(on, tela.C(func() tela.Node {
 				b = audio.UsePlayer(audio.Bytes(tagged(encoded(t, audio.WAV, mono, sine(time.Minute, 330)), "B", "")))
-				audio.UseMediaSession(audio.MediaSession{Player: b})
+				audio.UseMediaSession(b, audio.MediaSession{})
 				return Div(Text("b"))
 			})))
 	}))
@@ -387,7 +386,7 @@ func TestMediaSessionCostsNothingWhilePlaying(t *testing.T) {
 		app := telatest.Mount(t, tela.C(func() tela.Node {
 			p := audio.UsePlayer(src, audio.Autoplay(true))
 			if session {
-				audio.UseMediaSession(audio.MediaSession{Player: p, OnNext: func() {}})
+				audio.UseMediaSession(p, audio.MediaSession{OnNext: func() {}})
 			}
 			return Div(TextFn(func() string { return clock(p.CurrentTime.Get()) }))
 		}))
@@ -423,7 +422,7 @@ func TestMediaSessionOfAWindowThatCloses(t *testing.T) {
 		p := audio.UsePlayer(src, audio.Autoplay(true))
 		controls := func() tela.Node {
 			tela.UseMount(func() func() { return p.Toggle })
-			audio.UseMediaSession(audio.MediaSession{Player: p})
+			audio.UseMediaSession(p, audio.MediaSession{})
 			return Div(Text("song"))
 		}
 		return Div(If(on, tela.Component(tela.Window{

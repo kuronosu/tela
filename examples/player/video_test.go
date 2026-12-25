@@ -77,11 +77,15 @@ func TestVideoPlays(t *testing.T) {
 	if st := a.TextureStats(videoPicture); st.Shown < 30 {
 		t.Errorf("%d frames shown in 3 seconds of a 24 frames a second video", st.Shown)
 	}
-	// The queue marks it, and the media session is not the video's.
+	// The queue marks it, and the system's media controls show it.
 	a.ExpectRole("button", "Twelve Bars Aster & Pine 0:12")
-	if m := a.MediaSession(); m != nil {
-		t.Errorf("a media session %q while a video plays: audio.UseMediaSession takes an audio.Player", m.Title)
+	if m := a.MediaSession(); m == nil || m.Title != "Twelve Bars" || m.Artist != "Aster & Pine" || m.State != "playing" || m.Duration.Round(time.Second) != 12*time.Second || !near(m.Position, 3*time.Second) {
+		t.Errorf("the media session of the video: %+v", m)
 	}
+	a.SendMediaAction("toggle")
+	a.ExpectCount(playBtn, 1)
+	a.SendMediaAction("toggle")
+	a.ExpectCount(pauseBtn, 1)
 	// The bar's play button, a press on the picture and K pause and play it.
 	wake(a)
 	a.Click(pauseBtn)
@@ -178,8 +182,8 @@ func TestVideoAndMusicTakeTurns(t *testing.T) {
 		t.Errorf("%d sounds play, want the music alone", playing)
 	}
 	a.ExpectCount(videoSeekB, 1)
-	if a.MediaSession() == nil {
-		t.Error("the music has no media session")
+	if m := a.MediaSession(); m == nil || m.Title != "Slow Tide" || m.State != "playing" {
+		t.Errorf("the media session of the music: %+v", m)
 	}
 }
 
@@ -191,6 +195,12 @@ func TestVideoEndsAndPlaysNext(t *testing.T) {
 	a.Advance(13 * time.Second)
 	titleIs(a, "Midnight Drive")
 	a.ExpectRole("button", "Pause")
+	// The keys go from one kind of track to the other.
+	if m := a.MediaSession(); m == nil || m.Title != "Midnight Drive" {
+		t.Errorf("the media session after the video: %+v", m)
+	}
+	a.SendMediaAction("previoustrack")
+	titleIs(a, "Twelve Bars")
 }
 
 // TestVideoOfTheUser opens video files with the button and drops them: a file

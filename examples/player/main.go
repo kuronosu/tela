@@ -7,8 +7,8 @@
 // the "Open files" button or dropped on the window; audio.UseMediaSession puts
 // it in the system's media controls and answers the media keys. A video (one
 // of its own, clips/golden-hour.webm, made by gen/video.sh, and the ones of the
-// user's) shows its picture in the main area, with the controls of kit.Video;
-// the media session is the music's only, because it takes an *audio.Player.
+// user's) shows its picture in the main area, with the controls of kit.Video,
+// and is in the system's controls too, by video.UseMediaSession.
 //
 // The progress is the audio.Player's CurrentTime, a tela.Value: the seek bar is
 // a kit.Slider whose ValueSource is that Value, so every tick of the sound

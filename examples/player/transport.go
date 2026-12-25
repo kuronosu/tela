@@ -86,14 +86,14 @@ func useTransport(start int, startAt float64) *Transport {
 		return nil
 	})
 
-	// The system's now playing and the media keys, for music: the session
-	// takes an audio.Player, and a video.Player is not one, so a video is not
-	// in the system's media controls (the session waits while the audio
-	// player has no source).
-	audio.UseMediaSession(audio.MediaSession{
-		Player: tr.Player, Title: track.Title, Artist: track.Artist, Album: "Tela examples", Artwork: track.Artwork(),
+	// The system's now playing and the media keys: of the player that plays, the
+	// other has no source.
+	session := audio.MediaSession{
+		Title: track.Title, Artist: track.Artist, Album: "Tela examples", Artwork: track.Artwork(),
 		OnNext: tr.Next, OnPrevious: tr.Prev,
-	})
+	}
+	audio.UseMediaSession(tr.Player, session)
+	video.UseMediaSession(tr.Video, session)
 	return tr
 }
 

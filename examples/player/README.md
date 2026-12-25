@@ -37,15 +37,14 @@ data, because it is an engine around two players.
 | The player state | `audio.UsePlayer` inside one custom hook (`useTransport`); a new track is a new source, and `audio.OnEnded` goes to the next | `transport.go` |
 | A seek bar that builds nothing | `kit.Slider{ValueSource: tr.Player.CurrentTime, ...}` paints the position, and the elapsed time is an `h.TextFn` of the same value | `card.go` |
 | Idle while paused | The only timer exists while it plays | `card.go` |
-| Media keys and "now playing" | `audio.UseMediaSession` | `transport.go` |
+| Media keys and "now playing" | One `audio.MediaSession` for `audio.UseMediaSession` and `video.UseMediaSession` | `transport.go` |
 | Video in the same queue | `video.UsePlayer` and `kit.Video`, with previous and next in its `Action` slot | `transport.go`, `video.go` |
 | Your own files | `desktop.OpenFiles` and dropping them on the window; title, artist and cover from the tags (`audio.Open`, `Decoder.Tags`) | `player.go`, `transport.go`, `track.go` |
 | Extra button sizes | A copy of the kit style with `transport` and `play` sizes, applied with `kit.StyleProvider` | `theme.go` |
 | A dark app | `App.ColorScheme: tela.Dark`, and only theme tokens | `main.go` |
 
 A file that does not play (not audio or video, or a codec Tela does not decode,
-such as AAC or H.264) says so, and the next button goes on. The system's media
-controls follow the music only, not the video.
+such as AAC or H.264) says so, and the next button goes on.
 
 ## The media files
 

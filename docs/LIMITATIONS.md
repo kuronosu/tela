@@ -75,7 +75,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Video files (ADR-341):**
   - An MP4 whose codec or its configuration changes midway stops there. Of a fragmented one only the first edit counts. A source that cannot seek plays no MP4 with `moov` after `mdat`.
   - `Duration` is 0 for a file that does not say it when its last fragments or clusters take over 1 MB (a fragmented MP4 without `mfra`, a live recording in Matroska).
-- **Video player (ADR-344):** `audio.UseMediaSession` takes an `*audio.Player`, so a video has no media keys nor "now playing". The timer that decodes ahead has no deterministic test.
+- **Video player (ADR-344):** The timer that decodes ahead has no deterministic test.
 
 ### Web
 

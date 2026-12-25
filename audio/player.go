@@ -364,6 +364,9 @@ func (p *Player) Seek(seconds float64) {
 		return
 	}
 	p.do(func(t *track) { t.setTime(seconds) })
+	if m := p.t.Load().src.maker; m != nil {
+		m.Sought()
+	}
 	p.changed() // the time jumps
 }
 

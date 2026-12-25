@@ -59,8 +59,10 @@ WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play; WMA doe
 [`UseMediaSession`](#func-usemediasession) shows what a player plays in the system's "now playing" (the shell's media controls, the lock screen) and makes the media keys work: play, pause, stop, seek, next and previous. The title, artist and cover come from the file's [`Tags`](#type-tags), or from the app.
 
 ```go
-audio.UseMediaSession(audio.MediaSession{Player: p, OnNext: next, OnPrevious: prev})
+audio.UseMediaSession(p, audio.MediaSession{OnNext: next, OnPrevious: prev})
 ```
+
+A video has the same, with video.UseMediaSession.
 
 ### Samples
 
@@ -209,16 +211,16 @@ fmt.Printf("%.0f s at %d Hz\n", note.Duration(), note.Format().Rate)
 ### func UseMediaSession
 
 ```go
-func UseMediaSession(s MediaSession)
+func UseMediaSession(player *Player, s MediaSession)
 ```
 
-UseMediaSession puts what a [`Player`](#type-player) plays in the system's media controls, and answers the media keys, for as long as the component is mounted and the player has a source:
+UseMediaSession puts what player plays in the system's media controls, and answers the media keys, for as long as the component is mounted and the player has a source. The state, the time and the volume are the player's, and play, pause, stop and the seeks act on it:
 
 ```go
 func Song(p SongProps) tela.Node {
     player := audio.UsePlayer(audio.File(p.Path), audio.OnEnded(p.Next))
-    audio.UseMediaSession(audio.MediaSession{
-        Player: player, Title: p.Title, Artist: p.Artist,
+    audio.UseMediaSession(player, audio.MediaSession{
+        Title: p.Title, Artist: p.Artist,
         OnNext: p.Next, OnPrevious: p.Previous,
     })
     ...
@@ -227,7 +229,7 @@ func Song(p SongProps) tela.Node {
 
 The system gets the state, the position and the duration when they change (a play, a pause, a seek, a new source), not as the sound goes on: it counts the time itself. So the session costs nothing while the sound plays. The actions are Play, Pause, Stop (a pause and the start), the seeks for a sound that has an end, Next and Previous if there are functions for them, the player's volume and raising the app's main window.
 
-An app has one session. With several components, it is that of the player that was started last, and it goes back to another when it is unmounted. On a system without sessions, or in a picture of the app (tela snapshot), it does nothing. Tests read the session with telatest's App.MediaSession and use the keys with SendMediaAction.
+An app has one session. With several components, those of videos too, it is that of the player that was started last, and it goes back to another when it is unmounted. On a system without sessions, or in a picture of the app (tela snapshot), it does nothing. Tests read the session with telatest's App.MediaSession and use the keys with SendMediaAction.
 
 ## Types
 
@@ -594,23 +596,20 @@ Time is how much was captured, by the device's clock.
 
 ```go
 type MediaSession struct {
-    // Player is the player the session controls: its state, time and volume
-    // are the session's, and play, pause, stop and the seeks act on it.
-    Player *Player
     // Title, Artist and Album are what the system shows. What is empty is the
-    // Tags of the Player's file, and the Title, else the app's title.
+    // Tags of the player's file, and the Title, else the app's title.
     Title, Artist, Album string
-    // Artwork is the cover, a PNG or JPEG file. Empty: the cover of the Player's
+    // Artwork is the cover, a PNG or JPEG file. Empty: the cover of the player's
     // Tags, if it is one of them.
     Artwork []byte
     // OnNext and OnPrevious are called, on the UI thread, when the user asks for
-    // the next or the previous sound. A nil one is a button that the system
+    // the next or the previous one. A nil one is a button that the system
     // does not offer.
     OnNext, OnPrevious func()
 }
 ```
 
-MediaSession is what the system shows of the sound an app plays, as the web's Media Session API does: its "now playing" (the lock screen, the media controls of the desktop's shell, a headset's buttons) and what the media keys do. [`UseMediaSession`](#func-usemediasession) makes one.
+MediaSession is what the system shows of the sound or the video an app plays, as the web's Media Session API does: its "now playing" (the lock screen, the media controls of the desktop's shell, a headset's buttons) and what the media keys do. [`UseMediaSession`](#func-usemediasession) shows one, and so does that of package video.
 
 ### type Output
 

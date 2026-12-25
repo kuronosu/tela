@@ -4,6 +4,7 @@ import (
 	"go/format"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -238,6 +239,41 @@ func f(t thing) {
 	want := strings.Replace(old, "_ = Make()", "_ = Build()", 1)
 	if string(got) != want || len(res.Fixed) != 1 {
 		t.Errorf("-fix gives (%d fixed)\n%s\nwant\n%s", len(res.Fixed), got, want)
+	}
+}
+
+// A media session that is made or changed away from the call is found, and left
+// to the author.
+func TestMigrationMediaSessionElsewhere(t *testing.T) {
+	parallelLint(t)
+	needGo(t)
+	src := `package example
+
+import "github.com/kuronosu/tela/audio"
+
+func f(p *audio.Player) {
+	s := audio.MediaSession{Player: p}
+	s.Player = p
+	audio.UseMediaSession(s)
+}
+`
+	pattern, file := migrateDir(t, src)
+	res, err := Run(Options{Patterns: []string{pattern}, Fix: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []int
+	for _, d := range res.Diagnostics {
+		if d.Fixable || !strings.Contains(d.Message, "migrate: media-session-player") {
+			t.Errorf("finding %s", d)
+		}
+		lines = append(lines, d.Line)
+	}
+	if !slices.Equal(lines, []int{6, 7, 8}) {
+		t.Errorf("findings in the lines %v, want 6, 7 and 8", lines)
+	}
+	if got, _ := os.ReadFile(file); string(got) != src {
+		t.Errorf("-fix changed it:\n%s", got)
 	}
 }
 

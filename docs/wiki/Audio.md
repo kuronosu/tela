@@ -149,9 +149,8 @@ Windows, the Now Playing center on macOS, the browser's own controls on a page)
 and makes the keyboard's media keys work. It is the web's Media Session API:
 
 ```go
-audio.UseMediaSession(audio.MediaSession{
-	Player: p,
-	Title:  "Midnight Drive", Artist: "Neon Harbor", // empty: the file's Tags, then the app's title
+audio.UseMediaSession(p, audio.MediaSession{
+	Title: "Midnight Drive", Artist: "Neon Harbor", // empty: the file's Tags, then the app's title
 	Artwork:    cover,                               // PNG or JPEG; empty: the Tags' cover
 	OnNext:     next,                                // nil: the button is not offered
 	OnPrevious: previous,
@@ -168,6 +167,9 @@ audio.UseMediaSession(audio.MediaSession{
   if it is hidden, so an app in the tray comes back from the shell's widget.
 - An app has one session. With several components, it is the one whose player
   started last, and it goes back to another when that is unmounted.
+- A [video](Video#media-keys) has the same with `video.UseMediaSession`, and takes
+  turns with the sounds. `video.MediaSession` is the same type, so an app that
+  plays both, such as `examples/player`, makes one and gives it to the two hooks.
 - Every action runs on the UI thread. Where the system has no sessions (a Linux
   without a session bus), the hook does nothing.
 

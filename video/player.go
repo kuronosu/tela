@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"math"
 	"time"
 
 	"github.com/kuronosu/tela"
@@ -180,7 +179,7 @@ func UsePlayer(src Source, opts ...PlayerOption) *Player {
 	p := tela.UseOnce(func() *Player {
 		p := &Player{tex: tex, VideoWidth: width, VideoHeight: height}
 		p.e = newEngine(owner, tex, width, height)
-		p.maker = &link.Maker{Name: "video", Open: p.e.openSound}
+		p.maker = &link.Maker{Name: "video", Open: p.e.openSound, Sought: p.e.sought}
 		return p
 	})
 	as := link.With(src.a, p.maker).(audio.Source)
@@ -264,13 +263,7 @@ func (p *Player) Toggle() { p.sound.Toggle() }
 // Seek goes to a time, in seconds from the start: before it is the start, and
 // past the end, the end. The frame of that time is shown, also while paused,
 // and the sound starts with it. It does nothing to a [Stream].
-func (p *Player) Seek(seconds float64) {
-	if math.IsNaN(seconds) {
-		return
-	}
-	p.sound.Seek(seconds)
-	p.e.sought()
-}
+func (p *Player) Seek(seconds float64) { p.sound.Seek(seconds) }
 
 // SetVolume sets the volume of the sound, from 0 to 1.
 func (p *Player) SetVolume(v float64) { p.sound.SetVolume(v) }

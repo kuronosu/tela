@@ -200,7 +200,7 @@ func (e *engine) setLoop(loop bool) {
 	e.gate.setLoop(loop)
 }
 
-// sought says that Player.Seek moved the clock, after it did.
+// sought says that a Seek moved the clock, after it did (link.Maker).
 func (e *engine) sought() {
 	e.mu.Lock()
 	e.seeks++

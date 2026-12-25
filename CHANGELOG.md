@@ -70,11 +70,13 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `tela dev` carries the location, the screen kept on, the network, the badge, unsaved changes and the share sheet, as in a plain run (ADR-375).
 - On Linux, what the user selects goes to the primary selection, and a middle click pastes it in a text field, on X11 and on a Wayland compositor that has it. A password never goes there.
 - A double click on Windows selects the spaces after the word too, and a right click on a Mac selects the word under it, or the text of its link, before `OnContextMenu`.
+- `video.UseMediaSession`: a video in the system's media controls, with the media keys, as a sound has with `audio.UseMediaSession`. `examples/player` has both (ADR-408).
 
 ### Breaking
 
 - In `kit`, texts that were a component are strings: `Title` and `Description` of `Card`, `Alert`, `Dialog` and `AlertDialog`, `Cancel` and `Action` of `AlertDialog`, `Title` of `TitleBar` and `Caption` of `Separator` (`Title: "Settings"` in place of `Title: Text("Settings")`). A component goes in the field of the same name and `Content`: `TitleContent`, `DescriptionContent`, `CancelContent`, `ActionContent`, `CaptionContent` (ADR-378). migrate: kit-text-fields
 - The functions that `web.Query`, `web.Mutation`, `web.Stream` and `web.Socket` declare are Go functions: `ListNotes(ctx, req)` in place of `ListNotes.Call(ctx, req)`, and `web.QueryFunc[Req, Resp]` in place of a pointer to it in a signature. `Handle`, `Fake`, `Invalidate` and the hooks are used as before (ADR-377). migrate: web-func-call
+- `audio.UseMediaSession` takes the player as its first argument, `audio.UseMediaSession(player, audio.MediaSession{Title: title})`, and `MediaSession` has no `Player` (ADR-408). migrate: media-session-player
 
 ### Changed
 

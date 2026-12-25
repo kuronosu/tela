@@ -29,6 +29,9 @@ type Maker struct {
 	// Nowhere() bool, true when it has no sound to play: the player plays it
 	// on no device (device.NewNull), at the time of the system's pacer.
 	Open func(ctx context.Context, src any, open func() (io.ReadCloser, error), streamed bool) (pcm.Decoder, io.Closer, error)
+	// Sought is called after each Seek of the player, whoever asked for it:
+	// the app, or the system's media controls.
+	Sought func()
 }
 
 var (

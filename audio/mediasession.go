@@ -12,22 +12,20 @@ import (
 	"github.com/kuronosu/tela/internal/platform"
 )
 
-// MediaSession is what the system shows of the sound an app plays, as the
-// web's Media Session API does: its "now playing" (the lock screen, the media
-// controls of the desktop's shell, a headset's buttons) and what the media keys
-// do. [UseMediaSession] makes one.
+// MediaSession is what the system shows of the sound or the video an app plays,
+// as the web's Media Session API does: its "now playing" (the lock screen, the
+// media controls of the desktop's shell, a headset's buttons) and what the
+// media keys do. [UseMediaSession] shows one, and so does that of package
+// video.
 type MediaSession struct {
-	// Player is the player the session controls: its state, time and volume
-	// are the session's, and play, pause, stop and the seeks act on it.
-	Player *Player
 	// Title, Artist and Album are what the system shows. What is empty is the
-	// Tags of the Player's file, and the Title, else the app's title.
+	// Tags of the player's file, and the Title, else the app's title.
 	Title, Artist, Album string
-	// Artwork is the cover, a PNG or JPEG file. Empty: the cover of the Player's
+	// Artwork is the cover, a PNG or JPEG file. Empty: the cover of the player's
 	// Tags, if it is one of them.
 	Artwork []byte
 	// OnNext and OnPrevious are called, on the UI thread, when the user asks for
-	// the next or the previous sound. A nil one is a button that the system
+	// the next or the previous one. A nil one is a button that the system
 	// does not offer.
 	OnNext, OnPrevious func()
 }
@@ -35,14 +33,15 @@ type MediaSession struct {
 // seekStep is how far the seek buttons go, as the web's default.
 const seekStep = 10 * time.Second
 
-// UseMediaSession puts what a [Player] plays in the system's media controls,
-// and answers the media keys, for as long as the component is mounted and the
-// player has a source:
+// UseMediaSession puts what player plays in the system's media controls, and
+// answers the media keys, for as long as the component is mounted and the
+// player has a source. The state, the time and the volume are the player's, and
+// play, pause, stop and the seeks act on it:
 //
 //	func Song(p SongProps) tela.Node {
 //	    player := audio.UsePlayer(audio.File(p.Path), audio.OnEnded(p.Next))
-//	    audio.UseMediaSession(audio.MediaSession{
-//	        Player: player, Title: p.Title, Artist: p.Artist,
+//	    audio.UseMediaSession(player, audio.MediaSession{
+//	        Title: p.Title, Artist: p.Artist,
 //	        OnNext: p.Next, OnPrevious: p.Previous,
 //	    })
 //	    ...
@@ -55,14 +54,15 @@ const seekStep = 10 * time.Second
 // that has an end, Next and Previous if there are functions for them, the
 // player's volume and raising the app's main window.
 //
-// An app has one session. With several components, it is that of the player
-// that was started last, and it goes back to another when it is unmounted. On a
+// An app has one session. With several components, those of videos too, it is
+// that of the player that was started last, and it goes back to another when it
+// is unmounted. On a
 // system without sessions, or in a picture of the app (tela snapshot), it does
 // nothing. Tests read the session with telatest's App.MediaSession and use the
 // keys with SendMediaAction.
-func UseMediaSession(s MediaSession) {
-	if s.Player == nil {
-		panic("audio.UseMediaSession: MediaSession.Player is nil; pass the player of audio.UsePlayer, such as audio.UseMediaSession(audio.MediaSession{Player: player})")
+func UseMediaSession(player *Player, s MediaSession) {
+	if player == nil {
+		panic("audio.UseMediaSession: the player is nil; pass that of audio.UsePlayer, such as audio.UseMediaSession(player, audio.MediaSession{Title: \"Midnight Drive\"})")
 	}
 	w := tela.UseWindow()
 	owner := core.CurrentOwner()
@@ -76,7 +76,7 @@ func UseMediaSession(s MediaSession) {
 		return e.unmount
 	})
 	// After every build, with its latest functions.
-	tela.UseEffectDo(func() { e.update(s) })
+	tela.UseEffectDo(func() { e.update(player, s) })
 }
 
 // sessionsKey is where an app keeps its sessions (core.Desktop.Local).
@@ -102,13 +102,14 @@ type sessions struct {
 type mediaEntry struct {
 	owner   core.Owner
 	m       *sessions
+	player  *Player // of the latest build
 	spec    MediaSession
 	unwatch func()
-	bound   *Player
-	mounted int  // when it was mounted
-	started int  // when its player last started, 0: never
-	playing bool // as of the last sync
-	stopped bool // the user stopped it, and it is where it began
+	bound   *Player // the one that is watched
+	mounted int     // when it was mounted
+	started int     // when its player last started, 0: never
+	playing bool    // as of the last sync
+	stopped bool    // the user stopped it, and it is where it began
 }
 
 func (e *mediaEntry) mount(m *sessions) {
@@ -143,8 +144,8 @@ func (e *mediaEntry) unmount() {
 }
 
 // update takes the latest of the build.
-func (e *mediaEntry) update(s MediaSession) {
-	e.spec = s
+func (e *mediaEntry) update(p *Player, s MediaSession) {
+	e.player, e.spec = p, s
 	if e.m == nil {
 		return // not mounted, or a picture of the app
 	}
@@ -152,15 +153,15 @@ func (e *mediaEntry) update(s MediaSession) {
 	e.m.poke()
 }
 
-// bind follows the player of the spec.
+// bind follows the player.
 func (e *mediaEntry) bind() {
-	if e.bound == e.spec.Player {
+	if e.bound == e.player {
 		return
 	}
 	if e.unwatch != nil {
 		e.unwatch()
 	}
-	e.bound = e.spec.Player
+	e.bound = e.player
 	e.stopped = false
 	if e.bound != nil {
 		e.unwatch = e.bound.observe(e.m.poke)
@@ -179,7 +180,7 @@ func (m *sessions) poke() {
 func (m *sessions) pick() *mediaEntry {
 	var best *mediaEntry
 	for _, e := range m.entries {
-		if e.spec.Player == nil || e.spec.Player.t.Load().src.IsZero() {
+		if e.player == nil || e.player.t.Load().src.IsZero() {
 			continue
 		}
 		if best == nil || e.started > best.started || e.started == best.started && e.mounted > best.mounted {
@@ -197,7 +198,7 @@ func (m *sessions) sync() {
 	}
 	for _, e := range m.entries {
 		// The player that starts is the one to show.
-		p := e.spec.Player
+		p := e.player
 		if p == nil {
 			continue
 		}
@@ -242,7 +243,7 @@ func (s status) playing() bool { return !s.paused && !s.ended }
 // session is what the system is told of e's player at now, and whether it knows
 // enough: a source that is loading is not told yet.
 func (e *mediaEntry) session(app string, now time.Duration) (s platform.MediaSession, ready bool) {
-	p := e.spec.Player
+	p := e.player
 	t := p.t.Load()
 	t.mu.Lock()
 	loaded, failed, stream := t.loaded, t.err != nil, t.streamed()
@@ -331,7 +332,7 @@ func (m *sessions) event(e platform.Event) {
 	if cur == nil {
 		return
 	}
-	p, spec := cur.spec.Player, cur.spec
+	p, spec := cur.player, cur.spec
 	step := ev.Offset
 	if step == 0 {
 		step = seekStep

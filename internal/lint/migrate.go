@@ -491,6 +491,70 @@ func kitTextField(p *pass, n ast.Node, m *Migration) {
 	}
 }
 
+// mediaSessionPlayer is the migration of the field Player of audio.MediaSession,
+// which is the first argument of audio.UseMediaSession now. The call with a
+// literal is rewritten; a session that is made or changed elsewhere is
+// reported without a fix.
+func mediaSessionPlayer(p *pass, n ast.Node, m *Migration) {
+	old := func(e ast.Expr) bool {
+		t := p.info.TypeOf(e)
+		return p.isTelaType(t, "audio", "MediaSession") && !p.hasMember(t, "Player")
+	}
+	switch n := n.(type) {
+	case *ast.CallExpr:
+		if !p.isFunc(p.callee(n), "audio", "UseMediaSession") || len(n.Args) != 1 || !old(n.Args[0]) {
+			return
+		}
+		var edits []edit
+		if lit, ok := n.Args[0].(*ast.CompositeLit); ok {
+			if kv := playerOf(lit); kv != nil {
+				edits = p.playerFirst(lit, kv)
+			}
+		}
+		p.reportMigration(m, n.Pos(), m.message(""), edits)
+	case *ast.CompositeLit:
+		kv := playerOf(n)
+		if kv == nil || !old(n) {
+			return
+		}
+		if parent, ok := p.parentOf(n); ok {
+			if call, ok := parent.(*ast.CallExpr); ok && p.isFunc(p.callee(call), "audio", "UseMediaSession") {
+				return // the call has it
+			}
+		}
+		p.reportMigration(m, kv.Pos(), m.message(""), nil)
+	case *ast.SelectorExpr:
+		if n.Sel.Name == "Player" && old(n.X) {
+			p.reportMigration(m, n.Sel.Pos(), m.message(""), nil)
+		}
+	}
+}
+
+// playerOf returns the field Player of a literal, nil without one.
+func playerOf(lit *ast.CompositeLit) *ast.KeyValueExpr {
+	for _, el := range lit.Elts {
+		if kv, ok := el.(*ast.KeyValueExpr); ok && isIdent(kv.Key, "Player") {
+			return kv
+		}
+	}
+	return nil
+}
+
+// playerFirst moves the value of the field kv of lit before lit. What is
+// around the field stays, such as a comment.
+func (p *pass) playerFirst(lit *ast.CompositeLit, kv *ast.KeyValueExpr) []edit {
+	player, ok := p.sourceText(kv.Value.Pos(), kv.Value.End())
+	after, okAfter := p.sourceText(kv.End(), lit.Rbrace)
+	if !ok || !okAfter {
+		return nil
+	}
+	end := kv.End()
+	if rest := strings.TrimLeft(after, " \t\r\n"); strings.HasPrefix(rest, ",") {
+		end += token.Pos(len(after) - len(strings.TrimLeft(rest[1:], " \t\r\n")))
+	}
+	return append(p.replaceEdit(lit.Pos(), lit.Pos(), player+", ", ""), p.replaceEdit(kv.Pos(), end, "", "")...)
+}
+
 // needsParens reports whether a comparison written where a selector was,
 // inside parent, needs parentheses.
 func needsParens(parent ast.Node) bool {

@@ -1,6 +1,6 @@
 # Recipe: audio
 
-Questions: how to play a sound, a song with a seek bar and volume, or a queue; how to put an app in the system's "now playing" and answer the media keys; how to make samples (a synthesizer, a game) or record the microphone; which formats play (AAC only in a browser); how to list and choose devices; how to test sound; what is not there.
+Questions: how to play a sound, a song with a seek bar and volume, a queue; "now playing" and the media keys; making samples (a synthesizer, a game); recording the microphone; which formats play (AAC only in a browser); devices; testing sound; what is not there.
 
 Package `audio` follows HTML's `<audio>`. `UsePlayer` returns a `*audio.Player` whose state is `tela.Value` fields that only it sets: `CurrentTime`, `Duration`, `Paused`, `Ended`, `Waiting`, `Volume`, `Muted`, `Tags` (`Title`, `Artist`, `Album`, `Cover`), `Err`. Methods: `Play`, `Pause`, `Toggle`, `Seek(seconds)`, `SetVolume(0..1)`, `SetMuted`, `Time()`. They never wait and are safe from any goroutine. A paused player runs nothing.
 
@@ -32,9 +32,9 @@ func Song() tela.Node {
 }
 ```
 
-**Where a Value is read is the cost.** `CurrentTime` changes about ten times a second: read it in a `TextFn`, a style function or a `kit.Slider{ValueSource: ...}` and a tick builds nothing; read it in the build and the component builds ten times a second. `Paused`, `Duration`, `Tags` and `Err` change rarely: read them with `Get` in the build. In a handler use `Latest`.
+**Where a Value is read is the cost.** `CurrentTime` changes about ten times a second: read it in a `TextFn`, a style function or a `kit.Slider{ValueSource: ...}`, where a tick builds nothing, and not in the build. `Paused`, `Duration`, `Tags` and `Err` change rarely: read them with `Get` in the build. In a handler use `Latest`.
 
-**HTML's rules.** A new source loads paused unless `audio.Autoplay(true)`; the volume stays. `Play` before data plays when there is; at the end it starts over; `Seek` goes to the nearest place there is. `audio.Loop(true)`, `OnEnded(f)`, `OnError(f)`, `OutputDevice(id)`, `Name(s)` and `Latency(d)` are the other options. `Waiting`: it should play and has no data yet. Start paused.
+**HTML's rules.** A new source loads paused unless `audio.Autoplay(true)`; the volume stays. `Play` before data plays when there is; at the end it starts over; `Seek` goes to the nearest place there is. `audio.Loop(true)`, `OnEnded(f)`, `OnError(f)`, `OutputDevice(id)`, `Name(s)` and `Latency(d)` are the other options. `Waiting`: it should play and has no data yet.
 
 **Sources** (comparable, so a prop or a dependency): `audio.Path(name)` (a file of `tela.Assets`), `audio.FS(fsys, name)` (an `embed.FS`), `audio.File(path)` (a file of the user's, from `desktop.OpenFile`), `audio.Bytes(data)`, `audio.Stream(key, open)` (read once, no seeking). The format comes from the content: **WAV, FLAC, MP3, Ogg Vorbis and Opus play; AAC/M4A only in a browser** (over plain http, files up to 11 minutes); on a desktop AAC, and WMA always, are `audio.ErrUnsupported` in `Player.Err`: convert them. `audio.Open(src)` gives the tags and the samples of a file without playing it.
 
@@ -63,17 +63,17 @@ func useQueue(songs []audio.Source) (p *audio.Player, play func(song int)) {
 }
 
 func useSession(p *audio.Player, cover []byte, next, previous func()) {
-	audio.UseMediaSession(audio.MediaSession{
-		Player: p, Title: "Midnight Drive", Artist: "Neon Harbor", // empty: the file's Tags, then the app's title
+	audio.UseMediaSession(p, audio.MediaSession{
+		Title: "Midnight Drive", Artist: "Neon Harbor", // empty: the file's Tags, then the app's title
 		Artwork: cover,                      // PNG or JPEG; empty: the Tags' cover
 		OnNext: next, OnPrevious: previous, // nil: no such button
 	})
 }
 ```
 
-The system gets state, position and duration at changes only (it counts time itself), so it costs nothing while the sound plays. Play, pause, stop, seeks (for a sound that ends), volume and raising the main window need no code. With several sessions the player that started last is shown.
+It costs nothing while the sound plays. Play, pause, stop, seeks (for a sound that ends), volume and raising the main window need no code. With several sessions, `video.UseMediaSession`'s too, the player that started last is shown.
 
-**Samples.** `audio.OpenOutput(audio.StreamOptions{Format: audio.Format{Rate: 48000, Channels: 1}}, func(samples []float32) {...})` calls the function on its own goroutine to fill the whole slice (interleaved, zeroed first). It must not wait, lock or allocate; tell it things with an atomic; ramp levels over milliseconds or it clicks. `Start`, `Close`, `Underruns`, `Time`. Open it in a `tela.UseGo` that ends on `ctx.Done()`. `audio.OpenInput` gives the microphone's samples to a function.
+**Samples.** `audio.OpenOutput(audio.StreamOptions{Format: audio.Format{Rate: 48000, Channels: 1}}, func(samples []float32) {...})` calls the function on its own goroutine to fill the whole slice (interleaved, zeroed first). It must not wait, lock or allocate; tell it things with an atomic; ramp levels over milliseconds or it clicks. `Start` it, and `Close` it at the end. Open it in a `tela.UseGo` that ends on `ctx.Done()`. `audio.OpenInput` gives the microphone's samples to a function.
 
 **Recording.** `audio.Record(ctx, w, audio.FLAC, audio.StreamOptions{})` in a `tela.UseGo` keyed on the recording state; it ends and finishes the file when `ctx` ends. `errors.Is(err, audio.ErrPermission)`: the user allows the microphone in the system's settings (Windows: Privacy and security, Microphone). On macOS the app declares why, or the first use ends the process: `tela.App{Services: tela.Services{Microphone: "Record voice notes"}}`.
 
@@ -98,7 +98,7 @@ import (
 func TestSong(t *testing.T) {
 	app := telatest.MountFunc(t, func() tela.Node {
 		p := audio.UsePlayer(audio.Path("sounds/intro.ogg"))
-		audio.UseMediaSession(audio.MediaSession{Player: p})
+		audio.UseMediaSession(p, audio.MediaSession{})
 		return Div(Button(OnClick(p.Toggle), Text("Play")),
 			TextFn(func() string { return fmt.Sprintf("%.0f s", p.CurrentTime.Get()) }))
 	})
