@@ -18,7 +18,7 @@ func TestMoveToTrash(t *testing.T) {
 	a := p.dial("a").start()
 	d := a.b.Desktop() // kept and used off the UI thread
 	trash := t.TempDir()
-	p.hb.SetTrashDir(trash)
+	p.hb.SetTrashDir(func() (string, error) { return trash, nil })
 	src := t.TempDir()
 	file := filepath.Join(src, "todo.md")
 	if err := os.WriteFile(file, []byte("milk"), 0o644); err != nil {

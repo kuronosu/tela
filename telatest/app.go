@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -174,13 +175,22 @@ func Mount(tb testing.TB, root tela.Component, opts ...Option) *App {
 		a.backend.SetUnsupported(hs...)
 	}
 	// The headless trash moves what the app trashes into a temporary
-	// folder (App.Trashed), never the user's trash. It is made here rather
-	// than with tb.TempDir, which a testing.TB of the caller's may lack, and
-	// beside its folders, as a file is not moved to another file system.
-	if dir, err := os.MkdirTemp(os.Getenv("GOTMPDIR"), "telatest-trash-"); err == nil {
-		a.backend.SetTrashDir(dir)
-		tb.Cleanup(func() { os.RemoveAll(dir) })
-	}
+	// folder (App.Trashed), never the user's trash. It is made with the first
+	// file rather than with tb.TempDir, which a testing.TB of the caller's may
+	// lack, and beside its folders, as a file is not moved to another file system.
+	var trash atomic.Pointer[string]
+	a.backend.SetTrashDir(sync.OnceValues(func() (string, error) {
+		dir, err := os.MkdirTemp(os.Getenv("GOTMPDIR"), "telatest-trash-")
+		if err == nil {
+			trash.Store(&dir)
+		}
+		return dir, err
+	}))
+	tb.Cleanup(func() {
+		if dir := trash.Load(); dir != nil {
+			os.RemoveAll(*dir)
+		}
+	})
 	a.sh.pads = gamepad.NewFake(func() time.Time { return time.Unix(0, int64(a.backend.Now())) })
 	cc := cfg.coreConfig()
 	cc.IDPrefix = idPrefix

@@ -30,7 +30,7 @@ func TestTrashFake(t *testing.T) {
 
 	// With one, it moves there under a name of its own.
 	trash := t.TempDir()
-	b.SetTrashDir(trash)
+	b.SetTrashDir(func() (string, error) { return trash, nil })
 	if err := d.MoveToTrash(a); err != nil {
 		t.Fatal(err)
 	}
