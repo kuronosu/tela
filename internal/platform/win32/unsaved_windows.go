@@ -13,9 +13,11 @@ import (
 // held against their will, nor when the system must end (ENDSESSION_CRITICAL),
 // where it does not mind the answer.
 //
-// Windows lets only a program with a window that shows hold it, so one that is
-// hidden in the notification area does not. A window without unsaved changes
-// answers as DefWindowProc does, that the session may end.
+// A program without a window that shows (in the notification area) holds it too,
+// since it gave a reason: Windows ends only those that refuse without one
+// ("Application Shutdown Changes in Windows Vista", Microsoft Learn). A window
+// without unsaved changes answers as DefWindowProc does, that the session may
+// end.
 
 const wmQueryEndSession = 0x0011
 

@@ -147,6 +147,8 @@ func (w *Window) message(msg uint32, wparam, lparam uintptr) uintptr {
 	}
 	if d := &w.b.desk; msg == d.badgeMessage && d.badgeButton != nil {
 		d.badgeButton(w) // it has a new task bar button (badge_windows.go)
+	} else if d.badgeDisplay != nil && (msg == wmDPIChanged || msg == wmDisplayChange || msg == wmSettingChange) {
+		d.badgeDisplay()
 	}
 	switch msg {
 	case wmClose:

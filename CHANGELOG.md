@@ -108,6 +108,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `tela mcp`, and `tela dev` where it polls, see a write that keeps a file's size and puts back its modification time (not on Windows).
 - On Linux a window resized from its own edges or from `h.WindowResize` stops while its handles can still be grabbed, as on Windows and macOS; a card in a wide transparent margin could shrink past them.
 - A button, a link or another control painted over the band of an `h.WindowResize`, or over an `h.WindowDrag`, that it is not in takes the press, as one in an `h.Portal` did: it resized or moved the window. `h.WindowNoDrag` does the same for any other element.
+- On Windows the number of `desktop.SetBadge` is drawn again for a new scale of the screen.
 
 ## [0.14.17] - 2026-12-24
 

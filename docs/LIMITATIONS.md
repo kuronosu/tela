@@ -12,7 +12,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 - **Notifications (ADR-297):** on Windows, a click on a toast of an earlier run does nothing visible if the app is running again: `desktop` drops the event (`NotificationEvent.Earlier`) and the window is not raised. It needs public API.
 - **File watcher on Windows:** the poller, which only stands in for the native watcher, and `tela mcp` miss a write that keeps the size and puts back the modification time. Stores and the native watcher see it.
-- **Browser services (ADR-370 to ADR-375):** desktops have no camera, Linux no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`. On Windows a badge ignores DPI changes, and a window in the tray does not hold a logout.
+- **Browser services (ADR-370 to ADR-375):** desktops have no camera, Linux no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`.
 - **AT-SPI (ADR-387):** no Hypertext, whose U+FFFC Orca's default script drops with the link's words.
 - **UI Automation (ADR-387):** two scrolls that a client asks for before the app answers the first count from the same offset. The window's text is made again after each update that a client asks it for (17 ms for 10,000 texts, off the UI thread).
 - **Packaging and updates (ADR-295, ADR-296):**
@@ -164,7 +164,7 @@ The project's VM has no GPU, runs at scale 1 and draws square corners. Checks ma
 - [ ] `FrameEvent.Refresh` with two monitors, a change of frequency only and RDP; `examples/texture` without a GPU
 - [ ] Sound: a device unplugged or changed while it plays, `IAudioClient3`'s short periods, Bluetooth, a denied microphone, Windows 10, the media flyout and keys
 - [ ] Video: the player and `kit.Video` in fullscreen
-- [ ] Browser services (ADR-375): the badge, a logout with unsaved changes, the share sheet, the location prompt
+- [ ] Browser services (ADR-375): the badge, also after a change of the scale, a logout with unsaved changes, also with the window hidden in the tray, the share sheet, the location prompt
 
 ### Browsers
 
