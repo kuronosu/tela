@@ -223,3 +223,19 @@ func TestDevForcedQuit(t *testing.T) {
 		})
 	}
 }
+
+// A build that waits for the swap in progress and is replaced by a newer one
+// leaves it what it was asked for, as a cancelled one does: R's fresh state,
+// and the time of the first save.
+func TestDevReplacedBuildKeepsItsTrigger(t *testing.T) {
+	s, _, _, _ := directSupervisor(t)
+	swapAt(t, s, "saving")
+	s.handle(evKey{'R'})
+	at := s.trig.at
+	s.handle(next(t, s))
+	s.handle(evKey{'r'})
+	s.handle(next(t, s))
+	if r := s.ready; r == nil || r.res.gen != 4 || r.trig.keep || !r.trig.at.Equal(at) {
+		t.Errorf("ready %+v, want build 4 without state, since %v", r, at)
+	}
+}

@@ -663,11 +663,7 @@ func (s *supervisor) startBuild(t trigger) {
 	}
 	if s.building != nil {
 		s.building()
-		// A cancelled reload keeps the oldest trigger time (the timing
-		// counts from the first save) and loses state if either wanted to.
-		t.at = minTime(t.at, s.trig.at)
-		t.keep = t.keep && s.trig.keep
-		t.first = t.first || s.trig.first
+		t = t.replacing(*s.trig)
 		s.log.verbosef("build %d cancelled by a newer change", s.gen)
 	}
 	s.gen++
@@ -685,11 +681,14 @@ func (s *supervisor) startBuild(t trigger) {
 	})
 }
 
-func minTime(a, b time.Time) time.Time {
-	if b.Before(a) {
-		return b
+// replacing is t for a build that takes the place of old's, which was not
+// shown: it keeps the oldest time (the timing counts from the first save) and
+// loses state if either wanted to.
+func (t trigger) replacing(old trigger) trigger {
+	if old.at.Before(t.at) {
+		t.at = old.at
 	}
-	return a
+	return trigger{at: t.at, keep: t.keep && old.keep, first: t.first || old.first}
 }
 
 func (s *supervisor) built(res buildResult) {
@@ -724,6 +723,7 @@ func (s *supervisor) built(res buildResult) {
 		})
 	}
 	if s.ready != nil {
+		t = t.replacing(s.ready.trig)
 		s.goSafe(s.ready.res.remove)
 	}
 	s.ready = &readyBuild{res: res, trig: t}
