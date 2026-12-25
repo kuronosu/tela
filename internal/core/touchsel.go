@@ -247,13 +247,14 @@ func (t *Tree) touchWant() touchUI {
 	return u
 }
 
-// touchValid reports whether what the touch selection is of is still there.
+// touchValid reports whether what the touch selection is of is still there: of
+// static text, some that can be selected, which that behind a modal dialog
+// cannot.
 func (t *Tree) touchValid() bool {
 	s := &t.touch
 	switch s.mode {
 	case touchStatic:
-		sel := &t.tsel
-		return sel.active() && sel.anchor != sel.focus
+		return len(t.tsel.hl) > 0
 	case touchField:
 		return s.f.alive() && t.foc.el == s.f.el && !s.f.ed.Composing()
 	}
@@ -544,7 +545,7 @@ func (t *Tree) touchDo(item platform.EditItems) {
 	if s.mode == touchStatic {
 		switch item {
 		case platform.EditCopy:
-			t.writeClipboard(t.selectedText())
+			t.copySel()
 		case platform.EditSelectAll:
 			if a, b, ok := t.selBounds(t.tsel.root); ok {
 				t.tsel.unit = selChar

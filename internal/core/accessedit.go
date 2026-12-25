@@ -48,9 +48,7 @@ func semClipboardActions(f *field, disabled bool) semantics.Action {
 // outside fields (SelectedText).
 func (t *Tree) EditTextNode(id semantics.NodeID, a semantics.Action, sel *semantics.TextSelection) error {
 	if a == semantics.ActionCopy && t.root != nil && t.liveElement(id) == t.root {
-		if s := t.selectedText(); s != "" {
-			t.writeClipboard(s)
-		}
+		t.copySel()
 		return nil
 	}
 	el, err := t.actionElement(id)

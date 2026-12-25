@@ -56,29 +56,45 @@ func TestTouchHandleDragWork(t *testing.T) {
 	x.touch(platform.PointerUp, px+100, py)
 }
 
-// TestTouchSelectionGone: what the selection is of goes away.
+// TestTouchSelectionGone: what the selection is of goes away, or can no longer
+// be selected.
 func TestTouchSelectionGone(t *testing.T) {
-	var show Setter[bool]
-	x := newInput(t, div(Class("p-4"), Component(func() Node {
-		on, set := UseState(true)
-		if show = set; !on {
-			return nil
-		}
-		return p(Text("one two"))
-	}), p(Text("other"))), 300, 300)
-	x.touch(platform.PointerDown, 25, 28)
-	x.hold(600 * time.Millisecond)
-	x.touch(platform.PointerUp, 25, 28)
-	x.frame()
-	if s := &x.tree().touch; s.ui.handles != 2 || s.ui.items == 0 {
-		t.Fatalf("%+v", s.ui)
-	}
-	show.Set(false)
-	x.b.Drain(x.h)
-	x.frame()
-	x.frame()
-	if s := &x.tree().touch; s.mode != touchNone || s.ui != (touchUI{}) {
-		t.Errorf("left: %v", fmt.Sprintf("%+v", s.ui))
+	text := func(ps ...Child) Node { return p(append(ps, Text("one two"))...) }
+	for _, tc := range []struct {
+		name string
+		then func() Node
+	}{
+		{"removed", func() Node { return nil }},
+		{"invisible", func() Node { return text(Class("invisible")) }},
+		{"inert, as behind a modal dialog", func() Node { return text(Inert(true)) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var show Setter[bool]
+			x := newInput(t, div(Class("p-4"), Component(func() Node {
+				on, set := UseState(true)
+				if show = set; !on {
+					return tc.then()
+				}
+				return text()
+			}), p(Text("other"))), 300, 300)
+			x.touch(platform.PointerDown, 25, 28)
+			x.hold(600 * time.Millisecond)
+			x.touch(platform.PointerUp, 25, 28)
+			x.frame()
+			if s := &x.tree().touch; s.ui.handles != 2 || s.ui.items == 0 {
+				t.Fatalf("%+v", s.ui)
+			}
+			show.Set(false)
+			x.b.Drain(x.h)
+			x.frame()
+			if p := x.tree().handleAt(0); p.X != outOfView {
+				t.Errorf("a handle at %v in the frame that changes the text", p)
+			}
+			x.frame()
+			if s := &x.tree().touch; s.mode != touchNone || s.ui != (touchUI{}) {
+				t.Errorf("left: %+v", s.ui)
+			}
+		})
 	}
 }
 

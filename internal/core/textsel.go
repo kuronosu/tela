@@ -1018,6 +1018,9 @@ func (t *Tree) checkSel() {
 	} else if checkLayout {
 		t.checkHighlights()
 	}
+	if !t.touchValid() {
+		t.touchOff()
+	}
 }
 
 // checkHighlights panics if a walk of the whole range changes a highlight.
@@ -1660,6 +1663,13 @@ func (t *Tree) selectedText() string {
 	return sb.String()
 }
 
+// copySel copies the static selection, if it has any text.
+func (t *Tree) copySel() {
+	if s := t.selectedText(); s != "" {
+		t.writeClipboard(s)
+	}
+}
+
 // SelectedText returns the text of the window's selection of static text
 // as copying it would (Chromium's getSelection().toString()), "" when
 // nothing is selected. A focused text field's selection is its own
@@ -1774,9 +1784,7 @@ func (t *Tree) selKey(e KeyboardEvent) bool {
 	}
 	switch cmd, _ := fieldBinding(t.flavor, true, e, ""); cmd.Kind {
 	case edit.Copy:
-		if txt := t.selectedText(); txt != "" {
-			t.writeClipboard(txt)
-		}
+		t.copySel()
 		return true
 	case edit.SelectAll:
 		t.selectAll()
