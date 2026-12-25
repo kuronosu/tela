@@ -18,6 +18,7 @@ type seat struct {
 	kbd     *kbd // nil without the keyboard capability
 	pointer *protocols.WlPointer
 	shape   *protocols.WpCursorShapeDeviceV1 // nil without wp_cursor_shape_v1
+	cursor  cursorSurface                    // the cursor without it (cursor.go)
 	ptr     pointerState
 	pinch   pinchGesture // pinch.go
 	touch   touchState   // touch.go
@@ -127,6 +128,7 @@ func (s *seat) releasePointer() {
 		s.shape.Destroy()
 		s.shape = nil
 	}
+	s.cursor.destroy()
 	s.releasePinch()
 	if s.pointer.Version() >= 3 {
 		s.pointer.Release()
@@ -252,15 +254,18 @@ func (s *seat) flushPointer() {
 
 // applyCursor shows c while the pointer is over a window of ours. With
 // wp_cursor_shape_v1 any shape works, and CursorNone hides the cursor with
-// wl_pointer.set_cursor(NULL). Without the protocol the cursor is left
-// alone, including for CursorNone, because a hidden cursor could not be
-// restored without loading an xcursor theme (a later task). A locked pointer
-// shows none, whatever c is.
+// wl_pointer.set_cursor(NULL). Without the protocol the images are those of
+// the user's theme (cursor.go). A locked pointer shows none, whatever c is.
 func (s *seat) applyCursor(c platform.Cursor) {
-	if s.pointer == nil || s.shape == nil {
+	if s.pointer == nil {
 		return
 	}
-	if c == platform.CursorNone || s.ptr.locked {
+	hide := c == platform.CursorNone || s.ptr.locked
+	if s.shape == nil {
+		s.applyThemeCursor(c, hide)
+		return
+	}
+	if hide {
 		s.pointer.SetCursor(s.enterSerial, nil, 0, 0)
 		return
 	}

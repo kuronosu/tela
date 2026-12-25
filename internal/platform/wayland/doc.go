@@ -22,15 +22,16 @@
 //     left all of them or they were removed.
 //   - wp_fractional_scale_manager_v1 and wp_viewporter (optional, version
 //     1, used only together): fractional scales (see Scale).
-//   - wp_cursor_shape_manager_v1 (optional): cursors. Without it the cursor
-//     is left to the compositor; loading an xcursor theme is a later task.
+//   - wp_cursor_shape_manager_v1 (optional): cursors. Without it they are
+//     the images of the user's Xcursor theme, on a surface of ours
+//     (cursor.go); without a theme the cursor is left to the compositor.
 //   - zwp_pointer_gestures_v1 (optional, version up to 2): the pinch of a
 //     touchpad, delivered as the wheel with Ctrl (pinch.go). Without it a
 //     pinch does not reach the app.
 //   - zwp_pointer_constraints_v1 and zwp_relative_pointer_manager_v1
 //     (optional, version 1, used only together): the lock of the pointer
 //     (pointerlock.go). Without them LockPointer is refused. Without
-//     wp_cursor_shape_manager_v1 the cursor stays visible.
+//     wp_cursor_shape_manager_v1 nor a cursor theme the cursor stays visible.
 //   - zxdg_decoration_manager_v1 (optional): server-side decorations are
 //     requested for decorated windows, client-side ones for frameless
 //     windows. Without it, or when the compositor picks client-side,
@@ -159,7 +160,8 @@
 // rounded outward. Pointer positions and the text-input cursor rectangle
 // are surface-local, which with a viewport are logical pixels: nothing
 // else changes. Cursors come from wp_cursor_shape_v1, which the compositor
-// draws at the output's scale (there is no client cursor surface).
+// draws at the output's scale, or from the theme at the scale of the cursor's
+// own surface, rounded up (cursor.go).
 //
 // # Clipboard
 //

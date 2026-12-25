@@ -381,3 +381,19 @@ func TestSettingsWithoutPortal(t *testing.T) {
 
 // rgb is the portal accent-color, a (ddd) struct.
 type rgb struct{ R, G, B float64 }
+
+func TestCursorTheme(t *testing.T) {
+	d := &Desktop{}
+	if theme, size := d.CursorTheme(); theme != "" || size != 0 {
+		t.Errorf("before the settings are read: %q, %d", theme, size)
+	}
+	d.settingChanged(nsGnomeInterface, "cursor-theme", "Yaru")
+	d.settingChanged(nsGnomeInterface, "cursor-size", int32(32))
+	if theme, size := d.CursorTheme(); theme != "Yaru" || size != 32 {
+		t.Errorf("%q, %d, want Yaru, 32", theme, size)
+	}
+	d.settingChanged(nsGnomeInterface, "cursor-size", int32(-1))
+	if _, size := d.CursorTheme(); size != 0 {
+		t.Errorf("a negative size gives %d", size)
+	}
+}
