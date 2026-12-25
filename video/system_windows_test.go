@@ -2,6 +2,8 @@ package video_test
 
 import (
 	"errors"
+	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	sound "github.com/kuronosu/tela/internal/video/aac"
@@ -110,5 +112,77 @@ func TestSystemNextSource(t *testing.T) {
 	c.expectFrame(t, "the third", c.Time())
 	if len(c.errs) != 0 {
 		t.Error(c.errs)
+	}
+}
+
+// failing is the decoders of a system that fail after so many packets, each one, and
+// count the frames that they gave. Those of a negative number do not fail.
+type failing struct {
+	media.Platform
+	after  int
+	frames *atomic.Int64
+}
+
+func (f failing) New(t media.Track) (media.Decoder, error) {
+	d, err := f.Platform.New(t)
+	return &failingDecoder{Decoder: d, failing: f}, err
+}
+
+type failingDecoder struct {
+	media.Decoder
+	failing
+}
+
+func (d *failingDecoder) Decode(p media.Packet) ([]media.Frame, error) {
+	if d.after == 0 {
+		return nil, media.ErrFormat
+	}
+	d.after--
+	frames, err := d.Decoder.Decode(p)
+	d.frames.Add(int64(len(frames)))
+	return frames, err
+}
+
+// VP9 and AV1 play with the decoders of Windows too, also in a program with Tela's, as
+// these tests are, around the loop and after seeks. Those take over from one that fails,
+// at once or after some pictures.
+func TestSystemOwnCodecs(t *testing.T) {
+	withSystem(t)
+	for _, c := range []struct {
+		name         string
+		after, steps int // the steps while it fails, whose frames may be late
+	}{{"whole", -1, 0}, {"fails", 0, 0}, {"fails later", 7, 6}} {
+		for _, src := range []string{webm, mp4} {
+			t.Run(c.name+" "+filepath.Base(src), func(t *testing.T) {
+				f := failing{mediafoundation.Video(), c.after, new(atomic.Int64)}
+				codec := media.VP9
+				if src == mp4 {
+					codec = media.AV1
+				}
+				if err := f.Supports(media.Track{Codec: codec, Width: 64, Height: 64}); errors.Is(err, media.ErrUnsupported) {
+					t.Skip(err)
+				}
+				media.SetPlatform(f)
+				p := mount(t, file(t, src), []video.PlayerOption{video.Loop(true)})
+				p.Play()
+				for i := range 14 {
+					p.app.Advance(200 * ms)
+					if i >= c.steps {
+						p.expectFrame(t, "playing", p.Time())
+					}
+				}
+				for _, at := range []float64{1.55, 0.35, 1, 1.85} {
+					p.Seek(at)
+					p.app.Advance(100 * ms)
+					p.expectFrame(t, "a seek", p.Time())
+				}
+				if err := errors.Join(p.errs...); err != nil {
+					t.Error(err)
+				}
+				if n := f.frames.Load(); (n > 0) != (c.after != 0) || c.after > 0 && n > 20 || c.after < 0 && n < 40 {
+					t.Errorf("Windows decoded %d frames", n)
+				}
+			})
+		}
 	}
 }

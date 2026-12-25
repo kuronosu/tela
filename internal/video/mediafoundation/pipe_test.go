@@ -26,6 +26,7 @@ type fake struct {
 	delay  int            // how many outputs it keeps until the drain
 	change map[int]format // the format of the packets from one on
 	empty  int            // how many times it says that there is an output and gives none
+	zero   bool           // the first output after a choose has no time
 	broken map[string]error
 
 	pitch, top int // of the memory of the outputs, if they say it
@@ -113,6 +114,9 @@ func (f *fake) choose() error {
 	}
 	if f.next != nil {
 		f.f, f.next = *f.next, nil
+	}
+	if f.zero {
+		f.has[0].time = 0
 	}
 	return nil
 }
@@ -209,6 +213,35 @@ func TestProtocol(t *testing.T) {
 				t.Errorf("%d restarts, want one for each end", f.restarts)
 			}
 		})
+	}
+}
+
+// The decoder of VP8 loses the time of the first picture of a size. It and that of VP9 give
+// each picture at once, so that one that does not come is a failure, unless it is hidden.
+func TestAtOnce(t *testing.T) {
+	const start = 1 << 40
+	for _, c := range []struct {
+		codec         media.Codec
+		shown, hidden byte // the first byte of a frame
+		keeps         bool
+	}{{media.VP8, 0x10, 0, false}, {media.VP9, 0x82, 0x80, false}, {media.AV1, 0x32, 0x32, true}} {
+		f := &fake{f: nv12(30, 14), change: map[int]format{0: nv12(32, 16)}, zero: c.codec == media.VP8}
+		v := &video{t: f, stream: stream(c.codec)}
+		for i := range int64(3) {
+			ps, err := v.Decode(start+i, []byte{c.shown, 0, 1})
+			if err != nil || len(ps) != 1 || ps[0].At != start+i {
+				t.Errorf("%v: the packet %d: %+v, %v", c.codec, i, ps, err)
+			}
+		}
+		f.delay = 9
+		if ps, err := v.Decode(start+3, []byte{c.hidden, 0, 1}); err != nil || len(ps) != 0 {
+			t.Errorf("%v: a hidden frame: %+v, %v", c.codec, ps, err)
+		}
+		if _, err := v.Decode(start+4, []byte{c.shown, 0, 1}); (err == nil) != c.keeps {
+			t.Errorf("%v: no picture: %v", c.codec, err)
+		}
+		v.Close()
+		f.done(t)
 	}
 }
 
@@ -360,7 +393,11 @@ func TestRefusals(t *testing.T) {
 		want  string
 	}{
 		{media.HEVC, none, "HEVC Video Extensions"},
+		{media.VP8, none, "VP9 Video Extensions"},
+		{media.VP9, none, "VP9 Video Extensions"},
+		{media.AV1, none, "AV1 Video Extension"},
 		{media.HEVC, missing, "Media Feature Pack"},
+		{media.VP9, missing, "Media Feature Pack"},
 		{media.H264, none, "Media Feature Pack"},
 		{media.H264, missing, "Media Feature Pack"},
 		{media.AAC, missing, "Media Feature Pack"},
@@ -382,5 +419,10 @@ func TestRefusals(t *testing.T) {
 	s.BitDepth = 10
 	if _, err := d.Open(s); !errors.Is(err, media.ErrUnsupported) {
 		t.Errorf("H.264 of 10 bits: %v", err)
+	}
+	s = stream(media.VP9)
+	s.Height = 16386
+	if _, err := d.Open(s); !errors.Is(err, media.ErrUnsupported) {
+		t.Errorf("VP9 of 16386 rows: %v", err)
 	}
 }

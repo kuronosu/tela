@@ -1,8 +1,9 @@
-// Package mediafoundation decodes H.264, H.265 and AAC with the decoders of Windows
-// (ADR-415), through Media Foundation's transforms: that of H.264 and that of AAC,
-// which every Windows but an N edition has, and that of H.265, which is the HEVC Video
-// Extensions of the Microsoft Store. They decode on the processor: with Direct3D the
-// pictures would be on the GPU, and Tela's frames are in memory.
+// Package mediafoundation decodes H.264, H.265, VP8, VP9, AV1 and AAC with the decoders
+// of Windows (ADR-415, ADR-422), through Media Foundation's transforms: that of H.264 and
+// that of AAC, which every Windows but an N edition has, and those of the extensions of
+// the Microsoft Store: HEVC Video Extensions, VP9 Video Extensions, which decode VP8 too,
+// and AV1 Video Extension. They decode on the processor: with Direct3D the pictures would
+// be on the GPU, and Tela's frames are in memory.
 //
 // Only the calls are Windows'. The rest is here for the tests of every system.
 //
@@ -13,6 +14,7 @@ package mediafoundation
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/kuronosu/tela/internal/mfapi"
 	"github.com/kuronosu/tela/internal/video/media"
@@ -126,6 +128,15 @@ func finish(t transform, use func(output) error) error {
 	return t.restart()
 }
 
+// extensions are the names in the Microsoft Store of the decoders that Windows may not
+// have.
+var extensions = map[media.Codec]string{
+	media.HEVC: "HEVC Video Extensions",
+	media.VP8:  "VP9 Video Extensions",
+	media.VP9:  "VP9 Video Extensions",
+	media.AV1:  "AV1 Video Extension",
+}
+
 // refusal says why Windows has no decoder and what to do about it, for an error of
 // opening one.
 func refusal(codec media.Codec, err error) error {
@@ -133,8 +144,8 @@ func refusal(codec media.Codec, err error) error {
 	switch {
 	case !missing && !errors.Is(err, mfapi.ECodecNotFound):
 		return err
-	case !missing && codec == media.HEVC:
-		return media.ErrPlatform{Why: `Windows has no decoder for it: install "HEVC Video Extensions" from the Microsoft Store`}
+	case !missing && extensions[codec] != "":
+		return media.ErrPlatform{Why: fmt.Sprintf("Windows has no decoder for it: install %q from the Microsoft Store", extensions[codec])}
 	}
 	return media.ErrPlatform{Why: "this edition of Windows has no decoder for it: install the Media Feature Pack, in the optional features of Windows' Settings, and restart"}
 }

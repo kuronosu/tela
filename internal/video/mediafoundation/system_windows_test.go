@@ -8,6 +8,7 @@ import (
 	"github.com/kuronosu/tela/internal/mfapi"
 	"github.com/kuronosu/tela/internal/video/aac"
 	"github.com/kuronosu/tela/internal/video/aac/aactest"
+	"github.com/kuronosu/tela/internal/video/head"
 	"github.com/kuronosu/tela/internal/video/media"
 	"github.com/kuronosu/tela/internal/video/nal"
 	"github.com/kuronosu/tela/internal/video/sysdec"
@@ -97,11 +98,15 @@ func TestReferences(t *testing.T) {
 			}
 		}
 	}
-	for _, clip := range []string{"h264-high.mp4", "h265-main10.mp4", "h264-sizes.mp4"} {
+	for _, clip := range []string{"h264-high.mp4", "h265-main10.mp4", "h264-sizes.mp4", "vp8.webm", "vp9-10bit.mp4", "av1.mp4"} {
 		track, ps := sysdectest.Read(t, "../sysdec/testdata/"+clip)
-		params, err := nal.Parse(track)
-		if err != nil {
-			t.Fatal(err)
+		units := track.Codec == media.H264 || track.Codec == media.HEVC
+		params := head.Parse(track)
+		if units {
+			var err error
+			if params, err = nal.Parse(track); err != nil {
+				t.Fatal(err)
+			}
 		}
 		s := sysdec.Stream{Params: params, Codec: track.Codec}
 		m, held := hold(openVideo(s))
@@ -111,7 +116,11 @@ func TestReferences(t *testing.T) {
 			data = append(append(data, 0, 0, 0, 1), set...)
 		}
 		for i, p := range ps {
-			data, _ = nal.AnnexB(data, p.Data, params.LengthSize)
+			if units {
+				data, _ = nal.AnnexB(data, p.Data, params.LengthSize)
+			} else {
+				data = append(data, p.Data...)
+			}
 			pictures, err := v.Decode(int64(i), data)
 			if err != nil {
 				t.Fatal(err)
@@ -129,7 +138,7 @@ func TestReferences(t *testing.T) {
 			}
 		}
 		v.Close()
-		if len(held) < 2 {
+		if len(held) < 2 && track.Codec != media.AV1 { // whose decoder makes its own
 			t.Errorf("%s: the sample was not seen", clip)
 		}
 		count(clip, held)

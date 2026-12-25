@@ -10,7 +10,7 @@ import (
 	"github.com/kuronosu/tela/internal/video/sysdec"
 )
 
-// Video returns the decoders of H.264 and H.265 of Windows, for media.SetPlatform.
+// Video returns the decoders of video of Windows, for media.SetPlatform.
 // It loads nothing before the first track.
 func Video() media.Platform { return newVideo(openVideo).Platform() }
 
@@ -35,6 +35,17 @@ func open(category, major, subtype mfapi.GUID, in mfapi.MediaType, want func(mfa
 		return nil, err
 	}
 	m := &machine{t: t, want: want}
+	if major == mfapi.Video {
+		// Else that of H.264 gives the first frame after some twenty packets, also of a
+		// stream whose frames are in order; it sorts them still. That of AV1, which reads
+		// this with the input format, decodes several at once: more pictures a second,
+		// for twice the processor each, and after damage it fails at any packet. One that
+		// does not have it goes on without it.
+		if a := t.Attributes(); a.Object != 0 {
+			_ = a.SetUINT32(&mfapi.LowLatency, 1)
+			a.Release()
+		}
+	}
 	if err = t.SetInput(in); err == nil {
 		err = m.choose()
 	}
@@ -48,14 +59,20 @@ func open(category, major, subtype mfapi.GUID, in mfapi.MediaType, want func(mfa
 	return m, nil
 }
 
+// subtypes are the names of the codecs in Media Foundation.
+var subtypes = map[media.Codec]string{
+	media.H264: "H264",
+	media.HEVC: "HEVC",
+	media.VP8:  "VP80",
+	media.VP9:  "VP90",
+	media.AV1:  "AV01",
+}
+
 func openVideo(s sysdec.Stream) (transform, error) {
 	if err := mfapi.StartTransforms(); err != nil {
 		return nil, err
 	}
-	subtype := mfapi.FourCC("H264")
-	if s.Codec == media.HEVC {
-		subtype = mfapi.FourCC("HEVC")
-	}
+	subtype := mfapi.FourCC(subtypes[s.Codec])
 	in, err := mfapi.NewVideoType(subtype)
 	if err != nil {
 		return nil, err
@@ -78,13 +95,6 @@ func openVideo(s sysdec.Stream) (transform, error) {
 	})
 	if err != nil {
 		return nil, err
-	}
-	// Else that of H.264 gives the first frame after some twenty packets, also of a
-	// stream whose frames are in order. It sorts them still. One that does not have it
-	// goes on without it.
-	if a := m.t.Attributes(); a.Object != 0 {
-		_ = a.SetUINT32(&mfapi.LowLatency, 1)
-		a.Release()
 	}
 	return m, nil
 }
