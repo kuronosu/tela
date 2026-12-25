@@ -33,11 +33,13 @@ const numberFormatsFile = "numberFormats.json"
 // currencySpacing is root.xml's alias to the Latin data of the locale that
 // asks (source="locale").
 type numberSystemDigest struct {
-	Decimal         string `json:"decimal"`
-	Group           string `json:"group"`
-	MinusSign       string `json:"minusSign"`
-	PlusSign        string `json:"plusSign"`
-	PercentSign     string `json:"percentSign"`
+	Decimal     string `json:"decimal"`
+	Group       string `json:"group"`
+	MinusSign   string `json:"minusSign"`
+	PlusSign    string `json:"plusSign"`
+	PercentSign string `json:"percentSign"`
+	// PerMille is perMille when it is not "‰".
+	PerMille        string `json:"perMille,omitempty"`
 	Exponential     string `json:"exponential"`
 	Infinity        string `json:"infinity"`
 	NaN             string `json:"nan"`
@@ -107,6 +109,10 @@ func digestNumbers(nums map[string]any) (numberDigest, error) {
 				return d, err
 			}
 		}
+		if sd.PerMille, err = str(syms, key, "perMille"); err != nil {
+			return d, err
+		}
+		sd.PerMille = otherPerMille(sd.PerMille)
 		sd.CurrencyDecimal, _ = syms["currencyDecimal"].(string)
 		sd.CurrencyGroup, _ = syms["currencyGroup"].(string)
 		formats := func(kind string) (map[string]any, error) {
@@ -144,6 +150,14 @@ func digestNumbers(nums map[string]any) (numberDigest, error) {
 		return d, fmt.Errorf("no symbols")
 	}
 	return d, nil
+}
+
+// otherPerMille returns a per mille sign that is not the usual one, else "".
+func otherPerMille(s string) string {
+	if s == "‰" {
+		return ""
+	}
+	return s
 }
 
 // currencySpacing checks a currencySpacing object and returns its
@@ -318,6 +332,7 @@ func parsePattern(p string) (pattern, error) {
 type numberRec struct {
 	decimal, group, minus, plus, percent, exponential, infinity, nan string
 	currencyDecimal, currencyGroup, spacing                          string
+	perMille                                                         string
 	decimalPat, percentPat, currencyPat, accountingPat               int
 	minGroup                                                         int
 }
@@ -353,6 +368,7 @@ func numberRecord(minGroup string, sd numberSystemDigest, pp *patternPool) (numb
 		decimal: sd.Decimal, group: sd.Group, minus: sd.MinusSign, plus: sd.PlusSign,
 		percent: sd.PercentSign, exponential: sd.Exponential, infinity: sd.Infinity, nan: sd.NaN,
 		currencyDecimal: sd.CurrencyDecimal, currencyGroup: sd.CurrencyGroup, spacing: sd.CurrencySpacing,
+		perMille: sd.PerMille,
 	}
 	if minGroup != "" {
 		n, err := strconv.Atoi(minGroup)
@@ -487,6 +503,15 @@ func generateNumberFormats(dir string) ([]byte, error) {
 			k, r.decimal, r.group, r.minus, r.plus, r.percent, r.exponential, r.infinity, r.nan,
 			r.currencyDecimal, r.currencyGroup, r.spacing,
 			r.decimalPat, r.percentPat, r.currencyPat, r.accountingPat, r.minGroup)
+	}
+	b.WriteString("}\n\n")
+	b.WriteString("// perMilleSymbols are the per mille signs of numberTable's rows whose sign is\n")
+	b.WriteString("// not \"\u2030\".\n")
+	b.WriteString("var perMilleSymbols = map[string]string{\n")
+	for _, k := range keys {
+		if s := table[k].perMille; s != "" {
+			fmt.Fprintf(&b, "\t%q: %q,\n", k, s)
+		}
 	}
 	b.WriteString("}\n")
 	return format.Source(b.Bytes())

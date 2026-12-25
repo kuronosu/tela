@@ -567,6 +567,7 @@ type rootNumbers struct {
 			Decimal     string    `xml:"decimal"`
 			Group       string    `xml:"group"`
 			PercentSign string    `xml:"percentSign"`
+			PerMille    string    `xml:"perMille"`
 			PlusSign    string    `xml:"plusSign"`
 			MinusSign   string    `xml:"minusSign"`
 			Exponential string    `xml:"exponential"`
@@ -659,7 +660,7 @@ func fetchRootSystems(formats map[string]numberDigest, tag string) error {
 			continue
 		}
 		sd := numberSystemDigest{Decimal: s.Decimal, Group: s.Group, MinusSign: s.MinusSign, PlusSign: s.PlusSign,
-			PercentSign: s.PercentSign, Exponential: s.Exponential, Infinity: s.Infinity, NaN: s.NaN}
+			PercentSign: s.PercentSign, PerMille: otherPerMille(s.PerMille), Exponential: s.Exponential, Infinity: s.Infinity, NaN: s.NaN}
 		var err error
 		for _, f := range []struct {
 			dst  *string
@@ -801,7 +802,7 @@ func generateCurrencies(dir string) ([]byte, error) {
 			continue
 		}
 		if f["_rounding"] != "0" {
-			return nil, fmt.Errorf("%s: %s rounds to increments of %s; the runtime has no rounding increments", currencyDataFile, code, f["_rounding"])
+			return nil, fmt.Errorf("%s: %s rounds to increments of %s, which the runtime applies only to cash", currencyDataFile, code, f["_rounding"])
 		}
 		d, err := strconv.Atoi(f["_digits"])
 		if err != nil || d < 0 || d > 9 || len(code) != 3 {
@@ -809,6 +810,30 @@ func generateCurrencies(dir string) ([]byte, error) {
 		}
 		if d != 2 {
 			fmt.Fprintf(&digits, "%s%d", code, d)
+		}
+	}
+	// Cash amounts: the digits and, in units of the last one, the increment
+	// of the currencies whose cash differs.
+	var cash strings.Builder
+	for _, code := range sortedKeysOf(fr) {
+		f := fr[code]
+		if f["_cashDigits"] == "" && f["_cashRounding"] == "" || code == "DEFAULT" {
+			continue
+		}
+		digits, rounding := f["_cashDigits"], f["_cashRounding"]
+		if digits == "" {
+			digits = f["_digits"]
+		}
+		if rounding == "" {
+			rounding = "0"
+		}
+		d, errD := strconv.Atoi(digits)
+		r, errR := strconv.Atoi(rounding)
+		if errD != nil || errR != nil || d < 0 || d > 9 || r < 0 || r > 99 {
+			return nil, fmt.Errorf("%s: %s has cash digits %q and rounding %q", currencyDataFile, code, digits, rounding)
+		}
+		if digits != f["_digits"] || r != 0 {
+			fmt.Fprintf(&cash, "%s%d%02d", code, d, r)
 		}
 	}
 	var regions strings.Builder
@@ -879,6 +904,10 @@ func generateCurrencies(dir string) ([]byte, error) {
 	b.WriteString("// currencyDigits lists the currencies whose minor unit is not 2 digits: the\n")
 	b.WriteString("// code and the digits (CLDR's supplemental currencyData fractions), sorted.\n")
 	fmt.Fprintf(&b, "const currencyDigits = %q\n\n", digits.String())
+	b.WriteString("// currencyCash lists the currencies whose cash amounts differ: the code, the\n")
+	b.WriteString("// digits and, in two digits, the increment in units of the last one (00:\n")
+	b.WriteString("// none), sorted (currencyData's _cashDigits and _cashRounding).\n")
+	fmt.Fprintf(&b, "const currencyCash = %q\n\n", cash.String())
 	b.WriteString("// regionCurrencies lists the current currency of each region: the region's\n")
 	b.WriteString("// code and the currency's, sorted (the first current tender of currencyData).\n")
 	b.WriteString("const regionCurrencies = \"\" +\n")

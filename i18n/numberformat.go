@@ -118,6 +118,23 @@ func (d *locData) numbersIn(sys string) *numberLocale {
 	return v.(*numberLocale)
 }
 
+// perMille returns the locale's per mille sign in a numbering system, from
+// the row lookupRow finds its symbols in.
+func (d *locData) perMille(sys string) string {
+	for _, name := range append(localeChain(d.tag), "und") {
+		if _, ok := numberTable[name+"/"+sys]; ok {
+			if s, ok := perMilleSymbols[name+"/"+sys]; ok {
+				return s
+			}
+			return "‰"
+		}
+	}
+	if sys != "latn" {
+		return d.perMille("latn")
+	}
+	return "‰"
+}
+
 // replaceDigits writes the ASCII digits of s with digits (nil: as they
 // are).
 func replaceDigits(s string, digits []string) string {
@@ -219,6 +236,53 @@ func (d decimal) trimmed() decimal {
 		return decimal{}
 	}
 	return decimal{k, d.exp}
+}
+
+// roundTo rounds d to a multiple of inc × 10^pos, inc below 10^9, as
+// roundAt does to one of 10^pos.
+func (d decimal) roundTo(inc uint64, pos int, m Rounding, neg bool) decimal {
+	if d.isZero() {
+		return d
+	}
+	ip, fp := d.shift(-pos).split()
+	// Long division: d is quo × inc + rem.fp units of 10^pos.
+	quo := make([]byte, len(ip))
+	var rem uint64
+	for i := range quo {
+		rem = rem*10 + uint64(ip[i]-'0')
+		quo[i] = '0' + byte(rem/inc)
+		rem %= inc
+	}
+	if rem == 0 && fp == "" {
+		return d
+	}
+	// What is dropped, rem.fp, against half of inc.
+	half := -1
+	switch {
+	case 2*rem > inc || 2*rem == inc && fp != "":
+		half = 1
+	case 2*rem == inc:
+		half = 0
+	case 2*rem+1 == inc && fp > "5":
+		half = 1
+	case 2*rem+1 == inc && fp == "5":
+		half = 0
+	}
+	up := uint64(0)
+	if roundsAway(m, neg, half, (quo[len(quo)-1]-'0')%2 == 1) {
+		up = 1
+	}
+	// (quo + up) × inc, from the last digit.
+	carry := up * inc
+	for i := len(quo) - 1; i >= 0; i-- {
+		v := uint64(quo[i]-'0')*inc + carry
+		quo[i], carry = '0'+byte(v%10), v/10
+	}
+	s := string(quo)
+	if carry > 0 {
+		s = strconv.FormatUint(carry, 10) + s
+	}
+	return decimalOf(s, len(s)).shift(pos)
 }
 
 // roundsAway says whether a rounding mode moves a number away from zero
@@ -339,7 +403,8 @@ func toNum(v any) num {
 // roundingPriority "morePrecision") both, keeping the more precise.
 type rounding struct {
 	minFrac, maxFrac int
-	minSig, maxSig   int // 0: fraction digits only
+	minSig, maxSig   int    // 0: fraction digits only
+	increment        uint64 // rounds to a multiple of it over 10^maxFrac; 0: none
 	morePrecision    bool
 	mode             Rounding
 }
@@ -348,6 +413,13 @@ type rounding struct {
 // SetNumberFormatDigitOptions does; currencyDigits are the currency's
 // minor unit digits when the number is an amount.
 func roundingOf(c numberConfig, currencyDigits int, isAmount bool) rounding {
+	if c.cash && c.currency != "" {
+		digits, inc := cashOf(c.currency)
+		return rounding{mode: c.rounding, minFrac: digits, maxFrac: digits, increment: inc}
+	}
+	if c.increment > 0 {
+		return rounding{mode: c.rounding, minFrac: c.incrementDigits, maxFrac: c.incrementDigits, increment: c.increment}
+	}
 	if c.minSig > 0 || c.maxSig > 0 {
 		lo, hi := max(c.minSig, 1), c.maxSig
 		if hi == 0 {
@@ -380,6 +452,8 @@ func roundingOf(c numberConfig, currencyDigits int, isAmount bool) rounding {
 // apply rounds d.
 func (r rounding) apply(d decimal, neg bool) decimal {
 	switch {
+	case r.increment > 0:
+		return d.roundTo(r.increment, -r.maxFrac, r.mode, neg)
 	case r.morePrecision:
 		return d.roundAt(min(-r.maxFrac, d.magnitude()-r.maxSig+1), r.mode, neg)
 	case r.maxSig > 0:
@@ -543,6 +617,11 @@ type formatted struct {
 func (d *locData) formatNumber(v any, c numberConfig) string {
 	n := toNum(v)
 	nl := d.numbersIn(c.numbering)
+	if c.permille {
+		per := *nl
+		per.percent = d.perMille(nl.sys)
+		nl = &per
+	}
 	if c.style == styleCurrency && c.currencyDisplay == CurrencyName {
 		return c.currencyName(d, n, c, nl)
 	}
@@ -615,25 +694,57 @@ func (d *locData) digitsOf(n num, c numberConfig, nl *numberLocale, p *numberPat
 			e += step
 			q = r.apply(v.shift(-e), n.neg)
 		}
-		if q.isZero() {
-			e = 0
-		}
 		ip, fp := r.fraction(q)
+		ip, shown := c.integerDigits(ip, fp)
 		var b strings.Builder
 		// ICU groups the mantissa too (tok's two-digit groups: "1 23,456E3").
 		b.WriteString(nl.body(ip, fp, groupingOf(c.grouping, p, int(nl.minGroup), false), amount))
 		b.WriteString(nl.exponential)
-		if e < 0 {
+		// As ICU's, the exponent shows a plus sign only when it always
+		// shows one: sign-except-zero is as the default.
+		switch {
+		case c.exponentSign == SignNever:
+		case e < 0:
 			b.WriteString(nl.minus)
-			e = -e
+		case c.exponentSign == SignAlways:
+			b.WriteString(nl.plus)
 		}
-		b.WriteString(replaceDigits(strconv.Itoa(e), nl.digits))
-		return formatted{body: b.String(), zero: q.isZero(), ip: ip, fp: fp}
+		exp := strconv.Itoa(max(e, -e))
+		if len(exp) < c.exponentDigits {
+			exp = strings.Repeat("0", c.exponentDigits-len(exp)) + exp
+		}
+		b.WriteString(replaceDigits(exp, nl.digits))
+		return formatted{body: b.String(), zero: q.isZero(), ip: shown, fp: fp}
 	}
 	q := r.apply(v, n.neg)
 	ip, fp := r.fraction(q)
+	ip, shown := c.integerDigits(ip, fp)
 	g := groupingOf(c.grouping, p, int(nl.minGroup), false)
-	return formatted{body: nl.body(ip, fp, g, amount), zero: q.isZero(), ip: ip, fp: fp}
+	return formatted{body: nl.body(ip, fp, g, amount), zero: q.isZero(), ip: shown, fp: fp}
+}
+
+// integerDigits applies a skeleton's integer width to the integer digits ip
+// of a number with the fraction fp: leading zeros up to the minimum, and
+// only the last ones beyond the maximum. It returns what is written and what
+// plural rules read, "0" when nothing is written.
+func (c *numberConfig) integerDigits(ip, fp string) (written, shown string) {
+	if !c.integerWidth {
+		return ip, ip
+	}
+	if c.maxInteger >= 0 && len(ip) > c.maxInteger {
+		ip = ip[len(ip)-c.maxInteger:]
+	}
+	ip = strings.TrimLeft(ip, "0")
+	if len(ip) < c.minInteger {
+		ip = strings.Repeat("0", c.minInteger-len(ip)) + ip
+	}
+	switch {
+	case ip != "":
+		return ip, ip
+	case fp == "":
+		return "0", "0"
+	}
+	return "", "0"
 }
 
 // floorTo rounds n down to a multiple of step.

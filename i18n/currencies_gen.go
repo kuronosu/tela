@@ -9,6 +9,11 @@ package i18n
 // code and the digits (CLDR's supplemental currencyData fractions), sorted.
 const currencyDigits = "ADP0AFN0ALL0BHD3BIF0BYR0CLF4CLP0COP0DJF0ESP0GNF0HUF0IDR0IQD0IRR0ISK0ITL0JOD3JPY0KMF0KPW0KRW0KWD3LAK0LBP0LUF0LYD3MGA0MGF0MMK0MRO0OMR3PKR0PYG0RSD0RWF0SLL0SOS0STD0SYP0TMM0TND3TRL0UGX0UYI0UYW4VND0VUV0XAF0XOF0XPF0YER0ZMK0ZWD0"
 
+// currencyCash lists the currencies whose cash amounts differ: the code, the
+// digits and, in two digits, the increment in units of the last one (00:
+// none), sorted (currencyData's _cashDigits and _cashRounding).
+const currencyCash = "AMD000CAD205CHF205CRC000CZK000DKK250GYD000HUF005MNT000MUR000NOK000SEK000TWD000TZS000UZS000VEF000"
+
 // regionCurrencies lists the current currency of each region: the region's
 // code and the currency's, sorted (the first current tender of currencyData).
 const regionCurrencies = "" +

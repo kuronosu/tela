@@ -203,6 +203,17 @@ type numberConfig struct {
 	numbering        string // a numbering system of a skeleton ("" the locale's)
 	rounding         Rounding
 
+	// What only skeletons set.
+	permille        bool   // stylePercent with the per mille sign
+	cash            bool   // the currency's cash digits and increment
+	increment       uint64 // rounds to a multiple of it over 10^incrementDigits
+	incrementDigits int
+	integerWidth    bool // minInteger and maxInteger (-1: any) digits
+	minInteger      int
+	maxInteger      int
+	exponentDigits  int // at least
+	exponentSign    SignDisplayMode
+
 	// The formats with much data (400 KB of symbols, names and patterns in
 	// every locale) are set by what asks for them, setCurrency,
 	// setCurrencyDisplay and setNotation, and called through these fields:
