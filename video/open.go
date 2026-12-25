@@ -19,11 +19,10 @@ var (
 	// ErrFormat: the data is not a video in a format this package reads
 	// (WebM, Matroska, MP4, IVF), or is damaged.
 	ErrFormat = media.ErrFormat
-	// ErrUnsupported: the data is a video with a codec or a feature this
-	// package does not have, such as H.264 where the system does not decode it, or
-	// whose decoder the app did not import (video/vp8, video/vp9, video/av1,
-	// or video/codecs for the three), or, in a browser that has none, a program
-	// built without it (tela build -web -codecs).
+	// ErrUnsupported: the data is a video with a codec or a feature that
+	// neither the platform nor the program decodes, such as VP9 on a Linux
+	// without ffmpeg in a program without Tela's decoders (tela build -codecs,
+	// or video/codecs).
 	ErrUnsupported = media.ErrUnsupported
 	// ErrNotSeekable: a [Stream] of a file that cannot be played without
 	// going back, such as an MP4 whose index is at its end.
@@ -51,8 +50,8 @@ type contents struct {
 }
 
 // choose picks the tracks of a file: of each kind the default one, or the
-// first. A video track of a codec that neither Tela nor the system decodes, or
-// whose decoder the app did not import, is an error; a sound that neither
+// first. A video track that neither the system nor a decoder of the program
+// decodes is an error; a sound that neither
 // decodes is left aside, and the video plays without it. It may block, not for
 // the UI thread (media.Check).
 func choose(tracks []media.Track) (contents, error) {

@@ -225,9 +225,8 @@ type videoCtl struct {
 // the time, the volume with a mute button and a fullscreen button, a big
 // play button before it starts, a spinner while it waits for data, and a
 // message with a retry button when it does not play. The application makes
-// the player with video.UsePlayer (and imports the codecs it plays,
-// video/codecs for the three) and gives it here; the player's own state
-// drives the controls.
+// the player with video.UsePlayer (package video says which decoders it plays
+// with) and gives it here; the player's own state drives the controls.
 //
 //	func Trailer() tela.Node {
 //	    v := video.UsePlayer(video.Path("clips/trailer.webm"))

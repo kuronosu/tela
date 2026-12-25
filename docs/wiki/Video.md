@@ -9,10 +9,7 @@ The player has the names and the rules of HTML's `<video>` element, which are
 those of `audio.UsePlayer` with two more:
 
 ```go
-import (
-	"github.com/kuronosu/tela/video"
-	_ "github.com/kuronosu/tela/video/codecs" // VP8, VP9 and AV1
-)
+import "github.com/kuronosu/tela/video"
 
 func Trailer() tela.Node {
 	v := video.UsePlayer(video.Path("clips/trailer.webm"))
@@ -75,19 +72,18 @@ dropped.
 
 ## Codecs and sources
 
-The decoders are not linked unless the app imports them: `video/vp8`,
-`video/vp9`, `video/av1`, or `video/codecs` for the three (what each adds to
-the binary, and how fast it decodes, is in
-[their documentation](https://pkg.go.dev/github.com/kuronosu/tela/video/codecs)).
-A file of a codec that is not imported sets `Err` to an error that names the
-import. In a browser they are [left out](#in-a-browser) unless you ask for them.
+`video` plays with the decoders of the platform, and nothing is imported:
 
-**H.264, HEVC and AAC** need no import: the system decodes them, on Windows, on macOS,
-[on Linux](#on-linux) and [in a browser](#in-a-browser). Windows has H.264 (of
-8 bits) and AAC, an N edition with its Media Feature Pack, and HEVC with "HEVC Video
-Extensions" from the Microsoft Store. Without a decoder they set `Err`, which says
-what is missing (`errors.Is(err, video.ErrUnsupported)`): files of your own play
-everywhere as VP9, `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`.
+| | VP8, VP9 and AV1 | H.264, HEVC and AAC |
+|---|---|---|
+| [Browser](#in-a-browser) | Its own, on https or localhost | Those it has, on https or localhost |
+| Windows | With the free "VP9 Video Extensions" and "AV1 Video Extension" of the Microsoft Store, which many PCs already have | H.264 (of 8 bits) and AAC; HEVC with "HEVC Video Extensions"; an N edition needs its Media Feature Pack |
+| [Linux](#on-linux) | With the `ffmpeg` program | With the `ffmpeg` program |
+| macOS | VP9; AV1 only on a Mac with hardware for it; not VP8 | Yes |
+
+Without a decoder a video sets `Err`, which says what is missing
+(`errors.Is(err, video.ErrUnsupported)`). Files of your own play on most machines
+as VP9: `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`.
 
 A sound that is not decoded is left out
 with a dev warning, which says why, and the picture plays alone. Of several tracks of a kind, the default one plays.
@@ -99,6 +95,27 @@ writes it, IVF, and an MP4 whose index comes first (ffmpeg's
 `video.ErrNotSeekable`. A stream does not seek or loop. A `Live`, for a broadcast or
 a camera, is a `Stream` whose connection `Pause` ends: `Play` opens another and
 shows what is on now, and the last frame stays until it comes.
+
+### Tela's decoders
+
+Tela has decoders of VP8, VP9 and AV1 of its own, in Go, as a fallback. A program
+has none unless you ask:
+
+```bash
+tela build -codecs ./cmd/app    # also tela run, tela dev and tela package
+```
+
+**Ask for them when the app must play VP8, VP9 or AV1 on a Linux without `ffmpeg`
+or a Windows without the extensions.** The same goes for a Mac without the decoder
+and a page over plain http. They come behind the platform's, which still play
+first, and take over when those fail. Nothing changes in the app's code. `-codecs`
+sets the build tag `telacodecs`, which `go build` takes too.
+
+On a desktop, importing `video/codecs` does the same, and `video/vp8`, `video/vp9`
+or `video/av1` adds one alone. A program for a browser has them only with the flag.
+What each adds to the binary, and how fast it decodes, is in
+[their documentation](https://pkg.go.dev/github.com/kuronosu/tela/video/codecs).
+H.264, HEVC and AAC have none.
 
 ## Media keys
 
@@ -113,7 +130,7 @@ video.UseMediaSession(v, video.MediaSession{Title: p.Title, OnNext: p.Next})
 
 ## On Linux
 
-Linux has no decoder of its own for H.264, HEVC and AAC, so the `ffmpeg` program
+Linux has no decoder of its own for these codecs, so the `ffmpeg` program
 decodes them, 4.4 or later, if it is installed: `apt install ffmpeg`,
 `pacman -S ffmpeg`, and on Fedora the one of RPM Fusion for HEVC. Your program stays
 static, and one that opens no such file runs nothing.
@@ -140,12 +157,11 @@ the picture. Nothing changes in the app's code.
 
 - **Serve the page over https, or from localhost.** A browser gives its decoders
   only to a secure page. On another a video sets `Err` to an error that says why.
-- **Tela's decoders are not in the program**, though the app imports them, unless
-  the build asks: `tela build -web -codecs` (also in `tela package`, `run` and
-  `dev`; for `go build`, `-tags telacodecs`). The three of `video/codecs` add
-  about 0.5 MB compressed. They play VP8, VP9 and AV1 on a page over plain http
-  and in a browser without WebCodecs, too slowly for 1080p, and take over when the
-  browser's fail. H.264 and HEVC have nothing behind them.
+- **[Tela's decoders](#telas-decoders) are in the program only with**
+  `tela build -web -codecs`, though the app imports them. They add about 0.5 MB
+  compressed, play VP8, VP9 and AV1 on a page over plain http and in a browser
+  without WebCodecs, too slowly for 1080p, and take over when the browser's fail.
+  H.264 and HEVC have nothing behind them.
 - **AAC has nothing behind it**: on a page over plain http, or in a browser
   without it (Safari before 26 has no `AudioDecoder`), the picture plays without
   sound and a dev warning says why. Opus and Vorbis always play.
@@ -158,8 +174,9 @@ each frame, which takes about 90 ms at 1080p: use a smaller video.
 
 A paused player runs nothing: no goroutine, no timer, no frame. One that plays
 keeps a few decoded frames ahead (about 25 MB at 1080p). A 1080p VP9 video at 30
-frames a second, in a 1280x720 window, takes about half of one core of an i5-10400
-with the GPU renderer, and one and a half with the CPU rasterizer.
+frames a second, in a 1280x720 window, with Tela's decoder, takes about half of one
+core of an i5-10400 with the GPU renderer, and one and a half with the CPU
+rasterizer.
 
 ## Testing
 
@@ -183,7 +200,8 @@ if st := app.TextureStats(telatest.ByTestID("video")); st.Shown == 0 {
 
 A video that plays is pending as `telatest.PendingVideo`. Its sound is in
 `app.Audio().Sounds()`; a video without sound opens none. The headless captures
-(`tela snapshot`, `telatest.Render`) show its first frame.
+(`tela snapshot`, `telatest.Render`) show its first frame. A test that runs where
+the platform may have no decoder imports `video/codecs`.
 
 ## What is not there
 

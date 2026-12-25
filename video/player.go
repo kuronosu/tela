@@ -49,7 +49,7 @@ type Player struct {
 	// Tags is what the file says about itself: its title.
 	Tags *tela.Value[Tags]
 	// Err is why it does not play, nil if nothing failed: the source cannot be
-	// opened, its codec is not supported or not imported. Play tries again.
+	// opened, or nothing decodes its codec. Play tries again.
 	Err *tela.Value[error]
 
 	sound *audio.Player

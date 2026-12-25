@@ -12,7 +12,6 @@ import (
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/video"
-	_ "github.com/kuronosu/tela/video/codecs" // VP8, VP9 and AV1
 )
 
 func Trailer() tela.Node {
@@ -23,7 +22,7 @@ func Trailer() tela.Node {
 
 Controls of your own: read the time in `TextFn` or a slider's `ValueSource`, never `Get()` in the build (it builds ten times a second). A seek bar seeks on `OnValueCommit` (a `[]float64`), not on each `OnValueChange` (a seek restarts the sound), and its `Max` is `v.Duration.Latest()` only when that is above 0 and not `+Inf` (a stream); `kit.Video` does all this.
 
-**Codecs are imports.** Without `video/vp8`, `video/vp9`, `video/av1` (or `video/codecs` for the three) a file of that codec sets `Err` to an error that names the import. H.264, HEVC and AAC need none: the system decodes them, on Windows (HEVC with an extension of its Store), on macOS, on Linux with the `ffmpeg` program installed (`apt install ffmpeg`) and in a browser (https or localhost). A browser decodes VP8, VP9 and AV1 too, and a web program has Tela's decoders only when built with `tela build -web -codecs` (pages over plain http). Without a decoder, `errors.Is(err, video.ErrUnsupported)`: convert your own files with `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`. Sound: Opus and Vorbis; an AAC track without a decoder is left out with a dev warning.
+**Decoders are the platform's**, with nothing to import: the browser's (https or localhost); on Linux the `ffmpeg` program; on Windows extensions of the Microsoft Store for VP9, AV1 and HEVC; on macOS no VP8, and AV1 needs hardware. Tela's VP8, VP9 and AV1 are a fallback: `tela build -codecs` (also `run`, `dev`, `package`), or on a desktop import `video/codecs`. Without a decoder, `errors.Is(err, video.ErrUnsupported)`: convert your own files with `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`. Sound: Opus and Vorbis; an AAC track without a decoder is left out with a dev warning.
 
 **The picture.** `View` is an `h.Texture` with `object-contain` and, once known, the video's ratio (`aspect-[W/H]`), so one size (`w-full`) sizes it; give it a background. Props after it win. `v.Texture()` is the texture for an `h.Texture` of your own. Before the first frame it shows its background; mounted, it shows the first frame.
 
@@ -46,6 +45,7 @@ import (
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/telatest"
 	"github.com/kuronosu/tela/video"
+	_ "github.com/kuronosu/tela/video/codecs" // on any machine
 )
 
 func TestTrailer(t *testing.T) {
@@ -72,4 +72,4 @@ func TestTrailer(t *testing.T) {
 
 ## Common mistakes
 
-- **No codec imported.** Symptom: `Err` says "no decoder for VP9". Cause: `video` links no decoder by itself. Fix: `import _ "github.com/kuronosu/tela/video/codecs"` (or the one codec). (lint: no)
+- **No decoder.** Symptom: `Err` says "no decoder for VP9". Cause: the platform has none, as Linux without `ffmpeg`. Fix: `tela build -codecs`, or import `video/codecs`. (lint: no)

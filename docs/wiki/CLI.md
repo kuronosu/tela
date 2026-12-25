@@ -360,7 +360,7 @@ elsewhere (a transform, scrolled content) also has `bounds`, which is what
 ## tela dev
 
 ```text
-tela dev [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-v] [pkg [args...]]
+tela dev [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-codecs] [-v] [pkg [args...]]
 ```
 
 Runs the app and reloads it every time you save, in the same window and with
@@ -1058,6 +1058,7 @@ declaration does not declare.
 | `-version V` | The app's version (`1.2.3`, `1.2.3-rc.1`), written into the program; default: the module's version |
 | `-icon file` | (build) The icon of a bundle or a Windows program, instead of `icon.svg` or `icon.png` in the package's folder |
 | `-console` | (build) A Windows program keeps the console subsystem instead of the GUI one |
+| `-codecs` | Tela's own decoders of VP8, VP9 and AV1 in the program too, for where the platform has none ([Video](Video#telas-decoders)); `tela dev` and `tela package` take it as well |
 | `-tags list`, `-ldflags f`, `-gcflags f`, `-trimpath` | Passed to `go build`; tela adds `-X` for the version and, for a Windows GUI program, `-H=windowsgui` to `-ldflags` (yours wins for `-H`); no `teladev` tag, no stripping |
 | `-v` | Say where the ID and the name came from, the icon (and, for `run`, where the bundle is) |
 
@@ -1163,10 +1164,9 @@ another site could give a name of its own to your computer and read the app. It
 opens the browser when it runs in a terminal, unless `-no-open`.
 
 **Video** plays with the browser's decoders, which it has on https and on
-localhost. `-codecs` puts Tela's own in the program too (those that the app
-imports, about 0.5 MB compressed), for pages without https and browsers without
-WebCodecs ([Video](Video#in-a-browser)). `tela run`, `tela dev` and `tela package`
-take it as well, with `-web`. The app's server is built without it.
+localhost. `-codecs` puts Tela's own in the program too (about 0.5 MB
+compressed), for pages without https and browsers without WebCodecs
+([Video](Video#in-a-browser)). The app's server is built without it.
 
 #### Simple pages
 
@@ -1263,8 +1263,8 @@ tela package -os windows -arch amd64,arm64 \
 ```
 
 Builds the program of a package `main` as `tela build` does (the same flags:
-`-id`, `-name`, `-version`, `-icon`, `-console`, `-tags`, `-ldflags`, `-gcflags`,
-`-trimpath`, `-v`) for every `-os` with every `-arch` (default: the `GOOS` and
+`-id`, `-name`, `-version`, `-icon`, `-console`, `-codecs`, `-tags`, `-ldflags`,
+`-gcflags`, `-trimpath`, `-v`) for every `-os` with every `-arch` (default: the `GOOS` and
 `GOARCH` of the environment), then writes its packages into `-o` (default
 `./dist`), named `<name>-<version>-<os>-<arch>.<ext>` as
 [`tela update manifest`](Updates) reads them. `<name>` is the last part of the
@@ -1311,7 +1311,7 @@ tela package -web -version 1.2.0 -offline ./cmd/site # dist/site-1.2.0-js-wasm.z
 ```
 
 `-web` writes one zip of what `tela build -web` writes, ready to upload, and
-takes its `-static`, `-codecs` and `-offline` ([Offline use](Web-Apps#offline-use)):
+takes its `-static` and `-offline` ([Offline use](Web-Apps#offline-use)):
 
 - **A site** (no `web.Main`, or `-static`): `<name>-<version>-js-wasm.zip`, with
   `index.html` at its root. Only a program says the module's version, so give
