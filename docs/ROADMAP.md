@@ -60,10 +60,7 @@ What an application that draws its own frames (External textures) needs from the
 What the bridges of ADR-246 and ADR-376 leave out.
 
 - [ ] AT-SPI:
-  - No Hypertext: a paragraph with a link exposes label objects. GTK keeps the link's text in the paragraph and Chromium puts U+FFFC there; either changes what Orca reads, so it needs Orca to check
-  - No `SelectAll`; `SelectChild` clicks the item, which opens it in a list with `OnAction` and nothing selected
-  - No cut and paste in EditableText (the contract has no action for the clipboard)
-  - A change of `valuetext`, `posinset` and the like sends no attributes-changed, and libatspi caches them
+  - No Collection interface, so Orca's structural navigation (the next heading or link) is off
   - Wayland's screen extents are window coordinates; announcements need Orca 45
 - [ ] UI Automation:
   - Scroll percents are placeholders (the contract has no offset nor content size), and there is no AutomationId (no ID of the tree lasts from one run to the next)
