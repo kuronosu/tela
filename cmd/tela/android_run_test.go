@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -195,12 +196,20 @@ func openApp(t *testing.T, adb *fakeADB, stopAfter time.Duration) (stdout, stder
 		time.AfterFunc(stopAfter, func() { stop <- syscall.SIGINT })
 	}
 	var out, errs strings.Builder
-	err = androidPhone{adb, "s1"}.open("com.example.a", &out, &errs, stop)
+	status, err := androidPhone{adb, "s1"}.open("com.example.a", &out, &errs, stop)
+	if status != 0 && err == nil {
+		fmt.Fprintf(&errs, "status %d", status)
+	}
 	return out.String(), errs.String(), err
 }
 
 func TestOpenApp(t *testing.T) {
-	const log = "--------- beginning of main\nhello\r\n--------- beginning of crash\npanic: boom\nlast"
+	// What Go's runtime prints comes under Go, and through standard error under
+	// Tela, in any order, without its end.
+	const log = "--------- beginning of main\nI/Tela    : hello\r\nI/Tela    : hello\n--------- beginning of crash\n" +
+		"E/Go      : panic: boom\nI/Tela    : panic: boom\nE/Go      : \nI/Tela    : goroutine 1 [running]:\n" +
+		"E/Go      : goroutine 1 [running]:\nE/Go      : main.main()\nF/libc    : Fatal signal 6"
+	const text = "hello\nhello\npanic: boom\ngoroutine 1 [running]:\nmain.main()\nFatal signal 6\n"
 	const start = "shell am start -S -n com.example.a/dev.telaui.TelaActivity"
 
 	// It starts, prints and ends.
@@ -208,18 +217,37 @@ func TestOpenApp(t *testing.T) {
 		"shell pidof": {noProcess, {out: "42\n"}, {out: "42\n"}, noProcess},
 	}}
 	out, errs, err := openApp(t, adb, 0)
-	if err != nil || out != "hello\npanic: boom\nlast\n" || !strings.Contains(errs, "com.example.a ended") {
+	if err != nil || out != text || !strings.Contains(errs, "com.example.a ended") {
 		t.Fatalf("out %q, errs %q, %v", out, errs, err)
 	}
-	if !slices.Contains(adb.calls, start) || !slices.Contains(adb.calls, "-s s1 logcat -v raw --pid=42 -s Tela Go AndroidRuntime:E libc:F") {
+	if !slices.Contains(adb.calls, start) || !slices.Contains(adb.calls, "-s s1 logcat -v tag --pid=42 -s Tela Go AndroidRuntime:E libc:F") {
 		t.Errorf("calls %q", adb.calls)
 	}
 	if slices.ContainsFunc(adb.calls, func(c string) bool { return strings.Contains(c, "force-stop") }) {
 		t.Errorf("an app that ended was stopped")
 	}
 
+	// How it ended is Android's to say, of this process and not of an older
+	// one.
+	for _, tt := range []struct{ info, want string }{
+		{"pid=42 realUid=1 reason=1 (EXIT_SELF) subreason=0 (UNKNOWN) status=0", "com.example.a ended\n"},
+		{"pid=42 realUid=1 reason=1 (EXIT_SELF) subreason=0 (UNKNOWN) status=3", "com.example.a ended with status 3\nstatus 3"},
+		{"pid=42 realUid=1 reason=5 (APP CRASH(NATIVE)) subreason=0 (UNKNOWN) status=6", "com.example.a crashed\nstatus 2"},
+		{"pid=42 realUid=1 reason=2 (SIGNALED) subreason=0 (UNKNOWN) status=9", "com.example.a was killed by signal 9\nstatus 1"},
+		{"pid=42 realUid=1 reason=10 (USER REQUESTED) subreason=0 (UNKNOWN) status=0", "com.example.a ended\n"},
+		{"pid=41 realUid=1 reason=5 (APP CRASH(NATIVE)) subreason=0 (UNKNOWN) status=6", "com.example.a ended\n"},
+	} {
+		adb := &fakeADB{answers: map[string][]adbAnswer{
+			"shell pidof":                      {{out: "42\n"}, noProcess},
+			"shell dumpsys activity exit-info": said("ApplicationExitInfo #0:\n timestamp=1 " + tt.info + "\nApplicationExitInfo #1:\n pid=7 reason=4 (CRASH) status=0\n"),
+		}}
+		if _, errs, err := openApp(t, adb, 0); err != nil || errs != tt.want {
+			t.Errorf("%s: %q, %v; want %q", tt.info, errs, err, tt.want)
+		}
+	}
+
 	// Ctrl+C stops it.
-	adb = &fakeADB{log: "hello\n", answers: map[string][]adbAnswer{"shell pidof": said("42")}}
+	adb = &fakeADB{log: "I/Tela    : hello\n", answers: map[string][]adbAnswer{"shell pidof": said("42")}}
 	out, _, err = openApp(t, adb, 10*time.Millisecond)
 	if err != nil || out != "hello\n" || adb.calls[len(adb.calls)-1] != "shell am force-stop com.example.a" {
 		t.Errorf("Ctrl+C: out %q, %v, calls %q", out, err, adb.calls)
@@ -240,7 +268,7 @@ func TestOpenApp(t *testing.T) {
 	// It ends before it is seen: what the log kept of it.
 	adb = &fakeADB{answers: map[string][]adbAnswer{
 		"shell date": said("1800000000\n"), "shell pidof": {noProcess},
-		"logcat -d -v raw -t 1800000000.000": said("--------- beginning of crash\nFATAL EXCEPTION: main\n"),
+		"logcat -d -v tag -t 1800000000.000": said("--------- beginning of crash\nE/AndroidRuntime: FATAL EXCEPTION: main\n"),
 	}}
 	out, _, err = openApp(t, adb, 0)
 	if err == nil || !strings.Contains(err.Error(), "ended as it started") || out != "FATAL EXCEPTION: main\n" {

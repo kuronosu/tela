@@ -1,8 +1,8 @@
 purego (Apache-2.0) for a program with Go 1.28's own runtime/cgo on Android
 (CGO_ENABLED=bindings, ADR-382), until purego has it: its files for Android ask
 for cgo, so nothing imports dlopen and its companions, which are Bionic's
-libdl.so. Applied to a copy of the version that shim.go and build.sh name, by
-tela build and by build.sh.
+libdl.so. Applied to a copy of the version that shim.go names, by
+tela build.
 
 --- a/dlfcn_android.go
 +++ b/dlfcn_android.go

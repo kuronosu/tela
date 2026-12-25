@@ -16,7 +16,7 @@
 
 **Android's Activity** asks for what only Java can: focus, headphones, the microphone's permission (`Sound.java`, `internal/androidsound`). Go still never calls Java.
 
-**The microphone** needs `MICROPHONE="why"` in the build scripts; without it, `ErrPermission`.
+**The microphone** needs `Services.Microphone` (`MICROPHONE="why"` in the build script of iOS until ADR-420 is done); without it, `ErrPermission`.
 
 ## Limits
 

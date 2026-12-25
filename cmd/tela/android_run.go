@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -133,11 +135,16 @@ func (p androidPhone) now() string {
 	return seconds + ".000"
 }
 
-// logText passes the lines of logcat on, without the ones by which it says
-// which of the system's buffers it reads.
+// logText passes on the text of the lines that logcat -v tag prints, without
+// the ones by which it says which of the system's buffers it reads.
+//
+// What Go's runtime prints, such as a panic, comes twice: from the runtime,
+// under the tag Go, and through the program's standard error, under Tela,
+// which may miss the end. Each line is passed on the first time it comes.
 type logText struct {
-	out  io.Writer
-	line []byte
+	out    io.Writer
+	line   []byte
+	recent map[string][]string // the last lines of each of the two tags
 }
 
 func (l *logText) Write(b []byte) (int, error) {
@@ -157,30 +164,82 @@ func (l *logText) Write(b []byte) (int, error) {
 func (l *logText) flush() {
 	s := strings.TrimSuffix(string(l.line), "\r")
 	l.line = l.line[:0]
-	if s != "" && !strings.HasPrefix(s, "--------- ") {
-		fmt.Fprintln(l.out, s)
+	if strings.HasPrefix(s, "--------- ") {
+		return
 	}
+	tag, text, ok := strings.Cut(s, ": ") // I/Tela    : text
+	if !ok || strings.TrimSpace(text) == "" {
+		return
+	}
+	_, tag, _ = strings.Cut(strings.TrimSpace(tag), "/")
+	if other := map[string]string{"Go": "Tela", "Tela": "Go"}[tag]; other != "" {
+		if i := slices.Index(l.recent[other], text); i >= 0 {
+			l.recent[other] = slices.Delete(l.recent[other], i, i+1)
+			return
+		}
+		if l.recent == nil {
+			l.recent = map[string][]string{}
+		}
+		mine := append(l.recent[tag], text)
+		l.recent[tag] = mine[max(0, len(mine)-200):]
+	}
+	fmt.Fprintln(l.out, text)
+}
+
+// exitInfo is a process in dumpsys activity exit-info: its pid, why it ended
+// (android.app.ApplicationExitInfo) and its status or signal.
+var exitInfo = regexp.MustCompile(`\bpid=(\d+)\b[^#]*?\breason=(\d+) [^#]*?\bstatus=(\d+)`)
+
+// ending is the exit status of the app's process pid as Android wrote it
+// down, and that in words. A crash is 2, as a panic of a Go program is; an app
+// that the user or the system closed did not fail.
+func (p androidPhone) ending(id string, pid int) (status int, how string) {
+	out, err := p.shell("dumpsys", "activity", "exit-info", id)
+	if err != nil {
+		return 0, "ended"
+	}
+	for _, m := range exitInfo.FindAllStringSubmatch(out, -1) {
+		if m[1] != strconv.Itoa(pid) {
+			continue
+		}
+		switch m[2] {
+		case "1": // EXIT_SELF
+			if status, _ = strconv.Atoi(m[3]); status != 0 {
+				return status, "ended with status " + m[3]
+			}
+		case "4", "5", "7": // CRASH, CRASH_NATIVE, INITIALIZATION_FAILURE
+			return 2, "crashed"
+		case "6": // ANR
+			return 2, "did not respond, and Android closed it"
+		case "2": // SIGNALED
+			return 1, "was killed by signal " + m[3]
+		case "3": // LOW_MEMORY
+			return 1, "was closed by Android, which needed memory"
+		}
+		break
+	}
+	return 0, "ended"
 }
 
 // open starts the app and copies its log to stdout until the app's process
-// ends or a signal comes, which stops the app.
-func (p androidPhone) open(id string, stdout, stderr io.Writer, stop <-chan os.Signal) error {
+// ends, whose status it returns, or a signal comes, which stops the app.
+func (p androidPhone) open(id string, stdout, stderr io.Writer, stop <-chan os.Signal) (int, error) {
 	since := p.now()
 	if err := p.start(id); err != nil {
-		return err
+		return 1, err
 	}
-	stopApp := func() error {
+	stopApp := func() (int, error) {
 		if out, err := p.shell("am", "force-stop", id); err != nil {
-			return adbFailed("stopping the app", out, err)
+			return 1, adbFailed("stopping the app", out, err)
 		}
-		return nil
+		return 0, nil
 	}
 
 	var pid int
 	for waited := time.Duration(0); ; waited += androidPoll {
 		var err error
 		if pid, err = p.pid(id); err != nil {
-			return err
+			return 1, err
 		}
 		if pid != 0 {
 			break
@@ -188,12 +247,12 @@ func (p androidPhone) open(id string, stdout, stderr io.Writer, stop <-chan os.S
 		if waited >= androidStartup {
 			// It ended before it was seen: its crash is in the log still.
 			if since != "" {
-				out, _ := p.run(append([]string{"logcat", "-d", "-v", "raw", "-t", since}, logFilter...)...)
+				out, _ := p.run(append([]string{"logcat", "-d", "-v", "tag", "-t", since}, logFilter...)...)
 				text := &logText{out: stdout}
 				_, _ = io.WriteString(text, out)
 				text.flush()
 			}
-			return fmt.Errorf("%s ended as it started, or did not start; adb -s %s logcat shows the whole log", id, shellQuote(p.serial))
+			return 1, fmt.Errorf("%s ended as it started, or did not start; adb -s %s logcat shows the whole log", id, shellQuote(p.serial))
 		}
 		select {
 		case <-stop:
@@ -204,10 +263,10 @@ func (p androidPhone) open(id string, stdout, stderr io.Writer, stop <-chan os.S
 
 	text := &logText{out: stdout}
 	defer text.flush()
-	args := append([]string{"-s", p.serial, "logcat", "-v", "raw", "--pid=" + strconv.Itoa(pid)}, logFilter...)
+	args := append([]string{"-s", p.serial, "logcat", "-v", "tag", "--pid=" + strconv.Itoa(pid)}, logFilter...)
 	done, end, err := p.adb.follow(text, args...)
 	if err != nil {
-		return err
+		return 1, err
 	}
 	defer end()
 	tick := time.NewTicker(androidPoll)
@@ -223,18 +282,19 @@ func (p androidPhone) open(id string, stdout, stderr io.Writer, stop <-chan os.S
 				return stopApp()
 			case <-time.After(androidDrain):
 			}
-			return fmt.Errorf("the log of the app ended (%v): is the phone still connected?", err)
+			return 1, fmt.Errorf("the log of the app ended (%v): is the phone still connected?", err)
 		case <-tick.C:
 			now, err := p.pid(id)
 			if err != nil {
-				return err
+				return 1, err
 			}
 			if now != pid {
 				time.Sleep(androidDrain)
 				end()
 				text.flush()
-				fmt.Fprintf(stderr, "%s ended\n", id)
-				return nil
+				status, how := p.ending(id, pid)
+				fmt.Fprintf(stderr, "%s %s\n", id, how)
+				return status, nil
 			}
 		}
 	}
@@ -286,8 +346,5 @@ func runAndroid(goBin string, opts buildOptions, stdout, stderr io.Writer) (int,
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(signals)
-	if err := phone.open(app.ID, stdout, stderr, signals); err != nil {
-		return 1, err
-	}
-	return 0, nil
+	return phone.open(app.ID, stdout, stderr, signals)
 }

@@ -25,17 +25,3 @@ func TestDexIsOfTheSources(t *testing.T) {
 		t.Errorf("classes.dex is not a DEX file")
 	}
 }
-
-// TestBuildScriptNamesTheSamePurego: the patch is for one version.
-func TestBuildScriptNamesTheSamePurego(t *testing.T) {
-	script, err := os.ReadFile("../build.sh")
-	if os.IsNotExist(err) {
-		return // the script goes once tela build replaces it (ADR-420)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(script), "version="+PuregoVersion+"\n") {
-		t.Errorf("build.sh does not take purego %s, the version of PuregoVersion", PuregoVersion)
-	}
-}

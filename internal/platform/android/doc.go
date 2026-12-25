@@ -12,7 +12,7 @@
 // in a queue. The surface is the one thing both touch: Android destroys it
 // when its callback returns, so the main thread waits there for whoever draws
 // on it (surface_android.go): the CPU, or the GPU's swapchain with the build
-// tag telagpu, which build.sh sets (ADR-383).
+// tag telagpu, which tela build -android sets (ADR-383).
 //
 // The surface is as large as the screen, under the system's bars. The Activity
 // tells what they cover of it, and the keyboard, on each frame of its movement
@@ -26,8 +26,10 @@
 // neither goes to the background (goBack).
 //
 // It builds only with Go 1.28 and CGO_ENABLED=bindings, which gives the build
-// tag cgobindings: Go's own runtime/cgo, no C source and no C compiler. See
-// build.sh.
+// tag cgobindings: Go's own runtime/cgo, no C source and no C compiler. tela
+// build -android does it (cmd/tela/android_build.go, ADR-420), with the classes
+// of the Activity compiled in package shim: after a change to them run
+// go generate ./internal/platform/android/shim.
 //
 // The sound is the audio driver's (internal/audio/device/coreaudio), which asks
 // the Activity for the audio focus and the microphone (Sound.java) through

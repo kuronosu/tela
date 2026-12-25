@@ -280,7 +280,7 @@ func (r *robot) askMicrophone() error {
 		return fmt.Errorf("%w: the program has no Activity to ask for it", device.ErrPermission)
 	}
 	if !<-r.record {
-		return fmt.Errorf("%w: the user said no (Settings, Apps, Permissions), or the app was built without MICROPHONE=\"why the app listens\"", device.ErrPermission)
+		return fmt.Errorf("%w: the user said no (Settings, Apps, Permissions), or the app does not declare Services.Microphone in its tela.App", device.ErrPermission)
 	}
 	r.mu.Lock()
 	r.mayIn = true

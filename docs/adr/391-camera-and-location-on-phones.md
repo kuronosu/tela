@@ -11,7 +11,7 @@
 - **Upright pictures:** on iOS the system turns them, as only it knows how each sensor is mounted; on Android the copy does (`planes.Raw.CopyTurned`).
 - **Background:** the camera goes off with the app and opens again with it (`ErrSuspended`, as in a browser). One that another app takes is `ErrInUse`.
 - **Location:** Core Location, whose code moves from `cocoa` to `corelocation`; Android's `LocationManager`, not Google's services. Only while the app is on the screen. Location turned off is `ErrLocationDenied`.
-- **`CAMERA` and `LOCATION`** of the build scripts are the texts of the questions on iOS, and put the permissions in Android's manifest. Without them the calls return an error.
+- **`Services.Camera` and `Services.Location`** put the permissions in Android's manifest, and `CAMERA` and `LOCATION` of iOS' build script are the texts of its questions until ADR-420 is done. Without them the calls return an error.
 
 ## Why
 

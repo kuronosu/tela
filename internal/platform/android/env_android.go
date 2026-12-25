@@ -5,6 +5,7 @@ package android
 import (
 	"bufio"
 	"os"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -30,6 +31,9 @@ func init() {
 	if len(os.Args) == 0 {
 		os.Args = []string{"app"}
 	}
+	// Android starts every app in the mode of a setuid program, where Go sets
+	// GOTRACEBACK to none and a panic says nothing of where it was.
+	debug.SetTraceback("single")
 	logOutput()
 }
 

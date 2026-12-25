@@ -48,7 +48,7 @@ func located(how int32, at fix) (l platform.Location, last bool, err error) {
 	case locationOff:
 		return l, true, fmt.Errorf("android: %w: the location of this device is off (Settings, Location)", platform.ErrLocationDenied)
 	case locationUndeclared:
-		return l, true, fmt.Errorf("android: FollowLocation: the app was built without LOCATION=\"why the app needs the location\", which puts its permissions in the manifest: %w", platform.ErrUnsupported)
+		return l, true, fmt.Errorf("android: FollowLocation: the app does not declare Services.Location in its tela.App, which puts its permissions in the manifest: %w", platform.ErrUnsupported)
 	}
 	return l, true, fmt.Errorf("android: %w (Settings, Apps, Permissions)", platform.ErrLocationDenied)
 }

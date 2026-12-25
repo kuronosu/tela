@@ -1,9 +1,8 @@
 //go:build ignore
 
-// gen compiles the Java sources of the shim into classes.dex, with the javac
-// and d8 lines of build.sh, and writes the hash of the sources beside it. Run
-// it with go generate. It takes the SDK from ANDROID_HOME, or from
-// ~/Android/Sdk.
+// gen compiles the Java sources of the shim into classes.dex, with javac and
+// the SDK's d8, and writes the hash of the sources beside it. Run it with go
+// generate. It takes the SDK from ANDROID_HOME, or from ~/Android/Sdk.
 package main
 
 import (

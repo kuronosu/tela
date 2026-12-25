@@ -111,7 +111,7 @@ func (s *system) Allow(ctx context.Context) error {
 		case androidcamera.Allowed:
 			return nil
 		case androidcamera.Undeclared:
-			return fmt.Errorf("%w: the app was built without CAMERA=\"why the app uses the camera\"", device.ErrPermission)
+			return fmt.Errorf("%w: the app does not declare Services.Camera in its tela.App", device.ErrPermission)
 		}
 		return fmt.Errorf("%w: the user said no (Settings, Apps, Permissions)", device.ErrPermission)
 	case <-ctx.Done():

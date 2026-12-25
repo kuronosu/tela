@@ -17,4 +17,4 @@ They are the formats of a phone's own videos, and the phone has the decoders and
 
 ## Changes
 
-`internal/video/{nal,videotoolbox,audiotoolbox,mediacodec}`, `planes.Raw`, `codec.Losses`, `aac.SetSystem`, and `libmediandk.so` in Android's `build.sh`. No public API.
+`internal/video/{nal,videotoolbox,audiotoolbox,mediacodec}`, `planes.Raw`, `codec.Losses`, `aac.SetSystem`, and `libmediandk.so` in Android's link. No public API.

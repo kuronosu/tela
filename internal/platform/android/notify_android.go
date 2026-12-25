@@ -26,7 +26,7 @@ func (d desktop) Notify(n platform.Notification) (platform.NotificationID, error
 	b := d.b
 	id, ok := b.notes.Next()
 	if !ok {
-		return 0, fmt.Errorf("android: Notify: the user does not allow the notifications of this app: %w", platform.ErrUnsupported)
+		return 0, fmt.Errorf("android: Notify: the user does not allow the notifications of this app, or it does not declare Services.Notifications in its tela.App: %w", platform.ErrUnsupported)
 	}
 	icon := ""
 	if len(n.Icon) > 0 {

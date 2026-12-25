@@ -214,7 +214,14 @@ func androidApp(goBin string, opts buildOptions, arch, command, work string, std
 	if err != nil {
 		return none, err
 	}
-	workspace, err := workspaceWith(tool, work, puregoModule, purego)
+	// The program has the path of what replaces a module written in it: one
+	// next to go.work says nothing of this computer's folders. Windows may not
+	// allow the link.
+	replacement := "./purego"
+	if os.Symlink(purego, filepath.Join(work, replacement)) != nil {
+		replacement = purego
+	}
+	workspace, err := workspaceWith(tool, work, puregoModule, replacement)
 	if err != nil {
 		return none, err
 	}

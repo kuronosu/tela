@@ -31,7 +31,7 @@ var dex []byte
 var patch []byte
 
 // PuregoVersion is the version of github.com/ebitengine/purego that the patch
-// is for: a later one than go.mod's. build.sh names it too.
+// is for: a later one than go.mod's.
 const PuregoVersion = "v0.12.0-alpha.2.0.20261218143009-3285936baefd"
 
 // Dex returns classes.dex.

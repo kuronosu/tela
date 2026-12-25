@@ -167,6 +167,8 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         }
     }
 
+    private boolean ended; // the program
+
     @Override
     protected void onDestroy() {
         if (isFinishing()) { // nobody would tell
@@ -176,6 +178,9 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         }
         getMainLooper().getQueue().removeOnFileDescriptorEventListener(signal.getFileDescriptor());
         super.onDestroy();
+        if (ended) {
+            System.exit(0); // Android would open the app again in this process, where main ran
+        }
     }
 
     // Tela's development switches, which a debuggable app takes from the
@@ -350,6 +355,7 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
             Services.requests(this);
         }
         if ((f & Shim.FINISH) != 0) {
+            ended = true;
             finishAndRemoveTask();
         }
     }
