@@ -185,97 +185,21 @@ func readRunes(r io.Reader, keys chan<- rune) {
 	}
 }
 
-// loop builds on every change until a signal or q. One build runs at a time;
-// a newer save cancels it.
+// loop builds on every change until a signal or q.
 func (d *webDev) loop(w *watch.Watcher, keys <-chan rune, sigs <-chan os.Signal, served <-chan error) error {
-	type result struct {
-		webBuild
-		deps []listedPackage // nil when they could not be listed
+	c := devCycle[webBuild]{
+		log: d.log,
+		deps: func() ([]listedPackage, error) {
+			deps, err := listDepPackages(d.goBin, d.target)
+			if err == nil {
+				deps, err = d.withServer(deps)
+			}
+			return deps, err
+		},
+		build: func(ctx context.Context, gen int, _ time.Time, _ bool) webBuild { return d.build(ctx, gen) },
+		built: d.built,
 	}
-	results := make(chan result)
-	var cancel context.CancelFunc
-	gen, running := 0, false
-	since, keep := time.Now(), true
-	start := func() {
-		if running {
-			cancel() // its result starts the next build
-			return
-		}
-		gen++
-		var ctx context.Context
-		ctx, cancel = context.WithCancel(context.Background())
-		running = true
-		g := gen
-		go func() {
-			listed := make(chan []listedPackage, 1)
-			go func() {
-				deps, err := listDepPackages(d.goBin, d.target)
-				if err == nil {
-					deps, err = d.withServer(deps)
-				}
-				if err != nil {
-					deps = nil
-				}
-				listed <- deps
-			}()
-			res := d.build(ctx, g)
-			results <- result{res, <-listed}
-		}()
-	}
-	again := false
-	stop := func() {
-		if running {
-			cancel()
-			<-results
-		}
-	}
-	start()
-	for {
-		select {
-		case b, ok := <-w.Events():
-			if !ok {
-				return nil
-			}
-			d.log.verbosef("changed: %s", describeChange(b))
-			if !running {
-				since = b.First
-			}
-			again = running
-			start()
-		case err := <-w.Errors():
-			d.log.printf("watch: %v", err)
-		case k := <-keys:
-			switch k {
-			case 'r', 'R':
-				since, again = time.Now(), running
-				keep = k == 'r'
-				start()
-			case 'q', 3:
-				stop()
-				return nil
-			}
-		case res := <-results:
-			cancel()
-			running = false
-			if again || res.isCancelled() {
-				again = false
-				res.remove()
-				start()
-				continue
-			}
-			if d.built(res.webBuild, res.deps, since, keep) {
-				start() // main calls web.Main now, or no longer
-				continue
-			}
-			keep = true
-		case <-sigs:
-			stop()
-			return nil
-		case err := <-served:
-			stop()
-			return err
-		}
-	}
+	return c.run(w, keys, sigs, served)
 }
 
 // webBuild is a build of the program for the browser and, for an app with a

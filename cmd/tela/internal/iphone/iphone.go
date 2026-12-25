@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"strings"
 	"time"
 )
@@ -138,28 +139,52 @@ func (c *Conn) until(ctx context.Context) (context.Context, func()) {
 // lockdownd ends those that are idle, and an unplugged phone comes back to
 // usbmuxd under another number.
 func (c *Conn) lockdown(ctx context.Context) (*lockdown, error) {
-	devices, err := listDevices(ctx)
+	d, err := c.device(ctx)
 	if err != nil {
 		return nil, err
 	}
+	l, err := openLockdown(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	if err := l.startSession(ctx); err != nil {
+		l.close()
+		return nil, err
+	}
+	return l, nil
+}
+
+// device is the phone as usbmuxd knows it now.
+func (c *Conn) device(ctx context.Context) (device, error) {
+	devices, err := listDevices(ctx)
+	if err != nil {
+		return device{}, err
+	}
 	for _, d := range devices {
-		if !strings.EqualFold(d.udid, c.phone.UDID) {
-			continue
+		if strings.EqualFold(d.udid, c.phone.UDID) {
+			return d, nil
 		}
-		l, err := openLockdown(ctx, d)
-		if err != nil {
-			return nil, err
-		}
-		if err := l.startSession(ctx); err != nil {
-			l.close()
-			return nil, err
-		}
-		return l, nil
 	}
 	if len(devices) == 0 {
-		return nil, ErrNoPhone
+		return device{}, ErrNoPhone
 	}
-	return nil, errors.New("the chosen iPhone is not among the ones connected: connect it by cable and unlock it")
+	return device{}, errors.New("the chosen iPhone is not among the ones connected: connect it by cable and unlock it")
+}
+
+// Dial connects to a port of the phone's loopback interface, where an app may
+// listen. It fails while none does.
+func (c *Conn) Dial(ctx context.Context, port uint16) (net.Conn, error) {
+	ctx, done := c.until(ctx)
+	defer done()
+	d, err := c.device(ctx)
+	if err != nil {
+		return nil, err
+	}
+	l, err := d.connect(ctx, port)
+	if err != nil {
+		return nil, err
+	}
+	return l.conn, l.conn.SetDeadline(time.Time{})
 }
 
 // service starts a service of the phone and connects to it.

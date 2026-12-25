@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -8,7 +9,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -184,23 +184,23 @@ func TestInstall(t *testing.T) {
 	}
 }
 
-// openApp runs open against adb, with stop sent after a while when it is not
-// 0.
-func openApp(t *testing.T, adb *fakeADB, stopAfter time.Duration) (stdout, stderr string, err error) {
+// openApp runs open against adb, stopped after a while when it is not 0.
+func openApp(t *testing.T, adb *fakeADB, stopAfter time.Duration) (stdout, how string, err error) {
 	t.Helper()
 	poll, startup, drain := androidPoll, androidStartup, androidDrain
 	androidPoll, androidStartup, androidDrain = time.Millisecond, 20*time.Millisecond, time.Millisecond
 	t.Cleanup(func() { androidPoll, androidStartup, androidDrain = poll, startup, drain })
-	stop := make(chan os.Signal, 1)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
 	if stopAfter > 0 {
-		time.AfterFunc(stopAfter, func() { stop <- syscall.SIGINT })
+		time.AfterFunc(stopAfter, stop)
 	}
-	var out, errs strings.Builder
-	status, err := androidPhone{adb, "s1"}.open("com.example.a", &out, &errs, stop)
-	if status != 0 && err == nil {
-		fmt.Fprintf(&errs, "status %d", status)
+	var out strings.Builder
+	end, err := androidPhone{adb, "s1"}.open(ctx, "com.example.a", &out)
+	if end.status != 0 && err == nil {
+		end.how += fmt.Sprintf(", status %d", end.status)
 	}
-	return out.String(), errs.String(), err
+	return out.String(), end.how, err
 }
 
 func TestOpenApp(t *testing.T) {
@@ -217,7 +217,7 @@ func TestOpenApp(t *testing.T) {
 		"shell pidof": {noProcess, {out: "42\n"}, {out: "42\n"}, noProcess},
 	}}
 	out, errs, err := openApp(t, adb, 0)
-	if err != nil || out != text || !strings.Contains(errs, "com.example.a ended") {
+	if err != nil || out != text || errs != "ended" {
 		t.Fatalf("out %q, errs %q, %v", out, errs, err)
 	}
 	if !slices.Contains(adb.calls, start) || !slices.Contains(adb.calls, "-s s1 logcat -v tag --pid=42 -s Tela Go AndroidRuntime:E libc:F") {
@@ -230,12 +230,12 @@ func TestOpenApp(t *testing.T) {
 	// How it ended is Android's to say, of this process and not of an older
 	// one.
 	for _, tt := range []struct{ info, want string }{
-		{"pid=42 realUid=1 reason=1 (EXIT_SELF) subreason=0 (UNKNOWN) status=0", "com.example.a ended\n"},
-		{"pid=42 realUid=1 reason=1 (EXIT_SELF) subreason=0 (UNKNOWN) status=3", "com.example.a ended with status 3\nstatus 3"},
-		{"pid=42 realUid=1 reason=5 (APP CRASH(NATIVE)) subreason=0 (UNKNOWN) status=6", "com.example.a crashed\nstatus 2"},
-		{"pid=42 realUid=1 reason=2 (SIGNALED) subreason=0 (UNKNOWN) status=9", "com.example.a was killed by signal 9\nstatus 1"},
-		{"pid=42 realUid=1 reason=10 (USER REQUESTED) subreason=0 (UNKNOWN) status=0", "com.example.a ended\n"},
-		{"pid=41 realUid=1 reason=5 (APP CRASH(NATIVE)) subreason=0 (UNKNOWN) status=6", "com.example.a ended\n"},
+		{"pid=42 realUid=1 reason=1 (EXIT_SELF) subreason=0 (UNKNOWN) status=0", "ended"},
+		{"pid=42 realUid=1 reason=1 (EXIT_SELF) subreason=0 (UNKNOWN) status=3", "ended with status 3, status 3"},
+		{"pid=42 realUid=1 reason=5 (APP CRASH(NATIVE)) subreason=0 (UNKNOWN) status=6", "crashed, status 2"},
+		{"pid=42 realUid=1 reason=2 (SIGNALED) subreason=0 (UNKNOWN) status=9", "was killed by signal 9, status 1"},
+		{"pid=42 realUid=1 reason=10 (USER REQUESTED) subreason=0 (UNKNOWN) status=0", "ended"},
+		{"pid=41 realUid=1 reason=5 (APP CRASH(NATIVE)) subreason=0 (UNKNOWN) status=6", "ended"},
 	} {
 		adb := &fakeADB{answers: map[string][]adbAnswer{
 			"shell pidof":                      {{out: "42\n"}, noProcess},

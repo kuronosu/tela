@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/kuronosu/tela/cmd/tela/internal/appbundle"
 	"github.com/kuronosu/tela/cmd/tela/internal/pkgfmt"
@@ -43,7 +45,7 @@ func checkPhoneFlags(o *buildOptions, system string) error {
 
 // phoneTags are the build tags: telagpu, so the app draws with the phone's
 // GPU (ADR-383, ADR-384), and the user's, from -tags or else from GOFLAGS. -tags ""
-// builds without any.
+// builds without any. tela dev adds that of its runtime.
 func phoneTags(opts buildOptions, goflags string) string {
 	if opts.NoTags {
 		return ""
@@ -58,6 +60,9 @@ func phoneTags(opts buildOptions, goflags string) string {
 	}
 	if !slices.Contains(user, "telagpu") {
 		user = append([]string{"telagpu"}, user...)
+	}
+	if opts.dev != "" {
+		user = append([]string{devBuildTags}, user...)
 	}
 	return strings.Join(user, ",")
 }
@@ -77,6 +82,9 @@ func phoneLdflags(opts buildOptions, goflags, linker string) (string, error) {
 	extld, err := extldFlag(linker)
 	if err != nil {
 		return "", err
+	}
+	if opts.dev != "" {
+		user += " -X github.com/kuronosu/tela/internal/core.devPhone=" + opts.dev
 	}
 	return strings.Join(strings.Fields("-s -w "+user), " ") + " " + extld, nil
 }
@@ -154,9 +162,12 @@ func newPhoneBuild(goBin, goos, arch, command string, opts buildOptions, work st
 	return &phoneBuild{goBin, opts, t, app, work, stderr}, nil
 }
 
+// errGoBuild is that the go command did not build the app, and said why.
+var errGoBuild = errors.New("go build failed")
+
 // compile builds the program into the file out, linked as link says. flags are
 // more flags of go build.
-func (b *phoneBuild) compile(out string, link linkConfig, flags ...string) error {
+func (b *phoneBuild) compile(ctx context.Context, out string, link linkConfig, flags ...string) error {
 	if b.opts.Verbose {
 		fmt.Fprintf(b.stderr, "linker %s\n", link.LLD)
 	}
@@ -173,11 +184,14 @@ func (b *phoneBuild) compile(out string, link linkConfig, flags ...string) error
 	if b.opts.Gcflags != "" {
 		args = append(args, "-gcflags="+b.opts.Gcflags)
 	}
-	cmd := exec.Command(b.goBin, append(args, "-o", out, "--", b.opts.Pkg)...)
+	cmd := exec.CommandContext(ctx, b.goBin, append(args, "-o", out, "--", b.opts.Pkg)...)
 	cmd.Env = b.opts.env()
+	// As for the builds of tela dev (goBuilder).
+	cmd.Cancel = func() error { return interruptProcess(cmd.Process) }
+	cmd.WaitDelay = 2 * time.Second
 	cmd.Stdout, cmd.Stderr = b.stderr, b.stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("go build failed: %v", err)
+		return fmt.Errorf("%w: %v", errGoBuild, err)
 	}
 	return nil
 }

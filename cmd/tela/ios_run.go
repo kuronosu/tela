@@ -5,21 +5,23 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
+	"net"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/kuronosu/tela/cmd/tela/internal/ipa"
 	"github.com/kuronosu/tela/cmd/tela/internal/iphone"
+	"github.com/kuronosu/tela/internal/devloop"
 )
 
-// tela run -ios (ADR-420): build, sign, install by cable, and show the app's
-// log. The user opens it: since iOS 17 a computer does that through a tunnel of
-// Apple's to its debugging services, which tela does not speak.
+// An iPhone for tela run and tela dev (ADR-420): they install by cable what they
+// sign, and show the app's log. The user opens it: since iOS 17 a computer does
+// that through a tunnel of Apple's to its debugging services, which tela does
+// not speak.
 
 const (
 	iosLog      = "tela.log"
@@ -130,93 +132,98 @@ func followLog(ctx context.Context, phone iosLogs, bundleID string, old time.Tim
 	}
 }
 
-// runIOS implements tela run -ios.
-func runIOS(goBin string, opts buildOptions, stdout, stderr io.Writer) (int, error) {
-	if err := checkIOSFlags(&opts, "run"); err != nil {
-		return 1, err
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	defer stop()
+// iosTarget is an iPhone as a phoneDevice.
+type iosTarget struct {
+	phone iphone.Phone
+	conn  *iphone.Conn
+	key   []byte        // of -key, nil without it
+	id    *ipa.Identity // of -key and -profile, nil without them
+	// old is when the log of the app that was there before the last install
+	// was made: the app's next start replaces it.
+	old time.Time
+}
+
+func connectIOS(ctx context.Context, opts buildOptions) (*iosTarget, error) {
 	phones, err := iphone.Phones(ctx)
 	if err != nil {
-		return 1, err
+		return nil, err
 	}
-	phone, err := pickPhone(phones, opts.Device)
-	if err != nil {
-		return 1, err
+	t := &iosTarget{}
+	if t.phone, err = pickPhone(phones, opts.Device); err != nil {
+		return nil, err
 	}
-	conn, err := iphone.Connect(ctx, phone.UDID)
-	if err != nil {
-		return 1, err
-	}
-	defer conn.Close()
-	// Before the build, which takes longer.
-	var key []byte
-	var id *ipa.Identity
 	if opts.Key != "" {
-		if key, err = os.ReadFile(opts.Key); err != nil {
-			return 1, err
+		if t.key, err = os.ReadFile(opts.Key); err != nil {
+			return nil, err
 		}
 	}
 	if opts.Profile != "" {
 		data, err := os.ReadFile(opts.Profile)
 		if err != nil {
-			return 1, err
+			return nil, err
 		}
-		if id, err = ipa.NewIdentity(key, data); err != nil {
-			return 1, err
+		if t.id, err = ipa.NewIdentity(t.key, data); err != nil {
+			return nil, err
 		}
-		if !allows(id.Profile, phone) {
-			return 1, fmt.Errorf("the provisioning profile %q is not for %s: add its UDID, %s, to your devices in Apple's developer site and make the profile again", id.Profile.Name, phone.Name, phone.UDID)
+		if !allows(t.id.Profile, t.phone) {
+			return nil, fmt.Errorf("the provisioning profile %q is not for %s: add its UDID, %s, to your devices in Apple's developer site and make the profile again", t.id.Profile.Name, t.phone.Name, t.phone.UDID)
 		}
 	}
+	t.conn, err = iphone.Connect(ctx, t.phone.UDID)
+	return t, err
+}
 
-	work, err := os.MkdirTemp("", "tela-ios-")
+func (t *iosTarget) name() string { return t.phone.Name }
+
+func (t *iosTarget) opens() bool { return false }
+
+func (t *iosTarget) pack(ctx context.Context, goBin string, opts buildOptions, command, work string, stderr io.Writer) (phonePackage, error) {
+	none := phonePackage{}
+	app, err := iosApp(ctx, goBin, opts, command, work, stderr)
 	if err != nil {
-		return 1, err
+		return none, err
 	}
-	defer os.RemoveAll(work)
-	app, err := iosApp(goBin, opts, "run", work, stderr)
-	if err != nil {
-		return 1, err
-	}
-	bundleID := app.Info["CFBundleIdentifier"].(string)
+	p := phonePackage{file: filepath.Join(work, "app.ipa"), id: app.Info["CFBundleIdentifier"].(string), name: app.Name}
 	if s := phoneSwitches(); len(s) > 0 {
 		app.Files["tela.env"] = []byte(strings.Join(s, "\n") + "\n")
 	}
-	if key != nil && id == nil {
-		profiles, err := conn.Profiles(ctx)
+	id := t.id
+	if t.key != nil && id == nil {
+		profiles, err := t.conn.Profiles(ctx)
 		if err != nil {
-			return 1, err
+			return none, err
 		}
-		if id, err = pickIdentity(key, profiles, bundleID, phone, time.Now()); err != nil {
-			return 1, err
+		if id, err = pickIdentity(t.key, profiles, p.id, t.phone, time.Now()); err != nil {
+			return none, err
 		}
 	}
 	dir, err := ipa.WriteApp(work, app)
 	if err != nil {
-		return 1, err
+		return none, err
 	}
 	if err := signIOS(dir, id, opts.SignCmd, stderr); err != nil {
-		return 1, err
+		return none, err
 	}
-	file := filepath.Join(work, "app.ipa")
-	if err := ipa.Zip(file, dir); err != nil {
-		return 1, err
-	}
-
-	// The log of the app that was there, which its next start replaces.
-	_, _, old, err := conn.ReadDocument(ctx, bundleID, iosLog, 0)
-	if err != nil {
-		old = time.Time{}
-	}
-	fmt.Fprintf(stderr, "installing %s on %s\n", app.Name, phone.Name)
-	if err := conn.Install(ctx, file, bundleID, nil); err != nil {
-		return 1, err
-	}
-	fmt.Fprintf(stderr, "installed: open %s on the iPhone, and its log comes here; Ctrl+C ends the log, not the app\n", app.Name)
-	if err := followLog(ctx, conn, bundleID, old, iosLogPoll, stdout); err != nil {
-		return 1, err
-	}
-	return 0, nil
+	return p, ipa.Zip(p.file, dir)
 }
+
+func (t *iosTarget) install(ctx context.Context, p phonePackage) error {
+	var err error
+	if _, _, t.old, err = t.conn.ReadDocument(ctx, p.id, iosLog, 0); err != nil {
+		t.old = time.Time{}
+	}
+	return t.conn.Install(ctx, p.file, p.id, nil)
+}
+
+func (t *iosTarget) follow(ctx context.Context, p phonePackage, stdout io.Writer) (phoneEnd, error) {
+	return phoneEnd{}, followLog(ctx, t.conn, p.id, t.old, iosLogPoll, stdout)
+}
+
+// devPort is one of those that no service has, another in each session.
+func (t *iosTarget) devPort() int { return 20000 + rand.IntN(20000) }
+
+func (t *iosTarget) dial(ctx context.Context, p devloop.Phone) (net.Conn, error) {
+	return t.conn.Dial(ctx, uint16(p.Port))
+}
+
+func (t *iosTarget) close() { _ = t.conn.Close() }

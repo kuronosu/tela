@@ -109,7 +109,8 @@ type devTarget struct {
 	// slow-start hint and the builds' temporary files, dev_hint.go).
 	gocache, gotmpdir string
 	// env is added to the environment of the builds and of go list: the
-	// platform of tela dev -web.
+	// platform of tela dev -web. For a phone it is only of go list, which
+	// says what to watch (phoneBuild).
 	env []string
 }
 
@@ -131,8 +132,15 @@ func resolveDevTarget(goBin string, opts devOptions) (*devTarget, error) {
 	// This go list runs here, with the GOFLAGS that apply here; the builds
 	// and the later go list run in the target's module, with its own.
 	var env []string
-	if opts.Web {
+	phone := opts.Phone.Android || opts.Phone.IOS
+	switch {
+	case opts.Web:
 		env = webEnv
+	case opts.Phone.IOS:
+		// Only go list has this environment, which refuses iOS without cgo.
+		env = []string{"GOOS=ios", "GOARCH=arm64", "CGO_ENABLED=1"}
+	case phone:
+		env = []string{"GOOS=android", "GOARCH=arm64"}
 	}
 	here := readGoEnv(goBin, "", goEnv())
 	pkgs, err := goListEnv(goBin, "", here.flags, env, opts.Pkg)
@@ -171,6 +179,9 @@ func resolveDevTarget(goBin string, opts devOptions) (*devTarget, error) {
 	t.arg = "./" + filepath.ToSlash(rel)
 	if p.Name == "main" && opts.Preview == "" {
 		return t, nil
+	}
+	if phone {
+		return nil, fmt.Errorf("package %s (%s) is not a package main; on a phone tela dev runs a program, for example one that shows it", p.Name, opts.Pkg)
 	}
 
 	det, err := scanPackage(p.Dir, p.GoFiles)

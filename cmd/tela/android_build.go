@@ -1,7 +1,7 @@
 package main
 
 import (
-	"errors"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -50,10 +50,10 @@ func androidLinkConfig(lld string, arch androidArch, stubs string) linkConfig {
 }
 
 // checkAndroidFlags refuses the flags that an Android app has no use for.
-// command is "build" or "run".
+// command is "build", "run" or "dev".
 func checkAndroidFlags(o *buildOptions, command string) error {
-	if command == "run" && o.Key != "" {
-		return errors.New("tela run signs an Android app with this computer's debug key; -key is for tela build")
+	if command != "build" && o.Key != "" {
+		return fmt.Errorf("tela %s signs an Android app with this computer's debug key; -key is for tela build", command)
 	}
 	return checkPhoneFlags(o, "Android")
 }
@@ -138,7 +138,7 @@ func androidKey(path string) (key *apk.Key, debuggable bool, err error) {
 
 // androidApp compiles the program of opts for arch, with what it needs in the
 // folder work, and describes its APK.
-func androidApp(goBin string, opts buildOptions, arch, command, work string, stderr io.Writer) (apk.App, error) {
+func androidApp(ctx context.Context, goBin string, opts buildOptions, arch, command, work string, stderr io.Writer) (apk.App, error) {
 	none := apk.App{}
 	on := androidArches[arch]
 	lld, err := findLLD("ld.lld", androidSDKs())
@@ -164,7 +164,7 @@ func androidApp(goBin string, opts buildOptions, arch, command, work string, std
 		return none, err
 	}
 	lib := filepath.Join(b.work, "lib", on.abi, "libapp.so")
-	if err := b.compile(lib, androidLinkConfig(lld, on, stubs), "-buildmode=c-shared"); err != nil {
+	if err := b.compile(ctx, lib, androidLinkConfig(lld, on, stubs), "-buildmode=c-shared"); err != nil {
 		return none, err
 	}
 	app.Version = b.version(lib)
@@ -190,7 +190,7 @@ func buildAndroid(goBin string, opts buildOptions, stderr io.Writer) (string, er
 		return "", err
 	}
 	defer os.RemoveAll(work)
-	app, err := androidApp(goBin, opts, arch, "build", work, stderr)
+	app, err := androidApp(context.Background(), goBin, opts, arch, "build", work, stderr)
 	if err != nil {
 		return "", err
 	}

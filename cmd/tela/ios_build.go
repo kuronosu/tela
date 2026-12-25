@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -100,7 +101,7 @@ func iosIcons(icon *appicon.Source) (files map[string][]byte, keys plist.Dict, e
 
 // iosApp compiles the program of opts, with what it needs in the folder work,
 // and describes its bundle.
-func iosApp(goBin string, opts buildOptions, command, work string, stderr io.Writer) (ipa.App, error) {
+func iosApp(ctx context.Context, goBin string, opts buildOptions, command, work string, stderr io.Writer) (ipa.App, error) {
 	none := ipa.App{}
 	lld, err := findLLD("ld64.lld", androidSDKs())
 	if err != nil {
@@ -118,7 +119,7 @@ func iosApp(goBin string, opts buildOptions, command, work string, stderr io.Wri
 	runtime := b.target.deps["runtime"].Dir
 	link.AppleSources = append(link.AppleSources, filepath.Join(runtime, "cgo"))
 	program := filepath.Join(b.work, iosProgram)
-	if err := b.compile(program, link); err != nil {
+	if err := b.compile(ctx, program, link); err != nil {
 		return none, err
 	}
 	app := ipa.App{Name: appbundle.FileName(b.app.Name), Program: program, Info: iosInfo(b.app, b.version(program)), Files: map[string][]byte{}}
@@ -155,7 +156,7 @@ func signIOS(dir string, id *ipa.Identity, command []string, stderr io.Writer) e
 }
 
 // checkIOSFlags refuses the flags that an iPhone app has no use for, and the
-// ways to sign that miss a part. command is "build" or "run".
+// ways to sign that miss a part. command is "build", "run" or "dev".
 func checkIOSFlags(o *buildOptions, command string) error {
 	if err := checkPhoneFlags(o, "iPhone"); err != nil {
 		return err
@@ -167,7 +168,7 @@ func checkIOSFlags(o *buildOptions, command string) error {
 		return errors.New("-profile needs the key of one of its certificates; add -key")
 	case command == "build" && o.Key != "" && o.Profile == "":
 		return errors.New("-key needs the provisioning profile that names its certificate; add -profile")
-	case command == "run" && o.Key == "" && len(o.SignCmd) == 0:
+	case command != "build" && o.Key == "" && len(o.SignCmd) == 0:
 		return errors.New("an iPhone runs only signed apps; give -key, a PEM file with your development key, or -sign-cmd (see \"tela help build\")")
 	}
 	if len(o.SignCmd) > 0 {
@@ -195,7 +196,7 @@ func buildIOS(goBin string, opts buildOptions, stderr io.Writer) (string, error)
 		return "", err
 	}
 	defer os.RemoveAll(work)
-	app, err := iosApp(goBin, opts, "build", work, stderr)
+	app, err := iosApp(context.Background(), goBin, opts, "build", work, stderr)
 	if err != nil {
 		return "", err
 	}

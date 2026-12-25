@@ -363,6 +363,8 @@ type buildOptions struct {
 	Android, IOS         bool
 	Key, Profile, Device string
 	SignCmd              []string
+	// dev is the devloop.Phone of a phone's app that tela dev builds.
+	dev string
 	// NoTags says -tags "" was given: a phone's build then has not the tag
 	// that it has by default.
 	NoTags bool
@@ -579,11 +581,8 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	run := runProgram
-	switch {
-	case opts.Android:
-		run = runAndroid
-	case opts.IOS:
-		run = runIOS
+	if opts.Android || opts.IOS {
+		run = runPhone
 	}
 	code, err := run(goBin, opts, stdout, stderr)
 	if err != nil {

@@ -31,6 +31,8 @@ const devUsage = `Usage:
 
 	tela dev [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-v] [pkg [args...]]
 	tela dev -web [-addr host:port] [-no-open] [--preview NAME] [--no-state] [-v] [pkg]
+	tela dev -android [-device SERIAL] [-id ID] [--no-state] [-v] [pkg]
+	tela dev -ios -key FILE [-profile FILE] [-device NAME] [-id ID] [--no-state] [-v] [pkg]
 
 Runs a package's app in a window that never closes, rebuilds it in the
 background when its sources change and swaps the running process for the
@@ -105,6 +107,16 @@ change rebuilds both sides at once and then starts the server again. Requests
 wait for it meanwhile and sessions go on, but what the server only had in its
 memory is gone. A server that fails or ends is a panel over the page.
 
+With -android or -ios (experimental) a package main runs on the phone that is
+connected by cable, or the Android emulator: each build is signed and installed
+over the one before, as tela run does, and takes the state of its components.
+Android opens it; on an iPhone the user does, each time. What the app prints
+comes to this terminal, and so does a build error: the phone shows nothing of
+it. The app keeps its state when a build is ready and each time that it leaves
+the screen; one that the user closes and opens again starts afresh. See tela
+help run for what a phone needs. The flags about the window, --preview,
+--devtools and --debug do not apply.
+
 Flags:
 
 	--size WxH     the window's logical size (default: the app's)
@@ -124,6 +136,8 @@ Flags:
 	               every network of this machine (default: localhost and the
 	               first free port from 8080)
 	-no-open       with -web, only print the address
+	-android       run the app on an Android phone (-ios: on an iPhone); -device,
+	               -id, -key, -profile and -sign-cmd are those of tela run
 
 Keys (when standard input is a terminal):
 
@@ -152,6 +166,9 @@ type devOptions struct {
 	Web    bool
 	Addr   string
 	NoOpen bool
+	// Phone are the flags about a phone, with Android or IOS set for one
+	// (dev_phone.go).
+	Phone buildOptions
 
 	noTerminal bool      // tests: leave standard input alone
 	keys       chan rune // tests of -web: the keys, in place of the terminal's
@@ -176,6 +193,9 @@ func parseDevArgs(args []string) (devOptions, error) {
 	fs.BoolVar(&o.Verbose, "verbose", false, "")
 	fs.BoolVar(&o.Web, "web", false, "")
 	registerServe(fs, &o.Addr, &o.NoOpen)
+	o.Phone.registerPhone(fs)
+	fs.StringVar(&o.Phone.Device, "device", "", "")
+	fs.StringVar(&o.Phone.ID, "id", "", "")
 	var rest []string
 	if i := slices.Index(args, "--"); i >= 0 {
 		args, rest = args[:i], args[i+1:]
@@ -191,8 +211,37 @@ func parseDevArgs(args []string) (devOptions, error) {
 	if o.Args = append(o.Args, rest...); len(o.Args) == 0 {
 		o.Args = nil
 	}
-	if err := checkServe(o.Web, o.Addr, o.NoOpen); err != nil {
+	phone := o.Phone.Android || o.Phone.IOS
+	if !phone && o.Phone.ID != "" {
+		return o, errors.New("-id is the ID of a phone's app; add -android or -ios")
+	}
+	if phone || o.Phone.Key != "" || o.Phone.Profile != "" || o.Phone.Device != "" || len(o.Phone.SignCmd) > 0 {
+		o.Phone.Pkg, o.Phone.Args, o.Phone.Web, o.Phone.Addr, o.Phone.NoOpen, o.Phone.Verbose = o.Pkg, o.Args, o.Web, o.Addr, o.NoOpen, false
+		if err := o.Phone.validate("dev"); err != nil {
+			return o, err
+		}
+	} else if err := checkServe(o.Web, o.Addr, o.NoOpen); err != nil {
 		return o, err
+	}
+	if phone {
+		if o.Preview != "" {
+			return o, errors.New("--preview does not apply to a phone, which runs a package main; run tela dev --preview without -android or -ios")
+		}
+		for _, f := range []struct {
+			set  bool
+			name string
+			why  string
+		}{
+			{size != "", "--size", "the app has the size of the phone's screen"},
+			{o.Scale != 0, "--scale", "the app has the scale of the phone's screen"},
+			{o.Dark, "--dark", "the phone's settings have its dark mode"},
+			{o.DevTools, "--devtools", "it attaches to the window of a desktop session; run tela dev without -android or -ios for it"},
+			{o.Debug, "--debug", "tela dev starts no debugger on a phone; run tela dev --debug without -android or -ios"},
+		} {
+			if f.set {
+				return o, fmt.Errorf("%s does not apply to a phone: %s", f.name, f.why)
+			}
+		}
 	}
 	if o.Web {
 		if len(o.Args) > 0 {
@@ -249,8 +298,11 @@ func runDev(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	main := devMain
-	if opts.Web {
+	switch {
+	case opts.Web:
 		main = devWebMain
+	case opts.Phone.Android || opts.Phone.IOS:
+		main = devPhoneMain
 	}
 	code, err := main(goBin, opts, stdout, stderr)
 	if err != nil {

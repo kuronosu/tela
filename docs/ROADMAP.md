@@ -73,7 +73,8 @@ Android, then iOS ([ADR-382](adr/382-android-and-ios-experimental.md), proposed;
 - [ ] The same on an Android phone, from Windows and macOS, and with an NDK's `ld.lld`. An icon drawn to the edges (an adaptive icon: launchers put today's on a white square). `versionCode` is always 1
 - [x] `tela build` and `run -ios`: the `.ipa`, signed with a key and a profile of the user or by their command, installed by cable, and its log
 - [ ] The same from Windows and macOS, on an iPad, with a profile of a paid team, and an icon drawn to the edges (it is put on white today)
-- [ ] `tela dev` on both, which reinstalls and gives back the state
+- [x] `tela dev` on both, which reinstalls and gives back the state; in the Android emulator, 2.0 to 2.4 s from the save to the app with its state, also when it was off the screen or closed
+- [ ] `tela dev` on phones: a build error and a crash shown on the phone, `Preview` and `Previews`, DevTools, a locked iPhone
 - [ ] `tela run -ios` opens the app itself. Two other projects do it on iOS 17.4 and later without Xcode's disk image, by what they document: a tunnel over the cable (`CoreDeviceProxy`), which needs IPv6 and TCP in the program, and Apple's DTX messages. A project of its own
 - [ ] Packages for the stores: AAB, with a `versionCode` that grows, App Store
 - [ ] The rest of `internal/platform/uikit`: hardware keys tried on the phone (written, never run), autocorrection, dictation and the space bar's cursor tried by hand, VoiceOver, `UIScene`; the family name of iOS's interface font (`.SF UI`, from memory) checked on a device

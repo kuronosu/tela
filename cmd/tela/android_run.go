@@ -2,24 +2,26 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/kuronosu/tela/cmd/tela/internal/apk"
+	"github.com/kuronosu/tela/internal/devloop"
 )
 
-// tela run -android (ADR-420): build for the phone's architecture, install,
-// open, and show the app's log until it ends or Ctrl+C, which stops it.
+// An Android phone for tela run and tela dev (ADR-420): what they build for it
+// is of its architecture, they open the app themselves, and show its log until
+// it ends or they stop it.
 
 // androidActivity is the Activity of the Java shim.
 const androidActivity = "dev.telaui.TelaActivity"
@@ -59,7 +61,7 @@ func adbFailed(what, out string, err error) error {
 	return fmt.Errorf("%s: %v\n%s", what, err, strings.TrimSpace(out))
 }
 
-// findPhone chooses the phone that tela run -android uses: the one of
+// findPhone chooses the phone to use: the one of
 // -device, else the one of ANDROID_SERIAL, as for adb, else the only one.
 func findPhone(adb adbRunner, serial string) (androidPhone, androidDevice, error) {
 	if serial == "" {
@@ -199,10 +201,11 @@ var exitInfo = regexp.MustCompile(`\bpid=(\d+)\b[^#]*?\breason=(\d+) [^#]*?\bsta
 // ending is the exit status of the app's process pid as Android wrote it
 // down, and that in words. A crash is 2, as a panic of a Go program is; an app
 // that the user or the system closed did not fail.
-func (p androidPhone) ending(id string, pid int) (status int, how string) {
+func (p androidPhone) ending(id string, pid int) phoneEnd {
+	ended := phoneEnd{0, "ended"}
 	out, err := p.shell("dumpsys", "activity", "exit-info", id)
 	if err != nil {
-		return 0, "ended"
+		return ended
 	}
 	for _, m := range exitInfo.FindAllStringSubmatch(out, -1) {
 		if m[1] != strconv.Itoa(pid) {
@@ -210,42 +213,42 @@ func (p androidPhone) ending(id string, pid int) (status int, how string) {
 		}
 		switch m[2] {
 		case "1": // EXIT_SELF
-			if status, _ = strconv.Atoi(m[3]); status != 0 {
-				return status, "ended with status " + m[3]
+			if status, _ := strconv.Atoi(m[3]); status != 0 {
+				return phoneEnd{status, "ended with status " + m[3]}
 			}
 		case "4", "5", "7": // CRASH, CRASH_NATIVE, INITIALIZATION_FAILURE
-			return 2, "crashed"
+			return phoneEnd{2, "crashed"}
 		case "6": // ANR
-			return 2, "did not respond, and Android closed it"
+			return phoneEnd{2, "did not respond, and Android closed it"}
 		case "2": // SIGNALED
-			return 1, "was killed by signal " + m[3]
+			return phoneEnd{1, "was killed by signal " + m[3]}
 		case "3": // LOW_MEMORY
-			return 1, "was closed by Android, which needed memory"
+			return phoneEnd{1, "was closed by Android, which needed memory"}
 		}
 		break
 	}
-	return 0, "ended"
+	return ended
 }
 
 // open starts the app and copies its log to stdout until the app's process
-// ends, whose status it returns, or a signal comes, which stops the app.
-func (p androidPhone) open(id string, stdout, stderr io.Writer, stop <-chan os.Signal) (int, error) {
+// ends, or ctx does, which stops the app.
+func (p androidPhone) open(ctx context.Context, id string, stdout io.Writer) (phoneEnd, error) {
 	since := p.now()
 	if err := p.start(id); err != nil {
-		return 1, err
+		return phoneEnd{}, err
 	}
-	stopApp := func() (int, error) {
+	stopApp := func() (phoneEnd, error) {
 		if out, err := p.shell("am", "force-stop", id); err != nil {
-			return 1, adbFailed("stopping the app", out, err)
+			return phoneEnd{}, adbFailed("stopping the app", out, err)
 		}
-		return 0, nil
+		return phoneEnd{}, nil
 	}
 
 	var pid int
 	for waited := time.Duration(0); ; waited += androidPoll {
 		var err error
 		if pid, err = p.pid(id); err != nil {
-			return 1, err
+			return phoneEnd{}, err
 		}
 		if pid != 0 {
 			break
@@ -258,10 +261,10 @@ func (p androidPhone) open(id string, stdout, stderr io.Writer, stop <-chan os.S
 				_, _ = io.WriteString(text, out)
 				text.flush()
 			}
-			return 1, fmt.Errorf("%s ended as it started, or did not start; adb -s %s logcat shows the whole log", id, shellQuote(p.serial))
+			return phoneEnd{}, fmt.Errorf("%s ended as it started, or did not start; adb -s %s logcat shows the whole log", id, shellQuote(p.serial))
 		}
 		select {
-		case <-stop:
+		case <-ctx.Done():
 			return stopApp()
 		case <-time.After(androidPoll):
 		}
@@ -272,85 +275,114 @@ func (p androidPhone) open(id string, stdout, stderr io.Writer, stop <-chan os.S
 	args := append([]string{"-s", p.serial, "logcat", "-v", "tag", "--pid=" + strconv.Itoa(pid)}, logFilter...)
 	done, end, err := p.adb.follow(text, args...)
 	if err != nil {
-		return 1, err
+		return phoneEnd{}, err
 	}
 	defer end()
 	tick := time.NewTicker(androidPoll)
 	defer tick.Stop()
 	for {
 		select {
-		case <-stop:
+		case <-ctx.Done():
 			return stopApp()
 		case err := <-done:
 			// Ctrl+C reaches adb too, maybe before it reaches tela.
 			select {
-			case <-stop:
+			case <-ctx.Done():
 				return stopApp()
 			case <-time.After(androidDrain):
 			}
-			return 1, fmt.Errorf("the log of the app ended (%v): is the phone still connected?", err)
+			return phoneEnd{}, fmt.Errorf("the log of the app ended (%v): is the phone still connected?", err)
 		case <-tick.C:
 			now, err := p.pid(id)
 			if err != nil {
-				return 1, err
+				return phoneEnd{}, err
 			}
 			if now != pid {
 				time.Sleep(androidDrain)
 				end()
 				text.flush()
-				status, how := p.ending(id, pid)
-				fmt.Fprintf(stderr, "%s %s\n", id, how)
-				return status, nil
+				return p.ending(id, pid), nil
 			}
 		}
 	}
 }
 
-// runAndroid implements tela run -android.
-func runAndroid(goBin string, opts buildOptions, stdout, stderr io.Writer) (int, error) {
-	if err := checkAndroidFlags(&opts, "run"); err != nil {
-		return 1, err
-	}
+// androidTarget is an Android phone as a phoneDevice.
+type androidTarget struct {
+	androidPhone
+	model      string
+	goarch     string
+	key        *apk.Key
+	debuggable bool
+	forwarded  string // the port of this computer that reaches the app's socket
+}
+
+func connectAndroid(opts buildOptions) (*androidTarget, error) {
 	path, err := findADB(androidSDKs())
 	if err != nil {
-		return 1, err
+		return nil, err
 	}
-	phone, device, err := findPhone(adbProgram(path), opts.Device)
+	t := &androidTarget{}
+	var device androidDevice
+	if t.androidPhone, device, err = findPhone(adbProgram(path), opts.Device); err != nil {
+		return nil, err
+	}
+	t.model = strings.ReplaceAll(device.Model, "_", " ")
+	if t.goarch, err = t.arch(); err != nil {
+		return nil, err
+	}
+	t.key, t.debuggable, err = androidKey("")
+	return t, err
+}
+
+func (t *androidTarget) name() string {
+	if t.model != "" {
+		return t.model + " (" + t.serial + ")"
+	}
+	return t.serial
+}
+
+func (t *androidTarget) opens() bool { return true }
+
+func (t *androidTarget) pack(ctx context.Context, goBin string, opts buildOptions, command, work string, stderr io.Writer) (phonePackage, error) {
+	app, err := androidApp(ctx, goBin, opts, t.goarch, command, work, stderr)
 	if err != nil {
-		return 1, err
+		return phonePackage{}, err
 	}
-	arch, err := phone.arch()
+	app.Debuggable = t.debuggable
+	p := phonePackage{file: filepath.Join(work, "app.apk"), id: app.ID, name: app.Name}
+	return p, apk.Write(p.file, app, t.key)
+}
+
+func (t *androidTarget) install(_ context.Context, p phonePackage) error {
+	return t.androidPhone.install(p.file, p.id)
+}
+
+func (t *androidTarget) follow(ctx context.Context, p phonePackage, stdout io.Writer) (phoneEnd, error) {
+	return t.open(ctx, p.id, stdout)
+}
+
+func (t *androidTarget) devPort() int { return 0 }
+
+func (t *androidTarget) dial(ctx context.Context, p devloop.Phone) (net.Conn, error) {
+	if t.forwarded == "" {
+		out, err := t.run("forward", "tcp:0", "localabstract:"+p.Socket())
+		port := strings.TrimSpace(out)
+		if _, numeric := strconv.Atoi(port); err != nil || numeric != nil {
+			return nil, adbFailed("reaching the app through adb", out, err)
+		}
+		t.forwarded = port
+	}
+	c, err := new(net.Dialer).DialContext(ctx, "tcp", net.JoinHostPort("127.0.0.1", t.forwarded))
 	if err != nil {
-		return 1, err
+		t.close() // adb forgets it when the phone goes away
 	}
-	key, debuggable, err := androidKey("")
-	if err != nil {
-		return 1, err
+	return c, err
+}
+
+func (t *androidTarget) close() {
+	if t.forwarded != "" {
+		_, _ = t.run("forward", "--remove", "tcp:"+t.forwarded)
+		t.forwarded = ""
 	}
-	work, err := os.MkdirTemp("", "tela-android-")
-	if err != nil {
-		return 1, err
-	}
-	defer os.RemoveAll(work)
-	app, err := androidApp(goBin, opts, arch, "run", work, stderr)
-	if err != nil {
-		return 1, err
-	}
-	app.Debuggable = debuggable
-	file := filepath.Join(work, "app.apk")
-	if err := apk.Write(file, app, key); err != nil {
-		return 1, err
-	}
-	name := device.Serial
-	if device.Model != "" {
-		name = strings.ReplaceAll(device.Model, "_", " ") + " (" + device.Serial + ")"
-	}
-	fmt.Fprintf(stderr, "installing %s on %s\n", app.Name, name)
-	if err := phone.install(file, app.ID); err != nil {
-		return 1, err
-	}
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	defer signal.Stop(signals)
-	return phone.open(app.ID, stdout, stderr, signals)
 }
