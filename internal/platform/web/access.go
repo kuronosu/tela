@@ -717,9 +717,6 @@ func (t *accessTree) drop(d accessDOM, id platform.AccessID) {
 // window returns where n is in the window, as platform.AccessTree.Bounds.
 func (t *accessTree) window(n *platform.AccessNode) platform.Rect {
 	r := n.Bounds
-	if r == (platform.Rect{}) {
-		return r
-	}
 	for i := len(t.nodes); n.Scroller != 0 && i > 0; i-- {
 		e := t.nodes[n.Scroller]
 		if e == nil {

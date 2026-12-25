@@ -349,17 +349,22 @@ func TestAccessScroll(t *testing.T) {
 }
 
 // TestAccessScrollStrays: what a scroll container holds and does not move stays
-// where it is, though its element is in the content of the container's.
+// where it is, though its element is in the content of the container's. An empty
+// element at the start of the content is there.
 func TestAccessScrollStrays(t *testing.T) {
 	d := newFakeDOM(t, 1)
 	tr := &accessTree{win: "w"}
 	nodes := scrollList(0)
-	nodes[1].Children = append(nodes[1].Children, 20)
-	nodes = append(nodes, platform.AccessNode{ID: 20, Role: "button", Bounds: platform.Rect{X: 80, Y: 30, W: 20, H: 10}})
+	nodes[1].Children = append(nodes[1].Children, 20, 21)
+	nodes = append(nodes, platform.AccessNode{ID: 20, Role: "button", Bounds: platform.Rect{X: 80, Y: 30, W: 20, H: 10}},
+		platform.AccessNode{ID: 21, Role: "status", Scroller: 2})
 	tr.merge(&platform.AccessUpdate{Root: 1, Focus: 1, Nodes: nodes})
 	tr.flush(d)
 	if p := d.elems[20].place; p != (place{75, 25, 20, 10}) {
 		t.Errorf("the button is at %v", p)
+	}
+	if p := d.elems[21].place; p != (place{}) {
+		t.Errorf("the empty element is at %v", p)
 	}
 	d.ops = 0
 	list := nodes[1].Clone()
