@@ -143,7 +143,11 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 		}
 	}
 	b.endLock(w)
+	down := false
 	if f != nil {
+		// The reject takes the button up on the server.
+		p, _ := b.xs.queryPointer(b.root)
+		down = buttonsFromState(p.mask) != 0
 		b.srv.allowTouch(w.id, f.press.device, f.id, xiRejectTouch)
 	} else if w.pressDevice != 0 {
 		// The press holds an XInput2 implicit grab, and the server
@@ -204,6 +208,9 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 
 	qp, _ := b.xs.queryPointer(b.root)
 	mods := b.kbd.mods(uint32(qp.mask))
+	if f == nil {
+		down = buttonsFromState(qp.mask) != 0
+	}
 	// The OS takes the pointer: the rest of the sequence already queued
 	// is the drag's, and the app gets a cancel (and the leave: the
 	// pointer is the drag's now).
@@ -221,7 +228,7 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 	b.integ.drag = ds
 	b.showDragIcon(ds, opts.Image, opts.Hotspot, qp.rootX, qp.rootY)
 	b.dragMove(qp.rootX, qp.rootY, mods, 0)
-	if buttonsFromState(qp.mask) == 0 {
+	if !down {
 		// Released before the grab: drop where the pointer is.
 		b.dragRelease()
 	}

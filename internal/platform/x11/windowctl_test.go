@@ -176,6 +176,9 @@ func (f *fakeServer) mapWindow(win xproto.Window, mapped bool) {
 func (f *fakeServer) ungrabPointer(device uint16) { f.log("ungrab dev=%d", device) }
 
 func (f *fakeServer) allowTouch(win xproto.Window, device uint16, touch uint32, mode byte) {
+	if x, ok := f.b.xs.(*fakeX); ok && mode == xiRejectTouch {
+		x.mask &^= xproto.KeyButMaskButton1 // as Xorg's TouchRejected
+	}
 	f.log("allow touch=%d win=%d dev=%d mode=%d", touch, win, device, mode)
 }
 
