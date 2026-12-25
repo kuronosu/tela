@@ -133,7 +133,7 @@ This session gates v1.0's "macOS supported".
 
 The project's VM has no GPU, runs at scale 1 and draws square corners. Checks marked (VM) need only a person at it.
 
-- [ ] Camera (ADR-411), never turned on: `TestLiveCamera` of `internal/camera/device/mf`; the light goes out; unplugging it, another program that has it, the privacy switches, and one in an MSIX
+- [ ] Camera (ADR-411), tried only through RDP: `TestLiveCamera` of `internal/camera/device/mf` with a local one; the light goes out; unplugged, held by another program, the privacy switches, and in an MSIX
 - [ ] Scales above 100%: per-monitor DPI, the rectangles that UI Automation gets, two monitors of different DPI
 - [ ] Narrator on `login`, and NVDA and Narrator on incremental updates, lines and tables (ADR-277, ADR-376)
 - [ ] Windows 11: rounded corners and Mica; a frameless window with a client-area backdrop may hide the snap layouts flyout
