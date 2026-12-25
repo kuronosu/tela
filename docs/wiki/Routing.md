@@ -203,12 +203,13 @@ router.Router{Scheme: "notes", Children: /* ... */}
 // notes:open?id=3      -> /open?id=3   (the query is kept)
 ```
 
-They arrive through `desktop.UseLaunch`: a second start of a single-instance app
-or the OS opening the link. Declare the scheme in `tela.App.Schemes` (the
-packaged app registers it) or call `desktop.Register` to make the OS send them
-(see [Desktop Integration](Desktop-Integration)). Links of other schemes
-are left to the app's own `UseLaunch`. A deep link pushes an entry, so Back
-returns to where the app was.
+They arrive through `desktop.UseLaunch`: a second start of a single-instance app,
+the OS opening the link, or a click on a notification whose `Open` is one.
+Declare the scheme in `tela.App.Schemes` (the packaged app registers it) or call
+`desktop.Register` to make the OS send them (see
+[Desktop Integration](Desktop-Integration)). Links of other schemes are left to
+the app's own `UseLaunch`. A deep link pushes an entry, so Back returns to where
+the app was.
 
 ## In a browser
 

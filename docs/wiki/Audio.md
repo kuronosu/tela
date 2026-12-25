@@ -127,11 +127,11 @@ does not load it again.
 | `audio.Live(key, open)` | A `Stream` of what goes on without the player, such as a radio: `Pause` ends the connection, and `Play` opens another and plays what is on now, from time 0 |
 
 The format is recognized by the content: **WAV, FLAC, MP3** (and MPEG layers I
-and II), **Ogg Vorbis and Ogg Opus**. **AAC (`.m4a`, `.aac`) plays with
-the system's decoder**: on Windows (an N edition needs its Media Feature Pack), on macOS,
-on Linux with the [`ffmpeg` program](Video#on-linux) installed, and
-[in a browser](#in-a-browser). Without a decoder, and for WMA,
-the error is `audio.ErrUnsupported`. A file that does not open or decode sets
+and II), **Ogg Vorbis and Ogg Opus**. **AAC (`.m4a`, `.aac`) plays with the
+system's decoder**: on Windows (an N edition needs its Media Feature Pack), on
+macOS, on Linux with the [`ffmpeg` program](Video#on-linux) installed, and
+[in a browser](#in-a-browser). Without a decoder, and for WMA, the error is
+`audio.ErrUnsupported`. A file that does not open or decode sets
 `Player.Err` and calls `OnError`; `Play` tries again.
 
 `Player.Tags` is what the file says about itself: `Title`, `Artist`, `Album`,
@@ -251,6 +251,7 @@ tela.UseGo(func(ctx context.Context) {
 }, recording, path)
 ```
 
+`audio.WithTags`, as a last argument, gives the file a [title](#decoding-and-encoding).
 An app that quits while it records waits for the file, up to two seconds.
 
 `audio.OpenInput(opts, f)` gives the samples to a function, as `OpenOutput` takes
@@ -321,9 +322,9 @@ The same code plays on a page, over http too. What is different:
 `audio.Open(src)` and `audio.NewDecoder(r)` give a `*Decoder` that reads the
 samples of a file (`Read` fills interleaved float32 frames, `Seek`, `Format`,
 `Duration`, `Tags`) for a waveform, a conversion or a mixer. `audio.NewEncoder`
-writes `audio.WAV` or `audio.FLAC`, with `audio.Bits(16|24)` and
-`audio.WithTags(audio.Tags{Title: "Take 1", Cover: png})`, whose cover a WAV leaves
-out: it has no place for one. Close what you open.
+writes `audio.WAV` or `audio.FLAC`, with `audio.Bits(24)` (else 16; a WAV also
+32, float) and `audio.WithTags(audio.Tags{Title: "Take 1", Cover: png})`, whose
+cover a WAV leaves out: it has no place for one. Close what you open.
 
 ## Testing
 
@@ -361,10 +362,8 @@ binary of an app, and an app that never imports `audio` pays nothing.
 
 ## What is not there
 
-- **WMA**, and any other format that is not in
-  the list above: convert them, or
-  decode them with a package of your own and give `Bytes` or an `Output` the
-  samples.
+- **WMA**, and any other format that is not in the list above: convert them, or
+  decode them with a package of your own and give an `Output` the samples.
 - **Effects**: no reverb, equalizer or pitch-preserving rate (`playbackRate`);
   an `Output` can do them to its own samples.
 - ALSA without a sound server and PipeWire's own protocol: PipeWire is reached

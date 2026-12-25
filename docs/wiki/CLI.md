@@ -352,10 +352,6 @@ or of another module is named by its module path
 in logical pixels (`rect`, from the top-left of the window), the resolved
 margin, border and padding, the text and line count of paragraphs, the
 element's classes, a summary of its computed style (display, size, flex
-`--layout` prints the layout tree as JSON, one object per box: its border box
-in logical pixels (`rect`, from the top-left of the window), the resolved
-margin, border and padding, the text and line count of paragraphs, the
-element's classes, a summary of its computed style (display, size, flex
 settings, color, background, font, opacity), **the class errors** of the
 element and its source line (`"src": "settings.go:42"`). A box painted
 elsewhere (a transform, scrolled content) also has `bounds`, which is what
@@ -958,8 +954,6 @@ and leaves the rest to gopls:
 - **Hover** over a class: the CSS it produces once the theme is resolved and
   when it applies (`hover:`, `dark:`, `md:`); over an alias, its expansion.
 
-A string is a class string when it is an argument of `Class(...)`, the value of
-a field named `Class` or ending in `Class` (`kit.Button{Class: "..."}`,
 A string is a class string when it is an argument of `Class(...)`, the value of
 a field named `Class` or ending in `Class` (`kit.Button{Class: "..."}`,
 `App.RootClass`), or a value of `ClassAliases`; once the file has been linted

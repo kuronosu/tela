@@ -528,9 +528,10 @@ both, and a proxy speaks HTTP/1.1 to the server.
 - **Under a path** (`example.com/blog/`), give the server
   `web.Configure(web.BasePath("/blog/"))` and have the proxy pass the path as it
   came.
-- **Settings** come from the environment: the server takes `-addr` and `-site`
-  and refuses other arguments. Set the keys of `web.Sessions` there, or everyone
-  is signed out at each start.
+- **Settings** come from the environment: the server takes `-addr`, `-site`
+  and the flags of [`ParseFlags`](#the-desktop-app), and refuses other
+  arguments. Set the keys of `web.Sessions` in the environment, or everyone is
+  signed out at each start.
 - **Several copies** share the sessions when they have the same keys, since a
   session is in its cookie. What one copy keeps in memory, and what its streams
   send, the others do not have. The same goes for sockets: a load balancer that

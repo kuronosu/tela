@@ -544,7 +544,7 @@ Module dependencies (ARCHITECTURE §2), not vendored. The modules with a section
 - **Source:** shadcn/ui `select.tsx`, `tabs.tsx` and `sonner.tsx` at the commit of the shadcn/ui section above; Lucide (`lucide-static` 1.61.0, see the Lucide section)
 - **License:** MIT (shadcn/ui); ISC (Lucide), Copyright (c) 2026 Lucide Icons and Contributors
 - **Used in:** `kit/select.go`, `kit/tabs.go`, `kit/toast.go` (the class strings of the recipes) and their tests
-- **Notes:** `kit/select.go` draws chevron-down and check, `kit/numberinput.go` chevron-up, plus and minus (not replaceable), and `kit/toast.go` circle-check, info, triangle-alert, octagon-x, loader-circle and x, as unexported `tela.Icon` literals copied unaltered from the files `icons/lucide` holds (ADR-129, K7); each is replaceable by a field of the component. The ISC notice is in `icons/lucide/LICENSE`.
+- **Notes:** `kit/select.go` draws chevron-down and check, `kit/numberinput.go` chevron-up, plus and minus (not replaceable), and `kit/toast.go` circle-check, info, triangle-alert, octagon-x, loader-circle and x, as unexported `tela.Icon` literals copied unaltered from the files `icons/lucide` holds (ADR-129, K7); each of the others is replaceable by a field of the component. The ISC notice is in `icons/lucide/LICENSE`.
 
 ## shadcn/ui Calendar and date picker; react-day-picker (test oracle); Lucide icons in `kit`
 

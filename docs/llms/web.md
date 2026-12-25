@@ -70,7 +70,7 @@ func init() {
 }
 ```
 
-Hooks are named as TanStack Query's; equal queries share a call.
+Hooks are as TanStack Query's; equal queries share a call.
 
 ```go
 package notebook
@@ -116,7 +116,7 @@ func Notes() tela.Node {
 
 **Both ways, many times a second**: `var Live = web.Socket[Req, In, Out]("board.live")`; server `Live.Handle(func(ctx, r Req, c *web.Conn[Out, In]) error {...})`; client, in `UseGo`, `Live(ctx, r, func(ctx, c *web.Conn[In, Out]) error {...}, web.Reconnect(nil))`. It closes when either func returns. Loop on `v, err := c.Receive()` and return its error. `c.Send(v)` waits: send on another goroutine; a handler leaves it the last value in a channel of one (`select { case <-latest: default: }; latest <- v`).
 
-**Where a call goes:** the page's server in a browser; else the handler in the program (a desktop app, a test). Desktop client: `if !web.InBrowser { web.SetServer("https://example.com") }` before `web.Main`. A handler's calls carry no cookies.
+**Where a call goes:** the page's server in a browser; else the handler in the program (a desktop app, a test). Desktop client: `if !web.InBrowser { web.SetServer("https://example.com") }` before `web.Main`; own flags: `web.ParseFlags()` first. A handler's calls carry no cookies.
 
 **Errors.** `web.Errorf(web.Conflict, "...")`, a `*web.Error` or a code (`web.NotFound`) reach the screen (`errors.Is`). Others, and panics, are logged; the client reads "internal error".
 
@@ -124,13 +124,13 @@ func Notes() tela.Node {
 
 **Deploy:** `./myapp-server -addr 127.0.0.1:8080` behind a proxy with the certificate that passes `Host` (nginx: `proxy_set_header Host $host`; for sockets `Upgrade` and `Connection` too).
 
-**Pages.** The server renders each `router` path as HTML with the answers of its `UseQuery` calls; effects and `UseAsync` do not run there. A screen without handlers or effects has no program (5 MB); a wrapper such as `kit.Toaster` has them. `web.Head{Title, Description, Image, Canonical, Status, NoIndex, MaxAge}` in a screen describes it; `MaxAge` is for a page that all see alike. `*` and a `web.NotFound` answer are a 404; `router.Navigate{To: "/signin"}` redirects.
+**Pages.** The server renders each `router` path as HTML with the answers of its `UseQuery` calls; effects and `UseAsync` do not run there. A screen without handlers or effects has no program (5 MB); one with `kit.Toaster` does. `web.Head{Title, Description, Image, Canonical, Status, NoIndex, MaxAge}` in a screen describes it; `MaxAge` is for pages all see alike. `*` and a `web.NotFound` answer are a 404; `router.Navigate{To: "/signin"}` redirects.
 
-**Forms without a program:** `Form(web.SubmitTo(add), Input(Name("title")), Button(Text("Add")))`: a flat request, by JSON name; no `Bind` or `OnSubmit`. Show `add.Err`; go on with `if add.IsSuccess { return router.Navigate{To: "/done"} }`.
+**Forms without a program:** `Form(web.SubmitTo(add), Input(Name("title")), Button(Text("Add")))`: a flat request, by JSON name; no `Bind` or `OnSubmit`. Show `add.Err`; then `if add.IsSuccess { return router.Navigate{To: "/done"} }`.
 
-**Options,** in that `init`: `web.Configure(web.CSP("connect-src", "https://api.example.com"), web.Handle("POST /hooks/pay", h))`, also `BasePath`, `Header`, `TrustOrigins`. Own mux: `web.Handler(web.Site(files), web.Pages(App))`. Who may call: `web.Use`; whose data the request names, each handler checks. HTTP: `web.Request(ctx)`, `web.SetCookie(ctx, c)`. Per function: `web.Timeout(d)` (30 s; streams, sockets none), `web.MaxRequest(n)` (1 MB; per socket message), `web.MaxAge(d)`. Files: `web.Handle` and `web.Fetch`.
+**Options,** in that `init`: `web.Configure(web.CSP("connect-src", "https://api.example.com"), web.Handle("POST /hooks/pay", h))`, also `BasePath`, `Header`, `TrustOrigins`, `TrustProxies` (for `X-Forwarded-Proto`). Own mux: `web.Handler(web.Site(files), web.Pages(App))`. Who may call: `web.Use`; whose data the request names, each handler checks. HTTP: `web.Request(ctx)`, `web.SetCookie(ctx, c)`. Per function: `web.Timeout(d)` (30 s; streams, sockets none), `web.MaxRequest(n)` (1 MB; per socket message), `web.MaxAge(d)`. Files: `web.Handle` and `web.Fetch`.
 
-**One side:** `if web.InBrowser {...}` (a constant), or a `//go:build js` file; tests of server code need `!js`. A browser has one thread, its storage as `os`, and no secrets, trays, native menus or system fonts. Keep `net/http` (1.8 MB) and what does not build for `js` (`modernc.org/sqlite`) in server files.
+**One side:** `if web.InBrowser {...}`, or a `//go:build js` file; tests of server code need `!js`. A browser has one thread, its storage as `os`, and no secrets, trays, native menus or system fonts. Keep `net/http` (1.8 MB) and what does not build for `js` (`modernc.org/sqlite`) in server files.
 
 **Testing:**
 
