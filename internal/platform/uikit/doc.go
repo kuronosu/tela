@@ -30,8 +30,12 @@
 // (keys_ios.go).
 //
 // Of package desktop there are links, files that the system shows (Quick Look),
-// the share sheet, the screen that stays on, and whether there is a network
-// (desktop_ios.go, share_ios.go).
+// the share sheet, the screen that stays on, whether there is a network
+// (desktop_ios.go, share_ios.go), the dialogs of files (dialogs_ios.go), the
+// notifications with the number on the icon (notify_ios.go) and the secrets
+// (secret_ios.go, ADR-390). PickFolder, MoveToTrash, the tray, global
+// shortcuts, menus, message boxes, printing and what registers an app with a
+// desktop answer ErrUnsupported.
 //
 // The app draws the handles of a selection, and the system its edit menu
 // (editmenu_ios.go, ADR-388), from iOS 16. The settings are the scheme, the
@@ -41,7 +45,6 @@
 // (access_ios.go, ADR-389).
 //
 // Missing: the media session, the magnifier of a selection, inline
-// predictions, images in the pasteboard, UIScene, the accent color,
-// the other services of package desktop (file dialogs, notifications, secrets,
-// the location).
+// predictions, images in the pasteboard, UIScene, the accent color, the
+// location, and notifications that come at a time while the app does not run.
 package uikit
