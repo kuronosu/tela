@@ -59,8 +59,8 @@
 // (=N, zero, one, two, few, many, other, offset:N and # for the number),
 // select, nesting, and ICU's apostrophe quoting (two apostrophes are one; a
 // single apostrophe quotes only before a brace, or # in a plural). Plural
-// rules are CLDR 32's, from golang.org/x/text. Not supported: number
-// patterns, units, spellout, and choice.
+// rules are CLDR 48's, as ICU's. Not supported: number patterns, units,
+// spellout, and choice.
 //
 // # Formatting
 //

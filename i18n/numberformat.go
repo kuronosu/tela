@@ -8,11 +8,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"golang.org/x/text/feature/plural"
 	"golang.org/x/text/language"
 )
 
-// Number formatting (ADR-259, ADR-266). golang.org/x/text has CLDR 32's
+// Number formatting (ADR-259, ADR-266, ADR-429). golang.org/x/text has CLDR 32's
 // symbols and patterns, which differ from ICU's (CLDR 48): the minus sign
 // of Persian and Urdu, the bidi marks around negatives, Nepali grouping,
 // the minimum grouping digits of Spanish and Polish... and it has no
@@ -537,6 +536,7 @@ type formatted struct {
 	body   string
 	zero   bool
 	ip, fp string // the ASCII digits shown ("" for NaN and infinity)
+	exp    int    // the power of ten compact notation divided by
 }
 
 // formatNumber formats v (a number argument) as c says.
@@ -704,30 +704,11 @@ func spaced(cur, body string, before bool) bool {
 }
 
 // pluralOf returns the CLDR plural category of a number as it is shown
-// (its integer and fraction digits: "1.00" is "other" in English), for
-// the locale's rules (golang.org/x/text's, CLDR 32).
-func pluralOf(t language.Tag, ip, fp string) string {
+// (its integer and fraction digits: "1.00" is "other" in English; exp the
+// exponent compact notation took off), for the locale's rules.
+func pluralOf(t language.Tag, ip, fp string, exp int) string {
 	if ip == "" {
 		return "other" // NaN, infinity
 	}
-	digits := make([]byte, 0, len(ip)+len(fp))
-	for i := 0; i < len(ip); i++ {
-		digits = append(digits, ip[i]-'0')
-	}
-	for i := 0; i < len(fp); i++ {
-		digits = append(digits, fp[i]-'0')
-	}
-	switch plural.Cardinal.MatchDigits(t, digits, len(ip), len(fp)) {
-	case plural.Zero:
-		return "zero"
-	case plural.One:
-		return "one"
-	case plural.Two:
-		return "two"
-	case plural.Few:
-		return "few"
-	case plural.Many:
-		return "many"
-	}
-	return "other"
+	return pluralCategory(t, false, operandsOf(ip, fp, exp))
 }

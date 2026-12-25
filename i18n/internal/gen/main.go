@@ -12,7 +12,8 @@
 //
 // It also generates the number data (numbering.go, numberformats.go,
 // numberdata.go): numbering_gen.go, numberformats_gen.go,
-// currencies_gen.go and localenumbers_gen.go.
+// currencies_gen.go and localenumbers_gen.go, and the plural rules
+// (plurals.go): plurals_gen.go.
 //
 // Flags:
 //
@@ -22,10 +23,12 @@
 //	-number-formats-out path  number symbols and patterns file (default numberformats_gen.go, numberformats.go)
 //	-currencies-out path      currency digits and symbols file (default currencies_gen.go, numberdata.go)
 //	-locale-numbers-out path  compact patterns and currency names file (default localenumbers_gen.go)
+//	-plurals-out path    plural rules file (default plurals_gen.go, plurals.go)
 //	-fetch-numbering     download only the numbers data: the default numbering system, the number
 //	                     symbols and patterns, the currency symbols of each locale, the compact
 //	                     patterns and currency names of the generated locales, the digits of the
-//	                     systems, the currencies' digits, and the sources of scriptAliases
+//	                     systems, the currencies' digits, the plural rules and the sources of
+//	                     scriptAliases
 //	-fetch         download the locale files from the cldr-json repository first (and the numbers data)
 //	-version tag   cldr-json tag that -fetch reads (default 48.0.0)
 //	-cldr-tag tag  cldr tag whose common/main/root.xml -fetch-numbering reads (default release-48)
@@ -97,6 +100,7 @@ func main() {
 	numOut := flag.String("numbering-out", "numbering_gen.go", "Go file to write the numbering systems to")
 	fmtOut := flag.String("number-formats-out", "numberformats_gen.go", "Go file to write the number symbols and patterns to")
 	curOut := flag.String("currencies-out", "currencies_gen.go", "Go file to write the currency digits and symbols to")
+	plOut := flag.String("plurals-out", "plurals_gen.go", "Go file to write the plural rules to")
 	locOut := flag.String("locale-numbers-out", "localenumbers_gen.go", "Go file to write the compact patterns and currency names to")
 	version := flag.String("version", "48.0.0", "cldr-json tag that -fetch reads")
 	cldrTag := flag.String("cldr-tag", "release-48", "cldr tag whose root.xml -fetch-numbering reads")
@@ -122,6 +126,7 @@ func main() {
 		{*fmtOut, generateNumberFormats},
 		{*curOut, generateCurrencies},
 		{*locOut, generateLocaleNumbers},
+		{*plOut, generatePlurals},
 	} {
 		src, err := g.gen(*cldrDir)
 		if err != nil {

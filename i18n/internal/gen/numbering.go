@@ -209,6 +209,9 @@ func fetchNumbering(dir string, src numberingSources) error {
 	if err := os.WriteFile(filepath.Join(dir, defaultSystemsFile), append(out, '\n'), 0o644); err != nil {
 		return err
 	}
+	if err := fetchPlurals(dir, src.cldrJSON); err != nil {
+		return err
+	}
 	if err := fetchSystems(dir, src.cldrJSON); err != nil {
 		return err
 	}
@@ -216,7 +219,7 @@ func fetchNumbering(dir string, src numberingSources) error {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, "fetched", defaultSystemsFile+",", numberFormatsFile+",", currencySymbolsFile+",",
-		localeNumbersFile+",", numberingSystemsFile+",", currencyDataFile+",", likelySubtagsFile, "and", icuLocalesFile)
+		localeNumbersFile+",", numberingSystemsFile+",", currencyDataFile+",", cardinalFile+",", ordinalFile+",", likelySubtagsFile, "and", icuLocalesFile)
 	return nil
 }
 

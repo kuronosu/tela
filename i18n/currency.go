@@ -213,7 +213,7 @@ func (d *locData) currencyName(n num, c numberConfig, nl *numberLocale) string {
 		pre, suf := p.affixes(sign)
 		text = nl.assemble(pre, f.body, suf, "", sign)
 	}
-	cat := pluralOf(d.tag, f.ip, f.fp)
+	cat := pluralOf(d.tag, f.ip, f.fp, f.exp)
 	unit, name := "{0} {1}", c.currency
 	unitFound, nameFound := false, false
 	for _, loc := range d.generatedChain() {
@@ -380,7 +380,10 @@ func (d *locData) compact(n num, c numberConfig, nl *numberLocale, kind compactK
 		return f, nil
 	}
 	group := t.group(final)
-	src := pluralForm(group, pluralOf(d.tag, ip, fp))
+	// ICU picks the pattern's form from the number before the exponent ("1
+	// millón"), and a currency's name from the whole ("de euros").
+	f.exp = shift
+	src := pluralForm(group, pluralOf(d.tag, ip, fp, 0))
 	if !n.neg && string(q.digits) == "1" && q.exp == 1 {
 		if s, ok := formOf(group, '1'); ok {
 			src = s // CLDR's explicit 1: "mille" in French
