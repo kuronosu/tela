@@ -250,3 +250,12 @@ func TestPrintRowSeamsAtPrinterResolutions(t *testing.T) {
 		}
 	}
 }
+
+// Nor is that edge painted over a block that covers the row.
+func TestPrintRowSeamUnderABlock(t *testing.T) {
+	col := func() Node { return div(Class("flex-1 p-[20px]"), block("500", "bg-[#ff00ff]")) }
+	checkPrintScenes(t, []printScene{{"pulled up", div(div(Class("flex bg-[#c0c0c0]"), col(), col()), block("100", "mt-[-200px] bg-[#00ff00]")), [][]string{
+		{"199: 0-300 c0c0c0", "200: 0-300 c0c0c0"},
+		{"199: 0-40 c0c0c0, 40-140 00ff00, 140-240 c0c0c0, 240-300 ffffff", "200: 0-40 c0c0c0, 40-140 00ff00, 140-240 c0c0c0, 240-300 ffffff"},
+	}}})
+}

@@ -1266,6 +1266,7 @@ type pageRow struct {
 	byX    []int
 	forced float32
 	inkX   [][2]float32 // the sides of what each item paints (seam)
+	beside []gfx.Rect   // what the boxes outside the row paint over it, from the top (seam)
 }
 
 // gap is an interval between atoms where a page may break.
@@ -3072,9 +3073,9 @@ func (e *pageEmit) row(fc *flowCut, rc *rowCut, x0, x1, top, bottom, dy, move fl
 // strips of items k and l of r, at x from top down to bottom: the edge is on a
 // whole pixel of the paper at 96 dpi (snapX), but at another resolution two
 // anti-aliased clips meet inside a pixel, and the paper would show through
-// the boxes. Only where nothing else is painted, between the items, and when
-// the innermost box that paints something is opaque: a translucent one would
-// be darker there.
+// the boxes. Only where nothing else is painted, between the items and beside
+// what the boxes outside the row paint, and when the innermost box that paints
+// something is opaque: a translucent one would be darker there.
 func (e *pageEmit) seam(r *pageRow, k, l int, x, top, bottom float32) {
 	g := e.g
 	if r.inkX == nil {
@@ -3082,6 +3083,7 @@ func (e *pageEmit) seam(r *pageRow, k, l int, x, top, bottom float32) {
 			x0, x1 := paintedX(g.boxes[it.item].bx)
 			r.inkX = append(r.inkX, [2]float32{x0, x1})
 		}
+		r.beside = g.inkBeside(r)
 	}
 	x0, x1 := max(x-1.5, r.inkX[k][1]), min(x+1.5, r.inkX[l][0])
 	if !(x0 < x && x < x1 && bottom > top) {
@@ -3108,9 +3110,41 @@ func (e *pageEmit) seam(r *pageRow, k, l int, x, top, bottom float32) {
 		for j := range frags {
 			frags[j].next = len(frags)
 		}
-		e.seams = append(e.seams, printSlice{clip: gfx.Rect{X0: x0, Y0: top, X1: x1, Y1: bottom}, dy: base - e.base, list: e.t.fillList(e.c.page, frags, nil, 0)})
+		list, shift := e.t.fillList(e.c.page, frags, nil, 0), e.levels[len(e.levels)-1].dy
+		add := func(y0, y1 float32) {
+			if y1 > y0 {
+				e.seams = append(e.seams, printSlice{clip: gfx.Rect{X0: x0, Y0: y0, X1: x1, Y1: y1}, dy: base - e.base, list: list})
+			}
+		}
+		for _, o := range r.beside {
+			if o.X0 < x1 && o.X1 > x0 {
+				add(top, min(o.Y0+shift, bottom))
+				top = max(top, o.Y1+shift)
+			}
+		}
+		add(top, bottom)
 		return
 	}
+}
+
+// inkBeside returns what the boxes outside r paint where it is: the other
+// children of its container and of the boxes around it.
+func (g *pageGeom) inkBeside(r *pageRow) []gfx.Rect {
+	var out []gfx.Rect
+	var in *Box
+	for i := r.box; i >= 0; i = int(g.boxes[i].parent) {
+		bx := g.boxes[i].bx
+		for _, k := range bx.kids {
+			if k == in || k.pcs == nil || k.ink.Y0 >= r.y1 || k.ink.Y1 <= r.y0 ||
+				in == nil && slices.ContainsFunc(r.items, func(it *pageFlow) bool { return g.boxes[it.item].bx == k }) {
+				continue
+			}
+			out = append(out, k.ink)
+		}
+		in = bx
+	}
+	slices.SortFunc(out, func(a, b gfx.Rect) int { return cmp.Compare(a.Y0, b.Y0) })
+	return out
 }
 
 // paintedX returns the sides of what bx and the boxes in it paint.
