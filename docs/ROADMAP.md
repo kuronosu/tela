@@ -18,7 +18,7 @@
 ### Waits for the owner
 
 - [ ] Create the tag, `git tag -a v0.14.17 -m "Phase 35: Web"`, on the commit that closes that version, or move `Unreleased` into it first
-- [ ] Review the ADRs marked "proposed" in the [index](adr/README.md) (342, 345, most of 351 to 376, 387, 410, 415 and 416), and the shape of 341, 344 and 350
+- [ ] Review the ADRs marked "proposed" in the [index](adr/README.md) (342, 345, most of 351 to 376, 387, 410 and 415), and the shape of 341, 344 and 350
 - [ ] Decide on the tests that are skipped, and look at the first runs of the two new CI jobs, `test-browser` and `codec-vectors` (ADR-386), which have run on this machine only
 - [ ] Listen to the three accessibility bridges with Orca, NVDA and VoiceOver: only tests have read them since ADR-376
 - [ ] Run the Direct3D textures on the Intel Arc laptop with Windows (Smart App Control blocks some test programs): they have never run. The command is in [Live checks](LIMITATIONS.md#live-checks-not-blocking), with the other checks that need a Mac, Windows on real hardware, a phone or another desktop

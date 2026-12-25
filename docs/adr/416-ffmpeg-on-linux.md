@@ -1,7 +1,7 @@
 # ADR-416: H.264, HEVC and AAC on Linux with the ffmpeg program
 
 - **Date:** 2026-12-25
-- **Status:** Proposed, the owner reviews (that the desktop uses the decoders of the system is ADR-415's). Amends ADR-338, ADR-341 and ADR-415.
+- **Status:** Accepted, approved by the owner. Amends ADR-338, ADR-341 and ADR-415.
 
 ## Decision
 
