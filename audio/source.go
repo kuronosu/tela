@@ -113,6 +113,18 @@ func Bytes(data []byte) Source {
 // A player cannot seek in one, and its duration is +Inf unless the data says
 // it. Its reader need not return quickly: the player waits for it
 // ([Player].Waiting).
+//
+// Paused, it goes on later with what came next, late if it is live, as HTML's
+// audio element does: a player cannot tell a radio from a long song. A button
+// that turns a radio on and off gives and takes the source instead of pausing,
+// which also ends the connection:
+//
+//	on, setOn := tela.UseState(false)
+//	var src audio.Source // none
+//	if on {
+//	    src = radio
+//	}
+//	audio.UsePlayer(src, audio.Autoplay(true))
 func Stream(key string, open func(ctx context.Context) (io.ReadCloser, error)) Source {
 	if open == nil {
 		panic(fmt.Sprintf("audio.Stream(%q, nil): pass the function that opens the stream, such as one that makes an HTTP request with its context and returns the body", key))

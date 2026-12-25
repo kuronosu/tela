@@ -722,6 +722,32 @@ func TestStream(t *testing.T) {
 	}
 }
 
+// TestStreamOnAndOff turns a radio on and off as the doc of Stream says: it is
+// opened again each time, and closed.
+func TestStreamOnAndOff(t *testing.T) {
+	data := encoded(t, audio.FLAC, mono, sine(10*time.Second, 440))
+	var opened, closed atomic.Int32
+	radio := stream("radio", func(ctx context.Context) (io.Reader, error) {
+		opened.Add(1)
+		context.AfterFunc(ctx, func() { closed.Add(1) })
+		return bytes.NewReader(data), nil
+	})
+	s := play(t, audio.Source{}, []audio.PlayerOption{audio.Autoplay(true)})
+	for i := range int32(2) {
+		s.setSrc.Set(radio)
+		s.app.Advance(500 * time.Millisecond)
+		if at := s.CurrentTime.Get(); s.Paused.Get() || at < 0.4 || at > 0.5 { // from its start
+			t.Errorf("on: at %v, paused %v", at, s.Paused.Get())
+		}
+		s.setSrc.Set(audio.Source{})
+		s.app.Advance(500 * time.Millisecond)
+		s.app.WaitFor("the end of the connection", func() bool { return closed.Load() == i+1 })
+		if opened.Load() != i+1 {
+			t.Errorf("opened %d times, want %d", opened.Load(), i+1)
+		}
+	}
+}
+
 func nil2(context.Context) (io.Reader, error) { return nil, errors.New("not this one") }
 
 // TestSlowStream plays a stream whose data the test gives bit by bit.
