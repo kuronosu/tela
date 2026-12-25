@@ -81,7 +81,10 @@ type MeasureInput struct {
 	AvailableWidth, AvailableHeight AvailableSpace
 	// Final reports the measurement of a full layout of the node: its
 	// border-box size is then settled, and a definite available space is
-	// its final content box (a text field centers its line in it).
+	// its final content box (a text field centers its line in it). In
+	// MeasureInline only the width is settled: AvailableWidth is that of
+	// the lines, which percentages of the children refer to, and the
+	// result has the width that the content needs of it.
 	Final bool
 }
 

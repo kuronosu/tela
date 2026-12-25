@@ -30,10 +30,14 @@ func (n *rowNode) MeasureInline(in MeasureInput, a *Atoms) Measurement {
 	default:
 		w = min(maxW, max(minW, in.AvailableWidth.Value))
 	}
+	lineW := w
+	if in.Final && !in.HasWidth {
+		lineW = in.AvailableWidth.Value
+	}
 	n.sizes = n.sizes[:0]
 	var above, below float32
 	for i := range a.Len() {
-		s := a.Size(i, w)
+		s := a.Size(i, lineW)
 		n.sizes = append(n.sizes, s)
 		b := s.Height
 		if s.HasBaseline {
@@ -184,6 +188,34 @@ func TestInlineCompressible(t *testing.T) {
 			if w := e.measureChildSize(nil, row, optSize{}, optSize{}, availSize{q.space, MaxContentConstraint}, inherentSize, horizontal); w != q.want {
 				t.Errorf("%s: %g wide under %v, want %g", c.name, w, q.space.Kind, q.want)
 			}
+		}
+	}
+}
+
+// TestInlinePercentHeight: the height of the text counts percentages of its
+// boxes against the width of its lines, wider than its content or not.
+func TestInlinePercentHeight(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		row  func(*Style) // the inline container
+		out  func(*Style) // its parent
+		h    float32
+	}{
+		{"block", func(*Style) {}, func(*Style) {}, 30},
+		{"width", func(s *Style) { s.Width = Px(100) }, func(*Style) {}, 20},
+		{"fit-content", func(s *Style) { s.Width = FitContent }, func(*Style) {}, 12},
+		{"min width", func(s *Style) { s.Width, s.MinWidth = FitContent, Px(150) }, func(*Style) {}, 25},
+		{"min width in a column", func(s *Style) { s.MinWidth = Px(150) }, func(s *Style) {
+			s.Display, s.FlexDirection, s.AlignItems = DisplayFlex, Column, AlignFlexStart
+		}, 25},
+	} {
+		n := text("HH")
+		n.style.Padding.Top = Percent(0.1)
+		row := &rowNode{testNode: testNode{style: styleOf(c.row), children: []*testNode{n}}}
+		w := &wrapper{style: styleOf(func(s *Style) { s.Width = Px(200); c.out(s) }), kid: row}
+		new(Engine).Compute(w, DefiniteSpace(200), DefiniteSpace(200))
+		if h := row.data.Layout().Size.H; h != c.h {
+			t.Errorf("%s: %g high, want %g", c.name, h, c.h)
 		}
 	}
 }
