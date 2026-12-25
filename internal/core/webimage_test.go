@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/orient"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/headless"
 )
@@ -40,7 +41,7 @@ func slowBrowser(t *testing.T) (answer chan error) {
 	t.Helper()
 	resetAssets()
 	answer = make(chan error)
-	browserDecode = func(data []byte, _ string, _, _ int) (*gfx.Image, error) {
+	browserDecode = func(data []byte, _ string, _, _ int, turn orient.Turn) (*gfx.Image, error) {
 		if err := <-answer; err != nil {
 			return nil, err
 		}
@@ -48,7 +49,7 @@ func slowBrowser(t *testing.T) (answer chan error) {
 		if err != nil {
 			return nil, err
 		}
-		return gfx.NewImage(img), nil
+		return gfx.NewTurnedImage(img, turn), nil
 	}
 	t.Cleanup(func() { browserDecode = nil; resetAssets() })
 	return answer
@@ -169,8 +170,8 @@ func TestBrowserImageBroken(t *testing.T) {
 	}
 }
 
-// A browser is given what it decodes as Go does: no image that says to be
-// turned.
+// A browser is given what it decodes as Go does: no Exif data, by which it would
+// turn the image.
 func TestForBrowser(t *testing.T) {
 	m := plainImage(300, 260, color.NRGBA{R: 255, A: 255})
 	var j bytes.Buffer

@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"image/png"
@@ -9,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/orient"
 )
 
 // The browser decodes to Go's pixels, nearly for a JPEG, and holds the page's
@@ -30,20 +31,22 @@ func TestInBrowserDecode(t *testing.T) {
 		m.Pix[i] = byte(i / 4 % w * 255 / w)
 	}
 	png.Encode(&clear, m)
-	turned := append([]byte{0xff, 0xd8, 0xff, 0xe1, 0, 34}, "Exif\x00\x00MM\x00\x2a\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00\x00\x00\x00\x00"...)
-	turned = append(turned, photo.Bytes()[2:]...)
 
-	for _, c := range []struct {
+	type test struct {
 		name string
 		data []byte
 		off  int // the most a channel may differ
-	}{{"png", opaque.Bytes(), 0}, {"png with alpha", clear.Bytes(), 1}, {"jpeg", photo.Bytes(), 4}, {"jpeg with Exif", turned, 4}} {
+	}
+	tests := []test{{"png", opaque.Bytes(), 0}, {"png with alpha", clear.Bytes(), 1}, {"jpeg", photo.Bytes(), 4}}
+	for o := byte(2); o <= 8; o++ {
+		tests = append(tests, test{fmt.Sprint("jpeg of orientation ", o), withExif(photo.Bytes(), o), 4})
+	}
+	for _, c := range tests {
 		t0 := time.Now()
-		decoded, err := decodeImage(c.data)
+		want, err := decodeUpright(c.data)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := gfx.NewImage(decoded)
 		here := time.Since(t0)
 
 		mime, given, iw, ih := forBrowser(c.data)
@@ -71,13 +74,16 @@ func TestInBrowserDecode(t *testing.T) {
 			}
 		}()
 		t0 = time.Now()
-		got, err := browserDecode(given, mime, w, h)
+		got, err := browserDecode(given, mime, w, h, orient.OfImage(c.data))
 		all := time.Since(t0)
 		stop <- struct{}{}
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 		t.Logf("%s: Go %v; the browser %v, holding the page %v at most", c.name, here, all, <-held)
+		if got.Width() != want.Width() || got.Height() != want.Height() {
+			t.Fatalf("%s: %dx%d, want %dx%d", c.name, got.Width(), got.Height(), want.Width(), want.Height())
+		}
 		worst := 0
 		for i, v := range got.Pix() {
 			worst = max(worst, int(v)-int(want.Pix()[i]), int(want.Pix()[i])-int(v))
@@ -86,7 +92,7 @@ func TestInBrowserDecode(t *testing.T) {
 			t.Errorf("%s: a pixel is %d off Go's, want %d at most", c.name, worst, c.off)
 		}
 	}
-	if _, err := browserDecode([]byte("\x89PNG\r\n\x1a\nxx"), "image/png", 9, 9); err == nil {
+	if _, err := browserDecode([]byte("\x89PNG\r\n\x1a\nxx"), "image/png", 9, 9, orient.Turn{}); err == nil {
 		t.Error("a broken image has no error")
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"golang.org/x/image/webp"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/orient"
 	"github.com/kuronosu/tela/internal/text"
 )
 
@@ -200,7 +201,7 @@ func (ld *loader) raster(data []byte) *imageData {
 	if err != nil {
 		return nil
 	}
-	g := gfx.NewImage(img)
+	g := gfx.NewTurnedImage(img, orient.OfImage(data))
 	if g.Width() == 0 || g.Height() == 0 {
 		return nil
 	}

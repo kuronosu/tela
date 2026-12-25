@@ -8,6 +8,7 @@ import (
 	"hash/crc32"
 	"image"
 	"image/color"
+	"image/jpeg"
 	"image/png"
 	"strings"
 	"testing"
@@ -112,6 +113,33 @@ func TestImageSources(t *testing.T) {
 				t.Errorf("center pixel %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// A photo in a document is turned as its Exif data says, as Chromium does
+// (ADR-423).
+func TestImageOrientation(t *testing.T) {
+	m := image.NewRGBA(image.Rect(0, 0, 16, 8)) // red at the left, and blue
+	for i := range 16 * 8 {
+		c := color.RGBA{B: 255, A: 255}
+		if i%16 < 8 {
+			c = color.RGBA{R: 255, A: 255}
+		}
+		m.SetRGBA(i%16, i/16, c)
+	}
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, m, &jpeg.Options{Quality: 100}); err != nil {
+		t.Fatal(err)
+	}
+	photo := "\xff\xd8\xff\xe1\x00\x22Exif\x00\x00MM\x00\x2a\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00\x00\x00\x00\x00" + b.String()[2:]
+	doc, err := ParseWith([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><image href="data:image/jpeg;base64,`+
+		base64.StdEncoding.EncodeToString([]byte(photo))+`"/></svg>`), ParseOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fb := renderDoc(doc)
+	if top, bottom, right := fb.RGBAAt(4, 4), fb.RGBAAt(4, 12), fb.RGBAAt(12, 4); top.R < 200 || bottom.B < 200 || right.A != 0 {
+		t.Errorf("red on top is %v, blue below %v, and nothing at the right %v", top, bottom, right)
 	}
 }
 

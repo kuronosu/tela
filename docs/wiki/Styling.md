@@ -186,7 +186,7 @@ func Hero() tela.Node {
 Paths are relative to the root of the file system (`/img/hero.jpg` and
 `./img/hero.jpg` are the same file). Several `Assets` calls are searched in
 the order they were made. PNG, JPEG, GIF (first frame) and WebP are decoded
-once and cached. A missing file paints nothing and is reported in dev mode
+once, turned as their Exif data says, and cached. A missing file paints nothing and is reported in dev mode
 with the path and the registered file systems. For an image you already
 decoded, use `Style(tela.BgImage(img))`; the background classes apply to it
 too. Sizes (`bg-cover`, `bg-contain`, `bg-auto`, `bg-[length:96px_auto]`),

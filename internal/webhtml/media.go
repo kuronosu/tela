@@ -21,6 +21,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/orient"
 	"github.com/kuronosu/tela/internal/style"
 	"github.com/kuronosu/tela/internal/webfont"
 )
@@ -75,7 +76,7 @@ func encoded(data []byte) (*picture, error) {
 	}
 	p := &picture{}
 	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
-		p.w, p.h = cfg.Width, cfg.Height
+		p.w, p.h = orient.OfImage(data).Size(cfg.Width, cfg.Height)
 	}
 	if len(data) <= inlineImage {
 		p.url = "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
@@ -370,6 +371,10 @@ func (s *state) tint(m *core.MarkupImage, c gfx.Color) (*picture, error) {
 		}
 		if img, _, err = image.Decode(bytes.NewReader(data)); err != nil {
 			return nil, err
+		}
+		if turn := orient.OfImage(data); turn != (orient.Turn{}) {
+			g := gfx.NewTurnedImage(img, turn)
+			img = &image.RGBA{Pix: g.Pix(), Stride: g.Stride(), Rect: image.Rect(0, 0, g.Width(), g.Height())}
 		}
 	}
 	return s.raster(tinted(img, c))

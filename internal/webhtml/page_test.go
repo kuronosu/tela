@@ -1,8 +1,10 @@
 package webhtml_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"image/jpeg"
 	"regexp"
 	"slices"
 	"strings"
@@ -336,6 +338,23 @@ func TestRouter(t *testing.T) {
 		}
 		if got := regexp.MustCompile(` class="[^"]*"`).ReplaceAllString(p.Body, ""); !strings.HasPrefix(got, want) {
 			t.Errorf("%s: got %s, want %s", path, got, want)
+		}
+	}
+}
+
+// TestPhotoTurned: a browser turns a photo, and keeps the place of the turned one.
+func TestPhotoTurned(t *testing.T) {
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, photo(), nil); err != nil {
+		t.Fatal(err)
+	}
+	data := []byte("\xff\xd8\xff\xe1\x00\x22Exif\x00\x00MM\x00\x2a\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00\x00\x00\x00\x00" + b.String()[2:])
+	p := render(t, webhtml.Options{}, "/a", tela.C(func() tela.Node {
+		return Div(Img(SrcBytes(data), Alt("Photo")), Img(SrcBytes(data), Alt("Tinted"), Tint(tela.Hex("#f00"))))
+	}))
+	for _, alt := range []string{"Photo", "Tinted"} {
+		if want := `alt="` + alt + `" width="90" height="160"`; !strings.Contains(p.Body, want) {
+			t.Errorf("no %s in\n%s", want, p.Body)
 		}
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"golang.org/x/image/webp"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/orient"
 )
 
 // Images that a browser decodes (ADR-374).
@@ -28,9 +29,9 @@ import (
 // (a print, the page that a server makes) is drawn at once: both are decoded
 // here, and so is what the browser cannot decode as Go does.
 
-// browserDecode decodes an image of w x h, and blocks: nil where there is no
-// browser.
-var browserDecode func(data []byte, mime string, w, h int) (*gfx.Image, error)
+// browserDecode decodes an image of w x h, turns it, and blocks: nil where there is
+// no browser.
+var browserDecode func(data []byte, mime string, w, h int, turn orient.Turn) (*gfx.Image, error)
 
 // laterPixels is the least that a browser decodes: 256 x 256 take 4 ms here.
 const laterPixels = 1 << 16
@@ -60,13 +61,15 @@ func decodeLater(data []byte, name string) *imageAsset {
 	if mime == "" || w*h < laterPixels {
 		return nil
 	}
-	a := &imageAsset{cost: 4 * w * h, wait: &imageWait{w: w, h: h, data: data, name: "the image "}}
+	turn := orient.OfImage(data)
+	a := &imageAsset{cost: 4 * w * h, wait: &imageWait{data: data, name: "the image "}}
+	a.wait.w, a.wait.h = turn.Size(w, h)
 	if name != "" {
 		a.wait.name = fmt.Sprintf("image %q ", name)
 	}
 	decode := browserDecode
 	go func() {
-		img, err := decode(given, mime, w, h)
+		img, err := decode(given, mime, w, h, turn)
 		if err != nil {
 			a.decodeNow() // which has the error to tell, if it is the image's
 			return
@@ -83,10 +86,10 @@ func (a *imageAsset) decodeNow() (*imageAsset, error) {
 	done, data := w.done, w.data
 	assets.mu.Unlock()
 	if !done {
-		if img, err := decodeImage(data); err != nil {
+		if img, err := decodeUpright(data); err != nil {
 			a.arrived(nil, fmt.Errorf("%scannot be decoded: %v", w.name, err))
 		} else {
-			a.arrived(rasterAsset(gfx.NewImage(img)), nil)
+			a.arrived(rasterAsset(img), nil)
 		}
 	}
 	return w.to, w.err
@@ -164,8 +167,9 @@ func (t *Tree) bgImage(a *imageAsset) *imageAsset {
 }
 
 // forBrowser returns the type of an image that a browser decodes to the pixels
-// that Go does, what to give it, and its size; mime is "" for any other. Go does
-// not turn an image as its Exif data says, and a browser does.
+// that Go does, what to give it, and its size; mime is "" for any other. A JPEG goes
+// without its Exif data, and a PNG or a WebP that has it does not go: Tela says how
+// an image is turned (orient.OfImage), not each browser.
 func forBrowser(data []byte) (mime string, given []byte, w, h int) {
 	var conf image.Config
 	var err error
@@ -181,7 +185,7 @@ func forBrowser(data []byte) (mime string, given []byte, w, h int) {
 			if kind == "IDAT" {
 				break
 			}
-			if kind == "eXIf" || kind == "acTL" { // turned, or moving
+			if kind == "eXIf" || kind == "acTL" { // Exif, or moving
 				return "", nil, 0, 0
 			}
 			n := int64(binary.BigEndian.Uint32(data[at:])) + 12
