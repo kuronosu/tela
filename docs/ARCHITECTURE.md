@@ -383,7 +383,7 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
   - cursor positions, selection rectangles, hit-testing (point → character index);
   - word/line navigation.
 - **Fonts:**
-  - **System fonts by default** (discovery via `go-text` fontscan); the generic families (`system-ui`, `sans-serif`, `serif`, `monospace`, `emoji`…) resolve per OS, and no font is in the binary unless the app imports one (ADR-244).
+  - **System fonts by default** (in the directories of `go-text` fontscan; ADR-419); the generic families (`system-ui`, `sans-serif`, `serif`, `monospace`, `emoji`…) resolve per OS, and no font is in the binary unless the app imports one (ADR-244).
   - **Opt-in embedded fonts** (`go:embed`, OFL): `tela.App.Fonts`, from the app's own files (`tela.FontData`, `tela.FontFS`) or Tela's packages `fonts/inter`, `fonts/jetbrainsmono`, `fonts/notoemoji`, `fonts/notoarabic`, a serif and `fonts/standard` (all of them). A file is parsed when text first needs it.
   - **Snapshots and tests use the app's fonts and `fonts/standard` only**, never system fonts, so they are deterministic across machines (ADR-008).
   - **Fallback:** the requested families, a per-script family list, the app's fonts, then the system's. CJK lists put the families of the text's language region first; installed families rank by design, weight distance and region, and a paragraph keeps one installed family per script (ADR-269).

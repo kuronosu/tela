@@ -13,7 +13,7 @@
 
 - **Done:** phases 1–35. The latest version prepared is `v0.14.17` (phase 35, Web, and what followed it); the tag does not exist yet. Work after it is in `Unreleased` of the changelog. Versions follow ADR-208.
 - **In progress:** everything open here and in the limitations, on the branch `pending`, by the owner's decision of 2026-12-24: what users notice, accessibility, text and fonts, SVG and printing, Game input, audio and video files (done), performance and GPU, touch and the camera on desktops, a smaller binary, and last the system's codecs (H.264, HEVC and AAC on Windows, macOS and Linux, in that order).
-- **Next step:** the GPU, the small APIs, the size of the binary and the system's codecs; then reviews of the code by area and of the documentation before the merge into `main`.
+- **Next step:** the system's codecs and the reviews of the code by area, which started already; then a review of the documentation before the merge into `main`.
 
 ### Waits for the owner
 
@@ -120,11 +120,6 @@ Out of scope for now, but kept open: a decision to add the platform items needs 
 - **Android / iOS:** touch, virtual keyboard, app lifecycle, safe areas
 - **The larger buttons of `kit.NumberInput`** (ADR-388, ADR-410) go by the width of the window: they should go by the pointer, which the contract does not tell yet
 - **Embedded web content:** a webview or HTML component (contradicts "no webview", ADR-001)
-- **A smaller binary** (sizes stripped; an app with `kit` is 16.5 MB on Linux). `examples/kit/link_linux_test.go` checks that nothing makes the linker keep every method. What is left, by size:
-  - **SVG as an option**: 0.66 MB of the 15.6 of a hello on Linux, 0.71 on Windows, 1.3 of 22.5 in a browser. `tela.Icon` (so all of `kit`), SVG images and backgrounds, a canvas's `Icon` and the glyphs of OpenType SVG fonts need it, and all reach it through `internal/core` or an `init`. It can become optional as image formats are in Go, with a registration made by `tela.Icon` and an import for SVG files; an app that shows a file without the import would see nothing, so it needs an ADR.
-  - **`kit.Markdown` in a package of its own** (breaks the API): goldmark's package-level regular expressions keep `regexp` in every `kit` app, some 0.15 MB (an estimate).
-  - **`encoding/json` and `log/slog` in `internal/core`**, for the inspector's JSON: importing them is enough to link some 0.1 MB in every app (an estimate).
-  - Not worth it or not Tela's: the resolver of `net.Dial` (D-Bus and X11 over TCP), the font tables of go-text, the image decoders, `x/text`'s plural rules, repeated generic code.
 - **Context-click selection in grid, tree and tag collections** (ADR-247): when Tela has such collections with selection, a right or Control click on an unselected item selects it first, as list boxes do.
 - **`tela add` and a component registry.** Picked up when `kit` has real users or a third party wants to publish components. `kit` is written meanwhile as self-contained files (no `internal/` imports, tokens instead of fixed colors), so a move to copied-source distribution stays cheap. Design questions for the ADR:
   - **Unit of distribution:** copied source (shadcn style), Go modules, or a hybrid (copied source for UI components, modules for logic-heavy packages)
