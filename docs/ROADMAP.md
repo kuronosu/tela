@@ -12,8 +12,8 @@
 ## Current status
 
 - **Done:** phases 1–35. The latest version prepared is `v0.14.17` (phase 35, Web, and what followed it); the tag does not exist yet. Work after it is in `Unreleased` of the changelog. Versions follow ADR-208.
-- **In progress:** everything open here and in the limitations, on the branch `pending`, by the owner's decision of 2026-12-24: what users notice (done), accessibility, the other limitations, Game input, touch and the camera on desktops, a smaller binary, and last the system's codecs (H.264, HEVC and AAC on Windows, macOS and Linux, in that order).
-- **Next step:** the other limitations: text and fonts, SVG and printing, then performance.
+- **In progress:** everything open here and in the limitations, on the branch `pending`, by the owner's decision of 2026-12-24: what users notice, accessibility, text and fonts, SVG and printing (done), Game input, the limitations left (performance, GPU, audio and video files), touch and the camera on desktops, a smaller binary, and last the system's codecs (H.264, HEVC and AAC on Windows, macOS and Linux, in that order).
+- **Next step:** `Pad`, `MouseDown` and `MousePressed` of `UseGameInput` (ADR-407), then performance and GPU.
 
 ### Waits for the owner
 
@@ -46,12 +46,12 @@ In order. Each phase ends with verifiable criteria and is not done unless they p
 
 What an application that draws its own frames (External textures) needs from the window and the input devices. A window can go fullscreen; there is no pointer lock, no relative motion and no gamepad.
 
-- [ ] First: an ADR (a platform contract version) on pointer lock, relative motion and gamepads: who asks (an element, as a texture view does), what the OS grants, how the application learns it lost the lock
-- [ ] Pointer lock and relative motion for a focused element: the pointer hidden and held in place, unscaled motion deltas; Wayland `zwp_pointer_constraints_v1` and `zwp_relative_pointer_v1`, X11 XInput2 raw motion with a grab, Win32 raw input with `ClipCursor`, Cocoa dissociating the cursor; released when the window loses focus, with a way out that the application cannot disable
-- [ ] Gamepads, pure Go: evdev on Linux (and its permissions), Windows' XInput or HID, macOS' GameController through purego; buttons, axes, triggers, hot-plug and rumble, as events, a polling call or both (the ADR picks)
-- [ ] Keys for a game view: a focused element that is not a text field gets physical keys, with auto-repeat told apart and no text composition; check what it gets today in each backend
+- [x] First: an ADR (a platform contract version) on pointer lock, relative motion and gamepads: who asks (an element, as a texture view does), what the OS grants, how the application learns it lost the lock
+- [x] Pointer lock and relative motion for a focused element: the pointer hidden and held in place, unscaled motion deltas; Wayland `zwp_pointer_constraints_v1` and `zwp_relative_pointer_v1`, X11 XInput2 raw motion with a grab, Win32 raw input with `ClipCursor`, Cocoa dissociating the cursor; released when the window loses focus, with a way out that the application cannot disable
+- [ ] Gamepads, pure Go (ADR-407). The drivers are written, and none has run with a real pad: evdev on Linux, XInput on Windows, GameController on macOS, the Gamepad API in a browser. Left: `Pad` in `UseGameInput`
+- [x] Keys for a game view: a focused element that is not a text field gets physical keys, with auto-repeat told apart and no text composition; check what it gets today in each backend
 - [ ] `telatest`: fake pointer lock and a fake gamepad, so a game view has headless tests
-- [ ] An example: a camera over the External textures scene, moved with the locked mouse and a gamepad
+- [ ] An example: a camera over the External textures scene, moved with the locked mouse (done) and a gamepad
 
 **Done when:** the example turns its camera with the locked mouse and the gamepad on Linux and gives the pointer back when the window loses focus; Windows and macOS go to the live checks.
 
