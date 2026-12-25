@@ -194,6 +194,18 @@ func TestUseMarkdown(t *testing.T) {
 	}
 }
 
+// The text of a heading leaves an image out, and not a word that is its alt too.
+func TestMarkdownHeadingWithAnImage(t *testing.T) {
+	t.Parallel()
+	telatest.MountFunc(t, func() tela.Node {
+		doc := kit.UseMarkdown("# My logo is ![*logo*](https://x.org/x.png)new")
+		if got := doc.Headings()[0]; got.Text != "My logo is new" || got.Anchor != "my-logo-is-new" {
+			t.Errorf("the heading is %+v", got)
+		}
+		return kit.Markdown{Doc: doc}
+	})
+}
+
 // A document looks the same as a Source and as a Doc, whose headings have a ref.
 func TestMarkdownDocLooksTheSame(t *testing.T) {
 	t.Parallel()

@@ -336,7 +336,7 @@ func (d *MarkdownDoc) index(all bool) {
 	r.out = bufio.NewWriter(&r.buf)
 	seen := map[string]int{} // how many times each slug was repeated
 	for _, h := range headings {
-		name := r.headingText(h)
+		name := strings.TrimSpace(r.plain(h, false))
 		first := mdSlug(name)
 		slug := first
 		for _, used := seen[slug]; used; _, used = seen[slug] {
@@ -345,7 +345,7 @@ func (d *MarkdownDoc) index(all bool) {
 		}
 		seen[slug] = 0
 		if all {
-			d.headings = append(d.headings, MarkdownHeading{h.Level, cmp.Or(name, strings.TrimSpace(r.plain(h))), slug})
+			d.headings = append(d.headings, MarkdownHeading{h.Level, cmp.Or(name, strings.TrimSpace(r.plain(h, true))), slug})
 		}
 		if all && slug != "" || targets[slug] {
 			if d.anchors == nil {
@@ -620,7 +620,7 @@ func mdTask(item ast.Node) (task, checked bool) {
 // OnToggleTask, else a controlled checkbox that asks for the change.
 func (r *mdRender) taskCheckbox(item ast.Node, checked bool) tela.Child {
 	i := r.doc.tasks[item]
-	label := strings.TrimSpace(r.plain(item.FirstChild()))
+	label := strings.TrimSpace(r.plain(item.FirstChild(), true))
 	if on := r.m.OnToggleTask; on != nil {
 		return Checkbox{Checked: &checked, OnCheckedChange: func(v bool) { on(i, v) }, AriaLabel: label, Class: r.s.Task}
 	}
@@ -805,7 +805,7 @@ const mdMaxDeep = 100
 
 func (r *mdRender) inline(n ast.Node) tela.Child {
 	if r.deep == mdMaxDeep && n.HasChildren() {
-		return h.Text(r.plain(n))
+		return h.Text(r.plain(n, true))
 	}
 	r.deep++
 	defer func() { r.deep-- }()
@@ -861,7 +861,7 @@ func (r *mdRender) inline(n ast.Node) tela.Child {
 // image draws an image of the app's assets, or its alt text for any other.
 func (r *mdRender) image(n *ast.Image) tela.Child {
 	s := r.s
-	alt := strings.TrimSpace(r.plain(n))
+	alt := strings.TrimSpace(r.plain(n, true))
 	if p, ok := mdAssetPath(n.Destination); ok {
 		props := []tela.Child{h.SrcPath(p), h.Alt(alt), cls(s.Image)}
 		if t := r.decode(n.Title); t != "" {
@@ -875,10 +875,16 @@ func (r *mdRender) image(n *ast.Image) tela.Child {
 	return h.Span(cls(s.ImageAlt), h.Text(alt))
 }
 
-// plain returns the text of the inline content of n, without markup.
-func (r *mdRender) plain(n ast.Node) string {
+// plain returns the text of the inline content of n, without markup, and with
+// that of its images or not.
+func (r *mdRender) plain(n ast.Node, images bool) string {
 	var sb strings.Builder
+	out := map[ast.Node]bool{} // the images left out, and what is in them
 	gfm.Each(n, func(c ast.Node) {
+		if !images && (c.Kind() == ast.KindImage || out[c.Parent()]) {
+			out[c] = true
+			return
+		}
 		switch c := c.(type) {
 		case *ast.Text:
 			v := c.Segment.Value(r.src)
@@ -897,22 +903,6 @@ func (r *mdRender) plain(n ast.Node) string {
 		}
 	})
 	return sb.String()
-}
-
-// headingText is the text of a heading that its anchor is made of: that of
-// its content without images and footnotes.
-func (r *mdRender) headingText(n ast.Node) string {
-	all := r.plain(n)
-	var alt []string
-	gfm.Each(n, func(c ast.Node) {
-		if img, ok := c.(*ast.Image); ok {
-			alt = append(alt, r.plain(img))
-		}
-	})
-	for _, a := range alt {
-		all = strings.Replace(all, a, "", 1)
-	}
-	return strings.TrimSpace(all)
 }
 
 // decode resolves the backslash escapes and the entities of a text, as
