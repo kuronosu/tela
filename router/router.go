@@ -18,7 +18,14 @@ type history struct {
 	Entries []string
 	// Index is the current entry.
 	Index int
+	// Max bounds the entries of a history that is only in memory; 0 is one
+	// that follows a page's, which the browser bounds.
+	Max int
 }
+
+// maxEntries is how many entries a history keeps: Chromium's
+// kMaxSessionHistoryEntries.
+const maxEntries = 50
 
 func newHistory(initial string) history {
 	if initial == "" {
@@ -30,17 +37,23 @@ func newHistory(initial string) history {
 func (h history) current() Location { return parseLocation(h.Entries[h.Index]) }
 
 // push goes to loc, dropping the entries after the current one (the
-// forward history), as a browser does.
+// forward history), and the oldest one when there are more than Max, as a
+// browser does.
 func (h history) push(loc Location) history {
 	es := append(h.Entries[:h.Index+1:h.Index+1], loc.String())
-	return history{Entries: es, Index: len(es) - 1}
+	if h.Max > 0 && len(es) > h.Max {
+		es = es[len(es)-h.Max:]
+	}
+	h.Entries, h.Index = es, len(es)-1
+	return h
 }
 
 // replace swaps the current entry for loc.
 func (h history) replace(loc Location) history {
 	es := append([]string(nil), h.Entries...)
 	es[h.Index] = loc.String()
-	return history{Entries: es, Index: h.Index}
+	h.Entries = es
+	return h
 }
 
 // move goes delta entries, staying in the stack.
@@ -49,7 +62,8 @@ func (h history) move(delta int) history {
 	if i < 0 || i >= len(h.Entries) {
 		return h
 	}
-	return history{Entries: h.Entries, Index: i}
+	h.Index = i
+	return h
 }
 
 // routerState is what a Router gives to the components below it. Its
@@ -80,7 +94,8 @@ func useRouter(who string) routerState {
 // to the components below: [Routes] renders the screen of the current
 // location, [Link] and [UseNavigate] change it, and [UseLocation] and
 // [UseParams] read it. The history is hook state, so `tela dev` keeps it
-// across reloads.
+// across reloads. It keeps 50 entries, as Chromium does: a navigation past
+// them drops the oldest.
 //
 // In a browser the history is the page's: the Router of the main window
 // starts at the page's address, its navigations change it, and the browser's

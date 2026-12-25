@@ -35,7 +35,10 @@ func useAddress(initial string, moved func(history)) (*address, history) {
 	a := &address{page: page}
 	ref.Current = a
 	if page == nil {
-		return a, newHistory(initial)
+		// Nobody else bounds a history that is only the app's.
+		h := newHistory(initial)
+		h.Max = maxEntries
+		return a, h
 	}
 	a.at.Entries, a.at.Index = page.Entries()
 	if initial != "" && len(a.at.Entries) == 1 && a.at.Entries[0] == "/" {

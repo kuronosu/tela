@@ -67,6 +67,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Changed
 
+- A `router.Router` keeps the last 50 entries of its history, as Chromium does; in a browser the browser bounds its own (ADR-401).
 - Smaller programs, with nothing to do in the app: on Linux an app that uses `desktop` (a tray icon, a single instance, notifications, dialogs) is about 5 MB smaller, one with `kit` 5.6 MB (22.1 to 16.5) and any other 0.5 MB; on Windows and macOS an app with `kit` is 1.3 MB smaller and one with a tray icon 0.6 to 0.7 MB; in a browser one with `kit`, 0.7 MB.
 - A large grid lays out what changed. A new text in a cell of a `kit.Table` of 2000 rows without `RowHeight` took a frame of 49 to 57 ms and takes 1 to 2 ms; if it changes the width of its column, 69 to 92 ms and now 26 to 28 ms. The grid keeps about 140 bytes a cell for it.
 - With a screen reader on, a large screen follows its changes with less work. In one of 10,000 elements, building a component again, a new text in a long list or an `ID` that changes took 3 to 10 ms of a frame and takes under 0.5 ms; a wheel notch in a long list, 22 ms and now 12.

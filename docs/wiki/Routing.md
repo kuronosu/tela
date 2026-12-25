@@ -230,6 +230,9 @@ The history is hook state of the Router, so `tela dev` keeps it when it reloads
 the app. A desktop app does not save it when it exits: to open on the last
 screen, store `UseLocation().String()` in a setting and give it to `Initial`.
 
+It keeps the last 50 entries, as Chromium does: a navigation past them drops the
+oldest. In a browser the history is the browser's, and it bounds its own.
+
 ## Testing
 
 ```go

@@ -46,7 +46,7 @@ A phase that works in the area, or an application that needs one, moves it into 
   - An absolute box that sticks out of its containing block is kept whole, which can end the page earlier; Chromium cuts it.
   - A row whose container is translucent, or has no background of its own, can show a light line between items that paint side by side at 125, 150 and 300 dpi, and any box one where a page's part meets the fill below it.
   - A forced break in an item of a padded row leaves the bottom padding on the first page beside a stretched item.
-- **Router, Markdown, OAuth (ADR-298):** a `Router`'s history has no limit, and Alt+Left navigates behind a modal dialog, as in Chromium. `kit.Markdown` has no footnotes, heading anchors or skipping of blocks out of view. `oauth` has no RFC 9207 `iss` check, DPoP or retry on 401, and a rotated refresh token that it cannot store is lost without a word. `examples/notes` reads the keyring at every start, so a locked Secret Service may prompt a user who never signed in.
+- **Router, Markdown, OAuth (ADR-298):** Alt+Left navigates a `Router` behind a modal dialog, as in Chromium. `kit.Markdown` has no footnotes, heading anchors or skipping of blocks out of view. `oauth` has no RFC 9207 `iss` check, DPoP or retry on 401, and a rotated refresh token that it cannot store is lost without a word. `examples/notes` reads the keyring at every start, so a locked Secret Service may prompt a user who never signed in.
 - **Examples:** `notes` and `dashboard` write many text sizes in px, which large text does not grow.
 
 ### Performance

@@ -84,7 +84,8 @@
 // # State
 //
 // The history is hook state of the Router, so `tela dev` keeps it across
-// reloads. It is not saved when the app exits: to restore the
+// reloads. Outside a browser it keeps 50 entries, as Chromium does: a
+// navigation past them drops the oldest. It is not saved when the app exits: to restore the
 // last screen, store the location (UseLocation) in a setting and give it to
 // Router.Initial.
 package router

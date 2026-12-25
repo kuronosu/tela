@@ -396,3 +396,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [389](389-positioned-spans-in-the-stacking-context.md) | 2026-12-24 | Positioned spans are painted and hit among the boxes of their stacking context | amends 268 |
 | [400](400-notification-links.md) | 2026-12-24 | `Notification.Open`: a link that `UseLaunch` gets when a notification is clicked after its process ended, or without an `OnClick` | extends 297 |
 | [403](403-drags-svg-print-and-menu-cues.md) | 2026-12-24 | A resting drag follows what scrolls under it; CSS geometry and `calc()` in SVG; ink crosses pages; drawn menus follow Windows' access key setting | amends 260, 272, 329, 330, 334 |
+| [401](401-app-building-blocks-rest.md) | 2026-12-24 | The router's history keeps 50 entries; `kit.Markdown` has footnotes, heading anchors and in-document links | amends 298 |
