@@ -62,10 +62,7 @@ What the bridges of ADR-246 and ADR-376 leave out.
 - [ ] AT-SPI:
   - Wayland's screen extents are window coordinates; announcements need Orca 45
 - [ ] UI Automation:
-  - Scroll percents are placeholders (the contract has no offset nor content size), and there is no AutomationId (no ID of the tree lasts from one run to the next)
-  - A cell's column is its place in its row and spans are 1 (the contract has no `aria-colindex` nor spans), wrong in a table with merged or virtual columns
-  - Only `Role("document")` has the Text pattern, not the window, so a selection over several texts is seen text by text
-  - No MSAA answer for `OBJID_CLIENT`; objects of dead nodes stay while UIA holds them (no `UiaDisconnectProvider` per node)
+  - No AutomationId: `h.ID` could be it, with a new field in the contract
 - [ ] NSAccessibility:
   - The client test of CI runs in the app's process, which is answered off the main thread; a client out of the process should check the main thread, the way VoiceOver comes
   - `TelaAccessElement` answers the old attribute API itself, because AppKit ignored the protocol methods on macOS 26 (declaring the protocol was not tried)
