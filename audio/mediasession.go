@@ -275,7 +275,8 @@ func (e *mediaEntry) session(app string, now time.Duration) (s platform.MediaSes
 	if d := st.duration; d > 0 && !math.IsInf(d, 0) {
 		s.Duration = time.Duration(d * float64(time.Second))
 	}
-	if !st.playing() || failed {
+	if !st.playing() || st.waiting || failed {
+		// Also without data: only so does the system stop counting the time.
 		s.State = platform.MediaPaused
 		if e.stopped {
 			s.State = platform.MediaNone
@@ -285,7 +286,8 @@ func (e *mediaEntry) session(app string, now time.Duration) (s platform.MediaSes
 	if s.Duration > 0 {
 		s.Position = min(s.Position, s.Duration)
 	}
-	s.Actions = platform.MediaPlay | platform.MediaPause | platform.MediaStop | platform.MediaRaise | platform.MediaSetVolume
+	// The key asks to toggle: what is waiting is not paused for the player.
+	s.Actions = platform.MediaPlay | platform.MediaPause | platform.MediaToggle | platform.MediaStop | platform.MediaRaise | platform.MediaSetVolume
 	if s.Duration > 0 {
 		s.Actions |= platform.MediaSeekTo | platform.MediaSeekForward | platform.MediaSeekBackward
 	}
@@ -339,6 +341,8 @@ func (m *sessions) event(e platform.Event) {
 		p.Play()
 	case platform.MediaPause:
 		p.Pause()
+	case platform.MediaToggle:
+		p.Toggle()
 	case platform.MediaStop:
 		p.Pause()
 		p.Seek(0)

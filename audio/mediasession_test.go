@@ -2,7 +2,9 @@ package audio_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
+	"io"
 	"os"
 	"slices"
 	"testing"
@@ -436,5 +438,37 @@ func TestMediaSessionOfAWindowThatCloses(t *testing.T) {
 			t.Fatalf("time %d: the window is closed, and the session is %+v", i+1, m)
 		}
 		open.Set(true)
+	}
+}
+
+// A stream without data is paused for the system, whose clock would go on, and
+// the play/pause key pauses it.
+func TestMediaSessionWhileWaiting(t *testing.T) {
+	data := encoded(t, audio.WAV, mono, sine(4*time.Second, 440))
+	const second = 48000 * 3
+	pr, pw := io.Pipe()
+	defer pw.Close()
+	r := session(t, stream("slow", func(context.Context) (io.Reader, error) { return pr, nil }), audio.MediaSession{})
+	r.Play()
+	pw.Write(data[:second])
+	r.app.WaitFor("the stream plays", func() bool { return r.app.MediaSession().State == "playing" })
+	r.app.Advance(2 * time.Second)
+	r.app.WaitFor("the data ends", r.Waiting.Get)
+	m := r.app.MediaSession()
+	if m.State != "paused" || m.Position < 900*time.Millisecond || m.Position > time.Second {
+		t.Errorf("without data: %s at %v", m.State, m.Position)
+	}
+	at := m.Position
+	r.app.Advance(3 * time.Second)
+	if m := r.app.MediaSession(); m.Position != at {
+		t.Errorf("the time went on without data: %v after %v", m.Position, at)
+	}
+	pw.Write(data[second : 2*second])
+	r.app.WaitFor("it goes on", func() bool { return r.app.MediaSession().State == "playing" })
+	r.app.Advance(2 * time.Second)
+	r.app.WaitFor("the data ends again", r.Waiting.Get)
+	r.app.SendMediaAction("toggle")
+	if !r.Paused.Get() {
+		t.Error("the play/pause key does not pause a player that waits")
 	}
 }
