@@ -415,3 +415,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [418](418-gpu-opens-in-the-background.md) | 2026-12-25 | The GPU opens beside the first frame, keeps its compiled shaders on disk and is tried again after a failure; tables for wide shadows, tiles for large images | amends 281, 284, 287 |
 | [419](419-smaller-programs.md) | 2026-12-25 | The index of the installed fonts is Tela's own, and `internal/core` imports neither `encoding/json` nor `log/slog`; SVG and `kit.Markdown` stay in every app that has them today | extends 35, 244 |
 | [420](420-a-token-in-page-forms.md) | 2026-12-25 | An anti-CSRF token in the forms of `web.SubmitTo`: a cookie and a masked field; pages with such a form are private to caches | amends 364 |
+| [422](422-codecs-of-a-web-build.md) | 2026-12-25 | Tela's video decoders are in a program for a browser only when the build asks: `tela build -web -codecs`, the tag `telacodecs` | amends 367 |

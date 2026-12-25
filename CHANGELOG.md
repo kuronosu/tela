@@ -98,6 +98,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 ### Changed
 
 - A page with a form of `web.SubmitTo` has an anti-CSRF token, in the form and in a cookie, and is `private` to caches whatever its `web.Head.MaxAge`; a form sent without it comes back with an error and what was typed (ADR-420).
+- A web program no longer has Tela's own decoders of VP8, VP9 and AV1, though the app imports `video/codecs`: the browser's play, on https and on localhost, and the download is 0.5 MB smaller (0.8 with gzip). `tela build -web -codecs`, also in `tela package`, `run` and `dev`, or the build tag `telacodecs`, puts them in, for pages over plain http and browsers without WebCodecs; where a video needs them, its error says so (ADR-422).
 - An `Input` that appears with text and takes the focus from `AutoFocus` or `ElementRef.Focus` has the caret at the end of it, as with React in a browser: it was at the start, where that of a `Textarea` stays (ADR-412).
 - The focus and the caret of a finger move when it goes up and not when it comes down, so a scroll that begins on a field leaves them where they were. `OnFocus` and `OnBlur` run then (ADR-410).
 - A finger that comes down ends the hover of the mouse until the mouse moves.

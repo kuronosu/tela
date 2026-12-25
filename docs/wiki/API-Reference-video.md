@@ -51,13 +51,23 @@ The decoders are not linked unless the app imports them: video/vp8, video/vp9 an
 import _ "github.com/kuronosu/tela/video/codecs"
 ```
 
+A program for a browser leaves them out also then, unless its build asks for them (see below).
+
 H.264, HEVC and AAC need no import: they play with the decoders of the system, on Windows, on Linux, on macOS and in a browser. Windows has those of H.264, of 8 bits, and AAC, an N edition with its Media Feature Pack, and that of HEVC with "HEVC Video Extensions" from the Microsoft Store. On Linux the ffmpeg program decodes, 4.4 or later, if it is installed: each video is a process of it, and an app that opens no such file runs none.
 
 A file of a codec that is not imported, or that the system does not decode, sets Err with an error that says what is missing and wraps [`ErrUnsupported`](#variables). A sound that is not decoded is left out, with a dev warning, and the picture plays alone. Of several tracks of a kind, the default one plays, else the first.
 
 ### In a browser
 
-A program for a browser decodes with the browser's own decoders, through WebCodecs, whatever the app imported: VP8, VP9 and AV1, and H.264 and HEVC in MP4 and Matroska where the browser says that it has them (most have H.264; an open-source Chromium may not). A browser gives them only to a secure page, one from https or localhost. On another, and when the browser's decoder fails, the imported decoders play VP8, VP9 and AV1, and H.264 sets Err with the reason. AAC sound plays there too, and is left out where the browser gives no AudioDecoder. So import them there too, for pages over plain http; they do not reach 1080p in WebAssembly.
+A program for a browser decodes with the browser's own decoders, through WebCodecs, whatever the app imported: VP8, VP9 and AV1, and H.264 and HEVC in MP4 and Matroska where the browser says that it has them (most have H.264; an open-source Chromium may not). A browser gives them only to a secure page, one from https or localhost: on another a video sets Err with the reason. AAC sound plays there too, and is left out where the browser gives no AudioDecoder.
+
+The imported decoders are in the program only when it is built with
+
+```sh
+tela build -web -codecs
+```
+
+which sets the build tag telacodecs. They then play VP8, VP9 and AV1 where the browser does not, and take over when its decoder fails; they do not reach 1080p in WebAssembly. H.264 and HEVC have none.
 
 The browser's decoders take about 8 to 16 ms of the page's main thread for each 1080p frame when WebGPU draws the app. Without WebGPU the picture is converted and scaled by the CPU rasterizer, which takes about 90 ms for a 1080p frame: show smaller videos there.
 
@@ -114,7 +124,8 @@ var (
     // ErrUnsupported: the data is a video with a codec or a feature this
     // package does not have, such as H.264 where the system does not decode it, or
     // whose decoder the app did not import (video/vp8, video/vp9, video/av1,
-    // or video/codecs for the three).
+    // or video/codecs for the three), or, in a browser that has none, a program
+    // built without it (tela build -web -codecs).
     ErrUnsupported = media.ErrUnsupported
     // ErrNotSeekable: a [Stream] of a file that cannot be played without
     // going back, such as an MP4 whose index is at its end.

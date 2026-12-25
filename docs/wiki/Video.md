@@ -79,7 +79,7 @@ The decoders are not linked unless the app imports them: `video/vp8`,
 the binary, and how fast it decodes, is in
 [their documentation](https://pkg.go.dev/github.com/kuronosu/tela/video/codecs)).
 A file of a codec that is not imported sets `Err` to an error that names the
-import.
+import. In a browser they are [left out](#in-a-browser) unless you ask for them.
 
 **H.264, HEVC and AAC** need no import: the system decodes them, on Windows, on macOS,
 [on Linux](#on-linux) and [in a browser](#in-a-browser). Windows has H.264 (of
@@ -138,10 +138,13 @@ on the computer). The AAC sound of those files plays the same way, in step with
 the picture. Nothing changes in the app's code.
 
 - **Serve the page over https, or from localhost.** A browser gives its decoders
-  only to a secure page. On another, the imported decoders play VP8, VP9 and
-  AV1, too slowly for 1080p, and H.264 sets `Err` to an error that says why.
-- **Import `video/codecs` there too** if the page may be served over plain http.
-  Tela's decoders also take over when the browser's fails.
+  only to a secure page. On another a video sets `Err` to an error that says why.
+- **Tela's decoders are not in the program**, though the app imports them, unless
+  the build asks: `tela build -web -codecs` (also in `tela package`, `run` and
+  `dev`; for `go build`, `-tags telacodecs`). The three of `video/codecs` add
+  about 0.5 MB compressed. They play VP8, VP9 and AV1 on a page over plain http
+  and in a browser without WebCodecs, too slowly for 1080p, and take over when the
+  browser's fail. H.264 and HEVC have nothing behind them.
 - **AAC has nothing behind it**: on a page over plain http, or in a browser
   without it (Safari before 26 has no `AudioDecoder`), the picture plays without
   sound and a dev warning says why. Opus and Vorbis always play.

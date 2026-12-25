@@ -146,7 +146,8 @@ Wayland and X11 are the same here, except where a note says so.
   written from Apple's documentation.
 - **In a browser** sound starts after the user clicks or presses a key, the
   microphone and the camera need `https`, and AAC, H.264 and HEVC play where the
-  browser has a decoder for them.
+  browser has a decoder for them. Video needs `https` too, or Tela's decoders
+  [in the program](Video#in-a-browser).
 
 ## Shipping
 

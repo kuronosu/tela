@@ -501,7 +501,7 @@ your call.
 ### In the browser
 
 ```bash
-tela dev -web [-addr host:port] [-no-open] [--preview NAME] [--no-state] [-v] [pkg]
+tela dev -web [-addr host:port] [-no-open] [-codecs] [--preview NAME] [--no-state] [-v] [pkg]
 ```
 
 With `-web` the app runs in a page that `tela dev` serves on this machine. A save
@@ -1161,6 +1161,12 @@ for a host that is not `localhost` is refused, as in `tela dev -web`: a page of
 another site could give a name of its own to your computer and read the app. It
 opens the browser when it runs in a terminal, unless `-no-open`.
 
+**Video** plays with the browser's decoders, which it has on https and on
+localhost. `-codecs` puts Tela's own in the program too (those that the app
+imports, about 0.5 MB compressed), for pages without https and browsers without
+WebCodecs ([Video](Video#in-a-browser)). `tela run`, `tela dev` and `tela package`
+take it as well, with `-web`. The app's server is built without it.
+
 #### Simple pages
 
 A page of text does not need a program of several megabytes. `tela build -web`
@@ -1304,7 +1310,7 @@ tela package -web -version 1.2.0 -offline ./cmd/site # dist/site-1.2.0-js-wasm.z
 ```
 
 `-web` writes one zip of what `tela build -web` writes, ready to upload, and
-takes its `-static` and `-offline` ([Offline use](Web-Apps#offline-use)):
+takes its `-static`, `-codecs` and `-offline` ([Offline use](Web-Apps#offline-use)):
 
 - **A site** (no `web.Main`, or `-static`): `<name>-<version>-js-wasm.zip`, with
   `index.html` at its root. Only a program says the module's version, so give
