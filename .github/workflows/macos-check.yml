@@ -1,4 +1,4 @@
-name: macOS decoders
+name: macOS popup menu
 
 on:
   push:
@@ -8,13 +8,9 @@ permissions:
   contents: read
 
 jobs:
-  decoders:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+  popup:
+    runs-on: macos-latest
+    timeout-minutes: 30
     env:
       CGO_ENABLED: "0"
     steps:
@@ -22,29 +18,25 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: The Mac
-        run: sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.model
-      - name: What failed in CI
-        if: success() || failure()
+      - name: Many popups, two programs at once
         run: |
-          bad=0
-          run() { echo "#### $*"; go test -count=1 -v -timeout 10m "$@" > /tmp/out.txt 2>&1 || { bad=1; echo "FAILED"; }; grep -vE '^=== ' /tmp/out.txt | cut -c1-400 | tail -90; }
-          run -run '/Video|Video|Keyboard' ./examples/kit ./kit ./video ./examples/player
-          exit $bad
-      - name: The decoders
-        if: success() || failure()
-        env:
-          TELA_LIVE: "1"
-        run: |
-          sed -i '' 's/sysdectest.Run(t, Video()/sysdectest.Damages = 10; sysdectest.Run(t, Video()/' internal/video/videotoolbox/live_darwin_test.go
-          go test -c -o /tmp/live.test ./internal/video/videotoolbox
-          cd internal/video/videotoolbox
-          bad=0
-          for k in video sound; do
-            f=/tmp/$(basename $k).txt; start=$(date +%s); code=0
-            /tmp/live.test -test.v -test.timeout 9m -test.run "LiveDecoders/$k" > $f 2>&1 || code=$?
-            echo "#### $k exit $code in $(($(date +%s) - start)) s"
-            [ $code = 0 ] || { bad=1; grep '^=== RUN' $f | tail -3; }
-            grep -vE '^=== ' $f | head -120
-          done
-          exit $bad
+          go test -c -o /tmp/cocoa.test ./internal/platform/cocoa
+          cd internal/platform/cocoa
+          many() {
+            name=$1; tests=$2
+            for i in $(seq 1 40); do
+              f=/tmp/$name-$i.txt; start=$(date +%s)
+              /tmp/cocoa.test -test.v -test.run "$tests" > $f 2>&1 &
+              p=$!; n=0
+              while kill -0 $p 2>/dev/null && [ $n -lt 160 ]; do sleep 0.25; n=$((n+1)); done
+              if kill -0 $p 2>/dev/null; then
+                echo "#### $name $i HANGS"; sample $p 2 -file /tmp/$name-$i.sample > /dev/null 2>&1; kill -QUIT $p; sleep 1; kill -9 $p 2>/dev/null
+                sed -n '/Call graph/,/Total number/p' /tmp/$name-$i.sample | head -120; grep -v '=== ' $f | head -60
+              else
+                wait $p && r=ok || r=FAILED; echo "$name $i $r in $(($(date +%s) - start)) s"; [ $r = ok ] || grep -v '=== ' $f | head -30
+              fi
+            done
+          }
+          many a 'TestPopupMenu$' > /tmp/a.log & many b 'TestPopupMenu$|TestQuitRequest$|TestMessageBox' > /tmp/b.log & wait
+          cat /tmp/a.log /tmp/b.log
+          ! grep -q 'HANGS\|FAILED' /tmp/a.log /tmp/b.log
