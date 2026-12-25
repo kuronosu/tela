@@ -1,6 +1,7 @@
 package mfapi
 
 import (
+	"fmt"
 	"runtime"
 	"unsafe"
 
@@ -29,7 +30,7 @@ const activateObject = 33 // of IMFActivate
 var iidIMFTransform = GUID{Data1: 0xbf94c121, Data2: 0x5b05, Data3: 0x4e6f, Data4: [8]byte{0x80, 0x00, 0xba, 0x59, 0x89, 0x61, 0x41, 0x4d}}
 
 // NewTransform makes the synchronous transform that Windows prefers for an input
-// format, to release. Without one it fails with ECodecNotFound.
+// format, to release. Without one it fails with ECodecNotFound, or ErrRefused.
 func NewTransform(category, major, subtype GUID) (t Transform, err error) {
 	const syncTransforms, sortAndFilter = 1, 0x40
 	input := [2]GUID{major, subtype} // MFT_REGISTER_TYPE_INFO
@@ -58,6 +59,9 @@ func NewTransform(category, major, subtype GUID) (t Transform, err error) {
 	for _, a := range unsafe.Slice(list, n) {
 		if t.Object == 0 {
 			err = a.Call(activateObject, uintptr(unsafe.Pointer(&iidIMFTransform)), uintptr(unsafe.Pointer(&t.Object))).Check("IMFActivate::ActivateObject")
+			if err != nil {
+				err = fmt.Errorf("%w: %w", ErrRefused, err)
+			}
 		}
 		a.Release()
 	}

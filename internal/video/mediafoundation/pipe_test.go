@@ -3,6 +3,7 @@ package mediafoundation
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -400,6 +401,7 @@ func TestRefusals(t *testing.T) {
 		{media.H264, none, "Media Feature Pack"},
 		{media.H264, missing, "Media Feature Pack"},
 		{media.AAC, missing, "Media Feature Pack"},
+		{media.AAC, fmt.Errorf("%w: %w", mfapi.ErrRefused, none), "does not start"},
 		{media.H264, hr(mfapi.EInvalidMediaType), ""},
 	} {
 		err := refusal(c.codec, c.err)

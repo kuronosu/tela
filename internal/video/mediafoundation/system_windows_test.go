@@ -24,6 +24,13 @@ func TestVideo(t *testing.T) {
 }
 
 func TestSound(t *testing.T) {
+	c, err := Sound(aac.Params{Config: []byte{0x11, 0x90}, Object: 2, Rate: 48000, Channels: 2})
+	if errors.Is(err, media.ErrUnsupported) {
+		t.Skip(err) // an N edition, a server, or Wine
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
 	aac.SetSystem(Sound)
 	defer aac.SetSystem(nil)
 	aactest.Run(t, "../aac/testdata")
@@ -34,7 +41,7 @@ func TestSound(t *testing.T) {
 func TestReferences(t *testing.T) {
 	hold := func(tr transform, err error) (*machine, []mfapi.Object) {
 		t.Helper()
-		if errors.Is(err, mfapi.ErrMissing) || errors.Is(err, mfapi.ECodecNotFound) {
+		if errors.Is(err, mfapi.ErrMissing) || errors.Is(err, mfapi.ECodecNotFound) || errors.Is(err, mfapi.ErrRefused) {
 			t.Skip(err)
 		} else if err != nil {
 			t.Fatal(err)

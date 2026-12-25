@@ -17,6 +17,10 @@ import (
 // ErrMissing is what Start fails with on a Windows without Media Foundation.
 var ErrMissing = errors.New("this Windows has no Media Foundation")
 
+// ErrRefused is what NewTransform fails with where there are transforms for the format
+// and none can be made, as in a Wine without the plugins of GStreamer that decode.
+var ErrRefused = errors.New("what Windows has for it does not start")
+
 // HRESULT is the result of a call. One that failed is an error.
 type HRESULT uint32
 
