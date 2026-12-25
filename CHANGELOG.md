@@ -20,6 +20,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+## [0.15.0] - 2026-12-25
+
+Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and videos and sound with the decoders of each system.
+
 ### Added
 
 - An indeterminate checkbox, for "select all" with only some selected: `Indeterminate` in `kit.Checkbox` and in `aria.ToggleOptions` (read by `aria.UseCheckbox`) draws a dash and announces the box as mixed, `h.AriaCheckedMixed()` does it by hand, and the `aria-[checked=mixed]:` variant styles it (ADR-424).
@@ -1693,7 +1697,8 @@ Phase 1: pixels on screen.
   backends.
 - `examples/shapes` and `tela snapshot`.
 
-[Unreleased]: https://github.com/kuronosu/tela/compare/v0.14.16...HEAD
+[Unreleased]: https://github.com/kuronosu/tela/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/kuronosu/tela/compare/v0.14.16...v0.15.0
 [0.14.16]: https://github.com/kuronosu/tela/commits/v0.14.16
 [0.14.15]: https://github.com/kuronosu/tela/compare/9badcf5311a5...415af14a5c54
 [0.14.14]: https://github.com/kuronosu/tela/compare/50ecf0f4e40f...9badcf5311a5
