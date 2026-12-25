@@ -2,6 +2,7 @@ package core
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
@@ -174,9 +175,13 @@ func (r keyRow) mac(e KeyboardEvent, named bool) edit.CommandKind {
 
 // shortcutLetter returns the lower-case Latin letter of a shortcut key:
 // the logical key when it is a letter, else the physical key's ("KeyZ"),
-// so Ctrl+Z works on non-Latin layouts as in Chromium.
+// so Ctrl+Z works on non-Latin layouts as in Chromium. A named key, as Home on
+// the A key in Neo's fourth layer, has none.
 func shortcutLetter(e KeyboardEvent) string {
 	k := string(e.Key)
+	if len(k) > 1 && k[0] < utf8.RuneSelf && platform.Key(k) != platform.KeyDead && platform.Key(k) != platform.KeyUnidentified {
+		return ""
+	}
 	if len(k) == 1 && (k[0] >= 'a' && k[0] <= 'z' || k[0] >= 'A' && k[0] <= 'Z') {
 		return strings.ToLower(k)
 	}

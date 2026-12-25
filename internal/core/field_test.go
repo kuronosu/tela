@@ -669,6 +669,13 @@ func TestFieldBindings(t *testing.T) {
 	if cmd, _ := fieldBinding(platform.FlavorLinux, false, e, "y"); cmd.Kind != edit.Redo {
 		t.Errorf("Ctrl+y (KeyZ) = %v, want redo", cmd.Kind)
 	}
+	// A named key on a letter's place is not that letter; a character is.
+	for key, want := range map[KeyValue]edit.CommandKind{"Home": 0, "F1": 0, "Dead": edit.SelectAll, "لا": edit.SelectAll, "ф": edit.SelectAll} {
+		e = KeyboardEvent{Key: key, Code: "KeyA", Meta: true}
+		if cmd, _ := fieldBinding(platform.FlavorMac, false, e, ""); cmd.Kind != want {
+			t.Errorf("Command+%s (KeyA) = %v, want %v", key, cmd.Kind, want)
+		}
+	}
 }
 
 func TestFieldPointer(t *testing.T) {
