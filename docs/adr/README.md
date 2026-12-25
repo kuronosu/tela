@@ -421,3 +421,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [424](424-an-indeterminate-checkbox.md) | 2026-12-25 | An indeterminate checkbox: `Indeterminate` (aria, kit), `h.AriaCheckedMixed` and the `aria-[checked=mixed]:` variant | extends 97, 100, 171 |
 | [425](425-choices-in-page-forms.md) | 2026-12-25 | `Name` on the checkbox, switch, radio group and select of `kit`: fields of a form of `web.SubmitTo`, and the browser's own in a page without the program | amends 364 |
 | [426](426-own-video-decoders-in-tests.md) | 2026-12-25 | In `telatest` and the headless captures, the decoders of `video/codecs` come before the platform's | amends 422 |
+| [429](429-plurals-and-number-formats-of-cldr-48.md) | 2026-12-25 | Plural rules of CLDR 48 with the compact exponent, ICU's compact percentages, ended currencies and more number skeletons; no measure units | amends 266 |

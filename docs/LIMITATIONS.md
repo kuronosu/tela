@@ -34,7 +34,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Selection (ADR-271):**
   - The copy is plain text only, and an app cannot cancel the drag of a selection.
   - A selection that covers more than 256 rows of a `VirtualList` is cleared when the row of one of its ends unmounts. One with both ends outside the list copies only the rows that are mounted.
-- **i18n (ADR-266):** plural rules are CLDR 32's, from x/text, so Icelandic and Macedonian pick other compact and currency-name forms than ICU for some numbers, and a message never takes the `many` form of 1,000,000 in Spanish, French, Italian, Portuguese and Catalan. Compact percentages use the locale's percent pattern (ICU the percent unit's, which differs in a dozen languages). A currency that ended before 2020 shows its code. Skeletons have no rounding increments, cash digits, integer width, units, per mille, nor options after `scientific/`.
+- **i18n (ADR-266, ADR-429):** number skeletons have no measure units, and `unit-width-full-name` names only a currency (a percent keeps its sign): the names of Intl's 45 units are 107 KB more in every program with messages, all of CLDR's 500 KB. A compact amount with the currency's name takes the plural form of the rounded number, ICU of the unrounded one ("1,2 tys. złotych" for 1234 in Polish, ICU "złote").
 
 ### Layout, drawing and input
 

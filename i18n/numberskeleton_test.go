@@ -58,8 +58,58 @@ var skeletonCases = []struct {
 	{"en", "::rounding-mode-half-even decimal-auto notation-simple", 1234.5678, "1,234.568"}, // {}
 }
 
+// icuSkeletonCases are ICU 78.3's outputs (CLDR 48), from its C API, for the
+// stems Intl.NumberFormat has no options for.
+var icuSkeletonCases = []struct {
+	loc, style string
+	v          float64
+	want       string
+}{
+	{"en", "::precision-increment/0.05", 1.225, "1.20"},
+	{"en", "::precision-increment/0.50", 1.23, "1.00"},
+	{"en", "::precision-increment/25", 37.5, "50"},
+	{"en", "::precision-increment/0.3", 1, "0.9"},
+	{"en", "::precision-increment/0.05 sign-always", -0.01, "-0.00"},
+	{"de", "::precision-increment/0.05 percent", 12.34, "12,35\u00a0%"},
+	{"en", "::currency/CHF precision-currency-cash", 1.23, "CHF\u00a01.25"},
+	{"en", "::currency/CAD precision-currency-cash", 1.03, "CA$1.05"},
+	{"en", "::currency/DKK precision-currency-cash", 1.75, "DKK\u00a02.0"},
+	{"en", "::currency/CZK precision-currency-cash", 12.5, "CZK\u00a012"},
+	{"en", "::currency/HUF precision-currency-cash", 1233, "HUF\u00a01,235"},
+	{"de", "::currency/CHF precision-currency-cash compact-short", 1234567, "1,25\u00a0Mio.\u00a0CHF"},
+	{"en", "::precision-currency-cash", 1.25, "1.25"},
+	{"en", "::000", 5, "005"},
+	{"en", "::integer-width/+000", 12345, "12,345"},
+	{"en", "::integer-width/##00", 12345, "2,345"},
+	{"en", "::integer-width/##", 100, "0"},
+	{"en", "::integer-width-trunc", 12.5, ".5"},
+	{"en", "::integer-width/*", 0, "0"},
+	{"en", "::integer-width/##0", 0.5, "0.5"},
+	{"es", "::integer-width/*00000", 5, "00.005"},
+	{"en", "::integer-width/*00000 compact-short", 5, "00,005"},
+	{"en", "::integer-width/*00 currency/EUR unit-width-full-name", 5, "05.00 euros"},
+	{"en", "::scientific/+ee", 5, "5E00"},
+	{"en", "::scientific/sign-always", 123, "1.23E+2"},
+	{"en", "::scientific/sign-never", 0.5, "5E1"},
+	{"en", "::scientific/sign-except-zero", 12, "1.2E1"},
+	{"en", "::engineering/+ee/sign-always", 0.00012, "120E-06"},
+	{"en", "::E00", 1234, "1.234E03"},
+	{"en", "::E+!00", 1234, "1.234E+03"},
+	{"en", "::EE+?0", 1005, "1.005E3"},
+	{"ar-EG", "::scientific/+ee/sign-always", 12, "١٫٢أس\u061c+٠١"},
+	{"en", "::permille", 12, "12‰"},
+	{"en", "::permille scale/1000", 0.012, "12‰"},
+	{"de", "::permille", -1234, "-1.234\u00a0‰"},
+	{"tr", "::permille", 12, "‰12"},
+	{"ar-EG", "::permille", 12, "١٢؉"},
+	{"ar-u-nu-latn", "::permille", 12, "12‰"},
+	{"fa", "::permille", 12, "۱۲؉"},
+	{"en", "::permille compact-short", 12345, "12K‰"},
+	{"sw", "::permille compact-short", 5, "5 kwa elfu"},
+}
+
 func TestNumberSkeletons(t *testing.T) {
-	for _, c := range skeletonCases {
+	for _, c := range append(skeletonCases, icuSkeletonCases...) {
 		if got := msg(t, c.loc, "{n, number, "+c.style+"}", "n", c.v); got != c.want {
 			t.Errorf("%s {n, number, %s} with %v = %q, want %q", c.loc, c.style, c.v, got, c.want)
 		}
@@ -127,7 +177,18 @@ func TestNumberSkeletonErrors(t *testing.T) {
 		{"{n, number, ::scale/2}", "only powers of ten"},
 		{"{n, number, ::numbering-system/roman}", "not a numeric numbering system"},
 		{"{n, number, ::}", "empty skeleton"},
-		{"{n, number, ::scientific/+ee}", `unsupported skeleton stem "scientific/+ee"`},
+		{"{n, number, ::scientific/sign-accounting}", `skeleton stem "scientific/sign-accounting"`},
+		{"{n, number, ::scientific/+}", `skeleton stem "scientific/+"`},
+		{"{n, number, ::E}", `unsupported skeleton stem "E"`},
+		{"{n, number, ::E+_0}", `unsupported skeleton stem "E+_0"`},
+		{"{n, number, ::precision-increment/0}", "not a positive increment"},
+		{"{n, number, ::precision-increment/-1}", "not a positive increment"},
+		{"{n, number, ::integer-width/0#}", "integer-width/0#"},
+		{"{n, number, ::integer-width/}", "integer-width/"},
+		{"{n, number, ::000 integer-width/00}", "both set the integer width"},
+		{"{n, number, ::.00 precision-increment/0.5}", "both set the precision"},
+		{"{n, number, ::percent permille}", "both set the unit"},
+		{"{n, number, ::E0 compact-short}", "both set the notation"},
 		{"{n, number, ::rounding-mode-half-odd}", `unsupported skeleton stem "rounding-mode-half-odd"`},
 		{"{n, number, money}", "or a skeleton after ::"},
 		{"{n, number, ::scale/100 %x100}", `stems "scale/100" and "%x100" both set the scale`},

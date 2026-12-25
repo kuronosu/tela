@@ -83,17 +83,21 @@ matter, and a second stem of a kind fails at load time, as in ICU.
 
 | What | Stems |
 |---|---|
-| Notation | `compact-short` `K`, `compact-long` `KK`, `scientific` `E0`, `engineering` `EE0`, `notation-simple` |
-| Unit | `currency/EUR`, `percent` `%` (no scaling: 50 is "50%"), `%x100` (0.5 is "50%"), `base-unit` |
+| Notation | `compact-short` `K`, `compact-long` `KK`, `scientific` `E0`, `engineering` `EE0`, `notation-simple`; `scientific/+ee/sign-always` `E+!00` (two exponent digits and its sign; also `sign-never`, and `E00`, `EE+!0`...) |
+| Unit | `currency/EUR`, `percent` `%` (no scaling: 50 is "50%"), `%x100` (0.5 is "50%"), `permille`, `base-unit` |
 | Currency display | `unit-width-short` (symbol), `unit-width-narrow`, `unit-width-iso-code`, `unit-width-full-name` |
-| Precision | `precision-integer` `.`, `.00`, `.0#`, `.##`, `.00+`, `precision-unlimited` `.+`, `@@@`, `@@#`, `@+`, `precision-currency-standard` |
+| Precision | `precision-integer` `.`, `.00`, `.0#`, `.##`, `.00+`, `precision-unlimited` `.+`, `@@@`, `@@#`, `@+`, `precision-currency-standard`, `precision-currency-cash` (CHF to 0.05), `precision-increment/0.05` |
+| Integer width | `integer-width/+000` `000` (three digits or more), `integer-width/##00` (two to four, the ones before dropped), `integer-width-trunc` |
 | Sign | `sign-auto`, `sign-always` `+!`, `sign-never` `+_`, `sign-except-zero` `+?`, `sign-negative` `+-`, `sign-accounting` `()`, `sign-accounting-always` `()!`, `sign-accounting-except-zero` `()?`, `sign-accounting-negative` `()-` |
 | Grouping | `group-off` `,_`, `group-min2` `,?`, `group-auto`, `group-on-aligned` `,!`, `group-thousands` `,=` |
 | Rounding | `rounding-mode-half-even` (the default), `-half-up`, `-half-down`, `-half-ceiling`, `-half-floor`, `-ceiling`, `-floor`, `-up`, `-down` (see the modes below) |
 | Other | `scale/100` (powers of ten), `latin`, `numbering-system/arab`, `decimal-auto` |
 
-Other stems (measure units, per mille, integer width, rounding increments
-and the modes `half-odd` and `unnecessary`, options after `scientific/`) fail when the catalog loads. A
+Other stems (measure units, the modes `half-odd` and `unnecessary`,
+options after a precision stem) fail when the catalog loads, and a unit width
+names only a currency. As in ICU, an exponent shows a plus sign only with
+`sign-always` (`+!`). A percentage or per mille without a precision has no
+fraction digits, and another
 skeleton without a precision rounds to 3 fraction digits, as `{n, number}`
 does and as `Intl.NumberFormat` does; ICU's own NumberFormatter keeps 6.
 
@@ -243,9 +247,9 @@ The first day goes by region: the tag's own, else its language's most likely
 one (`en` is the United States, `ar` Egypt), Monday when CLDR has no data;
 `-u-fw-mon` and `-u-rg-gbzzzz` in the tag override it.
 
-Plural rules come from `golang.org/x/text` (CLDR 32, so a few languages,
-such as Icelandic and Macedonian, pick another form than ICU for some
-numbers); number symbols and patterns from CLDR 48 tables for every locale;
+Plural rules are CLDR 48's, as ICU's (1,000,000 is `many` in Spanish,
+French, Italian, Portuguese and Catalan); number symbols and patterns come
+from CLDR 48 tables for every locale;
 compact patterns, currency names, dates, lists and week data from CLDR 48
 tables generated into the package for 113 locales. Other locales use the
 closest one (en-SG uses en-001, es-PE uses es-419). Dates are Gregorian and

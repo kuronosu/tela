@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -12,11 +13,17 @@ import (
 // matter; a second one of a kind fails, as in ICU. Supported, in
 // their long and concise forms:
 //
-//	notation      compact-short K, compact-long KK, scientific, engineering, E0, EE0, notation-simple
-//	unit          percent %, %x100 (percent of a fraction), currency/EUR, base-unit
+//	notation      compact-short K, compact-long KK, scientific, engineering, notation-simple;
+//	              scientific/+ee (at least two exponent digits), scientific/sign-always (the
+//	              exponent's sign: also sign-never, sign-except-zero, sign-negative), both
+//	              also after engineering/; concise E0, EE0, E00, E+!00, EE+?0
+//	unit          percent %, %x100 (percent of a fraction), permille, currency/EUR, base-unit
 //	unit width    unit-width-short (symbol), unit-width-narrow, unit-width-iso-code, unit-width-full-name
 //	precision     precision-integer ., .00 .0# .## .00+ .+ (fraction digits), @@@ @@# @+ (significant
-//	              digits), precision-unlimited, precision-currency-standard
+//	              digits), precision-unlimited, precision-currency-standard,
+//	              precision-currency-cash, precision-increment/0.05
+//	integer width integer-width/##00 (two to four digits, the ones before dropped),
+//	              integer-width/+000 or *000 (three or more) 000, integer-width-trunc
 //	rounding      rounding-mode-half-even (the default), -half-up, -half-down, -half-ceiling,
 //	              -half-floor, -ceiling, -floor, -up, -down (ICU has no concise forms)
 //	scale         scale/100, scale/0.001... (powers of ten)
@@ -27,11 +34,13 @@ import (
 //	numbering     latin, numbering-system/arab
 //	decimal       decimal-auto
 //
-// Other stems (units, permille, integer width, increments, the modes
-// half-odd and unnecessary, options of scientific notation, decimal-always) fail
-// when the catalog loads. As in Intl.NumberFormat, and unlike ICU's
+// Other stems (measure units, the modes half-odd and unnecessary, options of
+// precision stems, decimal-always) fail when the catalog loads; unit widths
+// name only currencies, as Tela has no unit names. As in Intl.NumberFormat, and unlike ICU's
 // NumberFormatter, a skeleton without a precision rounds to 3 fraction
-// digits as {n, number} does (ICU keeps 6).
+// digits as {n, number} does (ICU keeps 6). A percent or per mille rounds
+// to none. As in ICU, an exponent shows a plus sign only with sign-always:
+// sign-except-zero (+?) is as sign-auto.
 
 // parseSkeleton parses the skeleton of a number style (after "::").
 func parseSkeleton(s string) (numberConfig, error) {
@@ -61,6 +70,8 @@ func parseSkeleton(s string) (numberConfig, error) {
 func stemKinds(stem string) []string {
 	name, _, _ := strings.Cut(stem, "/")
 	switch {
+	case name == "integer-width" || stem == "integer-width-trunc" || isZeros(stem):
+		return []string{"integer width"}
 	case signStems[stem].sign != 0 || signStems[stem].accounting || stem == "sign-auto":
 		return []string{"sign"}
 	case groupStems[stem] != 0 || stem == "group-auto":
@@ -71,7 +82,7 @@ func stemKinds(stem string) []string {
 		return []string{"rounding mode"}
 	case stem == "%x100":
 		return []string{"unit", "scale"}
-	case stem == "percent" || stem == "%" || stem == "base-unit" || name == "currency":
+	case stem == "percent" || stem == "%" || stem == "permille" || stem == "base-unit" || name == "currency":
 		return []string{"unit"}
 	case name == "scale":
 		return []string{"scale"}
@@ -81,8 +92,8 @@ func stemKinds(stem string) []string {
 		return []string{"decimal separator display"}
 	case strings.HasPrefix(stem, ".") || strings.HasPrefix(stem, "@") || strings.HasPrefix(stem, "precision-"):
 		return []string{"precision"}
-	case strings.HasPrefix(stem, "compact-") || stem == "K" || stem == "KK" || stem == "scientific" ||
-		stem == "E0" || stem == "engineering" || stem == "EE0" || stem == "notation-simple":
+	case strings.HasPrefix(stem, "compact-") || stem == "K" || stem == "KK" || name == "scientific" ||
+		name == "engineering" || strings.HasPrefix(stem, "E") || stem == "notation-simple":
 		return []string{"notation"}
 	}
 	return nil // unsupported: c.stem fails
@@ -151,14 +162,20 @@ func (c *numberConfig) stem(stem string) error {
 	case stem == "compact-long" || stem == "KK":
 		c.setNotation(NotationCompact)
 		c.compactDisplay = CompactLong
-	case stem == "scientific" || stem == "E0":
+	case name == "scientific":
 		c.setNotation(NotationScientific)
-	case stem == "engineering" || stem == "EE0":
+		return c.exponentOptions(stem, opt, hasOpt)
+	case name == "engineering":
 		c.setNotation(NotationEngineering)
+		return c.exponentOptions(stem, opt, hasOpt)
+	case strings.HasPrefix(stem, "E"):
+		return c.conciseExponent(stem)
 	case stem == "notation-simple":
 		c.setNotation(NotationStandard)
 	case stem == "percent" || stem == "%":
 		c.style = stylePercent
+	case stem == "permille":
+		c.style, c.permille = stylePercent, true
 	case stem == "%x100":
 		c.style, c.scale = stylePercent, c.scale+2
 	case stem == "base-unit":
@@ -174,6 +191,24 @@ func (c *numberConfig) stem(stem string) error {
 		c.minFrac, c.maxFrac, c.minSig, c.maxSig = 0, unlimited, 0, 0
 	case stem == "precision-currency-standard":
 		c.minFrac, c.maxFrac, c.minSig, c.maxSig = -1, -1, 0, 0
+	case stem == "precision-currency-cash":
+		c.cash = true
+	case name == "precision-increment" && hasOpt:
+		inc, digits, ok := parseIncrement(opt)
+		if !ok {
+			return fmt.Errorf("precision-increment/%s: not a positive increment of up to nine digits, as in precision-increment/0.05", opt)
+		}
+		c.increment, c.incrementDigits = inc, digits
+	case stem == "integer-width-trunc":
+		c.integerWidth, c.minInteger, c.maxInteger = true, 0, 0
+	case name == "integer-width" && hasOpt:
+		lo, hi, ok := integerWidth(opt)
+		if !ok {
+			return fmt.Errorf("integer-width/%s: use +000 (three digits or more) or ##00 (two to four)", opt)
+		}
+		c.integerWidth, c.minInteger, c.maxInteger = true, lo, hi
+	case isZeros(stem):
+		c.integerWidth, c.minInteger, c.maxInteger = true, len(stem), -1
 	case roundingStems[stem] != 0 || stem == "rounding-mode-half-even":
 		c.rounding = roundingStems[stem]
 	case stem == "decimal-auto":
@@ -206,6 +241,74 @@ func (c *numberConfig) stem(stem string) error {
 		return fmt.Errorf("unsupported skeleton stem %q; see the i18n package documentation for the supported ones", stem)
 	}
 	return nil
+}
+
+// exponentOptions reads the options after scientific/ and engineering/: the
+// exponent's least digits (+ee) and when it shows its sign.
+func (c *numberConfig) exponentOptions(stem, opts string, has bool) error {
+	if !has {
+		return nil
+	}
+	var sign, digits bool
+	for _, o := range strings.Split(opts, "/") {
+		s, isSign := signStems[o]
+		switch {
+		case (isSign && !s.accounting || o == "sign-auto") && !sign && strings.HasPrefix(o, "sign-"):
+			c.exponentSign, sign = s.sign, true
+		case len(o) > 1 && (o[0] == '+' || o[0] == '*') && strings.Trim(o[1:], "e") == "" && !digits:
+			c.exponentDigits, digits = len(o)-1, true
+		default:
+			return fmt.Errorf("skeleton stem %q: after / use +ee (two exponent digits) and sign-always, sign-never, sign-except-zero or sign-negative, one of each", stem)
+		}
+	}
+	return nil
+}
+
+// conciseExponent reads E0, EE00, E+!0...: scientific or (EE) engineering, the
+// exponent's sign (+! always, +? except zero) and its least digits.
+func (c *numberConfig) conciseExponent(stem string) error {
+	s := stem[1:]
+	notation := NotationScientific
+	if rest, ok := strings.CutPrefix(s, "E"); ok {
+		s, notation = rest, NotationEngineering
+	}
+	if rest, ok := strings.CutPrefix(s, "+!"); ok {
+		s, c.exponentSign = rest, SignAlways
+	} else if rest, ok := strings.CutPrefix(s, "+?"); ok {
+		s, c.exponentSign = rest, SignExceptZero
+	}
+	if !isZeros(s) {
+		return fmt.Errorf("unsupported skeleton stem %q: use E0 (scientific) or EE0 (engineering), with +! or +? before the zeros", stem)
+	}
+	c.setNotation(notation)
+	c.exponentDigits = len(s)
+	return nil
+}
+
+// isZeros says whether s is one or more zeros (the concise integer width).
+func isZeros(s string) bool { return s != "" && strings.Trim(s, "0") == "" }
+
+// parseIncrement reads a rounding increment ("0.05", "50", "0.50") as inc
+// over 10^digits; the digits written after the point are those shown.
+func parseIncrement(s string) (inc uint64, digits int, ok bool) {
+	ip, fp, _ := strings.Cut(s, ".")
+	all := strings.TrimLeft(ip+fp, "0")
+	if all == "" || len(all) > 9 || len(fp) > 20 || strings.Trim(all, "0123456789") != "" {
+		return 0, 0, false
+	}
+	inc, err := strconv.ParseUint(all, 10, 64)
+	return inc, len(fp), err == nil
+}
+
+// integerWidth reads integer-width's option: "+000" or "*000" is three digits
+// or more, "##00" two to four (-1: no maximum).
+func integerWidth(s string) (lo, hi int, ok bool) {
+	if s != "" && (s[0] == '+' || s[0] == '*') {
+		lo = len(s) - 1
+		return lo, -1, strings.Trim(s[1:], "0") == "" && lo < 1000
+	}
+	zeros := strings.TrimLeft(s, "#")
+	return len(zeros), len(s), s != "" && strings.Trim(zeros, "0") == "" && len(s) < 1000
 }
 
 // digitStem reads a precision stem's digits: some required marks (0 or

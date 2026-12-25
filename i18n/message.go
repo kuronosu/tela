@@ -7,8 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"golang.org/x/text/feature/plural"
 )
 
 // T translates a message of the current locale and fills in its
@@ -329,28 +327,5 @@ func (e *evaluator) pluralForm(ordinal bool, x float64) string {
 	s = strings.TrimRight(s, "0")
 	s = strings.TrimSuffix(s, ".")
 	intPart, frac, _ := strings.Cut(s, ".")
-	digits := make([]byte, 0, len(intPart)+len(frac))
-	for i := 0; i < len(intPart); i++ {
-		digits = append(digits, intPart[i]-'0')
-	}
-	for i := 0; i < len(frac); i++ {
-		digits = append(digits, frac[i]-'0')
-	}
-	rules := plural.Cardinal
-	if ordinal {
-		rules = plural.Ordinal
-	}
-	switch rules.MatchDigits(e.f.d.tag, digits, len(intPart), len(frac)) {
-	case plural.Zero:
-		return "zero"
-	case plural.One:
-		return "one"
-	case plural.Two:
-		return "two"
-	case plural.Few:
-		return "few"
-	case plural.Many:
-		return "many"
-	}
-	return "other"
+	return pluralCategory(e.f.d.tag, ordinal, operandsOf(intPart, frac, 0))
 }
