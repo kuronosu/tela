@@ -171,10 +171,12 @@ func UseGo(f func(ctx context.Context), deps ...any) {
 		ctx, cancel := context.WithCancel(Owner{t}.context())
 		r := &goRun{el: run.el, i: run.i} // one per goroutine: a rerun overlaps the last one's end
 		t.goStarted(r)
+		app, ctx := t.app(), context.WithValue(ctx, goRunKey{}, r)
 		go func() {
 			defer t.goEnded(r)
 			defer crashRecover(PanicGo) // logtee.go
-			goWithApp(ctx, t.app(), f)
+			r.g = goid()
+			goWithApp(ctx, app, f)
 		}()
 		return cancel
 	}, deps)

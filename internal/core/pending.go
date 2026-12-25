@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"sort"
+	"sync/atomic"
 	"time"
 )
 
@@ -193,7 +194,16 @@ func (t *Tree) describeInterval(s *intervalSlot) string {
 type goRun struct {
 	el *Element
 	i  int // the hook's index
+	// g is the goroutine that runs the function (goid), which sets it
+	// before the call; parked is set while that goroutine waits in
+	// Texture.NextFrame: it is then named as PendingNextFrame, and can post
+	// nothing until a frame lets it go (ADR-401).
+	g      uint64
+	parked atomic.Bool
 }
+
+// goRunKey is the key of a UseGo goroutine's goRun in its context.
+type goRunKey struct{}
 
 // goStarted records that the goroutine of r started.
 func (t *Tree) goStarted(r *goRun) {
@@ -218,7 +228,9 @@ func (t *Tree) goRunning() []string {
 	t.asyncMu.Lock()
 	runs := make([]*goRun, 0, len(t.goRuns))
 	for r := range t.goRuns {
-		runs = append(runs, r)
+		if !r.parked.Load() {
+			runs = append(runs, r)
+		}
 	}
 	t.asyncMu.Unlock()
 	names := make([]string, len(runs))

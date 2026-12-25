@@ -80,7 +80,8 @@ const (
 	// PendingGo: a UseGo goroutine whose function has not returned. A
 	// goroutine that waits (for a channel, the network) costs nothing, so
 	// [App.ExpectIdle] does not count it; a result it posts can still
-	// change the screen.
+	// change the screen. One that waits in Texture.NextFrame is named as
+	// [PendingNextFrame] instead: it posts nothing before a frame lets it go.
 	PendingGo
 	// PendingNextFrame: goroutines waiting in Texture.NextFrame for the
 	// next frame of the window, of a texture on screen: a producer that

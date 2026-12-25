@@ -672,6 +672,7 @@ func (x *Texture) close() {
 		x.unref(shown)
 	}
 	for _, w := range x.waiters {
+		w.unpark()
 		close(w.ch)
 	}
 	x.waiters = nil
@@ -807,7 +808,19 @@ type FrameTime struct {
 
 // texWaiter is a NextFrame call in progress. ch gets the frame, or is
 // closed when the texture is.
-type texWaiter struct{ ch chan FrameTime }
+type texWaiter struct {
+	ch chan FrameTime
+	// run is the UseGo goroutine that waits, nil for any other: it is
+	// parked until the waiter is let go (pending.go).
+	run *goRun
+}
+
+// unpark says that the goroutine of w runs again, or is about to.
+func (w *texWaiter) unpark() {
+	if w.run != nil {
+		w.run.parked.Store(false)
+	}
+}
 
 // NextFrame blocks the calling goroutine until the window that shows the
 // texture has taken what its next frame shows, and asks that window for one:
@@ -842,6 +855,10 @@ func (x *Texture) NextFrame(ctx context.Context) (FrameTime, error) {
 		x.mu.Unlock()
 		return FrameTime{}, ErrTextureClosed
 	}
+	if r, ok := ctx.Value(goRunKey{}).(*goRun); ok && r.g == goid() {
+		w.run = r
+		r.parked.Store(true)
+	}
 	x.waiters = append(x.waiters, w)
 	v := x.askable()
 	x.mu.Unlock()
@@ -856,6 +873,7 @@ func (x *Texture) NextFrame(ctx context.Context) (FrameTime, error) {
 		return ft, nil
 	case <-ctx.Done():
 		x.mu.Lock()
+		w.unpark()
 		if i := slices.Index(x.waiters, w); i >= 0 {
 			x.waiters = slices.Delete(x.waiters, i, i+1)
 		}
