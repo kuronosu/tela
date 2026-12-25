@@ -543,9 +543,11 @@ the text and the anchor of each heading, and `ScrollTo` goes to one as a link do
 ```go
 doc := kit.UseMarkdown(guide)
 return Div(Class("flex"),
-	Nav(Map(doc.Headings(), func(h kit.MarkdownHeading) tela.Node {
-		return kit.Button{Variant: kit.Link, OnClick: func() { doc.ScrollTo(h.Anchor) }, Text: h.Text}
-	})),
+	Div(Role("navigation"), AriaLabel("Contents"), MapKeyed(doc.Headings(),
+		func(h kit.MarkdownHeading) string { return h.Anchor },
+		func(h kit.MarkdownHeading) tela.Node {
+			return kit.Button{Variant: kit.Link, OnClick: func() { doc.ScrollTo(h.Anchor) }, Text: h.Text}
+		})),
 	kit.Markdown{Doc: doc},
 )
 ```
