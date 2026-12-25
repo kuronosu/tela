@@ -52,7 +52,7 @@ Android, then iOS ([ADR-393](adr/393-android-and-ios-experimental.md), proposed;
 - [x] iOS: the GPU (Metal, ADR-395); its comparison tests pass on the iPhone (A19)
 - [x] Eleven examples on the iPhone, driven by a test program outside the repository: pictures, typing through `UITextInput`, the keyboard, rotation, scrolling at 106 to 120 frames a second
 - [x] `examples/chat`, `settings` and `dashboard` on a narrow window
-- [ ] The rest of `internal/platform/android`: the keyboard for a field focused at start, a pipeline cache (the screen is black until the first frame); `examples/notes` ends at its start in the x86_64 emulator, whose sandbox forbids a system call of modernc.org/libc (arm64 has no such call; untried)
+- [ ] The rest of `internal/platform/android`: the keyboard for a field focused at start; the screen is black until the first frame, some 8 s the first time that the app runs in the emulator (the compiled shaders are kept after it, ADR-418); `examples/notes` ends at its start in the x86_64 emulator, whose sandbox forbids a system call of modernc.org/libc (arm64 has no such call; untried)
 - [x] `tela build` and `run -android` ([ADR-420](adr/420-tela-build-for-phones.md)) instead of `build.sh`; in the Android emulator: opening, the log, quitting, a crash and its exit status, the icon, another key
 - [ ] The same on an Android phone, from Windows and macOS, and with an NDK's `ld.lld`. An icon drawn to the edges (an adaptive icon: launchers put today's on a white square). `versionCode` is always 1
 - [x] `tela build` and `run -ios`: the `.ipa`, signed with a key and a profile of the user or by their command, installed by cable, and its log
