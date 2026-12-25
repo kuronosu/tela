@@ -18,7 +18,16 @@ TEXT uiaRangeSetValueThunk<>(SB),NOSPLIT|NOFRAME,$0-0
 	MOVQ	·uiaRangeSetValueTarget(SB), AX
 	JMP	AX
 
+// IScrollProvider::SetScrollPercent(this RCX, horizontal XMM1, vertical XMM2).
+TEXT uiaScrollPercentThunk<>(SB),NOSPLIT|NOFRAME,$0-0
+	MOVQ	X1, DX
+	MOVQ	X2, R8
+	MOVQ	·uiaScrollPercentTarget(SB), AX
+	JMP	AX
+
 GLOBL	·uiaFromPointThunkAddr(SB), RODATA, $8
 DATA	·uiaFromPointThunkAddr(SB)/8, $uiaFromPointThunk<>(SB)
 GLOBL	·uiaRangeSetValueThunkAddr(SB), RODATA, $8
 DATA	·uiaRangeSetValueThunkAddr(SB)/8, $uiaRangeSetValueThunk<>(SB)
+GLOBL	·uiaScrollPercentThunkAddr(SB), RODATA, $8
+DATA	·uiaScrollPercentThunkAddr(SB)/8, $uiaScrollPercentThunk<>(SB)

@@ -2,11 +2,11 @@ package win32
 
 import "github.com/kuronosu/tela/internal/platform"
 
-// The Grid, GridItem, Table and TableItem patterns (ADR-376), pure Go: the
-// rows and the cells of a table, found in the exposed tree when a client
-// asks. The tree says where a row is (aria-rowindex) but not where a cell
-// is nor its spans, so a cell's column is its place among the cells of its
-// row, and every span is 1.
+// The rules of the Grid, GridItem, Table and TableItem patterns (ADR-376,
+// ADR-387), pure Go. platform.AccessTable says where the cells are. UIA
+// counts the rows and columns of the whole table from 0, so a row that a
+// virtual table does not have in the tree keeps its number: RowIndex and
+// ColIndex less 1, as in Chromium.
 
 // uiaIsGrid reports whether n gets the Grid and Table patterns.
 func uiaIsGrid(n *platform.AccessNode) bool {
@@ -37,112 +37,58 @@ func (s *uiaSnapshot) gridOf(n *platform.AccessNode) platform.AccessID {
 	if !uiaIsCell(n) {
 		return 0
 	}
-	row := false
-	for id, _ := s.up(n.ID); id != 0; id, _ = s.up(id) {
-		switch p, _ := s.tree.Node(id); {
-		case uiaIsGrid(p):
-			if row {
-				return id
-			}
-			return 0
-		case p.Kind == platform.AccessElement && p.Role == "row":
-			row = true
-		case uiaIsCell(p):
-			return 0
-		}
-	}
-	return 0
+	return s.tree.TableOf(n.ID)
 }
 
-// uiaGrid is the cells of a table.
-type uiaGrid struct {
-	// rows holds the cells of each row in the tree by its index, from 0;
-	// a table that shows some of its rows lacks the others.
-	rows         map[int][]platform.AccessID
-	nRows, nCols int
-	cells        map[platform.AccessID]uiaCell
-	heads, stubs []platform.AccessID // the column and the row headers
+// uiaRowCount and uiaColCount return Grid.RowCount and ColumnCount. When the
+// app does not know them they are up to the last one in the tree: "if the
+// hidden rows and columns have not yet been loaded they should not be
+// counted" (IGridProvider).
+func uiaRowCount(t *platform.AccessTable) int {
+	if t.RowCount >= 0 {
+		return t.RowCount
+	}
+	last := 0
+	if n := len(t.Rows); n > 0 {
+		last = t.Rows[n-1].RowIndex
+	}
+	for i := range t.Cells {
+		last = max(last, t.Cells[i].RowIndex+t.Cells[i].RowSpan-1)
+	}
+	return last
 }
 
-// uiaCell is where a cell is.
-type uiaCell struct{ row, col int }
-
-// gridView returns the cells of table n.
-func (s *uiaSnapshot) gridView(n *platform.AccessNode) *uiaGrid {
-	g := &uiaGrid{rows: map[int][]platform.AccessID{}, cells: map[platform.AccessID]uiaCell{}}
-	next := 0
-	var cells func(id platform.AccessID, row int)
-	cells = func(id platform.AccessID, row int) {
-		for _, c := range s.kids(id) {
-			cn, _ := s.tree.Node(c)
-			if !uiaIsCell(cn) {
-				if !uiaIsGrid(cn) {
-					cells(c, row)
-				}
-				continue
-			}
-			g.cells[c] = uiaCell{row, len(g.rows[row])}
-			g.rows[row] = append(g.rows[row], c)
-			switch cn.Role {
-			case "columnheader":
-				g.heads = append(g.heads, c)
-			case "rowheader":
-				g.stubs = append(g.stubs, c)
-			}
-		}
+func uiaColCount(t *platform.AccessTable) int {
+	if t.ColCount >= 0 {
+		return t.ColCount
 	}
-	var rows func(id platform.AccessID)
-	rows = func(id platform.AccessID) {
-		for _, c := range s.kids(id) {
-			switch cn, _ := s.tree.Node(c); {
-			case cn.Kind == platform.AccessElement && cn.Role == "row":
-				i := next
-				if cn.RowIndex > 0 {
-					i = cn.RowIndex - 1
-				}
-				if _, twice := g.rows[i]; twice {
-					i = max(next, g.nRows)
-				}
-				g.rows[i] = nil
-				cells(c, i)
-				next = i + 1
-				g.nRows, g.nCols = max(g.nRows, next), max(g.nCols, len(g.rows[i]))
-			case !uiaIsGrid(cn) && !uiaIsCell(cn):
-				rows(c)
-			}
-		}
+	last := 0
+	for i := range t.Cells {
+		last = max(last, t.Cells[i].ColIndex+t.Cells[i].ColSpan-1)
 	}
-	rows(n.ID)
-	g.nRows = max(g.nRows, n.RowCount)
-	return g
+	return last
 }
 
-// item returns the cell at row and col, 0 when the tree has none; ok is
-// false outside the table.
-func (g *uiaGrid) item(row, col int) (id platform.AccessID, ok bool) {
-	if row < 0 || row >= g.nRows || col < 0 || col >= g.nCols {
+// uiaGridItem returns the cell that covers row and col, from 0; 0 when the
+// tree has none; ok is false outside the table.
+func uiaGridItem(t *platform.AccessTable, row, col int) (id platform.AccessID, ok bool) {
+	if row < 0 || row >= uiaRowCount(t) || col < 0 || col >= uiaColCount(t) {
 		return 0, false
 	}
-	if r := g.rows[row]; col < len(r) {
-		return r[col], true
-	}
-	return 0, true
+	return t.AtIndex(row+1, col+1), true
 }
 
-// headers returns the column headers, or the row headers, of cell id.
-func (g *uiaGrid) headers(id platform.AccessID, column bool) []platform.AccessID {
-	at, ok := g.cells[id]
-	if !ok {
-		return nil
-	}
-	all := g.stubs
+// uiaTableHeaders returns the column headers, or the row headers, of the
+// whole table.
+func uiaTableHeaders(t *platform.AccessTable, column bool) []platform.AccessID {
+	role := "rowheader"
 	if column {
-		all = g.heads
+		role = "columnheader"
 	}
 	var out []platform.AccessID
-	for _, h := range all {
-		if c := g.cells[h]; h != id && (column && c.col == at.col || !column && c.row == at.row) {
-			out = append(out, h)
+	for i := range t.Cells {
+		if t.Cells[i].Role == role {
+			out = append(out, t.Cells[i].ID)
 		}
 	}
 	return out

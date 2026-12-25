@@ -18,9 +18,9 @@ import (
 var (
 	// The callbacks the thunks jump to (read by the assembly only).
 	//lint:ignore U1000 read by uiathunk_windows_*.s
-	uiaFromPointTarget, uiaRangeSetValueTarget, uiaTextFromPointTarget uintptr
+	uiaFromPointTarget, uiaRangeSetValueTarget, uiaScrollPercentTarget, uiaTextFromPointTarget uintptr
 	// The thunks' addresses (DATA in uiathunk_windows_arm64.s).
-	uiaFromPointThunkAddr, uiaRangeSetValueThunkAddr, uiaTextFromPointThunkAddr uintptr
+	uiaFromPointThunkAddr, uiaRangeSetValueThunkAddr, uiaScrollPercentThunkAddr, uiaTextFromPointThunkAddr uintptr
 )
 
 // uiaArchCallbacks returns the vtable entries of
@@ -37,11 +37,13 @@ func uiaArchCallbacks() (fromPoint, rangeSetValue, setScrollPercent, textFromPoi
 	uiaRangeSetValueTarget = syscall.NewCallback(func(this, v uintptr) uintptr {
 		return uiaRangeValueSetValue(this, math.Float64frombits(uint64(v)))
 	})
-	setScrollPercent = syscall.NewCallback(func(this uintptr) uintptr { return uiaSetScrollPercent(this) })
+	uiaScrollPercentTarget = syscall.NewCallback(func(this, x, y uintptr) uintptr {
+		return uiaSetScrollPercent(this, math.Float64frombits(uint64(x)), math.Float64frombits(uint64(y)))
+	})
 	findAttribute = syscall.NewCallback(func(this, attr, value, backward, ret uintptr) uintptr {
 		return uiaFindAttribute(this, attr, (*variant)(ptrFromUintptr(value)), backward, ret)
 	})
-	return uiaFromPointThunkAddr, uiaRangeSetValueThunkAddr, setScrollPercent, uiaTextFromPointThunkAddr, findAttribute
+	return uiaFromPointThunkAddr, uiaRangeSetValueThunkAddr, uiaScrollPercentThunkAddr, uiaTextFromPointThunkAddr, findAttribute
 }
 
 // uiaRaisePropertyChanged calls UiaRaiseAutomationPropertyChangedEvent,

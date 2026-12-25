@@ -82,6 +82,7 @@ const (
 	uiaTogglePatternID         = 10015
 	uiaScrollItemPatternID     = 10017
 	uiaTextPattern2ID          = 10024
+	uiaTextChildPatternID      = 10029
 
 	uiaRuntimeIDPropertyID               = 30000
 	uiaBoundingRectanglePropertyID       = 30001
@@ -107,8 +108,27 @@ const (
 	uiaIsRequiredForFormPropertyID       = 30025
 	uiaItemStatusPropertyID              = 30026
 	uiaValueValuePropertyID              = 30045
+	uiaValueIsReadOnlyPropertyID         = 30046
 	uiaRangeValueValuePropertyID         = 30047
+	uiaRangeValueIsReadOnlyPropertyID    = 30048
+	uiaRangeValueMinimumPropertyID       = 30049
+	uiaRangeValueMaximumPropertyID       = 30050
+	uiaHorizontalScrollPercentPropertyID = 30053
+	uiaHorizontalViewSizePropertyID      = 30054
+	uiaVerticalScrollPercentPropertyID   = 30055
+	uiaVerticalViewSizePropertyID        = 30056
+	uiaHorizontallyScrollablePropertyID  = 30057
+	uiaVerticallyScrollablePropertyID    = 30058
+	uiaCanSelectMultiplePropertyID       = 30060
+	uiaIsSelectionRequiredPropertyID     = 30061
+	uiaGridRowCountPropertyID            = 30062
+	uiaGridColumnCountPropertyID         = 30063
+	uiaGridItemRowPropertyID             = 30064
+	uiaGridItemColumnPropertyID          = 30065
+	uiaGridItemRowSpanPropertyID         = 30066
+	uiaGridItemColumnSpanPropertyID      = 30067
 	uiaExpandCollapseStatePropertyID     = 30070
+	uiaWindowIsModalPropertyID           = 30077
 	uiaSelectionItemIsSelectedPropertyID = 30079
 	uiaToggleStatePropertyID             = 30086
 	uiaAriaRolePropertyID                = 30101
@@ -144,6 +164,7 @@ const (
 	uiaMainLandmarkTypeID       = 80002
 	uiaNavigationLandmarkTypeID = 80003
 	uiaSearchLandmarkTypeID     = 80004
+	uiaHeadingLevelNone         = 80050
 	uiaHeadingLevel1            = 80051
 
 	// ToggleState, ExpandCollapseState, LiveSetting, OrientationType.
@@ -168,7 +189,6 @@ const (
 	uiaCaretPositionUnknown              = 0
 	uiaCaretPositionEndOfLine            = 1
 	uiaCaretPositionBeginningOfLine      = 2
-	uiaScrollNoScroll                    = -1.0
 	uiaSupportedTextSelectionNone        = 0
 	uiaSupportedTextSelectionSingle      = 1
 	uiaScrollLargeDecrement              = 0
@@ -419,6 +439,55 @@ func uiaHasSelection(n *platform.AccessNode) bool {
 	return n.Kind == platform.AccessElement && uiaSelectionContainerRoles[n.Role]
 }
 
+// selectAction returns the action that does op, one of select, add to the
+// selection and remove from it, on item n: none (0) when n already is as op
+// would leave it. ok is false when n cannot be so: UIA's Select and the
+// others are an invalid operation then. An item that lists none of the
+// three is clicked, as in Chromium, but a click on the radio button or the
+// tab that is on does not turn it off.
+func (s *uiaSnapshot) selectAction(n *platform.AccessNode, op platform.AccessAction) (a platform.AccessAction, ok bool) {
+	const sel, add, remove = platform.AccessActionSelect, platform.AccessActionAddToSelection, platform.AccessActionRemoveFromSelection
+	switch {
+	case uiaIsSelected(n) == (op != remove):
+		return 0, true
+	case n.Actions.Has(op):
+		return op, true
+	case n.Actions&platform.AccessActionsOf(sel, add, remove) != 0:
+		// Where one item can be selected, it can be added while none is.
+		if op == add && n.Actions.Has(sel) && len(s.selected(s.selectionContainer(n.ID))) == 0 {
+			return sel, true
+		}
+		return 0, false
+	case op == remove && (n.Role == "radio" || n.Role == "menuitemradio" || n.Role == "tab"):
+		return 0, false
+	}
+	return platform.AccessActionDefault, true
+}
+
+// anyItem reports whether an item of container id has the action a.
+func (s *uiaSnapshot) anyItem(id platform.AccessID, a platform.AccessAction) bool {
+	for _, c := range s.kids(id) {
+		n, _ := s.tree.Node(c)
+		if uiaHasSelectionItem(n) && n.Actions.Has(a) || !uiaHasSelection(n) && s.anyItem(c, a) {
+			return true
+		}
+	}
+	return false
+}
+
+// canSelectMultiple returns Selection.CanSelectMultiple of container n.
+func (s *uiaSnapshot) canSelectMultiple(n *platform.AccessNode) bool {
+	return n.Has(platform.AccessMultiSelectable) || n.Actions.Has(platform.AccessActionSelectAll) ||
+		s.anyItem(n.ID, platform.AccessActionAddToSelection)
+}
+
+// selectionRequired returns Selection.IsSelectionRequired of container n:
+// aria-required, or its items can be selected but it cannot be left without
+// one.
+func (s *uiaSnapshot) selectionRequired(n *platform.AccessNode) bool {
+	return n.Has(platform.AccessRequired) || !n.Actions.Has(platform.AccessActionClearSelection) && s.anyItem(n.ID, platform.AccessActionSelect)
+}
+
 // uiaHasInvoke reports whether n gets the Invoke pattern: it has a
 // default action and no pattern of its own covers it (Toggle,
 // SelectionItem, a text field's focus click, ExpandCollapse).
@@ -460,6 +529,22 @@ func uiaHasRangeValue(n *platform.AccessNode) bool {
 func uiaRangeReadOnly(n *platform.AccessNode) bool {
 	return n.Has(platform.AccessDisabled) || n.Has(platform.AccessReadOnly) ||
 		n.Actions&platform.AccessActionsOf(platform.AccessActionSetNumber, platform.AccessActionIncrement, platform.AccessActionDecrement) == 0
+}
+
+// uiaRangeMin and uiaRangeMax return RangeValue.Minimum and Maximum: 0 and
+// 100 for a widget that does not say, but never past its value.
+func uiaRangeMin(n *platform.AccessNode) float64 {
+	if n.Range.HasMin {
+		return n.Range.Min
+	}
+	return min(n.Range.Now, 0)
+}
+
+func uiaRangeMax(n *platform.AccessNode) float64 {
+	if n.Range.HasMax {
+		return n.Range.Max
+	}
+	return max(n.Range.Now, 100)
 }
 
 // uiaSetNumber returns the action that sets the value of a range widget to
@@ -513,6 +598,35 @@ func uiaHasScroll(n *platform.AccessNode) bool {
 	return n.Has(platform.AccessScrollable) && n.Actions.Has(platform.AccessActionScrollBy)
 }
 
+// uiaScrollStep is a small scroll step in logical pixels (three lines of
+// text, a wheel notch); a large one is most of the view.
+const uiaScrollStep = 40
+
+// uiaScrollAmount returns the distance of ScrollAmount a in a view of size
+// view, ok false for an amount there is not.
+func uiaScrollAmount(a int32, view float32) (d float32, ok bool) {
+	switch a {
+	case uiaScrollLargeDecrement:
+		return -view * 0.875, true
+	case uiaScrollSmallDecrement:
+		return -uiaScrollStep, true
+	case uiaScrollNoAmount:
+		return 0, true
+	case uiaScrollLargeIncrement:
+		return view * 0.875, true
+	case uiaScrollSmallIncrement:
+		return uiaScrollStep, true
+	}
+	return 0, false
+}
+
+// uiaScrollPercentOK reports whether SetScrollPercent takes p: from 0 to
+// 100, or -1 for an axis to leave where it is.
+func uiaScrollPercentOK(p float64) bool { return p >= 0 && p <= 100 || p == uiaScrollNoScroll }
+
+// uiaScrollNoScroll is UIA_ScrollPatternNoScroll.
+const uiaScrollNoScroll = -1
+
 // supports reports whether node n of s supports the control pattern with
 // UIA ID pattern.
 func (s *uiaSnapshot) supports(n *platform.AccessNode, pattern int32) bool {
@@ -541,6 +655,8 @@ func (s *uiaSnapshot) supports(n *platform.AccessNode, pattern int32) bool {
 		return uiaIsTextField(n) && n.HasSelection
 	case uiaWindowPatternID:
 		return uiaIsDialog(n)
+	case uiaTextChildPatternID:
+		return s.textContainer(n.ID) != 0
 	case uiaGridPatternID, uiaTablePatternID:
 		return uiaIsGrid(n)
 	case uiaGridItemPatternID, uiaTableItemPatternID:
@@ -560,6 +676,7 @@ const (
 	uiaInt
 	uiaFloat
 	uiaString
+	uiaObject // elements or a rectangle, which the provider makes (raise)
 )
 
 // uiaVal is a property value before it becomes a VARIANT.
@@ -697,9 +814,42 @@ func uiaProperty(s *uiaSnapshot, n *platform.AccessNode, id int32) uiaVal {
 		if uiaHasValue(n) {
 			return uiaS(uiaValue(n))
 		}
+	case uiaValueIsReadOnlyPropertyID:
+		if uiaHasValue(n) {
+			return uiaB(uiaValueReadOnly(n))
+		}
 	case uiaRangeValueValuePropertyID:
 		if uiaHasRangeValue(n) {
 			return uiaF(n.Range.Now)
+		}
+	case uiaRangeValueIsReadOnlyPropertyID:
+		if uiaHasRangeValue(n) {
+			return uiaB(uiaRangeReadOnly(n))
+		}
+	case uiaRangeValueMinimumPropertyID:
+		if uiaHasRangeValue(n) {
+			return uiaF(uiaRangeMin(n))
+		}
+	case uiaRangeValueMaximumPropertyID:
+		if uiaHasRangeValue(n) {
+			return uiaF(uiaRangeMax(n))
+		}
+	case uiaHorizontalScrollPercentPropertyID, uiaVerticalScrollPercentPropertyID, uiaHorizontalViewSizePropertyID,
+		uiaVerticalViewSizePropertyID, uiaHorizontallyScrollablePropertyID, uiaVerticallyScrollablePropertyID:
+		if uiaHasScroll(n) {
+			return uiaScrollValue(n.Scroll, id)
+		}
+	case uiaCanSelectMultiplePropertyID:
+		if uiaHasSelection(n) {
+			return uiaB(s.canSelectMultiple(n))
+		}
+	case uiaIsSelectionRequiredPropertyID:
+		if uiaHasSelection(n) {
+			return uiaB(s.selectionRequired(n))
+		}
+	case uiaWindowIsModalPropertyID:
+		if uiaIsDialog(n) {
+			return uiaB(n.Has(platform.AccessModal))
 		}
 	case uiaSelectionItemIsSelectedPropertyID:
 		if uiaHasSelectionItem(n) {
@@ -707,6 +857,26 @@ func uiaProperty(s *uiaSnapshot, n *platform.AccessNode, id int32) uiaVal {
 		}
 	}
 	return uiaVal{}
+}
+
+// uiaScrollValue returns the Scroll pattern's property id.
+func uiaScrollValue(s platform.AccessScroll, id int32) uiaVal {
+	px, py := s.Percent()
+	vx, vy := s.ViewPercent()
+	x, y := s.Scrolls()
+	switch id {
+	case uiaHorizontalScrollPercentPropertyID:
+		return uiaF(px)
+	case uiaVerticalScrollPercentPropertyID:
+		return uiaF(py)
+	case uiaHorizontalViewSizePropertyID:
+		return uiaF(vx)
+	case uiaVerticalViewSizePropertyID:
+		return uiaF(vy)
+	case uiaHorizontallyScrollablePropertyID:
+		return uiaB(x)
+	}
+	return uiaB(y)
 }
 
 // uiaClassName returns the ClassName of n, for the locators of test tools:
@@ -766,6 +936,14 @@ func (s *uiaSnapshot) describedBy(n *platform.AccessNode) []platform.AccessID {
 		}
 	}
 	return out
+}
+
+// controls returns the node of ControllerFor, 0 without one that is exposed.
+func (s *uiaSnapshot) controls(n *platform.AccessNode) platform.AccessID {
+	if s.exposed(n.Controls) {
+		return n.Controls
+	}
+	return 0
 }
 
 // uiaAcceleratorKey converts aria-keyshortcuts ("Control+S Meta+S") to
@@ -1315,10 +1493,15 @@ type uiaEvent struct {
 // u, in the order they are raised: structure, properties, selection and
 // text, then the focus, then the announcements. Like AccessKit's, the
 // first update after the activation raises only the focus.
-func uiaEvents(old, cur *uiaSnapshot, u *platform.AccessUpdate) []uiaEvent {
+//
+// known reports whether a client may have reached a node: UIA has asked for
+// its object. A client that never did keeps nothing of what changes in many
+// nodes at once (where they are when something scrolls, the places of the
+// cells of a table, the language), so nothing is raised for it.
+func uiaEvents(old, cur *uiaSnapshot, u *platform.AccessUpdate, known func(platform.AccessID) bool) []uiaEvent {
 	var out []uiaEvent
 	if old != nil && old.root() != 0 {
-		out = uiaChanges(old, cur, u, out)
+		out = uiaChanges(old, cur, u, known, out)
 	}
 	if cur.root() != 0 && (old == nil || old.root() == 0 || old.focus != cur.focus) {
 		out = append(out, uiaEvent{kind: uiaEventAutomation, node: cur.focus, id: uiaAutomationFocusChangedEventID})
@@ -1334,7 +1517,7 @@ func uiaEvents(old, cur *uiaSnapshot, u *platform.AccessUpdate) []uiaEvent {
 }
 
 // uiaChanges appends the events of the nodes update u changed.
-func uiaChanges(old, cur *uiaSnapshot, u *platform.AccessUpdate, out []uiaEvent) []uiaEvent {
+func uiaChanges(old, cur *uiaSnapshot, u *platform.AccessUpdate, known func(platform.AccessID) bool, out []uiaEvent) []uiaEvent {
 	// Parents whose exposed children changed: a changed node, or the
 	// exposed parent of one (an ignored node's children are its).
 	invalid := map[platform.AccessID]bool{}
@@ -1362,8 +1545,10 @@ func uiaChanges(old, cur *uiaSnapshot, u *platform.AccessUpdate, out []uiaEvent)
 			check(p) // an ignored node: its children are its exposed ancestor's
 		}
 	}
+	c := uiaDiff{old: old, cur: cur, known: known}
 	for i := range u.Nodes {
 		id := u.Nodes[i].ID
+		c.around(id)
 		n, ok := cur.node(id)
 		if !ok {
 			continue
@@ -1382,8 +1567,10 @@ func uiaChanges(old, cur *uiaSnapshot, u *platform.AccessUpdate, out []uiaEvent)
 			}
 			continue
 		}
-		out = uiaNodeChanges(cur, o, n, out)
+		c.node(o, n)
+		out, c.out = append(out, c.out...), c.out[:0]
 	}
+	out = append(out, c.out...)
 	// Menus and dialogs that went away.
 	for _, id := range cur.lostSince(old) {
 		switch n, _ := old.tree.Node(id); {
@@ -1443,56 +1630,6 @@ func uiaTextEvents(old, cur *uiaSnapshot, u *platform.AccessUpdate, out []uiaEve
 		}
 	}
 	return append(out, raised...)
-}
-
-// uiaNodeChanges appends the property and pattern events of a node that
-// stayed exposed, from o to n.
-func uiaNodeChanges(cur *uiaSnapshot, o, n *platform.AccessNode, out []uiaEvent) []uiaEvent {
-	id := n.ID
-	prop := func(pid int32, ov, nv uiaVal) {
-		if ov != nv {
-			out = append(out, uiaEvent{kind: uiaEventProperty, node: id, id: pid, old: ov, new: nv})
-		}
-	}
-	prop(uiaNamePropertyID, uiaS(uiaName(o)), uiaS(uiaName(n)))
-	prop(uiaFullDescriptionPropertyID, uiaS(o.Description), uiaS(n.Description))
-	prop(uiaHelpTextPropertyID, uiaProperty(cur, o, uiaHelpTextPropertyID), uiaProperty(cur, n, uiaHelpTextPropertyID))
-	prop(uiaIsEnabledPropertyID, uiaB(!o.Has(platform.AccessDisabled)), uiaB(!n.Has(platform.AccessDisabled)))
-	prop(uiaIsKeyboardFocusablePropertyID, uiaB(o.Has(platform.AccessFocusable)), uiaB(n.Has(platform.AccessFocusable)))
-	prop(uiaIsDataValidForFormPropertyID, uiaB(!o.Has(platform.AccessInvalid)), uiaB(!n.Has(platform.AccessInvalid)))
-	prop(uiaIsRequiredForFormPropertyID, uiaB(o.Has(platform.AccessRequired)), uiaB(n.Has(platform.AccessRequired)))
-	if uiaHasToggle(o) && uiaHasToggle(n) {
-		prop(uiaToggleStatePropertyID, uiaI(uiaToggleState(o)), uiaI(uiaToggleState(n)))
-	}
-	if uiaHasExpandCollapse(o) && uiaHasExpandCollapse(n) {
-		prop(uiaExpandCollapseStatePropertyID, uiaI(uiaExpandState(o)), uiaI(uiaExpandState(n)))
-	}
-	if uiaHasValue(o) && uiaHasValue(n) {
-		prop(uiaValueValuePropertyID, uiaS(uiaValue(o)), uiaS(uiaValue(n)))
-	}
-	if uiaHasRangeValue(o) && uiaHasRangeValue(n) {
-		prop(uiaRangeValueValuePropertyID, uiaF(o.Range.Now), uiaF(n.Range.Now))
-	}
-	if uiaHasSelectionItem(n) {
-		was := uiaHasSelectionItem(o) && uiaIsSelected(o)
-		if is := uiaIsSelected(n); is != was {
-			out = uiaSelectionEvents(cur, id, is, out)
-		}
-	}
-	if uiaHasText(o) && uiaHasText(n) {
-		if uiaText(o) != uiaText(n) {
-			out = append(out, uiaEvent{kind: uiaEventAutomation, node: id, id: uiaTextChangedEventID})
-		}
-		if o.Selection != n.Selection || o.HasSelection != n.HasSelection {
-			out = append(out, uiaEvent{kind: uiaEventAutomation, node: id, id: uiaTextSelectionChangedEventID})
-		}
-	}
-	// A live region whose own name changed is read again (AccessKit's
-	// rule); the content of the others comes as core's announcements.
-	if n.Live != "" && n.Name != "" && (o.Name != n.Name || o.Live != n.Live) {
-		out = append(out, uiaEvent{kind: uiaEventAutomation, node: id, id: uiaLiveRegionChangedEventID})
-	}
-	return out
 }
 
 // uiaSelectionEvents appends the events of item id becoming selected or

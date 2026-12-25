@@ -62,16 +62,16 @@ func uiaWindowWaitForInputIdle(this, milliseconds, ret uintptr) (hr uintptr) {
 // --- grids ---
 
 // uiaGridCache is the last table a client asked for: that of node id in
-// snapshot s.
+// tree.
 type uiaGridCache struct {
-	s  *uiaSnapshot
-	id platform.AccessID
-	g  *uiaGrid
+	tree *platform.AccessTree
+	id   platform.AccessID
+	t    *platform.AccessTable
 }
 
 // resolveGrid is resolveFor for a pattern of a table or of its cells, with
 // the table.
-func resolveGrid(this uintptr, pattern int32) (u *uiaNode, n *platform.AccessNode, id platform.AccessID, g *uiaGrid, hr uintptr) {
+func resolveGrid(this uintptr, pattern int32) (u *uiaNode, n *platform.AccessNode, id platform.AccessID, t *platform.AccessTable, hr uintptr) {
 	u, s, n, hr := resolveFor(this, pattern)
 	if hr != sOK {
 		return nil, nil, 0, nil, hr
@@ -79,51 +79,51 @@ func resolveGrid(this uintptr, pattern int32) (u *uiaNode, n *platform.AccessNod
 	if id = n.ID; !uiaIsGrid(n) {
 		id = s.gridOf(n)
 	}
-	if c := u.b.grid.Load(); c != nil && c.s == s && c.id == id {
-		return u, n, id, c.g, sOK
+	if c := u.b.grid.Load(); c != nil && c.tree == s.tree && c.id == id {
+		return u, n, id, c.t, sOK
 	}
-	gn, _ := s.tree.Node(id)
-	g = s.gridView(gn)
-	u.b.grid.Store(&uiaGridCache{s, id, g})
-	return u, n, id, g, sOK
+	t = s.tree.Table(id)
+	u.b.grid.Store(&uiaGridCache{s.tree, id, t})
+	return u, n, id, t, sOK
 }
 
-// uiaGridGet returns a getter of an int of a table or a cell.
-func uiaGridGet(pattern int32, f func(g *uiaGrid, id platform.AccessID) int) func(this, ret uintptr) uintptr {
+// uiaGridGet returns a getter of an int of a table or of a cell.
+func uiaGridGet(pattern int32, f func(t *platform.AccessTable, c platform.AccessCell) int) func(this, ret uintptr) uintptr {
 	return func(this, ret uintptr) (hr uintptr) {
 		defer uiaRecover(&hr)
 		setI32(ret, 0)
-		_, n, _, g, hr := resolveGrid(this, pattern)
+		_, n, _, t, hr := resolveGrid(this, pattern)
 		if hr == sOK {
-			setI32(ret, int32(f(g, n.ID)))
+			c, _ := t.Cell(n.ID)
+			setI32(ret, int32(f(t, c)))
 		}
 		return hr
 	}
 }
 
 // uiaGridList returns a getter of a SAFEARRAY of cells of a table.
-func uiaGridList(pattern int32, f func(g *uiaGrid, id platform.AccessID) []platform.AccessID) func(this, ret uintptr) uintptr {
+func uiaGridList(pattern int32, f func(t *platform.AccessTable, id platform.AccessID) []platform.AccessID) func(this, ret uintptr) uintptr {
 	return func(this, ret uintptr) (hr uintptr) {
 		defer uiaRecover(&hr)
 		*(*uintptr)(ptrFromUintptr(ret)) = 0
-		u, n, _, g, hr := resolveGrid(this, pattern)
+		u, n, _, t, hr := resolveGrid(this, pattern)
 		if hr == sOK {
-			*(*uintptr)(ptrFromUintptr(ret)) = u.b.providerArray(f(g, n.ID))
+			*(*uintptr)(ptrFromUintptr(ret)) = u.b.providerArray(f(t, n.ID))
 		}
 		return hr
 	}
 }
 
 // IGridProvider::GetItem: NULL for a cell that the tree does not have (a
-// row scrolled away in a list that shows some).
+// row scrolled away in a table that has some).
 func uiaGridGetItem(this, row, col, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
-	u, _, _, g, hr := resolveGrid(this, uiaGridPatternID)
+	u, _, _, t, hr := resolveGrid(this, uiaGridPatternID)
 	if hr != sOK {
 		return hr
 	}
-	id, ok := g.item(int(int32(row)), int(int32(col)))
+	id, ok := uiaGridItem(t, int(int32(row)), int(int32(col)))
 	if !ok {
 		return eInvalidArg
 	}

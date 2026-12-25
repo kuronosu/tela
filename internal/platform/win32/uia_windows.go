@@ -29,19 +29,19 @@ import (
 //     not loaded, until a client sends the window WM_GETOBJECT for
 //     UiaRootObjectId (Narrator, NVDA, Inspect, a UIA client in the
 //     process). The first one creates the window's bridge, queues
-//     AccessibilityEvent{Active: true} and answers with the root
-//     provider (UiaReturnRawElementProvider); until core's first update
-//     arrives (after the next delivery pass) the root has no children and
-//     the window's host provider describes it. A nested WM_GETOBJECT,
-//     which UIA's first load can send from inside UiaReturnRawElementProvider
+//     AccessibilityEvent{Active: true} and answers with the root provider
+//     (UiaReturnRawElementProvider); until core's first update arrives
+//     (after the next delivery pass) the root has no children and the
+//     window's host provider describes it. A nested WM_GETOBJECT, which
+//     UIA's first load can send from inside UiaReturnRawElementProvider
 //     (AccessKit issue #37), gets the same root: nothing here holds a lock
 //     across that call. Other object IDs (MSAA's OBJID_CLIENT) get
 //     DefWindowProc's default, so MSAA-only clients see a plain client
-//     area. The bridge never deactivates: UIA cannot tell when its last
-//     client left (UiaClientsAreListening covers event listeners only, and
-//     a client that only queries listens to nothing), so it reports
-//     Active true once and keeps it, as the contract allows for such
-//     backends; events are raised only while UiaClientsAreListening.
+//     area. The bridge never deactivates: UIA cannot tell when
+//     its last client left (UiaClientsAreListening covers event listeners
+//     only, and a client that only queries listens to nothing), so it
+//     reports Active true once and keeps it, as the contract allows for
+//     such backends; events are raised only while UiaClientsAreListening.
 //   - Threading. The providers are free-threaded: ProviderOptions is
 //     ServerSideProvider without UseComThreading, so UIA calls them on its
 //     own threads (MTA workers for other processes' clients, the client's
@@ -75,7 +75,8 @@ import (
 //     was never shown.
 //   - Text and tables (ADR-376). Their contents are made on the client's
 //     thread when it asks, from the snapshot, and the last one is kept; an
-//     update makes none.
+//     update makes none. The root has the text of the window, as
+//     Chromium's, so a selection over several texts is seen whole.
 //   - Actions. Pattern calls (Invoke, Toggle, SetValue, Expand, Select,
 //     ScrollIntoView, SetFocus, text Select...) check what the node
 //     supports, queue a platform.AccessActionEvent and post wmTelaAccess
@@ -84,15 +85,14 @@ import (
 //     app inside a UIA call would re-enter the handler from a foreign
 //     thread. The outcome reaches UIA as the next update's events.
 //   - Events. Each update is applied to the bridge's platform.AccessTree,
-//     a new uiaSnapshot made, and the differences raised (uiaEvents) on the
-//     UI thread, without locks held (UIA may call providers back from
-//     inside a raise): focus changes, property changes (name, description,
-//     help text, enabled, toggle, expand/collapse, value, range value,
-//     selection), structure changes (children invalidated), text and text
-//     selection changes, menus and dialogs opened and closed, a named
-//     live region's name, and core's announcements as notification events
-//     (UiaRaiseNotificationEvent: assertive ImportantMostRecent, polite
-//     All, on the root).
+//     a new uiaSnapshot made, and the differences raised (uiaEvents) on
+//     the UI thread, without locks held (UIA may call providers back from
+//     inside a raise): focus changes, property changes, structure changes
+//     (children invalidated), text and text selection changes, menus and
+//     dialogs opened and closed, a named live region's name, and core's
+//     announcements as notification events (UiaRaiseNotificationEvent:
+//     assertive ImportantMostRecent, polite All, on the root). uiadiff.go
+//     has the properties.
 //   - Coordinates. Bounds are logical pixels of the content area; UIA
 //     wants physical screen pixels: the client origin (below the hidden
 //     band of a maximized title-bar-overlay window) plus bounds times the
@@ -119,6 +119,7 @@ var (
 	iidGridItemProvider               = guid{0xd02541f1, 0xfb81, 0x4d64, [8]byte{0xae, 0x32, 0xf5, 0x20, 0xf8, 0xa6, 0xdb, 0xd1}}
 	iidTableProvider                  = guid{0x9c860395, 0x97b3, 0x490a, [8]byte{0xb5, 0x2a, 0x85, 0x8c, 0xc2, 0x2a, 0xf1, 0x66}}
 	iidTableItemProvider              = guid{0xb9734fa6, 0x771f, 0x4d78, [8]byte{0x9c, 0x90, 0x25, 0x17, 0x99, 0x93, 0x49, 0xcd}}
+	iidTextChildProvider              = guid{0x4c2de2b9, 0xc88f, 0x4f88, [8]byte{0xa1, 0x11, 0xf1, 0xd3, 0x36, 0xb7, 0xd1, 0xa9}}
 	iidTextRangeProvider              = guid{0x5347ad7b, 0xc355, 0x46f8, [8]byte{0xaf, 0xf5, 0x90, 0x90, 0x33, 0x58, 0x2f, 0x63}}
 )
 
@@ -297,6 +298,7 @@ const (
 	uiaIfGridItem
 	uiaIfTable
 	uiaIfTableItem
+	uiaIfTextChild
 )
 
 // uiaPatternIface maps a pattern ID to its interface.
@@ -317,6 +319,7 @@ var uiaPatternIface = map[int32]int{
 	uiaGridItemPatternID:       uiaIfGridItem,
 	uiaTablePatternID:          uiaIfTable,
 	uiaTableItemPatternID:      uiaIfTableItem,
+	uiaTextChildPatternID:      uiaIfTextChild,
 }
 
 // The vtables, created once per process (like comserver_windows.go's).
@@ -340,6 +343,7 @@ var (
 	uiaGridItemVtbl      [8]uintptr
 	uiaTableVtbl         [6]uintptr
 	uiaTableItemVtbl     [5]uintptr
+	uiaTextChildVtbl     [5]uintptr
 	uiaRangeVtbl         [21]uintptr
 
 	// The interface lists of the root's object and of an element's.
@@ -366,30 +370,21 @@ func uiaInitVtables() {
 		uiaRangeValueVtbl = [10]uintptr{qi, addRef, release, rangeSetValue,
 			cb(uiaRangeGet(func(n *platform.AccessNode) float64 { return n.Range.Now })),
 			cb(uiaRangeIsReadOnly),
-			cb(uiaRangeGet(func(n *platform.AccessNode) float64 {
-				if n.Range.HasMax {
-					return n.Range.Max
-				}
-				return max(n.Range.Now, 100)
-			})),
-			cb(uiaRangeGet(func(n *platform.AccessNode) float64 {
-				if n.Range.HasMin {
-					return n.Range.Min
-				}
-				return min(n.Range.Now, 0)
-			})),
+			cb(uiaRangeGet(uiaRangeMax)), cb(uiaRangeGet(uiaRangeMin)),
 			cb(uiaRangeGet(func(*platform.AccessNode) float64 { return 0 })), // LargeChange: not known
 			cb(uiaRangeGet(func(*platform.AccessNode) float64 { return 0 })), // SmallChange: not known
 		}
 		uiaExpandVtbl = [6]uintptr{qi, addRef, release, cb(uiaExpand), cb(uiaCollapse), cb(uiaExpandStateGet)}
-		uiaSelectionItemVtbl = [8]uintptr{qi, addRef, release, cb(uiaSelect), cb(uiaSelect), cb(uiaUnselect),
+		uiaSelectionItemVtbl = [8]uintptr{qi, addRef, release, cb(uiaSelect(platform.AccessActionSelect)),
+			cb(uiaSelect(platform.AccessActionAddToSelection)), cb(uiaSelect(platform.AccessActionRemoveFromSelection)),
 			cb(uiaIsSelectedGet), cb(uiaSelectionContainer)}
-		uiaSelectionVtbl = [6]uintptr{qi, addRef, release, cb(uiaGetSelection), cb(uiaCanSelectMultiple), cb(uiaIsSelectionRequired)}
+		uiaSelectionVtbl = [6]uintptr{qi, addRef, release, cb(uiaGetSelection),
+			cb(uiaSelectionFlag((*uiaSnapshot).canSelectMultiple)), cb(uiaSelectionFlag((*uiaSnapshot).selectionRequired))}
 		uiaScrollItemVtbl = [4]uintptr{qi, addRef, release, cb(uiaScrollIntoView)}
 		uiaScrollVtbl = [11]uintptr{qi, addRef, release, cb(uiaScroll), setScrollPercent,
-			cb(uiaScrollGet(false, true)), cb(uiaScrollGet(true, true)), // horizontal, vertical percent
-			cb(uiaScrollGet(false, false)), cb(uiaScrollGet(true, false)), // view sizes
-			cb(uiaScrollable(false)), cb(uiaScrollable(true))}
+			cb(uiaScrollGet(uiaHorizontalScrollPercentPropertyID)), cb(uiaScrollGet(uiaVerticalScrollPercentPropertyID)),
+			cb(uiaScrollGet(uiaHorizontalViewSizePropertyID)), cb(uiaScrollGet(uiaVerticalViewSizePropertyID)),
+			cb(uiaScrollGet(uiaHorizontallyScrollablePropertyID)), cb(uiaScrollGet(uiaVerticallyScrollablePropertyID))}
 		uiaTextVtbl = [11]uintptr{qi, addRef, release, cb(uiaTextGetSelection), cb(uiaTextGetVisibleRanges),
 			cb(uiaTextRangeFromChild), textFromPoint, cb(uiaTextDocumentRange), cb(uiaTextSupportedSelection),
 			cb(uiaTextRangeFromAnnotation), cb(uiaTextGetCaretRange)}
@@ -406,22 +401,28 @@ func uiaInitVtables() {
 			cb(uiaWindowGet(func(*platform.AccessNode) int32 { return uiaWindowInteractionStateReadyForUser })),
 			cb(uiaWindowGet(func(*platform.AccessNode) int32 { return 0 })), // IsTopmost
 		}
+		// A table's getters take 0 for the cell, a cell's its place.
 		uiaGridVtbl = [6]uintptr{qi, addRef, release, cb(uiaGridGetItem),
-			cb(uiaGridGet(uiaGridPatternID, func(g *uiaGrid, _ platform.AccessID) int { return g.nRows })),
-			cb(uiaGridGet(uiaGridPatternID, func(g *uiaGrid, _ platform.AccessID) int { return g.nCols }))}
+			cb(uiaGridGet(uiaGridPatternID, func(t *platform.AccessTable, _ platform.AccessCell) int { return uiaRowCount(t) })),
+			cb(uiaGridGet(uiaGridPatternID, func(t *platform.AccessTable, _ platform.AccessCell) int { return uiaColCount(t) }))}
 		uiaGridItemVtbl = [8]uintptr{qi, addRef, release,
-			cb(uiaGridGet(uiaGridItemPatternID, func(g *uiaGrid, id platform.AccessID) int { return g.cells[id].row })),
-			cb(uiaGridGet(uiaGridItemPatternID, func(g *uiaGrid, id platform.AccessID) int { return g.cells[id].col })),
-			cb(uiaGridGet(uiaGridItemPatternID, func(*uiaGrid, platform.AccessID) int { return 1 })), // RowSpan: not known
-			cb(uiaGridGet(uiaGridItemPatternID, func(*uiaGrid, platform.AccessID) int { return 1 })), // ColumnSpan: not known
+			cb(uiaGridGet(uiaGridItemPatternID, func(_ *platform.AccessTable, c platform.AccessCell) int { return c.RowIndex - 1 })),
+			cb(uiaGridGet(uiaGridItemPatternID, func(_ *platform.AccessTable, c platform.AccessCell) int { return c.ColIndex - 1 })),
+			cb(uiaGridGet(uiaGridItemPatternID, func(_ *platform.AccessTable, c platform.AccessCell) int { return c.RowSpan })),
+			cb(uiaGridGet(uiaGridItemPatternID, func(_ *platform.AccessTable, c platform.AccessCell) int { return c.ColSpan })),
 			cb(uiaContainingGrid)}
 		uiaTableVtbl = [6]uintptr{qi, addRef, release,
-			cb(uiaGridList(uiaTablePatternID, func(g *uiaGrid, _ platform.AccessID) []platform.AccessID { return g.stubs })),
-			cb(uiaGridList(uiaTablePatternID, func(g *uiaGrid, _ platform.AccessID) []platform.AccessID { return g.heads })),
-			cb(uiaGridGet(uiaTablePatternID, func(*uiaGrid, platform.AccessID) int { return uiaRowOrColumnMajorRowMajor }))}
+			cb(uiaGridList(uiaTablePatternID, func(t *platform.AccessTable, _ platform.AccessID) []platform.AccessID {
+				return uiaTableHeaders(t, false)
+			})),
+			cb(uiaGridList(uiaTablePatternID, func(t *platform.AccessTable, _ platform.AccessID) []platform.AccessID {
+				return uiaTableHeaders(t, true)
+			})),
+			cb(uiaGridGet(uiaTablePatternID, func(*platform.AccessTable, platform.AccessCell) int { return uiaRowOrColumnMajorRowMajor }))}
 		uiaTableItemVtbl = [5]uintptr{qi, addRef, release,
-			cb(uiaGridList(uiaTableItemPatternID, func(g *uiaGrid, id platform.AccessID) []platform.AccessID { return g.headers(id, false) })),
-			cb(uiaGridList(uiaTableItemPatternID, func(g *uiaGrid, id platform.AccessID) []platform.AccessID { return g.headers(id, true) }))}
+			cb(uiaGridList(uiaTableItemPatternID, func(t *platform.AccessTable, id platform.AccessID) []platform.AccessID { return t.Headers(id, false) })),
+			cb(uiaGridList(uiaTableItemPatternID, func(t *platform.AccessTable, id platform.AccessID) []platform.AccessID { return t.Headers(id, true) }))}
+		uiaTextChildVtbl = [5]uintptr{qi, addRef, release, cb(uiaTextContainer), cb(uiaTextChildRange)}
 		uiaRangeVtbl = [21]uintptr{qi, addRef, release,
 			cb(trClone), cb(trCompare), cb(trCompareEndpoints), cb(trExpandToEnclosingUnit), findAttribute,
 			cb(trFindText), cb(trGetAttributeValue), cb(trGetBoundingRectangles), cb(trGetEnclosingElement),
@@ -448,6 +449,7 @@ func uiaInitVtables() {
 				uiaIfGridItem:       {&uiaGridItemVtbl[0], []guid{iidGridItemProvider}},
 				uiaIfTable:          {&uiaTableVtbl[0], []guid{iidTableProvider}},
 				uiaIfTableItem:      {&uiaTableItemVtbl[0], []guid{iidTableItemProvider}},
+				uiaIfTextChild:      {&uiaTextChildVtbl[0], []guid{iidTextChildProvider}},
 			}
 			if root {
 				f[uiaIfRoot] = comIface{&uiaRootVtbl[0], []guid{iidRawElementProviderFragmentRoot}}
@@ -489,10 +491,10 @@ type uiaBridge struct {
 	mu    sync.Mutex
 	nodes map[platform.AccessID]*uiaNode
 
-	// The last text and the last table a client asked for, made then on
-	// its thread.
-	text atomic.Pointer[uiaTextCache]
-	grid atomic.Pointer[uiaGridCache]
+	// The last text of a node, the last of a document and the last table a
+	// client asked for, made then on its thread.
+	text, doc atomic.Pointer[uiaTextCache]
+	grid      atomic.Pointer[uiaGridCache]
 
 	// tree is the tree as applied (UI thread).
 	tree *platform.AccessTree
@@ -537,6 +539,13 @@ func (b *uiaBridge) newNode(id platform.AccessID, root bool) *uiaNode {
 func (b *uiaBridge) setGeometry(scale float64, top int) {
 	b.scale.Store(math.Float64bits(scale))
 	b.top.Store(int32(top))
+}
+
+// known reports whether UIA has asked for the object of node id.
+func (b *uiaBridge) known(id platform.AccessID) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.nodes[id] != nil
 }
 
 // provider returns the object of node id with a reference for the
@@ -636,15 +645,34 @@ func (b *uiaBridge) apply(u *platform.AccessUpdate) {
 		}
 	}
 	b.mu.Unlock()
-	if c := b.text.Load(); c != nil && c.s != nil {
-		b.text.Store(nil) // a document's: another node's may still be good
-	}
-	b.grid.Store(nil)
+	b.keepViews(old, cur, len(u.Nodes) == 0)
 	if uiaListening() {
-		b.raise(uiaEvents(old, cur, u), gone)
+		b.raise(uiaEvents(old, cur, u, b.known), gone)
 	}
 	for _, n := range gone {
 		n.srv.release()
+	}
+}
+
+// keepViews drops the text and the table made from old, so that they are not
+// kept until the next one is asked for; with same, an update of the focus
+// or the selection alone, they go on for cur: a selection that is dragged
+// does not make the text of the window each time. The text of a node (text)
+// does not depend on the others.
+func (b *uiaBridge) keepViews(old, cur *uiaSnapshot, same bool) {
+	if c := b.doc.Load(); c != nil && c.s != cur {
+		var next *uiaTextCache
+		if same && c.s == old {
+			next = &uiaTextCache{n: c.n, s: cur, lang: c.lang, t: c.t}
+		}
+		b.doc.CompareAndSwap(c, next)
+	}
+	if c := b.grid.Load(); c != nil && c.tree != cur.tree {
+		var next *uiaGridCache
+		if same && c.tree == old.tree {
+			next = &uiaGridCache{tree: cur.tree, id: c.id, t: c.t}
+		}
+		b.grid.CompareAndSwap(c, next)
 	}
 }
 
@@ -676,7 +704,11 @@ func (b *uiaBridge) raise(events []uiaEvent, gone map[platform.AccessID]*uiaNode
 		case uiaEventProperty:
 			o, n := new(variant), new(variant)
 			o.set(e.old)
-			n.set(e.new)
+			if e.new.kind == uiaObject {
+				b.objectValue(n, e.node, e.id)
+			} else {
+				n.set(e.new)
+			}
 			uiaRaisePropertyChanged(p, e.id, o, n)
 			o.clear()
 			n.clear()
@@ -696,6 +728,33 @@ func (b *uiaBridge) raise(events []uiaEvent, gone map[platform.AccessID]*uiaNode
 			}
 		}
 		u.srv.release()
+	}
+}
+
+// objectValue stores property id of node node in v: one that holds elements
+// or a rectangle, empty without them.
+func (b *uiaBridge) objectValue(v *variant, node platform.AccessID, id int32) {
+	s := b.snap.Load()
+	n, ok := s.node(node)
+	if !ok {
+		return
+	}
+	switch id {
+	case uiaBoundingRectanglePropertyID:
+		r := b.screenRect(n.Bounds)
+		v.vt, v.val = vtArray|vtR8, safeArrayR8(r[:])
+	case uiaControllerForPropertyID:
+		if c := s.controls(n); c != 0 {
+			v.vt, v.val = vtArray|vtUnknown, b.providerArray([]platform.AccessID{c})
+		}
+	case uiaDescribedByPropertyID:
+		if ids := s.describedBy(n); ids != nil {
+			v.vt, v.val = vtArray|vtUnknown, b.providerArray(ids)
+		}
+	case uiaLabeledByPropertyID:
+		if l := b.provider(s.labeledBy(n)); l != nil {
+			v.vt, v.val = vtUnknown, l.srv.iface(uiaIfSimple) // with l's reference
+		}
 	}
 }
 
@@ -753,6 +812,9 @@ func (b *uiaBridge) close() {
 	}
 	b.root.srv.release()
 	b.takeActions()
+	b.text.Store(nil)
+	b.doc.Store(nil)
+	b.grid.Store(nil)
 }
 
 // screenRect converts a rectangle of the content (logical pixels) to
@@ -944,20 +1006,8 @@ func uiaGetPropertyValue(this, id, ret uintptr) (hr uintptr) {
 		return sOK
 	}
 	switch pid {
-	case uiaControllerForPropertyID:
-		if s.exposed(n.Controls) {
-			v.vt, v.val = vtArray|vtUnknown, u.b.providerArray([]platform.AccessID{n.Controls})
-		}
-		return sOK
-	case uiaDescribedByPropertyID:
-		if ids := s.describedBy(n); ids != nil {
-			v.vt, v.val = vtArray|vtUnknown, u.b.providerArray(ids)
-		}
-		return sOK
-	case uiaLabeledByPropertyID:
-		if l := u.b.provider(s.labeledBy(n)); l != nil {
-			v.vt, v.val = vtUnknown, l.srv.iface(uiaIfSimple) // with l's reference
-		}
+	case uiaControllerForPropertyID, uiaDescribedByPropertyID, uiaLabeledByPropertyID:
+		u.b.objectValue(v, n.ID, pid)
 		return sOK
 	}
 	v.set(uiaProperty(s, n, pid))
@@ -1237,25 +1287,26 @@ func uiaExpandStateGet(this, ret uintptr) (hr uintptr) {
 	return hr
 }
 
-// ISelectionItemProvider::Select and AddToSelection: a click selects an
-// item that is not selected (AccessKit).
-func uiaSelect(this uintptr) (hr uintptr) {
-	defer uiaRecover(&hr)
-	u, _, n, hr := resolveFor(this, uiaSelectionItemPatternID)
-	if hr != sOK || uiaIsSelected(n) {
-		return hr
+// uiaSelect returns ISelectionItemProvider::Select, AddToSelection or
+// RemoveFromSelection, by its action (uiaSnapshot.selectAction).
+func uiaSelect(op platform.AccessAction) func(this uintptr) uintptr {
+	return func(this uintptr) (hr uintptr) {
+		defer uiaRecover(&hr)
+		u, s, n, hr := resolveFor(this, uiaSelectionItemPatternID)
+		if hr != sOK {
+			return hr
+		}
+		a, ok := s.selectAction(n, op)
+		switch {
+		case !ok && n.Has(platform.AccessDisabled):
+			return uiaEElementNotEnabled
+		case !ok:
+			return uiaEInvalidOperation
+		case a == 0:
+			return sOK
+		}
+		return u.act(n, platform.AccessActionEvent{Action: a})
 	}
-	return u.act(n, platform.AccessActionEvent{Action: platform.AccessActionDefault})
-}
-
-// ISelectionItemProvider::RemoveFromSelection: a click on a selected item.
-func uiaUnselect(this uintptr) (hr uintptr) {
-	defer uiaRecover(&hr)
-	u, _, n, hr := resolveFor(this, uiaSelectionItemPatternID)
-	if hr != sOK || !uiaIsSelected(n) {
-		return hr
-	}
-	return u.act(n, platform.AccessActionEvent{Action: platform.AccessActionDefault})
 }
 
 // ISelectionItemProvider::get_IsSelected.
@@ -1292,23 +1343,18 @@ func uiaGetSelection(this, ret uintptr) (hr uintptr) {
 	return sOK
 }
 
-// ISelectionProvider::get_CanSelectMultiple and get_IsSelectionRequired.
-func uiaCanSelectMultiple(this, ret uintptr) uintptr {
-	return uiaSelectionFlag(this, ret, platform.AccessMultiSelectable)
-}
-
-func uiaIsSelectionRequired(this, ret uintptr) uintptr {
-	return uiaSelectionFlag(this, ret, platform.AccessRequired)
-}
-
-func uiaSelectionFlag(this, ret uintptr, state platform.AccessStates) (hr uintptr) {
-	defer uiaRecover(&hr)
-	setBool(ret, false)
-	_, _, n, hr := resolveFor(this, uiaSelectionPatternID)
-	if hr == sOK {
-		setBool(ret, n.Has(state))
+// uiaSelectionFlag returns ISelectionProvider::get_CanSelectMultiple or
+// get_IsSelectionRequired.
+func uiaSelectionFlag(f func(*uiaSnapshot, *platform.AccessNode) bool) func(this, ret uintptr) uintptr {
+	return func(this, ret uintptr) (hr uintptr) {
+		defer uiaRecover(&hr)
+		setBool(ret, false)
+		_, s, n, hr := resolveFor(this, uiaSelectionPatternID)
+		if hr == sOK {
+			setBool(ret, f(s, n))
+		}
+		return hr
 	}
-	return hr
 }
 
 // IScrollItemProvider::ScrollIntoView.
@@ -1321,24 +1367,18 @@ func uiaScrollIntoView(this uintptr) (hr uintptr) {
 	return u.act(n, platform.AccessActionEvent{Action: platform.AccessActionScrollIntoView})
 }
 
-// uiaScrollStep is a small scroll step in logical pixels (three lines of
-// text, a wheel notch); a large one is most of the container's size.
-const uiaScrollStep = 40
-
-// uiaScrollAmount returns the distance of ScrollAmount a over a container
-// of size size.
-func uiaScrollAmount(a uintptr, size float32) float32 {
-	switch int32(a) {
-	case uiaScrollLargeDecrement:
-		return -size * 0.875
-	case uiaScrollSmallDecrement:
-		return -uiaScrollStep
-	case uiaScrollLargeIncrement:
-		return size * 0.875
-	case uiaScrollSmallIncrement:
-		return uiaScrollStep
+// scrollBy queues a scroll of n by dx and dy, if by anything. An axis that
+// does not scroll takes none (x and y say whether the client asked for it):
+// UIA's Scroll and SetScrollPercent are an invalid operation there, as in
+// WPF.
+func (u *uiaNode) scrollBy(n *platform.AccessNode, dx, dy float32, x, y bool) uintptr {
+	if h, v := n.Scroll.Scrolls(); x && !h || y && !v {
+		return uiaEInvalidOperation
 	}
-	return 0
+	if dx == 0 && dy == 0 {
+		return sOK
+	}
+	return u.act(n, platform.AccessActionEvent{Action: platform.AccessActionScrollBy, DX: dx, DY: dy})
 }
 
 // IScrollProvider::Scroll.
@@ -1348,55 +1388,43 @@ func uiaScroll(this, h, v uintptr) (hr uintptr) {
 	if hr != sOK {
 		return hr
 	}
-	dx, dy := uiaScrollAmount(h, n.Bounds.W), uiaScrollAmount(v, n.Bounds.H)
-	if dx == 0 && dy == 0 {
+	dx, okX := uiaScrollAmount(int32(h), n.Scroll.ViewW)
+	dy, okY := uiaScrollAmount(int32(v), n.Scroll.ViewH)
+	if !okX || !okY {
+		return eInvalidArg
+	}
+	return u.scrollBy(n, dx, dy, int32(h) != uiaScrollNoAmount, int32(v) != uiaScrollNoAmount)
+}
+
+// IScrollProvider::SetScrollPercent (the arguments arrive through
+// uiacall_windows_*.go).
+func uiaSetScrollPercent(this uintptr, x, y float64) (hr uintptr) {
+	defer uiaRecover(&hr)
+	u, _, n, hr := resolveFor(this, uiaScrollPatternID)
+	if hr != sOK {
+		return hr
+	}
+	if !uiaScrollPercentOK(x) || !uiaScrollPercentOK(y) {
+		return eInvalidArg
+	}
+	dx, dy := n.Scroll.By(x, y)
+	return u.scrollBy(n, dx, dy, x != uiaScrollNoScroll, y != uiaScrollNoScroll)
+}
+
+// uiaScrollGet returns the IScrollProvider getter of property id, a double
+// or a BOOL.
+func uiaScrollGet(id int32) func(this, ret uintptr) uintptr {
+	return func(this, ret uintptr) (hr uintptr) {
+		defer uiaRecover(&hr)
+		_, _, n, hr := resolveFor(this, uiaScrollPatternID)
+		if hr != sOK {
+			return hr
+		}
+		if v := uiaScrollValue(n.Scroll, id); v.kind == uiaBool {
+			setBool(ret, v.b)
+		} else {
+			*(*float64)(ptrFromUintptr(ret)) = v.f
+		}
 		return sOK
-	}
-	return u.act(n, platform.AccessActionEvent{Action: platform.AccessActionScrollBy, DX: dx, DY: dy})
-}
-
-// IScrollProvider::SetScrollPercent: the tree has no scroll offsets.
-func uiaSetScrollPercent(this uintptr) uintptr { return uiaEInvalidOperation }
-
-// uiaScrollGet returns the getter of a scroll percent or view size. The
-// tree has no scroll offsets or content sizes: the percent is 0 on the
-// axis the container scrolls (NoScroll on the other) and the view size
-// 100; approximate, so that clients see which way it scrolls.
-func uiaScrollGet(vertical, percent bool) func(this, ret uintptr) uintptr {
-	return func(this, ret uintptr) (hr uintptr) {
-		defer uiaRecover(&hr)
-		*(*float64)(ptrFromUintptr(ret)) = 100
-		_, _, n, hr := resolveFor(this, uiaScrollPatternID)
-		if hr == sOK && percent {
-			v := 0.0
-			if !uiaScrollsOn(n, vertical) {
-				v = uiaScrollNoScroll
-			}
-			*(*float64)(ptrFromUintptr(ret)) = v
-		}
-		return hr
-	}
-}
-
-// uiaScrollsOn reports whether a scroll container scrolls on an axis:
-// vertically unless aria-orientation says horizontal.
-func uiaScrollsOn(n *platform.AccessNode, vertical bool) bool {
-	if n.Orientation == "horizontal" {
-		return !vertical
-	}
-	return vertical
-}
-
-// uiaScrollable returns the getter of HorizontallyScrollable or
-// VerticallyScrollable.
-func uiaScrollable(vertical bool) func(this, ret uintptr) uintptr {
-	return func(this, ret uintptr) (hr uintptr) {
-		defer uiaRecover(&hr)
-		setBool(ret, false)
-		_, _, n, hr := resolveFor(this, uiaScrollPatternID)
-		if hr == sOK {
-			setBool(ret, uiaScrollsOn(n, vertical))
-		}
-		return hr
 	}
 }

@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"math"
 	"runtime"
+	"slices"
 	"sync"
 	"syscall"
 	"testing"
@@ -34,6 +36,9 @@ var (
 	iidUIATextPattern       = guid{0x32eba289, 0x3583, 0x42c9, [8]byte{0x9c, 0x59, 0x3b, 0x6d, 0x9a, 0x1e, 0x9b, 0x6a}}
 	clientFocusVtbl         [4]uintptr
 	clientNotifyVtbl        [4]uintptr
+	clientPropertyVtbl      [4]uintptr
+	iidUIAPropertyHandler   = guid{0x40cd37d4, 0xc756, 0x4b0c, [8]byte{0x8c, 0x6f, 0xbd, 0xdf, 0xee, 0xb1, 0x3b, 0x50}}
+	iidUIAScrollPattern     = guid{0x88f4d42a, 0xe881, 0x459d, [8]byte{0xa7, 0x7c, 0x73, 0xbb, 0xbb, 0x7e, 0x02, 0xdc}}
 	clientVtblOnce          sync.Once
 	uiaTestKeep             []*variant // keeps condition values on the heap
 	uiaTestKeepOut          []*comObject
@@ -46,29 +51,31 @@ var (
 // IUIAutomation, IUIAutomationElement and pattern vtable indices
 // (UIAutomationClient.h).
 const (
-	vtUIAElementFromHandle        = 6
-	vtUIAGetFocusedElement        = 8
-	vtUIACreatePropertyCondition  = 23
-	vtUIACreateAndCondition       = 25
-	vtUIAAddFocusChangedHandler   = 39
-	vtUIARemoveAllEventHandlers   = 41
-	vtUIAAddNotificationHandler   = 68 // IUIAutomation5
-	vtElemFindFirst               = 5
-	vtElemGetCurrentPropertyValue = 10
-	vtElemGetCurrentPatternAs     = 14
-	vtElemCurrentName             = 23
-	vtInvokeInvoke                = 3
-	vtValueCurrentValue           = 4
-	vtToggleCurrentToggleState    = 4
-	vtTextPatternGetSelection     = 5
-	vtTextPatternDocumentRange    = 7
-	vtTextRangeArrayLength        = 3
-	vtTextRangeArrayGetElement    = 4
-	vtTextRangeGetText            = 12
-	vtTextRangeExpandToEnclosing  = 6
-	clientUIATimeout              = 5 * time.Second
-	clientUIAPoll                 = 50 * time.Millisecond
-	coinitMultithreadedForUIA     = 0
+	vtUIAElementFromHandle         = 6
+	vtUIAGetFocusedElement         = 8
+	vtUIACreatePropertyCondition   = 23
+	vtUIACreateAndCondition        = 25
+	vtUIAAddFocusChangedHandler    = 39
+	vtUIAAddPropertyChangedHandler = 35
+	vtUIARemoveAllEventHandlers    = 41
+	vtUIAAddNotificationHandler    = 68 // IUIAutomation5
+	vtElemFindFirst                = 5
+	vtElemGetCurrentPropertyValue  = 10
+	vtElemGetCurrentPatternAs      = 14
+	vtElemCurrentName              = 23
+	vtInvokeInvoke                 = 3
+	vtValueCurrentValue            = 4
+	vtToggleCurrentToggleState     = 4
+	vtScrollSetPercent             = 4
+	vtTextPatternGetSelection      = 5
+	vtTextPatternDocumentRange     = 7
+	vtTextRangeArrayLength         = 3
+	vtTextRangeArrayGetElement     = 4
+	vtTextRangeGetText             = 12
+	vtTextRangeExpandToEnclosing   = 6
+	clientUIATimeout               = 5 * time.Second
+	clientUIAPoll                  = 50 * time.Millisecond
+	coinitMultithreadedForUIA      = 0
 )
 
 // uiaClient is the test's UIA client, on its own MTA thread.
@@ -77,6 +84,7 @@ type uiaClient struct {
 	uia   comObject
 	focus chan string
 	note  chan string
+	props chan string // "ID value"
 }
 
 func (c *uiaClient) hr(what string, hr int32) error {
@@ -224,7 +232,73 @@ func initClientVtbls() {
 			send(this, fmt.Sprintf("%s (processing %d, %s)", bstrString(display), int32(processing), bstrString(activity)))
 			return sOK
 		})}
+		// IUIAutomationPropertyChangedEventHandler::HandlePropertyChangedEvent,
+		// with a VARIANT by value.
+		heard := func(this uintptr, id int32, v *variant) uintptr {
+			send(this, fmt.Sprintf("%d %s", id, propertyValue(v)))
+			return sOK
+		}
+		property := syscall.NewCallback(func(this, sender, id, v uintptr) uintptr {
+			return heard(this, int32(id), (*variant)(ptrFromUintptr(v)))
+		})
+		if runtime.GOARCH == "386" {
+			property = syscall.NewCallback(func(this, sender, id, v0, v1, v2, v3 uintptr) uintptr {
+				v := new(variant)
+				*(*[4]uintptr)(unsafe.Pointer(v)) = [4]uintptr{v0, v1, v2, v3}
+				return heard(this, int32(id), v)
+			})
+		}
+		clientPropertyVtbl = [4]uintptr{qi, addRef, release, property}
 	})
+}
+
+// setScrollPercent calls IUIAutomationScrollPattern::SetScrollPercent.
+func setScrollPercent(p comObject, x, y float64) int32 {
+	bx, by := math.Float64bits(x), math.Float64bits(y)
+	if runtime.GOARCH == "386" {
+		return p.call(vtScrollSetPercent, uintptr(uint32(bx)), uintptr(bx>>32), uintptr(uint32(by)), uintptr(by>>32))
+	}
+	return p.call(vtScrollSetPercent, uintptr(bx), uintptr(by))
+}
+
+// propertyValue returns a new value as text, and leaves it to UIA.
+func propertyValue(v *variant) string {
+	switch v.vt {
+	case vtEmpty:
+		return "<nil>"
+	case vtArray | vtR8:
+		return "rectangle"
+	case vtUnknown:
+		return "unknown"
+	}
+	switch x := v.get(); x.kind {
+	case uiaBool:
+		return fmt.Sprint(x.b)
+	case uiaInt:
+		return fmt.Sprint(x.i)
+	case uiaFloat:
+		return fmt.Sprint(x.f)
+	default:
+		return x.s
+	}
+}
+
+// waitForAll waits for the messages want, in any order.
+func waitForAll(ch chan string, want []string) error {
+	deadline := time.After(clientUIATimeout)
+	left, seen := slices.Clone(want), []string(nil)
+	for len(left) > 0 {
+		select {
+		case s := <-ch:
+			seen = append(seen, s)
+			if i := slices.Index(left, s); i >= 0 {
+				left = slices.Delete(left, i, i+1)
+			}
+		case <-deadline:
+			return fmt.Errorf("no %q (got %q): %w", left, seen, errUIATimeout)
+		}
+	}
+	return nil
 }
 
 // waitFor waits for a message of ch equal to want.
@@ -244,7 +318,13 @@ func waitFor(ch chan string, want string) error {
 	}
 }
 
-func TestLiveUIAClient(t *testing.T) {
+// uiaScript is a client's script: root is the window's element, onUI runs f
+// on the window's thread.
+type uiaScript func(c *uiaClient, root comObject, onUI func(f func(w *Window)), actions chan platform.AccessActionEvent) error
+
+// runUIAWindow opens a window with the tree u and runs a client on it.
+func runUIAWindow(t *testing.T, u platform.AccessUpdate, script uiaScript) {
+	t.Helper()
 	requireLiveIntegration(t)
 	if !uiaAvailable() {
 		t.Skip("no UI Automation")
@@ -255,8 +335,7 @@ func TestLiveUIAClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := pw.(*Window)
-	hwnd := w.hwnd
-	cmds := make(chan func(), 8)
+	cmds := make(chan func(w *Window), 8)
 	actions := make(chan platform.AccessActionEvent, 16)
 	var activations int
 	started := false
@@ -268,7 +347,7 @@ func TestLiveUIAClient(t *testing.T) {
 				started = true
 				go func() {
 					defer b.Quit()
-					if err := runUIAClient(t, hwnd, b, cmds, actions); err != nil {
+					if err := runUIAClient(t, w.hwnd, b, cmds, actions, script); err != nil {
 						t.Error(err)
 					}
 				}()
@@ -277,7 +356,6 @@ func TestLiveUIAClient(t *testing.T) {
 			t.Logf("AccessibilityEvent %+v", e)
 			if e.Active {
 				activations++
-				u := loginTree()
 				win.SetAccessibility(u)
 			}
 		case platform.AccessActionEvent:
@@ -285,7 +363,7 @@ func TestLiveUIAClient(t *testing.T) {
 			actions <- e
 		case platform.WakeEvent:
 			for len(cmds) > 0 {
-				(<-cmds)()
+				(<-cmds)(w)
 			}
 		}
 	})
@@ -294,27 +372,20 @@ func TestLiveUIAClient(t *testing.T) {
 	}
 }
 
-// runUIAClient is the client's script.
-func runUIAClient(t *testing.T, hwnd uintptr, b *Backend, cmds chan func(), actions chan platform.AccessActionEvent) error {
+func TestLiveUIAClient(t *testing.T) { runUIAWindow(t, loginTree(), uiaLogin) }
+
+// runUIAClient runs a script on a client's thread.
+func runUIAClient(t *testing.T, hwnd uintptr, b *Backend, cmds chan func(w *Window), actions chan platform.AccessActionEvent, script uiaScript) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	procCoInitializeEx.Call(0, coinitMultithreadedForUIA)
 	defer procCoUninitialize.Call()
-	initClientVtbls()
-	c := &uiaClient{t: t, focus: make(chan string, 32), note: make(chan string, 32)}
-	// CUIAutomation8 (Windows 8) implements IUIAutomation2 to 6;
-	// CUIAutomation only the first.
-	r, _, _ := procCoCreateInstance.Call(uintptr(unsafe.Pointer(&clsidCUIAutomation8)), 0, clsctxInprocServer,
-		uintptr(unsafe.Pointer(&iidUIAutomation)), uintptr(unsafe.Pointer(&c.uia)))
-	if int32(uint32(r)) < 0 {
-		r, _, _ = procCoCreateInstance.Call(uintptr(unsafe.Pointer(&clsidCUIAutomation)), 0, clsctxInprocServer,
-			uintptr(unsafe.Pointer(&iidUIAutomation)), uintptr(unsafe.Pointer(&c.uia)))
-	}
-	if int32(uint32(r)) < 0 {
-		return fmt.Errorf("CoCreateInstance(CUIAutomation) = %#x", uint32(r))
+	c, err := newUIAClient(t)
+	if err != nil {
+		return err
 	}
 	defer c.uia.release()
-	onUI := func(f func()) {
+	onUI := func(f func(w *Window)) {
 		cmds <- f
 		b.Wake()
 	}
@@ -324,6 +395,30 @@ func runUIAClient(t *testing.T, hwnd uintptr, b *Backend, cmds chan func(), acti
 		return err
 	}
 	defer root.release()
+	return script(c, root, onUI, actions)
+}
+
+// newUIAClient returns UI Automation's client object (COM is initialized).
+func newUIAClient(t *testing.T) (*uiaClient, error) {
+	initClientVtbls()
+	c := &uiaClient{t: t, focus: make(chan string, 32), note: make(chan string, 32), props: make(chan string, 256)}
+	// CUIAutomation8 (Windows 8) implements IUIAutomation2 to 6;
+	// CUIAutomation only the first.
+	r, _, _ := procCoCreateInstance.Call(uintptr(unsafe.Pointer(&clsidCUIAutomation8)), 0, clsctxInprocServer,
+		uintptr(unsafe.Pointer(&iidUIAutomation)), uintptr(unsafe.Pointer(&c.uia)))
+	if int32(uint32(r)) < 0 {
+		r, _, _ = procCoCreateInstance.Call(uintptr(unsafe.Pointer(&clsidCUIAutomation)), 0, clsctxInprocServer,
+			uintptr(unsafe.Pointer(&iidUIAutomation)), uintptr(unsafe.Pointer(&c.uia)))
+	}
+	if int32(uint32(r)) < 0 {
+		return nil, fmt.Errorf("CoCreateInstance(CUIAutomation) = %#x", uint32(r))
+	}
+	return c, nil
+}
+
+// uiaLogin is the script of TestLiveUIAClient.
+func uiaLogin(c *uiaClient, root comObject, onUI func(f func(w *Window)), actions chan platform.AccessActionEvent) error {
+	t := c.t
 	if v, err := c.property(root, uiaNamePropertyID); err != nil || v != "Tela UIA test" {
 		t.Errorf("window Name = %v, %v (the host provider's title)", v, err)
 	}
@@ -446,14 +541,10 @@ func runUIAClient(t *testing.T, hwnd uintptr, b *Backend, cmds chan func(), acti
 		return err
 	}
 	defer c.uia.call(vtUIARemoveAllEventHandlers)
-	onUI(func() {
-		u := loginTree()
-		f := u.Nodes[4]
+	onUI(func(w *Window) {
+		f := loginTree().Nodes[4]
 		f.States |= platform.AccessFocused
-		w := windowOf(hwnd)
-		if w != nil {
-			w.SetAccessibility(platform.AccessUpdate{Root: 1, Focus: 5, Nodes: []platform.AccessNode{f}})
-		}
+		w.SetAccessibility(platform.AccessUpdate{Root: 1, Focus: 5, Nodes: []platform.AccessNode{f}})
 	})
 	if err := waitFor(c.focus, "Email"); err != nil {
 		t.Errorf("focus changed event: %v", err)
@@ -478,11 +569,9 @@ func runUIAClient(t *testing.T, hwnd uintptr, b *Backend, cmds chan func(), acti
 	if err := c.hr("AddNotificationEventHandler", uia5.call(vtUIAAddNotificationHandler, uintptr(root), uiaTreeScopeSubtree, 0, nh.ptr())); err != nil {
 		return err
 	}
-	onUI(func() {
-		if w := windowOf(hwnd); w != nil {
-			w.SetAccessibility(platform.AccessUpdate{Root: 1, Focus: 5,
-				Announcements: []platform.Announcement{{Text: "Signed in"}, {Text: "Wrong password", Assertive: true}}})
-		}
+	onUI(func(w *Window) {
+		w.SetAccessibility(platform.AccessUpdate{Root: 1, Focus: 5,
+			Announcements: []platform.Announcement{{Text: "Signed in"}, {Text: "Wrong password", Assertive: true}}})
 	})
 	if err := waitFor(c.note, "Signed in (processing 2, Tela.Live.Polite)"); err != nil {
 		t.Errorf("polite notification: %v", err)
@@ -493,9 +582,76 @@ func runUIAClient(t *testing.T, hwnd uintptr, b *Backend, cmds chan func(), acti
 	return nil
 }
 
-// windowOf returns the Tela window of a handle (UI thread).
-func windowOf(hwnd uintptr) *Window {
-	registry.mu.RLock()
-	defer registry.mu.RUnlock()
-	return registry.windows[hwnd]
+// TestLiveUIAProperties: a client hears of each property that changes, with
+// a value it can read, of any type.
+func TestLiveUIAProperties(t *testing.T) {
+	list := platform.AccessNode{ID: 2, Kind: platform.AccessElement, Role: "list", Name: "Songs", States: platform.AccessScrollable,
+		Actions: platform.AccessActionsOf(platform.AccessActionScrollBy), Bounds: platform.Rect{W: 200, H: 100},
+		Scroll: platform.AccessScroll{ViewW: 200, ViewH: 100, ContentW: 200, ContentH: 400}, Level: 2, SetSize: 3, PosInSet: 1}
+	u := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+		{ID: 1, Kind: platform.AccessRoot, Bounds: platform.Rect{W: 400, H: 300}, Children: []platform.AccessID{2, 3}}, list,
+		{ID: 3, Kind: platform.AccessElement, Role: "paragraph", Name: "About", Bounds: platform.Rect{Y: 200, W: 200, H: 20}}}}
+	runUIAWindow(t, u, func(c *uiaClient, root comObject, onUI func(f func(w *Window)), actions chan platform.AccessActionEvent) error {
+		el, err := c.find(root, "Songs", uiaListControlTypeID)
+		if err != nil {
+			return err
+		}
+		defer el.release()
+		if v, err := c.property(el, uiaVerticalScrollPercentPropertyID); err != nil || v != 0.0 {
+			t.Errorf("VerticalScrollPercent %v, %v", v, err)
+		}
+		// Set by the client, through UIA's own call of the provider.
+		sp, err := c.patternOf(el, uiaScrollPatternID, iidUIAScrollPattern)
+		if err != nil {
+			return err
+		}
+		setScrollPercent(sp, -1, 50)
+		sp.release()
+		for scrolled := false; !scrolled; {
+			select {
+			case e := <-actions:
+				scrolled = e == platform.AccessActionEvent{Node: 2, Action: platform.AccessActionScrollBy, DY: 150}
+			case <-time.After(clientUIATimeout):
+				t.Error("SetScrollPercent asked for no scroll")
+				scrolled = true
+			}
+		}
+		ids := []int32{uiaVerticalScrollPercentPropertyID, uiaVerticalViewSizePropertyID, uiaVerticallyScrollablePropertyID, uiaBoundingRectanglePropertyID,
+			uiaIsOffscreenPropertyID, uiaDescribedByPropertyID, uiaLabeledByPropertyID, uiaControllerForPropertyID, uiaAriaPropertiesPropertyID,
+			uiaLevelPropertyID, uiaPositionInSetPropertyID, uiaItemStatusPropertyID, uiaNamePropertyID, uiaControlTypePropertyID, uiaCulturePropertyID, 30034}
+		h := newClientHandler(&clientPropertyVtbl[0], iidUIAPropertyHandler, c.props)
+		defer h.release()
+		sa := safeArrayI4(ids)
+		err = c.hr("AddPropertyChangedEventHandler", c.uia.call(vtUIAAddPropertyChangedHandler, uintptr(root), uiaTreeScopeSubtree, 0, h.ptr(), sa))
+		destroySafeArray(sa)
+		if err != nil {
+			return err
+		}
+		defer c.uia.call(vtUIARemoveAllEventHandlers)
+		steps := []struct {
+			change func(n *platform.AccessNode)
+			want   []string
+		}{
+			{func(n *platform.AccessNode) { n.Scroll.Y = 150 }, []string{"30055 50"}},
+			{func(n *platform.AccessNode) { n.Scroll.ContentH = 100; n.Scroll.Y = 0 }, []string{"30055 -1", "30056 100", "30058 false"}},
+			{func(n *platform.AccessNode) { n.Bounds.X = 900 }, []string{"30001 rectangle", "30022 true"}},
+			{func(n *platform.AccessNode) { n.DescribedBy, n.LabelledBy, n.Controls = 3, []platform.AccessID{3}, 3 },
+				[]string{"30105 unknown", "30018 unknown", "30104 unknown"}},
+			{func(n *platform.AccessNode) { n.DescribedBy, n.LabelledBy, n.Controls = 0, nil, 0 }, []string{"30105 <nil>", "30018 <nil>", "30104 <nil>"}},
+			{func(n *platform.AccessNode) { n.Level, n.PosInSet = 0, 2 }, []string{"30154 0", "30152 2", "30102 posinset=2;setsize=3"}},
+			{func(n *platform.AccessNode) { n.Sort, n.Language, n.Name = "ascending", "es", "" }, []string{"30026 ascending", "30015 3082", "30005 "}},
+			{func(n *platform.AccessNode) { n.Sort, n.States, n.Actions = "", 0, 0 }, []string{"30026 ", "30034 false"}},
+		}
+		for _, s := range steps {
+			s.change(&list)
+			n := list
+			onUI(func(w *Window) {
+				w.SetAccessibility(platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{n}})
+			})
+			if err := waitForAll(c.props, s.want); err != nil {
+				t.Error(err)
+			}
+		}
+		return nil
+	})
 }

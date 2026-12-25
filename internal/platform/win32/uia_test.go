@@ -277,6 +277,9 @@ func TestUIASnapshot(t *testing.T) {
 	}
 }
 
+// allKnown is a client that reached every node.
+func allKnown(platform.AccessID) bool { return true }
+
 func eventString(evs []uiaEvent) string {
 	var b strings.Builder
 	for _, e := range evs {
@@ -299,7 +302,7 @@ func TestUIAEvents(t *testing.T) {
 	t0 := applyTree(t, nil, first)
 	s0 := newUIASnapshot(t0)
 	// The first update raises the focus only.
-	if got := eventString(uiaEvents(newUIASnapshot(nil), s0, &first)); got != "event 20005 on 1\n" {
+	if got := eventString(uiaEvents(newUIASnapshot(nil), s0, &first, allKnown)); got != "event 20005 on 1\n" {
 		t.Errorf("first update: %s", got)
 	}
 	// The checkbox is checked, the field focused and its value changed,
@@ -317,11 +320,13 @@ func TestUIAEvents(t *testing.T) {
 		"property 30045 on 5: {kind:4 b:false i:0 f:0 s:ana@example.com} -> {kind:4 b:false i:0 f:0 s:ana@example.org}\n" +
 		"event 20015 on 5\n" +
 		"event 20014 on 5\n" +
+		"property 30102 on 6: {kind:4 b:false i:0 f:0 s:checked=false} -> {kind:4 b:false i:0 f:0 s:checked=true}\n" +
 		"property 30086 on 6: {kind:2 b:false i:0 f:0 s:} -> {kind:2 b:false i:1 f:0 s:}\n" +
+		"event 20015 on 1\n" +
 		"event 20005 on 5\n" +
 		"notification 2 \"Saved\"\n" +
 		"notification 1 \"Error\"\n"
-	if got := eventString(uiaEvents(s0, s1, &u)); got != want {
+	if got := eventString(uiaEvents(s0, s1, &u, allKnown)); got != want {
 		t.Errorf("events:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -350,7 +355,7 @@ func TestUIASelectionAndMenuEvents(t *testing.T) {
 	u := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{root, a, b, menu}}
 	t1 := applyTree(t, t0, u)
 	s1 := newUIASnapshot(t1)
-	got := eventString(uiaEvents(s0, s1, &u))
+	got := eventString(uiaEvents(s0, s1, &u, allKnown))
 	for _, w := range []string{"structure on 1", "event 20003 on 5", "event 20012 on 4", "property 30079 on 3"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("events lack %q:\n%s", w, got)
@@ -359,7 +364,7 @@ func TestUIASelectionAndMenuEvents(t *testing.T) {
 	root.Children = []platform.AccessID{2}
 	u2 := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{root}}
 	s2 := newUIASnapshot(applyTree(t, t1, u2))
-	if got := eventString(uiaEvents(s1, s2, &u2)); !strings.Contains(got, "event 20007 on 5") {
+	if got := eventString(uiaEvents(s1, s2, &u2, allKnown)); !strings.Contains(got, "event 20007 on 5") {
 		t.Errorf("menu closed missing:\n%s", got)
 	}
 }

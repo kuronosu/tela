@@ -16,9 +16,11 @@ import (
 // Go, on the client's threads.
 //
 // The text of a field is its Value and that of a text node its Text: one
-// piece. An element with the role "document" has the text of everything in
-// it, one piece per text or field, with a line break between blocks, as a
-// word or a line may go on from one text node to the next.
+// piece. A document (the window's root, as Chromium's, and an element with
+// that role) has the text of everything in it, one piece per text or field,
+// with a line break between blocks, as a word or a line may go on from one
+// text node to the next. What only a few pieces need (lines, boxes) is
+// computed for those alone: a window may hold thousands.
 
 // uiaPiece is the text of one node in a uiaUnitText.
 type uiaPiece struct {
@@ -34,7 +36,18 @@ type uiaPiece struct {
 // uiaIsDocument reports whether n has the Text pattern over all the text
 // in it.
 func uiaIsDocument(n *platform.AccessNode) bool {
-	return n.Kind == platform.AccessElement && n.Role == "document" && !uiaIsTextField(n)
+	return n.Kind == platform.AccessRoot || n.Kind == platform.AccessElement && n.Role == "document" && !uiaIsTextField(n)
+}
+
+// textContainer returns the nearest document around exposed node id, whose
+// text holds the node's (TextChild.TextContainer); 0 for the root.
+func (s *uiaSnapshot) textContainer(id platform.AccessID) platform.AccessID {
+	for p, _ := s.up(id); p != 0; p, _ = s.up(p) {
+		if n, ok := s.tree.Node(p); ok && uiaIsDocument(n) {
+			return p
+		}
+	}
+	return 0
 }
 
 // textOf returns the text of n, a node with the Text pattern.
@@ -238,7 +251,10 @@ func (t *uiaUnitText) lineStarts(hard bool) []int {
 		if p.block {
 			add(p.start)
 		}
-		lines := p.node.Layout.Lines()
+		var lines []platform.AccessLine
+		if !hard {
+			lines = p.node.Layout.Lines()
+		}
 		if lines == nil {
 			breaks(p.start, p.end)
 		}
@@ -312,6 +328,13 @@ func (s *uiaSnapshot) view(n *platform.AccessNode) platform.Rect {
 	return v
 }
 
+// near reports whether some of the text of p may show in v. The lines of a
+// text are in its bounds, which are known without laying it out.
+func (p *uiaPiece) near(v platform.Rect) bool {
+	b := p.node.Bounds
+	return b.W <= 0 || b.H <= 0 || b.X <= v.X+v.W && v.X <= b.X+b.W && b.Y <= v.Y+v.H && v.Y <= b.Y+b.H
+}
+
 // rects returns the boxes of the characters of r that show, one for each
 // line (more on a line that mixes directions), in the window's logical
 // pixels. A range without characters has the caret's, without width.
@@ -326,14 +349,14 @@ func (t *uiaUnitText) rects(s *uiaSnapshot, r uiaTextRange) []platform.Rect {
 	}
 	var out []platform.Rect
 	for _, p := range t.overlapping(r) {
+		v := s.view(p.node)
+		if !p.near(v) {
+			continue
+		}
 		boxes := []platform.Rect{p.node.Bounds}
 		if p.node.Layout != nil {
 			boxes = p.node.Layout.RangeRects(t.cpIn(&p, r.start), t.cpIn(&p, r.end))
 		}
-		if len(boxes) == 0 {
-			continue
-		}
-		v := s.view(p.node)
 		for _, b := range boxes {
 			if b = intersect(b, v); b.W <= 0 || b.H <= 0 {
 				continue
@@ -371,35 +394,62 @@ func (t *uiaUnitText) caret(off int) (platform.Rect, *platform.AccessNode) {
 	return b, p.node
 }
 
-// offsetAt returns the offset of the character at (x, y), or the nearest.
-func (t *uiaUnitText) offsetAt(x, y float32) int {
-	// The line at the height of the point, or the nearest, as in
-	// AccessTextLayout.OffsetAt.
-	at := -1
-	var dx, dy float32
-	near := func(i int, r platform.Rect) {
-		h, v := max(r.X-x, x-(r.X+r.W), 0), max(r.Y-y, y-(r.Y+r.H), 0)
-		if at < 0 || v < dy || v == dy && h < dx {
-			at, dx, dy = i, h, v
+// offsetAt returns the offset of the character at (x, y), or the nearest:
+// in the element there, which may be over others with text, if it has any.
+func (t *uiaUnitText) offsetAt(s *uiaSnapshot, x, y float32) int {
+	ps := t.pieces
+	if t.elems != nil {
+		// The bounds of an inline element that wraps hold its neighbors'
+		// text too: the block around it says which are there.
+		id := s.at(x, y)
+		for n, ok := s.tree.Node(id); ok && n.Has(platform.AccessInline); n, ok = s.tree.Node(id) {
+			id, _ = s.up(id)
+		}
+		if r := t.elems[id]; r.start < r.end {
+			ps = t.overlapping(r)
 		}
 	}
-	for i := range t.pieces {
-		n := t.pieces[i].node
-		if len(t.pieces) == 1 {
-			at = 0
-			break
-		}
-		if n.Layout == nil {
-			near(i, n.Bounds)
-		}
-		for _, ln := range n.Layout.Lines() {
-			near(i, ln.Rect)
-		}
-	}
-	if at < 0 {
+	if len(ps) == 0 {
 		return 0
 	}
-	p := &t.pieces[at]
+	// The line at the height of the point, or the nearest, as in
+	// AccessTextLayout.OffsetAt. The piece with the nearest bounds is
+	// looked at first, as the lines of one whose bounds are farther than a
+	// line already found are not computed.
+	far := func(r platform.Rect) (h, v float32) {
+		return max(r.X-x, x-(r.X+r.W), 0), max(r.Y-y, y-(r.Y+r.H), 0)
+	}
+	at := -1
+	var dx, dy float32
+	nearer := func(h, v float32) bool { return at < 0 || v < dy || v == dy && h < dx }
+	first := 0
+	for i := range ps {
+		if h, v := far(ps[i].node.Bounds); nearer(h, v) {
+			at, first, dx, dy = i, i, h, v
+		}
+	}
+	at = -1
+	look := func(i int) {
+		n := ps[i].node
+		if h, v := far(n.Bounds); !nearer(h, v) {
+			return
+		} else if n.Layout == nil {
+			at, dx, dy = i, h, v
+		}
+		for _, ln := range n.Layout.Lines() {
+			if h, v := far(ln.Rect); nearer(h, v) {
+				at, dx, dy = i, h, v
+			}
+		}
+	}
+	look(first)
+	for i := range ps {
+		look(i)
+	}
+	if at < 0 {
+		at = first
+	}
+	p := &ps[at]
 	return t.at(p, max(p.node.Layout.OffsetAt(x, y), 0))
 }
 
@@ -411,6 +461,10 @@ func (t *uiaUnitText) visible(s *uiaSnapshot) []uiaTextRange {
 	for i := range t.pieces {
 		p := &t.pieces[i]
 		v := s.view(p.node)
+		if !p.near(v) {
+			joined = false
+			continue
+		}
 		line := func(start, end int, r platform.Rect) {
 			// An empty line has no width.
 			if r.X > v.X+v.W || r.X+r.W < v.X || intersect(r, v).H <= 0 {

@@ -58,7 +58,7 @@ func TestUIASnapshotUpdate(t *testing.T) {
 			}
 			// The events are those of the full snapshot.
 			full := newUIASnapshot(next)
-			if a, b := eventString(uiaEvents(snap, got, &u)), eventString(uiaEvents(snap, full, &u)); a != b {
+			if a, b := eventString(uiaEvents(snap, got, &u, allKnown)), eventString(uiaEvents(snap, full, &u, allKnown)); a != b {
 				t.Fatalf("seed %d step %d: events\n%s\nfull\n%s", seed, step, a, b)
 			}
 			tree, snap = next, got

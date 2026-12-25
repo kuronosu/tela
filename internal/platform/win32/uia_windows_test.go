@@ -615,7 +615,9 @@ func TestUIATextThroughVtables(t *testing.T) {
 }
 
 func TestUIAGridThroughVtables(t *testing.T) {
-	b := newTestBridge(t, gridTree())
+	u := gridTree()
+	u.Nodes[len(u.Nodes)-6].RowSpan, u.Nodes[len(u.Nodes)-6].ColSpan = 3, 1 // cell 15
+	b := newTestBridge(t, u)
 	table := element(t, b, 2)
 	defer comObject(table).release()
 	grid := pattern(t, table, uiaGridPatternID)
@@ -640,7 +642,7 @@ func TestUIAGridThroughVtables(t *testing.T) {
 	}
 	gi := pattern(t, cell, uiaGridItemPatternID)
 	defer comObject(gi).release()
-	for i, want := range []int32{41, 1, 1, 1} {
+	for i, want := range []int32{41, 1, 3, 1} {
 		if got := intOf(t, gi, 3+i); got != want {
 			t.Errorf("GridItem method %d = %d, want %d", 3+i, got, want)
 		}
@@ -669,6 +671,166 @@ func TestUIAGridThroughVtables(t *testing.T) {
 	if got := arrayOf(t, ti, 4); !slices.Equal(got, []platform.AccessID{11}) {
 		t.Errorf("the cell's column headers %v", got)
 	}
+}
+
+func TestUIAScrollThroughVtables(t *testing.T) {
+	b := newTestBridge(t, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+		{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2}},
+		{ID: 2, Kind: platform.AccessElement, Role: "list", States: platform.AccessScrollable, Actions: platform.AccessActionsOf(platform.AccessActionScrollBy),
+			Scroll: platform.AccessScroll{Y: 75, ViewW: 200, ViewH: 100, ContentW: 200, ContentH: 400}},
+	}})
+	list := element(t, b, 2)
+	defer comObject(list).release()
+	sp := pattern(t, list, uiaScrollPatternID)
+	defer comObject(sp).release()
+	for i, want := range []float64{-1, 25, 100, 25} {
+		v := new(float64)
+		if hr := uiaCall(sp, 5+i, uintptr(unsafe.Pointer(v))); hr != sOK || *v != want {
+			t.Errorf("Scroll method %d = %v (%#x), want %v", 5+i, *v, hr, want)
+		}
+	}
+	if h, v := intOf(t, sp, 9), intOf(t, sp, 10); h != 0 || v != 1 {
+		t.Errorf("scrollable %d, %d", h, v)
+	}
+	expect := func(what string, hr, want uint32, dy float32) {
+		t.Helper()
+		var acts []platform.AccessActionEvent
+		if dy != 0 {
+			acts = []platform.AccessActionEvent{{Node: 2, Action: platform.AccessActionScrollBy, DY: dy}}
+		}
+		if got := b.takeActions(); hr != want || !slices.Equal(got, acts) {
+			t.Errorf("%s = %#x with %+v, want %#x with %+v", what, hr, got, want, acts)
+		}
+	}
+	const none = uiaScrollNoAmount
+	expect("Scroll(a page)", uiaCall(sp, 3, none, uiaScrollLargeIncrement), sOK, 87.5)
+	expect("Scroll(nothing)", uiaCall(sp, 3, none, none), sOK, 0)
+	expect("Scroll(aside)", uiaCall(sp, 3, uiaScrollSmallIncrement, none), uiaEInvalidOperation, 0)
+	expect("Scroll(9)", uiaCall(sp, 3, none, 9), eInvalidArg, 0)
+	set := func(x, y float64) uint32 { // through the double-argument thunk
+		if runtime.GOARCH == "386" {
+			bx, by := math.Float64bits(x), math.Float64bits(y)
+			return uiaCall(sp, 4, uintptr(uint32(bx)), uintptr(bx>>32), uintptr(uint32(by)), uintptr(by>>32))
+		}
+		return uiaCall(sp, 4, uintptr(math.Float64bits(x)), uintptr(math.Float64bits(y)))
+	}
+	expect("SetScrollPercent(-, 50)", set(-1, 50), sOK, 75)
+	expect("SetScrollPercent(-, 25)", set(-1, 25), sOK, 0) // where it is
+	expect("SetScrollPercent(50, -)", set(50, -1), uiaEInvalidOperation, 0)
+	expect("SetScrollPercent(-, 101)", set(-1, 101), eInvalidArg, 0)
+}
+
+func TestUIASelectionThroughVtables(t *testing.T) {
+	const sel, add, remove = platform.AccessActionSelect, platform.AccessActionAddToSelection, platform.AccessActionRemoveFromSelection
+	item := func(id platform.AccessID, on platform.AccessToggle, as ...platform.AccessAction) platform.AccessNode {
+		return platform.AccessNode{ID: id, Kind: platform.AccessElement, Role: "option", Selected: on, Actions: platform.AccessActionsOf(as...)}
+	}
+	off, on := platform.ToggleFalse, platform.ToggleTrue
+	disabled := item(6, off)
+	disabled.States = platform.AccessDisabled
+	b := newTestBridge(t, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+		{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2}},
+		{ID: 2, Kind: platform.AccessElement, Role: "listbox", Children: []platform.AccessID{3, 4, 5, 6}},
+		item(3, on, platform.AccessActionDefault, sel, add, remove), item(4, off, platform.AccessActionDefault, sel, add), item(5, off, platform.AccessActionDefault), disabled,
+	}})
+	list := element(t, b, 2)
+	defer comObject(list).release()
+	sp := pattern(t, list, uiaSelectionPatternID)
+	defer comObject(sp).release()
+	if multi, required := intOf(t, sp, 4), intOf(t, sp, 5); multi != 1 || required != 1 {
+		t.Errorf("CanSelectMultiple %d, IsSelectionRequired %d", multi, required)
+	}
+	if got := arrayOf(t, sp, 3); !slices.Equal(got, []platform.AccessID{3}) {
+		t.Errorf("selected %v", got)
+	}
+	for _, c := range []struct {
+		node   platform.AccessID
+		method int // 3 Select, 4 AddToSelection, 5 RemoveFromSelection
+		want   platform.AccessAction
+		hr     uint32
+	}{{4, 3, sel, sOK}, {4, 4, add, sOK}, {3, 5, remove, sOK}, {3, 3, 0, sOK}, {4, 5, 0, sOK},
+		{5, 3, platform.AccessActionDefault, sOK}, {6, 3, 0, uiaEElementNotEnabled}} {
+		el := element(t, b, c.node)
+		p := pattern(t, el, uiaSelectionItemPatternID)
+		hr := uiaCall(p, c.method)
+		var want []platform.AccessActionEvent
+		if c.want != 0 {
+			want = []platform.AccessActionEvent{{Node: c.node, Action: c.want}}
+		}
+		if got := b.takeActions(); hr != c.hr || !slices.Equal(got, want) {
+			t.Errorf("method %d of %d = %#x with %+v, want %#x with %+v", c.method, c.node, hr, got, c.hr, want)
+		}
+		comObject(p).release()
+		comObject(el).release()
+	}
+}
+
+func TestUIAWindowTextThroughVtables(t *testing.T) {
+	u := loginTree()
+	u.Selection = platform.AccessTextRange{Anchor: platform.AccessTextPosition{Node: 4, Offset: 6}, Focus: platform.AccessTextPosition{Node: 9, Offset: 4}}
+	b := newTestBridge(t, u)
+	root := b.root.srv.iface(uiaIfSimple)
+	text := pattern(t, root, uiaTextPatternID)
+	if text == 0 {
+		t.Fatal("the window has no Text pattern")
+	}
+	defer comObject(text).release()
+	selected := func() (string, *uiaUnitText) {
+		sa, r := new(uintptr), new(uintptr)
+		uiaCall(text, 3, uintptr(unsafe.Pointer(sa)))
+		if safeArrayLen(*sa) != 1 {
+			t.Fatalf("%d ranges selected", safeArrayLen(*sa))
+		}
+		safeArrayAt(*sa, 0, unsafe.Pointer(r))
+		destroySafeArray(*sa)
+		defer comObject(*r).release()
+		return rangeText(*r), uiaRangeOf(*r).t
+	}
+	s, made := selected()
+	if s != "in\nana@example.com\nRemember me\nSign" {
+		t.Errorf("selected %q", s)
+	}
+	// A selection that is dragged does not make the text again; a change of
+	// a node does.
+	u.Selection.Focus.Offset = 1
+	b.apply(&platform.AccessUpdate{Root: 1, Focus: 1, Selection: u.Selection})
+	if s, again := selected(); s != "in\nana@example.com\nRemember me\nS" || again != made {
+		t.Errorf("selected %q, the same text: %v", s, again == made)
+	}
+	n := u.Nodes[6]
+	n.Text = "Remember"
+	b.apply(&platform.AccessUpdate{Root: 1, Focus: 1, Selection: u.Selection, Nodes: []platform.AccessNode{n}})
+	if b.doc.Load() != nil {
+		t.Error("the bridge keeps the text of an old tree")
+	}
+	if s, _ := selected(); s != "in\nana@example.com\nRemember\nS" {
+		t.Errorf("selected %q", s)
+	}
+	// The button's text, in the window's.
+	button := element(t, b, 8)
+	defer comObject(button).release()
+	child := pattern(t, button, uiaTextChildPatternID)
+	defer comObject(child).release()
+	if p := uiaQI(t, button, iidTextChildProvider); p != child {
+		t.Errorf("ITextChildProvider at %#x, want %#x", p, child)
+	} else {
+		comObject(p).release()
+	}
+	out := new(uintptr)
+	if hr := uiaCall(child, 3, uintptr(unsafe.Pointer(out))); hr != sOK || *out != root {
+		t.Errorf("TextContainer = %#x, %#x, want the root", hr, *out)
+	}
+	comObject(*out).release()
+	if hr := uiaCall(child, 4, uintptr(unsafe.Pointer(out))); hr != sOK || rangeText(*out) != "Sign in" {
+		t.Errorf("TextRange = %#x, %q", hr, rangeText(*out))
+	}
+	enc := new(uintptr)
+	uiaCall(*out, 11, uintptr(unsafe.Pointer(enc)))
+	if id := uiaNodeOf(*enc).id; id != 8 {
+		t.Errorf("the button's text is in %d", id)
+	}
+	comObject(*enc).release()
+	comObject(*out).release()
 }
 
 func TestUIARelationsThroughVtables(t *testing.T) {
