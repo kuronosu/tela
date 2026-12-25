@@ -353,6 +353,14 @@ func (w *Window) injectKey(e platform.KeyEvent) {
 	b.signal()
 }
 
+// KeyHeld reports whether a press of the key c was injected and neither its
+// release nor the loss of the focus followed.
+func (w *Window) KeyHeld(c platform.KeyCode) bool {
+	w.b.mu.Lock()
+	defer w.b.mu.Unlock()
+	return w.held.IsHeld(c)
+}
+
 // injectFocus records the focus state and queues a FocusEvent, preceded by
 // the synthetic releases of the held keys when the focus is lost.
 func (w *Window) injectFocus(e platform.FocusEvent) {

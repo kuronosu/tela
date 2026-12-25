@@ -56,17 +56,10 @@ func unknownKey(name string) string {
 func (a *App) Press(combo string) {
 	a.tb.Helper()
 	a.mustBeOpen()
-	evs, err := keycombo.Press(combo, a.cfg.flavor)
-	if err != nil {
-		var ke *keycombo.Error
-		errors.As(err, &ke)
-		switch ke.Kind {
-		case keycombo.NoKey:
-			a.fatalf("Press(%q): no key; give a key such as Press(\"Enter\") or Press(\"Control+s\")", combo)
-		case keycombo.NotModifier:
-			a.fatalf("Press(%q): %q is not a modifier; only the last part is a key, the others are \"Control\", \"Shift\", \"Alt\", \"Meta\" or \"ControlOrMeta\"", combo, ke.Name)
-		default:
-			a.fatalf("Press(%q): %s", combo, unknownKey(ke.Name))
+	evs := a.comboEvents("Press", combo, keycombo.Press)
+	for _, e := range evs {
+		if e.Action == platform.KeyPress && a.keys[e.Code] {
+			a.fatalf("Press(%q): %s is held; let it go first with KeyUp", combo, e.Code)
 		}
 	}
 	for i, e := range evs {
@@ -75,6 +68,72 @@ func (a *App) Press(combo string) {
 		}
 		a.sendKey(e)
 	}
+}
+
+// KeyDown holds what [App.Press] presses, until [App.KeyUp]: a key that a game
+// or a camera reads while it is down.
+//
+//	app.KeyDown("w")
+//	app.Advance(time.Second)
+//	app.KeyUp("w")
+//
+// Several keys may be held at once, each with its KeyDown. A modifier that is
+// held this way does not change what the other keys send: "Shift+w" does. A key
+// that is held does not repeat.
+func (a *App) KeyDown(combo string) {
+	a.tb.Helper()
+	a.mustBeOpen()
+	evs := a.comboEvents("KeyDown", combo, keycombo.Down)
+	for _, e := range evs {
+		if a.keys[e.Code] {
+			a.fatalf("KeyDown(%q): %s is held already; let it go first with KeyUp", combo, e.Code)
+		}
+	}
+	for _, e := range evs {
+		if a.keys == nil {
+			a.keys = map[platform.KeyCode]bool{}
+		}
+		a.keys[e.Code] = true
+		a.sendKey(e)
+	}
+}
+
+// KeyUp lets go what [App.KeyDown] holds. The app hears nothing of it when the
+// window lost the focus meanwhile, as on a desktop: its keys went up then.
+func (a *App) KeyUp(combo string) {
+	a.tb.Helper()
+	a.mustBeOpen()
+	evs := a.comboEvents("KeyUp", combo, keycombo.Up)
+	for _, e := range evs {
+		if !a.keys[e.Code] {
+			a.fatalf("KeyUp(%q): %s is not held; hold it first with KeyDown(%q)", combo, e.Code, combo)
+		}
+	}
+	for _, e := range evs {
+		delete(a.keys, e.Code)
+		if !a.sh.closed && !a.win.Closed() && a.win.KeyHeld(e.Code) {
+			a.sendKey(e)
+		}
+	}
+}
+
+// comboEvents returns the events of combo for the method that f does.
+func (a *App) comboEvents(method, combo string, f func(string, platform.Flavor) ([]platform.KeyEvent, error)) []platform.KeyEvent {
+	a.tb.Helper()
+	evs, err := f(combo, a.cfg.flavor)
+	if err != nil {
+		var ke *keycombo.Error
+		errors.As(err, &ke)
+		switch ke.Kind {
+		case keycombo.NoKey:
+			a.fatalf("%s(%q): no key; give a key such as %[1]s(\"Enter\") or %[1]s(\"Control+s\")", method, combo)
+		case keycombo.NotModifier:
+			a.fatalf("%s(%q): %q is not a modifier; only the last part is a key, the others are \"Control\", \"Shift\", \"Alt\", \"Meta\" or \"ControlOrMeta\"", method, combo, ke.Name)
+		default:
+			a.fatalf("%s(%q): %s", method, combo, unknownKey(ke.Name))
+		}
+	}
+	return evs
 }
 
 // Type types text one character at a time, as key presses and releases

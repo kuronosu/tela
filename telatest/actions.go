@@ -232,6 +232,8 @@ func buttonName(b platform.PointerButton) string {
 	switch b {
 	case platform.ButtonSecondary:
 		return "secondary"
+	case platform.ButtonMiddle:
+		return "middle"
 	case platform.ButtonBack:
 		return "back"
 	case platform.ButtonForward:
@@ -524,22 +526,41 @@ func (a *App) RefusePointerLock(refuse bool) {
 	a.win.RefusePointerLock(refuse)
 }
 
-// MouseDown presses the primary button at the pointer's position (move it
-// first with MouseMove, Hover or Click).
-func (a *App) MouseDown() {
+// MouseDown presses a button, the primary one by default, at the pointer's
+// position (move it first with MouseMove, Hover or Click), and holds it until
+// MouseUp. Several may be held at once.
+func (a *App) MouseDown(button ...tela.MouseButton) {
 	a.tb.Helper()
 	a.mustBeOpen()
+	b := a.oneButton("MouseDown", button)
 	if !a.hasPos {
 		a.fatalf("MouseDown: the pointer is outside the window; move it first with MouseMove, Hover or Click")
 	}
-	a.down()
+	if a.held.Has(b) {
+		a.fatalf("the %s button is already pressed; release it with MouseUp first", buttonName(b))
+	}
+	a.held |= b.Mask()
+	a.pointer(platform.PointerDown, a.pos, b, a.held)
 }
 
-// MouseUp releases the primary button.
-func (a *App) MouseUp() {
+// MouseUp releases a button, the primary one by default.
+func (a *App) MouseUp(button ...tela.MouseButton) {
 	a.tb.Helper()
 	a.mustBeOpen()
-	a.up()
+	a.release(a.oneButton("MouseUp", button))
+}
+
+func (a *App) oneButton(method string, button []tela.MouseButton) platform.PointerButton {
+	a.tb.Helper()
+	switch {
+	case len(button) == 0:
+		return platform.ButtonPrimary
+	case len(button) > 1:
+		a.fatalf("%s takes one button; call it once for each", method)
+	case button[0] < tela.MouseButtonLeft || button[0] > tela.MouseButtonForward:
+		a.fatalf("%s(%d): no such button; use tela.MouseButtonLeft, tela.MouseButtonRight, tela.MouseButtonMiddle...", method, button[0])
+	}
+	return platform.PointerButton(button[0])
 }
 
 // DragOption configures [App.Drag], [App.DragBy] and [App.DragFromTo], and
