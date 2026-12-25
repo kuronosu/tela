@@ -72,7 +72,8 @@ import (
 // The first element mounted with AutoFocus(true) in a commit takes the
 // focus after the style phase of the frame that shows it (before layout
 // effects, like React's autoFocus at commit), unless another element
-// gained the focus between its mount and then. A focus change by a
+// gained the focus between its mount and then. The caret of a text field
+// is before its value, as a browser's. A focus change by a
 // Frame (fix-up, AutoFocus, scope restoration) fires its handlers inside
 // the frame; their state updates apply in the next one.
 //

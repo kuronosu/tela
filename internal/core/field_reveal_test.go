@@ -822,3 +822,25 @@ func TestIdleFrameLayoutEffect(t *testing.T) {
 		})
 	}
 }
+
+// AutoFocus puts the caret before the value a field appears with, as Chromium
+// 159 does for the autofocus of an input and of a textarea and for focus() from
+// a script. (React's inputs end up with it at the end because React sets their
+// value from a script.)
+func TestAutoFocusCaret(t *testing.T) {
+	for name, field := range map[string]Node{
+		"input":            input(Key("in"), AutoFocus(true), DefaultValue("hello")),
+		"controlled input": input(Key("in"), AutoFocus(true), FieldValue("hello")),
+		"textarea":         textarea(Key("in"), AutoFocus(true), DefaultValue("hello\nthere")),
+	} {
+		x := revealHarness(t, div(field), nil, 300, 100)
+		x.settle()
+		f := fieldOf(t, x.tree(), "in")
+		if x.tree().foc.el != f.el {
+			t.Fatalf("%s: not focused", name)
+		}
+		if s := f.ed.Selection(); s.Anchor.Offset != 0 || s.Focus.Offset != 0 {
+			t.Errorf("%s: the selection is %d to %d, want the caret at 0", name, s.Anchor.Offset, s.Focus.Offset)
+		}
+	}
+}
