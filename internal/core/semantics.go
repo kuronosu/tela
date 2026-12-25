@@ -1609,7 +1609,7 @@ func (t *Tree) stepNode(id semantics.NodeID, up bool) error {
 // SetNumberNode sets the range widget of node id to v, kept between its
 // AriaValueMin and AriaValueMax: a widget with OnSetNumber gets v there,
 // without taking the focus, as Chromium sets an <input type="range">; a text
-// field with the role spinbutton is filled with it (FillNode). A widget that
+// field with the role spinbutton and no OnSetNumber is filled with it (FillNode). A widget that
 // takes steps alone gives ErrNoAction, as does AriaReadOnly(true) and a v
 // that is not finite; a disabled one ErrNodeDisabled.
 func (t *Tree) SetNumberNode(id semantics.NodeID, v float64) error {
@@ -1635,7 +1635,7 @@ func (t *Tree) SetNumberNode(id semantics.NodeID, v float64) error {
 	if a != nil && a.rng.HasMin {
 		v = max(v, a.rng.Min)
 	}
-	if el.box.fld != nil {
+	if a == nil || a.w == nil || a.w.setNumber == nil {
 		return t.fillElement(el, jsNumberString(v))
 	}
 	a.w.setNumber(v)

@@ -1096,7 +1096,7 @@ func TestIncrementDecrementNode(t *testing.T) {
 
 // TestSetNumberNode: a widget with OnSetNumber takes a value at once, kept
 // in its range, without the focus; one without it, a read-only and a
-// disabled one take none, and a spinbutton field is filled with it.
+// disabled one take none, and a spinbutton field without it is filled.
 func TestSetNumberNode(t *testing.T) {
 	var keys []string
 	var got []float64
@@ -1110,9 +1110,11 @@ func TestSetNumberNode(t *testing.T) {
 		div(Role("slider"), AriaLabel("Off"), TabIndex(0), set, AriaDisabled(true)),
 		input(Role("spinbutton"), AriaLabel("Age"), minV, maxV),
 		input(Role("spinbutton"), AriaLabel("Fixed"), ReadOnly(true)),
+		input(Role("spinbutton"), AriaLabel("Own"), set, maxV),
 	))
 	for name, want := range map[string]bool{"slider/Steps": false, "slider/Volume": true, "separator/Split": true, "slider/RO": false,
-		"slider/Off": false, "spinbutton/Age": true, "spinbutton/Fixed": false} {
+		"slider/Off": false, "spinbutton/Age": true, "spinbutton/Fixed": false,
+		"spinbutton/Own": true} {
 		role, nm, _ := strings.Cut(name, "/")
 		if n := mustNode(t, tr, role, nm); n.Can(semantics.ActionSetNumber) != want {
 			t.Errorf("%s: set number %v, want %v", name, !want, want)
@@ -1121,7 +1123,8 @@ func TestSetNumberNode(t *testing.T) {
 	for _, c := range []struct {
 		role, name string
 		v, want    float64
-	}{{"slider", "Volume", 42.5, 42.5}, {"slider", "Volume", 1e9, 60}, {"slider", "Volume", -11, -10}, {"separator", "Split", 1e9, 1e9}} {
+	}{{"slider", "Volume", 42.5, 42.5}, {"slider", "Volume", 1e9, 60}, {"slider", "Volume", -11, -10}, {"separator", "Split", 1e9, 1e9},
+		{"spinbutton", "Own", 1e9, 60}} {
 		got = got[:0]
 		if err := tr.SetNumberNode(mustNode(t, tr, c.role, c.name).ID, c.v); err != nil || len(got) != 1 || got[0] != c.want {
 			t.Errorf("%s set to %v: got %v (%v), want %v", c.name, c.v, got, err, c.want)

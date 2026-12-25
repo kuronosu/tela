@@ -146,6 +146,8 @@ func TestElements(t *testing.T) {
 		{"block in a button", Button(Div(Role("group"), Text("a"))), `<button type="button"><span class="tela-block" role="group">a</span></button>`},
 		{"disabled", Button(Disabled(true), Text("a")), `<button type="button" disabled>a</button>`},
 		{"field", Input(Type("email"), Value("a@b"), Placeholder("P"), AriaRequired(true)), `<input aria-required="true" type="email" value="a@b" placeholder="P">`},
+		{"number", Input(Type("number"), Value("12.5")), `<input type="number" value="12.5">`},
+		{"number of a language", Input(Type("number"), Value("1,250")), `<input inputmode="decimal" value="1,250">`},
 		{"password", Input(Type("password"), Value("secret")), `<input type="password">`},
 		{"textarea", Textarea(DefaultValue("\nx</textarea>"), Rows(3)), "<textarea rows=\"3\">\n\nx&lt;/textarea&gt;</textarea>"},
 		{"label", Div(Label(For("n"), Text("N")), Input(ID("n"))), `<div><label for="n">N</label><input id="n"></div>`},

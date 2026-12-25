@@ -15,6 +15,41 @@ func Inside(r, scope ElementRef) bool {
 	return el != nil && in != nil && isInside(el, in)
 }
 
+// Reaches reports whether the point (x, y) of the window is on the element of r,
+// or on what is inside it, which may reach out of its box.
+func Reaches(r ElementRef, x, y float32) bool {
+	el := r.element()
+	if el == nil {
+		return false
+	}
+	hit := el.tree.HitTest(x, y)
+	return hit != nil && isInside(hit, el)
+}
+
+// FieldOf returns the first text field inside the element of r, the zero ref for
+// none: for a component whose Input may have an h.Ref of the app, the only one an
+// element takes.
+func FieldOf(r ElementRef) ElementRef {
+	var find func(el *Element) *Element
+	find = func(el *Element) *Element {
+		if textField(el) != nil {
+			return el
+		}
+		for _, c := range el.children {
+			if f := find(c); f != nil {
+				return f
+			}
+		}
+		return nil
+	}
+	if el := r.element(); el != nil {
+		if f := find(el); f != nil {
+			return ElementRef{&elemRef{el: f}}
+		}
+	}
+	return ElementRef{}
+}
+
 // FirstOf returns the index of the ref whose element comes first in the tree,
 // -1 when none is mounted.
 func FirstOf(refs []ElementRef) int {

@@ -328,14 +328,16 @@ func (p *presser) fireEnd(in input, wasPressed bool, cont *bool) {
 }
 
 // isOver reports whether a window point is over the element's bounds
-// (React Aria's isOverTarget). A ref that is attached to nothing counts as
-// over, so a misplaced ref degrades to a press that never leaves.
+// (React Aria's isOverTarget), or over a part of it that reaches out of them,
+// where a press may begin too (the larger target of a small button). A ref that
+// is attached to nothing counts as over, so a misplaced ref degrades to a press
+// that never leaves.
 func (p *presser) isOver(x, y float32) bool {
 	b := p.ref.Bounds()
 	if b.Width == 0 && b.Height == 0 {
 		return true
 	}
-	return b.Contains(x, y)
+	return b.Contains(x, y) || core.Reaches(p.ref, x, y)
 }
 
 func (p *presser) onPointerDown(e tela.PointerEvent) {

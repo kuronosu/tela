@@ -640,7 +640,11 @@ func (e *emitter) field(n *core.MarkupNode, tag string, r *rule, form *sentTo) (
 		}
 	}
 	if tag == "input" {
-		if f.Type != "" && f.Type != "text" {
+		if _, err := strconv.ParseFloat(value, 64); f.Type == "number" && value != "" && err != nil {
+			// A browser empties a number field with a text that is not its own
+			// way to write one, such as the 1,250 of kit.NumberInput.
+			e.attr("inputmode", "decimal")
+		} else if f.Type != "" && f.Type != "text" {
 			e.attr("type", f.Type)
 		}
 		if value != "" {
