@@ -763,11 +763,8 @@ func (c *conv) spanStyle(t *telem, vp viewport) *tspan {
 			if !ok {
 				continue
 			}
-			if l.u == uPercent {
-				sp.shifts = append(sp.shifts, bshift{v: float32(float64(k.st.fontSize) * float64(l.v) / 100)})
-			} else {
-				sp.shifts = append(sp.shifts, bshift{v: l.resolve(axisX, vp, k.st.fonts())})
-			}
+			// Percentages are of the font size.
+			sp.shifts = append(sp.shifts, bshift{v: l.resolve(axisX, viewport{w: k.st.fontSize}, k.st.fonts())})
 		}
 	}
 	sp.letterSpacing = c.spacing(a, tLetterSpacing, &st, vp)
@@ -898,7 +895,7 @@ func fontOf(t *telem) fontSpec {
 		f.smallCaps = v == "small-caps"
 	}
 	if v, _, ok := a.find(tKerning); ok {
-		if l, ok := parseLength(v); ok && l.v == 0 {
+		if l, ok := parseLength(v); ok && l == (length{u: l.u}) {
 			f.kerning = false
 		}
 	}

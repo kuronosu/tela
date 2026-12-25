@@ -167,6 +167,7 @@ type decls struct {
 	maskMode uint8
 	bg       colorVal
 	hasBG    bool
+	geom     *geomDecls // nil: none (cssgeom.go)
 
 	// mix-blend-mode and isolation (CSS only, as usvg reads them).
 	blend   gfx.BlendMode
@@ -237,6 +238,8 @@ func (d *decls) declareAny(name, value string) {
 		d.declare(p, value)
 	} else if p, ok := textPropNames[name]; ok {
 		d.declareText(p, value)
+	} else if p, ok := geomNames[name]; ok {
+		d.declareGeom(p, value)
 	} else if extraProps[name] {
 		d.declareExtra(name, value)
 	} else if name == "font" {
@@ -301,6 +304,16 @@ func (d *decls) declareExtra(name, value string) {
 	case "background-color":
 		if c, ok := parseColor(value); ok {
 			d.bg, d.hasBG = c, true
+		}
+	case "background":
+		if c, ok := parseBackground(value); ok {
+			d.bg, d.hasBG = c, true
+		}
+	case "mask-image":
+		if id, ok := parseMaskImage(strings.TrimSpace(value)); ok {
+			d.mask = id
+			d.set |= 1 << pMask
+			d.inherit &^= 1 << pMask
 		}
 	}
 }
@@ -372,16 +385,16 @@ func (d *decls) declare(p prop, value string) {
 		}
 	case pStrokeWidth:
 		d.strokeWidth, ok = parseLength(value)
-		ok = ok && d.strokeWidth.v >= 0
+		ok = ok && !d.strokeWidth.negative()
 	case pStrokeDashoffset:
 		d.dashOffset, ok = parseLength(value)
 	case pFontSize:
 		if f, named := namedFontSize(value); named {
-			d.fontSize = length{float32(f), uScale}
+			d.fontSize = length{v: float32(f), u: uScale}
 			break
 		}
 		d.fontSize, ok = parseLength(value)
-		ok = ok && d.fontSize.v >= 0
+		ok = ok && !d.fontSize.negative()
 	case pStrokeLinecap:
 		switch value {
 		case "butt":
@@ -472,7 +485,9 @@ func (d *decls) declare(p prop, value string) {
 		default:
 			ok = false
 		}
-	case pClipPath, pMask:
+	case pMask:
+		d.mask, d.maskMode, ok = parseMask(value)
+	case pClipPath:
 		id := "" // none
 		if value != "none" {
 			var rest string
@@ -482,11 +497,7 @@ func (d *decls) declare(p prop, value string) {
 				id = "\x00" // an external reference: valid, matches no element
 			}
 		}
-		if p == pClipPath {
-			d.clipPath = id
-		} else {
-			d.mask = id
-		}
+		d.clipPath = id
 	}
 	if !ok {
 		*d = saved
@@ -507,7 +518,7 @@ func parseDashArray(s string) ([]length, bool) {
 	i := skipSpace(s, 0)
 	for i < len(s) {
 		l, j, ok := scanLength(s, i)
-		if !ok || l.v < 0 || len(out) >= 1024 {
+		if !ok || l.negative() || len(out) >= 1024 {
 			return nil, false
 		}
 		out = append(out, l)
@@ -576,7 +587,7 @@ func initialStyle() style {
 		fill:          paintDecl{kind: paintColor, color: gfx.Black},
 		fillOpacity:   1,
 		strokeOpacity: 1,
-		strokeWidth:   length{1, uNone},
+		strokeWidth:   length{v: 1, u: uNone},
 		miterlimit:    gfx.DefaultMiterLimit,
 		color:         gfx.Black,
 		fontSize:      defaultFontSize,
@@ -616,8 +627,8 @@ func cascade(d *decls, parent *style, isRoot bool) style {
 			s.fontSize = float32(float64(d.fontSize.v) * float64(parent.fontSize) / 100)
 		case uScale:
 			s.fontSize = float32(float64(d.fontSize.v) * float64(parent.fontSize))
-		default:
-			s.fontSize = d.fontSize.resolve(axisX, viewport{}, parent.fonts())
+		default: // a percentage in a calc() is of the parent's size
+			s.fontSize = d.fontSize.clampLow(axisX, viewport{w: parent.fontSize}, parent.fonts())
 		}
 	}
 	if isRoot {
@@ -755,8 +766,12 @@ func absLength(l length, f fonts) length {
 	switch l.u {
 	case uPercent, uNone:
 		return l
+	case uCalc:
+		pct := l.sum.pct
+		l.sum.pct = 0
+		return length{v: l.resolve(axisX, viewport{}, f), u: uCalc, sum: calcSum{pct: pct}}
 	}
-	return length{l.resolve(axisX, viewport{}, f), uNone}
+	return length{v: l.resolve(axisX, viewport{}, f), u: uNone}
 }
 
 func (s *style) fonts() fonts { return fonts{s.fontSize, s.rootFontSize} }

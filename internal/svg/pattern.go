@@ -129,8 +129,8 @@ func (c *conv) pattern(e *element, bbox gfx.Rect, alpha float32, vp viewport) (p
 			return 0
 		}
 		l, _ := parseLength(v)
-		if bboxUnits && l.u == uPercent {
-			return l.v / 100
+		if bboxUnits {
+			return l.fraction(fontSize)
 		}
 		return l.resolve(ax, vp, fontSize)
 	}

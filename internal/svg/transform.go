@@ -16,20 +16,31 @@ import (
 // viewport (view-box, the initial value), or the element's bounding box
 // (fill-box), whose corner is then the origin's zero, as in Chromium.
 
-// cssTransform is a parsed transform: t, and what percentages of the
-// reference box add to its translation. pct maps the box's size / 100.
+// cssTransform is a parsed transform: t, or fns when it depends on the
+// reference box or on a font (t is then the one of a box without size and
+// the default font, which is enough to estimate the work of drawing).
 type cssTransform struct {
-	t   gfx.Affine
-	pct [4]float32
+	t     gfx.Affine
+	fns   []cssFn
+	solid bool // fns have 3D functions
 }
 
-// in returns the transform for a reference box of w by h.
-func (t *cssTransform) in(w, h float32) gfx.Affine {
-	m := t.t
-	if t.pct != [4]float32{} {
-		x, y := w/100, h/100
-		m[4] += float32(t.pct[0]*x) + float32(t.pct[2]*y)
-		m[5] += float32(t.pct[1]*x) + float32(t.pct[3]*y)
+// in returns the transform for a reference box of the size of vp.
+func (t *cssTransform) in(vp viewport, f fonts) gfx.Affine {
+	switch {
+	case t.fns == nil:
+		return t.t
+	case t.solid:
+		m := identity3
+		for i := range t.fns {
+			k := t.fns[i].solid3(vp, f)
+			m = m.mul(&k)
+		}
+		return gfx.Affine{float32(m[0][0]), float32(m[0][1]), float32(m[1][0]), float32(m[1][1]), float32(m[3][0]), float32(m[3][1])}
+	}
+	m := gfx.Identity
+	for i := range t.fns {
+		m = m.Mul(t.fns[i].flat(vp, f))
 	}
 	return m
 }
@@ -48,7 +59,7 @@ func elemTransform(e *element, vp viewport, f fonts, box func() (gfx.Rect, bool)
 		b, _ := box()
 		vp, at = viewport{b.Width(), b.Height()}, gfx.Pt(b.X0, b.Y0)
 	}
-	m := aboutOrigin(e, t.in(vp.w, vp.h), vp, f, at)
+	m := aboutOrigin(e, t.in(vp, f), vp, f, at)
 	return m, m != gfx.Identity
 }
 
@@ -106,11 +117,11 @@ func aboutOrigin(e *element, t gfx.Affine, vp viewport, f fonts, at gfx.Point) g
 // the keywords left, center, right, top and bottom); the z offset is
 // ignored.
 func parseTransformOrigin(s string) ([2]length, bool) {
-	f := strings.Fields(s)
+	f := splitTop(s, cssSpace)
 	if len(f) == 0 || len(f) > 3 {
 		return [2]length{}, false
 	}
-	center := length{50, uPercent}
+	center := length{v: 50, u: uPercent}
 	type val struct {
 		l       length
 		kw      string // "" for a length
@@ -120,13 +131,13 @@ func parseTransformOrigin(s string) ([2]length, bool) {
 	parse := func(s string) (val, bool) {
 		switch strings.ToLower(s) {
 		case "left":
-			return val{l: length{0, uPercent}, kw: "left", isXOnly: true}, true
+			return val{l: length{v: 0, u: uPercent}, kw: "left", isXOnly: true}, true
 		case "right":
-			return val{l: length{100, uPercent}, kw: "right", isXOnly: true}, true
+			return val{l: length{v: 100, u: uPercent}, kw: "right", isXOnly: true}, true
 		case "top":
-			return val{l: length{0, uPercent}, kw: "top", isYOnly: true}, true
+			return val{l: length{v: 0, u: uPercent}, kw: "top", isYOnly: true}, true
 		case "bottom":
-			return val{l: length{100, uPercent}, kw: "bottom", isYOnly: true}, true
+			return val{l: length{v: 100, u: uPercent}, kw: "bottom", isYOnly: true}, true
 		case "center":
 			return val{l: center, kw: "center"}, true
 		}
@@ -148,7 +159,7 @@ func parseTransformOrigin(s string) ([2]length, bool) {
 		return [2]length{}, false
 	}
 	if len(f) == 3 {
-		if z, ok := parseLength(f[2]); !ok || z.u == uPercent {
+		if z, ok := parseLength(f[2]); !ok || !z.isAbsolute() {
 			return [2]length{}, false
 		}
 	}
@@ -167,215 +178,299 @@ func parseTransformOrigin(s string) ([2]length, bool) {
 
 // parseCSSTransform parses the transform property in CSS syntax: none or
 // a list of transform functions whose arguments are separated by commas
-// and may have units (px for lengths, percentages in translations; deg,
-// grad, rad or turn for angles). SVG's own syntax, which CSS does not
-// accept in places (rotate with a center, arguments without commas), is
-// accepted as well. Of the 3D functions, those with a 2D equivalent are
-// read: an element of an SVG is flat.
+// and may have units (lengths and percentages in translations; deg, grad,
+// rad or turn for angles) or be a calc(). SVG's own syntax, which CSS does
+// not accept in places (rotate with a center, arguments without commas),
+// is accepted as well. An element of an SVG is flat: of a list with 3D
+// functions what stays is the 2D part of their product, without the
+// perspective (Blink's AffineTransform::FromTransform).
 func parseCSSTransform(s string) (cssTransform, bool) {
 	none := cssTransform{t: gfx.Identity}
 	s = strings.TrimSpace(s)
 	if strings.EqualFold(s, "none") {
 		return none, true
 	}
-	m := none
-	i := 0
-	for i < len(s) {
-		i = skipSpace(s, i)
-		if i == len(s) {
-			break
-		}
+	var m cssTransform
+	relative := false
+	for i := skipSpace(s, 0); i < len(s); i = skipSpace(s, i) {
 		j := i
 		for j < len(s) && (s[j] >= 'a' && s[j] <= 'z' || s[j] >= 'A' && s[j] <= 'Z' || s[j] == '3') {
 			j++
 		}
-		name := strings.ToLower(s[i:j])
-		if j >= len(s) || s[j] != '(' {
+		if j >= len(s) || s[j] != '(' || len(m.fns) >= maxTransformFns {
 			return none, false
 		}
-		end := strings.IndexByte(s[j:], ')')
-		if end < 0 {
-			return none, false
-		}
-		var args []float32
-		var units []string
-		for _, a := range strings.FieldsFunc(s[j+1:j+end], func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r' }) {
-			v, k, ok := scanNumber(a, 0)
+		fn := cssFn{name: strings.ToLower(s[i:j])}
+		for i = skipSpace(s, j+1); ; i = skipSep(s, i) {
+			if i >= len(s) || len(fn.args) > 16 {
+				return none, false
+			}
+			if s[i] == ')' {
+				i++
+				break
+			}
+			a, k, ok := scanArg(s, i)
 			if !ok {
 				return none, false
 			}
-			args = append(args, float32(v))
-			units = append(units, strings.ToLower(a[k:]))
+			fn.args, i = append(fn.args, a), k
 		}
-		var ok bool
-		if name, args, units, ok = flatTransform(name, args, units); !ok {
+		if !fn.valid() {
 			return none, false
 		}
-		// The percentages of a translation, apart.
-		var px, py float32
-		for k := range args {
-			if units[k] != "%" {
-				continue
+		relative = relative || fn.relative()
+		m.solid = m.solid || fn.solid()
+		m.fns = append(m.fns, fn)
+	}
+	if len(m.fns) == 0 {
+		return none, true
+	}
+	m.t = m.in(viewport{}, fonts{defaultFontSize, defaultFontSize})
+	if !relative {
+		m.fns = nil
+	}
+	return m, m.t.IsFinite()
+}
+
+// maxTransformFns bounds the functions of a transform list.
+const maxTransformFns = 256
+
+// cssFn is a transform function with its arguments.
+type cssFn struct {
+	name string
+	args []cssArg
+}
+
+// cssArg is a number (kind calcNumber), a length (l) or an angle, in
+// degrees, as written: with a unit or not, or in a calc().
+type cssArg struct {
+	kind calcKind
+	v    float32
+	l    length
+	pct  bool // a percentage alone
+}
+
+// scanArg scans an argument of a transform function at s[i:].
+func scanArg(s string, i int) (cssArg, int, bool) {
+	if isCalc(s, i) {
+		c, j, ok := scanCalc(s, i)
+		l, _ := c.length()
+		return cssArg{kind: c.kind, v: float32(c.v), l: l}, j, ok
+	}
+	v, j, ok := scanNumber(s, i)
+	if !ok {
+		return cssArg{}, i, false
+	}
+	k := unitEnd(s, j)
+	unit := strings.ToLower(s[j:k])
+	if deg, ok := angleUnits[unit]; ok {
+		return cssArg{kind: calcAngle, v: float32(float64(float32(v)) * deg)}, k, true
+	}
+	if unit == "" {
+		return cssArg{v: float32(v), l: length{v: float32(v)}}, k, true
+	}
+	u, ok := units[unit]
+	return cssArg{kind: calcLength, v: float32(v), l: length{v: float32(v), u: u}, pct: u == uPercent}, k, ok
+}
+
+// Argument types of the transform functions.
+const (
+	argNumber  = 'n'
+	argFactor  = 'f' // a number or a percentage
+	argAngle   = 'a' // an angle; a number is degrees (SVG)
+	argAngle3  = 'A' // an angle, or 0
+	argLength  = 'l' // a length or a percentage; a number is px (SVG)
+	argLength3 = 'L' // a length, or 0
+	argDepth   = 'd' // a length, 0 or more
+)
+
+// cssFns gives the arguments of each function: a letter each, and after a
+// '|' the ones that may be left out. A second list, after a '/', is SVG's.
+var cssFns = map[string]string{
+	"matrix": "nnnnnn", "translate": "l|l", "translatex": "l", "translatey": "l",
+	"scale": "f|f", "scalex": "f", "scaley": "f", "rotate": "a/all", "skew": "a|a", "skewx": "a", "skewy": "a",
+	"translatez": "L", "translate3d": "llL", "scalez": "f", "scale3d": "fff", "rotatez": "A",
+	"rotatex": "A", "rotatey": "A", "rotate3d": "nnnA", "perspective": "d", "matrix3d": "nnnnnnnnnnnnnnnn",
+}
+
+func (f *cssFn) valid() bool {
+	sig, ok := cssFns[f.name]
+	if !ok {
+		return false
+	}
+	sig, other, _ := strings.Cut(sig, "/")
+	if other != "" && len(f.args) == len(other) {
+		sig = other
+	}
+	req, opt, _ := strings.Cut(sig, "|")
+	if len(f.args) < len(req) || len(f.args) > len(req)+len(opt) {
+		return false
+	}
+	for i := range f.args {
+		a := &f.args[i]
+		zero := a.kind == calcNumber && a.v == 0
+		switch (req + opt)[i] {
+		case argNumber:
+			ok = a.kind == calcNumber
+		case argFactor:
+			if ok = a.kind == calcNumber || a.pct; a.pct {
+				a.v /= 100
 			}
-			switch {
-			case name == "scale" || name == "scalex" || name == "scaley":
-				args[k] /= 100
-			case k == 0 && (name == "translate" || name == "translatex"):
-				px, args[k] = args[k], 0
-			case name == "translatey" || name == "translate" && k == 1:
-				py, args[k] = args[k], 0
-			default:
-				return none, false
-			}
-			units[k] = ""
+		case argAngle:
+			ok = a.kind != calcLength
+		case argAngle3:
+			ok = a.kind == calcAngle || zero
+		case argLength:
+			ok = a.kind != calcAngle
+		case argLength3:
+			ok = a.kind == calcLength && a.l.isAbsolute() || zero
+		case argDepth:
+			ok = a.kind == calcLength && a.l.isAbsolute() && !a.l.negative() || zero
 		}
-		t, ok := cssTransformOf(name, args, units)
 		if !ok {
-			return none, false
+			return false
 		}
-		m.pct[0] += float32(m.t[0] * px)
-		m.pct[1] += float32(m.t[1] * px)
-		m.pct[2] += float32(m.t[2] * py)
-		m.pct[3] += float32(m.t[3] * py)
-		m.t = m.t.Mul(t)
-		i = j + end + 1
 	}
-	return m, true
+	return true
 }
 
-// flatTransform returns the 2D function that a 3D transform function is
-// the same as for something flat, and other functions as they are. ok is
-// false for those that turn it out of its plane, and for invalid ones.
-func flatTransform(name string, a []float32, units []string) (string, []float32, []string, bool) {
-	n := len(a)
-	number := func(i int) bool { return units[i] == "" || units[i] == "%" }
-	angle := func(i int) bool { return units[i] != "" && units[i] != "%" || a[i] == 0 }
-	length := func(i int) bool { return units[i] == "px" || units[i] == "" && a[i] == 0 }
-	switch name {
-	case "rotatez":
-		return "rotate", a, units, n == 1 && angle(0)
-	case "rotate3d":
-		if n != 4 || a[0] != 0 || a[1] != 0 || units[0] != "" || units[1] != "" || units[2] != "" || !angle(3) {
-			return name, a, units, false
-		}
-		// The axis is a direction; none is no rotation.
-		v := a[3]
-		switch {
-		case a[2] < 0:
-			v = -v
-		case a[2] == 0:
-			v = 0
-		}
-		return "rotate", []float32{v}, units[3:], true
-	case "translate3d":
-		if n != 3 || !length(2) {
-			return name, a, units, false
-		}
-		return "translate", a[:2], units[:2], true
-	case "translatez":
-		return "translate", []float32{0}, []string{""}, n == 1 && length(0)
-	case "scale3d":
-		if n != 3 || !number(2) {
-			return name, a, units, false
-		}
-		return "scale", a[:2], units[:2], true
-	case "scalez":
-		return "scale", []float32{1}, []string{""}, n == 1 && number(0)
-	case "matrix3d":
-		if n != 16 {
-			return name, a, units, false
-		}
-		for i, v := range a {
-			switch i {
-			case 0, 1, 4, 5, 12, 13: // the 2D matrix
-				continue
-			case 10, 14: // the scale and the translation along z
-				continue
-			}
-			want := float32(0)
-			if i == 15 {
-				want = 1
-			}
-			if v != want || units[i] != "" {
-				return name, a, units, false
+// relative reports whether f depends on the reference box or on a font.
+func (f *cssFn) relative() bool {
+	for i, a := range f.args {
+		// (Percentages of factors are numbers by now.)
+		if strings.HasPrefix(f.name, "translate") || f.name == "rotate" && i > 0 {
+			switch a.l.u {
+			case uPercent, uEm, uEx, uRem, uCalc:
+				return true
 			}
 		}
-		return "matrix", []float32{a[0], a[1], a[4], a[5], a[12], a[13]}, make([]string, 6), true
 	}
-	return name, a, units, true
+	return false
 }
 
-// cssTransformOf returns the transform of one CSS transform function.
-func cssTransformOf(name string, a []float32, units []string) (gfx.Affine, bool) {
-	length := func(i int) bool { return units[i] == "" || units[i] == "px" }
-	angle := func(i int) (float32, bool) {
-		switch units[i] {
-		case "deg", "":
-			return a[i], true
-		case "grad":
-			return float32(float64(a[i]) * 0.9), true
-		case "rad":
-			return float32(float64(a[i]) * (180 / math.Pi)), true
-		case "turn":
-			return float32(float64(a[i]) * 360), true
-		}
-		return 0, false
+// solid reports a function that may turn a list out of its plane, or that
+// only shows after one that does.
+func (f *cssFn) solid() bool {
+	switch f.name {
+	case "rotatex", "rotatey", "rotate3d", "matrix3d", "translatez", "translate3d", "scalez", "scale3d":
+		return true
 	}
-	for i := range a {
-		switch name {
-		case "rotate", "skew", "skewx", "skewy":
-			if i == 0 || name == "skew" {
-				if _, ok := angle(i); !ok {
-					return gfx.Identity, false
-				}
-				continue
-			}
-		case "scale", "scalex", "scaley", "matrix":
-			if units[i] != "" {
-				return gfx.Identity, false
-			}
-			continue
+	return false
+}
+
+// flat returns the transform of a 2D function, with its lengths in vp and f.
+func (f *cssFn) flat(vp viewport, fs fonts) gfx.Affine {
+	a := f.args
+	x := func(i int) float32 { return a[i].l.resolve(axisX, vp, fs) }
+	y := func(i int) float32 { return a[i].l.resolve(axisY, vp, fs) }
+	switch f.name {
+	case "matrix":
+		return gfx.Affine{a[0].v, a[1].v, a[2].v, a[3].v, a[4].v, a[5].v}
+	case "translate":
+		if len(a) == 1 {
+			return gfx.Translate(x(0), 0)
 		}
-		if !length(i) {
-			return gfx.Identity, false
-		}
-	}
-	n := len(a)
-	switch name {
+		return gfx.Translate(x(0), y(1))
 	case "translatex":
-		if n == 1 {
-			return gfx.Translate(a[0], 0), true
-		}
+		return gfx.Translate(x(0), 0)
 	case "translatey":
-		if n == 1 {
-			return gfx.Translate(0, a[0]), true
+		return gfx.Translate(0, y(0))
+	case "scale":
+		if len(a) == 1 {
+			return gfx.Scale(a[0].v, a[0].v)
 		}
+		return gfx.Scale(a[0].v, a[1].v)
 	case "scalex":
-		if n == 1 {
-			return gfx.Scale(a[0], 1), true
-		}
+		return gfx.Scale(a[0].v, 1)
 	case "scaley":
-		if n == 1 {
-			return gfx.Scale(1, a[0]), true
+		return gfx.Scale(1, a[0].v)
+	case "rotate", "rotatez":
+		if len(a) == 3 {
+			c := gfx.Pt(x(1), y(2))
+			return gfx.Translate(c.X, c.Y).Mul(rotateDeg(a[0].v)).Mul(gfx.Translate(-c.X, -c.Y))
 		}
-	case "rotate", "skewx", "skewy":
-		if n >= 1 {
-			d, _ := angle(0)
-			a[0] = d
+		return rotateDeg(a[0].v)
+	case "skew", "skewx":
+		t := gfx.Affine{1, 0, tanDeg(a[0].v), 1, 0, 0}
+		if len(a) == 2 {
+			t[1] = tanDeg(a[1].v)
 		}
-		return transformOf(map[string]string{"rotate": "rotate", "skewx": "skewX", "skewy": "skewY"}[name], a)
-	case "skew":
-		if n == 1 || n == 2 {
-			dx, _ := angle(0)
-			t := gfx.Affine{1, 0, tanDeg(dx), 1, 0, 0}
-			if n == 2 {
-				dy, _ := angle(1)
-				t[1] = tanDeg(dy)
+		return t
+	case "skewy":
+		return gfx.Affine{1, tanDeg(a[0].v), 0, 1, 0, 0}
+	}
+	return gfx.Identity // perspective
+}
+
+// mat3 is a 3D transform without its perspective row, as the columns of a
+// 3x4 matrix.
+type mat3 [4][3]float64
+
+var identity3 = mat3{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {}}
+
+func (a *mat3) mul(b *mat3) mat3 {
+	var m mat3
+	for c := range m {
+		for r := range m[c] {
+			v := float64(a[0][r]*b[c][0]) + float64(a[1][r]*b[c][1]) + float64(a[2][r]*b[c][2])
+			if c == 3 {
+				v += a[3][r]
 			}
-			return t, true
+			m[c][r] = v
+		}
+	}
+	return m
+}
+
+// solid3 returns the transform of any function.
+func (f *cssFn) solid3(vp viewport, fs fonts) mat3 {
+	a, m := f.args, identity3
+	z := func(i int) float64 { return float64(a[i].l.resolve(axisX, viewport{}, fs)) }
+	switch f.name {
+	case "translatez":
+		m[3][2] = z(0)
+	case "translate3d":
+		m[3] = [3]float64{float64(a[0].l.resolve(axisX, vp, fs)), float64(a[1].l.resolve(axisY, vp, fs)), z(2)}
+	case "scalez":
+		m[2][2] = float64(a[0].v)
+	case "scale3d":
+		m[0][0], m[1][1], m[2][2] = float64(a[0].v), float64(a[1].v), float64(a[2].v)
+	case "rotatex":
+		return turn3(1, 0, 0, a[0].v)
+	case "rotatey":
+		return turn3(0, 1, 0, a[0].v)
+	case "rotate3d":
+		return turn3(float64(a[0].v), float64(a[1].v), float64(a[2].v), a[3].v)
+	case "matrix3d":
+		for i := range m {
+			for j := range m[i] {
+				m[i][j] = float64(a[4*i+j].v)
+			}
 		}
 	default:
-		return transformOf(name, a)
+		t := f.flat(vp, fs)
+		m[0][0], m[0][1], m[1][0], m[1][1] = float64(t[0]), float64(t[1]), float64(t[2]), float64(t[3])
+		m[3][0], m[3][1] = float64(t[4]), float64(t[5])
 	}
-	return gfx.Identity, false
+	return m
+}
+
+// turn3 returns a rotation about the axis (x, y, z), a direction; none is no
+// rotation (CSS Transforms 2, section 14).
+func turn3(x, y, z float64, deg float32) mat3 {
+	l := math.Sqrt(float64(x*x) + float64(y*y) + float64(z*z))
+	if l == 0 {
+		return identity3
+	}
+	x, y, z = x/l, y/l, z/l
+	s32, c32 := sinCosDeg(deg)
+	s, c := float64(s32), float64(c32)
+	k := 1 - c
+	xy, xz, yz := float64(float64(x*y)*k), float64(float64(x*z)*k), float64(float64(y*z)*k)
+	return mat3{
+		{float64(float64(x*x)*k) + c, xy + float64(z*s), xz - float64(y*s)},
+		{xy - float64(z*s), float64(float64(y*y)*k) + c, yz + float64(x*s)},
+		{xz + float64(y*s), yz - float64(x*s), float64(float64(z*z)*k) + c},
+		{},
+	}
 }

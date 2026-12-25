@@ -118,6 +118,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `update.Check` removes the downloads of other releases that were never applied, a day after them; they stayed in the cache.
 - A drag that rests near the edge of a list, which scrolls it, goes over the rows that come under it: they get `OnDragEnter`, `OnDragOver` and `OnDragLeave`, the cursor says whether they take it, and a field shows its drop caret, without moving the pointer. Over an `Input` with long text near the edge of a list, the list scrolls too.
 - An `Input` narrower than its default width no longer makes the box around it scroll sideways.
+- SVG: the geometry properties of CSS (`r`, `width`, `d`, ...) beat the attributes, as in browsers; `calc()` is read in every length, attributes included; CSS transforms take `em`, `rem`, `calc()` and 3D functions, of which the flat part is drawn; `mask-image: url()`, the `mask` shorthand with a position, a size or `no-repeat`, and the color of the root's `background` work; an entity may hold other entities, within the limits against hostile files; and sibling selectors no longer end in `ErrTooComplex` with thousands of siblings.
 
 ## [0.14.17] - 2026-12-24
 

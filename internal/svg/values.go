@@ -142,12 +142,36 @@ const (
 	uPt
 	uPc
 	uScale // a factor of the parent's font size (font-size keywords)
+	uCalc  // a calc(): px, and a relative part in sum
 )
 
 // length is a number with a unit, as written.
 type length struct {
-	v float32
-	u unit
+	v   float32
+	u   unit
+	sum calcSum // uCalc
+}
+
+// negative reports a length that a property without negative values
+// rejects. A calc() is in range as written: clampLow takes its result to 0.
+func (l length) negative() bool { return l.u != uCalc && l.v < 0 }
+
+// clampLow is resolve for a property without negative values.
+func (l length) clampLow(ax axis, vp viewport, f fonts) float32 {
+	v := l.resolve(ax, vp, f)
+	if l.u == uCalc && v < 0 {
+		return 0
+	}
+	return v
+}
+
+// fraction returns l as a fraction of a bounding box, percentages divided
+// by 100; f resolves the units that make little sense there.
+func (l length) fraction(f fonts) float32 {
+	if l.u == uPercent {
+		return l.v / 100
+	}
+	return l.resolve(axisX, viewport{1, 1}, f)
 }
 
 var units = map[string]unit{
@@ -157,22 +181,27 @@ var units = map[string]unit{
 
 // scanLength scans a length at s[i:].
 func scanLength(s string, i int) (length, int, bool) {
+	if isCalc(s, i) {
+		c, j, ok := scanCalc(s, i)
+		if !ok {
+			return length{}, i, false
+		}
+		l, ok := c.length()
+		return l, j, ok
+	}
 	v, j, ok := scanNumber(s, i)
 	if !ok {
 		return length{}, i, false
 	}
-	k := j
-	for k < len(s) && (s[k] == '%' || s[k] >= 'a' && s[k] <= 'z' || s[k] >= 'A' && s[k] <= 'Z') {
-		k++
-	}
+	k := unitEnd(s, j)
 	if k == j {
-		return length{float32(v), uNone}, j, true
+		return length{v: float32(v), u: uNone}, j, true
 	}
 	u, ok := units[strings.ToLower(s[j:k])]
 	if !ok {
 		return length{}, i, false
 	}
-	return length{float32(v), u}, k, true
+	return length{v: float32(v), u: u}, k, true
 }
 
 // parseLength parses a whole value as one length.
@@ -223,10 +252,7 @@ type fonts struct{ em, rem float32 }
 // resolve converts l to user units.
 func (l length) resolve(ax axis, vp viewport, f fonts) float32 {
 	fontSize := f.em
-	switch l.u {
-	case uNone, uPx:
-		return l.v
-	case uPercent:
+	percent := func(p float32) float32 {
 		var ref float32
 		switch ax {
 		case axisX:
@@ -236,7 +262,15 @@ func (l length) resolve(ax axis, vp viewport, f fonts) float32 {
 		default:
 			ref = vp.diag()
 		}
-		return float32(float64(l.v) * float64(ref) / 100)
+		return float32(float64(p) * float64(ref) / 100)
+	}
+	switch l.u {
+	case uNone, uPx:
+		return l.v
+	case uPercent:
+		return percent(l.v)
+	case uCalc:
+		return l.v + percent(l.sum.pct) + float32(l.sum.em*f.em) + float32(l.sum.rem*f.rem)
 	case uEm:
 		return float32(l.v * fontSize)
 	case uEx:
@@ -259,7 +293,7 @@ func (l length) resolve(ax axis, vp viewport, f fonts) float32 {
 
 // isAbsolute reports whether l does not depend on a viewport (intrinsic
 // sizes: percentages are not).
-func (l length) isAbsolute() bool { return l.u != uPercent }
+func (l length) isAbsolute() bool { return l.u != uPercent && l.sum.pct == 0 }
 
 // parseNumberList parses numbers separated by white space and/or one
 // comma. ok is false if the list is malformed; numbers parsed before the

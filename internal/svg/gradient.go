@@ -148,10 +148,7 @@ func (c *conv) gradient(g *element, bbox gfx.Rect, path *gfx.Path, alpha float32
 			}
 		}
 		if bboxUnits {
-			if l.u == uPercent {
-				return l.v / 100
-			}
-			return l.resolve(ax, vp, fontSize) // a fraction, as a number
+			return l.fraction(fontSize)
 		}
 		return l.resolve(ax, vp, fontSize)
 	}
@@ -163,8 +160,8 @@ func (c *conv) gradient(g *element, bbox gfx.Rect, path *gfx.Path, alpha float32
 	}
 
 	if g.tag == "linearGradient" {
-		p1 := gfx.Pt(coord("x1", axisX, length{0, uPercent}), coord("y1", axisY, length{0, uPercent}))
-		p2 := gfx.Pt(coord("x2", axisX, length{100, uPercent}), coord("y2", axisY, length{0, uPercent}))
+		p1 := gfx.Pt(coord("x1", axisX, length{v: 0, u: uPercent}), coord("y1", axisY, length{v: 0, u: uPercent}))
+		p2 := gfx.Pt(coord("x2", axisX, length{v: 100, u: uPercent}), coord("y2", axisY, length{v: 0, u: uPercent}))
 		start, end, ok := linearInUserSpace(G, p1, p2)
 		if !ok {
 			// Equal end points: the last stop's color.
@@ -174,9 +171,9 @@ func (c *conv) gradient(g *element, bbox gfx.Rect, path *gfx.Path, alpha float32
 		return paintRes{kind: paintURL, grad: &res, alpha: alpha}, true
 	}
 
-	cx := coord("cx", axisX, length{50, uPercent})
-	cy := coord("cy", axisY, length{50, uPercent})
-	r := coord("r", axisDiag, length{50, uPercent})
+	cx := coord("cx", axisX, length{v: 50, u: uPercent})
+	cy := coord("cy", axisY, length{v: 50, u: uPercent})
+	r := coord("r", axisDiag, length{v: 50, u: uPercent})
 	fx, fy := cx, cy
 	if v, ok := gradAttr(chain, "fx", true); ok {
 		if _, ok := parseLength(v); ok {
@@ -188,7 +185,7 @@ func (c *conv) gradient(g *element, bbox gfx.Rect, path *gfx.Path, alpha float32
 			fy = coord("fy", axisY, length{})
 		}
 	}
-	fr := coord("fr", axisDiag, length{0, uPercent})
+	fr := coord("fr", axisDiag, length{v: 0, u: uPercent})
 	if !(r > 0) {
 		// r = 0 paints the last stop's color, and so does a negative r
 		// (Chromium, usvg).

@@ -17,14 +17,15 @@ func TestTransformOrigin(t *testing.T) {
 		want [2]length
 		ok   bool
 	}{
-		{"center", [2]length{{50, uPercent}, {50, uPercent}}, true},
-		{"top", [2]length{{50, uPercent}, {0, uPercent}}, true},
-		{"left", [2]length{{0, uPercent}, {50, uPercent}}, true},
-		{"right bottom", [2]length{{100, uPercent}, {100, uPercent}}, true},
-		{"bottom right", [2]length{{100, uPercent}, {100, uPercent}}, true},
-		{"25% top", [2]length{{25, uPercent}, {0, uPercent}}, true},
-		{"100px 10px 5px", [2]length{{100, uPx}, {10, uPx}}, true},
-		{"10 20", [2]length{{10, uNone}, {20, uNone}}, true},
+		{"center", [2]length{{v: 50, u: uPercent}, {v: 50, u: uPercent}}, true},
+		{"top", [2]length{{v: 50, u: uPercent}, {v: 0, u: uPercent}}, true},
+		{"left", [2]length{{v: 0, u: uPercent}, {v: 50, u: uPercent}}, true},
+		{"right bottom", [2]length{{v: 100, u: uPercent}, {v: 100, u: uPercent}}, true},
+		{"bottom right", [2]length{{v: 100, u: uPercent}, {v: 100, u: uPercent}}, true},
+		{"calc(10px + 5px) 1em", [2]length{{v: 15, u: uCalc}, {v: 1, u: uEm}}, true},
+		{"25% top", [2]length{{v: 25, u: uPercent}, {v: 0, u: uPercent}}, true},
+		{"100px 10px 5px", [2]length{{v: 100, u: uPx}, {v: 10, u: uPx}}, true},
+		{"10 20", [2]length{{v: 10, u: uNone}, {v: 20, u: uNone}}, true},
 		{"top 10px", [2]length{}, false},
 		{"left right", [2]length{}, false},
 		{"", [2]length{}, false},
@@ -52,18 +53,23 @@ func TestCSSTransform(t *testing.T) {
 		{"rotate(90deg)", gfx.Affine{0, 1, -1, 0, 0, 0}, true},
 		{"rotate(-90 10 10)", gfx.Affine{0, -1, 1, 0, 0, 20}, true},
 		{"scale(2px)", gfx.Identity, false},
-		{"translate(1em)", gfx.Identity, false},
+		{"translate(1em)", gfx.Translate(16, 0), true},
 		{"bogus(1)", gfx.Identity, false},
 		{"translate3d(10px, 20px, 5%)", gfx.Identity, false},
 		{"translate3d(10px, 20px)", gfx.Identity, false},
 		{"rotateZ(30)", gfx.Identity, false},
 		{"scaleZ(2, 3)", gfx.Identity, false},
 		{"rotate(10%)", gfx.Identity, false},
-		{"rotateX(60deg)", gfx.Identity, false}, // not flat
+		{"rotateX(60)", gfx.Identity, false},
+		{"rotateX(0)", gfx.Identity, true},
+		{"perspective(-1px)", gfx.Identity, false},
+		{"translateX(calc(1px + 1))", gfx.Identity, false},
+		{"rotate3d(1, 1px, 0, 9deg)", gfx.Identity, false},
+		{strings.Repeat("scale(1)", 300), gfx.Identity, false},
 	}
 	for _, c := range cases {
 		ct, ok := parseCSSTransform(c.in)
-		got := ct.in(200, 100)
+		got := ct.in(viewport{200, 100}, fonts{16, 16})
 		if ok != c.ok {
 			t.Errorf("%q: ok %v", c.in, ok)
 			continue
@@ -114,6 +120,20 @@ func TestTransformsAsChromium(t *testing.T) {
 		{`style="transform:scale3d(50%,2,1)"`, gfx.Scale(.5, 2)},
 		{`style="transform:scale(50%)"`, gfx.Scale(.5, .5)},
 		{`style="transform:matrix3d(1,2,0,0,3,4,0,0,0,0,9,0,5,6,8,1)"`, gfx.Affine{1, 2, 3, 4, 5, 6}},
+		// 3D: the flat part of the product, without perspective.
+		{`style="transform:rotateX(60deg)"`, gfx.Scale(1, .5)},
+		{`style="transform:perspective(100px) rotateY(60deg)"`, gfx.Scale(.5, 1)},
+		{`style="transform:perspective(100px) translateZ(50px)"`, gfx.Identity},
+		{`style="transform:rotateY(60deg) translate3d(20px,0,20px)"`, gfx.Affine{.5, 0, 0, 1, 27.32, 0}},
+		{`style="transform:rotateX(180deg) translateY(-50px)"`, gfx.Affine{1, 0, 0, -1, 0, 50}},
+		{`style="transform:rotateY(180deg) rotateY(180deg)"`, gfx.Identity},
+		{`style="font-size:20px;transform:rotateY(60deg) translateZ(2em)"`, gfx.Affine{.5, 0, 0, 1, 34.641, 0}},
+		{`style="transform:scale3d(1,1,2) rotateY(60deg) translateZ(10px)"`, gfx.Affine{.5, 0, 0, 1, 8.66, 0}},
+		{`style="transform:rotateX(60deg);transform-origin:center"`, gfx.Affine{1, 0, 0, .5, 0, 25}},
+		// calc() and the units of the font.
+		{`style="font-size:20px;transform:translate(1em,.5ex)"`, gfx.Translate(20, 5)},
+		{`style="transform:translateX(calc(10% - 5px))"`, gfx.Translate(15, 0)},
+		{`style="transform:rotate(calc(45deg*2)) scale(calc(1 + 1))"`, gfx.Affine{0, 2, -2, 0, 0, 0}},
 		{`style="transform:translate(10%,20%)"`, gfx.Translate(20, 20)},
 		{`style="transform:translate(50%)"`, gfx.Translate(100, 0)},
 		{`style="transform:translateX(10%) scale(2) translateY(10%)"`, gfx.Affine{2, 0, 0, 2, 20, 20}},

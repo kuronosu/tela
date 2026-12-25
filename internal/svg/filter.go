@@ -127,7 +127,7 @@ func parseFilterFunc(name, args string) (filterItem, bool) {
 			return it, true
 		}
 		l, ok := parseLength(args)
-		if !ok || l.v < 0 || l.u == uPercent {
+		if !ok || l.negative() || !l.isAbsolute() {
 			return it, false
 		}
 		it.lens[0] = l
@@ -213,7 +213,7 @@ func parseDropShadow(args string) (filterItem, bool) {
 		if !ok {
 			break
 		}
-		if l.u == uPercent || (n == 2 && l.v < 0) {
+		if !l.isAbsolute() || (n == 2 && l.negative()) {
 			return it, false
 		}
 		it.lens[n] = l
@@ -298,7 +298,7 @@ func filterFunc(it *filterItem, st *style, bbox gfx.Rect, vp viewport) *gfx.Filt
 	switch it.fn {
 	case "blur":
 		frac = [4]float32{-0.5, -0.5, 2, 2}
-		s := it.lens[0].resolve(axisX, vp, st.fonts())
+		s := it.lens[0].clampLow(axisX, vp, st.fonts())
 		op = gfx.FeGaussianBlur{StdDevX: s, StdDevY: s}
 	case "drop-shadow":
 		frac = [4]float32{-0.5, -0.5, 2, 2}
@@ -306,7 +306,7 @@ func filterFunc(it *filterItem, st *style, bbox gfx.Rect, vp viewport) *gfx.Filt
 		if it.hasColor && !it.color.current {
 			col = it.color.c
 		}
-		s := it.lens[2].resolve(axisX, vp, st.fonts())
+		s := it.lens[2].clampLow(axisX, vp, st.fonts())
 		op = gfx.FeDropShadow{DX: it.lens[0].resolve(axisX, vp, st.fonts()), DY: it.lens[1].resolve(axisX, vp, st.fonts()),
 			StdDevX: s, StdDevY: s, Color: col}
 	case "brightness":
@@ -383,7 +383,7 @@ func (c *conv) filterElement(e *element, bbox gfx.Rect, obb bool, vp viewport) (
 	primOBB := pUnits == "objectBoundingBox"
 	st := c.styleOf(e)
 	coord := func(name string, ax axis, def float32) float32 {
-		l := length{def, uPercent}
+		l := length{v: def, u: uPercent}
 		if v, ok := chainAttr(chain, name, validLength); ok {
 			l, _ = parseLength(v)
 		}
@@ -438,11 +438,8 @@ func treeSize(e *element) int {
 // objectBoundingBox units a fraction of the bounding box (percentages
 // divided by 100), else user units (percentages of the viewport).
 func unitLength(l length, obb bool, ax axis, vp viewport, st *style) float32 {
-	if obb && l.u == uPercent {
-		return l.v / 100
-	}
 	if obb {
-		return l.resolve(ax, viewport{}, st.fonts())
+		return l.fraction(st.fonts())
 	}
 	return l.resolve(ax, vp, st.fonts())
 }

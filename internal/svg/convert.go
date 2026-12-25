@@ -279,6 +279,7 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 	if e.tag != "svg" { // viewportNode does it
 		if t, ok := ownTransform(e); ok {
 			c.m = c.m.Mul(t.t)
+			c.addWork(16 * len(t.fns))
 		}
 	}
 	var n node
@@ -671,8 +672,12 @@ func optLength(e *element, name string, ax axis, vp viewport, st *style) (float3
 	return l.resolve(ax, vp, st.fonts()), true
 }
 
-// attrLength parses a length attribute.
+// attrLength parses a length attribute, or returns the geometry property
+// that CSS sets in its place.
 func attrLength(e *element, name string) (length, bool) {
+	if g, p := cssGeom(e, name); g != nil {
+		return g.l[p], g.auto&(1<<p) == 0
+	}
 	v, ok := e.attr(name)
 	if !ok {
 		return length{}, false
@@ -750,7 +755,10 @@ func (c *conv) geometry(e *element, st *style, vp viewport) (gfx.Path, bool) {
 		if e.path == nil {
 			var p gfx.Path
 			if e.tag == "path" {
-				d, _ := e.attr("d")
+				d := pathData(e)
+				if !c.addWork(4 * len(d)) { // a rule may give it to every element
+					return gfx.Path{}, false
+				}
 				p = parsePathData(d)
 			} else {
 				pts, _ := e.attr("points")
@@ -820,16 +828,16 @@ func (c *conv) rectGeometry(e *element, st *style, vp viewport) (r gfx.Rect, rx,
 // negative).
 func autoLength(e *element, name string, ax axis, vp viewport, st *style) (float32, bool) {
 	l, ok := attrLength(e, name)
-	if !ok || l.v < 0 {
+	if !ok || l.negative() {
 		return 0, false
 	}
-	return l.resolve(ax, vp, st.fonts()), true
+	return l.clampLow(ax, vp, st.fonts()), true
 }
 
 // strokeStyle resolves the stroke properties of st.
 func strokeStyle(st *style, vp viewport) gfx.StrokeStyle {
 	s := gfx.StrokeStyle{
-		Width:      st.strokeWidth.resolve(axisDiag, vp, st.fonts()),
+		Width:      st.strokeWidth.clampLow(axisDiag, vp, st.fonts()),
 		MiterLimit: st.miterlimit,
 		Join:       st.linejoin,
 		Cap:        st.linecap,
@@ -838,7 +846,7 @@ func strokeStyle(st *style, vp viewport) gfx.StrokeStyle {
 		ds := make([]float32, len(st.dashes))
 		var sum float32
 		for i, l := range st.dashes {
-			ds[i] = l.resolve(axisDiag, vp, st.fonts())
+			ds[i] = l.clampLow(axisDiag, vp, st.fonts())
 			sum += ds[i]
 		}
 		if sum > 0 {

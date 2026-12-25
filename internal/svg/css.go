@@ -114,36 +114,43 @@ func (s *selector) matchFrom(i int, e *element, ix *sheetIndex) bool {
 		}
 		return false
 	case '+':
-		p := prevSibling(e)
-		return p != nil && s.matchFrom(i-1, p, ix)
+		return e.index > 0 && s.matchFrom(i-1, e.parent.children[e.index-1], ix)
 	case '~':
-		for p := prevSibling(e); p != nil; p = prevSibling(p) {
-			if s.matchFrom(i-1, p, ix) {
-				return true
-			}
-			if ix.tests < 0 {
-				return false
-			}
-		}
+		return e.index > 0 && s.firstMatch(i-1, e.parent, e.index, ix) < e.index
 	}
 	return false
 }
 
-// prevSibling returns the element before e among its parent's children.
-func prevSibling(e *element) *element {
-	if e.parent == nil {
-		return nil
-	}
-	ch := e.parent.children
-	for i, c := range ch {
-		if c == e {
-			if i == 0 {
-				return nil
-			}
-			return ch[i-1]
+// siblingKey is a selector up to one of its compounds, and the parent of
+// the elements it is tested on.
+type siblingKey struct {
+	sel    *selector
+	i      int
+	parent *element
+}
+
+// siblingScan is how far the children of a parent were tested, and the
+// first that matches (the number tested when none does yet).
+type siblingScan struct{ tested, first int }
+
+// firstMatch returns the index of the first of parent's children before end
+// that parts[:i+1] match, or end. What matches an element does not depend on
+// the ones after it, so each child is tested once: a document may have
+// thousands of siblings and as many tests of the ones before.
+func (s *selector) firstMatch(i int, parent *element, end int, ix *sheetIndex) int {
+	k := siblingKey{s, i, parent}
+	st := ix.siblings[k]
+	for st.first == st.tested && st.tested < end && ix.tests >= 0 {
+		if !s.matchFrom(i, parent.children[st.tested], ix) {
+			st.first++
 		}
+		st.tested++
 	}
-	return nil
+	if ix.siblings == nil {
+		ix.siblings = map[siblingKey]siblingScan{}
+	}
+	ix.siblings[k] = st
+	return min(st.first, end)
 }
 
 // matches reports whether the compound matches e.
@@ -510,6 +517,7 @@ type sheetIndex struct {
 	byID, byClass, byTag map[string][]*cssRule
 	universal            []*cssRule
 	tests                int // selector tests left (maxSelectorTests)
+	siblings             map[siblingKey]siblingScan
 }
 
 // maxSelectorTests bounds the selector tests of one document (elements ×
@@ -572,7 +580,12 @@ func (ix *sheetIndex) match(e *element) []cssDecl {
 	})
 	var out []cssDecl
 	for _, h := range hits {
-		if ix.tests -= len(h.decls); ix.tests < 0 {
+		// Each element parses the values of its rules again.
+		ix.tests -= len(h.decls)
+		for _, d := range h.decls {
+			ix.tests -= len(d.value) / 64
+		}
+		if ix.tests < 0 {
 			return nil
 		}
 		out = append(out, h.decls...)

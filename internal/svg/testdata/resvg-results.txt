@@ -1234,7 +1234,7 @@ structure/image/with-zero-width-and-height	pass	mean=0.209 bad=0.000%
 structure/image/zero-height	pass	mean=0.209 bad=0.000%
 structure/image/zero-width	pass	mean=0.209 bad=0.000%
 structure/style-attribute/comments	pass	mean=0.000 bad=0.000%
-structure/style-attribute/non-presentational-attribute	pass	mean=0.000 bad=0.000%
+structure/style-attribute/non-presentational-attribute	fail	mean=81.600 bad=64.000%
 structure/style-attribute/simple-case	pass	mean=0.000 bad=0.000%
 structure/style-attribute/transform	pass	mean=0.000 bad=0.000%
 structure/style/attribute-selector	pass	mean=0.000 bad=0.000%
@@ -1248,7 +1248,7 @@ structure/style/external-CSS	pass	mean=0.000 bad=0.000%
 structure/style/iD-selector	pass	mean=0.000 bad=0.000%
 structure/style/important	pass	mean=0.002 bad=0.000%
 structure/style/invalid-type	pass	mean=0.000 bad=0.000%
-structure/style/non-presentational-attribute	pass	mean=0.000 bad=0.000%
+structure/style/non-presentational-attribute	fail	mean=81.600 bad=64.000%
 structure/style/resolve-order	pass	mean=0.000 bad=0.000%
 structure/style/rule-specificity	pass	mean=0.002 bad=0.000%
 structure/style/style-after-usage	pass	mean=0.000 bad=0.000%

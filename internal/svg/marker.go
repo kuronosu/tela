@@ -97,8 +97,7 @@ func (c *conv) markerGeometry(e *element, st *style, vp viewport, path gfx.Path)
 	}
 	switch e.tag {
 	case "path":
-		d, _ := e.attr("d")
-		return markerPathData(d)
+		return markerPathData(pathData(e))
 	case "rect":
 		r, rx, ry, ok := c.rectGeometry(e, st, vp)
 		if !ok || rx <= 0 || ry <= 0 {

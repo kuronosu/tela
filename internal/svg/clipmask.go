@@ -219,7 +219,7 @@ func (c *conv) maskFor(id string, bbox gfx.Rect, hasBBox bool, vp viewport) (res
 		v, ok := e.attr(name)
 		l, valid := parseLength(v)
 		if !ok || !valid {
-			l = length{def, uPercent}
+			l = length{v: def, u: uPercent}
 		}
 		return l.resolve(ax, vp, st.fonts())
 	}
@@ -237,10 +237,7 @@ func (c *conv) maskFor(id string, bbox gfx.Rect, hasBBox bool, vp viewport) (res
 			if !ok || !valid {
 				return def / 100
 			}
-			if l.u == uPercent {
-				return l.v / 100
-			}
-			return l.v
+			return l.fraction(st.fonts())
 		}
 		x, y, w, h := frac("x", -10), frac("y", -10), frac("width", 120), frac("height", 120)
 		r = gfx.RectXYWH(bbox.X0+float32(x*bbox.Width()), bbox.Y0+float32(y*bbox.Height()),

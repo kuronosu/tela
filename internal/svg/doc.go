@@ -29,12 +29,14 @@
 // and textPath with every text property resvg supports (text.go);
 // opacity, fill-opacity, stroke-opacity; fill, stroke and every stroke
 // property (pathLength scales dashes); transform, also on the root and in
-// CSS, about transform-origin (transform.go); mix-blend-mode and
-// isolation; display and visibility; presentation attributes, the style
+// CSS (3D functions too, flattened), about transform-origin
+// (transform.go); mix-blend-mode and isolation; calc() in lengths (calc.go);
+// the geometry properties of CSS, the color of the root's background
+// (cssgeom.go); display and visibility; presentation attributes, the style
 // attribute and style sheets in style elements (type, class, id,
 // attribute and universal selectors, :first-child, compounds,
 // combinators, selector lists and specificity; css.go); inheritance;
-// entities with markup; switch and conditional attributes (as usvg
+// entities, with markup and of other entities; switch and conditional attributes (as usvg
 // evaluates them); CSS units; CSS Color 4 colors
 // without the newer color functions; filter, with every primitive resvg
 // supports and the CSS filter functions (filter.go); image and feImage
@@ -241,15 +243,15 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 	if d.hasViewBox {
 		c.rootRect = d.viewBox
 	}
-	if ct, ok := ownTransform(root); ok && ct != (cssTransform{t: gfx.Identity}) {
+	if ct, ok := ownTransform(root); ok && (ct.fns != nil || ct.t != gfx.Identity) {
 		// usvg: the root's origin is resolved against its size, and is
 		// 50% 50% by default (CSS's initial value; other elements have
 		// no layout box, so theirs is 0 0).
 		sz := d.Size()
 		svp := viewport{sz.W, sz.H}
-		t := ct.in(sz.W, sz.H)
 		f := st.fonts()
-		o := [2]length{{50, uPercent}, {50, uPercent}}
+		t := ct.in(svp, f)
+		o := [2]length{{v: 50, u: uPercent}, {v: 50, u: uPercent}}
 		if rd.hasOrigin {
 			o = rd.origin
 		}
