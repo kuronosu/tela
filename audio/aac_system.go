@@ -1,4 +1,4 @@
-//go:build js || windows
+//go:build js || windows || darwin
 
 package audio
 
