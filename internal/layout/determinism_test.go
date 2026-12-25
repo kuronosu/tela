@@ -100,7 +100,10 @@ import (
 // that wrap at an auto height and the space items wrap in: their new cases
 // (margins_*) and 65 of the 200 random trees; every Taffy fixture and
 // earlier case hashes as before.
-const wantLayoutDigest uint64 = 0x45c965bcbb89ea1d
+//
+// Recorded again for flex items with padding in percent: only their new case
+// (flex_percent_padding).
+const wantLayoutDigest uint64 = 0xf5f7e2c414abf4ed
 
 // layoutDigest hashes the layouts of the Taffy
 // fixtures, Tela's cases and random trees with fractional sizes.
