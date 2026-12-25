@@ -185,8 +185,17 @@ func (t *Tree) invalidateAfterRestyle(el, sp *Element, old, cs *style.ComputedSt
 	if el.box.inPara != nil && inlineBoxChanged(old, cs, t.scale) {
 		t.markBoxes(el) // the edges of an inline element are laid out
 	}
-	if (old.SpaceX != cs.SpaceX || old.SpaceY != cs.SpaceY) && !itemContainer(cs) {
-		t.markBoxes(el) // the margins of its inline elements are laid out
+	if old.SpaceX != cs.SpaceX || old.SpaceY != cs.SpaceY {
+		t.remapSpace(el.box)
+		if !itemContainer(cs) {
+			t.markBoxes(el) // the margins of its inline elements are laid out
+		}
+	}
+	if old.InlineOrigin != cs.InlineOrigin {
+		// The static position of an out-of-flow box (Box.StaticPosition):
+		// its layout style, that of a block, does not tell.
+		t.engine.MarkDirty(el.box)
+		t.markPlace(el.box)
 	}
 	if old.VerticalAlign != cs.VerticalAlign {
 		t.markBoxes(sp) // the inline box of an atomic inline

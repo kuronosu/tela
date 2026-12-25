@@ -195,6 +195,12 @@ func (t *Tree) buildBoxes(el *Element) {
 				nAnon++
 				kids = append(kids, a)
 				t.setAtomKids(a)
+			} else {
+				// No line: they are placed as between blocks. The next run
+				// of text takes the box.
+				for _, h := range hoisted {
+					h.box.anchor = nil
+				}
 			}
 			for _, h := range hoisted[i-lead:] {
 				t.ensureBuilt(h)

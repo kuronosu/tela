@@ -191,6 +191,22 @@ func TestInlineElementEmptied(t *testing.T) {
 	}
 }
 
+// The static position of an absolute box: where it would be with its
+// display, also when that changes, and between blocks beside an inline element
+// without content.
+func TestStaticPositionOfAbsolute(t *testing.T) {
+	abs := func(class string) Node { return div(Key("a"), Class("absolute size-4 bg-blue-500 "+class)) }
+	beside := func(class string) func() Node {
+		return func() Node { return div(button(Class("h-6 w-20 bg-red-500")), abs(class)) }
+	}
+	likeMounted(t, 200, 100, beside(""), beside("inline-block"))
+	likeMounted(t, 200, 100, beside("inline-block"), beside(""))
+
+	tr := newTestTree(t, 200, 100, div(span(), abs(""), div(Class("size-10")), Text("text")), nil)
+	tr.Frame()
+	wantRect(t, mustFind(t, tr, "a"), 0, 0, 16, 16)
+}
+
 func TestTruncatedAtomHidden(t *testing.T) {
 	root := div(Class("p-0"), p(Key("p"), Class("w-[120px] truncate"),
 		Text("A long line of text that is truncated "), button(Key("b"), Class("bg-red-500 px-2"), Text("Hidden"))))
