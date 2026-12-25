@@ -23,12 +23,16 @@ const (
 	queryMotion   = "(prefers-reduced-motion: reduce)"
 	queryContrast = "(prefers-contrast: more)"
 	queryForced   = "(forced-colors: active)" // Windows' contrast themes
+
+	queryCoarse    = "(pointer: coarse)"
+	queryAnyCoarse = "(any-pointer: coarse)"
+	queryAnyFine   = "(any-pointer: fine)"
 )
 
 func (s *settings) init(b *Backend) {
 	s.b = b
 	s.queries = map[string]js.Value{}
-	for _, q := range [...]string{queryDark, queryLight, queryMotion, queryContrast, queryForced} {
+	for _, q := range [...]string{queryDark, queryLight, queryMotion, queryContrast, queryForced, queryCoarse, queryAnyCoarse, queryAnyFine} {
 		m := global.Call("matchMedia", q)
 		s.queries[q] = m
 		s.ls.on(m, "change", func(js.Value) { s.changed(); b.pump() })
@@ -44,6 +48,7 @@ func (s *settings) read() {
 	s.now.LightMode = s.on(queryLight)
 	s.now.ReducedMotion = s.on(queryMotion)
 	s.now.HighContrast = s.on(queryContrast) || s.on(queryForced)
+	s.now.Pointers = pointersOf(s.on(queryCoarse), s.on(queryAnyCoarse), s.on(queryAnyFine))
 }
 
 func (s *settings) changed() {

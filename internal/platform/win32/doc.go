@@ -552,7 +552,8 @@
 // fallback where the value does not exist; HighContrast is
 // HCF_HIGHCONTRASTON of SPI_GETHIGHCONTRAST; TextScale is the percentage
 // HKCU\Software\Microsoft\Accessibility\TextScaleFactor (100 to 225, absent
-// is 1); AccessKeyCues is SPI_GETKEYBOARDCUES. WM_DWMCOLORIZATIONCOLORCHANGED and WM_SYSCOLORCHANGE re-read the
+// is 1); AccessKeyCues is SPI_GETKEYBOARDCUES. Pointers comes from
+// the system metrics (pointersFrom), read again at WM_DEVICECHANGE too. WM_DWMCOLORIZATIONCOLORCHANGED and WM_SYSCOLORCHANGE re-read the
 // settings like WM_SETTINGCHANGE does (the tray window too, so a tray-only
 // app hears them). settingsFrom is pure and tested on every OS.
 //

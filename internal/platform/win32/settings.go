@@ -37,7 +37,7 @@ const (
 
 // readSettings reads the system settings: the app color mode, whether the
 // system animates window contents, the double-click time, the accent color,
-// high contrast and the text scale.
+// high contrast, the text scale and the pointers.
 func readSettings() platform.SystemSettings {
 	light, known := readAppsUseLightTheme()
 	ms, _, _ := procGetDoubleClickTime.Call()
@@ -53,7 +53,23 @@ func readSettings() platform.SystemSettings {
 		HighContrast:        highContrastOn(),
 		TextScalePercent:    percent,
 		KeyboardCues:        keyboardCues(),
+		Pointers:            readPointerMetrics(),
 	})
+}
+
+func readPointerMetrics() rawPointers {
+	r := rawPointers{
+		Digitizer:      uint32(metric(smDigitizer)),
+		MaximumTouches: metric(smMaximumTouches),
+		MousePresent:   metric(smMousePresent) != 0,
+		Docked:         metric(smSystemDocked) != 0,
+		SlateMode:      metric(smConvertibleSlateMode) == 0,
+	}
+	if available(procGetAutoRotationState) {
+		ok, _, _ := procGetAutoRotationState.Call(uintptr(unsafe.Pointer(&r.Rotation)))
+		r.RotationKnown = ok != 0
+	}
+	return r
 }
 
 // readDWORD reads a DWORD of the current user's registry; ok is false when
@@ -128,7 +144,7 @@ func clientAreaAnimation() bool {
 }
 
 // Settings returns the system settings as the backend last read them: at
-// creation and at every WM_SETTINGCHANGE (a SettingsEvent reports the
+// creation and at every WM_SETTINGCHANGE and WM_DEVICECHANGE (a SettingsEvent reports the
 // changes).
 func (b *Backend) Settings() platform.SystemSettings { return b.settings }
 
@@ -136,7 +152,9 @@ func (b *Backend) Settings() platform.SystemSettings { return b.settings }
 // top-level windows for the color mode (lParam "ImmersiveColorSet"), the
 // animation setting, high contrast (SPI_SETHIGHCONTRAST), the text size and
 // the double-click time, among many others, and also WM_DWMCOLORIZATIONCOLORCHANGED
-// (the accent color) and WM_SYSCOLORCHANGE. It reads every value again and,
+// (the accent color) and WM_SYSCOLORCHANGE. A convertible that becomes a tablet
+// broadcasts it too ("ConvertibleSlateMode"), and a mouse or a touch screen that
+// comes or goes a WM_DEVICECHANGE. It reads every value again and,
 // if any differs, updates the title bars and queues a SettingsEvent. Every
 // window receives the broadcast; only the first one finds a change.
 func (b *Backend) settingsChanged() {

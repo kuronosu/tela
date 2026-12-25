@@ -85,8 +85,10 @@ type Backend struct {
 	xi xiState
 	// touch is the fingers on a touch screen (touch.go).
 	touch touchState
-	xkb   xkbExt
-	kbd   kbd
+	// pointers is what the user points with (pointers.go).
+	pointers platform.PointerDevices
+	xkb      xkbExt
+	kbd      kbd
 	// randr: the monitors of positions given at creation (screens.go), and
 	// the CRTCs of the refresh rate (refresh.go).
 	randr randrState
@@ -361,9 +363,10 @@ func (b *Backend) signal() {
 // on the first call, or before it by auto.Prefetch; changes arrive as
 // SettingsEvents), shared with Wayland in
 // internal/platform/internal/freedesktop. Zero without a portal (XSETTINGS
-// is not read).
+// is not read), but for the pointers, which are the server's devices.
 func (b *Backend) Settings() platform.SystemSettings {
 	b.Desktop()
+	b.desktop.SetPointers(b.pointers)
 	return b.desktop.SystemSettings()
 }
 

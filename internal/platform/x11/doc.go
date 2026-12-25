@@ -23,7 +23,8 @@
 //
 // Fingers (touch.go): the touch events of XInput2 2.2 or later, as the
 // contract's "Touch screens" says. Without them a finger is the mouse that
-// the server makes of it.
+// the server makes of it. SystemSettings.Pointers comes from the server's list of
+// devices (pointers.go).
 //
 // The lock of the pointer (pointerlock.go) is a grab with an invisible cursor
 // and a pointer kept near the middle of the window; its motion comes from

@@ -84,6 +84,28 @@ func (s *seat) onCapabilities(e protocols.WlSeatCapabilitiesEvent) {
 	case !hasTouch && s.touch.wl != nil:
 		s.releaseTouch()
 	}
+	s.b.pointersChanged()
+}
+
+// pointerDevices is what the seats have, as Chromium takes it: a wl_pointer is
+// a mouse and a wl_touch a touch screen (CreateMouseDevices and
+// CreateTouchscreenDevices in ui/ozone/platform/wayland/host/
+// wayland_connection.cc), and pointer_device_linux.cc of ui/base/pointer looks at
+// both. A compositor may have the pointer capability always.
+func (b *Backend) pointerDevices() platform.PointerDevices {
+	var mouse, touchscreen bool
+	for _, s := range b.seats {
+		mouse = mouse || s.pointer != nil
+		touchscreen = touchscreen || s.touch.wl != nil
+	}
+	return platform.PointerDevicesOf(mouse, touchscreen)
+}
+
+// pointersChanged tells the app, if it asked for the settings already.
+func (b *Backend) pointersChanged() {
+	if b.desktop != nil {
+		b.desktop.SetPointers(b.pointerDevices())
+	}
 }
 
 // attachCursorShape creates the cursor shape device for the pointer, once

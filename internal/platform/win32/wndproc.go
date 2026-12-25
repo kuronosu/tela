@@ -351,6 +351,10 @@ func (w *Window) message(msg uint32, wparam, lparam uintptr) uintptr {
 	case wmSettingChange, wmDwmColorizationColorChanged, wmSysColorChange:
 		w.b.settingsChanged()
 		w.repaint(false)
+	case wmDeviceChange:
+		if wparam == dbtDevNodesChanged {
+			w.b.settingsChanged()
+		}
 
 	case wmGetObject:
 		// A UI Automation client asks for the window's root (ADR-246).

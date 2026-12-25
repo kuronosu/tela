@@ -247,7 +247,7 @@ func (d *Desktop) adopt() {
 	}
 	p.raw = nil
 	p.adopted = d
-	s := settingsFrom(d.settings.raw, d.kdeFonts)
+	s := d.derive()
 	d.settings.ready = true
 	d.settings.reported = s
 	late := d.settings.read && s != d.settings.ui

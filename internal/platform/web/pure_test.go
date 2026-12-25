@@ -48,6 +48,24 @@ func TestKeyEvent(t *testing.T) {
 	}
 }
 
+func TestPointersOf(t *testing.T) {
+	for _, tt := range []struct {
+		name                       string
+		coarse, anyCoarse, anyFine bool
+		want                       platform.PointerDevices
+	}{
+		{"desktop", false, false, true, platform.PointersFine},
+		{"laptop with a touch screen", false, true, true, platform.PointersFineAndCoarse},
+		{"phone", true, true, false, platform.PointersCoarse},
+		{"phone with a mouse", true, true, true, platform.PointersCoarseAndFine},
+		{"nothing", false, false, false, platform.PointersFine},
+	} {
+		if got := pointersOf(tt.coarse, tt.anyCoarse, tt.anyFine); got != tt.want {
+			t.Errorf("%s: %d, want %d", tt.name, got, tt.want)
+		}
+	}
+}
+
 func TestKeyRules(t *testing.T) {
 	press := func(code, key string, m platform.Modifiers) platform.KeyEvent {
 		c, _ := platform.ParseKeyCode(code)

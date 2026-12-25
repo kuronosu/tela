@@ -241,3 +241,31 @@ func TestTouchDragSource(t *testing.T) {
 		t.Errorf("the mouse gave %+v, want a move", e)
 	}
 }
+
+// What the user points with is what the seats have, also when it changes.
+func TestPointerDevices(t *testing.T) {
+	h := newHarness(t, touchGlobals())
+	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "")
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	h.start()
+	seat := h.fc.id("wl_seat")
+	h.ui(func() {
+		if p := h.b.Settings().Pointers; p != platform.PointersFineAndCoarse {
+			t.Errorf("a pointer and a touch screen: %d", p)
+		}
+	})
+	for _, tc := range []struct {
+		caps uint32
+		want platform.PointerDevices
+	}{
+		{uint32(protocols.WlSeatCapabilityTouch), platform.PointersCoarse},
+		{0, platform.PointersFine},
+		{allButKeys, platform.PointersFineAndCoarse},
+		{uint32(protocols.WlSeatCapabilityPointer), platform.PointersFine},
+	} {
+		h.fc.send(seat, 0, tc.caps)
+		if e := expect[platform.SettingsEvent](h); e.Settings.Pointers != tc.want {
+			t.Errorf("capabilities %d: %d, want %d", tc.caps, e.Settings.Pointers, tc.want)
+		}
+	}
+}

@@ -86,7 +86,8 @@ import (
 //   - 30: platform contract v28 (ADR-408): the shuffle and repeat of
 //     MediaSession and MediaSessionEvent.
 //   - 31: platform contract v29 (ADR-412): AccessNode.AutomationID.
-const ProtocolVersion = 31
+//   - 32: platform contract v30 (ADR-414): SystemSettings.Pointers.
+const ProtocolVersion = 32
 
 // magic opens the hello message.
 const magic = "TELA"
@@ -261,6 +262,7 @@ func (e *enc) settings(s platform.SystemSettings) {
 	e.str(s.MonoFontFamily)
 	e.boolean(s.LightMode)     // protocol 18 (ADR-304)
 	e.boolean(s.AccessKeyCues) // protocol 27 (ADR-403)
+	e.u8(uint8(s.Pointers))    // protocol 32 (ADR-414)
 }
 func (e *enc) rects(rs []image.Rectangle) {
 	e.u32(uint32(len(rs)))
@@ -343,6 +345,7 @@ func (d *dec) settings() platform.SystemSettings {
 		MonoFontFamily:      d.str(),
 		LightMode:           d.boolean(),
 		AccessKeyCues:       d.boolean(),
+		Pointers:            platform.PointerDevices(d.u8()),
 	}
 }
 func (d *dec) str() string {

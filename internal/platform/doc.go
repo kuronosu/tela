@@ -898,6 +898,10 @@
 // Contract v29 (ADR-412) adds [AccessNode].AutomationID. Remote protocol 31
 // carries it.
 //
+// Contract v30 (ADR-414) adds [SystemSettings].Pointers, whether the user points
+// with a mouse or with a finger. It changes while the program runs, with the
+// devices. Remote protocol 32 carries it.
+//
 // # Drag and drop and the clipboard
 //
 // One data type, [Data], carries a drag and the clipboard: an ordered set
@@ -1998,7 +2002,8 @@
 //   - Settings: AppsUseLightTheme, the DWM AccentColor,
 //     SPI_GETHIGHCONTRAST (HCF_HIGHCONTRASTON), the Accessibility
 //     TextScaleFactor (percent), SPI_GETCLIENTAREAANIMATION; WM_SETTINGCHANGE
-//     and WM_DWMCOLORIZATIONCOLORCHANGED report changes.
+//     and WM_DWMCOLORIZATIONCOLORCHANGED report changes. The pointers are
+//     system metrics, read again at WM_DEVICECHANGE too.
 //   - Secrets: Credential Manager in advapi32 (CredWriteW, CredReadW,
 //     CredDeleteW) with CRED_TYPE_GENERIC, TargetName "<appID>/<name>",
 //     CRED_PERSIST_LOCAL_MACHINE; ERROR_NOT_FOUND is ErrSecretNotFound.

@@ -358,6 +358,7 @@ func (b *Backend) onGlobalRemove(e protocols.WlRegistryGlobalRemoveEvent) {
 			if b.lastSeat == s {
 				b.lastSeat = nil
 			}
+			b.pointersChanged()
 			return
 		}
 	}
@@ -430,9 +431,10 @@ func (b *Backend) signal() {
 // Settings returns the system settings from the XDG desktop portal (read
 // on the first call, or before it by auto.Prefetch; changes arrive as
 // SettingsEvents), shared with X11 in internal/platform/internal/freedesktop.
-// Zero without a portal.
+// Zero without a portal, but for the pointers, which are the seats'.
 func (b *Backend) Settings() platform.SystemSettings {
 	b.Desktop()
+	b.desktop.SetPointers(b.pointerDevices())
 	return b.desktop.SystemSettings()
 }
 

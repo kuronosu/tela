@@ -64,7 +64,7 @@ import (
 //
 // Without a portal, or with a portal that has no Settings interface
 // (xdg-desktop-portal-hyprland alone, for instance), every value stays
-// zero (unknown), as before phase 13.
+// zero (unknown), as before phase 13. Pointers is the backend's (SetPointers).
 
 const ifaceSettings = "org.freedesktop.portal.Settings"
 
@@ -95,6 +95,45 @@ type settingsState struct {
 	raw      map[settingKey]any // the portal's values, variants unwrapped
 	ready    bool               // the first read is done; changes are reported
 	reported platform.SystemSettings
+	pointers platform.PointerDevices // SetPointers
+}
+
+// SetPointers says what the user points with, which the portal does not tell:
+// the backend calls it before SystemSettings and at every change of its devices,
+// and a change after SystemSettings answered is a SettingsEvent. UI thread.
+func (d *Desktop) SetPointers(p platform.PointerDevices) {
+	d.mu.Lock()
+	if d.closed || p == d.settings.pointers {
+		d.mu.Unlock()
+		return
+	}
+	d.settings.pointers = p
+	d.settings.reported.Pointers = p
+	s := d.settings.reported
+	if !d.settings.read {
+		d.mu.Unlock()
+		return
+	}
+	d.inbox = append(d.inbox,
+		item{fn: func() { d.settings.ui = s }},
+		item{ev: platform.SettingsEvent{Settings: s}})
+	d.mu.Unlock()
+	d.opts.Wake()
+}
+
+// derive returns the settings of the portal's values and the backend's devices.
+// Under d.mu.
+func (d *Desktop) derive() platform.SystemSettings {
+	s := settingsFrom(d.settings.raw, d.kdeFonts)
+	s.Pointers = d.settings.pointers
+	return s
+}
+
+// reported returns the settings reported last.
+func (d *Desktop) reported() platform.SystemSettings {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.settings.reported
 }
 
 // SystemSettings returns the system settings: on the first call it reads
@@ -117,12 +156,9 @@ func (d *Desktop) SystemSettings() platform.SystemSettings {
 	}
 	d.settings.read = true
 	switch {
-	case d.pre != nil:
-		// Still reading: zero values until it ends (adopt).
-	case d.settings.taken:
-		d.mu.Lock()
-		d.settings.ui = d.settings.reported
-		d.mu.Unlock()
+	case d.pre != nil, d.settings.taken:
+		// Still reading, the portal's are zero until it ends (adopt).
+		d.settings.ui = d.reported()
 	default:
 		d.settings.ui = d.readSettings()
 	}
@@ -135,7 +171,7 @@ func (d *Desktop) SystemSettings() platform.SystemSettings {
 func (d *Desktop) readSettings() platform.SystemSettings {
 	conn, _, err := d.portal(ifaceSettings)
 	if err != nil {
-		return platform.SystemSettings{}
+		return d.reported()
 	}
 	ch := make(chan *dbus.Signal, 16)
 	conn.Signal(ch)
@@ -151,7 +187,7 @@ func (d *Desktop) readSettings() platform.SystemSettings {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.settings.raw = mergeRead(d.settings.raw, all)
-	s := settingsFrom(d.settings.raw, d.kdeFonts)
+	s := d.derive()
 	d.settings.ready = true
 	d.settings.reported = s
 	return s
@@ -198,7 +234,7 @@ func (d *Desktop) settingChanged(ns, key string, v any) {
 		d.mu.Unlock()
 		return
 	}
-	s := settingsFrom(d.settings.raw, d.kdeFonts)
+	s := d.derive()
 	if s == d.settings.reported {
 		d.mu.Unlock()
 		return

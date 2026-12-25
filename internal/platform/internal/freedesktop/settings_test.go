@@ -325,6 +325,44 @@ func TestSettingsPortal(t *testing.T) {
 	}
 }
 
+// The backend's devices, with a portal and without one.
+func TestSettingsPointers(t *testing.T) {
+	addr := privateBus(t)
+	h := newHarness(t, addr)
+	want := platform.SystemSettings{Pointers: platform.PointersCoarse}
+	h.d.SetPointers(platform.PointersCoarse)
+	if s := h.d.SystemSettings(); s != want {
+		t.Errorf("SystemSettings without a portal = %+v, want %+v", s, want)
+	}
+	h.d.SetPointers(platform.PointersFineAndCoarse)
+	h.d.SetPointers(platform.PointersFineAndCoarse)
+	if s := h.d.SystemSettings(); s != want {
+		t.Errorf("SystemSettings before the event = %+v, want %+v", s, want)
+	}
+	want.Pointers = platform.PointersFineAndCoarse
+	if se := h.event("a mouse").(platform.SettingsEvent); se.Settings != want || h.d.SystemSettings() != want {
+		t.Errorf("event %+v, then %+v, want %+v", se.Settings, h.d.SystemSettings(), want)
+	}
+
+	p := startPortal13(t, addr, portal13Options{settings: map[string]map[string]dbus.Variant{nsAppearance: {"contrast": dbus.MakeVariant(uint32(1))}}})
+	h = newHarness(t, addr)
+	want.HighContrast = true
+	h.d.SetPointers(want.Pointers)
+	if s := h.d.SystemSettings(); s != want {
+		t.Errorf("SystemSettings = %+v, want %+v", s, want)
+	}
+	p.setSetting(nsAppearance, "contrast", uint32(0))
+	want.HighContrast = false
+	if se := h.event("contrast").(platform.SettingsEvent); se.Settings != want {
+		t.Errorf("a change of the portal gave %+v, want %+v", se.Settings, want)
+	}
+	h.d.SetPointers(platform.PointersFine)
+	want.Pointers = platform.PointersFine
+	if se := h.event("no touch screen").(platform.SettingsEvent); se.Settings != want {
+		t.Errorf("a change of the devices gave %+v, want %+v", se.Settings, want)
+	}
+}
+
 func TestSettingsWithoutPortal(t *testing.T) {
 	if s := newHarness(t, "unix:path=/nonexistent/tela-test-bus").d.SystemSettings(); s != (platform.SystemSettings{}) {
 		t.Errorf("SystemSettings without a bus = %+v, want zero", s)

@@ -113,6 +113,7 @@ var (
 	procGetDpiForWindow               = user32.NewProc("GetDpiForWindow")
 	procAdjustWindowRectExForDpi      = user32.NewProc("AdjustWindowRectExForDpi")
 	procGetSystemMetricsForDpi        = user32.NewProc("GetSystemMetricsForDpi")
+	procGetAutoRotationState          = user32.NewProc("GetAutoRotationState") // Windows 8
 	procSetProcessDPIAware            = user32.NewProc("SetProcessDPIAware")
 	procSetProcessDpiAwareness        = shcore.NewProc("SetProcessDpiAwareness")
 	procGetDpiForMonitor              = shcore.NewProc("GetDpiForMonitor")
@@ -212,6 +213,8 @@ func available(p *windows.LazyProc) bool { return p.Find() == nil }
 // Window messages. The ones that pure decoders need are in msg.go.
 const (
 	wmSettingChange         = 0x001A
+	wmDeviceChange          = 0x0219
+	dbtDevNodesChanged      = 0x0007 // the wParam that every top-level window gets without asking
 	wmInputLangChange       = 0x0051
 	wmSysCommand            = 0x0112
 	wmExitMenuLoop          = 0x0212

@@ -44,12 +44,42 @@ func TestSettingsFrom(t *testing.T) {
 			platform.SystemSettings{LightMode: true, DoubleClickInterval: ms(500), TextScale: 1.5}},
 		{"access keys always underlined", with(func(r *rawSettings) { r.KeyboardCues = true }),
 			platform.SystemSettings{LightMode: true, DoubleClickInterval: ms(500), TextScale: 1, AccessKeyCues: true}},
+		{"a touch screen alone", with(func(r *rawSettings) { r.Pointers = rawPointers{Digitizer: nidReady | nidIntegratedTouch} }),
+			platform.SystemSettings{LightMode: true, DoubleClickInterval: ms(500), TextScale: 1, Pointers: platform.PointersCoarse}},
 	} {
 		got := settingsFrom(tc.in)
 		if got != tc.want {
 			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
 		}
 		platform.CheckSystemSettings(got)
+	}
+}
+
+func TestPointersFrom(t *testing.T) {
+	const touch = nidReady | nidIntegratedTouch
+	tablet := rawPointers{Digitizer: touch, MaximumTouches: 10, MousePresent: true, SlateMode: true, RotationKnown: true}
+	with := func(f func(*rawPointers)) rawPointers { r := tablet; f(&r); return r }
+	for _, tc := range []struct {
+		name string
+		in   rawPointers
+		want platform.PointerDevices
+	}{
+		{"a desktop, whose slate mode is 0 too", rawPointers{MousePresent: true, SlateMode: true, RotationKnown: true, Rotation: arNoSensor}, platform.PointersFine},
+		{"nothing", rawPointers{}, platform.PointersFine},
+		{"a pen's digitizer", rawPointers{MousePresent: true, Digitizer: nidReady | 0x04}, platform.PointersFine},
+		{"a touch screen that is not ready", rawPointers{MousePresent: true, Digitizer: nidExternalTouch}, platform.PointersFine},
+		{"a touch monitor on a desktop", rawPointers{MousePresent: true, Digitizer: nidReady | nidExternalTouch, MaximumTouches: 10,
+			SlateMode: true, RotationKnown: true, Rotation: arNoSensor}, platform.PointersFineAndCoarse},
+		{"a touch monitor alone", rawPointers{Digitizer: nidReady | nidExternalTouch, MaximumTouches: 10}, platform.PointersCoarse},
+		{"a tablet", tablet, platform.PointersCoarse},
+		{"its keyboard is on", with(func(r *rawPointers) { r.SlateMode = false }), platform.PointersFineAndCoarse},
+		{"it is docked", with(func(r *rawPointers) { r.Docked = true }), platform.PointersFineAndCoarse},
+		{"it is used as a laptop", with(func(r *rawPointers) { r.Rotation = arLaptop }), platform.PointersFineAndCoarse},
+		{"its rotation is not known", with(func(r *rawPointers) { r.RotationKnown = false }), platform.PointersFineAndCoarse},
+	} {
+		if got := pointersFrom(tc.in); got != tc.want {
+			t.Errorf("%s: %d, want %d", tc.name, got, tc.want)
+		}
 	}
 }
 

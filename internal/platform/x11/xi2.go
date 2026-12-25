@@ -150,6 +150,8 @@ type xiState struct {
 	// query asks the server for a device (or xiAllDevices); tests replace
 	// it.
 	query func(id uint16) ([]*xiDevice, error)
+	// pointers is readPointers; nil in the tests that do not replace it.
+	pointers func() (platform.PointerDevices, bool)
 	// touchpadProps are the atoms of the properties that mark a touchpad
 	// (0 if the server has none); libinputProp marks a device of
 	// xf86-input-libinput, which ends finger scrolling with a stop.
@@ -159,9 +161,11 @@ type xiState struct {
 
 // xiDevice is what the backend knows about an input device.
 type xiDevice struct {
-	id     uint16
-	name   string
-	smooth bool // a touchpad: precise scroll distances
+	id      uint16
+	use     uint16 // xiSlavePointer...
+	enabled bool
+	name    string
+	smooth  bool // a touchpad: precise scroll distances
 	// stops: the driver ends a finger scroll with a zero-delta event, so
 	// the device's scrolling has gesture phases.
 	stops bool
@@ -230,7 +234,7 @@ func (b *Backend) initXI2() {
 	if !ok {
 		return
 	}
-	b.xi = xiState{extension: e, ok: true, events: events, devices: map[uint16]*xiDevice{}, query: b.queryXIDevices}
+	b.xi = xiState{extension: e, ok: true, events: events, devices: map[uint16]*xiDevice{}, query: b.queryXIDevices, pointers: b.readPointers}
 	for i, name := range []string{"libinput Tapping Enabled", "Synaptics Off", "libinput Send Events Modes Available"} {
 		r, err := xproto.InternAtom(b.conn, true, uint16(len(name)), name).Reply()
 		switch {
@@ -247,6 +251,7 @@ func (b *Backend) initXI2() {
 			b.xi.devices[d.id] = d
 		}
 	}
+	b.pointersChanged()
 }
 
 // xiEventsOf returns the events that windows select from a version of XInput; ok
@@ -263,17 +268,25 @@ func xiEventsOf(major, minor uint16) (events uint32, ok bool) {
 	return xiWindowEvents | xiTouchEvents | xiPinchEvents, true
 }
 
-// queryXIDevices runs XIQueryDevice, then XIListProperties for the devices
-// with scroll axes (pipelined): the properties mark touchpads and the
-// devices of xf86-input-libinput.
-func (b *Backend) queryXIDevices(id uint16) ([]*xiDevice, error) {
+// xiDevices runs XIQueryDevice.
+func (b *Backend) xiDevices(id uint16) ([]*xiDevice, error) {
 	req := newRequest(b.xi.opcode, xiOpQueryDevice, 8)
 	le.PutUint16(req[4:], id)
 	r, err := b.roundTrip(req, 32)
 	if err != nil {
 		return nil, err
 	}
-	devs := parseXIDevices(r)
+	return parseXIDevices(r), nil
+}
+
+// queryXIDevices runs XIQueryDevice, then XIListProperties for the devices
+// with scroll axes (pipelined): the properties mark touchpads and the
+// devices of xf86-input-libinput.
+func (b *Backend) queryXIDevices(id uint16) ([]*xiDevice, error) {
+	devs, err := b.xiDevices(id)
+	if err != nil {
+		return nil, err
+	}
 	if b.xi.touchpadProps == [2]xproto.Atom{} && b.xi.libinputProp == 0 {
 		return devs, nil
 	}
@@ -340,7 +353,7 @@ func parseXIDevices(r []byte) []*xiDevice {
 		if off+12 > len(r) {
 			break
 		}
-		d := &xiDevice{id: le.Uint16(r[off:])}
+		d := &xiDevice{id: le.Uint16(r[off:]), use: le.Uint16(r[off+2:]), enabled: r[off+10] != 0}
 		nClasses := int(le.Uint16(r[off+6:]))
 		nameLen := int(le.Uint16(r[off+8:]))
 		off += 12
@@ -571,6 +584,9 @@ func (b *Backend) xiEvent(raw []byte) {
 		if d := b.xi.devices[src]; d != nil {
 			d.setClasses(raw[32:], int(le.Uint16(raw[16:])))
 		}
+		if raw[20] == xiReasonDevice {
+			b.pointersChanged()
+		}
 	case xiHierarchyChanged:
 		// Devices added, removed, attached, enabled: forget them, they
 		// are queried again at their next event.
@@ -580,6 +596,7 @@ func (b *Backend) xiEvent(raw []byte) {
 				delete(b.xi.devices, le.Uint16(raw[o:]))
 			}
 		}
+		b.pointersChanged()
 	}
 }
 
