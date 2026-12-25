@@ -507,7 +507,9 @@
 //     PointerCancel and posts a message; DoDragDrop runs when it is
 //     dispatched, outside the pass, and its modal loop keeps delivering.
 //     The image goes through IDragSourceHelper. DragDoneEvent carries the
-//     effect DoDragDrop reports.
+//     effect DoDragDrop reports. DoDragDrop knows only the mouse, so the
+//     finger of a drag moves it with SendInput, the button held
+//     (pressForDrag, as Chromium does).
 //   - Menus: a menu bar (SetMenu; framed windows only) keeps the client
 //     size by growing the window; its WM_COMMAND is a MenuEvent. The bar's
 //     items get access keys (the first free letter or digit of each level,

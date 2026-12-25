@@ -116,6 +116,15 @@ type outgoingDrag struct {
 	hotspot image.Point
 	button  uint32 // MK_ bit of the button it started from
 	running bool   // DoDragDrop is running
+
+	// A drag with a finger (pressForDrag).
+	touch   bool
+	finger  uint32
+	start   image.Point // where the finger came down, on the screen
+	at      image.Point // where it is
+	pressed bool        // the button that DoDragDrop sees is down
+	lifted  bool        // the finger is up, or lost
+	aborted bool        // the system took the finger, or the window is gone
 }
 
 // integrationMessage handles the private messages of drags and popup
@@ -396,8 +405,8 @@ func (w *Window) SetDropEffect(effect platform.DropEffect, types ...string) {
 
 // dropSourceServer is a drag's IDropSource.
 type dropSourceServer struct {
-	b      *Backend
-	button uint32
+	b    *Backend
+	drag *outgoingDrag
 }
 
 // IDropSource::QueryContinueDrag(fEscapePressed, grfKeyState).
@@ -410,28 +419,35 @@ func dsQueryContinueDrag(this, escape, keyState uintptr) uintptr {
 	if src == nil {
 		return dragdropSCancel
 	}
-	quitting := src.b.loop.Quitting() || src.b.failed
-	return uintptr(uint32(dropSourceContinue(escape != 0, uint32(keyState), src.button, quitting)))
+	quitting := src.b.loop.Quitting() || src.b.failed || src.drag.aborted
+	if src.drag.pressed {
+		keyState |= uintptr(src.drag.button) // the press may still be on its way
+	}
+	return uintptr(uint32(dropSourceContinue(escape != 0, uint32(keyState), src.drag.button, quitting)))
 }
 
 // IDropSource::GiveFeedback: the system's cursors.
 func dsGiveFeedback(this, effect uintptr) uintptr { return dragdropSUseDefaultCursors }
 
 // StartDrag starts an OLE drag of opts.Data. The window must hold a
-// pointer button pressed in it (the press goes on as the drag) and no
-// other drag may be in progress, else ErrNoGrab. The window's sequence
-// ends with a PointerCancel, delivered before DoDragDrop starts; one
-// DragDoneEvent follows.
+// pointer button pressed in it (the press goes on as the drag) or have a
+// finger, and no other drag may be in progress, else ErrNoGrab. The
+// window's sequence ends with a PointerCancel, delivered before DoDragDrop
+// starts; one DragDoneEvent follows.
 func (w *Window) StartDrag(opts platform.DragOptions) error {
 	platform.CheckDragOptions(opts)
 	b := w.b
-	if w.Closed() || b.closed || b.integ.drag != nil || w.ptr.held == 0 {
+	f := w.touch.last
+	if w.Closed() || b.closed || b.integ.drag != nil || w.ptr.held == 0 && f == nil {
 		return platform.ErrNoGrab
 	}
 	if err := b.desk.initCOM(); err != nil {
 		return err
 	}
 	d := &outgoingDrag{w: w, data: opts.Data.Clone(), allowed: opts.Allowed, hotspot: opts.Hotspot, button: dragButton(w.ptr.held)}
+	if w.ptr.held == 0 {
+		d.touch, d.finger, d.start, d.at, d.button = true, f.id, f.start, f.px, mkLButton
+	}
 	if img := opts.Image; img != nil {
 		d.image = image.NewRGBA(image.Rect(0, 0, img.Rect.Dx(), img.Rect.Dy()))
 		for y := range img.Rect.Dy() {
@@ -444,6 +460,7 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 	w.mods = w.modifiers()
 	w.ptr.captureLost(w.emitFn)
 	w.releaseCapture()
+	w.cancelTouch()
 	if !b.integ.dragPosted {
 		b.integ.dragPosted = true
 		b.postLater(wmTelaDrag)
@@ -469,14 +486,21 @@ func (b *Backend) runDrag() {
 		in.drag = nil
 		return
 	}
+	if d.touch && !b.pressForDrag(d) {
+		in.drag = nil
+		b.enqueue(d.w, platform.DragDoneEvent{Effect: platform.DropNone})
+		b.pump()
+		return
+	}
 	src := newDataObject(d.data)
 	if d.image != nil {
 		setDragImage(src, d.image, d.hotspot)
 	}
-	ds := newComServer(&dropSourceVtbl[0], []guid{iidDropSource}, &dropSourceServer{b: b, button: d.button}, nil)
+	ds := newComServer(&dropSourceVtbl[0], []guid{iidDropSource}, &dropSourceServer{b: b, drag: d}, nil)
 	d.running = true
 	var effect uint32
 	r, _, _ := procDoDragDrop.Call(src.ptr(), ds.ptr(), uintptr(d.allowed), uintptr(unsafe.Pointer(&effect)))
+	b.releaseForDrag(d) // Escape
 	ds.release()
 	src.release()
 	in.drag = nil

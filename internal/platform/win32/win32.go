@@ -284,6 +284,7 @@ func (b *Backend) fail(r any) {
 	if !b.failed {
 		b.failed, b.failure = true, r
 	}
+	b.abortFingerDrag(nil)
 	b.loop.Quit()
 	postQuitMessage()
 }

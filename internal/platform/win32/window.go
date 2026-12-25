@@ -328,6 +328,7 @@ func (w *Window) Close() {
 		return
 	}
 	w.stopLock()
+	w.b.abortFingerDrag(w)
 	for _, c := range slices.Clone(w.b.loop.Windows()) {
 		if c.parent == w {
 			c.Close()
@@ -353,6 +354,7 @@ func (w *Window) destroyed() {
 	if w.Closed() {
 		return
 	}
+	w.b.abortFingerDrag(w)
 	w.setBlocking(false)
 	w.b.loop.Remove(w)
 	w.ime = imeWindow{}

@@ -241,3 +241,112 @@ func TestFingerMessages(t *testing.T) {
 		}
 	})
 }
+
+// TestFingerDrag drags with a finger from one window to another. Wine only: the
+// finger of a drag moves the mouse of the desktop.
+func TestFingerDrag(t *testing.T) {
+	if !inWine() {
+		t.Skip("it injects mouse input, which only a desktop of its own under Wine takes")
+	}
+	for _, tc := range []struct {
+		name string
+		end  func(f *fakeTouch, w *Window, p image.Point)
+		want string
+	}{
+		{"drop", func(f *fakeTouch, w *Window, p image.Point) {
+			wp, lp := f.set(ptTouch, 3, p, 0, 0)
+			postMessage(w.hwnd, wmPointerUp, wp, lp)
+		}, "src down; src cancel; src enter; src leave; dst enter; dst drop x; src done copy"},
+		{"cancel", func(f *fakeTouch, w *Window, p image.Point) {
+			postMessage(w.hwnd, wmPointerCaptureChanged, 3, 0)
+		}, "src down; src cancel; src enter; src leave; dst enter; dst leave; src done none"},
+		// Up before DoDragDrop runs.
+		{"tap", nil, "src down; src cancel; src done none"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			touch := newFakeTouch(t)
+			b := liveBackend(t)
+			var src, dst *Window
+			var log []string
+			frames, mouse := map[platform.Window]bool{}, 0
+			runLive(t, b, func() {
+				for i, p := range []**Window{&src, &dst} {
+					w, err := b.NewWindow(platform.WindowOptions{Size: platform.Size{W: 200, H: 150}, HasPosition: true, Position: image.Pt(100+300*i, 150)})
+					if err != nil {
+						t.Fatal(err)
+					}
+					*p = w.(*Window)
+				}
+			}, func(ew platform.Window, e platform.Event) {
+				name := "src "
+				if ew == platform.Window(dst) {
+					name = "dst "
+				}
+				switch e := e.(type) {
+				case platform.FrameEvent:
+					presentSolid(t, ew, color.RGBA{0, 0, 0, 0xff})
+					if frames[ew] = true; len(frames) == 2 && !frames[nil] {
+						frames[nil] = true
+						from, to := clientCenter(src), clientCenter(dst)
+						go func() {
+							time.Sleep(200 * time.Millisecond)
+							wp, lp := touch.set(ptTouch, 3, from, pointerInContact, pointerInContact)
+							postMessage(src.hwnd, wmPointerDown, wp, lp)
+							if tc.end == nil {
+								postMessage(src.hwnd, wmPointerUp, wp, lp)
+								return
+							}
+							for i := 1; i <= 8; i++ {
+								time.Sleep(60 * time.Millisecond)
+								p := from.Add(to.Sub(from).Mul(i).Div(8))
+								wp, lp := touch.set(ptTouch, 3, p, pointerInContact, pointerInContact)
+								postMessage(src.hwnd, wmPointerUpdate, wp, lp)
+							}
+							time.Sleep(200 * time.Millisecond)
+							tc.end(touch, src, to)
+						}()
+					}
+				case platform.PointerEvent:
+					if e.Kind == platform.PointerMouse {
+						if e.Action == platform.PointerDown || e.Action == platform.PointerUp {
+							mouse++
+						}
+						return
+					}
+					log = append(log, name+strings.Fields(describePointer(e))[0])
+					if e.Action == platform.PointerDown {
+						if err := src.StartDrag(platform.DragOptions{Data: platform.TextData("x"), Allowed: platform.DropCopy}); err != nil {
+							t.Errorf("StartDrag: %v", err)
+							b.Quit()
+						}
+					}
+				case platform.DragEvent:
+					switch e.Action {
+					case platform.DragEnter:
+						log = append(log, name+"enter")
+						if ew == platform.Window(dst) {
+							ew.SetDropEffect(platform.DropCopy, platform.MIMEText)
+						}
+					case platform.DragLeave:
+						log = append(log, name+"leave")
+					case platform.DragDrop:
+						text, _ := e.Data.Get(platform.MIMEText)
+						log = append(log, name+"drop "+string(text))
+					}
+				case platform.DragDoneEvent:
+					log = append(log, name+map[platform.DropEffect]string{platform.DropCopy: "done copy", platform.DropNone: "done none"}[e.Effect])
+					b.Quit()
+				}
+			})
+			if got := strings.Join(log, "; "); got != tc.want {
+				t.Errorf("events: %s\nwant:   %s", got, tc.want)
+			}
+			if mouse != 0 {
+				t.Errorf("the app got %d presses and releases of the mouse", mouse)
+			}
+			if r, _, _ := procGetAsyncKeyState.Call(1 /* VK_LBUTTON */); int16(r) < 0 {
+				t.Error("the button is still down")
+			}
+		})
+	}
+}

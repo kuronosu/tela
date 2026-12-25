@@ -58,10 +58,14 @@ var readPointers = func(id uint32, report bool, buf []pointerInfo) int {
 func (w *Window) onPointer(msg uint32, wparam, lparam uintptr) bool {
 	b := w.b
 	id := uint32(loword(wparam))
+	drag := b.integ.drag
+	if drag != nil && (drag.w != w || !drag.touch || drag.finger != id) {
+		drag = nil
+	}
 	infos := b.pointers[:]
 	infos = infos[:readPointers(id, msg == wmPointerUpdate || msg == wmNCPointerUpdate, infos)]
 	switch {
-	case len(infos) == 0 && w.touch.finger(id) == nil,
+	case len(infos) == 0 && drag == nil && w.touch.finger(id) == nil,
 		len(infos) > 0 && infos[0].pointerType != ptTouch:
 		return false
 	}
@@ -81,6 +85,13 @@ func (w *Window) onPointer(msg uint32, wparam, lparam uintptr) bool {
 	}
 	if len(frame) == 0 {
 		frame = append(frame, p)
+	}
+	if (msg == wmPointerDown || msg == wmNCPointerDown) && p.flags&pointerPrimary != 0 {
+		b.abortFingerDrag(nil) // its finger is up, and nobody said so
+	}
+	if drag != nil {
+		b.dragFingerMoved(drag, msg, p)
+		return true
 	}
 	system := false
 	if nonClient {
