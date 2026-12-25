@@ -522,6 +522,13 @@ var layoutTable = []structLayout{
 		{"codeSize", unsafe.Offsetof(ShaderModuleCreateInfo{}.CodeSize), unsafe.Sizeof(ShaderModuleCreateInfo{}.CodeSize), 24, 8},
 		{"pCode", unsafe.Offsetof(ShaderModuleCreateInfo{}.PCode), unsafe.Sizeof(ShaderModuleCreateInfo{}.PCode), 32, 8},
 	}},
+	{"VkPipelineCacheCreateInfo", reflect.TypeOf(PipelineCacheCreateInfo{}), 40, 8, false, []fieldLayout{
+		{"sType", unsafe.Offsetof(PipelineCacheCreateInfo{}.SType), unsafe.Sizeof(PipelineCacheCreateInfo{}.SType), 0, 4},
+		{"pNext", unsafe.Offsetof(PipelineCacheCreateInfo{}.PNext), unsafe.Sizeof(PipelineCacheCreateInfo{}.PNext), 8, 8},
+		{"flags", unsafe.Offsetof(PipelineCacheCreateInfo{}.Flags), unsafe.Sizeof(PipelineCacheCreateInfo{}.Flags), 16, 4},
+		{"initialDataSize", unsafe.Offsetof(PipelineCacheCreateInfo{}.InitialDataSize), unsafe.Sizeof(PipelineCacheCreateInfo{}.InitialDataSize), 24, 8},
+		{"pInitialData", unsafe.Offsetof(PipelineCacheCreateInfo{}.PInitialData), unsafe.Sizeof(PipelineCacheCreateInfo{}.PInitialData), 32, 8},
+	}},
 	{"VkDescriptorSetLayoutBinding", reflect.TypeOf(DescriptorSetLayoutBinding{}), 24, 8, false, []fieldLayout{
 		{"binding", unsafe.Offsetof(DescriptorSetLayoutBinding{}.Binding), unsafe.Sizeof(DescriptorSetLayoutBinding{}.Binding), 0, 4},
 		{"descriptorType", unsafe.Offsetof(DescriptorSetLayoutBinding{}.DescriptorType), unsafe.Sizeof(DescriptorSetLayoutBinding{}.DescriptorType), 4, 4},
@@ -2046,6 +2053,18 @@ var (
 	_ = [1]struct{}{}[unsafe.Sizeof(ShaderModuleCreateInfo{}.CodeSize)-8]
 	_ = [1]struct{}{}[unsafe.Offsetof(ShaderModuleCreateInfo{}.PCode)-32]
 	_ = [1]struct{}{}[unsafe.Sizeof(ShaderModuleCreateInfo{}.PCode)-8]
+	_ = [1]struct{}{}[unsafe.Sizeof(PipelineCacheCreateInfo{})-40]
+	_ = [1]struct{}{}[unsafe.Alignof(PipelineCacheCreateInfo{})-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(PipelineCacheCreateInfo{}.SType)-0]
+	_ = [1]struct{}{}[unsafe.Sizeof(PipelineCacheCreateInfo{}.SType)-4]
+	_ = [1]struct{}{}[unsafe.Offsetof(PipelineCacheCreateInfo{}.PNext)-8]
+	_ = [1]struct{}{}[unsafe.Sizeof(PipelineCacheCreateInfo{}.PNext)-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(PipelineCacheCreateInfo{}.Flags)-16]
+	_ = [1]struct{}{}[unsafe.Sizeof(PipelineCacheCreateInfo{}.Flags)-4]
+	_ = [1]struct{}{}[unsafe.Offsetof(PipelineCacheCreateInfo{}.InitialDataSize)-24]
+	_ = [1]struct{}{}[unsafe.Sizeof(PipelineCacheCreateInfo{}.InitialDataSize)-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(PipelineCacheCreateInfo{}.PInitialData)-32]
+	_ = [1]struct{}{}[unsafe.Sizeof(PipelineCacheCreateInfo{}.PInitialData)-8]
 	_ = [1]struct{}{}[unsafe.Sizeof(DescriptorSetLayoutBinding{})-24]
 	_ = [1]struct{}{}[unsafe.Alignof(DescriptorSetLayoutBinding{})-8]
 	_ = [1]struct{}{}[unsafe.Offsetof(DescriptorSetLayoutBinding{}.Binding)-0]
@@ -3139,6 +3158,7 @@ var constTable = []constValue{
 	{"VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO", u64(StructureTypeImageCreateInfo), 0xe},
 	{"VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO", u64(StructureTypeImageViewCreateInfo), 0xf},
 	{"VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO", u64(StructureTypeShaderModuleCreateInfo), 0x10},
+	{"VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO", u64(StructureTypePipelineCacheCreateInfo), 0x11},
 	{"VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO", u64(StructureTypePipelineShaderStageCreateInfo), 0x12},
 	{"VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO", u64(StructureTypePipelineVertexInputStateCreateInfo), 0x13},
 	{"VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO", u64(StructureTypePipelineInputAssemblyStateCreateInfo), 0x14},

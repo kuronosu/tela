@@ -45,6 +45,10 @@ type Config struct {
 	// creates a device, when the one chosen is a software renderer: any
 	// hardware device, integrated ones included, is used.
 	HardwareOnly bool
+	// CacheDir is the folder that keeps the compiled shaders of each device
+	// from one process to the next, "" for none. It is made when it is
+	// missing.
+	CacheDir string
 	// Validate enables the API's validation layer (Vulkan:
 	// VK_LAYER_KHRONOS_validation); Open fails when it is not installed.
 	Validate bool

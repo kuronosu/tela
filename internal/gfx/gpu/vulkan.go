@@ -63,34 +63,68 @@ const waitTimeout = 30e9
 // error, and the caller renders with the CPU rasterizer, when Vulkan or a
 // usable device is missing, and ErrSoftwareDevice when cfg.HardwareOnly
 // refuses the device chosen.
-func Open(cfg Config) (Device, error) {
-	// On Windows the instance makes surfaces of windows, for the
-	// swapchains that present to them (swapchain.go).
-	icfg := vk.InstanceConfig{AppName: "tela", Validation: cfg.Validate, Win32Surface: surfaceSupported}
-	if cfg.Log != nil {
-		icfg.Debug = func(m vk.DebugMessage) { cfg.Log(m.String()) }
+func Open(cfg Config) (Device, error) { return Load(cfg).Open(cfg) }
+
+// A Driver is Vulkan being loaded in the background: what Open does before
+// it chooses a device, for a caller that does not know which one yet.
+// Measured, it is most of the time that Open takes when the shaders are
+// compiled already: 82 of 140 ms on NVIDIA, whose driver takes 75 to load
+// whatever the device, and 8 of 13 on Mesa alone.
+type Driver struct {
+	loaded  chan struct{} // closed when the rest is set
+	inst    *vk.Instance
+	devices []vk.DeviceInfo
+	err     error
+}
+
+// Load starts to load Vulkan. Of cfg, only Validate and Log count.
+func Load(cfg Config) *Driver {
+	v := &Driver{loaded: make(chan struct{})}
+	go func() {
+		defer close(v.loaded)
+		// On Windows the instance makes surfaces of windows, for the
+		// swapchains that present to them (swapchain.go).
+		icfg := vk.InstanceConfig{AppName: "tela", Validation: cfg.Validate, Win32Surface: surfaceSupported}
+		if cfg.Log != nil {
+			icfg.Debug = func(m vk.DebugMessage) { cfg.Log(m.String()) }
+		}
+		if v.inst, v.err = vk.NewInstance(icfg); v.err == nil {
+			v.devices, v.err = v.inst.Devices()
+		}
+	}()
+	return v
+}
+
+// Open waits for the driver and opens a device, as the function Open does.
+// The driver is the device's from then on: neither Open nor Close is called
+// after it.
+func (v *Driver) Open(cfg Config) (Device, error) {
+	<-v.loaded
+	if v.err != nil {
+		v.Close()
+		return nil, fmt.Errorf("gpu: %w", v.err)
 	}
-	inst, err := vk.NewInstance(icfg)
+	n, err := selectDevice(v.devices, cfg, os.Getenv(vk.DeviceEnv))
 	if err != nil {
-		return nil, fmt.Errorf("gpu: %w", err)
-	}
-	devices, err := inst.Devices()
-	if err != nil {
-		inst.Destroy()
-		return nil, fmt.Errorf("gpu: %w", err)
-	}
-	n, err := selectDevice(devices, cfg, os.Getenv(vk.DeviceEnv))
-	if err != nil {
-		inst.Destroy()
+		v.Close()
 		return nil, err
 	}
-	d, err := OpenVulkan(inst, devices[n])
+	d, err := openVulkan(v.inst, v.devices[n], cfg.CacheDir)
 	if err != nil {
-		inst.Destroy()
+		v.Close()
 		return nil, err
 	}
-	d.(*vkDevice).ownInstance = true
+	d.ownInstance = true
 	return d, nil
+}
+
+// Close waits for a driver no device was opened with, and unloads it.
+func (v *Driver) Close() {
+	<-v.loaded
+	if v.inst != nil {
+		v.inst.Destroy()
+		v.inst = nil
+	}
 }
 
 // selectDevice returns the index of the device Open opens among devices:
@@ -175,9 +209,13 @@ type vkDevice struct {
 	vert, frag     vk.ShaderModule
 	filterFrag     vk.ShaderModule
 	plainFrag      vk.ShaderModule
-	quad, blend    vk.Pipeline
-	plain, opaque  vk.Pipeline
-	filter         [2]vk.Pipeline
+	// compiled holds the pipelines while init makes them, and cacheDir is
+	// where a file of it is kept, "" for nowhere (vulkan_cache.go).
+	compiled      vk.PipelineCache
+	cacheDir      string
+	quad, blend   vk.Pipeline
+	plain, opaque vk.Pipeline
+	filter        [2]vk.Pipeline
 
 	instances hostBuffer // the instances of the frame (a storage buffer)
 	segments  hostBuffer // Frame.RampSegments (a storage buffer)
@@ -395,7 +433,15 @@ var (
 // OpenVulkan creates the device of one physical device of inst. The
 // instance must outlive it; Close does not destroy the instance.
 func OpenVulkan(inst *vk.Instance, info vk.DeviceInfo) (Device, error) {
-	d := &vkDevice{inst: inst, info: info, targets: map[*vkTarget]struct{}{}, images: map[uint64]*vkImage{},
+	d, err := openVulkan(inst, info, "")
+	if err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+func openVulkan(inst *vk.Instance, info vk.DeviceInfo, cacheDir string) (*vkDevice, error) {
+	d := &vkDevice{inst: inst, info: info, cacheDir: cacheDir, targets: map[*vkTarget]struct{}{}, images: map[uint64]*vkImage{},
 		offscreen: map[int]*surface{}, sourceSets: map[[3]vk.ImageView]vk.DescriptorSet{}}
 	if err := d.init(); err != nil {
 		d.Close()
@@ -606,6 +652,7 @@ func (d *vkDevice) init() error {
 	if d.plainFrag, err = d.module(plainFragSPV); err != nil {
 		return fmt.Errorf("creating the plain shader: %w", err)
 	}
+	before := d.loadPipelines()
 	if d.quad, err = d.pipeline(d.frag, FormatRGBA8, true); err != nil {
 		return fmt.Errorf("creating the quad pipeline: %w", err)
 	}
@@ -623,6 +670,7 @@ func (d *vkDevice) init() error {
 			return fmt.Errorf("creating the filter pipeline: %w", err)
 		}
 	}
+	d.keepPipelines(before)
 
 	// The buffers and the textures start small and grow with the frames;
 	// the sets always name valid ones.
@@ -672,7 +720,7 @@ func (d *vkDevice) pipeline(frag vk.ShaderModule, format TargetFormat, blend boo
 	if blend {
 		enable = vk.True
 	}
-	pipelines, err := d.dev.CreateGraphicsPipelines(0, []vk.GraphicsPipelineCreateInfo{{
+	pipelines, err := d.dev.CreateGraphicsPipelines(d.compiled, []vk.GraphicsPipelineCreateInfo{{
 		SType:      vk.StructureTypeGraphicsPipelineCreateInfo,
 		StageCount: 2,
 		PStages: unsafe.SliceData([]vk.PipelineShaderStageCreateInfo{
@@ -809,6 +857,9 @@ func (d *vkDevice) Close() {
 			if m != 0 {
 				dev.DestroyShaderModule(m)
 			}
+		}
+		if d.compiled != 0 {
+			dev.DestroyPipelineCache(d.compiled) // init failed
 		}
 		if d.pipelineLayout != 0 {
 			dev.DestroyPipelineLayout(d.pipelineLayout)

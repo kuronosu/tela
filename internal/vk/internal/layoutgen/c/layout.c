@@ -578,6 +578,13 @@ static void layouts(void) {
 	FIELD(VkShaderModuleCreateInfo, ShaderModuleCreateInfo, codeSize, CodeSize);
 	FIELD(VkShaderModuleCreateInfo, ShaderModuleCreateInfo, pCode, PCode);
 	END();
+	STRUCT(VkPipelineCacheCreateInfo, PipelineCacheCreateInfo);
+	FIELD(VkPipelineCacheCreateInfo, PipelineCacheCreateInfo, sType, SType);
+	FIELD(VkPipelineCacheCreateInfo, PipelineCacheCreateInfo, pNext, PNext);
+	FIELD(VkPipelineCacheCreateInfo, PipelineCacheCreateInfo, flags, Flags);
+	FIELD(VkPipelineCacheCreateInfo, PipelineCacheCreateInfo, initialDataSize, InitialDataSize);
+	FIELD(VkPipelineCacheCreateInfo, PipelineCacheCreateInfo, pInitialData, PInitialData);
+	END();
 	STRUCT(VkDescriptorSetLayoutBinding, DescriptorSetLayoutBinding);
 	FIELD(VkDescriptorSetLayoutBinding, DescriptorSetLayoutBinding, binding, Binding);
 	FIELD(VkDescriptorSetLayoutBinding, DescriptorSetLayoutBinding, descriptorType, DescriptorType);
@@ -1258,6 +1265,7 @@ int main(int argc, char **argv) {
 	CONST(VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, StructureTypeImageCreateInfo);
 	CONST(VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, StructureTypeImageViewCreateInfo);
 	CONST(VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, StructureTypeShaderModuleCreateInfo);
+	CONST(VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, StructureTypePipelineCacheCreateInfo);
 	CONST(VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, StructureTypePipelineShaderStageCreateInfo);
 	CONST(VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO, StructureTypePipelineVertexInputStateCreateInfo);
 	CONST(VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, StructureTypePipelineInputAssemblyStateCreateInfo);
