@@ -206,11 +206,20 @@ func (d *desktop) OpenPath(_ platform.Window, path string) error {
 	return nil
 }
 
-// dropState is a drag of the browser's over a window.
+// dropState is a drag of the browser's, or the app's, over a window.
 type dropState struct {
 	on     bool
 	effect platform.DropEffect
 	want   []string
+	last   platform.DragEvent
+}
+
+// answer is what the app says to the drag.
+func (s *dropState) answer() platform.DropEffect {
+	if s.last.Allowed.Has(s.effect) {
+		return s.effect
+	}
+	return platform.DropNone
 }
 
 // SetDropEffect: see platform.Window.
@@ -221,54 +230,45 @@ func (w *Window) SetDropEffect(effect platform.DropEffect, types ...string) {
 	}
 }
 
-// StartDrag: see platform.Window. The layers above drag inside the app.
-func (w *Window) StartDrag(opts platform.DragOptions) error {
-	platform.CheckDragOptions(opts)
-	return platform.ErrUnsupported
-}
-
 // listenDrops follows what is dragged over the canvas ls listens to. A drag
 // the app refuses is refused, and not left to the browser, which would open
 // a dropped file in the place of the app.
 func (w *Window) listenDrops(ls *listeners, canvas js.Value) {
-	event := func(e js.Value, a platform.DragAction) platform.DragEvent {
+	event := func(e js.Value) platform.DragEvent {
+		ev := platform.DragEvent{Pos: eventPoint(e, "offsetX", "offsetY"), Mods: eventMods(e), Time: w.b.eventTime(e)}
+		if d := w.b.drag; d != nil && d.on {
+			return d.event(ev)
+		}
 		dt := e.Get("dataTransfer")
 		types := dt.Get("types")
 		dom := make([]string, types.Length())
 		for i := range dom {
 			dom[i] = types.Index(i).String()
 		}
-		return platform.DragEvent{Action: a, Pos: eventPoint(e, "offsetX", "offsetY"), Types: dragTypes(dom),
-			Allowed: dropAllowed(dt.Get("effectAllowed").String()), Mods: eventMods(e), Time: w.b.eventTime(e)}
+		ev.Types, ev.Allowed = dragTypes(dom), dropAllowed(dt.Get("effectAllowed").String())
+		return ev
 	}
-	// answer pumps ev and tells the browser what the app says to it.
-	answer := func(e js.Value, ev platform.DragEvent) {
+	// over tells the browser what the app says.
+	over := func(e js.Value) {
 		e.Call("preventDefault")
-		w.b.loop.QueueDrag(w, ev)
-		w.b.pump()
-		effect := platform.DropNone
-		if ev.Allowed.Has(w.drop.effect) {
-			effect = w.drop.effect
-		}
-		e.Get("dataTransfer").Set("dropEffect", effect.String())
+		e.Get("dataTransfer").Set("dropEffect", w.dragTo(event(e)).String())
 	}
-	ls.on(canvas, "dragenter", func(e js.Value) {
-		w.drop = dropState{on: true}
-		answer(e, event(e, platform.DragEnter))
-	})
-	ls.on(canvas, "dragover", func(e js.Value) { answer(e, event(e, platform.DragOver)) })
-	ls.on(canvas, "dragleave", func(e js.Value) {
+	ls.on(canvas, "dragenter", over)
+	ls.on(canvas, "dragover", over)
+	ls.on(canvas, "dragleave", func(js.Value) {
 		if w.drop.on {
-			w.b.loop.QueueDrag(w, event(e, platform.DragLeave))
-			w.b.loop.Post(func() { w.drop = dropState{} })
-			w.b.pump()
+			w.b.leaveDrops(nil)
 		}
 	})
 	ls.on(canvas, "drop", func(e js.Value) {
 		e.Call("preventDefault")
-		ev := event(e, platform.DragDrop)
-		want := platform.DropTypes(ev.Types, w.drop.want)
+		ev := event(e)
 		dt := e.Get("dataTransfer")
+		if d := w.b.drag; d != nil && d.on {
+			d.drop(w, ev)
+			return
+		}
+		want := platform.DropTypes(ev.Types, w.drop.want)
 		deliver := func(paths []string) {
 			for _, t := range want {
 				if t == platform.MIMEURIList && len(paths) > 0 {
@@ -277,9 +277,8 @@ func (w *Window) listenDrops(ls *listeners, canvas js.Value) {
 					}
 				}
 			}
-			w.b.loop.QueueDrag(w, ev)
-			w.b.loop.Post(func() { w.drop = dropState{} })
-			w.b.pump()
+			// For the page that the drag comes from.
+			dt.Set("dropEffect", w.takeDrop(ev).String())
 		}
 		// The text is gone when this handler returns.
 		for _, t := range want {

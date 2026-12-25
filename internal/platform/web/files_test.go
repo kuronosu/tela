@@ -1,6 +1,8 @@
 package web
 
 import (
+	"image"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -51,5 +53,38 @@ func TestDragTypes(t *testing.T) {
 		if got := dropAllowed(s); got != want {
 			t.Errorf("%s allows %v, want %v", s, got, want)
 		}
+	}
+	for e := platform.DropCopy; e <= platform.DropAll; e++ {
+		if got := dropAllowed(effectAllowed(e)); got != e {
+			t.Errorf("%v goes out as %q, which is %v", e, effectAllowed(e), got)
+		}
+	}
+}
+
+func TestOutgoing(t *testing.T) {
+	entry := func(typ, s string) platform.DataEntry { return platform.DataEntry{Type: typ, Bytes: []byte(s)} }
+	text, links := entry(platform.MIMEText, "é"), entry(platform.MIMEURIList, "https://telaui.dev/\r\n")
+	for _, tc := range []struct {
+		in, want platform.Data
+		file     string
+	}{
+		{platform.Data{text, links}, platform.Data{text, links}, ""},
+		{platform.Data{entry(platform.MIMEPNG, "\x89PNG"), text}, platform.Data{{Type: platform.MIMEPNG}, text}, ""},
+		{platform.Data{entry(platform.MIMEURIList, "file:///tmp/a%20b\r\nfile:///tmp/c\r\n"), text}, platform.Data{text}, "/tmp/a b"},
+		{platform.Data{entry(platform.MIMEURIList, "FILE:///tmp/c\r\nhttps://telaui.dev/\r\n")}, platform.Data{links}, "/tmp/c"},
+	} {
+		got, file := outgoing(tc.in)
+		if !reflect.DeepEqual(got, tc.want) || file != tc.file {
+			t.Errorf("%q goes out as %q and the file %q, want %q and %q", tc.in, got, file, tc.want, tc.file)
+		}
+	}
+}
+
+func TestStraight(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 3, 2))
+	copy(img.Pix[img.PixOffset(1, 1):], []byte{10, 20, 30, 255, 64, 32, 0, 128})
+	got := straight(img.SubImage(image.Rect(1, 1, 3, 2)).(*image.RGBA))
+	if want := []byte{10, 20, 30, 255, 128, 64, 0, 128}; got.Rect != image.Rect(0, 0, 2, 1) || !slices.Equal(got.Pix, want) {
+		t.Errorf("%v %v, want %v", got.Rect, got.Pix, want)
 	}
 }
