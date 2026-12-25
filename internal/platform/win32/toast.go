@@ -31,6 +31,34 @@ import (
 // the XML of a toast with more, so the rest are dropped.
 const maxToastActions = 5
 
+// maxToastTitle and maxToastBody bound the texts of a toast, in characters.
+// Windows shows two lines of the title and four of the body at most ("App
+// notification content"), of some 60 characters, fewer than 90 of the narrowest
+// ones in the title; the whole XML "cannot exceed 5 KB" ("App notification
+// headers"), and past the 12 KB measured in platform.CheckNotificationLink there is
+// no toast at all, but a balloon without buttons or link. Both pages are under
+// https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/
+// (app-notifications-content, app-notifications-headers).
+const (
+	maxToastTitle = 160
+	maxToastBody  = 320
+)
+
+// toastText returns s, or if it is longer than limit characters its first ones
+// and an ellipsis.
+func toastText(s string, limit int) string {
+	n, cut := 0, 0
+	for i := range s {
+		if n++; n == limit {
+			cut = i
+		}
+		if n > limit {
+			return s[:cut] + "…"
+		}
+	}
+	return s
+}
+
 // maxAUMID is the longest AppUserModelID Windows takes (shobjidl_core.h:
 // 128 characters, no spaces).
 const maxAUMID = 128
@@ -176,8 +204,8 @@ type toastContent struct {
 
 // xml returns the toast XML (the ToastGeneric template of the adaptive toast
 // schema): the title and the body as the first two texts (a lone one when the
-// other is empty, a space when both are, as a toast needs a text), the image
-// as appLogoOverride, the activation arguments as the toast's launch and the
+// other is empty, a space when both are, as a toast needs a text) and no longer
+// than Windows shows, the image as appLogoOverride, the activation arguments as the toast's launch and the
 // buttons' arguments, at most maxToastActions buttons. Every text and
 // attribute is escaped; characters XML cannot hold become U+FFFD.
 func (c toastContent) xml() string {
@@ -188,7 +216,7 @@ func (c toastContent) xml() string {
 	b.WriteString(`<toast launch="`)
 	esc(toastArguments(c.ID, c.Run, "", c.Open))
 	b.WriteString(`" activationType="foreground"><visual><binding template="ToastGeneric">`)
-	texts := slices.DeleteFunc([]string{c.Title, c.Body}, func(s string) bool { return s == "" })
+	texts := slices.DeleteFunc([]string{toastText(c.Title, maxToastTitle), toastText(c.Body, maxToastBody)}, func(s string) bool { return s == "" })
 	if len(texts) == 0 {
 		texts = []string{" "}
 	}

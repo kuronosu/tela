@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/assoc"
@@ -317,6 +318,48 @@ func TestToastXML(t *testing.T) {
 	}
 	if d := parseToast(t, toastContent{ID: 1, Title: "t", Actions: many}.xml()); len(d.Actions) != maxToastActions {
 		t.Errorf("%d actions in the XML, want %d", len(d.Actions), maxToastActions)
+	}
+}
+
+// TestToastLongText: a long text does not make a toast that Windows refuses, for
+// its buttons and links would go with it, and is cut between characters.
+func TestToastLongText(t *testing.T) {
+	for _, tc := range []struct {
+		s, want string
+	}{
+		{"", ""}, {"abcd", "abcd"}, {"abcde", "abc…"}, {"🎉🎉🎉🎉", "🎉🎉🎉🎉"}, {"🎉🎉🎉🎉🎉", "🎉🎉🎉…"},
+		{`"&<>"`, `"&<…`}, {"a\xffbcde", "a\xffb…"},
+	} {
+		if got := toastText(tc.s, 4); got != tc.want {
+			t.Errorf("toastText(%q, 4) = %q, want %q", tc.s, got, tc.want)
+		}
+	}
+	// The most that a notification can carry besides its texts: a link of the
+	// longest for the toast and each button, percent-encoded.
+	link := "notes:" + strings.Repeat("é", 253)
+	if err := platform.CheckNotificationLink(link); err != nil {
+		t.Fatal(err)
+	}
+	full := toastContent{ID: 4_000_000_000, Run: toastRun(time.Now()), Open: link}
+	for i := range maxToastActions {
+		full.Actions = append(full.Actions, platform.NotificationAction{ID: string(rune('1' + i)), Label: "A button", Open: link})
+	}
+	for _, r := range []string{"a", "あ", "🎉", `"`, "\n", "\x00"} {
+		c := toastContent{ID: 1, Title: strings.Repeat(r, 50_000), Body: strings.Repeat(r, 50_000), Open: "notes:open?id=1",
+			Actions: []platform.NotificationAction{{ID: "1", Label: "Open", Open: "notes:open?id=1"}, {ID: "2", Label: "Later"}}}
+		s := c.xml()
+		d := parseToast(t, s)
+		if len(s) > 5000 { // what Microsoft documents
+			t.Errorf("a toast full of %q takes %d bytes", r, len(s))
+		}
+		if a, ok := parseToastArguments(d.Launch); !ok || a.open != c.Open || len(d.Actions) != 2 || len(d.Binding.Texts) != 2 ||
+			utf8.RuneCountInString(d.Binding.Texts[0]) != maxToastTitle || utf8.RuneCountInString(d.Binding.Texts[1]) != maxToastBody {
+			t.Errorf("a toast full of %q lost something: %s", r, s)
+		}
+		c.Open, c.Actions = full.Open, full.Actions
+		if s := c.xml(); r != `"` && r != "\n" && len(s) > 12_000 { // what Windows 11 shows
+			t.Errorf("a toast full of %q with the longest links takes %d bytes", r, len(s))
+		}
 	}
 }
 
