@@ -131,7 +131,7 @@ func (c *Conn) upgrade(ctx context.Context, path, bundleID string, progress func
 	for {
 		var silent silentError
 		if errors.As(err, &silent) {
-			return fmt.Errorf("the phone said nothing about the installation for %v, which happens at times: unlock it and try again (if it goes on, restart it)", silent.waited)
+			return fmt.Errorf("the phone said nothing about the installation for %v, which happens at times: close the app there if it is open, unlock the phone and try again (if it goes on, restart it)", silent.waited)
 		}
 		if err != nil {
 			return err

@@ -21,6 +21,7 @@ type fakePhone struct {
 	t     *testing.T
 	hands bool // the user opens the app
 	fails error
+	slow  time.Duration // of an install
 
 	mu     sync.Mutex
 	did    []string
@@ -52,6 +53,7 @@ func (f *fakePhone) pack(_ context.Context, _ string, opts buildOptions, _, _ st
 }
 
 func (f *fakePhone) install(context.Context, phonePackage) error {
+	time.Sleep(f.slow)
 	f.note("install %d", f.packed.Build)
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -60,6 +62,14 @@ func (f *fakePhone) install(context.Context, phonePackage) error {
 		f.note("save")
 		done(nil)
 	})
+	f.app.Quit = func() {
+		f.note("quit")
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for _, c := range f.conns {
+			c.Close()
+		}
+	}
 	if seeded {
 		f.app.SetReport(devloop.StateReport{Kept: 3, Reset: 1})
 	}
@@ -179,8 +189,32 @@ func TestPhoneDev(t *testing.T) {
 		d.end()
 
 		want := []string{"install 1", "save", "stop", "install 2", "stop", "install 3", "save", "install 6", "stop"}
+		if hands { // an iPhone waits for the app that is open
+			want = []string{"install 1", "save", "stop", "quit", "install 2", "stop", "quit", "install 3", "save", "quit", "install 6", "stop"}
+		}
 		if !slices.Equal(f.did, want) {
 			t.Errorf("the phone was asked for %q, want %q", f.did, want)
+		}
+	}
+}
+
+// An iPhone that waits for the open app to end is told of; nothing else is.
+func TestInstallPhoneSlow(t *testing.T) {
+	wait := installSlow
+	installSlow = 5 * time.Millisecond
+	t.Cleanup(func() { installSlow = wait })
+	for _, hands := range []bool{false, true} {
+		said := make(chan string, 1)
+		f := &fakePhone{t: t, hands: hands, slow: 100 * time.Millisecond}
+		if err := installPhone(t.Context(), f, phonePackage{name: "A"}, func(format string, args ...any) { said <- fmt.Sprintf(format, args...) }); err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if len(said) > 0 {
+			got = <-said
+		}
+		if strings.Contains(got, "if A is open on the iPhone, close it") != hands {
+			t.Errorf("opened by hand %v: it says %q", hands, got)
 		}
 	}
 }

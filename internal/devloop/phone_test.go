@@ -97,6 +97,12 @@ func TestPhoneApp(t *testing.T) {
 			t.Errorf("saved with %v: %+v", failure, m)
 		}
 	}
+	quit := make(chan bool, 1)
+	a.Quit = func() { quit <- true }
+	if err := to.Encode(PhoneMessage{Kind: PhoneQuit}); err != nil {
+		t.Fatal(err)
+	}
+	<-quit
 	go a.SetReport(StateReport{Kept: 7})
 	if m := next(from); m.Kind != PhoneReport || m.Report.Kept != 7 {
 		t.Errorf("report: %+v", m)

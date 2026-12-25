@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/kuronosu/tela/internal/devloop"
 )
@@ -59,6 +60,19 @@ func connectPhone(ctx context.Context, opts buildOptions) (phoneDevice, error) {
 	return t, nil
 }
 
+// installSlow is after how long installPhone says why it may wait; tests shorten it.
+var installSlow = 8 * time.Second
+
+// installPhone installs an app. An iPhone says nothing while it waits for the app that is
+// open to end.
+func installPhone(ctx context.Context, phone phoneDevice, p phonePackage, say func(format string, args ...any)) error {
+	if !phone.opens() {
+		t := time.AfterFunc(installSlow, func() { say("still installing: if %s is open on the iPhone, close it", p.name) })
+		defer t.Stop()
+	}
+	return phone.install(ctx, p)
+}
+
 // runPhone implements tela run -android and -ios.
 func runPhone(goBin string, opts buildOptions, stdout, stderr io.Writer) (int, error) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
@@ -79,7 +93,8 @@ func runPhone(goBin string, opts buildOptions, stdout, stderr io.Writer) (int, e
 		return 1, err
 	}
 	fmt.Fprintf(stderr, "installing %s on %s\n", p.name, phone.name())
-	if err := phone.install(ctx, p); err != nil {
+	say := func(format string, args ...any) { fmt.Fprintf(stderr, format+"\n", args...) }
+	if err := installPhone(ctx, phone, p, say); err != nil {
 		return 1, err
 	}
 	if !phone.opens() {

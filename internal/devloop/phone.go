@@ -108,8 +108,9 @@ func (p Phone) TakeState(file string) []byte {
 
 // PhoneMessage is what tela dev and the app say to each other, a JSON value
 // each: PhoneHello from tela dev, with the session, then from the app, with its
-// build and whether it took a state; PhoneSave from tela dev, which the app answers with PhoneSaved; and
-// PhoneReport from the app, once it has drawn with the state it took.
+// build and whether it took a state; PhoneSave from tela dev, which the app answers with
+// PhoneSaved; PhoneQuit from tela dev, which ends the app; and PhoneReport from the app,
+// once it has drawn with the state it took.
 type PhoneMessage struct {
 	Kind    string
 	Session string       `json:",omitempty"`
@@ -124,6 +125,7 @@ const (
 	PhoneHello  = "hello"
 	PhoneSave   = "save"
 	PhoneSaved  = "saved"
+	PhoneQuit   = "quit"
 	PhoneReport = "report"
 )
 
@@ -135,6 +137,9 @@ type PhoneApp struct {
 	phone  Phone
 	seeded bool
 	save   func(done func(error))
+	// Quit ends the app: an iPhone waits for one that is open before it puts another over
+	// it. Tests change it.
+	Quit func()
 
 	mu      sync.Mutex
 	report  *StateReport
@@ -145,7 +150,7 @@ type PhoneApp struct {
 // so a report comes; save keeps its state and then calls done, from any
 // goroutine.
 func NewPhoneApp(p Phone, seeded bool, save func(done func(error))) *PhoneApp {
-	return &PhoneApp{phone: p, seeded: seeded, save: save, callers: map[*json.Encoder]bool{}}
+	return &PhoneApp{phone: p, seeded: seeded, save: save, Quit: func() { os.Exit(0) }, callers: map[*json.Encoder]bool{}}
 }
 
 // Serve answers the calls to l until it is closed.
@@ -203,7 +208,8 @@ func (a *PhoneApp) answer(c net.Conn) {
 		if in.Decode(&m) != nil {
 			return
 		}
-		if m.Kind == PhoneSave {
+		switch m.Kind {
+		case PhoneSave:
 			a.save(func(err error) {
 				saved := PhoneMessage{Kind: PhoneSaved}
 				if err != nil {
@@ -211,6 +217,8 @@ func (a *PhoneApp) answer(c net.Conn) {
 				}
 				send(saved)
 			})
+		case PhoneQuit:
+			a.Quit()
 		}
 	}
 }

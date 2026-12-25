@@ -30,6 +30,7 @@ import (
 var (
 	phoneCall  = 300 * time.Millisecond // between calls to an app that does not answer
 	phoneHello = 5 * time.Second        // for it to say which build it is
+	phoneQuit  = 2 * time.Second        // for it to end
 )
 
 // phoneDev is the state of one tela dev on a phone.
@@ -54,6 +55,7 @@ type phoneDev struct {
 
 	mu     sync.Mutex
 	caller *json.Encoder // to the app, nil while it does not answer
+	gone   chan struct{} // closed when the call of caller ends
 	saved  chan error    // the answer to the last PhoneSave
 	shown  phoneShown
 }
@@ -115,10 +117,13 @@ func (d *phoneDev) build(ctx context.Context, gen int, since time.Time, keep boo
 	} else {
 		d.log.printf("installing %s on %s", p.name, d.phone.name())
 	}
+	if !d.phone.opens() {
+		d.quitApp()
+	}
 	d.mu.Lock()
 	d.shown = phoneShown{gen, since, !keep || d.opts.NoState}
 	d.mu.Unlock()
-	if res.err = d.phone.install(d.ctx, p); res.err != nil {
+	if res.err = installPhone(d.ctx, d.phone, p, d.log.printf); res.err != nil {
 		d.unfollow = nil
 		if d.ctx.Err() != nil {
 			return res
@@ -207,6 +212,23 @@ func (d *phoneDev) save() error {
 	}
 }
 
+// quitApp ends the app if it is open, for an iPhone installs nothing over an app that is.
+func (d *phoneDev) quitApp() {
+	d.mu.Lock()
+	to, gone := d.caller, d.gone
+	if to != nil && to.Encode(devloop.PhoneMessage{Kind: devloop.PhoneQuit}) != nil {
+		to = nil
+	}
+	d.mu.Unlock()
+	if to == nil {
+		return
+	}
+	select {
+	case <-gone:
+	case <-time.After(phoneQuit):
+	}
+}
+
 // call keeps a connection to the app, whichever build runs, until the session
 // ends.
 func (d *phoneDev) call() {
@@ -235,13 +257,15 @@ func (d *phoneDev) converse(to *json.Encoder, from *json.Decoder, greeted func()
 	}
 	greeted()
 	build := m.Build
+	gone := make(chan struct{})
 	d.mu.Lock()
-	d.caller = to
+	d.caller, d.gone = to, gone
 	d.mu.Unlock()
 	defer func() {
 		d.mu.Lock()
 		d.caller = nil
 		d.mu.Unlock()
+		close(gone)
 	}()
 	if !m.Seeded {
 		d.runs(build, nil)
