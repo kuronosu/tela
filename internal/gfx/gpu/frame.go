@@ -286,9 +286,7 @@ const (
 	// of a box in device space or turned (FlagShapeLocal).
 	PipelineImage
 	PipelineShadow
-	PipelineShadowTurned
-
-	numPipelines
+	PipelineShadowTurned // the last: metal_ios.go counts on from it
 )
 
 // The layout of an instance of PipelineQuad: InstanceSlots slots of four

@@ -70,8 +70,8 @@ var metalSources = [mslFunctions]struct{ name, function, source string }{
 
 // The pipelines after those of Pipeline.
 const (
-	metalFilterF16 = numPipelines + iota // the filter into FormatRGBA16F
-	metalShow                            // a target into a drawable
+	metalFilterF16 = PipelineShadowTurned + 1 + iota // the filter into FormatRGBA16F
+	metalShow                                        // a target into a drawable
 	metalPipelines
 )
 

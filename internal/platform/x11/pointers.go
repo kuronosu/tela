@@ -17,6 +17,9 @@ import (
 // A mouse is a slave pointer whose type, an atom of XInput 1, is one of
 // mouseTypes: a pen has another. A touch screen may be floating, and here is one
 // by its class alone, as its fingers are (touch.go).
+//
+// Xwayland is apart: it gives all its devices the type of the first it made,
+// which may be the keyboard (KWin), so there the name tells.
 
 const (
 	xiOpListDevices = 2 // of XInput 1
@@ -27,7 +30,7 @@ const (
 	xiReasonDevice = 2 // of an XI_DeviceChanged: not another slave's turn
 )
 
-var mouseTypes = []string{"MOUSE", "TOUCHPAD", "xwayland-pointer"}
+var mouseTypes = []string{"MOUSE", "TOUCHPAD"}
 
 // readPointers asks the server for the devices.
 func (b *Backend) readPointers() (platform.PointerDevices, bool) {
@@ -70,6 +73,8 @@ func pointersOf(devs []*xiDevice, types map[uint16]xproto.Atom, mice []xproto.At
 		switch {
 		case d.touchscreen:
 			touchscreen = touchscreen || d.use == xiSlavePointer || d.use == xiFloatingSlave
+		case strings.HasPrefix(d.name, "xwayland-"):
+			mouse = mouse || strings.HasPrefix(d.name, "xwayland-pointer:")
 		case d.use == xiSlavePointer:
 			mouse = mouse || types == nil || slices.Contains(mice, types[d.id])
 		}

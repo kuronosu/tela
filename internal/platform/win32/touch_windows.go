@@ -88,6 +88,9 @@ func (w *Window) onPointer(msg uint32, wparam, lparam uintptr) bool {
 	}
 	if (msg == wmPointerDown || msg == wmNCPointerDown) && p.flags&pointerPrimary != 0 {
 		b.abortFingerDrag(nil) // its finger is up, and nobody said so
+		if !b.fingerCursor.on {
+			b.fingerCursor.set() // where the mouse rests
+		}
 	}
 	if drag != nil {
 		b.dragFingerMoved(drag, msg, p)
@@ -135,7 +138,8 @@ func (w *Window) cancelTouch() {
 	}
 }
 
-// fingerCursor is where a finger last brought the cursor.
+// fingerCursor is where the cursor was when a finger came down, or where one
+// brought it.
 type fingerCursor struct {
 	on bool
 	at point
@@ -146,8 +150,8 @@ type fingerCursor struct {
 // DefWindowProc makes of a finger on the frame or in a caption region, which
 // move the cursor too, so what a mouse does there works (captionPress), and
 // ours during a drag. Windows also sends a WM_MOUSEMOVE without the mark when
-// what is under the cursor changes: a move to where the finger left the cursor
-// is not the mouse's.
+// what is under the cursor changes, or a finger comes down: a move to where the
+// cursor was then, or where the finger left it, is not the mouse's.
 func (w *Window) fingerMouse(msg uint32, wparam, lparam uintptr) (uintptr, bool) {
 	if !isPointingMessage(msg) {
 		return 0, false
@@ -182,7 +186,11 @@ func (w *Window) fingerMouse(msg uint32, wparam, lparam uintptr) (uintptr, bool)
 		c.set() // the finger moved the window
 		return ret, true
 	}
-	return defWindowProc(w.hwnd, uintptr(msg), wparam, lparam), true
+	ret = defWindowProc(w.hwnd, uintptr(msg), wparam, lparam)
+	if msg != wmNCMouseMove {
+		c.set() // or sized it
+	}
+	return ret, true
 }
 
 func (c *fingerCursor) set() {
