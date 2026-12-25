@@ -89,6 +89,9 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
   - What is behind a selection shows through it, as over a colored background.
   - In a `relative` span that is moved, the highlight is over its background and a click puts the caret where the text is painted.
   - The rows of a `VirtualList` that a selection covers stay mounted, up to 256, so scrolling no longer clears it.
+- A line-through is as thick as a browser's and on whole pixels, so it is sharp.
+- `space-x-*` between the inline elements of a paragraph is a margin, as in Tailwind: the negative ones work, it goes on the side where an element with `Dir` ends, elements without a space between them no longer break apart, and it works in a span too. A class that changes it is applied again.
+- Two elements with `Dir` side by side and nothing between them are in the order of the text around them.
 - `examples/notes`: with Caps Lock on, Ctrl+D no longer deletes the open note, as only Ctrl+Shift+D should.
 - `kit.Textarea{Rows: n}` is n lines tall and scrolls, as its documentation says; `Rows` did nothing. Leave `Rows` out for a field that grows with its text.
 - `examples/dashboard`, also a template of `tela new`: deleting a task frees its place, so the board no longer says that it is full after twelve new ones, and a new task for a full column says so and is no longer announced as created.

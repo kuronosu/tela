@@ -151,6 +151,16 @@ func (l *Layout) SetPaint(s int, paint, decoration gfx.Paint) {
 	}
 }
 
+// decorationThickness returns the thickness of a decoration line of style s in
+// device pixels for a display scale, as Blink computes it: the style's, or a
+// tenth of the font size, at least 1 (logical).
+func decorationThickness(s *TextStyle, size, scale float32) float64 {
+	if t := s.Decoration.Thickness; t > 0 && finite32(t) {
+		return float64(t) * float64(scale)
+	}
+	return max(float64(scale), float64(size)*float64(scale)/10)
+}
+
 // snappedUnderline returns the top (relative to the baseline at y, in
 // absolute logical px) and the thickness of an underline of style s for a
 // display scale, as Blink computes them in device pixels: the thickness
@@ -161,11 +171,7 @@ func (l *Layout) SetPaint(s int, paint, decoration gfx.Paint) {
 // device grid, halves up as the glyphs' (gfx.RoundDevice;
 // text-underline-position: auto).
 func snappedUnderline(s *TextStyle, size, y, scale float32) (top, thick float32) {
-	t := s.Decoration.Thickness
-	if !(t > 0) || !finite32(t) {
-		t = max(1, size/10)
-	}
-	td := float64(t) * float64(scale)
+	td := decorationThickness(s, size, scale)
 	gap := max(1, math.Ceil(td/2))
 	if o := s.Decoration.Offset; s.Decoration.OffsetSet && finite32(o) {
 		gap = math.Round(float64(o) * float64(scale))
@@ -182,14 +188,23 @@ func snappedUnderline(s *TextStyle, size, y, scale float32) (top, thick float32)
 // thickness (snappedUnderline), the line ending at the top of the ascent,
 // in device pixels.
 func snappedOverline(s *TextStyle, size, asc, y, scale float32) (top, thick float32) {
-	t := s.Decoration.Thickness
-	if !(t > 0) || !finite32(t) {
-		t = max(1, size/10)
-	}
-	th := max(1, math.Floor(float64(t)*float64(scale)))
+	th := max(1, math.Floor(decorationThickness(s, size, scale)))
 	base := gfx.RoundDevice(float64(y) * float64(scale))
 	bottom := base - math.Round(float64(asc)*float64(scale))
 	return float32((bottom-th)/float64(scale)) - y, float32(th / float64(scale))
+}
+
+// snappedLineThrough returns the top (relative to the baseline at y, in
+// absolute logical px) and the thickness of a line-through of style s, whose
+// font has the quantized ascent asc, for a display scale, as Blink draws it
+// (headless Chromium 159, TestLineThroughSnapped): the underline's thickness
+// (snappedUnderline), around a third of the ascent above the baseline, on whole
+// device pixels.
+func snappedLineThrough(s *TextStyle, size, asc, y, scale float32) (top, thick float32) {
+	td := decorationThickness(s, size, scale)
+	base := gfx.RoundDevice(float64(y) * float64(scale))
+	at := gfx.RoundDevice(base - math.Round(float64(asc)*float64(scale))/3 - td/2)
+	return float32(at/float64(scale)) - y, float32(max(1, math.Floor(td)) / float64(scale))
 }
 
 // samePaint reports whether two paints are certainly equal (solid colors
@@ -326,7 +341,7 @@ func (l *Layout) paintGlyphs(b *gfx.Builder, origin gfx.Point, li int, gs []gfx.
 }
 
 // paintDecorations draws the decoration lines in mask of line li; at a
-// display scale (not 0), underlines are snapped to its device pixels.
+// display scale (not 0), they are snapped to its device pixels.
 // Underlines and overlines skip the glyphs' ink (skipink.go).
 func (l *Layout) paintDecorations(b *gfx.Builder, origin gfx.Point, li int, mask Decoration, scale float32, over paintOver) {
 	if l.decor&mask == 0 {
@@ -398,6 +413,9 @@ func (l *Layout) paintDecorations(b *gfx.Builder, origin gfx.Point, li int, mask
 					}
 				default:
 					y, h = si.strike, si.strikeThick
+					if scale > 0 {
+						y, h = snappedLineThrough(st, si.size, si.ascent, by+dy, scale)
+					}
 				}
 				y += dy
 				s := &cur[kind]

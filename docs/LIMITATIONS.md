@@ -22,7 +22,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### Text and fonts
 
-- **Lines and carets (ADR-269 to ADR-273, ADR-332):** a line-through is neither snapped nor as thick as Chromium's. A caret can stop inside a grapheme that a span splits when the span changes the shaping. `space-x-*` after an inline with `Dir` goes in text order.
+- **Lines (ADR-273):** `decoration-from-font` is `decoration-auto`, a tenth of the font size, not the thickness of the font.
 - **Hyphenation (ADR-270):** a point inside a ligature is not used. A word across spans takes the dictionary of the span where the line overflows (Chromium hyphenates its parts apart). A selection does not cover the hyphen, and a caret at the end of such a line sits before it. There is no German dictionary (120 KB, license not checked).
 - **Fonts (ADR-269):** the system font index counts a variable font at its default weight. A child window's root ignores the language of an `i18n.Provider` above its `Window`. An installed CJK family with full coverage wins over one of the language's region, so some Japanese is drawn in a Chinese font. Synthesis uses the @font-face rule for system fonts too, and color fonts are never slanted.
 - **Font memory (ADR-279):** go-text gets the full glyf and gvar of a variable font without HVAR or GPOS lookups, and of any font with kerx. A CFF CJK collection takes about 198 MiB of heap in go-text's parser. COLR glyphs that use the foreground color get the alpha of a translucent text color twice (to check against Chromium).

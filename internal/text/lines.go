@@ -2,6 +2,7 @@ package text
 
 import (
 	"math"
+	"slices"
 
 	"github.com/go-text/typesetting/language"
 )
@@ -212,9 +213,14 @@ func (l *Layout) buildItems(li int, c0, c1 int32) {
 		bidiTrail--
 	}
 	i0 := int32(len(l.items))
+	isolates := false
 	for c := c0; c < c1; {
 		lvl := l.level(c, bidiTrail)
 		r := cl[c].run
+		if s := l.runs[r].isolate; s != 0 && c > c0 && c == l.runs[r].c0 {
+			isolates = true
+			l.items = append(l.items, itemData{kind: itemIsolate, level: s - 1})
+		}
 		e := c + 1
 		for e < c1 && cl[e].run == r && l.level(e, bidiTrail) == lvl {
 			e++
@@ -226,25 +232,21 @@ func (l *Layout) buildItems(li int, c0, c1 int32) {
 		l.items = append(l.items, itemData{kind: kind, level: lvl, run: r, c0: c, c1: e})
 		c = e
 	}
-	ln.i0, ln.i1 = i0, int32(len(l.items))
 	items := l.items[i0:]
 	// reorder reverses nothing on a line without an odd level, as most
 	// lines are (left to right throughout).
-	odd := false
-	for i := range items {
-		if items[i].level%2 == 1 {
-			odd = true
-			break
+	if slices.ContainsFunc(items, func(it itemData) bool { return it.level%2 == 1 }) {
+		l.levels = l.levels[:0]
+		for i := range items {
+			l.levels = append(l.levels, items[i].level)
 		}
+		reorder(l.levels, items)
 	}
-	if !odd {
-		return
+	if isolates {
+		items = slices.DeleteFunc(items, func(it itemData) bool { return it.kind == itemIsolate })
+		l.items = l.items[:int(i0)+len(items)]
 	}
-	l.levels = l.levels[:0]
-	for i := range items {
-		l.levels = append(l.levels, items[i].level)
-	}
-	reorder(l.levels, items)
+	ln.i0, ln.i1 = i0, int32(len(l.items))
 }
 
 // truncate hides content at the end edge of line li (the right edge in a

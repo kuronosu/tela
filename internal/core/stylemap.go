@@ -185,6 +185,9 @@ func (t *Tree) invalidateAfterRestyle(el, sp *Element, old, cs *style.ComputedSt
 	if el.box.inPara != nil && inlineBoxChanged(old, cs, t.scale) {
 		t.markBoxes(el) // the edges of an inline element are laid out
 	}
+	if (old.SpaceX != cs.SpaceX || old.SpaceY != cs.SpaceY) && !itemContainer(cs) {
+		t.markBoxes(el) // the margins of its inline elements are laid out
+	}
 	if old.VerticalAlign != cs.VerticalAlign {
 		t.markBoxes(sp) // the inline box of an atomic inline
 	}
@@ -380,13 +383,14 @@ func atomicStyle(cs *style.ComputedStyle) bool {
 }
 
 // inlineBoxChanged reports whether the layout of an inline element's box
-// changed at display scale k: the widths of its edges (inlineEdges), or
-// its position and insets (a relative one moves with its content and is
+// changed at display scale k: the widths of its edges (inlineEdges; any
+// change of its margins, which decide whether it takes a space-x-*), or its
+// position and insets (a relative one moves with its content and is
 // the containing block of its absolute children, ADR-268).
 func inlineBoxChanged(a, b *style.ComputedStyle, k float32) bool {
-	al, ar := inlineEdges(a, k)
-	bl, br := inlineEdges(b, k)
-	return al != bl || ar != br || a.Position != b.Position || a.Inset != b.Inset
+	al, ar := inlineEdges(a, nil, k)
+	bl, br := inlineEdges(b, nil, k)
+	return al != bl || ar != br || a.Margin != b.Margin || a.Position != b.Position || a.Inset != b.Inset
 }
 
 // ---------------------------------------------------------------------
@@ -520,6 +524,26 @@ func hasSpaceAfter(k *Box, last *Element) bool {
 	return last != nil && k.el != nil && k.el != last
 }
 
+// spaceStyle returns the style of the container whose space-x-* and space-y-*
+// inline-level box b of a paragraph takes, or nil: as hasSpaceAfter, for a box
+// whose parent in the box tree is the paragraph, not its container.
+func spaceStyle(b *Box) *style.ComputedStyle {
+	if b.el == nil {
+		return nil
+	}
+	p := b.el.styleParent()
+	for p != nil && p.box.cs != nil && p.box.cs.Display == style.DisplayContents {
+		p = p.styleParent()
+	}
+	if p == nil {
+		return nil
+	}
+	if last := spaceLast(p.box); last == nil || last == b.el {
+		return nil
+	}
+	return p.box.cs
+}
+
 // applySpace gives ls the space-x-* and space-y-* of a container whose
 // style is pcs as margins on the inline-end and block-end sides (the
 // inline end of the child's own direction: the left in right to left).
@@ -596,8 +620,11 @@ func mapLayoutStyle(b *Box, parent *Box, spaceAfter bool) layout.Style {
 		return ls // a flex or grid item: blockified
 	}
 	if parent.mode == modeParagraph {
-		// An atomic inline of a paragraph: its line places it (text-align
-		// and space-x-* included); an auto width is fit-content.
+		// An atomic inline of a paragraph: its line places it, its margins
+		// included; an auto width is fit-content.
+		if space := spaceStyle(b); space != nil {
+			applySpace(&ls, space)
+		}
 		if ls.Width.Unit == layout.UnitAuto && !b.kind.IsReplaced() {
 			ls.Width = layout.FitContent
 		}

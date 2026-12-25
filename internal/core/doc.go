@@ -218,9 +218,8 @@
 // are Tailwind v4's margins, negative values included (-space-x-2): the
 // end margin (inline-end for space-x, block-end for space-y) of every
 // child element but the last, in block, flex and grid containers alike, unless
-// the child has a margin of its own on that side (ADR-070). Between
-// inline-level elements of a paragraph, a positive space-x-* becomes an
-// empty inline box.
+// the child has a margin of its own on that side (ADR-070). An inline
+// element of a paragraph takes that of space-x-* as an edge (edgeWidths).
 //
 // # Input
 //

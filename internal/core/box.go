@@ -933,7 +933,7 @@ func (a *paraAssembler) reset() {
 // returns its index; closeInline ends it.
 func (a *paraAssembler) openInline(el *Element) int {
 	cs := el.box.cs
-	left, right := inlineEdges(cs, el.box.tree.scale)
+	left, right := inlineEdges(cs, spaceStyle(el.box), el.box.tree.scale)
 	in := text.Inline{
 		ID: len(a.inlines), Start: a.n, End: a.n, BoxStart: len(a.boxes), BoxEnd: len(a.boxes),
 		Depth: a.open, Style: cs.TextStyle(), Left: left, Right: right,
@@ -978,9 +978,9 @@ func (a *paraAssembler) addOutOfFlow(el *Element, para *Box) {
 // inlineEdges returns the widths that the left and right edges of an
 // inline element with style cs take on its lines: margin, border and
 // padding (CSS inline boxes; percentages and auto margins count as 0), at
-// display scale k.
-func inlineEdges(cs *style.ComputedStyle, k float32) (left, right float32) {
-	e := edgeWidths(cs, k)
+// display scale k. space is as in edgeWidths.
+func inlineEdges(cs, space *style.ComputedStyle, k float32) (left, right float32) {
+	e := edgeWidths(cs, space, k)
 	return e.margin.Left + e.border.Left + e.padding.Left, e.margin.Right + e.border.Right + e.padding.Right
 }
 
@@ -1027,12 +1027,6 @@ func (a *paraAssembler) setTargets(p *paragraph) {
 		}
 		p.targets = append(p.targets, paraTarget{end: off, el: part.el})
 	}
-}
-
-// addSpace adds an empty inline box of width w: the margins of
-// space-x-* between inline elements.
-func (a *paraAssembler) addSpace(w float32) {
-	a.boxes = append(a.boxes, text.InlineBox{ID: len(a.boxes), At: a.n, Width: w})
 }
 
 // build returns the text and its spans (text without a span takes the

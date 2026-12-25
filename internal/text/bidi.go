@@ -285,16 +285,32 @@ func bidiInput(pt *procText, spans []BidiSpan, inl *bidiInlines) ([]rune, []int3
 }
 
 // dropControls returns the levels of the n runes of the text from the
-// levels of the bidi input that bidiInput made (idx), without those of its
-// control codes.
-func dropControls(levels []uint8, idx []int32, n int) []uint8 {
-	out := make([]uint8, n)
+// levels of the bidi input in that bidiInput made (idx), without those of its
+// control codes. sep has, for each rune, one more than the lowest level of the
+// isolate controls before it (0 without one; nil when there are none): rule L2
+// orders two isolates with nothing between them apart, as what is around them.
+func dropControls(in []rune, levels []uint8, idx []int32, n int) (out, sep []uint8) {
+	out = make([]uint8, n)
+	at := uint8(0)
 	for k, i := range idx {
-		if i >= 0 {
-			out[i] = levels[k]
+		if i < 0 {
+			switch in[k] {
+			case bidiLRI, bidiRLI, bidiFSI, bidiPDI:
+				if at == 0 || levels[k]+1 < at {
+					at = levels[k] + 1
+				}
+			}
+			continue
+		}
+		out[i] = levels[k]
+		if at != 0 {
+			if sep == nil {
+				sep = make([]uint8, n)
+			}
+			sep[i], at = at, 0
 		}
 	}
-	return out
+	return out, sep
 }
 
 // isParagraphSeparator reports the characters of bidi class B.

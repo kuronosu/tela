@@ -406,35 +406,14 @@ func (t *Tree) setParagraph(b *Box, items []*Element, owner *Element, oof *[]*El
 	a := t.getAsm()
 	defer t.putAsm(a)
 	a.reset()
-	// space-x-* between inline elements: Tailwind puts a margin after
-	// every element child but the last; text runs are not elements.
-	var gap float32
-	if ocs := owner.box.cs; !itemContainer(ocs) && ocs.SpaceX.Pct == 0 {
-		gap = ocs.SpaceX.Px
-	}
-	elems := 0
-	if gap > 0 {
-		for _, it := range items {
-			if it.kind == elemPrimitive {
-				elems++
-			}
-		}
-	}
-	seen := 0
 	for _, it := range items {
-		if it.kind == elemText {
+		switch {
+		case it.kind == elemText:
 			a.addText(t.textOf(it), t.textStyle(it, b, owner), it.styleParent(), it)
-			continue
-		}
-		seen++
-		if outOfFlow(it) {
-			// Its margin from space-x takes no place on the line.
+		case outOfFlow(it):
 			a.addOutOfFlow(it, b)
-			continue
-		}
-		t.addInlineLevel(a, it, b, owner)
-		if gap > 0 && seen < elems {
-			a.addSpace(gap)
+		default:
+			t.addInlineLevel(a, it, b, owner)
 		}
 	}
 	if oof != nil {

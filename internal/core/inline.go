@@ -118,8 +118,9 @@ type inlineEdgeWidths struct {
 
 // edgeWidths returns the edges of an inline element with style cs
 // (percentages and auto margins count as 0), its border widths snapped to
-// the device pixels of display scale k (snapLineWidth).
-func edgeWidths(cs *style.ComputedStyle, k float32) inlineEdgeWidths {
+// the device pixels of display scale k (snapLineWidth). space is the
+// container whose space-x-* gives it a margin (spaceStyle), or nil.
+func edgeWidths(cs, space *style.ComputedStyle, k float32) inlineEdgeWidths {
 	m := func(d style.Dim) float32 {
 		if d.Kind == style.DimLength && d.LP.Pct == 0 {
 			return d.LP.Px
@@ -132,20 +133,30 @@ func edgeWidths(cs *style.ComputedStyle, k float32) inlineEdgeWidths {
 		}
 		return 0
 	}
-	return inlineEdgeWidths{
+	e := inlineEdgeWidths{
 		margin: layout.Insets{Top: m(cs.Margin.Top), Right: m(cs.Margin.Right), Bottom: m(cs.Margin.Bottom), Left: m(cs.Margin.Left)},
 		border: layout.Insets{Top: snapLineWidth(cs.Border.Top.Width, float64(k)), Right: snapLineWidth(cs.Border.Right.Width, float64(k)),
 			Bottom: snapLineWidth(cs.Border.Bottom.Width, float64(k)), Left: snapLineWidth(cs.Border.Left.Width, float64(k))},
 		padding: layout.Insets{Top: lp(cs.Padding.Top), Right: lp(cs.Padding.Right),
 			Bottom: lp(cs.Padding.Bottom), Left: lp(cs.Padding.Left)},
 	}
+	if space != nil {
+		// As applySpace: at the inline end of its own direction, unless it
+		// has a margin there.
+		end, own := &e.margin.Right, cs.Margin.Right
+		if directionOf(cs.Text.Direction) == layout.RTL {
+			end, own = &e.margin.Left, cs.Margin.Left
+		}
+		if own == (style.Dim{Kind: style.DimLength}) {
+			*end = lp(space.SpaceX)
+		}
+	}
+	return e
 }
 
 // fragBorderBox returns the border box of fragment f of an inline element
-// with style cs, in the coordinates of the paragraph's content box, at
-// display scale k.
-func fragBorderBox(cs *style.ComputedStyle, f *text.InlineFragment, k float32) gfx.Rect {
-	e := edgeWidths(cs, k)
+// with edges e, in the coordinates of the paragraph's content box.
+func fragBorderBox(e *inlineEdgeWidths, f *text.InlineFragment) gfx.Rect {
 	x0, x1 := f.X0, f.X1
 	if f.Left {
 		x0 += e.margin.Left
@@ -163,7 +174,14 @@ func fragBorderBox(cs *style.ComputedStyle, f *text.InlineFragment, k float32) g
 // paragraph with style cs (fragBorderBox), its borders snapped at the
 // scale the paragraph's inline edges were assembled at.
 func (p *paragraph) fragBox(cs *style.ComputedStyle, f *text.InlineFragment) gfx.Rect {
-	return fragBorderBox(cs, f, p.edgeK)
+	e := p.edges(f.Inline, cs)
+	return fragBorderBox(&e, f)
+}
+
+// edges returns the edges of inline k of the paragraph, whose style is cs, at
+// the scale they were assembled at.
+func (p *paragraph) edges(k int, cs *style.ComputedStyle) inlineEdgeWidths {
+	return edgeWidths(cs, spaceStyle(p.inl[k].box), p.edgeK)
 }
 
 // inlineStyle returns the style of inline k of the paragraph, or nil when
@@ -336,7 +354,7 @@ func (p *painter) paintFragment(para *paragraph, frags []text.InlineFragment, i 
 	if !(r.Width() > 0) || !(r.Height() > 0) {
 		return
 	}
-	pad := edgeWidths(cs, para.edgeK).padding
+	pad := para.edges(f.Inline, cs).padding
 	var mask func() *gfx.DisplayList
 	if cs.BackgroundClip == style.BackgroundText {
 		// Its glyphs: those of its line (the background is clipped to the
@@ -561,7 +579,7 @@ func (b *Box) ContainingBlock(c layout.Node, w float32) (gfx.Rect, bool) {
 	if cs == nil {
 		return gfx.Rect{}, false
 	}
-	e := edgeWidths(cs, p.edgeK)
+	e := p.edges(k, cs)
 	first, last := -1, -1
 	var r gfx.Rect
 	var right float32
@@ -569,7 +587,7 @@ func (b *Box) ContainingBlock(c layout.Node, w float32) (gfx.Rect, bool) {
 		if f.Inline != k {
 			continue
 		}
-		pad := fragBorderBox(cs, &f, p.edgeK)
+		pad := fragBorderBox(&e, &f)
 		pad.Y0 += e.border.Top
 		pad.Y1 -= e.border.Bottom
 		if f.Left {

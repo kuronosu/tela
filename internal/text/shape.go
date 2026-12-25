@@ -150,8 +150,9 @@ func (l *Layout) shape() {
 	}
 	var bp bidi.Paragraph
 	levels := bidiLevels(&bp, in, l.base, make([]uint8, 0, len(in)))
+	var isolate []uint8
 	if idx != nil {
-		levels = dropControls(levels, idx, n)
+		levels, isolate = dropControls(in, levels, idx, n)
 	}
 	scripts := make([]language.Script, n)
 	resolveScripts(pt.runes, scripts)
@@ -211,6 +212,7 @@ func (l *Layout) shape() {
 		// A text item: same level, script and shaping style.
 		j := i + 1
 		for j < n && pt.box[j] < 0 && levels[j] == levels[i] && scripts[j] == scripts[i] && (pt.split == nil || !pt.split[j]) &&
+			(isolate == nil || isolate[j] == 0) &&
 			!(pt.runes[j] == '\t' && !l.para.WhiteSpace.collapses()) && !isForcedBreakChar(pt.runes[j]) &&
 			(pt.style[j] == pt.style[i] || l.styles[pt.style[j]].shapesLike(&l.styles[pt.style[i]])) {
 			j++
@@ -225,6 +227,11 @@ func (l *Layout) shape() {
 			l.shapeRun(fr.Face, int32(fr.Start), int32(fr.End), levels[i], scripts[i], si, segs)
 		}
 		i = j
+	}
+	if isolate != nil {
+		for i := range l.runs {
+			l.runs[i].isolate = isolate[l.runs[i].r0]
+		}
 	}
 	l.boxClus = make([]int32, len(l.boxes))
 	for i := range l.boxClus {
