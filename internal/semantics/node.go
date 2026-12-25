@@ -232,6 +232,9 @@ type Node struct {
 	// its own AriaSetSize, which sizes its items. Aria snapshots do not
 	// print them.
 	PosInSet, SetSize int
+	// AriaPosInSet and AriaSetSize are the props alone, 0 when unset
+	// (NumberSet).
+	AriaPosInSet, AriaSetSize int
 	// RowCount and RowIndex are the AriaRowCount of a table, grid or
 	// treegrid (-1: unknown) and the AriaRowIndex of a row (from 1); 0 when
 	// unset. Aria snapshots do not print them.

@@ -419,19 +419,24 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 	if l := cinh.txt.lang; l != inh.txt.lang {
 		n.Language = l
 	}
-	sticky := false
-	if len(el.children) > 0 {
-		n.Children = make([]*semantics.Node, 0, len(el.children))
+	sticky, done := false, false
+	if s.reuse && !s.checking && old != nil && force == semUnforced && el.sem.flags&semSelf == 0 && el.sem.in == inh {
+		sticky, done = t.semReplaceKids(el, old, n, cinh)
 	}
-	for _, c := range el.children {
-		t.semElement(c, n, cinh, force)
-		sticky = sticky || c.sem.flags != 0
-	}
-	if !cinh.unnumbered && !s.checking {
-		// The node is the element's while its items are numbered
-		// (semWritable); semKeep decides which one stays.
-		el.sem.node, el.sem.gen = n, s.gen
-		t.semNumber(n)
+	if !done {
+		if len(el.children) > 0 {
+			n.Children = make([]*semantics.Node, 0, len(el.children))
+		}
+		for _, c := range el.children {
+			t.semElement(c, n, cinh, force)
+			sticky = sticky || c.sem.flags != 0
+		}
+		if !cinh.unnumbered && !s.checking {
+			// The node is the element's while its items are numbered
+			// (semWritable); semKeep decides which one stays.
+			el.sem.node, el.sem.gen = n, s.gen
+			t.semNumber(n)
+		}
 	}
 
 	n.Name = semantics.NormalizeWhiteSpace(t.accName(el, role, n.Has(semantics.StateHidden)))

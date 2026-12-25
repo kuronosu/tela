@@ -69,6 +69,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 - Smaller programs, with nothing to do in the app: on Linux an app that uses `desktop` (a tray icon, a single instance, notifications, dialogs) is about 5 MB smaller, one with `kit` 5.6 MB (22.1 to 16.5) and any other 0.5 MB; on Windows and macOS an app with `kit` is 1.3 MB smaller and one with a tray icon 0.6 to 0.7 MB; in a browser one with `kit`, 0.7 MB.
 - A large grid lays out what changed. A new text in a cell of a `kit.Table` of 2000 rows without `RowHeight` took a frame of 49 to 57 ms and takes 1 to 2 ms; if it changes the width of its column, 69 to 92 ms and now 26 to 28 ms. The grid keeps about 140 bytes a cell for it.
+- With a screen reader on, a large screen follows its changes with less work. In one of 10,000 elements, building a component again, a new text in a long list or an `ID` that changes took 3 to 10 ms of a frame and takes under 0.5 ms; a wheel notch in a long list, 22 ms and now 12.
 
 ### Fixed
 
@@ -80,6 +81,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `examples/notes`, also a template of `tela new`: its grey and accent text reads in the light scheme, the note rows and the theme choices show the focus ring, the view toggle has a name, narrow windows and large text stack the panes, and Ctrl+W closes a window as Preferences lists.
 - Accessibility of `kit`, as `tela verify` measures it: the text of `Alert`'s Success, Warning and Info and of `Badge`'s Warning reaches 4.5:1 on its tint; a `Tabs` panel shows the focus; the dots of the macOS title bar take the pointer in 24x24 px each and look the same.
 - Screen readers (ADR-387): a slider moves without taking the focus, also one that cannot have it; what is leaving a `Presence` can no longer be pressed; a region that appears with `h.AriaBusy(true)` no longer announces the text it came with; a name taken from a text that is leaving follows it.
+- Screen readers get the place of a text that was not on the screen yet as it will be (one in the center was given at the left), and of what moves on its line; whether what is in a `Portal` of a disabled element can take the focus; the name of a field in a `Portal` inside a `Label` when the label changes; and the new names when labels change places.
 - The items of a tree without groups are counted by `aria-level` ("2 of 5"), as in Chromium.
 - `target-size` (`tela check`, `ExpectAccessible`) measures a small target with the parts inside it that reach out of its box, such as an empty `absolute -inset-2` child; `color-contrast` leaves out transparent text, such as the label of a loading `Button`.
 - `target-overlap` (`tela check`, `ExpectAccessible`) no longer reports a target that is clipped away or scrolled out of its container.

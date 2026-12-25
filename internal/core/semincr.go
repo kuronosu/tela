@@ -587,6 +587,58 @@ func (t *Tree) semKeep(el *Element, old *semantics.Node, oldGen uint64, n *seman
 	return n
 }
 
+// semReplaceKids gives n, the node being built for el, the children of its last
+// one, old, with only the marked ones built, in their place: a long list costs
+// little more than a copy. el is not marked itself and what its children inherit,
+// cinh, is as it was. ok is false when a marked child gives another number of
+// nodes: all are then to be gone through. sticky is as in semKeep.
+func (t *Tree) semReplaceKids(el *Element, old, n *semantics.Node, cinh semInherit) (sticky, ok bool) {
+	kids, same := old.Children, true
+	at := 0
+	for _, c := range el.children {
+		if c.sem.flags == 0 {
+			continue
+		}
+		e := c
+		for e.kind == elemComponent && e.sem.flags&semSelf == 0 && len(e.children) == 1 {
+			e = e.children[0]
+		}
+		was := e.sem.node
+		if e.kind == elemComponent || was == nil {
+			return false, false
+		}
+		i := slices.Index(kids[at:], was)
+		if i < 0 {
+			return false, false // not in the tree, or in another place (a portal)
+		}
+		at += i
+		var p semantics.Node
+		t.semElement(c, &p, cinh, semUnforced)
+		if len(p.Children) != 1 {
+			return false, false
+		}
+		sticky = sticky || c.sem.flags != 0
+		if k := p.Children[0]; k != was {
+			if k.Role == was.Role && k.AriaPosInSet == was.AriaPosInSet && k.AriaSetSize == was.AriaSetSize && !k.Has(semantics.StateHidden) {
+				// k is of this pass, as was is not. A hidden one has no number.
+				k.PosInSet, k.SetSize = was.PosInSet, was.SetSize
+			}
+			same = same && semantics.SameItems(was, k)
+			if &kids[0] == &old.Children[0] {
+				kids = slices.Clone(kids)
+			}
+			kids[at] = k
+		}
+		at++
+	}
+	n.Children = kids
+	if !same && !cinh.unnumbered {
+		el.sem.node, el.sem.gen = n, t.sem.gen // as semPrimitive
+		t.semNumber(n)
+	}
+	return sticky, true
+}
+
 // semWritable returns a node that may be modified in place of x, a node
 // of the tree being built: x when this pass made it, else a copy that
 // takes its place (semantics.NumberSet).
@@ -604,24 +656,13 @@ func (t *Tree) semWritable(x *semantics.Node) *semantics.Node {
 	return &c
 }
 
-// semExplicitSet returns the AriaPosInSet and AriaSetSize of the element
-// of node n (0 when unset).
-func (t *Tree) semExplicitSet(n *semantics.Node) (pos, size int) {
-	if el := t.sem.byID[n.ID]; el != nil && el.kind == elemPrimitive {
-		if a := el.node.d.aria; a != nil && a.x != nil {
-			return int(a.x.posInSet), int(a.x.setSize)
-		}
-	}
-	return 0, 0
-}
-
 // semNumber numbers the items of n, the node of a set container being
 // built (not hidden, no hidden ancestor).
 func (t *Tree) semNumber(n *semantics.Node) {
 	if t.sem.checking {
 		return // the check numbers its tree with FillSetPositions
 	}
-	semantics.NumberSet(n, t.semExplicitSet, t.semWritable)
+	semantics.NumberSet(n, t.semWritable)
 }
 
 // semTrackVolatile records whether primitive el, just built, reads elements
@@ -679,6 +720,7 @@ func semNodeEqual(a, b *semantics.Node) bool {
 		a.Decorative != b.Decorative || a.Name != b.Name || a.Description != b.Description ||
 		a.Value != b.Value || a.Range != b.Range || a.Text != b.Text || a.URL != b.URL ||
 		a.Level != b.Level || a.PosInSet != b.PosInSet || a.SetSize != b.SetSize ||
+		a.AriaPosInSet != b.AriaPosInSet || a.AriaSetSize != b.AriaSetSize ||
 		a.RowCount != b.RowCount || a.RowIndex != b.RowIndex ||
 		a.ColCount != b.ColCount || a.ColIndex != b.ColIndex || a.RowSpan != b.RowSpan || a.ColSpan != b.ColSpan ||
 		a.Checked != b.Checked || a.Pressed != b.Pressed || a.Selected != b.Selected || a.Expanded != b.Expanded ||
