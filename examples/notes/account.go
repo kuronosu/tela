@@ -24,6 +24,11 @@ import (
 // (shown before the first sync of a session answers).
 const keyAccountName = "accountName"
 
+// keySignedIn is the setting that remembers that an account is there. Only
+// then are its tokens read at the start: reading the keyring may ask the user
+// to unlock it, which a user who never signed in has no reason to.
+const keySignedIn = "signedIn"
+
 // syncDelay is how long after the last edit the changes are pushed.
 const syncDelay = 2 * time.Second
 
@@ -75,11 +80,46 @@ func accountCard(children ...tela.Child) tela.Node {
 		Fragment(children...))
 }
 
-// liveAccount is accountPanel with the sign-in and the sync running.
+// liveAccount is accountPanel in a running app: the card that offers to sign
+// in until there is an account, or one is asked for, and the account then.
 type liveAccount accountPanel
 
 func (p liveAccount) Build() tela.Node {
-	a := useAccount(accountPanel(p))
+	before, _ := desktop.UseSetting(keySignedIn, false)
+	name, _ := desktop.UseSetting(keyAccountName, "") // what older versions stored
+	// Decided at the start: signing out keeps the session, which has still to
+	// revoke the tokens.
+	open, setOpen := tela.UseState(before || name != "")
+	ask, setAsk := tela.UseState(false)
+	if !open {
+		return signedOutCard(func() { setAsk.Set(true); setOpen.Set(true) })
+	}
+	return sessionAccount{Panel: accountPanel(p), SignIn: ask}
+}
+
+// signedOutCard is the card of the account when there is none.
+func signedOutCard(signIn func()) tela.Node {
+	return accountCard(
+		P(Class(accountText), Text("Sign in to keep your notes on every device.")),
+		kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icons.LogIn, OnClick: signIn, Text: "Sign in"},
+	)
+}
+
+// sessionAccount is accountPanel with the sign-in and the sync running.
+type sessionAccount struct {
+	Panel accountPanel
+	// SignIn starts signing in when the component mounts.
+	SignIn bool
+}
+
+func (p sessionAccount) Build() tela.Node {
+	a := useAccount(p.Panel)
+	tela.UseMount(func() func() {
+		if p.SignIn {
+			a.session.SignIn()
+		}
+		return nil
+	})
 	switch a.session.Status {
 	case oauth.SigningIn:
 		return accountCard(
@@ -93,7 +133,7 @@ func (p liveAccount) Build() tela.Node {
 		)
 	case oauth.SignedIn:
 		return accountCard(
-			accountStatus(a, p.Pending),
+			accountStatus(a, p.Panel.Pending),
 			Div(Class("flex gap-1"),
 				kit.Button{Variant: kit.Outline, Size: kit.Sm, Class: "min-w-0 flex-1 px-2 text-[12px]", Disabled: a.sync.Loading,
 					OnClick: a.syncNow, Text: "Sync now"},
@@ -101,10 +141,7 @@ func (p liveAccount) Build() tela.Node {
 			),
 		)
 	case oauth.SignedOut:
-		return accountCard(
-			P(Class(accountText), Text("Sign in to keep your notes on every device.")),
-			kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icons.LogIn, OnClick: a.session.SignIn, Text: "Sign in"},
-		)
+		return signedOutCard(a.session.SignIn)
 	}
 	return nil // the stored tokens are being read
 }
@@ -167,6 +204,7 @@ func useAccount(p accountPanel) accountState {
 	session := oauth.UseSession(oauthConfig(server))
 	signedIn := session.Status == oauth.SignedIn
 	name, setName := desktop.UseSetting(keyAccountName, "")
+	_, setSignedIn := desktop.UseSetting(keySignedIn, false)
 	kicked, kick := tela.UseState(0)
 	settled := tela.UseDebounced(p.Edits, syncDelay)
 
@@ -196,7 +234,11 @@ func useAccount(p accountPanel) accountState {
 		}
 	}, refused)
 	tela.UseEffectDo(func() {
-		if session.Status == oauth.SignedOut {
+		switch session.Status {
+		case oauth.SignedIn:
+			setSignedIn.Set(true)
+		case oauth.SignedOut:
+			setSignedIn.Set(false)
 			setName.Set("")
 		}
 	}, session.Status)

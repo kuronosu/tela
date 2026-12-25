@@ -78,6 +78,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Fixed
 
+- The notes example, and `tela new -template notes`, read the keyring at the start only after a sign-in, so a locked one no longer prompts a user who never signed in.
+
 - `examples/notes`: with Caps Lock on, Ctrl+D no longer deletes the open note, as only Ctrl+Shift+D should.
 - `kit.Textarea{Rows: n}` is n lines tall and scrolls, as its documentation says; `Rows` did nothing. Leave `Rows` out for a field that grows with its text.
 - `examples/dashboard`, also a template of `tela new`: deleting a task frees its place, so the board no longer says that it is full after twelve new ones, and a new task for a full column says so and is no longer announced as created.

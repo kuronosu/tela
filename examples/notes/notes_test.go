@@ -96,8 +96,8 @@ func mountApp(t *testing.T, app tela.App, look kit.Variant, opts ...telatest.Opt
 	}
 	opts = append([]telatest.Option{telatest.Size(windowW, windowH), telatest.PlatformKeys(keys)}, opts...)
 	// The library is read off the UI thread (tela.UseAsync), which settling
-	// waits for. The stored tokens are too, by oauth.UseSession on a
-	// tela.UseGo goroutine, which settling does not wait for: on a busy
+	// waits for. After a sign-in the stored tokens are too, by
+	// oauth.UseSession on a tela.UseGo goroutine, which settling does not wait for: on a busy
 	// machine a snapshot could be taken before the account card was there,
 	// so the mount waits for the goroutines.
 	a := telatest.MountApp(t, app, opts...)
