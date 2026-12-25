@@ -153,13 +153,14 @@ func init() {
 // the same rule.
 //
 // The value changes at each key that makes a number within the limits, and the text
-// stays as it is typed. A keypad has a point whatever the language is: in Spanish 1.5 is
-// read as 1,5, and 1.500 as fifteen hundred. What is out of the limits, or not finished ("-", "1,"),
-// stays as text until the field loses the focus or the user presses Enter, which also
-// submits the form: then it is brought to the nearest limit and written as the
-// language does, with its groups and its decimals, at least those of Step (with 0.5: 1.0, 1.5). An empty
-// text, or one that is no number, goes back to the value; with BindOptional an empty
-// one sets nil at once, and stays. A typed number need not be a multiple of Step.
+// stays as it is typed. A keypad has a point whatever the language is: in Spanish
+// 1.5 is read as 1,5, and 1.500 as fifteen hundred. What is out of the limits, or
+// not finished ("-", "1,"), stays as text until the field loses the focus or the
+// user presses Enter, which also submits the form: then it is brought to the
+// nearest limit and written as the language does, with its groups and its decimals,
+// at least those of Step (with 0.5: 1.0, 1.5). An empty text, or one that is no
+// number, goes back to the value; with BindOptional an empty one sets nil at once,
+// and stays. A typed number need not be a multiple of Step.
 //
 // A change of the value from elsewhere while the user types takes the place of the
 // text. So does one of the language.

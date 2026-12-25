@@ -42,14 +42,14 @@ func init() {
 // destructive variant, checkbox items, radio groups, labels, separators,
 // groups, submenus (MenuSub) and standard items with a Role.
 //
-// The Trigger slot is a [Trigger] (see there): a [Button], or anything
-// made one with [TriggerFunc]. BindOpen binds the open state to a Value;
-// Open, DefaultOpen and OnOpenChange are the usual controlled and
-// uncontrolled pair. The panel exists only while the menu is open. It opens on the side Placement says ("bottom" by default,
-// "top", "left" or "right") and Align puts it along that side ("start",
-// "center" or "end"; Radix's default is the center), 4 px away unless
-// Offset says otherwise, and it flips and shifts to stay in the window;
-// a menu taller than the room left scrolls.
+// The Trigger slot is a [Trigger] (see there): a [Button], or anything made
+// one with [TriggerFunc]. BindOpen binds the open state to a Value; Open,
+// DefaultOpen and OnOpenChange are the usual controlled and uncontrolled
+// pair. The panel exists only while the menu is open. It opens on the side
+// Placement says ("bottom" by default, "top", "left" or "right") and Align
+// puts it along that side ("start", "center" or "end"; Radix's default is
+// the center), 4 px away unless Offset says otherwise, and it flips and
+// shifts to stay in the window; a menu taller than the room left scrolls.
 type DropdownMenu[K comparable] struct {
 	// Trigger is the element that opens the menu.
 	Trigger Trigger

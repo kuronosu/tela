@@ -2251,7 +2251,7 @@ type Backdrop = platform.Backdrop
 type Binding[T any] = core.Binding[T]
 ```
 
-Binding is a value that a control shows and changes, what the Bind field of kit's controls takes, and their BindOpen and BindChecked: a \*[`Value`](#type-value), or one field of a struct that a Value holds.
+Binding is a value that a control shows and changes, for the Bind, the BindOpen or the BindChecked of a component of kit, or for h.BindValue. A \*[`Value`](#type-value) is one, and so is a field of the struct in a Value, or of a kit.Form:
 
 ```go
 note := tela.UseValue(Note{})

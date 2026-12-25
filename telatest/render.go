@@ -125,14 +125,17 @@ func LayoutJSON(root tela.Component, opts ...Option) (js []byte, err error) {
 	defer recovered(&err)
 	t := framed(root, cfg, size)
 	defer t.Unmount()
+	return layoutJSON(t.Inspect())
+}
+
+// layoutJSON encodes a layout node.
+func layoutJSON(n core.InspectNode) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(t.Inspect().JSON()); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	err := enc.Encode(n.JSON())
+	return buf.Bytes(), err
 }
 
 // framed mounts root in a new tree of the given size and settles it.

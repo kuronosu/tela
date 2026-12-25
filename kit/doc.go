@@ -108,15 +108,15 @@
 // # What is there
 //
 // Button, Badge, Alert, Card, Avatar, AvatarGroup, Label, Input, Textarea,
-// NumberInput, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and Toaster; the overlays Dialog, AlertDialog,
-// Popover and Tooltip; the menus DropdownMenu, Menubar and ContextMenu; and
-// the controls that choose: Checkbox, Switch,
-// RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and
-// Progress; and the dates: Calendar, RangeCalendar, DatePicker and
+// NumberInput, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and
+// Toaster; the overlays Dialog, AlertDialog, Popover and Tooltip; the menus
+// DropdownMenu, Menubar and ContextMenu; the controls that choose: Checkbox,
+// Switch, RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and
+// Progress; the dates: Calendar, RangeCalendar, DatePicker and
 // DateRangePicker; [Markdown] and [Video]; and the [TitleBar] and
-// [WindowControls] of a frameless
-// window (below). A [ColorPicker] chooses a [tela.Color] with an area for the
-// saturation and brightness, a hue slider, an optional alpha slider, a hex
+// [WindowControls] of a frameless window (below). [UseForm] checks what the
+// user writes in them. A [ColorPicker] chooses a [tela.Color] with an area for
+// the saturation and brightness, a hue slider, an optional alpha slider, a hex
 // field and optional swatches; a [ColorInput] is the same behind a button
 // that shows the color (the look of both is the kit's own, shadcn/ui has
 // no color picker):

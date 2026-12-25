@@ -8,12 +8,13 @@ import (
 )
 
 // System settings at run time. The options [Dark], [ReducedMotion],
-// [HighContrast], [CoarsePointer], [TextScale] and [AccentColor] set what the system says
-// when the app is mounted; these methods change it while the app runs, as
-// the user does in the system's settings: the headless backend delivers a
-// SettingsEvent, the tree restyles, and the components that read the
-// setting (tela.UseColorScheme, UseReducedMotion, UseHighContrast,
-// UseCoarsePointer, UseTextScale, UseAccentColor) rebuild. Each settles the app.
+// [HighContrast], [CoarsePointer], [TextScale] and [AccentColor] set what the
+// system says when the app is mounted; these methods change it while the app
+// runs, as the user does in the system's settings: the headless backend
+// delivers a SettingsEvent, the tree restyles, and the components that read
+// the setting (tela.UseColorScheme, UseReducedMotion, UseHighContrast,
+// UseCoarsePointer, UseTextScale, UseAccentColor) rebuild. Each settles the
+// app.
 //
 //	app := telatest.Mount(t, Panel())
 //	app.SetDarkMode(true)

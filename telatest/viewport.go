@@ -1,8 +1,6 @@
 package telatest
 
 import (
-	"bytes"
-	"encoding/json"
 	"math"
 
 	"github.com/kuronosu/tela/internal/core"
@@ -81,15 +79,12 @@ func (a *App) LayoutJSONOf(l Locator) []byte {
 	return a.layoutJSON("LayoutJSONOf", box)
 }
 
-// layoutJSON encodes a layout node the way LayoutJSON does.
+// layoutJSON encodes a layout node for the method what.
 func (a *App) layoutJSON(what string, n core.InspectNode) []byte {
 	a.tb.Helper()
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(n.JSON()); err != nil {
+	js, err := layoutJSON(n)
+	if err != nil {
 		a.fatalf("%s: %v", what, err)
 	}
-	return buf.Bytes()
+	return js
 }

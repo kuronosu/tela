@@ -88,13 +88,12 @@ type Ref[T any] = core.Ref[T]
 //     element's, with the distance it moved in MovementX and MovementY. A press
 //     then clicks, but starts no drag. h.OnPointerLockChange tells the answer.
 //     ExitPointerLock releases it, and so does the user with Escape, which the
-//     app does not see; so do the window or the element losing the
-//     focus and the element unmounting or getting hidden, disabled or behind a
-//     modal. After Escape, the loss of the window's focus or an end by the
-//     system, a request is refused until the user presses a button or a key in the
-//     window again.
-//     PointerLocked reports whether the element has it. When another element
-//     asks, the lock moves to it.
+//     app does not see; so do the window or the element losing the focus and
+//     the element unmounting or getting hidden, disabled or behind a modal.
+//     After Escape, the loss of the window's focus or an end by the system, a
+//     request is refused until the user presses a button or a key in the
+//     window again. PointerLocked reports whether the element has it. When
+//     another element asks, the lock moves to it.
 //   - Text fields (h.Input, h.Textarea): Value returns the value (the DOM's
 //     input.value: mainly for uncontrolled fields), Select selects all of
 //     it, SetSelectionRange(start, end) selects part of it and
@@ -163,9 +162,9 @@ type Context[T any] = core.Context[T]
 // For comparable types, a value == to the current one changes nothing.
 type Value[T any] = core.Value[T]
 
-// Binding is a value that a control shows and changes, what the Bind field
-// of kit's controls takes, and their BindOpen and BindChecked: a *[Value], or one field of a struct that a Value
-// holds.
+// Binding is a value that a control shows and changes, for the Bind, the
+// BindOpen or the BindChecked of a component of kit, or for h.BindValue. A
+// *[Value] is one, and so is a field of the struct in a Value, or of a kit.Form:
 //
 //	note := tela.UseValue(Note{})
 //	kit.Input{Bind: note.Field(func(n *Note) *string { return &n.Title })}
