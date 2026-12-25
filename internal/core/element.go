@@ -513,7 +513,9 @@ func (t *Tree) updatePrimitive(el *Element, n node) {
 		return
 	}
 	el.node = n
-	t.semMark(el, semSelf)
+	if t.sem.root != nil && !semSameProps(old, d) {
+		t.semMark(el, semSelf)
+	}
 	disabled, since := old.disabled != d.disabled, t.stGen
 	if disabled {
 		t.setState(el, style.StateDisabled, d.disabled)

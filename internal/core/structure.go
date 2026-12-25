@@ -206,6 +206,9 @@ func (t *Tree) buildBoxes(el *Element) {
 	bx.anon = bx.anon[:nAnon]
 
 	for i, k := range kids {
+		if k.parent != bx {
+			t.semGeomBox(k) // it may have the same place in another box
+		}
 		k.parent, k.kidIdx = bx, int32(i)
 		if bx.mode != modeParagraph {
 			k.hiddenAtom = false // block-level: on no line
@@ -341,6 +344,9 @@ func atomicInline(bx *Box) bool {
 func (t *Tree) setAtomKids(a *Box) {
 	atoms := a.para.atoms
 	for i, k := range atoms {
+		if k.parent != a {
+			t.semGeomBox(k)
+		}
 		k.parent, k.kidIdx = a, int32(i)
 	}
 	if slices.Equal(atoms, a.kids) {

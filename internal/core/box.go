@@ -807,10 +807,7 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 	default:
 		w = min(maxW, max(minW, in.AvailableWidth.Value))
 	}
-	full := a.Full()
-	if full {
-		p.final = p.final[:0]
-	}
+	full, moved := a.Full(), false
 	// perf: every request breaks the lines again (the boxes' sizes depend
 	// on the width).
 	oneLine := w >= maxW
@@ -820,9 +817,16 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 		// A width in percent, which its contribution does not know, can
 		// make a box wider here (a w-full field in text).
 		oneLine = oneLine && s.Width <= p.atomMax[i]
-		if full {
-			p.final = append(p.final, s)
+		switch {
+		case !full:
+		case i >= len(p.final):
+			p.final, moved = append(p.final, s), true
+		case p.final[i] != s:
+			p.final[i], moved = s, true
 		}
+	}
+	if moved {
+		t.semGeomBox(p.atoms[0].parent) // what is on its lines, though its size may be the same
 	}
 	p.sized, p.fragAt = full, [2]float32{}
 	p.brokeAt = float32(math.NaN())
@@ -992,8 +996,9 @@ func (a *paraAssembler) addText(s string, cs *style.ComputedStyle, el, src *Elem
 func (a *paraAssembler) setSources(b *Box) {
 	off := 0
 	for _, part := range a.parts {
-		if part.src != nil {
-			part.src.paraBox, part.src.paraOff = b, int32(off)
+		if e := part.src; e != nil && (e.paraBox != b || e.paraOff != int32(off)) {
+			e.paraBox, e.paraOff = b, int32(off)
+			b.tree.semMark(e, semGeom)
 		}
 		off += len(part.text)
 	}

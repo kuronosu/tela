@@ -288,6 +288,9 @@ type semInherit struct {
 	// unnumbered: an ancestor's node is hidden, so the sets below are not
 	// numbered (semantics.FillSetPositions skips hidden subtrees).
 	unnumbered bool
+	// unfocusable: the element around the portal this is in is disabled or
+	// not displayed (unfocusableIn).
+	unfocusable bool
 	// liveRoot is the node ID of the live region around (0 for none).
 	liveRoot semantics.NodeID
 	// txt is the rest (accesstext.go), the same pointer for equal ones: every
@@ -381,8 +384,10 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 	} else {
 		n.Key = semKey(el) // devstate_ident.go
 	}
-	if old != nil && d.virt != nil && d.virt.role == virtList && old.Role != n.Role {
-		force = true // the implicit roles of its items follow its role (implicitRole)
+	if old != nil && old.Role != n.Role {
+		// The items of a set lose their positions with it, and the implicit
+		// roles of a VirtualList's items follow the list's (implicitRole).
+		force = true
 	}
 	n.Inline = cs.Display == style.DisplayInline && !inh.blockify
 	cinh := t.semStates(el, n, inh)
@@ -416,6 +421,9 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 		n.Language = l
 	}
 	sticky := false
+	if len(el.children) > 0 {
+		n.Children = make([]*semantics.Node, 0, len(el.children))
+	}
 	for _, c := range el.children {
 		t.semElement(c, n, cinh, force)
 		sticky = sticky || c.sem.flags != 0
@@ -442,7 +450,7 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 		t.semBounds(el, n, cinh.none, cinh.transformed)
 	}
 	parent.Children[idx] = t.semKeep(el, old, oldGen, n, inh, sticky)
-	t.semTrackVolatile(el, inh)
+	t.semTrackVolatile(el)
 }
 
 // decorativeIcon reports whether primitive el, hidden for accessibility,
@@ -461,7 +469,7 @@ func decorativeIcon(el *Element, inh semInherit) bool {
 func childInherit(el *Element, inh semInherit) semInherit {
 	a := el.node.d.aria
 	none := inh.none || el.box.cs.Display == style.DisplayNone
-	ci := semInherit{none: none, ariaDis: inh.ariaDis}
+	ci := semInherit{none: none, ariaDis: inh.ariaDis, unfocusable: inh.unfocusable}
 	// Inert (Inert, overlay.go) and outside the active modal overlay:
 	// hidden, as React Aria's ariaHideOutside does.
 	ci.hidden = inh.hidden || none || a != nil && a.hidden || el.inert || el.outside == outsideYes
@@ -1343,7 +1351,7 @@ func (t *Tree) transformUp(bx *Box, r gfx.Rect) gfx.Rect {
 // that a box around it may have a transform.
 func (t *Tree) textBounds(el *Element, transformed bool) gfx.Rect {
 	p := el.paraBox
-	if !semLaidOut(p) {
+	if !t.semLaidOut(p) {
 		return gfx.Rect{}
 	}
 	off, end := int(el.paraOff), int(el.paraOff)+len(el.text)
@@ -1381,16 +1389,23 @@ func (t *Tree) elemBounds(el *Element) gfx.Rect {
 // none; transformed reports that a box around it may have a transform.
 func (t *Tree) inlineBounds(el *Element, transformed bool) gfx.Rect {
 	p := el.box.inPara
-	if !semLaidOut(p) {
+	if !t.semLaidOut(p) {
 		return gfx.Rect{}
 	}
 	return t.paraBounds(p, p.para.inlineRects(el, t.sem.rects[:0]), transformed)
 }
 
 // semLaidOut reports whether paragraph box p (nil for none) is laid out
-// for the semantics tree: its owner is mounted and its text has a layout.
-func semLaidOut(p *Box) bool {
-	return p != nil && p.owner != nil && p.owner.mounted && p.para != nil && p.para.lay != nil
+// for the semantics tree: its owner is mounted and its text has a layout. It
+// gives the lines the width of the box, as painting does: those of a text that
+// was not painted yet, out of view, may still be the ones of a measurement.
+func (t *Tree) semLaidOut(p *Box) bool {
+	if p == nil || p.owner == nil || !p.owner.mounted || p.para == nil || p.para.lay == nil {
+		return false
+	}
+	l := p.ld.Layout()
+	p.para.prepare(t, max(l.Size.W-l.Border.Left-l.Border.Right-l.Padding.Left-l.Padding.Right, 0))
+	return true
 }
 
 // paraBounds returns the union of rects (in the content box of paragraph

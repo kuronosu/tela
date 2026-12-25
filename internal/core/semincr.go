@@ -17,7 +17,7 @@ import (
 // # Marks
 //
 // Every input of an element's semantics node marks the element when it
-// changes (semMark): its node after a build (props), its children (the
+// changes (semMark): its props (semSameProps), its children (the
 // reconciliation, a Presence's exit), its text, its style (display,
 // visibility; position and what makes it a containing block also move the
 // subtree), its interaction states (disabled, invalid), inertness and the
@@ -154,7 +154,8 @@ func (t *Tree) semStyled(bx *Box, old, cs *style.ComputedStyle) {
 	if old == nil || cs == nil || old.Display != cs.Display || old.Visibility != cs.Visibility || old.Text.Language != cs.Text.Language {
 		t.semMark(bx.el, semSelf)
 	}
-	if old == nil || cs == nil || old.Position != cs.Position || containsByStyle(old) != containsByStyle(cs) || old.Transform != cs.Transform {
+	if old == nil || cs == nil || old.Position != cs.Position || containsByStyle(old) != containsByStyle(cs) || old.Transform != cs.Transform ||
+		bx.inPara != nil && old.Inset != cs.Inset { // it moves on its line (offsetInlines)
 		t.semGeomBox(bx)
 	}
 }
@@ -217,6 +218,65 @@ func (s *scroller) access() platform.AccessScroll {
 		a.Y, a.ContentH = min(max(s.soff.Y, 0), s.max.Y), s.client.H+s.max.Y
 	}
 	return a
+}
+
+// semSameProps reports whether a primitive with the props d instead of old has
+// the same semantics, so that a component built again builds only the nodes of
+// what changed in it. It compares the props that the build of a node reads and
+// that mark nothing themselves; functions always count as changed, since what
+// they capture is unknown.
+func semSameProps(old, d *desc) bool {
+	return old.evMask == d.evMask && old.href == d.href && old.hasTab == d.hasTab && old.disabled == d.disabled &&
+		old.id == d.id && old.ref == d.ref && semSameVirt(old.virt, d.virt) && semSameForm(old.fp, d.fp) &&
+		semSameAria(old.aria, d.aria)
+}
+
+func semSameVirt(a, b *virtNode) bool {
+	return a == b || a != nil && b != nil && a.vl == b.vl && a.role == b.role
+}
+
+// semSameForm is semSameProps for the form props. A field's value marks its
+// element (fieldChanged).
+func semSameForm(a, b *formProps) bool {
+	if a == b {
+		return true
+	}
+	if a == nil {
+		a = &noFormProps
+	}
+	if b == nil {
+		b = &noFormProps
+	}
+	return a.typ == b.typ && a.hasType == b.hasType && a.placeholder == b.placeholder && a.readOnly == b.readOnly && a.forID == b.forID
+}
+
+// semSameAria is semSameProps for the ARIA props.
+func semSameAria(a, b *ariaProps) bool {
+	if a == b {
+		return true
+	}
+	if a == nil || b == nil || a.hasSemFn() || b.hasSemFn() {
+		return false
+	}
+	return a.role == b.role && a.label == b.label && a.hasLabel == b.hasLabel &&
+		slices.Equal(a.labelledBy, b.labelledBy) && a.describedBy == b.describedBy && a.desc == b.desc &&
+		a.hidden == b.hidden && a.hiddenSet == b.hiddenSet &&
+		a.checked == b.checked && a.pressed == b.pressed && a.selected == b.selected && a.expanded == b.expanded &&
+		a.disabled == b.disabled && a.required == b.required && a.readOnly == b.readOnly && a.busy == b.busy &&
+		a.invalid == b.invalid && a.sort == b.sort && a.current == b.current && a.level == b.level &&
+		a.rowCount == b.rowCount && a.rowIndex == b.rowIndex && a.colCount == b.colCount && a.colIndex == b.colIndex &&
+		a.colSpan == b.colSpan && a.rowSpan == b.rowSpan &&
+		a.rng == b.rng && a.valueText == b.valueText && a.hasText == b.hasText && a.alt == b.alt && a.hasAlt == b.hasAlt &&
+		(a.x == b.x || a.x != nil && b.x != nil && *a.x == *b.x) && semSameWidget(a.w, b.w)
+}
+
+// semSameWidget is semSameAria for the widget props. The tree has whether an
+// element takes a number, not the function that does (takesNumber).
+func semSameWidget(a, b *ariaWidget) bool {
+	return a == b || a != nil && b != nil &&
+		a.hasPopup == b.hasPopup && a.controls == b.controls && a.activeDesc == b.activeDesc &&
+		a.modal == b.modal && a.multi == b.multi && a.orientation == b.orientation && a.autoComplete == b.autoComplete &&
+		(a.setNumber == nil) == (b.setNumber == nil) && a.errorMsg == b.errorMsg && a.selCan == b.selCan
 }
 
 // semLabelsChanged notes a change of the IDs or of a Label's For: the
@@ -286,7 +346,7 @@ func (t *Tree) buildSemantics(charged bool) {
 			}
 		}
 		if again {
-			t.semPass()
+			t.semPass() // no name goes through the labels of what labels it
 		}
 	}
 	s.pending, s.labels = false, false
@@ -354,7 +414,7 @@ func (t *Tree) semPass() {
 		// body (portal.go).
 		for _, p := range t.portalsIn(t.root, nil) {
 			s.portal = p
-			t.semElement(p, root, semInherit{txt: txt}, force)
+			t.semElement(p, root, semInherit{unfocusable: unfocusableIn(p), txt: txt}, force)
 			sticky = sticky || p.sem.flags != 0
 		}
 		s.portal = nil
@@ -371,6 +431,18 @@ func (t *Tree) semPass() {
 		s.root = root
 	}
 	s.last = root
+}
+
+// unfocusableIn reports whether what is around portal p in the tree of
+// elements, which its semantics do not inherit from, lets nothing in it take
+// the focus (Tree.focusable).
+func unfocusableIn(p *Element) bool {
+	for a := p.styleParent(); a != nil; a = a.styleParent() {
+		if cs := a.box.cs; cs == nil || cs.Display == style.DisplayNone || a.istate&style.StateDisabled != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // semReuse appends the node of el's last build to parent when el can
@@ -447,9 +519,9 @@ func (t *Tree) semNumber(n *semantics.Node) {
 	semantics.NumberSet(n, t.semExplicitSet, t.semWritable)
 }
 
-// semTrackVolatile records whether primitive el, just built with
-// inherited state inh, reads elements outside its subtree, and what.
-func (t *Tree) semTrackVolatile(el *Element, inh semInherit) {
+// semTrackVolatile records whether primitive el, just built, reads elements
+// outside its subtree, and what.
+func (t *Tree) semTrackVolatile(el *Element) {
 	s := &t.sem
 	if s.checking {
 		return
@@ -474,17 +546,15 @@ func (t *Tree) semTrackVolatile(el *Element, inh semInherit) {
 			}
 		}
 	}
-	if (el.box.fld != nil || el.box.kind == style.KindButton) && (el.node.d.id != "" || inh.txt.inLabel) {
-		v.labels = true
+	if el.box.fld != nil || el.box.kind == style.KindButton {
+		v.labels = el.node.d.id != ""
 		for _, l := range t.labelsOf(el) {
 			v.deps = append(v.deps, semDep{el: l})
 		}
-		if inh.txt.inLabel {
-			for a := el.styleParent(); a != nil; a = a.styleParent() {
-				if a.box.kind == style.KindLabel {
-					v.deps = append(v.deps, semDep{el: a})
-					break
-				}
+		for a := el.styleParent(); a != nil; a = a.styleParent() { // out of a portal too
+			if a.box.kind == style.KindLabel {
+				v.deps, v.labels = append(v.deps, semDep{el: a}), true
+				break
 			}
 		}
 	}

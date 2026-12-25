@@ -304,7 +304,7 @@ func (t *Tree) paraParts(el *Element, target bool, out []gfx.Rect) []gfx.Rect {
 // fragments) to out, in window coordinates as paraParts says; none when
 // p is not laid out or el's text is no longer where it was.
 func (t *Tree) fragRects(el *Element, p *Box, target bool, out []gfx.Rect) []gfx.Rect {
-	if !semLaidOut(p) {
+	if !t.semLaidOut(p) {
 		return out
 	}
 	n := len(out)

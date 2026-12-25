@@ -73,7 +73,7 @@ func (t *Tree) semTexts(on bool) {
 // wanted or there is none.
 func (t *Tree) semTextLayout(el *Element) *platform.AccessTextLayout {
 	p := el.paraBox
-	if !t.sem.texts || !semLaidOut(p) {
+	if !t.sem.texts || !t.semLaidOut(p) {
 		return nil
 	}
 	off, end := int(el.paraOff), int(el.paraOff)+len(el.text)
@@ -99,9 +99,6 @@ func (t *Tree) semFieldLayout(f *field) *platform.AccessTextLayout {
 // semTextInherit is what the content of an element has from it that few
 // elements change.
 type semTextInherit struct {
-	// inLabel: a Label is an ancestor (the labels of a field or a button,
-	// semTrackVolatile).
-	inLabel bool
 	// lang is the language of the nearest node around that is not hidden
 	// (the bridges get no hidden one).
 	lang string
@@ -133,7 +130,6 @@ const maxSemTexts = 1024
 // parent; shown reports that its node is not hidden.
 func (t *Tree) semText(around *semTextInherit, bx *Box, shown bool) *semTextInherit {
 	v := *around
-	v.inLabel = v.inLabel || bx.kind == style.KindLabel
 	cs := semTextStyleOf(bx)
 	if shown {
 		v.lang = cs.Text.Language
@@ -202,7 +198,7 @@ func (t *Tree) accessSelection() platform.AccessTextRange {
 // accessPosition returns the text node and the code point of p, zero when
 // its text is gone.
 func (t *Tree) accessPosition(p selPos) platform.AccessTextPosition {
-	if !semLaidOut(p.bx) {
+	if !t.semLaidOut(p.bx) {
 		return platform.AccessTextPosition{}
 	}
 	off := p.cur.Offset
