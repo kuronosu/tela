@@ -1427,13 +1427,13 @@ func (namedBackend) Name() string { return "test" }
 
 // TestGPURendererChoice checks what a Host opens (OpenGPU, which waits for
 // what Run opens in the background): nothing on the headless backend and
-// with TELA_RENDERER=cpu; by default the GPU when the device chosen is a hardware one, integrated
-// ones included, and the CPU rasterizer, silently, when it is a software
-// one; that device too with TELA_RENDERER=gpu; the device the main
-// window's display server names before the first discrete one, and the
-// one TELA_GPU_DEVICE names before
-// both; and the CPU rasterizer with one line of the log when no device
-// initializes, or when a device named is not used.
+// with TELA_RENDERER=cpu; by default the GPU when the device chosen is a
+// hardware one, integrated ones included, and the CPU rasterizer, silently,
+// when it is a software one; that device too with TELA_RENDERER=gpu; the
+// device the main window's display server names before the first discrete
+// one, and the one TELA_GPU_DEVICE names before both; and the CPU rasterizer
+// with one line of the log when no device initializes, or when a device
+// named is not used.
 func TestGPURendererChoice(t *testing.T) {
 	gputest.Need(t) // skips without Vulkan
 	inst, err := vk.NewInstance(vk.InstanceConfig{AppName: "tela gpu tests"})

@@ -341,8 +341,8 @@ const (
 	// get the texel of the instance's own pixels in their atlas page
 	// (FlagCoverAtlas: the coverage atlas; PaintSprite: the color atlas),
 	// or the first of its edges in Frame.Edges and their number
-	// (FlagCoverEdges), or a shadow's table (FlagShadowTable), and what to add to get the texel of the clip mask
-	// in the coverage atlas (FlagMask).
+	// (FlagCoverEdges), or a shadow's table (FlagShadowTable), and what to
+	// add to get the texel of the clip mask in the coverage atlas (FlagMask).
 	SlotTex = 23
 
 	// InstanceSlots is the number of slots of an instance.

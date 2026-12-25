@@ -106,15 +106,15 @@ package core
 // windows as its loop ends; the frames until then are read back); a
 // window destroyed otherwise calls the surface's closer first
 // (SetSurfaceCloser). A GPU error closes the swapchain, minimized or not,
-// before the CPU rasterizer's frames are presented. A window that loses what it showed (WM_PAINT, a reconnect) asks
-// for a whole present (Win32Surface().Full), which the next frame makes
-// although nothing changed. Transparent windows, ones with a client-area
-// backdrop and title bar overlays report no surface and are read back,
-// without a line of the log; the swapchain goes before every
-// Window.Present of the window (a debug overlay, a fallback), whose pixels
-// would not show under it. Frames stay paced by the backend (DwmFlush), so
-// FIFO never queues more than one present and the UI thread never waits
-// in the presentation engine.
+// before the CPU rasterizer's frames are presented. A window that loses what
+// it showed (WM_PAINT, a reconnect) asks for a whole present
+// (Win32Surface().Full), which the next frame makes although nothing
+// changed. Transparent windows, ones with a client-area backdrop and title
+// bar overlays report no surface and are read back, without a line of the
+// log; the swapchain goes before every Window.Present of the window (a debug
+// overlay, a fallback), whose pixels would not show under it. Frames stay
+// paced by the backend (DwmFlush), so FIFO never queues more than one
+// present and the UI thread never waits in the presentation engine.
 //
 // On the canvas of a page (gpuwin_js.go, ADR-354): the window
 // (platform.CanvasPresenter) gives a canvas, and each present copies the
