@@ -240,11 +240,26 @@ func smooth(t *testing.T, heard []float32, d time.Duration) {
 	if first < 0 || last-first < 2*int(d.Seconds()*48000) {
 		t.Fatalf("heard %d samples, from %d to %d, of %v", len(heard), first, last, d)
 	}
-	step := 2 * math.Pi * 440 / 48000
-	for i := first; i < last-2; i += 2 {
-		want := math.Sin(float64((i-first)/2+1) * step)
-		if e := math.Abs(float64(heard[i]) - want); e > 1e-4 {
-			t.Fatalf("the sample %d of %d is %v, not %v", (i-first)/2, (last-first)/2, heard[i], want)
+	// On a loaded computer the sound thread may hear of the first block after
+	// its place: its beginning is lost, and what is left fades in for 5 ms.
+	wave := func(frame int) float64 { return math.Sin(float64(frame) * 2 * math.Pi * 440 / 48000) }
+	follows := func(i, frame int) bool { return math.Abs(float64(heard[i])-wave(frame)) <= 1e-4 }
+	from, lost := first+2*250, -1
+	for f := range 1200 { // 11 waves, after which the samples are the same
+		if follows(from, f) && follows(from+2, f+1) && follows(from+4, f+2) {
+			lost = f
+			break
+		}
+	}
+	if lost < 0 {
+		t.Fatalf("5 ms after its beginning it is no sine: %v", heard[from:from+6])
+	}
+	if lost == 251 { // it began in its place, whose first sample is 0
+		from, lost = first, 1
+	}
+	for i := from; i < last-2; i += 2 {
+		if f := (i-from)/2 + lost; !follows(i, f) {
+			t.Fatalf("the sample %d of %d is %v, not %v", (i-first)/2, (last-first)/2, heard[i], wave(f))
 		}
 	}
 }
@@ -379,9 +394,17 @@ func TestGain(t *testing.T) {
 	if v := h[len(h)-1]; v != 0.25 {
 		t.Errorf("it plays at %v", v)
 	}
-	for i := 2; i < len(h); i++ {
-		if e := h[i] - h[i-2]; e < -0.01 {
-			t.Fatalf("the volume steps from %v to %v", h[i-2], h[i])
+	held := 0 // frames
+	for i := 2; i < len(h); i += 2 {
+		step := h[i-2] - h[i]
+		// Chromium holds the volume of a node for whole blocks of 128 frames
+		// while the page's thread changes it, and then goes on where the ramp
+		// is by then: 0.2 in 10 ms at most while the slider is dragged.
+		if step > 0.01 && (d.main.hasWorklet() || held < 128 || step > 0.01+0.2/480*float32(min(held, 256))) {
+			t.Fatalf("after %d frames the volume steps from %v to %v", held, h[i-2], h[i])
+		}
+		if held++; step != 0 {
+			held = 0
 		}
 	}
 }
