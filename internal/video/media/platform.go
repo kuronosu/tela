@@ -8,9 +8,9 @@ import (
 
 // Platform is the decoders of the platform that the program runs on, such as
 // those of a browser (internal/video/webcodecs, ADR-367) or those of a desktop
-// (sysdec, ADR-415), which decode only what Tela does not. They come before the
-// registered ones, which take over when one of them fails. Its methods may
-// block their goroutine: they are not for the UI thread.
+// (sysdec, ADR-415). They come before the registered ones, which take over when
+// one of them fails (ADR-422). Its methods may block their goroutine: they are
+// not for the UI thread.
 type Platform interface {
 	// Supports returns nil when the platform decodes the track, and else an
 	// ErrPlatform that says why not.
