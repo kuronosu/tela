@@ -207,7 +207,7 @@ func (c *Camera) Open() {
 		drv, err := driver(c.owner)
 		var s device.Stream
 		if err == nil {
-			s, err = drv.Open(ctx, cfg)
+			s, err = c.openWith(ctx, drv, cfg, gen)
 		}
 		if err != nil {
 			c.failed(gen, err)

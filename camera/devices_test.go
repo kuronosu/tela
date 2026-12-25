@@ -39,6 +39,7 @@ func mountWith(t *testing.T, d device.Driver, component func() tela.Node) (until
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(host.Tree().ReceivePosts())
 	t.Cleanup(host.Tree().Unmount)
 	return func(what string, ok func() bool) {
 		t.Helper()
