@@ -751,8 +751,9 @@ func (t *Tree) toggleTouchMenu() {
 	t.requestRepaint()
 }
 
-// touchGrab starts the drag of the handle under ps, if there is one.
-func (t *Tree) touchGrab(ps *pointerState) bool {
+// touchGrab starts the drag of the handle under ps, which e pressed, if there is
+// one.
+func (t *Tree) touchGrab(ps *pointerState, e platform.PointerEvent) bool {
 	s := &t.touch
 	if s.ui.handles == 0 || s.mode == touchNone || s.drag != nil || s.word != nil || ps.key.kind == platform.PointerMouse || !t.touchValid() {
 		return false
@@ -781,7 +782,7 @@ func (t *Tree) touchGrab(ps *pointerState) bool {
 		return false
 	}
 	t.stopFlings()
-	t.in.clicks.Reset()
+	ps.clickCount = t.in.clicks.Press(gesture.Kind(e.Kind), uint8(e.Button), gesture.Point(ps.pos), e.Time)
 	ps.pressing = true
 	s.drag = &handleDrag{ps: ps, press: ps.pos, end: hit, caret: s.ui.handles == 1}
 	at := ends[hit].at
@@ -842,19 +843,17 @@ func (t *Tree) touchDragged(ps *pointerState, a platform.PointerAction) {
 		return
 	}
 	s.caretUntil = t.scr.now + caretHandleTime
-	switch {
-	case d.moved:
+	tap := a == platform.PointerUp && !d.moved
+	if x, _, ok := t.touchEnds(); ok && tap && s.mode == touchField && (ps.clickCount > 1 || d.caret && ps.pos.Y < x.at.Y1) {
+		// On the text: the next one of a double tap, whose first one put the
+		// handle under it, or one on the line.
+		t.touchTap(ps, s.f.el)
+		return
+	}
+	t.in.clicks.Reset()
+	if d.moved {
 		s.menu = !d.caret
-	case a == platform.PointerUp:
-		// A tap: on the line, it is one of the text.
-		if x, _, ok := t.touchEnds(); ok && d.caret && ps.pos.Y < x.at.Y1 {
-			was := s.f.ed.Selection().Focus.Offset
-			t.fieldClickAt(s.f, ps.pos, false)
-			if s.mode == touchNone || s.f.ed.Selection().Focus.Offset != was {
-				s.menu = false
-				return
-			}
-		}
+	} else if tap {
 		t.toggleTouchMenu()
 	}
 }

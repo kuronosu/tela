@@ -394,6 +394,29 @@ func TestTouchFieldCaretHandle(t *testing.T) {
 	wantMenu(t, a, "")
 }
 
+// TestTouchFieldDoubleTap: a double and a triple tap select wherever in the
+// field they are, also where the first tap left a handle.
+func TestTouchFieldDoubleTap(t *testing.T) {
+	a := mountTouch(t, func() tela.Node {
+		return Div(Class("p-4 pt-24"), kit.Input{DefaultValue: "uno dos", Props: TestID("f")})
+	})
+	r := a.Bounds(telatest.ByTestID("f"))
+	for dy := float32(4); dy < r.Height; dy += 6 {
+		for _, c := range []struct {
+			taps           int
+			selected, menu string
+		}{{2, "uno", "Cut Copy Paste Select All"}, {3, "uno dos", "Cut Copy Paste"}} {
+			for range c.taps {
+				tapAt(a, r.X+20, r.Y+dy)
+				a.Advance(100 * time.Millisecond)
+			}
+			wantMenu(t, a, c.menu)
+			wantField(t, a, c.selected)
+			a.Advance(time.Second)
+		}
+	}
+}
+
 func rtlText() tela.Node {
 	return Div(Class("bg-background text-foreground flex h-full flex-col gap-6 p-4 pt-28 text-lg"),
 		P(Dir("rtl"), TestID("rtl"), Text("هذا سطر من اليمين إلى اليسار مع كلمة Tela في الوسط")),

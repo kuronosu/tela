@@ -328,7 +328,7 @@ func (t *Tree) HandlePointer(e platform.PointerEvent) {
 		t.touchDragged(ps, e.Action)
 		return
 	case e.Action != platform.PointerDown:
-	case prev == 0 && t.touchGrab(ps):
+	case prev == 0 && t.touchGrab(ps, e):
 		return
 	case e.Kind != platform.PointerTouch && !t.onTouchMenu(ps):
 		t.touchOff() // the selection is of this pointer now
