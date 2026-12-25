@@ -309,15 +309,14 @@ func blockifies(cs *style.ComputedStyle) bool {
 }
 
 // semElement appends the nodes of el (components: of their children) to
-// parent. force builds the whole subtree again (its bounds may have
-// moved); otherwise an element that can keep its last node keeps it with
-// its subtree (semincr.go).
-func (t *Tree) semElement(el *Element, parent *semantics.Node, inh semInherit, force bool) {
+// parent: those of the last build where they are still right, as far as
+// force allows (semincr.go).
+func (t *Tree) semElement(el *Element, parent *semantics.Node, inh semInherit, force semForce) {
 	if el.exiting() {
 		return // an exiting Presence child is gone for semantics (presence.go)
 	}
 	if el.sem.flags&semGeom != 0 {
-		force = true
+		force = max(force, semMoved)
 	}
 	switch el.kind {
 	case elemComponent:
@@ -365,7 +364,7 @@ func (t *Tree) semElement(el *Element, parent *semantics.Node, inh semInherit, f
 
 // semPrimitive appends the node of primitive el and its subtree to
 // parent.
-func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit, force bool) {
+func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit, force semForce) {
 	s := &t.sem
 	bx := el.box
 	cs := bx.cs
@@ -387,7 +386,7 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 	if old != nil && old.Role != n.Role {
 		// The items of a set lose their positions with it, and the implicit
 		// roles of a VirtualList's items follow the list's (implicitRole).
-		force = true
+		force = semAll
 	}
 	n.Inline = cs.Display == style.DisplayInline && !inh.blockify
 	cinh := t.semStates(el, n, inh)

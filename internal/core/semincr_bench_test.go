@@ -112,8 +112,8 @@ func benchAccessCost(b *testing.B, root Node, nodes int, change func(tr *Tree, i
 	a := &accessView{first: true}
 	a.sem = tr.accessSemantics()
 	a.update(a.sem)
-	if len(a.sent) < nodes {
-		b.Fatalf("a tree of %d nodes, want %d", len(a.sent), nodes)
+	if a.sent < nodes {
+		b.Fatalf("a tree of %d nodes, want %d", a.sent, nodes)
 	}
 	var sem, acc time.Duration
 	sent, n := 0, 0

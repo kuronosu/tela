@@ -147,6 +147,49 @@ func TestSemanticsRebuildKeepsNodes(t *testing.T) {
 	}
 }
 
+// TestAccessSweepHidden: a node that was sent and is hidden now is not known to
+// the update; forgetting the hidden nodes that left the tree goes over it.
+func TestAccessSweepHidden(t *testing.T) {
+	tree := func(st semantics.State) *semantics.Node {
+		return &semantics.Node{ID: 1, Kind: semantics.KindRoot, Children: []*semantics.Node{
+			{ID: 2, Kind: semantics.KindElement, Role: "group", States: st, Children: []*semantics.Node{
+				{ID: 3, Kind: semantics.KindElement, Role: "button", States: st}}}}}
+	}
+	a := &accessView{first: true}
+	a.update(tree(0))
+	hidden := tree(semantics.StateHidden)
+	a.update(hidden)
+	a.sweep(hidden)
+	if u, _ := a.update(tree(0)); len(u.Nodes) != 3 || a.sent != 3 {
+		t.Errorf("shown again: %d nodes in the update, %d sent, want 3 and 3", len(u.Nodes), a.sent)
+	}
+}
+
+// TestSemanticsHiddenItem: an item of a list that hides loses its position and
+// the others get theirs again; shown, it has it back.
+func TestSemanticsHiddenItem(t *testing.T) {
+	var hide func(bool)
+	item := func(key string, props ...Child) Node {
+		return div(append([]Child{Key(key), Role("listitem"), Text(key)}, props...)...)
+	}
+	tr := newTestTree(t, 200, 100, div(Role("list"),
+		Component(func() Node {
+			hidden, s := UseStateSet(false)
+			hide = s
+			return item("a", AriaHidden(hidden))
+		}),
+		item("b")), nil)
+	for _, want := range [][4]int{{1, 2, 2, 2}, {0, 0, 1, 1}, {1, 2, 2, 2}} {
+		hide(want[0] == 0)
+		tr.Frame()
+		tr.Semantics()
+		a, b := keyed(tr, "a").sem.node, keyed(tr, "b").sem.node
+		if got := [4]int{a.PosInSet, a.SetSize, b.PosInSet, b.SetSize}; got != want {
+			t.Errorf("positions and sizes %v, want %v", got, want)
+		}
+	}
+}
+
 // TestSemanticsLabelInAPortal: a button in a portal follows the text of the
 // Label around the portal, which its place in the tree is not in.
 func TestSemanticsLabelInAPortal(t *testing.T) {

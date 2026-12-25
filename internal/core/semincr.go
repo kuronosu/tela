@@ -37,7 +37,9 @@ import (
 //
 // An element that is not marked, whose inherited state (semInherit) is
 // the one of its last build, gives the node it gave then, with its whole
-// subtree: the new tree shares it with the last one. The others are built
+// subtree: the new tree shares it with the last one. Where only the geometry
+// is marked (a scroll), the subtree gets copies of its nodes with the bounds of
+// now (semShift): names and states do not follow them. The others are built
 // again; a node built again that equals its old one (same values, same
 // children) is replaced by the old one, so that an unchanged subtree keeps
 // its pointer across trees and consumers (the OS accessibility bridges,
@@ -73,7 +75,17 @@ var checkSemantics = os.Getenv(envCheckSemantics) == "1"
 const (
 	semSelf uint8 = 1 << iota // its own node may have changed
 	semKids                   // a descendant is marked
-	semGeom                   // the bounds of its subtree may have changed: build all of it
+	semGeom                   // the bounds of its subtree may have changed
+)
+
+// semForce says which unmarked elements of a subtree a build does not leave
+// as they are.
+type semForce uint8
+
+const (
+	semUnforced semForce = iota
+	semMoved             // all get new bounds
+	semAll               // all are built again
 )
 
 // semElemState is the incremental semantics state of an Element.
@@ -400,7 +412,10 @@ func (t *Tree) semPass() {
 		root.Bounds = gfx.Rect{X1: t.viewport.W, Y1: t.viewport.H}
 		root.Actions = semantics.ActionCopy
 		semScroll(t.rootBox.scr, root)
-		force := t.root.sem.flags&semGeom != 0 || !s.reuse
+		force := semUnforced
+		if t.root.sem.flags&semGeom != 0 {
+			force = semMoved
+		}
 		sticky := false
 		root.Language = t.rootBox.cs.Text.Language
 		txt := t.semText(&noSemText, t.rootBox, true)
@@ -446,17 +461,96 @@ func unfocusableIn(p *Element) bool {
 }
 
 // semReuse appends the node of el's last build to parent when el can
-// keep it (see the top of the file), and reports whether it did.
-func (t *Tree) semReuse(el *Element, parent *semantics.Node, inh semInherit, force bool) bool {
+// keep it, or when only the bounds of its subtree may have changed one that has
+// those of now (see the top of the file), and reports whether it did.
+func (t *Tree) semReuse(el *Element, parent *semantics.Node, inh semInherit, force semForce) bool {
 	s := &t.sem
 	es := &el.sem
-	if !s.reuse || force || s.checking || es.flags != 0 || es.gen == 0 || es.in != inh {
+	if !s.reuse || s.checking || force == semAll || es.flags&^semGeom != 0 || es.gen == 0 {
+		return false
+	}
+	if force == semMoved {
+		in := es.in
+		in.transformed = inh.transformed // of the bounds alone
+		if in == inh {
+			parent.Children = t.semShift(el, parent.Children, inh.transformed)
+			return true
+		}
+	}
+	if force != semUnforced || es.in != inh {
 		return false
 	}
 	if es.node != nil {
 		parent.Children = append(parent.Children, es.node)
 	}
 	return true
+}
+
+// semShift appends to kids the nodes of el (components: of their children)
+// with the bounds of now: el and what is below it have no mark but of their
+// geometry, and inherit what they did in the last build, except perhaps
+// transformed (see semInherit).
+func (t *Tree) semShift(el *Element, kids []*semantics.Node, transformed bool) []*semantics.Node {
+	if el.exiting() || isPortal(el) && el != t.sem.portal {
+		return kids // as semElement
+	}
+	es := &el.sem
+	es.flags = 0
+	if el.kind == elemComponent {
+		for _, c := range el.children {
+			kids = t.semShift(c, kids, transformed)
+		}
+		return kids
+	}
+	old := es.node
+	es.in.transformed = transformed
+	if old == nil {
+		return kids // an empty text, or not styled yet
+	}
+	n := *old
+	shown := !old.Has(semantics.StateHidden)
+	same := false
+	if el.kind == elemText {
+		if shown {
+			n.Bounds, n.Layout = t.textBounds(el, transformed), t.semTextLayout(el)
+			if n.Layout != nil {
+				n.Style = &es.in.txt.style
+			}
+		}
+		same = true
+	} else {
+		bx := el.box
+		transformed = transformed || !paintStyle(bx).Transform.IsIdentity()
+		n.Children = nil
+		if len(old.Children) > 0 {
+			n.Children = make([]*semantics.Node, 0, len(old.Children))
+		}
+		for _, c := range el.children {
+			n.Children = t.semShift(c, n.Children, transformed)
+		}
+		same = slices.Equal(n.Children, old.Children)
+		if n.Has(semantics.StateScrollable) {
+			n.Scroll = bx.scr.access()
+		}
+		if shown && bx.fld != nil && fieldTextRole(n.Role) {
+			if n.Layout = t.semFieldLayout(bx.fld); n.Layout != nil {
+				n.Style = &t.semText(es.in.txt, bx, true).style
+			}
+		}
+		if shown || n.Decorative {
+			n.Bounds = gfx.Rect{}
+			t.semBounds(el, &n, es.in.none || bx.cs.Display == style.DisplayNone, transformed)
+		}
+	}
+	if n.Layout == nil {
+		n.Style = nil
+	}
+	if same && n.Bounds == old.Bounds && n.Scroll == old.Scroll && (n.Layout == nil) == (old.Layout == nil) && n.Layout.Equal(old.Layout) {
+		return append(kids, old)
+	}
+	c := n // in the heap, only now
+	es.node, es.gen = &c, t.sem.gen
+	return append(kids, &c)
 }
 
 // semKeep records the node n built for el (nil for none), with inherited

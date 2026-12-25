@@ -107,14 +107,13 @@ type accessView struct {
 	first, rooted bool
 	// sem is the semantics tree last converted (nil before the first).
 	sem *semantics.Node
-	// sent are the nodes last sent, by ID (with root and focus).
-	sent        map[platform.AccessID]platform.AccessNode
+	// nodes are the nodes last converted, by ID, sent the number of those
+	// that were sent (with root and focus), which are not hidden.
+	nodes       map[platform.AccessID]*accessEntry
+	sent        int
 	root, focus platform.AccessID
 	// sel is the static selection last sent.
 	sel platform.AccessTextRange
-	// conv holds the semantics node last converted for each node ID, sent
-	// or hidden.
-	conv map[semantics.NodeID]*semantics.Node
 	// regions holds the content of each live region as last compared:
 	// its items' texts by ID.
 	regions map[platform.AccessID]map[platform.AccessID]string
@@ -122,19 +121,33 @@ type accessView struct {
 	cv accessConv
 }
 
+// accessEntry is a node as last converted.
+type accessEntry struct {
+	sem *semantics.Node
+	// node is what was sent for it, if sent.
+	node platform.AccessNode
+	sent bool
+	// placed is the last conversion that put it in the children of a node
+	// whose list of them changed.
+	placed uint64
+}
+
 // accessConv is the scratch state of one conversion.
 type accessConv struct {
-	// nodes are the nodes converted, in tree order; regions the live
-	// region roots among them (index in nodes).
-	nodes   []platform.AccessNode
-	regions []int
+	// n counts the conversions.
+	n uint64
+	// entries are the nodes to send that are not those last converted, in
+	// tree order, kids their children, and regions the live region roots
+	// among them.
+	entries []*accessEntry
+	kids    [][]platform.AccessID
+	regions []*accessEntry
 	// focus is the converted node with the focused state; lost reports
 	// that the node last focused was converted without it.
 	focus platform.AccessID
 	lost  bool
-	// placed holds the IDs put in a converted node's children, dropped
-	// the children the converted nodes had and may have lost.
-	placed  map[platform.AccessID]struct{}
+	// dropped are the children that the nodes whose list of them changed had
+	// before.
 	dropped []platform.AccessID
 }
 
@@ -201,7 +214,7 @@ func (h *Host) pushAccess(v *winView) {
 	}
 	a.sem = root
 	u, ok := a.update(root)
-	if a.sent[sel.Anchor.Node].ID == 0 || a.sent[sel.Focus.Node].ID == 0 {
+	if a.node(sel.Anchor.Node) == nil || a.node(sel.Focus.Node) == nil {
 		sel = platform.AccessTextRange{} // hidden from the AT
 	}
 	u.Selection, ok = sel, ok || sel != a.sel
@@ -225,41 +238,52 @@ func (a *accessView) update(root *semantics.Node) (platform.AccessUpdate, bool) 
 	return u, send
 }
 
+// node returns the node last sent with ID id, nil when there is none.
+func (a *accessView) node(id platform.AccessID) *platform.AccessNode {
+	if e := a.nodes[id]; e != nil && e.sent {
+		return &e.node
+	}
+	return nil
+}
+
 // convert is update without the check.
 func (a *accessView) convert(root *semantics.Node) (platform.AccessUpdate, bool) {
 	c := &a.cv
-	c.nodes, c.regions, c.focus, c.lost, c.dropped = c.nodes[:0], c.regions[:0], 0, false, c.dropped[:0]
-	if c.placed == nil {
-		c.placed = map[platform.AccessID]struct{}{}
-	}
-	clear(c.placed)
-	if a.sent == nil {
-		a.sent = map[platform.AccessID]platform.AccessNode{}
-		a.conv = map[semantics.NodeID]*semantics.Node{}
+	c.n++
+	c.focus, c.lost = 0, false
+	if a.nodes == nil {
+		a.nodes = map[platform.AccessID]*accessEntry{}
 	}
 	a.add(root, nil)
-	u := platform.AccessUpdate{Root: platform.AccessID(root.ID)}
-	for i := range c.nodes {
-		n := &c.nodes[i]
-		old, ok := a.sent[n.ID]
-		if ok {
-			for _, id := range old.Children {
-				if _, kept := c.placed[id]; !kept {
-					c.dropped = append(c.dropped, id)
-				}
+	// The nodes that differ from the ones sent, nearly all, are the update's.
+	nodes := make([]platform.AccessNode, 0, len(c.entries))
+	for i, e := range c.entries {
+		nodes = append(nodes, accessNode(e.sem))
+		n := &nodes[len(nodes)-1]
+		n.Children = c.kids[i]
+		if !slices.Equal(e.node.Children, n.Children) {
+			c.dropped = append(c.dropped, e.node.Children...)
+			for _, id := range n.Children {
+				a.nodes[id].placed = c.n
 			}
 		}
-		if !ok || !old.Equal(n) {
-			u.Nodes = append(u.Nodes, *n)
+		if e.sent && e.node.Equal(n) {
+			nodes = nodes[:len(nodes)-1]
+			continue
 		}
-		a.sent[n.ID] = *n
+		if !e.sent {
+			e.sent = true
+			a.sent++
+		}
+		e.node = *n
 	}
 	for _, id := range c.dropped {
 		a.drop(id)
 	}
-	if len(a.conv) > 2*len(a.sent)+1024 {
+	if len(a.nodes) > 2*a.sent+1024 {
 		a.sweep(root)
 	}
+	u := platform.AccessUpdate{Root: platform.AccessID(root.ID), Nodes: nodes}
 	u.Focus = a.focus
 	switch {
 	case c.focus != 0:
@@ -267,7 +291,7 @@ func (a *accessView) convert(root *semantics.Node) (platform.AccessUpdate, bool)
 	case a.first || c.lost:
 		u.Focus = 0
 	}
-	if _, ok := a.sent[u.Focus]; !ok {
+	if a.node(u.Focus) == nil {
 		u.Focus = 0
 	}
 	if u.Focus == 0 {
@@ -277,6 +301,10 @@ func (a *accessView) convert(root *semantics.Node) (platform.AccessUpdate, bool)
 	send := a.first || len(u.Nodes) > 0 || u.Root != a.root || u.Focus != a.focus || len(u.Announcements) > 0
 	a.first = false
 	a.root, a.focus = u.Root, u.Focus
+	clear(c.entries)
+	clear(c.kids)
+	clear(c.regions)
+	c.entries, c.kids, c.regions, c.dropped = c.entries[:0], c.kids[:0], c.regions[:0], c.dropped[:0]
 	return u, send
 }
 
@@ -286,10 +314,15 @@ func (a *accessView) convert(root *semantics.Node) (platform.AccessUpdate, bool)
 func (a *accessView) add(n *semantics.Node, children *[]platform.AccessID) {
 	c := &a.cv
 	id := platform.AccessID(n.ID)
-	same := !a.first && a.conv[n.ID] == n
-	a.conv[n.ID] = n
+	e := a.nodes[id]
+	if e == nil {
+		e = &accessEntry{}
+		a.nodes[id] = e
+	}
+	was := e.sem
+	e.sem = n
 	if n.Kind != semantics.KindRoot && n.Has(semantics.StateHidden) {
-		if !same {
+		if was != n {
 			// Not sent: a hidden region is no region, a hidden focus no
 			// focus.
 			delete(a.regions, id)
@@ -304,13 +337,12 @@ func (a *accessView) add(n *semantics.Node, children *[]platform.AccessID) {
 	}
 	if children != nil {
 		*children = append(*children, id)
-		c.placed[id] = struct{}{}
 	}
-	if same {
+	if was == n {
 		return
 	}
-	i := len(c.nodes)
-	c.nodes = append(c.nodes, accessNode(n))
+	i := len(c.entries)
+	c.entries, c.kids = append(c.entries, e), append(c.kids, nil)
 	switch {
 	case n.Has(semantics.StateFocused):
 		c.focus = id
@@ -318,12 +350,20 @@ func (a *accessView) add(n *semantics.Node, children *[]platform.AccessID) {
 		c.lost = true
 	}
 	if n.Live != "" && n.Kind == semantics.KindElement {
-		c.regions = append(c.regions, i)
+		c.regions = append(c.regions, e)
 	} else {
 		delete(a.regions, id)
 	}
 	var kids []platform.AccessID
-	if len(n.Children) > 0 {
+	switch {
+	case e.sent && sameChildren(was, n):
+		for j, ch := range n.Children {
+			if ch != was.Children[j] {
+				a.add(ch, nil)
+			}
+		}
+		kids = e.node.Children
+	case len(n.Children) > 0:
 		kids = make([]platform.AccessID, 0, len(n.Children))
 		for _, ch := range n.Children {
 			a.add(ch, &kids)
@@ -332,23 +372,35 @@ func (a *accessView) add(n *semantics.Node, children *[]platform.AccessID) {
 			kids = nil
 		}
 	}
-	c.nodes[i].Children = kids
+	c.kids[i] = kids
+}
+
+// sameChildren reports whether n and was, the nodes of an element sent before
+// and now, have the same children to send: those that changed are the same
+// elements, not hidden.
+func sameChildren(was, n *semantics.Node) bool {
+	if was.Has(semantics.StateHidden) || len(was.Children) != len(n.Children) {
+		return false
+	}
+	for i, c := range n.Children {
+		if w := was.Children[i]; w != c && (w.ID != c.ID || w.Has(semantics.StateHidden) || c.Has(semantics.StateHidden)) {
+			return false
+		}
+	}
+	return true
 }
 
 // drop forgets node id, which a converted node lost from its children,
 // with its descendants, unless the conversion put it elsewhere (a move).
 func (a *accessView) drop(id platform.AccessID) {
-	if _, moved := a.cv.placed[id]; moved {
+	e := a.nodes[id]
+	if e == nil || !e.sent || e.placed == a.cv.n {
 		return
 	}
-	n, ok := a.sent[id]
-	if !ok {
-		return
-	}
-	delete(a.sent, id)
-	delete(a.conv, semantics.NodeID(id))
+	delete(a.nodes, id)
 	delete(a.regions, id)
-	for _, c := range n.Children {
+	a.sent--
+	for _, c := range e.node.Children {
 		a.drop(c)
 	}
 }
@@ -356,20 +408,24 @@ func (a *accessView) drop(id platform.AccessID) {
 // sweep forgets the converted nodes that are no longer in the tree rooted
 // at root (hidden nodes that left it), rarely.
 func (a *accessView) sweep(root *semantics.Node) {
-	keep := make(map[semantics.NodeID]*semantics.Node, len(a.sent))
+	keep := make(map[platform.AccessID]*accessEntry, a.sent)
 	root.Walk(func(n *semantics.Node) bool {
-		keep[n.ID] = n
+		id := platform.AccessID(n.ID)
+		if e := a.nodes[id]; e != nil {
+			keep[id] = e
+		}
 		return true
 	})
-	a.conv = keep
+	a.nodes = keep
 }
 
 // clone returns a copy of a that shares no map with it, for the check.
 func (a *accessView) clone() *accessView {
-	c := &accessView{first: a.first, root: a.root, focus: a.focus,
-		sent: make(map[platform.AccessID]platform.AccessNode, len(a.sent))}
-	for id, n := range a.sent {
-		c.sent[id] = n
+	c := &accessView{first: a.first, root: a.root, focus: a.focus, sent: a.sent,
+		nodes: make(map[platform.AccessID]*accessEntry, len(a.nodes))}
+	for id, e := range a.nodes {
+		e := *e
+		c.nodes[id] = &e
 	}
 	if a.regions != nil {
 		c.regions = make(map[platform.AccessID]map[platform.AccessID]string, len(a.regions))
@@ -555,9 +611,9 @@ func accessRect(r gfx.Rect) platform.Rect {
 func (a *accessView) announce() []platform.Announcement {
 	c := &a.cv
 	var out []platform.Announcement
-	for _, i := range c.regions {
-		r := &c.nodes[i]
-		cur := regionContent(a.sent, r.ID)
+	for _, e := range c.regions {
+		r := &e.node
+		cur := regionContent(a.node, r.ID)
 		prev, known := a.regions[r.ID]
 		if a.regions == nil {
 			a.regions = map[platform.AccessID]map[platform.AccessID]string{}
@@ -574,7 +630,7 @@ func (a *accessView) announce() []platform.Announcement {
 			continue
 		}
 		a.regions[r.ID] = cur
-		if text, ok := regionNews(a.sent, r, prev, cur); ok {
+		if text, ok := regionNews(a.node, r, prev, cur); ok {
 			out = append(out, platform.Announcement{Text: text, Assertive: r.Live == "assertive"})
 		}
 	}
@@ -592,14 +648,17 @@ func busyContent(r *platform.AccessNode, cur map[platform.AccessID]string) map[p
 	return cur
 }
 
+// accessNodes gives a node by its ID, nil when there is none.
+type accessNodes func(platform.AccessID) *platform.AccessNode
+
 // regionContent returns the items of live region id in nodes: the texts
 // and image names whose LiveRoot is the region, by ID.
-func regionContent(nodes map[platform.AccessID]platform.AccessNode, id platform.AccessID) map[platform.AccessID]string {
+func regionContent(nodes accessNodes, id platform.AccessID) map[platform.AccessID]string {
 	m := map[platform.AccessID]string{}
 	var walk func(id platform.AccessID)
 	walk = func(x platform.AccessID) {
-		n, ok := nodes[x]
-		if !ok {
+		n := nodes(x)
+		if n == nil {
 			return
 		}
 		if n.LiveRoot == id {
@@ -620,7 +679,7 @@ func regionContent(nodes map[platform.AccessID]platform.AccessNode, id platform.
 
 // regionNews returns the text to announce for region r, whose content
 // went from prev to cur, and whether there is one.
-func regionNews(nodes map[platform.AccessID]platform.AccessNode, r *platform.AccessNode, prev, cur map[platform.AccessID]string) (string, bool) {
+func regionNews(nodes accessNodes, r *platform.AccessNode, prev, cur map[platform.AccessID]string) (string, bool) {
 	changed := func(id platform.AccessID, text string) bool {
 		old, ok := prev[id]
 		return !ok || old != text
@@ -657,11 +716,11 @@ func checkAccessUpdate(prev *accessView, root *semantics.Node, cur *accessView, 
 	fail := func(format string, args ...any) {
 		panic(fmt.Sprintf("core: TELA_CHECK_SEMANTICS: the incremental accessibility update differs from a full conversion: "+format, args...))
 	}
-	if len(fsent) != len(cur.sent) {
-		fail("%d nodes sent, full %d", len(cur.sent), len(fsent))
+	if len(fsent) != cur.sent {
+		fail("%d nodes sent, full %d", cur.sent, len(fsent))
 	}
 	for id, n := range fsent {
-		if m, ok := cur.sent[id]; !ok || !m.Equal(&n) {
+		if m := cur.node(id); m == nil || !m.Equal(n) {
 			fail("node %d: %+v, full %+v", id, m, n)
 		}
 	}
@@ -692,20 +751,20 @@ func checkAccessUpdate(prev *accessView, root *semantics.Node, cur *accessView, 
 // accessFull converts root in full from the state prev (ADR-246's
 // conversion, before ADR-277): the update, whether to send it, the nodes
 // sent and the regions' content after it.
-func accessFull(prev *accessView, root *semantics.Node) (platform.AccessUpdate, bool, map[platform.AccessID]platform.AccessNode, map[platform.AccessID]map[platform.AccessID]string) {
+func accessFull(prev *accessView, root *semantics.Node) (platform.AccessUpdate, bool, map[platform.AccessID]*platform.AccessNode, map[platform.AccessID]map[platform.AccessID]string) {
 	c := &fullConv{}
 	c.add(root, nil)
 	u := platform.AccessUpdate{Root: platform.AccessID(root.ID), Focus: c.focus}
 	if u.Focus == 0 {
 		u.Focus = u.Root
 	}
-	next := make(map[platform.AccessID]platform.AccessNode, len(c.nodes))
+	next := make(map[platform.AccessID]*platform.AccessNode, len(c.nodes))
 	for i := range c.nodes {
 		n := &c.nodes[i]
-		if old, ok := prev.sent[n.ID]; !ok || !old.Equal(n) {
+		if old := prev.node(n.ID); old == nil || !old.Equal(n) {
 			u.Nodes = append(u.Nodes, *n)
 		}
-		next[n.ID] = *n
+		next[n.ID] = n
 	}
 	// The items of each region, by ID.
 	content := make(map[platform.AccessID]map[platform.AccessID]string, len(c.regions))
@@ -731,7 +790,7 @@ func accessFull(prev *accessView, root *semantics.Node) (platform.AccessUpdate, 
 			content[r.ID] = prevC
 			continue
 		}
-		if text, ok := regionNews(next, r, prevC, cur); ok {
+		if text, ok := regionNews(func(id platform.AccessID) *platform.AccessNode { return next[id] }, r, prevC, cur); ok {
 			u.Announcements = append(u.Announcements, platform.Announcement{Text: text, Assertive: r.Live == "assertive"})
 		}
 	}
@@ -793,13 +852,13 @@ func (c *fullConv) add(n *semantics.Node, children *[]platform.AccessID) {
 // names of images) that keep accepts, in tree order, with white space
 // collapsed and a word break at every block boundary and wherever an
 // item left out stood between two kept ones.
-func regionText(nodes map[platform.AccessID]platform.AccessNode, id platform.AccessID, keep func(n *platform.AccessNode, text string) bool) string {
+func regionText(nodes accessNodes, id platform.AccessID, keep func(n *platform.AccessNode, text string) bool) string {
 	var b strings.Builder
 	gap := false
 	var walk func(id platform.AccessID)
 	walk = func(id platform.AccessID) {
-		n, ok := nodes[id]
-		if !ok {
+		n := nodes(id)
+		if n == nil {
 			return
 		}
 		block := n.Kind == platform.AccessElement && !n.Has(platform.AccessInline)
@@ -814,7 +873,7 @@ func regionText(nodes map[platform.AccessID]platform.AccessNode, id platform.Acc
 			text, item = n.Name, true
 		}
 		if item {
-			if keep(&n, text) {
+			if keep(n, text) {
 				if gap && b.Len() > 0 {
 					b.WriteByte(' ')
 				}

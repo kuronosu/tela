@@ -65,7 +65,7 @@ func (a *accessText) Chars(i int) []platform.AccessChar {
 func (t *Tree) semTexts(on bool) {
 	if t.sem.texts != on {
 		t.sem.texts = on
-		t.semMark(t.root, semGeom) // all of it again
+		t.sem.root = nil // all of it again
 	}
 }
 
