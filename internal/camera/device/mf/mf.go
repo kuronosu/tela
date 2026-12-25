@@ -21,7 +21,8 @@ import (
 
 // Driver is the device.Driver.
 type Driver struct {
-	sys system
+	sys   system
+	turns device.Turns
 
 	mu       sync.Mutex
 	watchers map[*byte]func()
@@ -75,7 +76,7 @@ func (d *Driver) Open(ctx context.Context, cfg device.Config) (device.Stream, er
 		return nil, err
 	}
 	s := newStream(cfg)
-	go s.run(d.sys)
+	go s.run(ctx, d)
 	select {
 	case err := <-s.opened:
 		if err != nil {

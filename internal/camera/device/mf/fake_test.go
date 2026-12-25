@@ -32,6 +32,9 @@ func (s *fakeSystem) open(id string) (source, error) {
 	s.mu.Lock()
 	c := s.cams[slices.IndexFunc(s.cams, func(c *fakeCam) bool { return c.info.ID == id })]
 	s.mu.Unlock()
+	c.mu.Lock()
+	c.asked++
+	c.mu.Unlock()
 	if c.question != nil {
 		<-c.question
 	}
@@ -66,6 +69,7 @@ type fakeCam struct {
 
 	mu     sync.Mutex
 	cond   *sync.Cond
+	asked  int // times that it was asked for, also those that wait for the user
 	open   int
 	starts int
 	source *fakeSource // that is on

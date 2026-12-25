@@ -29,7 +29,8 @@ import (
 
 // Driver is the device.Driver.
 type Driver struct {
-	sys system
+	sys   system
+	turns device.Turns
 
 	finding sync.Mutex
 	ids     map[string]string // the ID of each camera that is plugged in
@@ -205,10 +206,14 @@ func (d *Driver) Open(ctx context.Context, cfg device.Config) (device.Stream, er
 		}
 		return nil, device.ErrNoCamera
 	}
-	if err := ctx.Err(); err != nil {
+	c := list[i]
+	// One whose context ended has the camera until its start returns, and the kernel
+	// gives it to no other file meanwhile.
+	turn := d.turns.Of(c.ID)
+	if err := turn.Take(ctx); err != nil {
 		return nil, err
 	}
-	c := list[i]
+	defer turn.Give()
 	what := c.Name + " (/dev/" + c.node + ")"
 	f, err := d.sys.open(c.node)
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kuronosu/tela/internal/camera/device"
@@ -376,6 +377,46 @@ func TestCanceled(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The next Open waits for one whose context ended until Windows, or the user, answered
+// it and the camera is free.
+func TestReopen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cam := webcam("")
+		cam.question = make(chan bool)
+		d := driver(cam)
+		open := func() (cancel func(), answer chan error) {
+			ctx, cancel := context.WithCancel(t.Context())
+			answer = make(chan error, 1)
+			go func() {
+				s, err := d.Open(ctx, device.Config{Width: 64, Height: 16, Frame: func(f device.Frame) { f.Done() }})
+				if err == nil {
+					s.Close()
+				}
+				answer <- err
+			}()
+			synctest.Wait()
+			return cancel, answer
+		}
+		cancel, first := open()
+		cancel()
+		cancel, second := open()
+		_, third := open()
+		if cancel(); <-first != context.Canceled || <-second != context.Canceled {
+			t.Error("one does not end with its context")
+		}
+		if cam.asked != 1 {
+			t.Errorf("asked for %d times at once", cam.asked)
+		}
+		close(cam.question)
+		cam.shoot(yuyv(64, 16, 1), 0)
+		if err := <-third; err != nil || cam.asked != 2 || cam.starts != 1 {
+			t.Errorf("the last: %v, asked for %d times, %d starts", err, cam.asked, cam.starts)
+		}
+		synctest.Wait()
+		cam.isFree(t)
+	})
 }
 
 func TestWatchers(t *testing.T) {

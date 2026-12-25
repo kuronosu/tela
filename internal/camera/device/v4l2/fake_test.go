@@ -106,10 +106,12 @@ type fakeCam struct {
 	bytesPerLine       uint32
 	colorspace, matrix uint32
 	quantization       uint32
+	slow               chan bool // STREAMON waits for it, if there is one
 
 	mu       sync.Mutex
 	cond     *sync.Cond
 	open     int
+	owner    *fakeFile // the one that set a format; the others get EBUSY until it is closed
 	gone     bool
 	broken   bool // poll says an error and nothing else does
 	on       bool
@@ -161,6 +163,20 @@ func (f *fakeFile) ioctl(req uintptr, arg unsafe.Pointer) error {
 			c.starts++
 		}
 		return err
+	}
+	switch req {
+	case vidiocSFmt, vidiocSParm, vidiocReqBufs, vidiocStreamOn:
+		if c.owner == nil {
+			c.owner = f
+		}
+		if c.owner != f {
+			return unix.EBUSY
+		}
+	}
+	if req == vidiocStreamOn && c.slow != nil {
+		c.mu.Unlock()
+		<-c.slow
+		c.mu.Lock()
 	}
 	find := func(code uint32) *fakeFormat {
 		for i := range c.formats {
@@ -337,6 +353,9 @@ func (f *fakeFile) close() {
 	if !f.shut {
 		f.shut = true
 		f.c.open--
+		if f.c.owner == f {
+			f.c.owner = nil
+		}
 	}
 	f.c.cond.Broadcast()
 }

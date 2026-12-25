@@ -2,6 +2,7 @@ package mf
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"sync"
@@ -45,8 +46,8 @@ func newStream(cfg device.Config) *stream {
 }
 
 // run is the life of the camera.
-func (s *stream) run(sys system) {
-	on, err := s.live(sys)
+func (s *stream) run(ctx context.Context, d *Driver) {
+	on, err := s.live(ctx, d)
 	if !on && err != nil {
 		select {
 		case s.opened <- err:
@@ -61,12 +62,20 @@ func (s *stream) run(sys system) {
 }
 
 // live opens the camera, gives its pictures until Close or until it fails, and frees
-// it. on tells whether Open returned it.
-func (s *stream) live(sys system) (on bool, err error) {
-	if s.info, err = find(sys, s.cfg.Device); err != nil {
+// it. on tells whether Open returned it. ctx is that of Open.
+func (s *stream) live(ctx context.Context, d *Driver) (on bool, err error) {
+	if s.info, err = find(d.sys, s.cfg.Device); err != nil {
 		return false, err
 	}
-	src, err := sys.open(s.info.ID)
+	// One whose context ended may still wait for Windows or for the user, and has the
+	// camera then.
+	turn := d.turns.Of(s.info.ID)
+	if err := turn.Take(ctx); err != nil {
+		return false, err
+	}
+	opened := sync.OnceFunc(turn.Give)
+	defer opened()
+	src, err := d.sys.open(s.info.ID)
 	if err != nil {
 		return false, refusal(s.info.Name, err)
 	}
@@ -88,6 +97,7 @@ func (s *stream) live(sys system) (on bool, err error) {
 		first.picture.free()
 		return false, nil
 	}
+	opened()
 
 	unread := make(chan error, 1)
 	s.newest = first

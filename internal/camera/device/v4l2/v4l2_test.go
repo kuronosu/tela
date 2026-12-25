@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -467,6 +468,47 @@ func TestOpenErrors(t *testing.T) {
 	if _, err := d.Open(t.Context(), device.Config{Device: "another"}); !errors.Is(err, device.ErrNoCamera) || !has(err, "another") {
 		t.Errorf("a camera that is not there: %v", err)
 	}
+}
+
+// An Open whose context ended has the camera until the kernel answers it. The next one
+// waits for that, and is not told that another program has the camera.
+func TestReopen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := webcam("Brio 100")
+		c.slow = make(chan bool)
+		d := newDriver(newFake(map[string]*fakeCam{"video0": c}))
+		open := func() (cancel func(), answer chan error) {
+			ctx, cancel := context.WithCancel(t.Context())
+			answer = make(chan error, 1)
+			go func() {
+				s, err := d.Open(ctx, device.Config{Width: 640, Height: 480})
+				if err == nil {
+					s.Close()
+				}
+				answer <- err
+			}()
+			synctest.Wait()
+			return cancel, answer
+		}
+		cancel, first := open()
+		cancel()
+		cancel, second := open()
+		_, third := open()
+		if cancel(); <-second != context.Canceled {
+			t.Error("one that waits does not end with its context")
+		}
+		if len(third) != 0 {
+			t.Fatalf("it does not wait: %v", <-third)
+		}
+		close(c.slow)
+		if err := <-first; err != context.Canceled {
+			t.Errorf("the first: %v", err)
+		}
+		if err := <-third; err != nil {
+			t.Errorf("the last: %v", err)
+		}
+		c.free(t)
+	})
 }
 
 func TestWatchers(t *testing.T) {

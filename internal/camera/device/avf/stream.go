@@ -32,7 +32,7 @@ type stream struct {
 	cfg  device.Config
 	info device.Info
 	src  source
-	busy chan struct{} // of the camera: it has a value while one starts or stops it
+	turn device.Turn // of the camera, taken while it starts or stops
 	pool convert.Pool
 
 	mu     sync.Mutex // held while a picture is given
@@ -56,17 +56,11 @@ func (s *stream) start(ctx context.Context, d *Driver) error {
 	if err != nil {
 		return err
 	}
-	busy, _ := d.busy.LoadOrStore(info.ID, make(chan struct{}, 1))
-	s.info, s.busy = info, busy.(chan struct{})
-	select {
-	case s.busy <- struct{}{}: // the one before may still be closing
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	defer func() { <-s.busy }()
-	if err := ctx.Err(); err != nil {
+	s.info, s.turn = info, d.turns.Of(info.ID)
+	if err := s.turn.Take(ctx); err != nil { // the one before may still be closing
 		return err
 	}
+	defer s.turn.Give()
 	src, err := d.sys.open(info.ID)
 	if err != nil {
 		return refusal(info.Name, err)
@@ -178,9 +172,9 @@ func (s *stream) quiet() {
 func (s *stream) shut() {
 	s.once.Do(func() {
 		go func() {
-			s.busy <- struct{}{}
+			_ = s.turn.Take(context.Background())
 			s.src.stop()
-			<-s.busy
+			s.turn.Give()
 			close(s.off)
 		}()
 	})

@@ -24,8 +24,8 @@ import (
 
 // Driver is the device.Driver.
 type Driver struct {
-	sys  system
-	busy sync.Map // of chan struct{}, by the ID of a camera: it starts or stops once at a time
+	sys   system
+	turns device.Turns
 
 	mu       sync.Mutex
 	watchers map[*byte]func()
