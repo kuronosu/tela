@@ -112,15 +112,15 @@ func TestReader(t *testing.T) {
 
 func TestFilter(t *testing.T) {
 	var f Filter
-	f.Reset(100*time.Millisecond, 1)
+	f.Reset(100*time.Millisecond, 100*time.Millisecond, 1)
 	var q []media.Packet
 	in := []media.Packet{
 		{Track: 2, PTS: 60 * time.Millisecond, Duration: 20 * time.Millisecond}, // ends before
-		{Track: 1, PTS: 60 * time.Millisecond, Key: true},                       // a key frame before
+		{Track: 1, Place: 60 * time.Millisecond, Key: true},                     // a key frame before
 		{Track: 2, PTS: 90 * time.Millisecond, Duration: 20 * time.Millisecond}, // holds the time
 		{Track: 3, PTS: 70 * time.Millisecond},                                  // held back
 		{Track: 3, PTS: 95 * time.Millisecond},                                  // held back instead
-		{Track: 1, PTS: 100 * time.Millisecond, Key: true},
+		{Track: 1, PTS: 100 * time.Millisecond, Place: 100 * time.Millisecond, Key: true},
 		{Track: 3, PTS: 120 * time.Millisecond}, // the held one comes first
 		{Track: 1, PTS: 140 * time.Millisecond},
 	}
@@ -143,7 +143,7 @@ func TestFilter(t *testing.T) {
 // held one does not come out later, out of order.
 func TestFilterStaleHeld(t *testing.T) {
 	var f Filter
-	f.Reset(100*time.Millisecond, -1)
+	f.Reset(100*time.Millisecond, 100*time.Millisecond, -1)
 	var q []media.Packet
 	for _, p := range []media.Packet{
 		{Track: 2, PTS: 10 * time.Millisecond},                                  // held back
@@ -164,7 +164,7 @@ func TestFilterStaleHeld(t *testing.T) {
 // taken for one that ends before the seek time.
 func TestFilterSaturatedEnd(t *testing.T) {
 	var f Filter
-	f.Reset(100*time.Millisecond, -1)
+	f.Reset(100*time.Millisecond, 100*time.Millisecond, -1)
 	q := f.Push(nil, media.Packet{Track: 2, PTS: time.Duration(math.MaxInt64 - 5), Duration: 20 * time.Millisecond})
 	if len(q) != 1 {
 		t.Errorf("%d packets passed, want the one that ends after the seek time", len(q))

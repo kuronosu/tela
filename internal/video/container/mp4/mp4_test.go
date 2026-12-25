@@ -533,11 +533,6 @@ func TestEdits(t *testing.T) {
 	// 0 to 600 ms; a gap of 200 ms; 1300 to 1700 ms.
 	v.edits = []edit{{600, 0}, {200, -1}, {400, 1300}}
 	a.edits = []edit{{600, 0}, {200, -1}, {400, 1300 * 48}}
-	b := (&movie{tracks: []*mtrack{v, a}, timescale: 1000}).bytes()
-	d := open(t, b)
-	if tr := d.Tracks(); tr[0].Duration != ms(1200) || tr[1].Duration != ms(1200) {
-		t.Errorf("the tracks last %v, %v", tr[0].Duration, tr[1].Duration)
-	}
 	type shown struct{ pts, frame int }
 	var want []shown // of the picture, after 0 to 560 ms
 	for i := range 15 {
@@ -551,6 +546,7 @@ func TestEdits(t *testing.T) {
 	for i := 33; i < 43; i++ {
 		want = append(want, shown{800 + 40*i - 1300, i})
 	}
+	jump := 500 // of the places at the second edit
 	check := func(what string, ps []media.Packet, want []shown) {
 		t.Helper()
 		var got []shown
@@ -563,7 +559,7 @@ func TestEdits(t *testing.T) {
 				}
 				got = append(got, shown{hidden, frame})
 				// Their place is before the first frame of the edit.
-				if place := ms(40*frame - 500); p.Place != place {
+				if place := ms(40*frame - jump); p.Place != place {
 					t.Errorf("%s: the place of the frame %d is %v, want %v", what, frame, p.Place, place)
 				}
 				continue
@@ -585,47 +581,73 @@ func TestEdits(t *testing.T) {
 			t.Errorf("%s: the picture is\n%v, want\n%v", what, got, want)
 		}
 	}
-	check("all", probetest.ReadAll(t, d), want)
+	progressive := (&movie{tracks: []*mtrack{v, a}, timescale: 1000}).bytes()
+	fragments := fragmented(v, a, false, nil)
 	for _, c := range []struct {
-		at, reached time.Duration
-		from        int
+		name string
+		b    []byte
+		jump int
 	}{
-		{ms(100), 0, 0}, {ms(500), ms(400), 10}, {ms(700), ms(400), 10},
-		{ms(800), ms(800), 15}, {ms(850), ms(800), 15}, {ms(1150), ms(1100), 25}, {time.Hour, ms(1100), 25}, {0, 0, 0},
+		{"progressive", progressive, 500},
+		{"fragments", fragments, 0}, // which are read one after another
+		{"fragments with an index", withMfra(fragments, 400), 0},
+		{"both", fragmented(v, a, true, nil), 0}, // where the tracks do not say it
 	} {
-		got, err := d.Seek(c.at)
-		if err != nil || got != c.reached {
-			t.Fatalf("seek to %v: %v %v, want %v", c.at, got, err, c.reached)
+		jump = c.jump
+		d := open(t, c.b)
+		if tr := d.Tracks(); c.name != "both" && (tr[0].Duration != ms(1200) || tr[1].Duration != ms(1200)) || c.jump == 0 && d.Duration() != ms(1200) {
+			t.Errorf("%s: the tracks last %v, %v, and the file %v", c.name, tr[0].Duration, tr[1].Duration, d.Duration())
 		}
-		check(fmt.Sprint("after a seek to ", c.at), probetest.ReadAll(t, d), want[c.from:])
+		check(c.name, probetest.ReadAll(t, d), want)
+		for _, to := range []struct {
+			at, reached time.Duration
+			from        int
+		}{
+			{ms(100), 0, 0}, {ms(500), ms(400), 10}, {ms(700), ms(400), 10},
+			{ms(800), ms(800), 15}, {ms(850), ms(800), 15}, {ms(1150), ms(1100), 25}, {time.Hour, ms(1100), 25}, {0, 0, 0},
+		} {
+			got, err := d.Seek(to.at)
+			if err != nil || got != to.reached {
+				t.Fatalf("seek to %v: %v %v, want %v", to.at, got, err, to.reached)
+			}
+			check(fmt.Sprint(c.name, " after a seek to ", to.at), probetest.ReadAll(t, d), want[to.from:])
+		}
+		// A source that cannot seek plays them too: they only go forward.
+		one, err := mp4.Open(probetest.OneWay(bytes.NewReader(c.b)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(c.name+" forward", probetest.ReadAll(t, one), want)
 	}
-	// A source that cannot seek plays them too: they only go forward.
-	one, err := mp4.Open(probetest.OneWay(bytes.NewReader(b)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	check("forward", probetest.ReadAll(t, one), want)
+	jump = 500
 
 	// Edits that go back in the media: 1200 to 1400 ms, then 0 to 200 ms.
 	v.edits = []edit{{200, 1200}, {200, 0}}
-	b = (&movie{tracks: []*mtrack{v}, timescale: 1000}).bytes()
+	b := (&movie{tracks: []*mtrack{v}, timescale: 1000}).bytes()
 	want = nil
 	for i := range 40 { // what is before the first edit has times before 0
 		want = append(want, shown{40 * (i - 30), i % 35})
 	}
-	d = open(t, b)
+	d := open(t, b)
 	check("back", probetest.ReadAll(t, d), want)
 	if got, err := d.Seek(ms(300)); err != nil || got != ms(200) {
 		t.Errorf("seek after going back: %v %v", got, err)
 	}
 	check("back, after a seek", probetest.ReadAll(t, d), want[35:])
-	one, err = mp4.Open(probetest.OneWay(bytes.NewReader(b)))
+	one, err := mp4.Open(probetest.OneWay(bytes.NewReader(b)))
 	for err == nil {
 		_, err = one.ReadPacket()
 	}
 	if !errors.Is(err, media.ErrNoSeek) {
 		t.Errorf("back in a source that cannot seek: %v", err)
 	}
+	// Of fragments, only what goes forward is taken: here the first, and all after it.
+	want = want[:0]
+	for i := range 50 {
+		want = append(want, shown{40 * (i - 30), i})
+	}
+	d = open(t, fragmented(v, sound(2, 100), false, nil))
+	check("back in fragments", slices.DeleteFunc(probetest.ReadAll(t, d), func(p media.Packet) bool { return p.Track == 2 }), want)
 }
 
 // TestEntries reads tracks with several sample entries.
@@ -1257,6 +1279,7 @@ func FuzzOpen(f *testing.F) {
 	v.edits, a.edits = []edit{{600, 0}, {200, -1}, {400, 1300}}, []edit{{600, 0}, {200, -1}, {400, 1300 * 48}}
 	v.entries, v.entryOf = [][]byte{v.entry, visual("avc1", 64, 48)}, []int{1, 1, 1, 1, 2, 2, 2, 2, 3}
 	f.Add((&movie{tracks: []*mtrack{v, a}, timescale: 1000}).bytes())
+	f.Add(fragmented(v, a, true, nil))
 	at := []time.Duration{ms(500), 0, time.Hour}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		probetest.Exercise(t, data, mp4.Open, at)
