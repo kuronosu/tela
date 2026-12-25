@@ -171,6 +171,13 @@ type ToggleOptions struct {
 	// ReadOnly keeps the control focusable and readable but not
 	// changeable (aria-readonly).
 	ReadOnly bool
+	// Indeterminate shows and announces a checkbox of [UseCheckbox] as
+	// mixed (aria-checked="mixed"), whatever its state: the box of "select
+	// all" while only some are selected (React Aria's isIndeterminate). It
+	// is only how the box looks: it does not change by itself, and a press
+	// still asks for the opposite of the state. UseSwitch and
+	// UseToggleButton ignore it.
+	Indeterminate bool
 	// ID is the id of the element, for a Label's For; the default is one
 	// made with tela.UseID, returned in the ID field of the result.
 	ID string
