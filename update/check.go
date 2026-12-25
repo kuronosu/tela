@@ -132,8 +132,10 @@ func Check(ctx context.Context, cfg Config) (*Update, error) {
 		return nil, err
 	}
 	if r == nil {
+		cleanCache("")
 		return nil, ErrUpToDate
 	}
+	cleanCache(a.SHA256)
 	u, err := resolveURL(cfg.URL, a.URL)
 	if err != nil {
 		return nil, err

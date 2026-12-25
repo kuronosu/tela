@@ -112,6 +112,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - A program that an AppImage app started, such as the browser of a link, no longer keeps the version it came from in the cache.
 - `tela update manifest` keeps the fields of a manifest that it does not know, but those of an artifact whose file changed, and the `patches` of a file given again unchanged.
 - `update`: a Windows zip install whose update or rollback was killed halfway, which kept files of two versions, is put back by the next start of the app or the next `Apply`.
+- `update.Check` removes the downloads of other releases that were never applied, a day after them; they stayed in the cache.
 
 ## [0.14.17] - 2026-12-24
 

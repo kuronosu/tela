@@ -7,8 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/kuronosu/tela/desktop"
 )
 
 // HealthyStarts is how many starts a new version gets to call
@@ -117,17 +115,16 @@ func (u *Update) Apply() error {
 	return nil
 }
 
+// stagePrefix starts the names of stageDir's folders.
+const stagePrefix = "stage-"
+
 // stageDir returns a new folder in the cache for unpacking.
 func stageDir() (string, error) {
-	dir, err := desktop.CacheDir()
+	dir, err := cacheDir()
 	if err != nil {
 		return "", err
 	}
-	dir = filepath.Join(dir, "update")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	return os.MkdirTemp(dir, "stage-")
+	return os.MkdirTemp(dir, stagePrefix)
 }
 
 // moveTo moves src to dst, which must not exist: a rename, or a copy and

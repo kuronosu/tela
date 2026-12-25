@@ -13,8 +13,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-
-	"github.com/kuronosu/tela/desktop"
 )
 
 // Download fetches the update's artifact into the app's cache folder
@@ -25,23 +23,20 @@ import (
 //
 // An interrupted download resumes where it stopped on the next call when
 // the server supports range requests, and a file already downloaded is
-// not fetched again. Cancel it with ctx.
+// not fetched again. Cancel it with ctx. A [Check] removes the downloads of
+// other releases that were not applied, once they are a day old.
 func (u *Update) Download(ctx context.Context, progress func(done, total int64)) error {
 	if len(u.Artifact.SHA256) != sha256.Size*2 || u.Artifact.Size < 0 {
 		return fmt.Errorf("update: the manifest's artifact has no valid sha256 and size")
 	}
-	dir, err := desktop.CacheDir()
+	dir, err := cacheDir()
 	if err != nil {
-		return err
-	}
-	dir = filepath.Join(dir, "update")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	final := filepath.Join(dir, strings.ToLower(u.Artifact.SHA256))
 	total := u.Artifact.Size
 	if verifyFile(final, total, u.Artifact.SHA256) == nil {
-		u.file = final
+		u.ready(final)
 		if progress != nil {
 			progress(total, total)
 		}
@@ -66,7 +61,7 @@ func (u *Update) Download(ctx context.Context, progress func(done, total int64))
 		if err := os.Rename(part, final); err != nil {
 			return err
 		}
-		u.file = final
+		u.ready(final)
 		if progress != nil {
 			progress(total, total)
 		}
@@ -138,7 +133,7 @@ func (u *Update) Download(ctx context.Context, progress func(done, total int64))
 	if err := os.Rename(part, final); err != nil {
 		return err
 	}
-	u.file = final
+	u.ready(final)
 	return nil
 }
 
