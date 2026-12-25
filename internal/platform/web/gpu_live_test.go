@@ -150,11 +150,12 @@ func TestLiveCanvasLost(t *testing.T) {
 	live(t)
 	for name, gpu := range map[string]string{"2D": "", "after WebGPU": "any"} {
 		t.Run(name, func(t *testing.T) {
-			a := gpuPage(t, gpu, `<script>window.restored = 0; addEventListener("contextrestored", () => restored++, true)</script>`)
+			// gpuReopen: the next devices open after 0.2, 0.8 and 3.2 s.
+			a := gpuPage(t, gpu, `<script>window.gpuReopen = 200; window.restored = 0; addEventListener("contextrestored", () => restored++, true)</script>`)
 			time.Sleep(300 * time.Millisecond)
 			want := a.picture()
 			if gpu != "" {
-				for range 4 { // the first, and those that core opens after it
+				for range 4 { // the first, and the three that core opens after it
 					a.wait(`renderer() == "gpu"`)
 					a.Eval("devices.at(-1).destroy()", nil)
 					a.expect("renderer()", "cpu")

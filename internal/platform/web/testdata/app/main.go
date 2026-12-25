@@ -6,11 +6,13 @@ package main
 import (
 	"fmt"
 	"syscall/js"
+	"time"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/desktop"
 	"github.com/kuronosu/tela/fonts/inter"
 	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/router"
 )
@@ -149,5 +151,8 @@ func app() tela.Node {
 func main() {
 	js.Global().Set("log", js.Global().Get("Array").New())
 	js.Global().Set("state", js.Global().Get("Object").New())
+	if ms := js.Global().Get("gpuReopen"); ms.Truthy() {
+		core.GPUReopen = time.Duration(ms.Int()) * time.Millisecond
+	}
 	tela.Main(tela.App{Title: "Live test", AppID: "dev.telaui.live", Fonts: []tela.Font{inter.Sans}, Root: tela.C(app)})
 }

@@ -304,13 +304,14 @@ func (h *Host) lostGPU(err error) {
 }
 
 // A device lost (the driver was reset, the system slept, the browser's GPU
-// process restarted) is replaced by a new one after gpuReopen, and then after
+// process restarted) is replaced by a new one after GPUReopen, and then after
 // four times as long each time, gpuReopens times in a row: an application
 // stays open for days, and what fails that often would go on failing.
-const (
-	gpuReopen  = time.Second
-	gpuReopens = 3
-)
+const gpuReopens = 3
+
+// GPUReopen is a variable for the program of a test, which does not wait as
+// long (internal/platform/web).
+var GPUReopen = time.Second
 
 // goneGPU runs after a device was lost, by err, and reports whether another
 // one will be opened.
@@ -323,7 +324,7 @@ func (h *Host) goneGPU(err error) bool {
 	if h.gpu.losses > gpuReopens || h.ended || errors.Is(err, gpu.ErrUnavailable) {
 		return false
 	}
-	time.AfterFunc(gpuReopen<<(2*(h.gpu.losses-1)), func() { h.tree.enqueue(update{post: h.openGPU}) })
+	time.AfterFunc(GPUReopen<<(2*(h.gpu.losses-1)), func() { h.tree.enqueue(update{post: h.openGPU}) })
 	return true
 }
 
