@@ -36,6 +36,14 @@ import (
 // Every request that finds its element without the lock is answered with one
 // OnPointerLockChange: true, and false when the lock ends, or only false. The
 // answer comes after the code that asked has run (tellLock).
+//
+// The app cannot take back at once what the user took: after a lock that Escape,
+// the system or the loss of the window's focus ended, requests are refused until
+// the next press of a button or a key in the window, as a browser waits for a
+// gesture. The focus that goes to another element is no such end: the press that
+// moved it may be the one that asks for the lock of the other. A
+// request from inside a handler that is told false does nothing, so that one that
+// asks again there makes no chain of refusals.
 
 // lockTimeout is how long the system has to answer a request for the lock:
 // a Wayland compositor may never do it.
@@ -54,6 +62,10 @@ type lockState struct {
 	escHeld bool
 	// focused: el, or something inside it, has had the focus since it asked.
 	focused bool
+	// barred: the user has not pressed anything since a lock was lost (loseLock).
+	barred bool
+	// telling: a handler that is told false runs, in some window (trk's).
+	telling bool
 }
 
 // RequestPointerLock asks for the lock of the mouse for the element (the
@@ -62,7 +74,9 @@ type lockState struct {
 // MovementX and MovementY. OnPointerLockChange tells the answer, true or
 // false, after the caller has returned. With the lock, or a request, of
 // another element of the window it passes to this one; it does nothing when
-// this one has either. The user leaves with Escape.
+// this one has either. The user leaves with Escape, and until they press a button
+// or a key again a request is refused. From inside an OnPointerLockChange(false) it
+// does nothing.
 func (r ElementRef) RequestPointerLock() {
 	if el := r.element(); el != nil {
 		el.tree.requestLock(el)
@@ -85,11 +99,11 @@ func (r ElementRef) PointerLocked() bool {
 
 func (t *Tree) requestLock(el *Element) {
 	l := &t.lock
-	if l.el == el {
+	if l.el == el || t.trk.lock.telling {
 		return
 	}
 	w := t.lockWindow()
-	if w == nil || !t.canLock(el) {
+	if w == nil || l.barred || !t.canLock(el) {
 		t.tellLock(el, false)
 		return
 	}
@@ -160,6 +174,12 @@ func (t *Tree) lockFocus() {
 	}
 }
 
+// loseLock is endLock for an end by the user or the system.
+func (t *Tree) loseLock(release bool) {
+	t.lock.barred = t.lock.barred || t.lock.on
+	t.endLock(release)
+}
+
 // endLock ends the lock, or the request, if there is one; release tells the
 // window, which knows when the system did it.
 func (t *Tree) endLock(release bool) {
@@ -184,7 +204,7 @@ func (t *Tree) HandlePointerLock(e platform.PointerLockEvent) {
 	l := &t.lock
 	switch {
 	case !e.Locked:
-		t.endLock(false)
+		t.loseLock(false)
 	case l.el == nil:
 		t.unlockWindow() // too late: nobody waits for it
 	case !t.canLock(l.el):
@@ -209,7 +229,7 @@ func (t *Tree) tickLock(now time.Duration) {
 }
 
 // lockKey takes from the app the Escape that releases the lock, until its
-// release.
+// release. Another press lets the app ask again.
 func (t *Tree) lockKey(e platform.KeyEvent) bool {
 	l := &t.lock
 	if l.escHeld && e.Code == l.esc {
@@ -222,12 +242,16 @@ func (t *Tree) lockKey(e platform.KeyEvent) bool {
 		}
 		l.escHeld = false // its release got lost
 	}
-	if !l.on || e.Action != platform.KeyPress || e.Repeat || e.Key != platform.KeyEscape {
+	if e.Action != platform.KeyPress || e.Repeat {
+		return false
+	}
+	if !l.on || e.Key != platform.KeyEscape {
+		l.barred = false
 		return false
 	}
 	l.esc, l.escHeld = e.Code, true
 	t.loneAlt = false // menubarkeys.go
-	t.endLock(true)
+	t.loseLock(true)
 	t.flushDiscrete()
 	return true
 }
@@ -296,6 +320,10 @@ func (t *Tree) tellLock(el *Element, locked bool) {
 		t = v.host.tree // the window closed: its own tree runs nothing more
 	}
 	t.enqueue(update{post: func() {
+		if l := &t.trk.lock; !locked {
+			l.telling = true
+			defer func() { l.telling = false }()
+		}
 		for _, ep := range el.node.d.events {
 			if ep.kind == evPointerLockChange {
 				ep.Handler.(func(bool))(locked)

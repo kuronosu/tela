@@ -187,6 +187,97 @@ func TestPointerLockEscape(t *testing.T) {
 	}
 }
 
+// An app that lost the lock has it again once the user presses something, and not
+// by asking when it is told.
+func TestPointerLockAskAgain(t *testing.T) {
+	x := newLockApp(t)
+	for _, tt := range []struct {
+		name   string
+		lose   func()
+		barred bool
+	}{
+		{"Escape", func() {
+			x.escape()
+			x.key(platform.KeyPress, platform.KeyEscape, platform.CodeEscape, true)
+			x.key(platform.KeyRelease, platform.KeyEscape, platform.CodeEscape, false)
+		}, true},
+		{"the system", x.w.EndPointerLock, true},
+		{"the focus", func() { x.w.SetFocused(false); x.settle(); x.w.SetFocused(true) }, true},
+		{"the focus of another element", func() { x.va.Focus(); x.vb.Focus() }, false},
+		{"the app", x.va.ExitPointerLock, false},
+	} {
+		x.send(down(50, 50), up(50, 50))
+		x.lock()
+		tt.lose()
+		x.settle()
+		x.take()
+		x.va.RequestPointerLock()
+		x.settle()
+		if x.va.PointerLocked() == tt.barred {
+			t.Errorf("%s: locked %v", tt.name, x.va.PointerLocked())
+		}
+		if !tt.barred {
+			x.va.ExitPointerLock()
+			continue
+		}
+		x.want(t, tt.name+": the refusal", "a:false")
+		x.vb.RequestPointerLock()
+		x.settle()
+		x.want(t, tt.name+": another element", "b:false")
+		x.key(platform.KeyPress, "w", platform.CodeKeyW, false)
+		x.key(platform.KeyRelease, "w", platform.CodeKeyW, false)
+		x.lock()
+		x.va.ExitPointerLock()
+		x.settle()
+	}
+}
+
+// A handler that asks whenever it is told false.
+func TestPointerLockChain(t *testing.T) {
+	var a, b ElementRef
+	told := 0
+	x := newInput(t, Component(func() Node {
+		a, b = UseElementRef(), UseElementRef()
+		ask := func(r *ElementRef) Prop {
+			return On("pointerlockchange", func(on bool) {
+				if told++; !on && told < 100 {
+					r.RequestPointerLock()
+				}
+			})
+		}
+		return div(div(AttachRef(a), TabIndex(0), ask(&a)), div(AttachRef(b), TabIndex(0), ask(&a)))
+	}), 300, 200)
+	x.w.SetFocused(true)
+	x.b.Drain(x.h)
+	expect := func(what string, n int, do func()) {
+		t.Helper()
+		told = 0
+		do()
+		x.b.Drain(x.h)
+		if told != n || a.PointerLocked() {
+			t.Errorf("%s: told %d times, want %d; locked %v", what, told, n, a.PointerLocked())
+		}
+	}
+	expect("Escape", 2, func() {
+		a.RequestPointerLock()
+		x.b.Drain(x.h)
+		x.w.Inject(platform.KeyEvent{Action: platform.KeyPress, Key: platform.KeyEscape, Code: platform.CodeEscape})
+	})
+	x.w.Inject(platform.KeyEvent{Action: platform.KeyRelease, Key: platform.KeyEscape, Code: platform.CodeEscape})
+	x.send(down(50, 50), up(50, 50))
+	expect("the app's end", 2, func() { a.RequestPointerLock(); x.b.Drain(x.h); a.ExitPointerLock() })
+	expect("a move to another", 4, func() {
+		a.RequestPointerLock()
+		x.b.Drain(x.h)
+		b.RequestPointerLock()
+		x.b.Drain(x.h)
+		b.ExitPointerLock()
+	})
+	x.w.SetFocused(false)
+	x.b.Drain(x.h)
+	expect("refused by the system", 1, a.RequestPointerLock)
+}
+
 func TestPointerLockRefused(t *testing.T) {
 	x := newLockApp(t)
 	x.w.RefusePointerLock(true)

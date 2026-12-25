@@ -341,6 +341,9 @@ func OnPointerLeave[F ~func() | ~func(tela.PointerEvent)](handler F) tela.Prop {
 // request is answered with one false, after its true if it got one. It does not
 // bubble.
 //
+// Ask again from what the user does next, such as a click: a request from inside
+// this handler does nothing while it is told false.
+//
 //	Canvas(draw, Ref(view), TabIndex(0),
 //	    OnClick(func() { view.RequestPointerLock() }),
 //	    OnPointerLockChange(func(locked bool) { setPaused.Set(!locked) }))

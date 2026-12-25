@@ -90,7 +90,9 @@ type Ref[T any] = core.Ref[T]
 //     ExitPointerLock releases it, and so does the user with Escape, which the
 //     app does not see; so do the window or the element losing the
 //     focus and the element unmounting or getting hidden, disabled or behind a
-//     modal.
+//     modal. After Escape, the loss of the window's focus or an end by the
+//     system, a request is refused until the user presses a button or a key in the
+//     window again.
 //     PointerLocked reports whether the element has it. When another element
 //     asks, the lock moves to it.
 //   - Text fields (h.Input, h.Textarea): Value returns the value (the DOM's

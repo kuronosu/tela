@@ -232,7 +232,7 @@ func (t *Tree) SetWindowFocused(focused bool) {
 		return
 	}
 	if !focused {
-		t.endLock(true) // the backend did already
+		t.loseLock(true) // the backend did already
 	}
 	if focused {
 		// An element that stopped being focusable while the window was
