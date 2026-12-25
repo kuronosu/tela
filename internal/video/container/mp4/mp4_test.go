@@ -636,7 +636,7 @@ func TestEntries(t *testing.T) {
 		handler       string
 		first, second []byte
 		head          []byte // before the key frames of the second
-		ok            bool
+		same          bool   // the decoder of the first goes on
 	}{
 		{"another size", "vide", visual("vp09", 64, 48, vpcC()), visual("vp09", 32, 24, vpcC()), nil, true},
 		{"another sequence header", "vide", visual("av01", 64, 48, av1C(1, 2)), visual("av01", 64, 48, av1C(3, 4)), []byte{3, 4}, true},
@@ -650,23 +650,39 @@ func TestEntries(t *testing.T) {
 			v.handler, v.entry, v.entries = c.handler, c.first, [][]byte{c.second}
 			v.perChunk, v.entryOf = []int{10}, []int{1, 2, 2}
 			d := open(t, (&movie{tracks: []*mtrack{v}, timescale: 1000}).bytes())
-			for i := range 30 {
-				p, err := d.ReadPacket()
-				if i >= 10 && !c.ok {
-					if !errors.Is(err, media.ErrUnsupported) {
-						t.Fatalf("packet %d: %v", i, err)
+			var config *media.Track // of the second
+			check := func(from int) {
+				t.Helper()
+				for i := from; i < 30; i++ {
+					p, err := d.ReadPacket()
+					if err != nil {
+						t.Fatal(err)
 					}
-					break
+					want := v.samples[i].data
+					if i >= 10 && i%10 == 0 {
+						want = cat(c.head, want)
+					}
+					if !bytes.Equal(p.Data, want) {
+						t.Fatalf("packet %d is %x, want %x", i, p.Data, want)
+					}
+					if i == 10 && config == nil {
+						config = p.Config
+					}
+					if i < 10 && p.Config != nil || i >= 10 && p.Config != config {
+						t.Fatalf("packet %d is of %+v", i, p.Config)
+					}
 				}
-				if err != nil {
+			}
+			check(0)
+			if (config == nil) != c.same {
+				t.Fatalf("the second entry is %+v", config)
+			}
+			for _, from := range []int{20, 0, 10} {
+				if _, err := d.Seek(ms(40 * from)); err != nil {
 					t.Fatal(err)
 				}
-				want := v.samples[i].data
-				if i >= 10 && i%10 == 0 {
-					want = cat(c.head, want)
-				}
-				if !bytes.Equal(p.Data, want) {
-					t.Fatalf("packet %d is %x, want %x", i, p.Data, want)
+				if v.handler == "vide" {
+					check(from)
 				}
 			}
 			// The track is that of the entry that it uses.
@@ -674,6 +690,10 @@ func TestEntries(t *testing.T) {
 			d = open(t, (&movie{tracks: []*mtrack{v}, timescale: 1000}).bytes())
 			v.entry, v.entries, v.entryOf = c.second, nil, nil
 			want := open(t, (&movie{tracks: []*mtrack{v}, timescale: 1000}).bytes())
+			if w := want.Tracks()[0]; config != nil && (config.ID != 1 || config.Codec != w.Codec || config.CodecName != w.CodecName ||
+				config.Width != w.Width || config.Channels != w.Channels || !bytes.Equal(config.CodecPrivate, w.CodecPrivate)) {
+				t.Errorf("the packets are of\n%+v, want\n%+v", config, w)
+			}
 			if got, want := fmt.Sprintf("%+v", d.Tracks()), fmt.Sprintf("%+v", want.Tracks()); got != want {
 				t.Errorf("the track is\n%s, want\n%s", got, want)
 			}

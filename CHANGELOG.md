@@ -301,7 +301,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - The system's media controls stop counting the time while a player waits for data, and the play/pause key pauses it then.
 - A damaged MP3 whose tag counts more frames than are left has its right `Duration` once it plays, or seeks, past the damage, and not only at its end.
 - `audio.UseDevices` lists the devices on Linux also when the sound server starts, or comes back, after the component mounted.
-- Videos and MP4 sound: a file with several edits, or several sample entries, plays whole; seeks in a fragmented MP4 read only the fragments around the place when it has an index; its `Duration` is known without one; and the sound of a file no longer reads its picture too.
+- Videos and MP4 sound: a file with several edits, or whose codec or its configuration changes midway, plays whole; seeks in a fragmented MP4 read only the fragments around the place when it has an index; its `Duration` is known without one; and the sound of a file no longer reads its picture too.
 - A Matroska or WebM file goes on at its next cluster after damage, and one without a duration, such as a live recording, tells it.
 - `visible` and `invisible` on a `Span` inside a text follow CSS: a visible one in an invisible paragraph shows and takes the pointer, and an invisible one hides its text and underline too, not only its background.
 - A background or a mask of more than 4096 tiles is painted whole (a page of 8 px dots stopped partway), at a cost that does not grow with their number.

@@ -113,7 +113,7 @@ func TestOwnFirst(t *testing.T) {
 		codec Codec
 		want  Decoder
 	}{{VP8, own}, {H264, its}, {VP9, its}} {
-		if d, err := DecoderFor(Track{Codec: c.codec}); d != c.want || err != nil {
+		if d, err := decoderFor(Track{Codec: c.codec}); d != c.want || err != nil {
 			t.Errorf("%v: %v, %v", c.codec, d, err)
 		}
 	}

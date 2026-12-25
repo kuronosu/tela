@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -178,5 +179,44 @@ func TestResized(t *testing.T) {
 	})
 	if n != len(ps) {
 		t.Errorf("%d frames, want %d", n, len(ps))
+	}
+}
+
+// A track that goes on in another codec, or in H.264 of other parameter sets, gives the
+// pictures of each part, in order.
+func TestChange(t *testing.T) {
+	need(t, media.H264, media.HEVC)
+	media.SetPlatform(Video())
+	defer media.SetPlatform(nil)
+	var want []string
+	var first media.Track
+	var all []media.Packet
+	for i, file := range []string{"h264-high.mp4", "h264-baseline.mp4", "h265-main.mp4"} {
+		track, ps := sysdectest.Read(t, "../sysdec/testdata/"+file)
+		d, err := media.DecoderFor(track)
+		if err != nil {
+			t.Fatal(err)
+		}
+		codectest.Decode(t, d, ps, func(f media.Frame) { want = append(want, codectest.Hash(f)) })
+		d.Close()
+		if i == 0 {
+			first, all = track, ps
+			continue
+		}
+		for _, p := range ps {
+			at := time.Duration(i) * 10 * time.Second
+			p.PTS, p.DTS, p.Place, p.Config = p.PTS+at, p.DTS+at, p.Place+at, &track
+			all = append(all, p)
+		}
+	}
+	d, err := media.DecoderFor(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	var got []string
+	codectest.Decode(t, d, all, func(f media.Frame) { got = append(got, codectest.Hash(f)) })
+	if len(want) != 72 || !slices.Equal(got, want) {
+		t.Errorf("%d pictures, want %d, or they are others", len(got), len(want))
 	}
 }

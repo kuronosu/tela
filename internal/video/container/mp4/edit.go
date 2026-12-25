@@ -194,7 +194,7 @@ func (t *track) place(v int64) time.Duration {
 
 // entry is a sample entry other than the one that the track tells of.
 type entry struct {
-	err error // it cannot follow that one
+	config *media.Track // of media.Packet, for one that that one's decoder does not take
 	// headers go before each key frame: the ones of AV1, which may not be in it.
 	headers []byte
 }
@@ -225,9 +225,9 @@ func (t *track) readEntries(b []byte) {
 		if i == int(first-1) {
 			continue
 		}
-		o := track{info: media.Track{ID: t.info.ID, Kind: kind}}
+		o := track{info: media.Track{ID: t.info.ID, Kind: kind, Turn: t.info.Turn}}
 		o.readEntry(c)
-		if e := t.follow(&o.info); e.err != nil || e.headers != nil {
+		if e := t.follow(&o.info); e.config != nil || e.headers != nil {
 			if t.others == nil {
 				t.others = map[uint32]entry{}
 			}
@@ -258,7 +258,7 @@ func (t *track) follow(o *media.Track) (e entry) {
 		}
 	}
 	if !same {
-		e.err = fmt.Errorf("mp4: track %d goes on with other %s, of another configuration than its %s: %w", t.info.ID, o.CodecName, t.info.CodecName, media.ErrUnsupported)
+		e.config = o
 	}
 	return e
 }

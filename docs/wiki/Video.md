@@ -91,6 +91,8 @@ as VP9: `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`.
 
 A sound that is not decoded is left out
 with a dev warning, which says why, and the picture plays alone. Of several tracks of a kind, the default one plays.
+An MP4 may go on in another codec, or in the same one with other parameters: the picture
+does too, and the sound if its rate and its channels are the same (else silence).
 
 The sources are [those of audio](Audio#sources-and-formats): `video.Path`, `FS`,
 `File`, `Bytes`, `Stream(key, open)` and `Live(key, open)`. A `Stream` is read once: it plays WebM as a live encoder

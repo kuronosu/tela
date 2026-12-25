@@ -67,8 +67,8 @@ func Check(t media.Track) error {
 	return nil
 }
 
-// New makes the decoder of a track that Check accepts.
-func New(t media.Track) (Decoder, error) {
+// newDecoder makes the decoder of a track that Check accepts.
+func newDecoder(t media.Track) (Decoder, error) {
 	c, err := parseConfig(t.CodecPrivate)
 	if err != nil {
 		return nil, err

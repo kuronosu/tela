@@ -47,8 +47,8 @@
 //
 // The sample entry of the first sample of a track names its codec. A sample of
 // another entry goes on with it if a decoder of the first one can take it, and
-// is an error if not: another codec, or another configuration of one that does
-// not give it with its key frames. VP8, VP9, AV1, H.264 and H.265 give
+// has its own [media.Packet.Config] if not: another codec, or another configuration
+// of one that does not give it with its key frames. VP8, VP9, AV1, H.264 and H.265 give
 // their configuration box (vpcC, av1C, avcC, hvcC) as CodecPrivate, Opus its
 // dOps (and PreSkip), AAC the AudioSpecificConfig of its esds, and Vorbis,
 // which ffmpeg writes in an mp4a entry, the headers there. Others are listed by
@@ -359,9 +359,6 @@ func (d *demuxer) nextTable() *track {
 func (d *demuxer) read(s sample) (media.Packet, error) {
 	t := s.t
 	e := t.others[s.entry]
-	if e.err != nil {
-		return media.Packet{}, e.err
-	}
 	if int64(s.size) > cio.MaxPacket {
 		return media.Packet{}, errf("a sample of %d bytes", s.size)
 	}
@@ -389,6 +386,7 @@ func (d *demuxer) read(s sample) (media.Packet, error) {
 		Duration: cio.Time(int64(s.dur), 1, t.timescale),
 		Key:      s.key,
 		Data:     data,
+		Config:   e.config,
 	}, nil
 }
 
