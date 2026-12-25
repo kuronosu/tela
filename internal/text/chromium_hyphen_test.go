@@ -180,6 +180,39 @@ var chromiumHyphenCases = []chromiumHyphenCase{
 		spans: one1("Good typography makes reading easy for internationalization", hyStyle(16, HyphensAuto, "en"))},
 	{name: "auto-pretty-last-word", width: 125, para: ParagraphStyle{WrapStyle: TextWrapPretty}, base: hyStyle(16, HyphensAuto, "en"),
 		spans: one1("Good typography makes reading easy for internationalization", hyStyle(16, HyphensAuto, "en"))},
+	// A word in several elements: each breaks inside it, by its own
+	// language, at the points of the rest of the word from it on. The space
+	// after the word is in its last element: Blink wants one that starts an
+	// element to fit on the line, and breaks the word sooner if it does not.
+	{name: "auto-spans", width: 96, base: hyStyle(16, HyphensAuto, "en"), spans: hySpans("en", "hyphen", "ation of the text and ", "hyphe", "nation and ", "inter", "national", "ization in ", "extraordin", "ary places")},
+	{name: "auto-spans-lang", width: 95, base: hyStyle(16, HyphensAuto, "en"), spans: hySpans("es", "typo", "graphical", " or typog", "raphical", " text")},
+	{name: "auto-spans-no-dictionary", width: 95, base: hyStyle(16, HyphensAuto, "en"), spans: hySpans("zz", "typo", "graphical", " and hyphen", "ation", " text")},
+	{name: "auto-spans-overflow", width: 30, base: hyStyle(16, HyphensAuto, "en"), spans: hySpans("en", "ex", "traordinary", " hyphen", "ation", " text")},
+	{name: "auto-spans-balance", width: 170, para: ParagraphStyle{WrapStyle: TextWrapBalance}, base: hyStyle(16, HyphensAuto, "en"),
+		spans: hySpans("en", "Words and interna", "tionalization", " of typo", "graphical", " text")},
+	{name: "auto-spans-min-content", minWidth: true, base: hyStyle(16, HyphensAuto, "en"), spans: hySpans("en", "hyphen", "ation", " and interna", "tionalization", " text")},
+	{name: "auto-anchor-point", width: 110, base: hyStyle(16, HyphensAuto, "en"), spans: []chromiumSpan{
+		{text: "The typographi", style: hyStyle(16, HyphensAuto, "en")}, hyAnchor,
+		{text: "cal text", style: hyStyle(16, HyphensAuto, "en")},
+	}},
+}
+
+// hySpans are spans of hyphenated text in English, every second one underlined
+// and in the language lang.
+func hySpans(lang string, texts ...string) []chromiumSpan {
+	var out []chromiumSpan
+	for i, t := range texts {
+		l := "en"
+		if i%2 == 1 {
+			l = lang
+		}
+		out = append(out, chromiumSpan{text: t, style: hyStyle(16, HyphensAuto, l, func(s *TextStyle) {
+			if i%2 == 1 {
+				s.Decoration.Lines = DecorationUnderline
+			}
+		})})
+	}
+	return out
 }
 
 // hyAnchor is an out-of-flow box of the hyphenation cases: an anchor, an
@@ -238,7 +271,11 @@ func chromiumHyphenHTML() string {
 				b.WriteString(`<span style="position: absolute;"></span>`)
 				continue
 			}
-			fmt.Fprintf(&b, "<span style=\"%s\">%s</span>", html.EscapeString(cssStyle(s.style)+cssHyphens(s.style.Hyphens)),
+			lang := ""
+			if s.style.Language != c.base.Language {
+				lang = fmt.Sprintf(" lang=%q", s.style.Language)
+			}
+			fmt.Fprintf(&b, "<span%s style=\"%s\">%s</span>", lang, html.EscapeString(cssStyle(s.style)+cssHyphens(s.style.Hyphens)),
 				strings.ReplaceAll(html.EscapeString(s.text), "\u00ad", "&shy;"))
 		}
 		b.WriteString("</div>\n")

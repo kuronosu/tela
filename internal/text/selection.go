@@ -306,11 +306,16 @@ func (l *Layout) selectionRectsIn(s Selection, h highlight, dst []LineRect) []Li
 				j0, j1 := l.selectedGraphemes(el.ci, a.Offset, b.Offset)
 				if j0 < j1 {
 					at := l.spanAt(ln, el, &h)
+					x0, x1 := el.stopX(j0), el.stopX(j1)
 					if el.rtl {
-						add(el.stopX(el.g-j1), el.stopX(el.g-j0), at)
-					} else {
-						add(el.stopX(j0), el.stopX(j1), at)
+						x0, x1 = el.stopX(el.g-j1), el.stopX(el.g-j0)
 					}
+					if ln.hyphen >= 0 && j1 == el.g && el.ci == l.hyphenOwner(ln.c0, ln.c1) {
+						// The hyphen is selected with the character before it.
+						hx := ln.hyx + el.x0 - l.cx[el.ci]
+						x0, x1 = min(x0, hx), max(x1, hx+ln.hyw)
+					}
+					add(x0, x1, at)
 				}
 			}
 		}

@@ -94,12 +94,16 @@ type Layout struct {
 
 	levels []uint8 // scratch of buildItems: the levels of one line's items
 
-	// Hyphenation (breaking.go): the x of each cluster on the line being
-	// broken, scratch hyphenation points, a scratch word without its
-	// placeholders and the rune of each of its runes, and the first and
-	// last rune of content plus one (zero until computed).
+	// Hyphenation (breaking.go): whether a style has a dictionary, the x of
+	// each cluster on the line being broken, scratch hyphenation points as
+	// clusters and as runes, a scratch word without its placeholders and the
+	// rune of each of its runes, and the first and last rune of content plus
+	// one (zero until computed).
+	hyphenates bool
+
 	scanX []float32
 	hpts  []int32
+	hlocs []int32
 	hword []rune
 	hat   []int32
 	cends [2]int32
@@ -364,6 +368,7 @@ func (l *Layout) resolveStyles() {
 			si.lang = language.NewLanguage(st.Language)
 			if st.Hyphens == HyphensAuto {
 				si.hyph = l.coll.hyphenator(st.Language)
+				l.hyphenates = l.hyphenates || si.hyph != nil
 			}
 		}
 	}

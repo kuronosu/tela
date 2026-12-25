@@ -267,3 +267,55 @@ func TestSelectedText(t *testing.T) {
 		t.Error("IsCollapsed")
 	}
 }
+
+// The hyphen of a hyphenated line is selected with the character before it, a
+// soft hyphen or the letter at a hyphenation point, as in Chromium 159, whose
+// caret at the end of the line stays before the hyphen.
+func TestSelectionHyphen(t *testing.T) {
+	auto := TextStyle{Families: []string{"Inter"}, Size: 16, Hyphens: HyphensAuto, Language: "en"}
+	soft := TextStyle{Families: []string{"Inter"}, Size: 16}
+	for _, c := range []struct {
+		name, text string
+		style      TextStyle
+		dir        Direction
+		width      float32
+		end        int // of the first line's text
+	}{
+		{"auto", "an extraordinary thing", auto, DirectionLTR, 120, 12},
+		{"soft", "soft\u00adware x", soft, DirectionLTR, 60, 6},
+		{"rtl", "אבגד\u00adהוזח ט", soft, DirectionRTL, 70, 10},
+	} {
+		l := NewLayout(hyphenCollection(t), &Paragraph{Text: c.text, Style: ParagraphStyle{Direction: c.dir}, Default: c.style})
+		l.BreakLines(c.width)
+		ln := &l.lines[0]
+		if ln.hyphen < 0 || l.Line(0).TextEnd != c.end {
+			t.Fatalf("%s: the first line ends at %d, hyphen %d; want a hyphen at %d", c.name, l.Line(0).TextEnd, ln.hyphen, c.end)
+		}
+		last := c.end - 1
+		if c.style.Hyphens != HyphensAuto {
+			last-- // the two bytes of the soft hyphen
+		}
+		rects := func(a, b int) []LineRect {
+			return l.HighlightLineRects(Selection{Anchor: Cursor{Offset: a}, Focus: Cursor{Offset: b, Affinity: Upstream}}, false, AllLayers, nil, nil)
+		}
+		with, without := rects(0, c.end), rects(0, last)
+		if len(with) != 1 || len(without) != 1 {
+			t.Fatalf("%s: %v and %v, want one rectangle each", c.name, with, without)
+		}
+		x0, x1 := ln.x, ln.x+ln.width
+		if !near(with[0].X0, x0) || !near(with[0].X1, x1) {
+			t.Errorf("%s: the line is selected from %g to %g, want %g to %g with its hyphen", c.name, with[0].X0, with[0].X1, x0, x1)
+		}
+		if w := without[0]; w.X0 < x0+ln.hyw/2 && w.X1 > x1-ln.hyw/2 {
+			t.Errorf("%s: without its last character the line is selected from %g to %g, hyphen included", c.name, w.X0, w.X1)
+		}
+		end := l.Caret(Cursor{Offset: c.end, Affinity: Upstream})
+		want := x1 - ln.hyw
+		if c.dir == DirectionRTL {
+			want = x0 + ln.hyw
+		}
+		if !near(end.X, want) {
+			t.Errorf("%s: the caret at the end of the line is at %g, want %g, before the hyphen", c.name, end.X, want)
+		}
+	}
+}

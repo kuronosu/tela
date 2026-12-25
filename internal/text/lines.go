@@ -92,11 +92,16 @@ func (l *Layout) newLine(c0, c1 int32, reason BreakReason, hy bool) lineData {
 // hyphen or a hyphenation point before an anchor ends with the anchor,
 // but the hyphen belongs to the text before it).
 func (l *Layout) hyphenStyle(c0, c1 int32) uint16 {
+	return l.clusters[l.hyphenOwner(c0, c1)].style
+}
+
+// hyphenOwner returns that cluster.
+func (l *Layout) hyphenOwner(c0, c1 int32) int32 {
 	c := c1 - 1
 	for c > c0 && l.clusters[c].flags&cfTag != 0 {
 		c--
 	}
-	return l.clusters[c].style
+	return c
 }
 
 // hyphenFor returns the hyphen of a line hyphenated in style s, as Blink

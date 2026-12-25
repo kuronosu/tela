@@ -400,12 +400,19 @@ func TestPlaceholderHyphenation(t *testing.T) {
 			}
 		})
 	}
-	// An anchor at the point stays at the end of the hyphenated line,
-	// before the hyphen, which has the style of the text before it.
+	// The word does not break at a point where an anchor is, as in Chromium
+	// (TestChromiumHyphens, auto-anchor-point), but does after a soft hyphen
+	// before one: the anchor stays at the end of the hyphenated line, before
+	// the hyphen, which has the style of the text before it.
 	l := NewLayout(coll, para("Words and interna", "tionalization more text", anchor))
 	l.BreakLines(150)
+	if !l.Line(0).Hyphen || l.Line(0).TextEnd != len("Words and inter") {
+		t.Errorf("a point at an anchor: lines %q, hyphen %v", lineTexts(l), l.Line(0).Hyphen)
+	}
+	l = NewLayout(coll, para("Words and interna\u00ad", "tionalization more text", anchor))
+	l.BreakLines(150)
 	l.AlignTo(150)
-	if !l.Line(0).Hyphen || l.Line(0).TextEnd != len("Words and interna") {
+	if !l.Line(0).Hyphen || l.Line(0).TextEnd != len("Words and interna\u00ad") {
 		t.Fatalf("lines %q, hyphen %v", lineTexts(l), l.Line(0).Hyphen)
 	}
 	if pos, ok := l.AnchorPosition(0); !ok || pos.Line != 0 || !near(pos.X, l.Line(0).HyphenX) {
