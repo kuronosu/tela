@@ -181,7 +181,7 @@ func TestUpdateManifestKeepsUnknown(t *testing.T) {
 	want := func(step, got string, gone ...string) {
 		t.Helper()
 		for _, f := range all {
-			if n, w := strings.Count(got, f), 1; slices.Contains(gone, f) && n != 0 || !slices.Contains(gone, f) && n != w {
+			if n := strings.Count(got, f); n > 1 || (n == 0) != slices.Contains(gone, f) {
 				t.Errorf("%s: %s is there %d times; gone should be %q\n%s", step, f, n, gone, got)
 			}
 		}
