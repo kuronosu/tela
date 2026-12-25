@@ -27,8 +27,9 @@ type Pads struct {
 	mu      sync.Mutex
 	slots   [Max]slot
 	readers []*Reader
-	running bool // run has not ended
-	waking  bool // the driver is becoming active: what it tells is from before
+	running bool          // run has not ended
+	done    chan struct{} // closed when run ends, nil before the first
+	waking  bool          // the driver is becoming active: what it tells is from before
 	// followed: the driver has been active since a reader came on, so the states
 	// are of now. A Pads without a driver has no other.
 	followed bool
@@ -238,6 +239,21 @@ func (p *Pads) setRumble(s *slot, low, high float32, d time.Duration) {
 	s.rumble.timer = t
 }
 
+// WaitClosed waits, once every reader is closed, until the driver has stopped the
+// motors and closed, or until limit: the process may end after it.
+func (p *Pads) WaitClosed(limit time.Duration) {
+	p.mu.Lock()
+	done := p.done
+	p.mu.Unlock()
+	if done == nil {
+		return
+	}
+	select {
+	case <-done:
+	case <-time.After(limit):
+	}
+}
+
 // Rumbling returns the speed of the motors of a pad. For tests.
 func (p *Pads) Rumbling(id ID) (low, high float32) {
 	p.mu.Lock()
@@ -365,8 +381,8 @@ func (p *Pads) changed() {
 		}
 	}
 	if p.open != nil && !p.running && p.wanted() {
-		p.running = true
-		go p.run()
+		p.running, p.done = true, make(chan struct{})
+		go p.run(p.done)
 		return
 	}
 	select {
@@ -404,7 +420,8 @@ func (p *Pads) follows() {
 
 // run opens the driver, tells it what changes and closes it when no reader is
 // left.
-func (p *Pads) run() {
+func (p *Pads) run(done chan struct{}) {
+	defer close(done)
 	d := p.open(p)
 	if d == nil {
 		return // running stays: there is nothing to try again

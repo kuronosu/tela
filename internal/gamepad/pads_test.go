@@ -254,6 +254,35 @@ func TestStickFromBefore(t *testing.T) {
 	})
 }
 
+// The process may end once the motors are still, but a driver that hangs does not
+// hold it.
+func TestWaitClosed(t *testing.T) {
+	New(func(Sink) Driver { return nil }).WaitClosed(time.Hour) // nothing was opened
+	synctest.Test(t, func(t *testing.T) {
+		for _, c := range []struct{ takes, want time.Duration }{{50 * time.Millisecond, 50 * time.Millisecond}, {time.Hour, time.Second}} {
+			p := New(func(s Sink) Driver { s.Connected(1, "Pad"); return &lazyDriver{takes: c.takes} })
+			r := p.NewReader(nil)
+			r.SetOn(true)
+			r.Start()
+			synctest.Wait()
+			r.Close()
+			start := time.Now()
+			if p.WaitClosed(time.Second); time.Since(start) != c.want {
+				t.Errorf("a driver that takes %v: waited %v, want %v", c.takes, time.Since(start), c.want)
+			}
+			time.Sleep(c.takes)
+		}
+	})
+}
+
+// lazyDriver takes its time to close.
+type lazyDriver struct {
+	logDriver
+	takes time.Duration
+}
+
+func (d *lazyDriver) Close() { time.Sleep(d.takes) }
+
 type logDriver struct {
 	mu  sync.Mutex
 	log []string

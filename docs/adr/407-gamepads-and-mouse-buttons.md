@@ -7,7 +7,7 @@
 
 - **A frame is grouped by device:** `f.Mouse`, `f.Keys` and `f.Pad(0)`. The buttons and keys of each answer `Down`, `Pressed` and `Released`, and `Used` says that the user is using it. A quick tap is down for one frame. `Released` is the user's doing: on loss of the focus, the lock or the pad all goes up without it.
 - **The mouse** has its place, its wheel in pixels and in notches, and its motion while it is locked or while a button pressed on the view is down.
-- **A pad** has sticks from -1 to 1, triggers from 0 to 1, with XInput's dead zones applied, and buttons by place with SDL's names. The sticks are buttons too. Without a pad all is at rest. `Rumble` lasts 5 seconds at most. A pad keeps its number; there are eight at most.
+- **A pad** has sticks from -1 to 1, triggers from 0 to 1, with XInput's dead zones applied, and buttons by place with SDL's names. The sticks are buttons too. Without a pad all is at rest. `Rumble` lasts 5 seconds at most, and an app that quits waits up to 200 ms for the motors to stop. A pad keeps its number; there are eight at most.
 - **Pads count while the window has the focus**, whatever has it inside; what was held from before counts once it is pressed again.
 - **The keys that a loop asks for are the view's:** their default action does not run while it has the focus.
 - **A lock begins from nothing:** the click that asked for it is forgotten. It ends also when its element loses the focus.

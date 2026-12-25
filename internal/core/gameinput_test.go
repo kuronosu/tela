@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -766,6 +767,34 @@ func TestGameInputPadsWindows(t *testing.T) {
 		if got := [2]float32{ins[0].Read().Pad(0).LeftX, ins[1].Read().Pad(0).LeftX}; got[i%2] != 1 || got[1-i%2] != 0 {
 			t.Errorf("window %d has the focus: %v", i%2, got)
 		}
+	}
+}
+
+// motorDriver notes the motors, and takes a while to do anything.
+type motorDriver struct{ low, closed atomic.Bool }
+
+func (d *motorDriver) SetActive(bool) {}
+func (d *motorDriver) Rumble(_ gamepad.ID, low, _ float32, _ time.Duration) {
+	time.Sleep(10 * time.Millisecond)
+	d.low.Store(low > 0)
+}
+func (d *motorDriver) Close() { time.Sleep(10 * time.Millisecond); d.closed.Store(true) }
+
+// The motors are still when the app has ended.
+func TestGameInputPadsEnd(t *testing.T) {
+	x := newGameApp(t)
+	d := &motorDriver{}
+	x.h.pads = gamepad.New(func(s gamepad.Sink) gamepad.Driver { s.Connected(1, "Pad"); return d })
+	for !x.in.Read().Pad(0).Connected {
+		time.Sleep(time.Millisecond)
+	}
+	x.in.Read().Pad(0).Rumble(1, 1, time.Second)
+	for !d.low.Load() {
+		time.Sleep(time.Millisecond)
+	}
+	x.h.End()
+	if d.low.Load() || !d.closed.Load() {
+		t.Errorf("the motors run %v, the driver is closed %v", d.low.Load(), d.closed.Load())
 	}
 }
 

@@ -266,6 +266,18 @@ func (h *Host) gamepads(open func(gamepad.Sink) gamepad.Driver) *gamepad.Pads {
 	return h.pads
 }
 
+// closePads waits until the motors of the pads have stopped, which on some systems
+// go on without the process: their driver has a goroutine of its own. The trees
+// have unmounted, so nobody reads the pads. A driver that hangs does not hold the
+// exit.
+func (h *Host) closePads() {
+	h.padsMu.Lock()
+	defer h.padsMu.Unlock()
+	if h.pads != nil {
+		h.pads.WaitClosed(200 * time.Millisecond)
+	}
+}
+
 // Read returns what happened since the Read before, and forgets it. The draw
 // function of a Canvas that calls it runs again when there is something new. What
 // is down for this frame alone, a tap that is over, is up in the next one, which

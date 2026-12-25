@@ -184,6 +184,7 @@ func (h *Host) end() {
 	h.tree.Unmount() // the child windows close with it (window.go)
 	h.tree.SetInstrument(false)
 	h.closeGPU() // gpuhost.go: the windows' targets and the device
+	h.closePads()
 }
 
 // SetInstrument turns the DevTools instrumentation (instrument.go) on or
