@@ -12,10 +12,6 @@ import (
 	"github.com/kuronosu/tela/internal/mfapi"
 )
 
-// maxBad is how many pictures that cannot be read come one after another before the
-// stream fails. The first ones of many cameras cannot.
-const maxBad = 100
-
 // stream is a camera that is on. One goroutine opens it, asks for the pictures as
 // they come and closes it: it never waits for a picture to be used, so the light goes
 // out at once. Another converts the newest and gives it.
@@ -64,9 +60,15 @@ func (s *stream) run(ctx context.Context, d *Driver) {
 // live opens the camera, gives its pictures until Close or until it fails, and frees
 // it. on tells whether Open returned it. ctx is that of Open.
 func (s *stream) live(ctx context.Context, d *Driver) (on bool, err error) {
-	if s.info, err = find(d.sys, s.cfg.Device); err != nil {
+	list, err := d.Devices()
+	if err != nil {
 		return false, err
 	}
+	i, err := device.Find(list, &s.cfg)
+	if err != nil {
+		return false, err
+	}
+	s.info = list[i]
 	// One whose context ended may still wait for Windows or for the user, and has the
 	// camera then.
 	turn := d.turns.Of(s.info.ID)
@@ -230,11 +232,11 @@ func (s *stream) give() error {
 		}
 		p.picture.free()
 		if err != nil {
-			if bad++; bad == maxBad {
+			if bad++; bad == device.MaxBad {
 				s.mu.Lock()
 				s.over = true
 				s.mu.Unlock()
-				return fmt.Errorf("%w: the pictures of %s cannot be read: %w", device.ErrUnsupported, s.info.Name, err)
+				return device.Unreadable(s.info.Name, err)
 			}
 			continue
 		}

@@ -19,9 +19,6 @@ const (
 	// buffers is how many the camera fills in turn: one is read while the others
 	// take what comes.
 	buffers = 4
-	// maxBad is how many pictures that cannot be read come one after another
-	// before the stream fails. The first ones of many cameras cannot.
-	maxBad = 100
 	// silent is how long a camera may give nothing before the stream fails: that of
 	// Chromium (v4l2_capture_delegate.cc).
 	silent = 10 * time.Second
@@ -195,8 +192,8 @@ func (s *stream) pump() error {
 			s.bad++
 			why = unread
 		}
-		if s.bad >= maxBad {
-			return fmt.Errorf("%w: the pictures of %s cannot be read: %w", device.ErrUnsupported, s.info.Name, why)
+		if s.bad >= device.MaxBad {
+			return device.Unreadable(s.info.Name, why)
 		}
 	}
 }

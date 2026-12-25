@@ -34,13 +34,12 @@ const spare = 4
 
 // Driver is the device.Driver.
 type Driver struct {
-	mu       sync.Mutex
-	watchers map[*byte]func()
+	watchers device.Watchers
 	listens  bool
 }
 
 // Get returns the driver of the page.
-var Get = sync.OnceValue(func() *Driver { return &Driver{watchers: map[*byte]func(){}} })
+var Get = sync.OnceValue(func() *Driver { return &Driver{} })
 
 // mediaDevices returns navigator.mediaDevices, which only secure pages have.
 func mediaDevices() (js.Value, error) {
@@ -104,31 +103,13 @@ func sideOf(mode js.Value, name string) device.Side {
 
 // Watch implements device.Driver.
 func (d *Driver) Watch(changed func()) (stop func()) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if m, err := mediaDevices(); err == nil && !d.listens {
-		d.listens = true // for as long as the page
-		m.Call("addEventListener", "devicechange", js.FuncOf(func(js.Value, []js.Value) any { d.changed(); return nil }))
-	}
-	k := new(byte)
-	d.watchers[k] = changed
-	return func() {
-		d.mu.Lock()
-		defer d.mu.Unlock()
-		delete(d.watchers, k)
-	}
-}
-
-func (d *Driver) changed() {
-	d.mu.Lock()
-	var all []func()
-	for _, w := range d.watchers {
-		all = append(all, w)
-	}
-	d.mu.Unlock()
-	for _, w := range all {
-		w()
-	}
+	return d.watchers.Watch(changed, func() func() {
+		if m, err := mediaDevices(); err == nil && !d.listens {
+			d.listens = true // for as long as the page
+			m.Call("addEventListener", "devicechange", js.FuncOf(func(js.Value, []js.Value) any { d.watchers.Changed(); return nil }))
+		}
+		return nil
+	})
 }
 
 // constraints is what getUserMedia is asked for.
@@ -190,7 +171,7 @@ func (d *Driver) Open(ctx context.Context, cfg device.Config) (device.Stream, er
 		stopTracks(a.v)
 		return nil, fmt.Errorf("%w: %w", device.ErrUnsupported, err)
 	}
-	go d.changed() // the cameras have names now
+	go d.watchers.Changed() // the cameras have names now
 	return s, nil
 }
 

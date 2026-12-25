@@ -316,7 +316,7 @@ func TestMJPEG(t *testing.T) {
 	f.Done()
 
 	// A camera that gives nothing else ends.
-	for range maxBad + 5 {
+	for range device.MaxBad + 5 {
 		if !c.shoot(whole[:99], 0) {
 			break
 		}
@@ -389,9 +389,9 @@ func TestNoPictures(t *testing.T) {
 		c.free(t)
 
 		o = open(t, c, 64, 16)
-		for i := range 5 * maxBad {
+		for i := range 5 * device.MaxBad {
 			flags := uint32(bufFlagError)
-			if i%maxBad == maxBad-1 {
+			if i%device.MaxBad == device.MaxBad-1 {
 				flags = 0 // one in time
 			}
 			if !c.shoot(gray(64, 16, 1), flags) {
@@ -407,7 +407,7 @@ func TestNoPictures(t *testing.T) {
 			synctest.Wait()
 			n++
 		}
-		if err := next(t, o.failed); n != maxBad || !errors.Is(err, device.ErrUnsupported) || !has(err, "lost on their way") {
+		if err := next(t, o.failed); n != device.MaxBad || !errors.Is(err, device.ErrUnsupported) || !has(err, "lost on their way") {
 			t.Errorf("after %d: %v", n, err)
 		}
 		c.free(t)

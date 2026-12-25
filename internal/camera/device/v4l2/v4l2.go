@@ -29,21 +29,18 @@ import (
 
 // Driver is the device.Driver.
 type Driver struct {
-	sys   system
-	turns device.Turns
+	sys      system
+	turns    device.Turns
+	watchers device.Watchers
 
 	finding sync.Mutex
 	ids     map[string]string // the ID of each camera that is plugged in
-
-	mu       sync.Mutex
-	watchers map[*byte]func()
-	unwatch  func()
 }
 
 // Get returns the driver of the computer. It opens nothing.
 var Get = sync.OnceValue(func() *Driver { return newDriver(computer) })
 
-func newDriver(sys system) *Driver { return &Driver{sys: sys, watchers: map[*byte]func(){}} }
+func newDriver(sys system) *Driver { return &Driver{sys: sys} }
 
 // camera is one that can be opened.
 type camera struct {
@@ -59,11 +56,15 @@ func (d *Driver) Devices() ([]device.Info, error) {
 	if len(found) == 0 {
 		return nil, why
 	}
+	return infos(found), nil
+}
+
+func infos(found []camera) []device.Info {
 	list := make([]device.Info, len(found))
 	for i, c := range found {
 		list[i] = c.Info
 	}
-	return list, nil
+	return list
 }
 
 // find returns the cameras, and why others are not among them, if it knows.
@@ -193,18 +194,9 @@ func allow(sandbox string) string {
 // Open implements device.Driver.
 func (d *Driver) Open(ctx context.Context, cfg device.Config) (device.Stream, error) {
 	list, why := d.find()
-	i := 0
-	if cfg.Device != "" {
-		i = slices.IndexFunc(list, func(c camera) bool { return c.ID == cfg.Device })
-	}
-	if i < 0 || i >= len(list) {
-		switch {
-		case why != nil:
-			return nil, why
-		case cfg.Device != "":
-			return nil, fmt.Errorf("%w: %q", device.ErrNoCamera, cfg.Device)
-		}
-		return nil, device.ErrNoCamera
+	i, err := device.Find(infos(list), &cfg)
+	if err != nil {
+		return nil, cmp.Or(why, err)
 	}
 	c := list[i]
 	// One whose context ended has the camera until its start returns, and the kernel
@@ -235,36 +227,8 @@ func (d *Driver) Open(ctx context.Context, cfg device.Config) (device.Stream, er
 	return s, nil
 }
 
-// Watch implements device.Driver.
+// Watch implements device.Driver. Without a watch, as when the user has no inotify
+// instances left, the cameras that are there still work.
 func (d *Driver) Watch(changed func()) (stop func()) {
-	k := new(byte)
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.watchers[k] = changed
-	if d.unwatch == nil {
-		// Without one, as when the user has no inotify instances left, the cameras
-		// that are there still work.
-		d.unwatch = d.sys.watch(d.changed)
-	}
-	return func() {
-		d.mu.Lock()
-		defer d.mu.Unlock()
-		delete(d.watchers, k)
-		if len(d.watchers) == 0 && d.unwatch != nil {
-			d.unwatch()
-			d.unwatch = nil
-		}
-	}
-}
-
-func (d *Driver) changed() {
-	d.mu.Lock()
-	var all []func()
-	for _, w := range d.watchers {
-		all = append(all, w)
-	}
-	d.mu.Unlock()
-	for _, w := range all {
-		w()
-	}
+	return d.watchers.Watch(changed, func() func() { return d.sys.watch(d.watchers.Changed) })
 }

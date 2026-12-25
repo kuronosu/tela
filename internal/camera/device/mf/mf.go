@@ -12,8 +12,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
-	"sync"
 
 	"github.com/kuronosu/tela/internal/camera/device"
 	"github.com/kuronosu/tela/internal/mfapi"
@@ -21,15 +19,12 @@ import (
 
 // Driver is the device.Driver.
 type Driver struct {
-	sys   system
-	turns device.Turns
-
-	mu       sync.Mutex
-	watchers map[*byte]func()
-	unwatch  func()
+	sys      system
+	turns    device.Turns
+	watchers device.Watchers
 }
 
-func newDriver(sys system) *Driver { return &Driver{sys: sys, watchers: map[*byte]func(){}} }
+func newDriver(sys system) *Driver { return &Driver{sys: sys} }
 
 // Devices implements device.Driver. The privacy settings hide no camera.
 func (d *Driver) Devices() ([]device.Info, error) {
@@ -95,54 +90,8 @@ func (d *Driver) Open(ctx context.Context, cfg device.Config) (device.Stream, er
 	}
 }
 
-// find returns the camera that a Config asks for.
-func find(sys system, id string) (device.Info, error) {
-	list, err := sys.cameras()
-	if err != nil {
-		return device.Info{}, refusal("the cameras", err)
-	}
-	i := 0
-	if id != "" {
-		i = slices.IndexFunc(list, func(c device.Info) bool { return c.ID == id })
-	}
-	switch {
-	case i < 0:
-		return device.Info{}, fmt.Errorf("%w: %q", device.ErrNoCamera, id)
-	case i >= len(list):
-		return device.Info{}, device.ErrNoCamera
-	}
-	return list[i], nil
-}
-
-// Watch implements device.Driver.
+// Watch implements device.Driver. Without a watch of Windows' the cameras that are there
+// still work.
 func (d *Driver) Watch(changed func()) (stop func()) {
-	k := new(byte)
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.watchers[k] = changed
-	if d.unwatch == nil {
-		// Without one the cameras that are there still work.
-		d.unwatch = d.sys.watch(d.changed)
-	}
-	return func() {
-		d.mu.Lock()
-		defer d.mu.Unlock()
-		delete(d.watchers, k)
-		if len(d.watchers) == 0 && d.unwatch != nil {
-			d.unwatch()
-			d.unwatch = nil
-		}
-	}
-}
-
-func (d *Driver) changed() {
-	d.mu.Lock()
-	var all []func()
-	for _, w := range d.watchers {
-		all = append(all, w)
-	}
-	d.mu.Unlock()
-	for _, w := range all {
-		w()
-	}
+	return d.watchers.Watch(changed, func() func() { return d.sys.watch(d.watchers.Changed) })
 }

@@ -13,9 +13,6 @@ import (
 )
 
 const (
-	// maxBad is how many pictures that cannot be read come one after another before the
-	// stream fails.
-	maxBad = 100
 	// closing is how long Close waits for macOS, on the window's thread: some tenths of
 	// a second are usual.
 	closing = time.Second
@@ -52,10 +49,15 @@ func (s *stream) start(ctx context.Context, d *Driver) error {
 	if err := d.sys.allow(); err != nil {
 		return refusal("the cameras", err)
 	}
-	info, err := d.find(&s.cfg)
+	list, err := d.Devices()
 	if err != nil {
 		return err
 	}
+	i, err := device.Find(list, &s.cfg)
+	if err != nil {
+		return err
+	}
+	info := list[i]
 	s.info, s.turn = info, d.turns.Of(info.ID)
 	if err := s.turn.Take(ctx); err != nil { // the one before may still be closing
 		return err
@@ -113,8 +115,8 @@ func (s *stream) picture(p *convert.Picture, err error) {
 		m, err = s.pool.Frame(p)
 	}
 	if err != nil {
-		if s.bad++; s.bad == maxBad {
-			s.failed(fmt.Errorf("%w: the pictures of %s cannot be read: %w", device.ErrUnsupported, s.info.Name, err))
+		if s.bad++; s.bad == device.MaxBad {
+			s.failed(device.Unreadable(s.info.Name, err))
 		}
 		return
 	}

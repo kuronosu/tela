@@ -24,15 +24,13 @@ import (
 
 // Driver is the device.Driver.
 type Driver struct {
-	sys   system
-	turns device.Turns
-
-	mu       sync.Mutex
-	watchers map[*byte]func()
-	follows  bool
+	sys      system
+	turns    device.Turns
+	watchers device.Watchers
+	follow   sync.Once
 }
 
-func newDriver(sys system) *Driver { return &Driver{sys: sys, watchers: map[*byte]func(){}} }
+func newDriver(sys system) *Driver { return &Driver{sys: sys} }
 
 // Devices implements device.Driver. macOS tells the names without the permission.
 func (d *Driver) Devices() ([]device.Info, error) {
@@ -58,27 +56,6 @@ func (d *Driver) Devices() ([]device.Info, error) {
 		out = append(out, c.Info)
 	}
 	return out, nil
-}
-
-// find returns the camera that a Config asks for.
-func (d *Driver) find(cfg *device.Config) (device.Info, error) {
-	list, err := d.Devices()
-	if err != nil {
-		return device.Info{}, err
-	}
-	if cfg.Device != "" {
-		if i := slices.IndexFunc(list, func(c device.Info) bool { return c.ID == cfg.Device }); i >= 0 {
-			return list[i], nil
-		}
-		return device.Info{}, fmt.Errorf("%w: %q", device.ErrNoCamera, cfg.Device)
-	}
-	if len(list) == 0 {
-		return device.Info{}, device.ErrNoCamera
-	}
-	if cfg.Side == device.AnySide {
-		return list[0], nil
-	}
-	return list[max(0, slices.IndexFunc(list, func(c device.Info) bool { return c.Side == cfg.Side }))], nil
 }
 
 // Open implements device.Driver.
@@ -117,31 +94,11 @@ func (d *Driver) Open(ctx context.Context, cfg device.Config) (device.Stream, er
 
 // Watch implements device.Driver.
 func (d *Driver) Watch(changed func()) (stop func()) {
-	k := new(byte)
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.watchers[k] = changed
-	if !d.follows {
-		d.follows = true
-		go d.sys.follow(d.changed) // it loads the frameworks, and this is the window's thread
-	}
-	return func() {
-		d.mu.Lock()
-		defer d.mu.Unlock()
-		delete(d.watchers, k)
-	}
-}
-
-func (d *Driver) changed() {
-	d.mu.Lock()
-	var all []func()
-	for _, w := range d.watchers {
-		all = append(all, w)
-	}
-	d.mu.Unlock()
-	for _, w := range all {
-		w()
-	}
+	return d.watchers.Watch(changed, func() func() {
+		// Once for all. It loads the frameworks, and this is the window's thread.
+		d.follow.Do(func() { go d.sys.follow(d.watchers.Changed) })
+		return nil
+	})
 }
 
 // failure is an NSError.

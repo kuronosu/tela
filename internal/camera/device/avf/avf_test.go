@@ -40,12 +40,12 @@ func TestDevices(t *testing.T) {
 		{device.Config{Side: device.Front}, "FaceTime"},
 		{device.Config{Device: "id of Brio", Side: device.Front}, "Brio"},
 	} {
-		if i, err := d.find(&c.cfg); err != nil || i.Name != c.name {
-			t.Errorf("%+v: %+v, %v", c.cfg, i, err)
+		if i, err := device.Find(list, &c.cfg); err != nil || list[i].Name != c.name {
+			t.Errorf("%+v: %d, %v", c.cfg, i, err)
 		}
 	}
-	if i, err := driver(usb).find(&device.Config{Side: device.Front}); err != nil || i.Name != "Brio" {
-		t.Errorf("a side that no camera has: %+v, %v", i, err)
+	if i, err := device.Find(list[1:], &device.Config{Side: device.Front}); err != nil || i != 0 {
+		t.Errorf("a side that no camera has: %d, %v", i, err)
 	}
 }
 
@@ -137,13 +137,13 @@ func TestStream(t *testing.T) {
 func TestUnreadable(t *testing.T) {
 	c := webcam("Brio")
 	o := open(t, c)
-	for range maxBad - 1 {
+	for range device.MaxBad - 1 {
 		c.to.picture(nil, errors.New("no memory"))
 	}
 	c.shoot(64, 16, 5)
 	f := <-o.frames
 	f.Done()
-	for range maxBad {
+	for range device.MaxBad {
 		c.to.picture(&convert.Picture{Format: convert.NV12, Width: 64, Height: 16}, nil) // cut
 	}
 	if err := <-o.failed; !errors.Is(err, device.ErrUnsupported) || !has(err, "Brio cannot be read") {
