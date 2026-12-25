@@ -21,6 +21,10 @@ type localeText struct{ loc, text string }
 // the short, long and currency texts ("": the next row).
 type compactRow struct{ key, short, long, currency string }
 
+// unitPatternRow is a generated row of the percent and per mille units'
+// patterns: the locale and their plural forms ("": the ancestor's).
+type unitPatternRow struct{ loc, percent, permille string }
+
 // currencyNameRow is a generated row of currency names: the locale, the
 // unit pattern ("": the ancestor's) and the names.
 type currencyNameRow struct{ loc, unit, names string }
@@ -195,17 +199,7 @@ func (d *locData) currencyName(n num, c numberConfig, nl *numberLocale) string {
 	var f formatted
 	var text string
 	if c.notation == NotationCompact && !n.nan && !n.inf {
-		kind := compactShort
-		if c.compactDisplay == CompactLong {
-			kind = compactLong
-		}
-		var p *numberPattern
-		f, p = c.compact(d, n, dc, nl, kind, true)
-		if p == nil {
-			p = nl.pattern(nl.decimalPat)
-		}
-		pre, suf := p.affixes(signOf(c.signDisplay, n, f.zero))
-		text = nl.assemble(pre, f.body, suf, "", signOf(c.signDisplay, n, f.zero))
+		f, text = d.compactNumber(n, dc, nl, true)
 	} else {
 		p := nl.pattern(nl.decimalPat)
 		f = d.digitsOfAmount(n, dc, nl, p, c.currency)
@@ -231,6 +225,49 @@ func (d *locData) currencyName(n num, c numberConfig, nl *numberLocale) string {
 		}
 	}
 	return strings.NewReplacer("{0}", text, "{1}", name).Replace(unit)
+}
+
+// compactNumber writes a number in compact notation with its sign, without
+// a currency or unit: what a currency's name or a percent's pattern goes
+// around.
+func (d *locData) compactNumber(n num, c numberConfig, nl *numberLocale, amount bool) (formatted, string) {
+	var f formatted
+	var p *numberPattern
+	if n.nan || n.inf {
+		f = d.digitsOf(n, c, nl, nl.pattern(nl.decimalPat), amount)
+	} else {
+		kind := compactShort
+		if c.compactDisplay == CompactLong {
+			kind = compactLong
+		}
+		f, p = c.compact(d, n, c, nl, kind, amount)
+	}
+	if p == nil {
+		p = nl.pattern(nl.decimalPat)
+	}
+	sign := signOf(c.signDisplay, n, f.zero)
+	pre, suf := p.affixes(sign)
+	return f, nl.assemble(pre, f.body, suf, "", sign)
+}
+
+// compactPercent writes a percentage in compact notation as ICU does: with
+// the percent unit's pattern ("1,2\u00a0mil\u00a0%", "1,2\u00a0t pct." in Danish),
+// not the locale's percent pattern.
+func (d *locData) compactPercent(n num, c numberConfig, nl *numberLocale) string {
+	f, text := d.compactNumber(n, c, nl, false)
+	cat := pluralOf(d.tag, f.ip, f.fp, f.exp)
+	pattern := "{0}%"
+	for _, loc := range d.generatedChain() {
+		i := sort.Search(len(unitPatterns), func(i int) bool { return unitPatterns[i].loc >= loc })
+		if i == len(unitPatterns) || unitPatterns[i].loc != loc {
+			continue
+		}
+		if group := unitPatterns[i].percent; group != "" {
+			pattern = pluralForm(group, cat)
+			break
+		}
+	}
+	return strings.Replace(pattern, "{0}", text, 1)
 }
 
 // digitsOfAmount is digitsOf for an amount written with the decimal

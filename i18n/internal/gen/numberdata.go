@@ -19,7 +19,8 @@ import (
 // currencies_gen.go (the digits of each currency, the currency of each
 // region, the currency symbols of every CLDR locale) and
 // localenumbers_gen.go (for the generated locales: the compact decimal and
-// currency patterns and the currency names with their plural forms).
+// currency patterns, the currency names with their plural forms and the
+// patterns of the percent and per mille units).
 // Only the currencies some region uses today, or used at firstEnd (CLDR's
 // currencyData, legal tender), have symbols and names; others are written with
 // their ISO code, as ICU does for a code it has no data for.
@@ -60,6 +61,33 @@ type localeNumbers struct {
 	Compact map[string]compactDigest `json:"compact,omitempty"`
 	// Currencies are the currencies' displayName-count-* by category.
 	Currencies map[string]map[string]string `json:"currencies,omitempty"`
+	// Percent and Permille are the short unitPattern-count-* of units.json's
+	// concentr-percent and concentr-permille, which compact notation writes
+	// them with, as ICU does.
+	Percent  map[string]string `json:"percent,omitempty"`
+	Permille map[string]string `json:"permille,omitempty"`
+}
+
+// digestUnitPatterns adds a locale's percent and per mille patterns, from
+// the short units of its units.json.
+func digestUnitPatterns(ln *localeNumbers, short map[string]any) error {
+	for _, u := range []struct {
+		dst  *map[string]string
+		name string
+	}{{&ln.Percent, "concentr-percent"}, {&ln.Permille, "concentr-permille"}} {
+		e, _ := short[u.name].(map[string]any)
+		forms := map[string]string{}
+		for _, c := range pluralCategories {
+			if p, ok := e["unitPattern-count-"+c].(string); ok {
+				forms[c] = p
+			}
+		}
+		if !strings.Contains(forms["other"], "{0}") {
+			return fmt.Errorf("units.json: %s has the pattern %q", u.name, forms["other"])
+		}
+		*u.dst = formsOf(forms)
+	}
+	return nil
 }
 
 // compactDigest are the compact patterns of one numbering system: for
@@ -285,6 +313,12 @@ func diffLocaleNumbers(full map[string]localeNumbers) map[string]localeNumbers {
 		if !equalForms(ln.UnitPattern, a.UnitPattern) {
 			d.UnitPattern = ln.UnitPattern
 		}
+		if !equalForms(ln.Percent, a.Percent) {
+			d.Percent = ln.Percent
+		}
+		if !equalForms(ln.Permille, a.Permille) {
+			d.Permille = ln.Permille
+		}
 		for sys, cd := range ln.Compact {
 			ac := a.Compact[sys]
 			var dc compactDigest
@@ -329,9 +363,16 @@ func undoLocaleNumbersDiffs(diffs map[string]localeNumbers, names []string, set 
 			continue
 		}
 		a := full[chain[1]]
-		ln := localeNumbers{UnitPattern: a.UnitPattern, Compact: map[string]compactDigest{}, Currencies: map[string]map[string]string{}}
+		ln := localeNumbers{UnitPattern: a.UnitPattern, Compact: map[string]compactDigest{}, Currencies: map[string]map[string]string{},
+			Percent: a.Percent, Permille: a.Permille}
 		if d.UnitPattern != nil {
 			ln.UnitPattern = d.UnitPattern
+		}
+		if d.Percent != nil {
+			ln.Percent = d.Percent
+		}
+		if d.Permille != nil {
+			ln.Permille = d.Permille
 		}
 		for sys, cd := range a.Compact {
 			ln.Compact[sys] = cd
@@ -899,6 +940,7 @@ func generateLocaleNumbers(dir string) ([]byte, error) {
 
 	type compactRow struct{ short, long, currency string }
 	compact := map[string]compactRow{} // "loc/sys"
+	units := map[string][2]string{}    // percent and per mille
 	type nameRow struct {
 		unit  string
 		names map[string]string // code -> group
@@ -976,6 +1018,24 @@ func generateLocaleNumbers(dir string) ([]byte, error) {
 			}
 		}
 		nameRows[loc] = row
+		var u [2]string
+		for i, forms := range []map[string]string{d.Percent, d.Permille} {
+			if forms["other"] == "" {
+				return nil, fmt.Errorf("%s: no unit patterns; run -fetch-numbering", loc)
+			}
+			u[i] = groupOf(forms)
+			for _, n := range chain[1:] {
+				if v := units[n][i]; v != "" {
+					if v == u[i] {
+						u[i] = ""
+					}
+					break
+				}
+			}
+		}
+		if u != ([2]string{}) {
+			units[loc] = u
+		}
 	}
 
 	var b bytes.Buffer
@@ -992,6 +1052,14 @@ func generateLocaleNumbers(dir string) ([]byte, error) {
 	for _, k := range sortedKeysOf(compact) {
 		r := compact[k]
 		fmt.Fprintf(&b, "\t{%q, %q, %q, %q},\n", k, r.short, r.long, r.currency)
+	}
+	b.WriteString("}\n\n")
+	b.WriteString("// unitPatterns has, per generated locale, sorted, the patterns of the percent\n")
+	b.WriteString("// and per mille units, plural forms as in compactPatterns (\"\": the\n")
+	b.WriteString("// ancestor's).\n")
+	b.WriteString("var unitPatterns = [...]unitPatternRow{\n")
+	for _, k := range sortedKeysOf(units) {
+		fmt.Fprintf(&b, "\t{%q, %q, %q},\n", k, units[k][0], units[k][1])
 	}
 	b.WriteString("}\n\n")
 	b.WriteString("// currencyNames has, per generated locale, sorted, the pattern of a number and\n")

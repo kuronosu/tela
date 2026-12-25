@@ -58,8 +58,8 @@ type numberingSources struct {
 // fetchNumbering vendors the number data of every CLDR locale: the
 // default numbering system, the symbols and standard patterns
 // (numberFormats.json), the currency symbols (currencySymbols.json), and
-// for the generated locales the compact patterns and the currency names
-// (localeNumbers.json); plus the digits of the numeric systems, the
+// for the generated locales the compact patterns, the currency names and
+// the percent and per mille units (localeNumbers.json); plus the digits of the numeric systems, the
 // currency digits and the regions' currencies, and what scriptAliases is
 // made from.
 func fetchNumbering(dir string, src numberingSources) error {
@@ -139,6 +139,21 @@ func fetchNumbering(dir string, src numberingSources) error {
 				if err != nil {
 					r.err = fmt.Errorf("%s: %v", loc, err)
 					return
+				}
+				if generated[loc] {
+					doc, err := fetchJSON(src.cldrJSON, "cldr-units-full", loc, "units.json")
+					if err != nil {
+						r.err = err
+						return
+					}
+					short, err := dig(doc, "main", loc, "units", "short")
+					if err == nil {
+						err = digestUnitPatterns(&ln, short)
+					}
+					if err != nil {
+						r.err = fmt.Errorf("%s: %v", loc, err)
+						return
+					}
 				}
 				r.local = &ln
 			}

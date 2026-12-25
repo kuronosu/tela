@@ -210,6 +210,7 @@ type numberConfig struct {
 	currencyText func(d *locData, code string, m CurrencyDisplayMode) string
 	currencyName func(d *locData, n num, c numberConfig, nl *numberLocale) string
 	compact      func(d *locData, n num, c numberConfig, nl *numberLocale, kind compactKind, amount bool) (formatted, *numberPattern)
+	unitCompact  func(d *locData, n num, c numberConfig, nl *numberLocale) string // a percentage's
 }
 
 // setCurrency makes the number an amount in a currency ("" the locale's,
@@ -223,7 +224,7 @@ func (c *numberConfig) setCurrencyDisplay(m CurrencyDisplayMode) {
 }
 
 func (c *numberConfig) setNotation(m NotationMode) {
-	c.notation, c.compact = m, (*locData).compact
+	c.notation, c.compact, c.unitCompact = m, (*locData).compact, (*locData).compactPercent
 }
 
 func defaultNumberConfig() numberConfig { return numberConfig{minFrac: -1, maxFrac: -1} }

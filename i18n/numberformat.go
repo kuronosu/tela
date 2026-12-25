@@ -551,6 +551,9 @@ func (d *locData) formatNumber(v any, c numberConfig) string {
 
 // format writes a number in a style with its affixes.
 func (d *locData) format(n num, c numberConfig, nl *numberLocale) string {
+	if c.style == stylePercent && c.notation == NotationCompact {
+		return c.unitCompact(d, n, c, nl)
+	}
 	amount := c.style == styleCurrency
 	cur := ""
 	if amount {
@@ -568,7 +571,6 @@ func (d *locData) format(n num, c numberConfig, nl *numberLocale) string {
 		outer = nl.pattern(nl.decimalPat)
 	}
 	var f formatted
-	var inner *numberPattern
 	if c.notation == NotationCompact && !n.nan && !n.inf {
 		kind := compactShort
 		switch {
@@ -579,11 +581,7 @@ func (d *locData) format(n num, c numberConfig, nl *numberLocale) string {
 		}
 		var p *numberPattern
 		f, p = c.compact(d, n, c, nl, kind, amount)
-		switch {
-		case p == nil:
-		case c.style == stylePercent:
-			inner = p // "1.2M%"
-		default:
+		if p != nil {
 			outer = p
 		}
 	} else {
@@ -591,9 +589,6 @@ func (d *locData) format(n num, c numberConfig, nl *numberLocale) string {
 	}
 	sign := signOf(c.signDisplay, n, f.zero)
 	prefix, suffix := outer.affixes(sign)
-	if inner != nil {
-		f.body = nl.assemble(inner.posPrefix, f.body, inner.posSuffix, "", signNone)
-	}
 	return nl.assemble(prefix, f.body, suffix, cur, sign)
 }
 

@@ -54,6 +54,18 @@ var intlEdges = []struct {
 	{"en", "compact currency=USD accounting", -1234, "-$1.2K"},
 	{"en", "compact currency=BHD", 1234567, "BHD\u00a01.2M"},
 	{"en", "compact percent", 12345, "1.2M%"},
+	// The percent unit's pattern, not the locale's percent one.
+	{"da", "compact percent", 12.34, "1,2\u00a0t pct."},
+	{"da", "percent", 12.34, "1.234\u00a0%"},
+	{"de", "compact percent", 12.34, "1234 %"},
+	{"es", "compact percent", -12.34, "-1,2\u00a0mil\u00a0%"},
+	{"tr", "compact percent", -12.34, "%-1,2\u00a0B"},
+	{"tr", "percent", -12.34, "-%1.234"},
+	{"ar-EG", "compact percent", -12.34, "\u061c-١٫٢\u00a0ألف٪"},
+	{"sw", "compact percent sign=always", 12.34, "asilimia elfu\u00a0+1.2"},
+	{"en", "compact=long percent", -12345.67, "-1.2 million%"},
+	{"de", "compact percent", math.NaN(), "NaN %"},
+	{"tr", "compact percent", math.Inf(-1), "%-∞"},
 	// Scientific and engineering notation.
 	{"en", "engineering", 999999.9, "1E6"},
 	{"en", "engineering", 0.00123, "1.23E-3"},
