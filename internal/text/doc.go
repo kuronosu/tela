@@ -74,6 +74,7 @@
 // (synth.go, ADR-269): emboldened when the request is 600 or more and the
 // face is lighter than 600, slanted by a quarter of the height when
 // italic is requested and the face is upright; advances do not change.
+// Color glyphs are slanted and never emboldened.
 //
 // A collection without any font (nothing registered, nothing installed: a
 // minimal container) is not an error: Face returns nil, Itemize gives runs
@@ -191,7 +192,8 @@
 //
 // ColorGlyph converts COLR version 0 and 1 glyphs to display lists in em
 // space, with palette 0 of CPAL (palette index 0xFFFF is the foreground
-// color). Lists are built once per glyph and shared by all foregrounds,
+// color, with its alpha: a translucent text color fades the glyph too, so
+// that it counts twice there, as in Chromium). Lists are built once per glyph and shared by all foregrounds,
 // unless the glyph uses the foreground color (then up to 32 lists are kept
 // per glyph). The COLR clip box clips the glyph and is its GlyphBounds;
 // without one, the bounds are those of the list, with unbounded fills

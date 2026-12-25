@@ -14,6 +14,7 @@ import (
 	"time"
 
 	ot "github.com/go-text/typesetting/font/opentype"
+	"github.com/go-text/typesetting/font/opentype/tables"
 	"github.com/go-text/typesetting/language"
 )
 
@@ -129,7 +130,10 @@ const hasSystemFonts = runtime.GOOS != "js"
 //     and Bopomofo together): the first in that order that has every
 //     character of the script the registered fonts lack, else the one that
 //     has most of them, so Japanese text with Chinese characters is not
-//     drawn by two families.
+//     drawn by two families. In text whose language is Chinese, Japanese or
+//     Korean, a family of its region with at least half of the characters
+//     comes before (if its design and weight are as near), as in browsers:
+//     the others draw only what it lacks.
 //
 // Nothing is scanned or read until it is needed: the first generic or
 // unknown family name or the first cluster the other fonts cannot draw
@@ -319,6 +323,9 @@ type systemFonts struct {
 	clusters  map[string][]string          // script, request and cluster -> covering families, best first
 	scripts   map[scriptKey][]string       // script and request -> families that support it, best first
 	support   map[language.Script][]string // script -> families that support it, by name
+
+	weightsMu sync.Mutex
+	weights   map[entryKey][2]float32 // weightRange
 }
 
 // scriptKey is a script and the key of a fallback request.
@@ -338,6 +345,7 @@ func newSystemFonts(opts SystemFontOptions) *systemFonts {
 		clusters:  map[string][]string{},
 		scripts:   map[scriptKey][]string{},
 		support:   map[language.Script][]string{},
+		weights:   map[entryKey][2]float32{},
 	}
 	if s.logger == nil {
 		s.logger = nopLogger{}
@@ -413,15 +421,33 @@ func (s *systemFonts) familyByKey(key string, q Query) *family {
 // matchEntry returns the position in idxs of the entry CSS font matching
 // selects for q. It runs the collection's own matching (matchFace) over
 // stand-in typefaces carrying the entries' style, weight and stretch, so
-// that nothing is parsed. Variable fonts count at their default values, as
-// in fontscan's index.
+// that nothing is parsed. The index has the default values of a variable font:
+// its weights are read (weightRange) when the font selected without them is
+// of another weight than q's.
 func (s *systemFonts) matchEntry(idxs []int, q Query) int {
+	if len(idxs) == 1 {
+		return 0
+	}
+	i := s.matchStandIns(idxs, q, false)
+	if s.entries[idxs[i]].weight != q.weight() {
+		i = s.matchStandIns(idxs, q, true)
+	}
+	return i
+}
+
+// matchStandIns is matchEntry with the default weights of the fonts, or with
+// all of them (ranges).
+func (s *systemFonts) matchStandIns(idxs []int, q Query, ranges bool) int {
 	fakes := make([]*Typeface, len(idxs))
 	for i, ix := range idxs {
 		e := &s.entries[ix]
+		lo, hi := e.weight, e.weight
+		if ranges {
+			lo, hi = s.weightRange(e)
+		}
 		fakes[i] = &Typeface{
 			style:   e.style,
-			weight:  [3]float32{e.weight, e.weight, e.weight},
+			weight:  [3]float32{lo, e.weight, hi},
 			stretch: [3]float32{e.stretch, e.stretch, e.stretch},
 		}
 	}
@@ -432,6 +458,50 @@ func (s *systemFonts) matchEntry(idxs []int, q Query) int {
 		}
 	}
 	return 0
+}
+
+// weightRange returns the weights that the font of e has: those of the wght
+// axis of a variable font, read from its file the first time, else its own.
+func (s *systemFonts) weightRange(e *sysEntry) (lo, hi float32) {
+	k := entryKey{e.file, e.index}
+	s.weightsMu.Lock()
+	defer s.weightsMu.Unlock()
+	if r, ok := s.weights[k]; ok {
+		return r[0], r[1]
+	}
+	lo, hi = e.weight, e.weight
+	if a, b, ok := weightAxis(e.file, e.index); ok {
+		lo, hi = min(lo, a), max(hi, b)
+	}
+	s.weights[k] = [2]float32{lo, hi}
+	return lo, hi
+}
+
+// weightAxis reads the range of the wght axis of a font of a file.
+func weightAxis(file string, index int) (lo, hi float32, ok bool) {
+	f, err := os.Open(file)
+	if err != nil {
+		return 0, 0, false
+	}
+	defer f.Close()
+	lds, err := ot.NewLoaders(f)
+	if err != nil || index >= len(lds) {
+		return 0, 0, false
+	}
+	raw, err := lds[index].RawTable(ot.MustNewTag("fvar"))
+	if err != nil {
+		return 0, 0, false
+	}
+	fvar, _, err := tables.ParseFvar(raw)
+	if err != nil {
+		return 0, 0, false
+	}
+	for _, a := range fvar.FvarRecords.Axis {
+		if a.Tag == ot.MustNewTag("wght") {
+			return a.Minimum, a.Maximum, a.Minimum <= a.Maximum
+		}
+	}
+	return 0, 0, false
 }
 
 // typeface returns the parsed font of e, or nil if it cannot be read or
@@ -546,7 +616,11 @@ func (cs *candidates) sysRequest() fbRequest {
 	if r := cjkRegion(cs.q.Lang); r != "" {
 		prefs = regionsFrom(r)
 	}
-	return fbRequest{weight: cs.q.weight(), prefs: prefs}
+	lang := cs.q.Lang
+	if lang == "" {
+		lang = cs.sys.opts.Lang
+	}
+	return fbRequest{weight: cs.q.weight(), prefs: prefs, region: cjkRegion(lang)}
 }
 
 // fbRequest is what ranks the installed families for a fallback, besides
@@ -555,6 +629,9 @@ func (cs *candidates) sysRequest() fbRequest {
 type fbRequest struct {
 	weight float32
 	prefs  []string
+	// region is that of the text's language, "" when it is not Chinese,
+	// Japanese or Korean (pickFamily; it does not change the ranks).
+	region string
 }
 
 // forScript returns the request for the clusters of script: kana are
@@ -614,7 +691,8 @@ func (a famRank) less(b famRank) bool {
 }
 
 // rankOf returns the rank of the family called name for req. s.mu is not
-// needed: the index is read-only.
+// needed: the index is read-only. The files of the family are read only when
+// its fonts are far from the weight in the index (weightRange).
 func (s *systemFonts) rankOf(name string, req fbRequest) famRank {
 	r := famRank{name: name, tier: familyTier(name), region: regionRank(name, req.prefs), nRunes: -1, weight: -1}
 	for _, i := range s.byFamily[name] {
@@ -622,7 +700,12 @@ func (s *systemFonts) rankOf(name string, req fbRequest) famRank {
 		if n := e.nRunes; r.nRunes < 0 || n < r.nRunes {
 			r.nRunes = n
 		}
-		if w := weightRank(e.weight, req.weight); r.weight < 0 || w < r.weight {
+		w := weightRank(e.weight, req.weight)
+		if w > 0 && r.weight != 0 {
+			lo, hi := s.weightRange(e)
+			w = weightRank(min(max(req.weight, lo), hi), req.weight)
+		}
+		if r.weight < 0 || w < r.weight {
 			r.weight = w
 		}
 	}

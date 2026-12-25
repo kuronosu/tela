@@ -2,6 +2,7 @@ package text
 
 import (
 	"encoding/binary"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -434,7 +435,7 @@ func synthetic(lang string, entries ...sysEntry) *systemFonts {
 }
 
 func entry(family string, style Style, weight float32, runes string) sysEntry {
-	e := sysEntry{family: family, style: style, weight: weight, stretch: 100, file: family}
+	e := sysEntry{family: family, style: style, weight: weight, stretch: 100, file: fmt.Sprintf("%s-%g-%v", family, weight, style)}
 	for _, r := range runes {
 		e.runes.Add(r)
 	}

@@ -25,7 +25,9 @@ Emoji; on Linux the desktop's interface font where Tela can read it, then
 fontconfig's usual preferences (Noto Sans, DejaVu Sans, Liberation Sans...).
 A named family, `font-['Fira_Code']` (`_` for a space), is the installed family
 of that name, and a character the families before it cannot draw (Japanese,
-Hebrew, Thai...) comes from an installed font that has it.
+Hebrew, Thai...) comes from an installed font that has it. For Chinese,
+Japanese and Korean set the language ([`h.Lang`](https://pkg.go.dev/github.com/kuronosu/tela/h#Lang)
+or `i18n.Provider`): it picks a font of that region.
 
 The theme can put a family first: `theme.FontSans = "Geist"` (see
 [Theming](Theming)).

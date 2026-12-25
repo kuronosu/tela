@@ -1,6 +1,8 @@
 package text
 
 import (
+	"bytes"
+	"encoding/binary"
 	"testing"
 
 	"github.com/go-text/typesetting/language"
@@ -76,35 +78,61 @@ func TestSystemFallbackWeight(t *testing.T) {
 
 func TestSystemParagraphPick(t *testing.T) {
 	s := synthetic("", win11CJK()...)
-	pick := func(text string, weight float32) string {
+	pick := func(text string, weight float32, lang string) string {
 		rs := []rune(text)
 		scripts := make([]language.Script, len(rs))
 		resolveScripts(rs, scripts)
-		cs := testCandidates(s, Query{Weight: weight})
+		cs := testCandidates(s, Query{Weight: weight, Lang: lang})
 		scope := &paraScope{runes: rs, scripts: scripts, cands: func(int) *candidates { return cs }}
 		return scope.pick(cs, language.Han, cs.sysRequest())
 	}
 	for _, c := range []struct {
 		text   string
 		weight float32
+		lang   string
 		want   string
 	}{
 		// The paragraph of TestSystemFontsLive: one family has every
 		// character, kana included, so the whole CJK text is Microsoft
 		// YaHei (not Noto Sans JP Thin for the Japanese and YaHei for the
 		// Chinese).
-		{"日本語の文章、こんにちは世界。 中文简体字们说这是一个句子。 Mixed with Latin text.", 400, "microsoftyahei"},
+		{"日本語の文章、こんにちは世界。 中文简体字们说这是一个句子。 Mixed with Latin text.", 400, "", "microsoftyahei"},
+		// In Japanese text the Chinese characters alone are another font's;
+		// in Chinese text, all is Chinese, kana included.
+		{"日本語の文章、こんにちは世界。 中文简体字们说这是一个句子。 Mixed with Latin text.", 400, "ja", "yugothic"},
+		{"日本語の文章、こんにちは世界。 中文简体字们说这是一个句子。 Mixed with Latin text.", 700, "ja-JP", "yugothic"},
+		{"日本語の文章、こんにちは世界。", 400, "zh-CN", "microsoftyahei"},
+		// Text that is hardly in the characters of the language.
+		{"们说这简日", 400, "ja", "microsoftyahei"},
 		// Japanese alone: the first Japanese family with a Regular.
-		{"日本語の文章、こんにちは世界。", 400, "msgothic"},
-		{"日本語の文章、こんにちは世界。", 700, "yugothic"},
+		{"日本語の文章、こんにちは世界。", 400, "", "msgothic"},
+		{"日本語の文章、こんにちは世界。", 700, "", "yugothic"},
 		// Chinese characters that MS Gothic lacks and Yu Gothic has: the
 		// first Japanese family that covers them all.
-		{"日本語の文章、こんにちは世界。体是一个子", 400, "yugothic"},
+		{"日本語の文章、こんにちは世界。体是一个子", 400, "", "yugothic"},
 		// Latin only: nothing to pick for the CJK group.
-		{"Latin text", 400, ""},
+		{"Latin text", 400, "ja", ""},
 	} {
-		if got := pick(c.text, c.weight); got != c.want {
-			t.Errorf("%q at %g: picked %q, want %q", c.text, c.weight, got, c.want)
+		if got := pick(c.text, c.weight, c.lang); got != c.want {
+			t.Errorf("%q in %q at %g: picked %q, want %q", c.text, c.lang, c.weight, got, c.want)
+		}
+	}
+}
+
+// A family of the language's region that has only another weight does not go
+// before one of another region that has every character.
+func TestSystemParagraphPickWeight(t *testing.T) {
+	var es []sysEntry
+	for _, e := range win11CJK() {
+		if e.family == "notosansjpthin" || e.family == "microsoftyahei" {
+			es = append(es, e)
+		}
+	}
+	s := synthetic("", es...)
+	for w, want := range map[float32]string{400: "microsoftyahei", 100: "notosansjpthin"} {
+		need := []rune("日本語の体国")
+		if got := s.pickFamily(need, language.Han, fbRequest{weight: w, prefs: s.prefs, region: "jp"}, Query{Weight: w}); got != want {
+			t.Errorf("at %g: %s, want %s", w, got, want)
 		}
 	}
 }
@@ -163,5 +191,53 @@ func TestSystemRegionSupportsHan(t *testing.T) {
 	got := s.scriptFamilies(language.Han, defReq(s))
 	if !equalStrings(got, []string{"yugothic", "microsoftyahei"}) {
 		t.Errorf("Han families in Japanese: %v", got)
+	}
+}
+
+// A variable font whose default weight is Thin has the other weights of its
+// axis: it ranks and matches with them.
+func TestSystemVariableWeight(t *testing.T) {
+	thin := func(data []byte) []byte {
+		data = bytes.Clone(data)
+		n := int(binary.BigEndian.Uint16(data[4:]))
+		for i := range n {
+			if rec := data[12+16*i:]; string(rec[:4]) == "OS/2" {
+				binary.BigEndian.PutUint16(data[binary.BigEndian.Uint32(rec[8:])+4:], 100)
+				return data
+			}
+		}
+		t.Fatal("no OS/2 table")
+		return nil
+	}
+	dir := fontDir(t, map[string][]byte{"arabic.ttf": thin(fontNotoSansArabic.data())})
+	c := withSystemDir(t, interOnly(t), dir)
+	s := c.sys
+	s.ensureIndex()
+	if len(s.entries) != 1 || s.entries[0].weight != 100 {
+		t.Fatalf("index %+v, want one font at weight 100", s.entries)
+	}
+	name := s.entries[0].family
+	// A static family of the same design tier with more characters loses to
+	// it at every weight of the axis.
+	static := entry("somesansarabic", StyleNormal, 400, "x")
+	static.runes = s.entries[0].runes
+	static.nRunes = s.entries[0].nRunes + 1
+	s.byFamily[static.family] = []int{len(s.entries)}
+	s.entries = append(s.entries, static)
+	for _, w := range []float32{100, 400, 700} {
+		got := s.fallbackFamilies([]rune("ب"), language.Arabic, fbRequest{weight: w, prefs: s.prefs})
+		if len(got) != 2 || got[0] != name {
+			t.Errorf("at %g: %v, want %s first", w, got, name)
+		}
+	}
+	// Beside a static Bold of its family, a Medium is the variable font's.
+	bold := static
+	bold.family, bold.weight = name, 700
+	s.entries = append(s.entries, bold)
+	s.byFamily[name] = []int{2, 0}
+	for w, want := range map[float32]int{500: 1, 700: 0, 100: 1} {
+		if got := s.matchEntry(s.byFamily[name], Query{Weight: w}); got != want {
+			t.Errorf("at %g: entry %d of the family, want %d", w, got, want)
+		}
 	}
 }
