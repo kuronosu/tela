@@ -622,9 +622,9 @@ func offsetOf[S, V any](method string, at func(*S) *V) uintptr {
 // FormField is a field of a [Form], or of a row of a [FormList]. It is a
 // [tela.Binding], for the Bind of a control of this package.
 //
-// A control of your own reads Get and calls Set. The form knows when the user
-// leaves the controls of this package, and focuses them; what is wrong with
-// another one shows when the form is sent.
+// A control of your own reads Get and calls Set, as h.BindValue does for a plain
+// h.Input. The form knows when the user leaves the controls of this package, and
+// focuses them; what is wrong with another one shows when the form is sent.
 type FormField[V any] struct {
 	fieldCore
 	in func(v *formView, own bool) *V // as that of formPart

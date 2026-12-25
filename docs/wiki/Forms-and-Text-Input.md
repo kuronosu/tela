@@ -76,8 +76,10 @@ func Filter() tela.Node {
 }
 ```
 
-The controls of `kit` take a Value of any type, or [one field of the struct in
-it](Kit#bind), in their `Bind`.
+`BindValue` takes any [`tela.Binding`](https://pkg.go.dev/github.com/kuronosu/tela#Binding) too, such as
+[one field of the struct in a Value](Kit#bind): `BindValue(note.Field(func(n *Note) *string { return &n.Title }))`.
+The component that has the field then builds at each edit. The controls of `kit` take
+a binding of any type in their `Bind`.
 
 ## Field props
 

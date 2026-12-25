@@ -107,7 +107,19 @@ func Bind[S tela.Setter[string] | ~func(string)](text string, set S) tela.Prop {
 //
 //	query := tela.UseValue("")
 //	Input(Type("search"), BindValue(query))
-func BindValue(v *tela.Value[string]) tela.Prop { return core.BindValue(v) }
+//
+// Any other [tela.Binding] does too, such as one field of the struct in a
+// Value ([tela.Value.Field]). The component reads it, and so builds again
+// when it changes.
+//
+//	Input(BindValue(note.Field(func(n *Note) *string { return &n.Title })))
+func BindValue(v tela.Binding[string]) tela.Prop {
+	whole, ok := v.(*tela.Value[string])
+	if ok || v == nil {
+		return core.BindValue(whole)
+	}
+	return core.BindFunc(v.Get(), v.Set)
+}
 
 // Type sets the type of an Input: "text" (the default), "password" (the
 // value shows as dots and cannot be copied), "email", "search", "url",
