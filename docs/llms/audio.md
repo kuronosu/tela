@@ -76,7 +76,7 @@ It costs nothing while the sound plays. Play, pause, stop, seeks (for a sound th
 
 **Samples.** `audio.OpenOutput(audio.StreamOptions{Format: audio.Format{Rate: 48000, Channels: 1}}, func(samples []float32) {...})` calls the function on its own goroutine to fill the slice (interleaved, zeroed). It must not wait, lock or allocate; tell it things with an atomic; ramp levels over milliseconds or it clicks. `Start` it, and `Close` it at the end. Open it in a `tela.UseGo` that ends on `ctx.Done()`. `audio.OpenInput` gives the microphone's samples to a function.
 
-**Recording.** `audio.Record(ctx, w, audio.FLAC, audio.StreamOptions{})` in a `tela.UseGo` keyed on the recording state; the file is finished when `ctx` ends; `audio.WithTags(tags)`, last, titles it. `errors.Is(err, audio.ErrPermission)`: the user allows it in the system's settings (Windows: Privacy and security, Microphone). On macOS the app declares why, or the first use ends the process: `tela.App{Services: tela.Services{Microphone: "Record voice notes"}}`.
+**Recording.** `audio.Record(ctx, w, audio.FLAC, audio.StreamOptions{})` in a `tela.UseGo` keyed on the recording state; the file is finished when `ctx` ends; `audio.WithTags(tags)`, last, titles it. `errors.Is(err, audio.ErrPermission)`: the user allows it in the system's settings (Windows: Privacy and security, Microphone). On macOS the app declares why, or gets the same error: `tela.App{Services: tela.Services{Microphone: "Record voice notes"}}`.
 
 **Devices.** `audio.UseDevices()` lists speakers and microphones (`ID`, `Name`, `Input`, `Default`) and builds again when they change; `audio.Devices()` once. None given: the default. `audio.ErrNoDevice`: nothing to play on.
 

@@ -33,7 +33,7 @@ import (
 // The zero WindowHandle means the window the call comes from. The
 // returned error says the menu could not be shown, and done is then never
 // called: no running app, or no native context menus (errors.Is(err,
-// [ErrUnsupported]): Linux, where Tela draws every menu). Call it on the
+// [ErrUnsupported]): Linux and browsers, where Tela draws every menu). Call it on the
 // UI thread. Tests answer the menu with telatest's App.ChoosePopupItem and
 // App.DismissPopupMenu.
 func PopupMenu(w tela.WindowHandle, at tela.Point, items []MenuItem, done func(chosen bool, err error)) error {
@@ -91,7 +91,7 @@ func PopupMenu(w tela.WindowHandle, at tela.Point, items []MenuItem, done func(c
 //	    OnError: func(err error) { setDrawnMenu.Set(true) },
 //	}
 //
-// Most desktops have no native window menu bars (Linux; frameless
+// Most desktops have no native window menu bars (Linux; browsers; frameless
 // windows, which draw their own title bar; macOS, whose menu bar belongs
 // to the app: a window's own bar is unsupported there, use
 // [AppMenuBar]), and where there is no window of a running app (tela

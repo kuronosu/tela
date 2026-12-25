@@ -70,9 +70,9 @@ func init() {
 // shadcn/ui's Field. It does the wiring: the label points to the control
 // (the control takes an id made with tela.UseID and the label's For is the
 // same), and the control is described by the error when there is one, else
-// by the description. The control is the Children, an [Input] or a
-// [Textarea] (more controls of the kit take the id the same way as they
-// arrive).
+// by the description. The control is the Children, one control of the kit: an
+// [Input], a [Textarea], a [NumberInput], a [Select], a date picker, a
+// [ColorPicker] or [ColorInput], a [Checkbox], a [Switch] or a group (below).
 //
 //	kit.Field{
 //	    Label:       "Email",

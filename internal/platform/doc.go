@@ -723,8 +723,8 @@
 // org.freedesktop.portal.FileChooser (OpenFile, SaveFile, OpenFile with
 // directory for folders; the Request's Response signal answers: 0 chosen,
 // 1 canceled, other codes errors), with the parent window identifier
-// "x11:<hex XID>" on X11 and none on Wayland (it needs an xdg-foreign-v2
-// export, not done yet); no message box
+// "x11:<hex XID>" on X11 and "wayland:<handle>" on Wayland, where the
+// compositor has xdg-foreign-v2; no message box
 // (ErrUnsupported); org.freedesktop.Notifications (the image-data hint
 // for icons; ActionInvoked with "default" is NotificationActivated);
 // StatusNotifierItem registered with org.kde.StatusNotifierWatcher and a

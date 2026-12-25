@@ -17,9 +17,9 @@
 // inverse transforms, gradient coefficients) is in float64 and fusion-safe
 // (ADR-041), then written as float32 relative to each instance's origin.
 //
-// A Device executes frames. The only one is Vulkan (vulkan.go, over
+// A Device executes frames. There are two: Vulkan (vulkan.go, over
 // internal/vk), compiled with the build tag telagpu on Linux and Windows
-// (ADR-281). Without the tag, and on other systems, Open returns
+// (ADR-281), and WebGPU in a browser. Without the tag, and on macOS, Open returns
 // ErrUnavailable and nothing of Vulkan or purego is linked.
 //
 // # What is drawn

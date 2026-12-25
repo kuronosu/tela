@@ -4,8 +4,9 @@
 // left them. It has one API on Linux (Wayland and X11, through the XDG
 // Desktop Portal and the freedesktop D-Bus services), Windows and macOS,
 // and in the headless backend of telatest and tela snapshot. A browser has
-// some of it (dialogs, notifications, printing, the clipboard, sharing,
-// location); the rest returns [ErrUnsupported] there.
+// no tray, native menus, global shortcuts, single instance, links and file
+// types, secrets, trash, tasks, recent documents or start at login: they
+// report [ErrUnsupported] there.
 //
 // # Dialogs
 //
@@ -79,7 +80,7 @@
 // # Location
 //
 // [CurrentLocation] asks once where the device is and [UseLocation] follows
-// it. The user is asked the first time: call them in answer to an action, and
+// it. The user may be asked the first time: call them in answer to an action, and
 // say why.
 //
 // # Logs and crash reports

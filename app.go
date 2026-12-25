@@ -285,9 +285,9 @@ type App struct {
 	// compile: unknown classes are printed on standard error; unknown
 	// roles, input types and easings panic with the closest valid name;
 	// hooks called in another order or outside their component panic
-	// with the fix; likely mistakes (lists without keys, nil
-	// dependencies, a Value read while changes are queued...) are printed
-	// as warnings. It costs some speed.
+	// with the fix; likely mistakes (lists without keys, dependencies
+	// that cannot be compared, a Value read while changes are queued...)
+	// are printed as warnings. It costs some speed.
 	//
 	// Nil, the default, means on unless the program is a release build:
 	// go run and go build in a source checkout give development builds,
@@ -408,8 +408,9 @@ func Run(app App) error {
 //	    tela.Main(tela.App{Title: "Demo", Width: 800, Height: 600, Root: Counter()})
 //	}
 //
-// where Counter is a function that returns tela.C(counter). Main returns when the window is closed. Like Run, it must be called
-// from the main goroutine, and it panics when app.Root is nil.
+// where Counter is a function that returns tela.C(counter). Main returns
+// when the app quits, as Run does. Like Run, it must be called from the main
+// goroutine, and it panics when app.Root is nil.
 func Main(app App) {
 	if err := mainRun(app); err != nil {
 		fmt.Fprintf(mainStderr, "tela: %v\n", err)

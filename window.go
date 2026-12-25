@@ -51,11 +51,11 @@ import (
 // a framed window gets Tela's fallback title bar unless its content has a
 // title bar of its own; see [App].
 //
-// tela snapshot, tela inspect and tela mcp show the main window only;
-// in tests, telatest's App.Windows and App.Window reach the others. Under
-// tela dev the other windows keep their parent, modality and window
-// control, and an open window survives a reload (it is keyed by its place
-// in the tree).
+// tela snapshot, tela inspect and tela mcp (without --attach) show the main
+// window only; in tests, telatest's App.Windows and App.Window reach the
+// others. Under tela dev the other windows keep their parent, modality and
+// window control, and an open window survives a reload (it is keyed by its
+// place in the tree).
 type Window struct {
 	// Title is the window title.
 	Title string
@@ -125,8 +125,9 @@ type Window struct {
 	// the app's default icon.
 	Icon []image.Image
 	// TitleBar sets the colors of the native title bar and border on
-	// Windows 11; see [TitleBarColors]. The zero value keeps the
-	// system's. Other platforms ignore it.
+	// Windows 11, and of the title bar of the window's box in a browser;
+	// see [TitleBarColors]. The zero value keeps the system's. Other
+	// platforms ignore it.
 	TitleBar TitleBarColors
 	// Backdrop is the system material behind the window (Mica, Mica Alt,
 	// Acrylic): on Windows 11 22H2, as a vibrancy material on macOS, and
@@ -221,15 +222,18 @@ type WindowHandle = core.WindowHandle
 // there Tela draws a plain one for a framed window that has none of its
 // own, see [App]) and TitleBarControls (the [Rect] the OS's window buttons
 // cover in a TitleBarOverlay window, in the window's logical pixels:
-// macOS's traffic lights, which the app's title bar leaves free; the zero
-// Rect elsewhere) and Transparent (a Transparent window whose OS shows its
-// transparent pixels: false where it cannot, as on X11 without a
-// compositing manager, and the window is then opaque).
+// macOS's traffic lights, or the caption buttons of Windows 11, which the
+// app's title bar leaves free; the zero Rect elsewhere) and Transparent (a
+// Transparent window whose OS shows its transparent pixels: false where it
+// cannot, as on X11 without a compositing manager, and the window is then
+// opaque).
 type WindowState = core.WindowState
 
 // WindowPlacement is where a window is: Width and Height (its logical
-// size outside maximized and fullscreen), X and Y (the position in
-// physical pixels of the desktop, when HasPosition: never on Wayland),
+// size outside maximized and fullscreen), X and Y (the position on the
+// desktop, in physical pixels, in points on macOS, and in a browser that of
+// the window's box in the page; when HasPosition: never on Wayland, nor for
+// the main window in a browser),
 // Maximized, Fullscreen and RestoreToken (the OS's session restore token;
 // on Wayland it lets the compositor put the window back where supported).
 // Save it ([WindowHandle].Placement) and give it back as App.Placement or

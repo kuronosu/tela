@@ -94,8 +94,8 @@ type Config struct {
 	// otherwise.
 	Log func(msg string)
 	// Warn receives dev warnings: code that works as written but is
-	// likely a mistake (a list without keys, nil dependencies, a Value
-	// read while changes are queued...). It may be called from any
+	// likely a mistake (a list without keys, dependencies that cannot be
+	// compared, a Value read while changes are queued...). It may be called from any
 	// goroutine. Nil means Log.
 	Warn func(msg string)
 	// StartPath is the path that a router.Router starts at instead of its

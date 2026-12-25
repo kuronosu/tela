@@ -241,8 +241,9 @@ app := telatest.Mount(t, tela.C(App), telatest.Size(480, 320))
 app.Click(telatest.ByRole("link", "Notes"))
 app.ExpectText("Notes list")
 app.Press("Alt+ArrowLeft")                                         // back
+app.Press("Alt+ArrowRight")                                        // forward
 app.Click(telatest.ByText("Notes list"), telatest.MouseBack())     // back, with the mouse
-app.InjectLaunch(desktop.Launch{Source: desktop.LaunchOpened,      // a deep link
+app.InjectLaunch(desktop.Launch{Source: desktop.LaunchOpened,      // a deep link, with Scheme: "notes"
     Args: []string{"notes://notes/3"}})
 ```
 

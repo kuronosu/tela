@@ -74,9 +74,11 @@ every component:
 | `Variant`, `Size` | Choose among the looks of the recipe: `kit.Outline`, `kit.Ghost`, `kit.Destructive`; `kit.Sm`, `kit.Lg`, `kit.Icon`. |
 | Icons | Every icon a component draws is a `tela.Icon` field (`Button.Icon` and `IconEnd`, `Badge.Icon`, `Select.Icon`), so you use the set you like, such as [`icons/lucide`](Icons). Where shadcn draws an icon itself, the field has Lucide's as its default. |
 
-A struct component compares its fields to skip a build, so one given a func
-(`OnClick`) or a slice builds on every parent build. That is cheap, and
-`tela.UseCallback` makes it skippable when it matters.
+A struct component compares its fields to skip a build, and one with a func field
+(`OnClick`, set or not) or a slice cannot be compared, so it builds on every parent
+build. That is cheap. When it matters, put it in a component of your own whose fields
+can be compared: a [`tela.Callback`](Hooks#memoization-usememo-useonce-usecallback-useref)
+in place of the func.
 
 A kit component is a `tela.Node`, like any struct component: a function or a
 `Build` returns it as it is, `return kit.Button{...}`, and `Fragment` is only for
@@ -199,8 +201,10 @@ kit.Popover{
 ```
 
 The button you wrote is the one a screen reader finds, with its name and its tab
-stop. Set `Disabled` on the overlay, not on the trigger: the trigger props set
-`disabled` after the trigger's own.
+stop. `Disabled` on the overlay, or on a trigger of the kit, disables both. In a
+`TriggerFunc`, put a `Disabled` of the element after `p`, which sets `disabled` too.
+A `Loading` button opens nothing; `kit.LoadingTrigger` does the same for a busy
+element that is not a `kit.Button`.
 
 ## Customization, in three levels
 
@@ -289,8 +293,8 @@ kit.Field{Label: "Email", Description: "We never share it.", Error: errs.Email,
 
 `Input`, `Textarea`, `NumberInput`, `Select`, `DatePicker`, `DateRangePicker`, `ColorInput`,
 `Checkbox` and `Switch` take the field's id (a `ColorPicker` gives it to its hex
-field and is named by the label); a `RadioGroup` takes its description and invalid
-state (name it with `AriaLabel`, or with a `FieldSet` legend, below).
+field and is named by the label); a `RadioGroup` or a `ToggleGroup` is named by the
+label, and a `RadioGroup` takes the description and the invalid state too.
 `Orientation: kit.Horizontal` puts a checkbox or switch beside its label, the
 control first; `ControlAfter: true` puts it after the label and the description,
 as in shadcn's switch rows (a Vertical field ignores it).
@@ -304,7 +308,7 @@ kit.Field{Orientation: kit.Horizontal, ControlAfter: true, Class: "items-center 
 `LabelEnd` and `DescriptionEnd` are slots at the end of the label's line and of the
 description's (a link, a counter); `LabelContent` and `DescriptionContent` replace the
 text with rich content (`Label` and `Description` still name and describe the
-control). A `RadioGroup` or `ToggleGroup` inside a `Field` is named by its label.
+control).
 
 ```go
 kit.Field{Label: "Password", LabelEnd: kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto p-0", Text: "Forgot password?"},
@@ -458,8 +462,8 @@ In the rules it is `&o.Lines[i].Notes[j].Text`, and for a server
 
 ### A group of controls: `FieldSet`
 
-A `Field`'s label points at one control. To caption a group, such as a
-`RadioGroup` or a `ToggleGroup`, use `kit.FieldSet` (shadcn's FieldSet,
+A `Field`'s label is for one control. To caption several, or to give a
+`RadioGroup` or a `ToggleGroup` a legend, use `kit.FieldSet` (shadcn's FieldSet,
 FieldLegend and FieldDescription). It is a `group` named by its legend and
 described by its description; a `RadioGroup` or `ToggleGroup` inside takes its
 name from the legend, so it needs no `AriaLabel`.
@@ -489,6 +493,12 @@ toast := kit.UseToast()
 id := toast.Loading("Uploading...")
 go func() { upload(); toast.Success("Uploaded", kit.ToastReplace(id)) }()
 ```
+
+A toast takes options: `kit.ToastDescription` (a second line), `kit.ToastAction` (a
+button), `kit.ToastDuration` (4 seconds by default; `kit.ToastForever` keeps it),
+`kit.ToastOnDismiss` and `kit.ToastOnAutoClose`. The `Toaster` has the `Position`
+(`kit.ToastBottomRight` by default), the `Duration` of every toast, `VisibleToasts`
+(3 by default), `Expand` and `CloseButton`.
 
 ## The components
 
@@ -580,7 +590,10 @@ kit.Progress{Value: 62, AriaLabel: "Storage used"}
 A value that changes many times a second goes in a deferred form, read later
 than the component's build. `Progress.ValueFn` is read when the bar is painted
 and when the semantics tree is built, so a download or a tween moves the bar,
-and its `aria-valuenow`, without building anything. `ToggleGroup.ValueFn` (and
+and its `aria-valuenow`, without building anything. `Slider.ValueSource` takes the
+`tela.Value` that something else moves, such as the time of a player, and the knob
+follows it by repainting; `OnValueChange` stores in it what the user asks for.
+`ToggleGroup.ValueFn` (and
 `SelectedFn`) is read in the group's own build, so a choice kept in a
 `tela.Value` rebuilds the group and not the component that holds it; its
 `Indicator`, drawn in the item that is on, slides there with a `LayoutID`.
@@ -699,9 +712,9 @@ kit.ContextMenu[string]{AriaLabel: "Page", Class: "h-40 w-72", Children: Text("R
 ```
 
 `ContextMenu` and `Menubar` are drawn in the kit's look by default. `Native:
-kit.NativeOn` asks for the OS's own menu where the platform has one (Windows; a menu
-bar only on windows with a title bar of the OS) and keeps the drawn menu everywhere
-else; `tela.App{NativeMenus: true}` does it for every menu, and a menu's own `Native`
+kit.NativeOn` asks for the OS's own menu where the platform has one (a context menu on
+Windows and macOS; a window's menu bar only on Windows, with a title bar of the OS) and
+keeps the drawn menu everywhere else; `tela.App{NativeMenus: true}` does it for every menu, and a menu's own `Native`
 (`kit.NativeOn`, `kit.NativeOff`) wins. A native menu cannot show icons, the
 destructive color or `KeepOpen`. See
 [Desktop Integration](Desktop-Integration#native-menus).
@@ -734,8 +747,8 @@ window menu from it, and the buttons and fields you put in its `Leading`,
 `Children` and `Trailing` slots stay clickable. The window
 controls (minimize, maximize or restore, close) are real buttons with
 `h.WindowControl`, so they act on click with no handler, named "Minimize",
-"Maximize" (or "Restore" while the window is maximized) and "Close"; set the
-`...Label` fields to translate them.
+"Maximize" (or "Restore" while the window is maximized) and "Close"; your `i18n`
+catalogs translate these names, and `WindowControls` has a `...Label` field for each.
 
 ```go
 func Notes() tela.Node {
@@ -803,6 +816,11 @@ headers that are not sorted until the pointer is over them, and
 
 `Column.CellProps` puts props on a cell and `RowProps` on a whole row (a name, a
 handler: events from the row's cells reach it).
+
+A table builds every row. For thousands of them give `RowHeight`, the height of
+each row (37 in the default style), and a height to the table (`Class: "h-96"`):
+only the rows in view exist. The `Width` of its columns is then in px or `fr`, since
+they cannot follow their content, and none can be `Sticky`.
 
 ### Dates and color
 
@@ -882,9 +900,10 @@ return Div(Dir(f.Dir().String()),
 
 The texts kit shows or says by itself (the date pickers' placeholder and month
 buttons, a dialog's and a toast's close button, the alert dialog's Cancel and
-Continue, the buttons of a number field, the window controls, the video controls) are built-in labels
+Continue, the buttons of a number field, the color picker, the footnotes of a
+`Markdown`, the window controls, the video controls) are built-in labels
 ([`tela.Labels`](https://pkg.go.dev/github.com/kuronosu/tela#Labels)), in English
-until your `i18n` catalogs translate them. Each is also a field of its component
+until your `i18n` catalogs translate them. Most are also a field of their component
 (`Placeholder`, `CloseLabel`, `Cancel`, `Action`...). The gallery's **Internationalization** page
 shows catalogs, plurals and formats next to the date picker with its labels from the
 catalog (`tela dev --preview Internationalization ./examples/kit`), and the Language

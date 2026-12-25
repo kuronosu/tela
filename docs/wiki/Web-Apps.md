@@ -522,8 +522,8 @@ sends an empty line every 15 seconds when there is nothing to say. Sockets need
 the last lines above in nginx, and nothing in Caddy. Behind a proxy that does
 not pass them a call says so in its error; nothing else is tried in their place.
 A socket opens with a request of HTTP/1.1 of its own, also when the rest of the
-page goes over HTTP/2: `web.ListenAndServe` and an `http.Server` with TLS take
-both, and a proxy speaks HTTP/1.1 to the server.
+page goes over HTTP/2: an `http.Server` with TLS takes both, and
+`web.ListenAndServe`, to which a proxy speaks, has only HTTP/1.1.
 
 - **Under a path** (`example.com/blog/`), give the server
   `web.Configure(web.BasePath("/blog/"))` and have the proxy pass the path as it

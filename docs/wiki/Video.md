@@ -84,7 +84,7 @@ import.
 **H.264, HEVC and AAC** need no import: the system decodes them, on Windows, on macOS,
 [on Linux](#on-linux) and [in a browser](#in-a-browser). Windows has H.264 (of
 8 bits) and AAC, an N edition with its Media Feature Pack, and HEVC with "HEVC Video
-Extensions" from the Microsoft Store. Without a decoder they set `Err`, which says
+Extensions" from the Microsoft Store. Without a decoder for the picture `Err` says
 what is missing (`errors.Is(err, video.ErrUnsupported)`): files of your own play
 everywhere as VP9, `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`.
 
@@ -117,8 +117,9 @@ decodes them, 4.4 or later, if it is installed: `apt install ffmpeg`,
 `pacman -S ffmpeg`, and on Fedora the one of RPM Fusion for HEVC. Your program stays
 static, and one that opens no such file runs nothing.
 
-- **Without it** `Err` says that it has to be installed. An app in a Flatpak or a Snap
-  does not see the one of the system.
+- **Without it** `Err` says that it has to be installed; a video of another codec with
+  AAC sound plays silent, and a warning in development says so. An app in a Flatpak or
+  a Snap does not see the one of the system.
 - **A video is a process**, and its AAC sound another. They read and write pipes and get
   no file name and no network. They wait while the video is paused, and end with the
   player or the app. If one crashes the video goes on with another.

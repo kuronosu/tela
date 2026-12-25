@@ -380,8 +380,8 @@ return Div(s.Props, Class("w-64 p-4"),
   cross (nor come nearer than `MinStepsBetweenThumbs` steps), and values round
   to `Step` from `Min`.
 - Keys on a thumb: the arrows move it by one `Step` (by a page with Shift),
-  PageUp and PageDown by a page (a tenth of the range, rounded to a step), Home
-  and End to its limits. `Direction: "rtl"` mirrors a horizontal slider and its
+  PageUp and PageDown by a page (`PageSize`; a tenth of the range by default,
+  rounded to a step), Home and End to its limits. `Direction: "rtl"` mirrors a horizontal slider and its
   left and right arrows; a `"vertical"` slider has `Min` at the bottom.
 - `ThumbPercent(i)` (0 to 100, where React Aria's fractions go from 0 to 1) is
   made to be read in the paint-phase closure of the thumb, as above: dragging
@@ -403,6 +403,9 @@ return Div(p.Props, Class("h-2 w-64 overflow-hidden rounded-full bg-muted"),
 A `progressbar` or a `meter` role with `aria-valuenow`, `-valuemin`, `-valuemax`
 and `-valuetext` (the rounded percentage, "40%", unless `FormatValue`). A
 progress bar with `Indeterminate` has no value. `Percent` goes from 0 to 100.
+For a value that changes many times a second give `ValueFn`, which reads a
+`tela.Value`: the bar moves by repainting, with the result's `PercentFn` in a
+paint-phase closure, and nothing builds.
 
 ### How it differs from React Aria
 
@@ -565,7 +568,7 @@ zone and daylight saving time that a calendar day does not have, which is why
 the hooks do not use it.
 
 **State** follows the rule of the other controls. The selected date is
-uncontrolled when `Value` is nil (`DefaultValue: new(aria.Today())` starts
+uncontrolled when `Value` is nil (`DefaultValue: aria.Today()` starts
 it) and controlled when `Value` points to the app's state, which may refuse
 a change; `OnValueChange` is called for both. The focused date, the one with
 the tab stop, which decides the month on display, works the same with
@@ -660,9 +663,9 @@ func Popover(open bool) tela.Node {
   Floating UI's `middleware` array, and the order matters: `Offset` before
   `Flip` and `Shift`, `Arrow` last, `Size` after `Flip` and `Shift`.
 - `fl.Placement` is the placement after `Flip` chose one (`"top-start"`).
-  It reaches your build one frame after the position, so style with it
-  (origin of an animation, the arrow's rotation), and use the values below
-  for what must be right in the same frame.
+  Style with it (the origin of an animation, the arrow's rotation): when it
+  changes (a flip), your component builds again before that frame is shown. The
+  values below change with no build.
 
 ### Placement
 
@@ -898,8 +901,8 @@ pointer leaves, when the trigger is pressed (a pointer, or Enter or Space; other
 keys such as Shift or the arrows leave it open), when the focus leaves, and with Escape (which closes it before anything under it).
 Moving the pointer onto the tooltip keeps it open. The tooltips of a window
 are a group: opening one closes the others, and while one is open, or for
-`CloseDelay` after the last closed, the next one opens at once (the warm-up
-and cool-down). `Trigger: "focus"` ignores the pointer. A zero delay is the
+`CloseDelay` (at least 0.5 s) after the last closed, the next one opens at once
+(the warm-up and cool-down). `Trigger: "focus"` ignores the pointer. A zero delay is the
 default; `aria.NoDelay` is none. The tooltip's `TooltipProps` give it the
 `tooltip` role and make the trigger `aria-describedby` it (`h.AriaDescribedBy`).
 
@@ -1029,7 +1032,7 @@ and Space by itself). The options:
 | `SelectionBehavior` | `"toggle"` (default: a click toggles the item, so plain clicks build a multiple selection) or `"replace"` (a click selects only that item; Ctrl+click toggles, Shift+click selects a range; the arrow keys move the selection). |
 | `Selected`, `DefaultSelected`, `OnSelectionChange` | See above. |
 | `DisallowEmptySelection`, `DisallowSelectAll` | Keep one item selected; turn off Ctrl+A. |
-| `OnAction` | Called when an item is activated: Enter, a tap, or a click when nothing is selected (`"toggle"`) or the list does not select. With `"replace"` and a selection, a click selects and a double click or Enter runs the action. |
+| `OnAction` | Called when an item is activated with a click, a tap or Enter. In a list that selects with `"toggle"` they do it only while nothing is selected; after that they select. With `"replace"` a click selects, and a double click, a tap or Enter runs the action. |
 | `Orientation`, `Direction` | `"horizontal"` lists use the left and right arrows (swapped by `"rtl"`). |
 | `ShouldFocusWrap` | ArrowDown on the last item focuses the first. |
 | `ShouldFocusOnHover` | The mouse focuses the item it moves over. |
@@ -1301,8 +1304,9 @@ with the first item focused). A menu that opens with no point (a controlled
 `Open` the app sets, `SetOpen(true)`) is placed as the keys place it, or at
 `Position`. The event's default is prevented and its propagation stopped, so the
 innermost area wins. The result is shaped like `UseMenuTrigger`: `MenuProps`,
-`Open`, `FocusStrategy`, `SetOpen`, `Close`, `Ref`, `MenuRef`, plus `OpenAt(x, y)`
-and `Anchor`, the virtual rectangle that `AnchorRect` takes.
+`Open`, `FocusStrategy`, `SetOpen`, `Close`, `Ref`, `MenuRef`, plus `OpenAt(x, y)`,
+`Opening` (a number that changes each time the menu opens) and `Anchor`, the
+virtual rectangle that `AnchorRect` takes.
 `PopoverOptions()` fills `UsePopover` for it: anchored at the point, flipped and
 shifted to stay in the window.
 
@@ -1332,8 +1336,8 @@ mouse button (a right click too, as in Radix) and choosing an item close it, and
 the focus returns to where it was. The popover is not modal: a second right click
 on the area closes the menu and opens a new one at the new point, and a right
 click in another area opens that area's menu instead. A menu rendered in a
-`Presence` must get a new key at each opening (count them in `OnOpenChange`), or
-the exiting menu comes back without the focus. The long press opens the menu for
+`Presence` needs a new key at each opening, `tela.WithKey(NoteMenu{cm}, cm.Opening)`,
+or the exiting menu comes back without the focus. The long press opens the menu for
 a touch or a pen only, and a held mouse button clicks as usual (`NoLongPress`
 turns the gesture off).
 
@@ -1509,6 +1513,7 @@ selected item, and choosing an item sets it to that item's `TextValue`.
 | `AllowsEmptyCollection` | The list stays open when nothing matches, to show a "no results" message. |
 | `Disabled`, `ReadOnly` | The input and the button are inert; a read-only input never opens the list. |
 | `ShouldFocusWrap` | The arrows go around the ends. |
+| `AutoFocusFirst` | The first item is highlighted while nothing else is, so Enter chooses it with no arrow, as in a command palette. |
 | `AnchorRef`, `MatchWidth`, `Placement`, `Offset`, `Floating` | The popover is placed next to `AnchorRef` (the input by default; give the wrapper of the input and the button), as wide as it with `MatchWidth`. |
 | `Selected`, `DefaultSelected`, `OnSelectionChange`, `Open`, `DefaultOpen`, `OnOpenChange`, `TextValue`, `DisabledKeys`, `AriaLabel`, `Ref` | As above. |
 

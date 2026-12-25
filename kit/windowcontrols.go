@@ -230,8 +230,8 @@ func svgIcon(size int, shapes string) tela.Icon {
 // in it by themselves).
 //
 // Without a window, as in tela snapshot, the buttons draw and do nothing.
-// In a window with tela.App.TitleBarOverlay on macOS, the OS keeps its own
-// buttons over the content (State().TitleBarControls is the rectangle they
+// In a window with tela.App.TitleBarOverlay on macOS and Windows 11, the OS
+// keeps its own buttons over the content (State().TitleBarControls is the rectangle they
 // cover): the group then draws nothing, and [TitleBar] keeps their room
 // free.
 //

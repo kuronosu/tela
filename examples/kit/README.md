@@ -38,7 +38,7 @@ whole.
 | Restyling every component | `kit.StyleProvider` with `kit.DefaultStyle()` plus edits of class strings: the "Rounded" style, without copying any source | `styles.go` |
 | Navigation | A vertical `kit.Tabs` as the sidebar (one tab stop, arrows select) and package `router`: each page has a path, back works, and in a browser each has its address and title. Below 768 px the pages move to a menu | `gallery.go` (the window), `pages.go` (the list of pages and their paths) |
 | Dark mode | `tela.SetColorScheme`; with theme tokens no `dark:` class is needed | `gallery.go` |
-| Translation and right to left | `i18n.Provider` with embedded ICU catalogs (`locales/`), the root's direction from the locale, and kit's own English defaults replaced through its fields | `i18n.go`, `intl.go` |
+| Translation and right to left | `i18n.Provider` with embedded ICU catalogs (`locales/`), the root's direction from the locale, and the texts that kit says by itself translated by the same catalogs (`tela.*` messages) | `i18n.go`, `intl.go` |
 
 The calendars and date pickers pin "today" (`today` in `dates.go`) so that
 screenshots do not change from day to day. An app leaves `Today` unset.
@@ -54,7 +54,7 @@ TELA_UPDATE=1 CGO_ENABLED=0 go test -run TestGolden ./examples/kit   # then look
 ```
 
 The tests render every preview in both schemes with dev mode on, fail when a
-component of package `kit` has no page or a text lacks a translation
+component of package `kit` has no page (`kit_test.go`) or a text lacks a translation
 (`catalog_test.go`, `translated_test.go`), drive the gallery with the keyboard
 alone (`keyboard_test.go`), and check that pages left alone ask for no frames
 (`idle_test.go`).

@@ -89,14 +89,16 @@ const (
 	// SetMediaSession), as on a Linux session without a session bus or a
 	// Windows before 10: the hook does nothing.
 	MediaSessions
-	// Location: desktop.CurrentLocation and UseLocation, as on Windows and
-	// macOS, and on Linux without the portal.
+	// Location: desktop.CurrentLocation and UseLocation, as on Linux
+	// without the portal, and on macOS for a program whose bundle does not
+	// declare it (tela.Services).
 	Location
-	// Sharing: desktop.Share, as on every desktop and in Firefox.
+	// Sharing: desktop.Share, as on Linux and in Firefox.
 	Sharing
-	// WakeLocks: desktop.UseKeepAwake, as on every desktop.
+	// WakeLocks: desktop.UseKeepAwake, as on a Linux session where nothing
+	// keeps the screen on for an app.
 	WakeLocks
-	// Badges: desktop.SetBadge, as on every desktop and in Firefox.
+	// Badges: desktop.SetBadge, as in Firefox.
 	Badges
 )
 

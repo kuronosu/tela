@@ -340,7 +340,7 @@ func (x screens) Build() tela.Node {
 - When the data grows apart, so do its packages: `shop` and `staff`, each with its
   rules.
 - The views import `h` with a dot, so a type of their package cannot have the name of an
-  element or a prop (`Label`, `Section`, `Rows`). The compiler says so.
+  element or a prop (`Label`, `Form`, `Rows`). The compiler says so.
 
 ## Where everything else goes
 

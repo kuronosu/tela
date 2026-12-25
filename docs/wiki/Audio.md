@@ -131,13 +131,16 @@ and II), **Ogg Vorbis and Ogg Opus**. **AAC (`.m4a`, `.aac`) plays with the
 system's decoder**: on Windows (an N edition needs its Media Feature Pack), on
 macOS, on Linux with the [`ffmpeg` program](Video#on-linux) installed, and
 [in a browser](#in-a-browser). Without a decoder, and for WMA, the error is
-`audio.ErrUnsupported`. A file that does not open or decode sets
-`Player.Err` and calls `OnError`; `Play` tries again.
+`audio.ErrUnsupported`. A `Stream` of an `.m4a` needs its index first (ffmpeg's
+`-movflags +faststart`): another fails with `audio.ErrNotSeekable`. A file that
+does not open or decode sets `Player.Err` and calls `OnError`; `Play` tries again.
 
 `Player.Tags` is what the file says about itself: `Title`, `Artist`, `Album`,
 `Track` and `Cover`, the encoded image of its front cover, which `h.SrcBytes`
-shows. A short sound without a picture (the click of a button) is a player too:
-`Seek(0)` and `Play`.
+shows. An `.m4a` gives them without the `Cover`, and an `.aac` none; nor does an
+`.aac` say how much silence its encoder put before the sound, about 25 to 50 ms:
+use `.m4a` for a loop. A short sound without a picture (the click of a button) is
+a player too: `Seek(0)` and `Play`.
 
 Each player is a stream of its own, so the system mixes it with the others and
 with the other apps, and gives it its volume slider, named by `audio.Name`, the
@@ -260,8 +263,8 @@ them from one (a meter, a recognizer).
 The microphone is a permission:
 
 - **macOS**: declare why in `tela.App`: `Services: tela.Services{Microphone: "Record voice notes"}`.
-  Tela turns it into the `NSMicrophoneUsageDescription` and the entitlement; the
-  first use of the microphone without it ends the process.
+  Tela turns it into the `NSMicrophoneUsageDescription` and the entitlement. Without
+  it the call returns `audio.ErrPermission`, and the error says what to declare.
 - **Windows**: the user allows desktop apps in Settings, Privacy and security,
   Microphone. Without it the call returns `audio.ErrPermission`, and the error
   says to allow it there.
@@ -313,9 +316,7 @@ The same code plays on a page, over http too. What is different:
   (`audio.Live`) too. Over plain http, and in a browser without `AudioDecoder`
   (Safari before 26), the file is decoded whole when it loads: up to 256 MB of
   samples, 11 minutes in stereo at 48 kHz, and no `Stream` nor `Live`. Past that, and in a
-  browser without AAC, `Player.Err` says why (`audio.ErrUnsupported`). An `.aac`
-  does not say how much silence its encoder put before the sound, about 25 to
-  50 ms: use `.m4a` for a loop.
+  browser without AAC, `Player.Err` says why (`audio.ErrUnsupported`).
 
 ## Decoding and encoding
 

@@ -260,7 +260,8 @@ locale's Latin ones, as ICU does; an unknown or algorithmic system
 ## Tela's own texts
 
 Tela says a few texts by itself: the names of the window buttons, the color
-picker and its value texts, "Choose date" and "Pick a date", a dialog's close
+picker and its value texts, "Choose date" and "Pick a date", a calendar's
+arrows, a combobox's button, a dialog's close
 button, an alert dialog's Cancel and Continue, the buttons of a number field, the video player's controls,
 the footnotes of `kit.Markdown`, the toasts, message boxes and the standard menu items. Each is a built-in
 label with an ID and an English text ([`tela.Labels`](https://pkg.go.dev/github.com/kuronosu/tela#Labels)
@@ -332,11 +333,17 @@ The direction is not part of `i18n.Provider`: a Provider is a context
 without a box of its own, so it cannot lay anything out. Put the `Dir` on
 the element under it, as above.
 
-Not mirrored: `Dir` on an inline element inside a paragraph (`Span`,
-`Strong`, `A`) does not isolate its text from the paragraph's bidi
-ordering (write the Unicode isolates U+2067 RLI / U+2066 LRI ... U+2069 PDI
-in the text instead). `divide-x-*` is direction-aware: the line is on the
-inline end of each child, so in an `rtl` row it is on the left.
+`Dir` on an inline element inside a paragraph (`Span`, `Strong`, `A`)
+isolates its text, as in HTML: it is ordered by itself and does not
+reorder the words around it. Use it for a name or a number of unknown
+direction in a sentence:
+
+```go
+P(Text("Written by "), Span(Dir("auto"), Text(comment.Author)), Text(" (3 replies)"))
+```
+
+`divide-x-*` is direction-aware: the line is on the inline end of each
+child but the last, so in an `rtl` row it is on the left.
 
 The [`examples/kit`](https://github.com/kuronosu/tela/tree/main/examples/kit)
 gallery switches between English, Spanish and Arabic, right to left included:

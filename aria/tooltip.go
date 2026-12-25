@@ -34,7 +34,8 @@ type TooltipTriggerOptions struct {
 	// tooltip opens: [DefaultTooltipDelay] when zero, none with [NoDelay].
 	// A tooltip opened by the keyboard focus has no delay, and neither
 	// does one that opens while another tooltip is open or closed less than
-	// CloseDelay ago (React Aria's warm-up and cool-down).
+	// its CloseDelay ago, or less than [DefaultTooltipCloseDelay] when that
+	// is longer (React Aria's warm-up and cool-down).
 	Delay time.Duration
 	// CloseDelay is how long the tooltip stays after the pointer leaves:
 	// [DefaultTooltipCloseDelay] when zero, none with [NoDelay]. Moving to
@@ -203,7 +204,8 @@ func delayOf(d, def time.Duration) time.Duration {
 //
 // The tooltips of a window behave as a group: opening one closes the
 // others, and while one is open, or one closed less than
-// [DefaultTooltipCloseDelay] ago, the next one opens at once. The delays
+// [DefaultTooltipCloseDelay] ago (its CloseDelay when longer), the next one
+// opens at once. The delays
 // run on the frame clock, with no goroutine, so an idle window with a
 // tooltip pending or open asks for no frames.
 func UseTooltipTrigger(o TooltipTriggerOptions) TooltipTriggerResult {

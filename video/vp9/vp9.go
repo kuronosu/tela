@@ -8,8 +8,8 @@
 // pure Go with Go assembly for amd64, arm64 and riscv64; building with
 // -tags noasm gives pure Go. It decodes all four profiles: 4:2:0, 4:2:2,
 // 4:4:0 and 4:4:4, in 8, 10 and 12 bits, in the studio or the full range,
-// with BT.601, BT.709, BT.2020 or sRGB colors. See package codecs for the
-// size and the speed.
+// with BT.601, BT.709 or BT.2020 colors. A stream in sRGB decodes, but shows
+// wrong colors. See package codecs for the size and the speed.
 package vp9
 
 import (

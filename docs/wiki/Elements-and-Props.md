@@ -138,8 +138,8 @@ it moves. The key is a comparable value, such as an item ID (not its index
 when the list reorders): `Key` is generic, so a slice or a map does not
 compile. Dev mode warns about a list of two or more nodes without keys and
 about duplicate keys among siblings, once per call site of the `Map` that made
-the list. A component or fragment cannot take the `Key` prop; use
-[`tela.WithKey`](https://pkg.go.dev/github.com/kuronosu/tela#WithKey), which also keys a struct component and makes a node of it:
+the list. A struct component has no props to put the `Key` in; use
+[`tela.WithKey`](https://pkg.go.dev/github.com/kuronosu/tela#WithKey), which keys it, or any node already built:
 
 ```go
 Map(cards, func(c CardData) tela.Node { return tela.WithKey(Card{Title: c.Title}, c.ID) })

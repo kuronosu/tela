@@ -514,7 +514,7 @@ func (a *App) Registrations() []Registration {
 	return out
 }
 
-// HoldAssociation plays another application, named other, holding a: the
+// HoldAssociation plays another application, named other, holding as: the
 // app's desktop.Register of it fails with desktop.ErrAssociationTaken
 // unless it passes desktop.Replace. "" releases it.
 func (a *App) HoldAssociation(as desktop.Association, other string) {

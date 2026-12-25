@@ -58,8 +58,9 @@ type WindowState struct {
 	// opaque (X11 without a compositing manager, which may start or stop
 	// while the window is open: the state changes with it).
 	Transparent bool
-	// HasPosition reports whether Position is known: on X11 and Win32 (and
-	// headless once the app placed the window), never on Wayland.
+	// HasPosition reports whether Position is known: on X11, Win32 and macOS,
+	// for the boxes of a browser's page (and headless once the app placed the
+	// window), never on Wayland.
 	HasPosition bool
 	// Position is the top-left of the content area in the OS's desktop
 	// coordinates: physical pixels of the Win32 virtual screen and the X11

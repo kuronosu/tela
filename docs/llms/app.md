@@ -101,7 +101,7 @@ func (p Profile) Build() tela.Node {
 }
 ```
 
-OpenID Connect: `Issuer: "https://…"` replaces the URLs. Tests sign in against `oauth/oauthtest`.
+OpenID Connect: `Issuer: "https://…"` replaces the URLs. Tests use `oauth/oauthtest`.
 
 ## Updates (`tela/update`)
 
@@ -124,7 +124,7 @@ var updates = update.Config{
 func UpdateBanner() tela.Node {
 	up := update.UseUpdate(updates) // once per app
 	if up.Status != update.Ready {
-		return nil // Update is nil
+		return nil // Update may be nil
 	}
 	return Div(Class("flex items-center gap-3 p-2"),
 		Textf("Version %s is ready.", up.Update.Version),

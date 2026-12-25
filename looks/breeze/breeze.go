@@ -1,7 +1,7 @@
 // Package breeze is the look of KDE (Breeze, Plasma 6): a flat toolbar with
 // highlight-framed hovers, a breadcrumb field, a Places panel with category
 // headings, a solid 3DAEE9 selection with white text, 5 px radii, and a slim
-// slider. The font is Noto Sans; the embedded Inter is the fallback.
+// slider. The font is Noto Sans, or the system's where it is not installed.
 //
 // The tokens beyond kit's are the ones of package looks: field is the text
 // field, and selection the solid highlight that Breeze gives every selected

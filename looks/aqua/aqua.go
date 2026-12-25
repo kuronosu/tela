@@ -39,8 +39,8 @@
 // Glass is a backdrop blur, a translucent fill, a light 1 px edge and an inset
 // highlight along the top. Tela does not refract: the light bending at the
 // edges of Apple's glass, its lensing and its adaptive tint are not drawn.
-// The font is Inter and the icons Lucide's (the app's), never Apple's San
-// Francisco and SF Symbols, and no other asset of Apple's is used.
+// The look asks for the font Inter, and where it is not installed the system's
+// takes its place; the icons are the app's. It has no asset of Apple's.
 //
 // Glass costs a backdrop blur for each piece, on every frame in
 // which what is behind it changes; the blur is cached while its input does not

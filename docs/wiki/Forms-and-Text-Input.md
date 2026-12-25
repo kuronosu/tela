@@ -4,7 +4,9 @@
 browser's: typing, arrows and Ctrl+arrows, Home and End, Backspace and Delete,
 Ctrl+A, undo and redo (Ctrl+Z, Ctrl+Y), the clipboard, mouse selection (click,
 drag, double and triple click) and input methods (IME) for Japanese, Chinese
-and Korean (on Wayland, X11 through XIM, Windows, macOS and in browsers). [`Form`](https://pkg.go.dev/github.com/kuronosu/tela/h#Form) groups fields and submits on Enter, and [`Label`](https://pkg.go.dev/github.com/kuronosu/tela/h#Label) names a
+and Korean (on Wayland, X11 through XIM, Windows, macOS and in browsers). On a
+Mac the keys are the Mac's: Option+arrows and Command+arrows, Command+A,
+Command+Z and Command+Shift+Z, and Home and End scroll. [`Form`](https://pkg.go.dev/github.com/kuronosu/tela/h#Form) groups fields and submits on Enter, and [`Label`](https://pkg.go.dev/github.com/kuronosu/tela/h#Label) names a
 field and focuses it when clicked.
 
 Fields have Tailwind's Preflight defaults: no border, padding or background
@@ -40,7 +42,9 @@ Written out, the same field is
 `Bind` also takes a `func(string)` in place of the setter, so a reducer's
 `Dispatcher` can bind: `Bind(form.Email, func(s string) { d.Dispatch(setEmail(s)) })`.
 After every event the field shows `Value` again unless your handler changed it,
-which is also how you restrict input.
+which is also how you restrict input. A `Value` without an `OnChange` never
+changes: dev mode warns when the user types in it. Give a field that only shows
+its value `ReadOnly`.
 
 ## Uncontrolled fields
 

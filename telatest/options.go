@@ -372,8 +372,8 @@ func (c config) devMode() bool { return core.ResolveDev(&c.dev) }
 // mode by default, as a development build of an app does: unknown
 // classes, roles, input types and easings, hooks called in another order
 // or outside their component, and the dev warnings (lists without keys,
-// nil dependencies, a Value read while changes are queued, a Label
-// without a control...) are reported. With [Mount], a dev error (an
+// dependencies that cannot be compared, a Value read while changes are
+// queued, a Label without a control...) are reported. With [Mount], a dev error (an
 // unknown class, an image that cannot be loaded) fails the test at the
 // action that caused it unless [AllowDev] lists it, a dev panic fails it
 // as any panic does, and a warning is a test log line; with [Render] and

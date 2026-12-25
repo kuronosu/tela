@@ -12,7 +12,7 @@
 //	    Root:  Terminal(),
 //	})
 //
-// With it, font-mono (and code, kbd and pre) and the generic names
+// With it, font-mono (and the text of an h.Code) and the generic names
 // ui-monospace and monospace draw JetBrains Mono. It can also be used by
 // name, font-['JetBrains_Mono'].
 //

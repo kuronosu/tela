@@ -349,7 +349,7 @@ Module dependencies (ARCHITECTURE §2), not vendored. The modules with a section
 |---|---|---|---|
 | `golang.org/x/sys` | v0.46.0 (v0.49.0 in `examples/notes` and `examples/texture`) | BSD-3-Clause, Copyright 2009 The Go Authors | system calls |
 | `golang.org/x/image` | v0.23.0 | BSD-3-Clause, Copyright 2009 The Go Authors | image decoders, font utilities |
-| `github.com/ebitengine/purego` | v0.11.2 | Apache-2.0, Copyright The Ebitengine Authors | `internal/darwin`, `internal/platform/cocoa`, `internal/audio/device/coreaudio`, `internal/vk` (build tag `telagpu`), `examples/texture` |
+| `github.com/ebitengine/purego` | v0.11.2 | Apache-2.0, Copyright The Ebitengine Authors | `internal/darwin`, `internal/platform/cocoa`, `internal/audio/device/coreaudio`, `internal/camera/device/avf`, `internal/gamepad/gamecontroller`, `internal/video/videotoolbox`, `internal/video/audiotoolbox`, `internal/vk` (build tag `telagpu`), `examples/texture` |
 | `github.com/godbus/dbus/v5` | v5.2.4 | BSD-2-Clause, Copyright (c) 2013 Georg Reinke, Google | Linux desktop services and accessibility |
 
 ## golang.org/x/text (dependency)

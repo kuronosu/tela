@@ -41,8 +41,8 @@ jobs:
           CGO_ENABLED: "0"
         run: go run ./internal/gate -tests=false
       - name: GPU backend tests (build tag telagpu, ADR-281)
-        # Without a GPU the device tests skip; the binding layouts, the
-        # encoder and core's GPU logic against fake devices still run.
+        # Without a GPU the device tests skip; the binding layouts and the
+        # encoder still run. Core's GPU tests do not run here.
         env:
           CGO_ENABLED: "0"
         run: go test -tags telagpu ./internal/vk/... ./internal/gfx/gpu/...

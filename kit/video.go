@@ -267,7 +267,7 @@ type videoCtl struct {
 // Every text and icon can be replaced (Labels, Icons), and the look is
 // Style.Video.
 type Video struct {
-	// Player is the player to show and drive: the *videoCtl of
+	// Player is the player to show and drive: the *video.Player of
 	// video.UsePlayer. Required: a nil one panics in dev mode.
 	Player VideoPlayer
 	// Title names the player for assistive technologies ("Video" by

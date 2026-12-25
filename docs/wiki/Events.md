@@ -43,8 +43,8 @@ default, as React Aria does.)
   `pointer-events-none` and invisible elements.
 - Events **bubble** from the target to the root, calling each ancestor's
   handler. `StopPropagation()` stops that. `OnMouseEnter`, `OnMouseLeave`,
-  `OnPointerEnter`, `OnPointerLeave`, `OnLongPress`, `OnPointerLockChange`, the drag
-  handlers and `OnScroll` do not bubble.
+  `OnPointerEnter`, `OnPointerLeave`, `OnLongPress`, `OnPointerLockChange`,
+  `OnDragStart`, `OnDrag`, `OnDragEnd` and `OnScroll` do not bubble.
 - A [`Disabled`](https://pkg.go.dev/github.com/kuronosu/tela/h#Disabled) element and its descendants receive no pointer events.
 - `PreventDefault()` cancels Tela's default action for the event (the focus
   move of Tab, the scroll of a wheel notch, the text a key types). Which
@@ -96,7 +96,7 @@ mousedown, pointerup, mouseup, click.
 | `Button`, `Buttons` | The button that changed ([`tela.MouseButtonLeft`](https://pkg.go.dev/github.com/kuronosu/tela#MouseButtonLeft), [`tela.MouseButtonRight`](https://pkg.go.dev/github.com/kuronosu/tela#MouseButtonRight), [`tela.MouseButtonMiddle`](https://pkg.go.dev/github.com/kuronosu/tela#MouseButtonMiddle)...) and the set held; `e.Buttons.Has(tela.MouseButtonLeft)` |
 | `Shift`, `Ctrl`, `Alt`, `Meta` | Modifier keys (`Meta` is the Windows, Command or Super key) |
 | `ClickCount` | 1 for a click, 2 for the second click of a double click |
-| `Kind`, `PointerID`, `Pressure`, `IsPrimary` | On a `PointerEvent`: [`tela.PointerMouse`](https://pkg.go.dev/github.com/kuronosu/tela#PointerMouse), [`tela.PointerTouch`](https://pkg.go.dev/github.com/kuronosu/tela#PointerTouch) or [`tela.PointerPen`](https://pkg.go.dev/github.com/kuronosu/tela#PointerPen), and the pointer's identity |
+| `Kind`, `PointerID`, `Pressure`, `IsPrimary` | On a `PointerEvent`: [`tela.PointerMouse`](https://pkg.go.dev/github.com/kuronosu/tela#PointerMouse), [`tela.PointerTouch`](https://pkg.go.dev/github.com/kuronosu/tela#PointerTouch) or [`tela.PointerPen`](https://pkg.go.dev/github.com/kuronosu/tela#PointerPen), and the pointer's identity. `Pressure` is 0.5 while a button is held and 0 otherwise: the force of a pen or a finger is not read |
 
 ```go
 func Tab(title string, closeTab func()) tela.Node {
@@ -450,8 +450,8 @@ Div(Class("touch-none"), OnPointerDown(down), OnPointerMove(move), OnPointerUp(u
 A finger selects text as in the browser of a phone:
 
 - A long press selects the word under it, and moving on selects more. In an
-  element with `OnLongPress`, `OnContextMenu` or `h.Draggable`, in a link and in
-  a button it does what they do.
+  element with `OnLongPress`, `OnContextMenu`, `h.Draggable` or a drag handler, in
+  a link and in a button it does what they do.
 - Two handles move the ends of the selection, and a menu has Cut, Copy, Paste and
   Select All. A tap in a field puts the caret there, with a handle of its own,
   and a double tap selects a word.

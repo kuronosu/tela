@@ -127,7 +127,7 @@ func UseDrag() Drag {
 }
 ```
 
-- [`tela.WithKey`](https://pkg.go.dev/github.com/kuronosu/tela#WithKey) keys a component or fragment, which cannot take the [`Key`](https://pkg.go.dev/github.com/kuronosu/tela/h#Key) prop.
+- [`tela.WithKey`](https://pkg.go.dev/github.com/kuronosu/tela#WithKey) keys a struct component, which has no props to put the [`Key`](https://pkg.go.dev/github.com/kuronosu/tela/h#Key) in, or any node already built.
   Both take a comparable key: a slice or a map does not compile.
 
 ## State: UseState
@@ -257,13 +257,18 @@ Two variants save the boilerplate of common effects:
 [`tela.UseUpdateEffect`](https://pkg.go.dev/github.com/kuronosu/tela#UseUpdateEffect) skips the first build, to react to changes only:
 
 ```go
-func ThemeSaver(theme string, save func(string)) tela.Node {
-	tela.UseEffectDo(func() { fmt.Println("the theme is", theme) }, theme)
+type ThemeSaver struct {
+	Theme string
+	Save  func(string)
+}
+
+func (s ThemeSaver) Build() tela.Node {
+	tela.UseEffectDo(func() { fmt.Println("the theme is", s.Theme) }, s.Theme)
 	tela.UseUpdateEffect(func() func() {
-		save(theme) // not on mount: only when the theme changes
+		s.Save(s.Theme) // not on mount: only when the theme changes
 		return nil
-	}, theme)
-	return Text(theme)
+	}, s.Theme)
+	return Text(s.Theme)
 }
 ```
 
@@ -314,14 +319,19 @@ must return soon after the context is done, and change the UI only through
 what is safe from any goroutine (a `Setter`, a `Value`, `tela.Post`):
 
 ```go
-func Results(query string, search func(context.Context, string) []string) tela.Node {
+type Results struct {
+	Query  string
+	Search func(context.Context, string) []string
+}
+
+func (p Results) Build() tela.Node {
 	found, setFound := tela.UseState([]string(nil))
 	tela.UseGo(func(ctx context.Context) {
-		r := search(ctx, query)
+		r := p.Search(ctx, p.Query)
 		if ctx.Err() == nil { // a newer query did not cancel this one
 			setFound.Set(r)
 		}
-	}, query)
+	}, p.Query)
 	return Div(Map(found, func(s string) tela.Node { return P(Key(s), Text(s)) }))
 }
 ```
@@ -341,10 +351,15 @@ returns a value once it has stopped changing for a while, so a search box asks
 the server when the user pauses, not on every key:
 
 ```go
-func Search(query string, search func(context.Context, string) ([]string, error)) tela.Node {
-	settled := tela.UseDebounced(query, 300*time.Millisecond)
+type Hits struct {
+	Query  string
+	Search func(context.Context, string) ([]string, error)
+}
+
+func (p Hits) Build() tela.Node {
+	settled := tela.UseDebounced(p.Query, 300*time.Millisecond)
 	hits := tela.UseAsync(func(ctx context.Context) ([]string, error) {
-		return search(ctx, settled)
+		return p.Search(ctx, settled)
 	}, settled)
 
 	switch {
@@ -369,16 +384,21 @@ type Todo struct {
 	Text string
 }
 
-func Filtered(todos []Todo, query string) tela.Node {
+type Filtered struct {
+	Todos []Todo
+	Query string
+}
+
+func (f Filtered) Build() tela.Node {
 	visible := tela.UseMemo(func() []Todo {
 		var out []Todo
-		for _, t := range todos {
-			if strings.Contains(strings.ToLower(t.Text), strings.ToLower(query)) {
+		for _, t := range f.Todos {
+			if strings.Contains(strings.ToLower(t.Text), strings.ToLower(f.Query)) {
 				out = append(out, t)
 			}
 		}
 		return out
-	}, len(todos), query)
+	}, len(f.Todos), f.Query)
 
 	return Map(visible, func(t Todo) tela.Node { return Div(Key(t.ID), Text(t.Text)) })
 }
@@ -503,7 +523,9 @@ activation behavior too, so a `Button` in a `Form` submits it), [`ElementRef.Bou
 [`ElementRef.ScrollToIndex`](API-Reference-tela#func-elementref-scrolltoindex), and, for text fields, [`ElementRef.Value`](API-Reference-tela#func-elementref-value),
 [`ElementRef.Select`](API-Reference-tela#func-elementref-select), [`ElementRef.SetSelectionRange`](API-Reference-tela#func-elementref-setselectionrange) and
 [`ElementRef.SelectionRange`](API-Reference-tela#func-elementref-selectionrange). [`ElementRef.RequestPointerLock`](API-Reference-tela#func-elementref-requestpointerlock)
-locks the mouse for a [game or a camera](Events#games-and-cameras). The scroll methods are explained in
+locks the mouse for a [game or a camera](Events#games-and-cameras), with
+[`ElementRef.ExitPointerLock`](API-Reference-tela#func-elementref-exitpointerlock) and
+[`ElementRef.PointerLocked`](API-Reference-tela#func-elementref-pointerlocked). The scroll methods are explained in
 [Scrolling and VirtualList](Scrolling-and-VirtualList) and the text ones in
 [Forms and Text Input](Forms-and-Text-Input).
 
@@ -613,6 +635,16 @@ The other system settings have hooks of the same kind:
 [`tela.UseAccentColor`](https://pkg.go.dev/github.com/kuronosu/tela#UseAccentColor)
 (the user's accent color, and whether there is one). See
 [Styling](Styling#fingers-and-mice) and the section after it.
+
+[`tela.UseTheme`](https://pkg.go.dev/github.com/kuronosu/tela#UseTheme) returns the
+[theme](Theming), and [`tela.UseWindow`](https://pkg.go.dev/github.com/kuronosu/tela#UseWindow)
+the window of the component ([Windows and Desktop](Windows-and-Desktop), with the hooks
+that answer a request to close it). A library of components also has
+[`tela.UseLabels`](https://pkg.go.dev/github.com/kuronosu/tela#UseLabels) (Tela's own
+texts in the app's language),
+[`tela.UseNativeMenus`](https://pkg.go.dev/github.com/kuronosu/tela#UseNativeMenus) and
+[`tela.UsePlatformKeys`](https://pkg.go.dev/github.com/kuronosu/tela#UsePlatformKeys)
+(whether to write a shortcut as ⌘N or Ctrl+N).
 
 [`tela.UseDirection`](https://pkg.go.dev/github.com/kuronosu/tela#UseDirection) returns the writing direction at the component's position,
 `"ltr"` or `"rtl"`: the `Dir` of the nearest element above it that has one

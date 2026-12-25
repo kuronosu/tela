@@ -172,7 +172,8 @@ type ToggleGroup[K comparable] struct {
 	Direction string
 	// Disabled disables every item.
 	Disabled bool
-	// AriaLabel names the group; without it a [FieldSet]'s legend does.
+	// AriaLabel names the group; without it the label of a [Field] or the
+	// legend of a [FieldSet] around it does.
 	AriaLabel string
 	// Class is added after the recipe's classes; ItemClass is added to every
 	// item.

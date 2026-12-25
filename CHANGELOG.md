@@ -223,6 +223,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Videos and MP4 sound: a file with several edits, or several sample entries, plays whole; seeks in a fragmented MP4 read only the fragments around the place when it has an index; its `Duration` is known without one; and the sound of a file no longer reads its picture too.
 - A Matroska or WebM file goes on at its next cluster after damage, and one without a duration, such as a live recording, tells it.
 - `visible` and `invisible` on a `Span` inside a text follow CSS: a visible one in an invisible paragraph shows and takes the pointer, and an invisible one hides its text and underline too, not only its background.
+- Documentation checked against the code: the README, the guides, `docs/llms.txt` and its recipes, the help of the `tela` command and the doc comments. Four samples of the Hooks guide panicked as they were written, and one of the Testing guide did not compile.
 
 ## [0.14.17] - 2026-12-24
 

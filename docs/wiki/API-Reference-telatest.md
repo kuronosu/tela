@@ -203,7 +203,7 @@ The window's clock is manual: it starts at zero and moves only when the app wait
 
 ### Goldens and snapshots
 
-[`App.Golden`](#func-app-golden) compares the window's pixels with testdata/\<name\>, bit by bit unless a [`Tolerance`](#func-tolerance) is given (Tela renders the same pixels on every platform); [`App.GoldenScales`](#func-app-goldenscales) makes one golden per display scale. TELA_UPDATE=1 go test regenerates goldens. [`App.AriaSnapshot`](#func-app-ariasnapshot) returns the YAML that `tela inspect` prints, and [`App.ExpectAria`](#func-app-expectaria) and [`App.AriaGolden`](#func-app-ariagolden) compare it.
+[`App.Golden`](#func-app-golden) compares the window's pixels with testdata/\<name\>, bit by bit unless a [`Tolerance`](#func-tolerance) is given (Tela renders the same pixels on every platform); [`App.GoldenScales`](#func-app-goldenscales) makes one golden per display scale. TELA_UPDATE=1 go test regenerates goldens. [`App.AriaSnapshot`](#func-app-ariasnapshot) returns the YAML that `tela inspect` prints, without its \[src=...\], and [`App.ExpectAria`](#func-app-expectaria) and [`App.AriaGolden`](#func-app-ariagolden) compare it.
 
 ### Debug overlays
 
@@ -289,7 +289,7 @@ MacTitleBarControls is the rectangle of macOS's window buttons (the traffic ligh
 func AriaSnapshot(root tela.Component, opts ...Option) (yaml string, err error)
 ```
 
-AriaSnapshot mounts root and returns its semantics tree as a Playwright aria snapshot, without a trailing newline: the YAML `tela inspect --aria` prints.
+AriaSnapshot mounts root and returns its semantics tree as a Playwright aria snapshot, without a trailing newline: the YAML `tela inspect --aria` prints, without its \[src=...\].
 
 **Example**
 
@@ -401,7 +401,7 @@ fmt.Println(app.AriaSnapshot())
 func MountApp(tb testing.TB, app tela.App, opts ...Option) *App
 ```
 
-MountApp shows app.Root in a headless window configured like the app, the way [`tela.Main`](API-Reference-tela#func-main) shows it in a real one, and returns the running app. The size, root class, color scheme, theme, class aliases, scrollbar and scroll settings and Dev of the app apply (see [`FromApp`](#func-fromapp)), and so do the fields of the OS window: Title, AppID, the size limits, FixedSize, Frameless, AlwaysOnTop, Hidden, Icon, Placement and OnClose (see [`Title`](#func-title), [`MinSize`](#func-minsize), [`Frameless`](#func-frameless), [`StartHidden`](#func-starthidden), [`Placement`](#func-placement) and [`OnClose`](#func-onclose), the options that set them by hand). A Hidden app starts with its window hidden, and without an OnClose the app quits when its main window is asked to close ([`App.RequestClose`](#func-app-requestclose), [`App.ExpectQuit`](#func-app-expectquit)). The options override all of them. It fails the test when app.Root is nil.
+MountApp shows app.Root in a headless window configured like the app, the way [`tela.Main`](API-Reference-tela#func-main) shows it in a real one, and returns the running app. The size, root class, color scheme, theme, class aliases, fonts, scrollbar and scroll settings and Dev of the app apply (see [`FromApp`](#func-fromapp)), and so do the fields of the OS window: Title, AppID, the size limits, FixedSize, Frameless, TitleBarOverlay, Transparent, AlwaysOnTop, Hidden, Icon, TitleBar, Backdrop, Placement, OnClose and OnQuit (see [`Title`](#func-title), [`MinSize`](#func-minsize), [`Frameless`](#func-frameless), [`StartHidden`](#func-starthidden), [`Placement`](#func-placement) and [`OnClose`](#func-onclose), the options that set them by hand). A Hidden app starts with its window hidden, and without an OnClose the app quits when its main window is asked to close ([`App.RequestClose`](#func-app-requestclose), [`App.ExpectQuit`](#func-app-expectquit)). The options override all of them. It fails the test when app.Root is nil.
 
 ```go
 var App = tela.App{Title: "Notes", Width: 900, Height: 600, Root: Notes()}
@@ -594,7 +594,7 @@ AppMenuItems returns the items the app gave macOS's app menu (desktop.AppMenuBar
 func (a *App) AriaGolden(name string)
 ```
 
-AriaGolden compares the app's aria snapshot, with a final newline (what `tela inspect` prints), with the text file testdata/\<name\> (TELA_UPDATE=1 writes it). Use it for snapshots too long to write in the test; [`App.ExpectAria`](#func-app-expectaria) is better for short ones.
+AriaGolden compares the app's aria snapshot ([`App.AriaSnapshot`](#func-app-ariasnapshot)), with a final newline, with the text file testdata/\<name\> (TELA_UPDATE=1 writes it). Use it for snapshots too long to write in the test; [`App.ExpectAria`](#func-app-expectaria) is better for short ones.
 
 #### func (*App) AriaSnapshot
 
@@ -602,7 +602,7 @@ AriaGolden compares the app's aria snapshot, with a final newline (what `tela in
 func (a *App) AriaSnapshot() string
 ```
 
-AriaSnapshot returns the app's semantics tree as a Playwright aria snapshot, the YAML that `tela inspect` prints, without a trailing newline, after settling the app (under [`NoSettle`](#func-nosettle), handling only the work due: running animations stay where they are). For a counter:
+AriaSnapshot returns the app's semantics tree as a Playwright aria snapshot, the YAML that `tela inspect` prints without its \[src=...\] ([`App.AriaSnapshotSources`](#func-app-ariasnapshotsources) has them) nor a trailing newline, after settling the app (under [`NoSettle`](#func-nosettle), handling only the work due: running animations stay where they are). For a counter:
 
 ```go
 snap := app.AriaSnapshot()
@@ -1646,7 +1646,7 @@ HoldAppEntry plays another program's desktop entry of the app ID id (a package's
 func (a *App) HoldAssociation(as desktop.Association, other string)
 ```
 
-HoldAssociation plays another application, named other, holding a: the app's desktop.Register of it fails with desktop.ErrAssociationTaken unless it passes desktop.Replace. "" releases it.
+HoldAssociation plays another application, named other, holding as: the app's desktop.Register of it fails with desktop.ErrAssociationTaken unless it passes desktop.Replace. "" releases it.
 
 #### func (*App) Hover
 
@@ -3528,14 +3528,16 @@ const (
     // SetMediaSession), as on a Linux session without a session bus or a
     // Windows before 10: the hook does nothing.
     MediaSessions
-    // Location: desktop.CurrentLocation and UseLocation, as on Windows and
-    // macOS, and on Linux without the portal.
+    // Location: desktop.CurrentLocation and UseLocation, as on Linux
+    // without the portal, and on macOS for a program whose bundle does not
+    // declare it (tela.Services).
     Location
-    // Sharing: desktop.Share, as on every desktop and in Firefox.
+    // Sharing: desktop.Share, as on Linux and in Firefox.
     Sharing
-    // WakeLocks: desktop.UseKeepAwake, as on every desktop.
+    // WakeLocks: desktop.UseKeepAwake, as on a Linux session where nothing
+    // keeps the screen on for an app.
     WakeLocks
-    // Badges: desktop.SetBadge, as on every desktop and in Firefox.
+    // Badges: desktop.SetBadge, as in Firefox.
     Badges
 )
 ```
@@ -4747,7 +4749,7 @@ NoCompositing plays a desktop that cannot show transparency, as X11 without a co
 func NoDev() Option
 ```
 
-NoDev turns dev mode off. Apps and the headless entry points run in dev mode by default, as a development build of an app does: unknown classes, roles, input types and easings, hooks called in another order or outside their component, and the dev warnings (lists without keys, nil dependencies, a Value read while changes are queued, a Label without a control...) are reported. With [`Mount`](#func-mount), a dev error (an unknown class, an image that cannot be loaded) fails the test at the action that caused it unless [`AllowDev`](#func-allowdev) lists it, a dev panic fails it as any panic does, and a warning is a test log line; with [`Render`](#func-render) and the other entry points, errors and warnings go to standard error.
+NoDev turns dev mode off. Apps and the headless entry points run in dev mode by default, as a development build of an app does: unknown classes, roles, input types and easings, hooks called in another order or outside their component, and the dev warnings (lists without keys, dependencies that cannot be compared, a Value read while changes are queued, a Label without a control...) are reported. With [`Mount`](#func-mount), a dev error (an unknown class, an image that cannot be loaded) fails the test at the action that caused it unless [`AllowDev`](#func-allowdev) lists it, a dev panic fails it as any panic does, and a warning is a test log line; with [`Render`](#func-render) and the other entry points, errors and warnings go to standard error.
 
 Use NoDev to test what a release build does. The checks of the node constructors (h.If with a struct component, Role, Type, Dir...) follow the app's dev mode when they run while a component builds, as in a function given to [`MountFunc`](#func-mountfunc); a node built outside any build (the root passed to [`Mount`](#func-mount) in the test's body) follows the process default, which is on in a test binary. TELA_DEV=1 or TELA_DEV=0 in the environment overrides both NoDev and the default.
 

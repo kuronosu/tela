@@ -238,7 +238,7 @@ func (p StyleProvider) Build() tela.Node {
 //
 //	func (b Banner) Build() tela.Node {
 //	    s := kit.UseStyle()
-//	    return h.Div(cls(s.Card.Root, "bg-accent"), b.Children)
+//	    return h.Div(h.Class(s.Card.Root, "bg-accent"), b.Children)
 //	}
 func UseStyle() *Style { return tela.UseContext(styleCtx) }
 

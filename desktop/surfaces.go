@@ -37,9 +37,10 @@ import (
 //	}}
 //
 // Where the desktop has no such service (a macOS program outside a
-// bundle) the error wraps [ErrUnsupported]. Under tela dev the program is
-// a temporary build, which must not start at login: turning it on returns
-// an error wrapping [ErrDevExecutable].
+// bundle, a Windows one in an MSIX package) the error wraps
+// [ErrUnsupported]. Under tela dev the program is a temporary build, which
+// must not start at login: turning it on returns an error wrapping
+// [ErrDevExecutable].
 func SetStartAtLogin(on bool) error {
 	svc, app, err := surfaceApp("SetStartAtLogin", on)
 	if err != nil {

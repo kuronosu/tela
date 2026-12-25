@@ -69,7 +69,8 @@ func init() {
 // part of the recipe: a Badge is not a link here; put it in an h.A or give
 // it Props with an OnClick and a Class with hover: classes.
 type Badge struct {
-	// Variant is Default, Secondary, Destructive, Outline, Ghost or Link.
+	// Variant is Default, Secondary, Destructive, Outline, Ghost, Link,
+	// Success, Warning or Info.
 	Variant Variant
 	// Icon is drawn before the children.
 	Icon tela.Icon

@@ -21,7 +21,7 @@ import (
 //	Short   1/5/26        3:04 PM
 //	Medium  Jan 5, 2026   3:04:05 PM
 //	Long    January 5, 2026   3:04:05 PM UTC
-//	Full    Monday, January 5, 2026   3:04:05 PM Coordinated Universal Time
+//	Full    Monday, January 5, 2026   3:04:05 PM UTC
 //
 // (Time zone names are not localized: Long and Full time styles show the
 // zone's abbreviation, or an offset like GMT+1.)

@@ -4,7 +4,7 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 
 **Adding one:** append `NNN-short-title.md` with the next number, and a row of one line below: what it decides, with the names one would search for. Keep the file short: the decision, why, and what it changes (about 1 KB; details belong in doc comments and tests). A changed decision gets a new ADR that says "Supersedes ADR-NNN" or "Amends ADR-NNN"; ADRs are never deleted, and a superseded one's status line says by which.
 
-**Status:** empty means accepted. "amends 031" names the ADRs that this one changes, extends or completes, so searching for `031` finds everything that changed it. "proposed" waits for the owner's review. Numbers 083, 331, 361 and 390 to 399 were never used.
+**Status:** empty means accepted. "amends 031" names the ADRs that this one changes, extends or completes, so searching for `031` finds everything that changed it. "proposed" waits for the owner's review. Numbers 083, 331 and 361 were never used; 390 to 399 belong to the branches `experimental-mobile*`. The numbers are taken here: what a mobile branch repeats (its 420) gets another one when it is merged.
 
 | ADR | Date | Decision | Status |
 |---|---|---|---|

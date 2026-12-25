@@ -33,7 +33,7 @@ type Format = pcm.Format
 
 // Tags are what a recording says about itself: Title, Artist, Album, Track (0
 // if unknown) and Cover, the encoded image of its front cover (nil if there is
-// none), which h.SrcBytes shows.
+// none, and for an .m4a), which h.SrcBytes shows.
 type Tags = pcm.Tags
 
 // Decoder reads the samples of a sound: WAV, FLAC, MP3 (and MPEG Layers I and

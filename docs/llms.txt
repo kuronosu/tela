@@ -99,7 +99,7 @@ func (in Inbox) Build() tela.Node {
 
 ## The agent loop
 
-Write the package, look at it, fix, repeat. `tela mcp` keeps a headless instance of the screen running and rebuilds it when the source changes.
+Write, look, fix, repeat. `tela mcp` keeps a headless instance of the screen running and rebuilds it when the source changes.
 
 ```sh
 claude mcp add tela -- tela mcp ./myapp          # Claude Code; other clients: {"command": "tela", "args": ["mcp", "./myapp"]}
@@ -121,7 +121,7 @@ tela mcp [--size WxH] [--scale N] [--dark] [--preview NAME] [pkg]
 | `state {"ref"}` (or role/name, text, testId), `perf {"action": true}`, `logs {}`, `prefer {"reducedMotion": true}` | Why a component rendered (hooks, setter line); frame times; dev warnings; reduced motion, `highContrast`, `coarsePointer`, `textScale`, `locale`, `"direction": "rtl"`, `dark`, live |
 | `lint {}` | `tela lint -json` on the package |
 | `check {}` / `verify {}` | Audit the screen: cut-off or overlapping text, low contrast, small targets, missing names, focus. `check` in light and dark; `verify` every preview at several widths, large text, RTL and another language. **Run `check` before finishing UI work** |
-| `film {"span": 600, "action": {...}}`, `test {}` | Frames of the motion an action starts; the session as a `telatest` test |
+| `film {"span": 600, "action": {...}}`, `test {"name": "adds"}` | Frames of the motion an action starts; the session as a `telatest` test |
 
 Name elements by `ref` (latest snapshot), or `role` + `name`, `text`, `testId`, with `nth`. A ref is the element itself (survives renames; "gone" once unmounted). Acting tools return the new snapshot and end with a `### Frames` summary.
 

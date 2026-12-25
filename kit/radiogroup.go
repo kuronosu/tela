@@ -127,12 +127,13 @@ type RadioState struct {
 //
 //	kit.RadioGroup[string]{AriaLabel: "Theme", DefaultValue: new("light"), Orientation: kit.Horizontal,
 //	    Items: themes, Render: func(it kit.RadioItem[string], st kit.RadioState) tela.Node {
-//	        return h.Button(st.Props, cls("rounded-lg border p-4 aria-checked:border-primary"),
+//	        return h.Button(st.Props, h.Class("rounded-lg border p-4 aria-checked:border-primary"),
 //	            h.Text(it.Label))
 //	    }}
 //
 // Inside a [Field] the group takes the field's description and invalid
-// state. Name it with AriaLabel, or put it in a [FieldSet] whose Legend names it.
+// state, and the field's label names it. So does the Legend of a [FieldSet];
+// elsewhere, name it with AriaLabel.
 type RadioGroup[K comparable] struct {
 	// Items are the options, in order.
 	Items []RadioItem[K]
@@ -164,7 +165,8 @@ type RadioGroup[K comparable] struct {
 	// Invalid marks the group wrong: the circles take the invalid look. A
 	// [Field] with an Error sets it.
 	Invalid bool
-	// AriaLabel names the group; without it a [FieldSet]'s legend does.
+	// AriaLabel names the group; without it the label of a [Field] or the
+	// legend of a [FieldSet] around it does.
 	AriaLabel string
 	// Render draws one option in place of the default (circle, label and
 	// description); see [RadioState]. It runs while the group builds.

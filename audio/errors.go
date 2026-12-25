@@ -25,7 +25,8 @@ var (
 	// decode it.
 	ErrUnsupported = pcm.ErrUnsupported
 	// ErrNotSeekable is returned by [Decoder.Seek] for a source that is read
-	// once, forward.
+	// once, forward. It is also the error of a [Stream] of an .m4a whose index
+	// comes after the sound.
 	ErrNotSeekable = pcm.ErrNotSeekable
 	// ErrClosed is returned by the methods of a closed stream, encoder or
 	// decoder.

@@ -7,8 +7,8 @@ everything else, as state in the component tree, and puts the services of the
 operating system in a package of their own,
 [`desktop`](API-Reference-desktop), that you import only when you need it.
 
-For a complete app that uses all of this (a frameless main window with a title
-bar, a Preferences window, a tray icon, open and save dialogs and a window that
+For a complete app that uses all of this (a main window with a title bar of its
+own, a Preferences window, a tray icon, open and save dialogs and a window that
 reopens where it was), see
 [`examples/notes`](https://github.com/kuronosu/tela/tree/main/examples/notes).
 
@@ -26,14 +26,21 @@ text size) is in [Desktop Integration](Desktop-Integration). What each system
 - [Custom title bars](#custom-title-bars)
 - [Transparent windows](#transparent-windows)
 - [Dialogs](#dialogs)
+- [Printing and PDF](#printing-and-pdf)
 - [Message boxes](#message-boxes)
 - [Notifications](#notifications)
+- [Sharing](#sharing)
+- [Keeping the screen on](#keeping-the-screen-on)
+- [Whether there is a network](#whether-there-is-a-network)
+- [A number on the app's icon](#a-number-on-the-apps-icon)
 - [The tray](#the-tray)
 - [Settings](#settings)
 - [Remembering where windows were](#remembering-where-windows-were)
 - [Folders of the app](#folders-of-the-app)
+- [Logs and crash reports](#logs-and-crash-reports)
 - [When a service is missing](#when-a-service-is-missing)
 - [Platform notes](#platform-notes)
+- [In a browser](#in-a-browser)
 - [Testing](#testing)
 
 ## Several windows
@@ -87,8 +94,10 @@ there rebuilds it. Each window has its own layout, focus, hover, overlays
 ## Title bar colors and backdrops
 
 A window can take the look of the system's own chrome. Both fields exist on
-`tela.App` and on `tela.Window`. Title bar colors are for Windows 11 only;
-backdrops are for Windows 11 and macOS. Elsewhere the fields are ignored.
+`tela.App` and on `tela.Window`. Title bar colors are for Windows 11; in a
+browser the box of a `tela.Window` takes the background and the text. Backdrops
+are for Windows 11 and macOS, and for [transparent windows](#transparent-windows)
+on some Linux compositors. Elsewhere the fields are ignored.
 
 - `TitleBar: tela.TitleBarColors{Background, Text, Border}` colors the native
   title bar and the window border (Windows 11, build 22000 and later). A zero
@@ -119,8 +128,7 @@ tela.Run(tela.App{
 A `Frameless` window with a client-area backdrop extends the window frame over
 its content, and Windows 11 may then stop showing the snap layouts flyout over
 the app's maximize button. Keep a frameless window without a backdrop if you
-need the flyout. Under `tela dev` the title
-bar colors and the backdrop of the title bar apply, but the content is opaque.
+need the flyout.
 
 ## The window handle and its state
 
@@ -462,10 +470,11 @@ change. It prints light unless `ColorScheme` says otherwise. In the classes:
 running) and then shows the dialog, starting with the document's paper and
 orientation; `desktop.Title` names the job and `desktop.Parent` picks the
 window. On Linux and macOS the OS prints the PDF; on Windows Tela draws each
-page at the printer's resolution, off the UI thread too. Without a print
-service (Linux without the portal's printing) `done` gets an error wrapping
-`desktop.ErrUnsupported`. `tela snapshot --pdf out.pdf ./pkg` writes a screen
-as a PDF.
+page at the printer's resolution, off the UI thread too. A browser shows its own
+dialog and does not tell the answer, so `Printed` is true there even if the user
+canceled. Without a print service (Linux without the portal's printing, a browser
+without a PDF viewer) `done` gets an error wrapping `desktop.ErrUnsupported`.
+`tela snapshot --pdf out.pdf ./pkg` writes a screen as a PDF.
 [`examples/notes`](https://github.com/kuronosu/tela/tree/main/examples/notes)
 prints and exports a note this way (`print.go`), with `kit.Markdown`, paper by the
 locale and page numbers in the footer.
@@ -493,9 +502,10 @@ close button answers `Buttons.DismissAnswer()` (Cancel when the set has it, No f
 Yes/No, OK for OK) and Enter chooses `Buttons.DefaultAnswer()`.
 
 On Windows and macOS the box is the OS's. Linux has no portal for message boxes,
-so Tela draws it: a modal window of its own with the app's theme, in the look of
-shadcn's alert dialog (the GNOME order of the buttons). Its button labels and
-default titles are built-in labels that your catalogs can
+and a browser has none either, so Tela draws it there: a modal window of its own
+with the app's theme, in the look of shadcn's alert dialog (the GNOME order of the
+buttons). Its button labels and default titles are built-in labels that your
+catalogs can
 [translate](Internationalization#telas-own-texts). `desktop.MessagePreview` renders the drawn box in a test or a
 gallery. For a message in the middle of your UI, use `kit.AlertDialog`; a message
 box is for the moments the OS's own would be used.
@@ -528,8 +538,10 @@ The callbacks run on the UI thread. `Notify` returns the `ShownNotification`
   app too.
 - **macOS** shows notifications only for an app bundle: run it with `tela run` or
   `tela build`, not `go run`. The first `Notify` asks the user for permission.
-- Where the user turned the app's notifications off in Windows or macOS, `Notify`
-  returns `ErrUnsupported`.
+- A **browser** shows no actions and no `Icon`. The first `Notify` asks the user for
+  permission, so call it in a click or a key; if they say no, `OnClose` runs.
+- Where the user turned the app's notifications off in Windows, macOS or the browser,
+  `Notify` returns `ErrUnsupported`.
 
 The callbacks live as long as the process, but the notification may stay longer. Give
 it a link of the app in `Open`, and the link says what a later click is about:
@@ -681,7 +693,9 @@ func (n Notes) Build() tela.Node {
 ```
 
 `Icon` is required (dev mode panics without one). `MenuItem` has `Label`,
-`Separator`, `Checkbox`/`Checked`, `Disabled`, `Submenu` and `OnSelect`. Items
+`Separator`, `Checkbox`/`Checked`, `Disabled`, `Submenu`, `OnSelect` and the
+[`Role`, `Accelerator` and `AccessKey`](Desktop-Integration#native-menus) that every
+native menu takes. Items
 have no IDs: tests name them by label. Some Linux panels show the menu on any click
 and never report `OnClick`, and GNOME shows no tray icons without the AppIndicator
 extension. On macOS the icon is in the menu bar, and a click opens the menu:
@@ -745,8 +759,9 @@ closes, in `windows.json` in `StateDir`. The parts are public if you want your o
 `desktop.UseSavePlacement(key)`; a `tela.Window` takes the result as `Placement`.
 **Wayland clients cannot place windows:** there only the size, maximized and fullscreen
 state come back, plus the position on compositors that restore sessions. X11,
-Windows and macOS restore the position too. A position on a monitor that is gone
-(a laptop undocked) opens on the nearest one instead.
+Windows and macOS restore the position too, and a browser that of a `SavedWindow`. A
+position on a monitor that is gone (a laptop undocked) opens on the nearest one
+instead.
 
 ## Folders of the app
 
@@ -808,8 +823,8 @@ AppIndicator extension. The calls then return an error wrapping
 | Native menus | Nothing to do: kit draws its own (`kit.NativeOn` falls back by itself) |
 | `tela.OpenURL`, `tela.OpenPath` | Show the URL or path to copy |
 
-Calling a service when no app runs (in `tela snapshot`, or before `tela.Run`) returns an
-error too. Tests make a service unsupported on purpose with `app.Unsupported(...)`.
+Calling a service when no app runs (before `tela.Run`) returns an error too; in
+`tela snapshot` and `tela inspect` the fakes of `telatest` answer. Tests make a service unsupported on purpose with `app.Unsupported(...)`.
 
 ## Platform notes
 
@@ -824,7 +839,7 @@ Wayland desktop with server-side decorations draws its own title bar, and
 **Under [`tela dev`](CLI#tela-dev)** the windows and services are the host's, so
 they survive a reload. **`tela snapshot` and `tela inspect`** render the main
 window's content only: they open no windows and no services. `tela mcp` sees only
-the main window.
+the main window, and every window of a running `tela dev` with `--attach`.
 
 ## In a browser
 
@@ -839,6 +854,8 @@ files in the browser's storage for its address:
   (a picked folder can only be read).
   Where the browser cannot write to the user's disk (Firefox, Safari), a file
   saved is downloaded.
+- The page is the main window: the others are boxes inside it, which the user moves
+  and resizes.
 - `SetSecret` returns `ErrUnsupported`: a page has no safe place for a secret.
   Keep it on the server, with a session.
 - `CurrentLocation` and `UseLocation` work on pages over `https`

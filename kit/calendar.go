@@ -200,7 +200,8 @@ type Calendar struct {
 	Locale, Direction string
 	// AriaLabel names the calendar ("Appointment date"); the visible month
 	// is appended. PreviousLabel and NextLabel name the month buttons
-	// ("Previous" and "Next" by default: translate them with i18n.T).
+	// ("Previous" and "Next" by default, built-in labels that the app's i18n
+	// catalogs translate).
 	AriaLabel                string
 	PreviousLabel, NextLabel string
 	// PreviousIcon and NextIcon replace the chevrons of the month buttons.

@@ -72,8 +72,8 @@ aqua.Look(aqua.Tahoe, aqua.GlassContent())        // the content's cards are gla
 ```
 
 Glass is a backdrop blur, a translucent fill, a light edge and a highlight: Tela
-does not refract, and the fonts and symbols are Inter and Lucide, never
-Apple's. Each glass piece costs a backdrop blur on the CPU (cached while what
+does not refract. The look asks for the font Inter, and the gallery's symbols
+are Lucide's. Each glass piece costs a backdrop blur on the CPU (cached while what
 is behind it does not change); Sequoia has none.
 
 ## The gallery
@@ -97,10 +97,12 @@ dialog (light) and the menu (dark) open (`gallery/testdata`; regenerate with
 - The looks are an approximation drawn from memory of each platform: colors,
   radii and metrics are close, not measured. Window controls, native menus and
   icon theme fidelity are not reproduced. Each look asks for its platform's font
-  (`Segoe UI Variable Text`, `Adwaita Sans`, `Noto Sans`); the embedded Inter is
-  the fallback, and goldens always get Inter.
-- A `kit.Table` has no row element, so a row's selection and hover are painted
-  by its cells.
+  (`Segoe UI Variable Text`, `Adwaita Sans`, `Noto Sans`, and `Inter` for macOS).
+  Where it is not installed the system's font takes its place, on a Mac Apple's
+  own; to have Inter everywhere give the app `Fonts: []tela.Font{inter.Sans}`.
+  Goldens always get Inter.
+- The rows of a `kit.Table` have no box of their own, so a row's selection and
+  hover are painted by its cells.
 - Only the controls the gallery shows (and the ones the recipes list) are tuned
   per look; the rest of kit uses its default recipes with the look's tokens and
   text size.

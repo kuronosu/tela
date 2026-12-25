@@ -156,7 +156,7 @@ Every component has the same few fields, with the same meaning:
 - Behavior fields are named after the HTML or React prop they stand for: Disabled, OnClick, Type, Placeholder, Name, ID, ReadOnly, AutoFocus, MaxLength. Variant and Size choose among the looks of the recipe.
 - Icons are slots: every icon a component draws is a tela.Icon field (Button.Icon and IconEnd, Badge.Icon), so an app uses the icon set it likes, such as icons/lucide. Where shadcn draws an icon itself, the field has Lucide's as its default (the X of Dialog.CloseIcon).
 
-Because a struct component compares its fields to skip a build, a component given a func (OnClick) or a slice builds on every parent build; that is cheap, and tela.Callback makes it skippable when it matters.
+A struct component compares its fields to skip a build, and one with a func field (OnClick, set or not) or a slice cannot be compared, so it builds on every parent build. That is cheap. When it matters, put it in a component of your own whose fields can be compared: a [`tela.Callback`](API-Reference-tela#type-callback) in place of the func.
 
 ### Controlled and uncontrolled
 
@@ -825,7 +825,8 @@ AvatarStyle is the recipe of [`Avatar`](#type-avatar) (shadcn/ui's Avatar, Avata
 
 ```go
 type Badge struct {
-    // Variant is Default, Secondary, Destructive, Outline, Ghost or Link.
+    // Variant is Default, Secondary, Destructive, Outline, Ghost, Link,
+    // Success, Warning or Info.
     Variant Variant
     // Icon is drawn before the children.
     Icon tela.Icon
@@ -1079,7 +1080,8 @@ type Calendar struct {
     Locale, Direction string
     // AriaLabel names the calendar ("Appointment date"); the visible month
     // is appended. PreviousLabel and NextLabel name the month buttons
-    // ("Previous" and "Next" by default: translate them with i18n.T).
+    // ("Previous" and "Next" by default, built-in labels that the app's i18n
+    // catalogs translate).
     AriaLabel                string
     PreviousLabel, NextLabel string
     // PreviousIcon and NextIcon replace the chevrons of the month buttons.
@@ -1849,7 +1851,7 @@ The menu then opens at the area's center, inside it, however large the area is. 
 
 ##### Native context menu
 
-The menu is drawn in the kit's look unless Native (kit.NativeOn), or tela.App.NativeMenus when Native is left at kit.NativeAuto, asks for the OS's context menu. It then opens where the drawn one would (the pointer, or the focused element for Shift+F10 and the Menu key), and where the platform has no native context menu (Linux) the drawn menu opens instead, in the same event and frame. The area's own Native setting wins over the app's, so one menu can stay drawn while the others are native (kit.NativeOff).
+The menu is drawn in the kit's look unless Native (kit.NativeOn), or tela.App.NativeMenus when Native is left at kit.NativeAuto, asks for the OS's context menu. It then opens where the drawn one would (the pointer, or the focused element for Shift+F10 and the Menu key), and where the platform has no native context menu (Linux, a browser) the drawn menu opens instead, in the same event and frame. The area's own Native setting wins over the app's, so one menu can stay drawn while the others are native (kit.NativeOff).
 
 A native menu shows each item's Label, Shortcut (as its accelerator: text only), Disabled state and separators; checkbox items are check items and the items of a radio group check items with the chosen one checked. Icons, the destructive Variant, Inset, KeepOpen (the OS's menu always closes), Class, ContentClass and the check and radio icons are not shown, a label becomes a disabled item, and a group's items appear without it. Choosing an item does what it does in the drawn menu (OnSelect, OnCheckedChange, OnValueChange and the menu's OnSelect). While a native menu is up the drawn one does not open, and BindOpen, Open and OnOpenChange are not involved: the OS owns the menu and reports only the choice.
 
@@ -2475,7 +2477,7 @@ type Field struct {
 }
 ```
 
-Field is a form control with its label, its help text and its error, shadcn/ui's Field. It does the wiring: the label points to the control (the control takes an id made with tela.UseID and the label's For is the same), and the control is described by the error when there is one, else by the description. The control is the Children, an [`Input`](#type-input) or a [`Textarea`](#type-textarea) (more controls of the kit take the id the same way as they arrive).
+Field is a form control with its label, its help text and its error, shadcn/ui's Field. It does the wiring: the label points to the control (the control takes an id made with tela.UseID and the label's For is the same), and the control is described by the error when there is one, else by the description. The control is the Children, one control of the kit: an [`Input`](#type-input), a [`Textarea`](#type-textarea), a [`NumberInput`](#type-numberinput), a [`Select`](#type-select), a date picker, a [`ColorPicker`](#type-colorpicker) or [`ColorInput`](#type-colorinput), a [`Checkbox`](#type-checkbox), a [`Switch`](#type-switch) or a group (below).
 
 ```go
 kit.Field{
@@ -3475,8 +3477,8 @@ type MenuItem[K comparable] struct {
     // checkbox toggled in a row.
     KeepOpen bool
     // AccessKey is the item's access key (mnemonic), a letter or a digit
-    // (see "Access keys"); 0 leaves it to the menu: a Menubar's menus give
-    // every item one, the other menus none.
+    // (see "Access keys"); 0 leaves it to the menu: those of a Menubar that is
+    // the window's bar give every item one, the other menus none.
     AccessKey rune
     // OnSelect is called when a plain item is chosen.
     OnSelect func()
@@ -3772,7 +3774,7 @@ The items are the \[MenuItem\]s of [`DropdownMenu`](#type-dropdownmenu), submenu
 
 ##### Native menu bar
 
-The bar is drawn in the kit's look unless Native (kit.NativeOn), or tela.App.NativeMenus when Native is left at kit.NativeAuto, asks for the OS's window menu bar: the menus are given to the window (desktop.MenuBar) and the component draws nothing where it is. A window has a native bar on Windows when it has the OS's title bar; a frameless window (kit.TitleBar draws its own), Linux, and a window of a tree with no running app have none, and there the drawn bar replaces it: the native attempt reports it after the component's first frame, so the drawn bar appears one frame later. A bar's own Native setting wins over the app's.
+The bar is drawn in the kit's look unless Native (kit.NativeOn), or tela.App.NativeMenus when Native is left at kit.NativeAuto, asks for the OS's window menu bar: the menus are given to the window (desktop.MenuBar) and the component draws nothing where it is. A window has a native bar on Windows when it has the OS's title bar; a frameless window (kit.TitleBar draws its own), Linux, macOS (which has the app's bar, below), and a window of a tree with no running app have none, and there the drawn bar replaces it: the native attempt reports it after the component's first frame, so the drawn bar appears one frame later. A bar's own Native setting wins over the app's.
 
 Each menu is a top-level entry with its items, converted as a native ContextMenu's are: Label, Shortcut (shown as text; handle the keys yourself), Disabled, separators, check items for checkbox and radio items, the OS's submenus and the roles of role items; icons, the destructive Variant, Inset, KeepOpen, Class, Direction, the classes of the bar, buttons and panels, and the check and radio icons are not shown, a label becomes a disabled item and a group appears without it. Choosing an item does what it does in the drawn menu. BindOpen, Open, DefaultOpen and OnOpenChange belong to the drawn bar: the OS owns a native one and none of them is read or called, and the keyboard navigation is the OS's.
 
@@ -3831,7 +3833,8 @@ type MenubarMenu[K comparable] struct {
     Label string
     // AccessKey is the menu's access key, a letter or a digit: Alt and the
     // key open the menu (see Menubar's "Keyboard"); 0 leaves it to the
-    // bar, which gives each menu one. It reaches a native bar too.
+    // bar, which gives each menu one when it is the window's. It reaches a
+    // native bar too.
     AccessKey rune
     // Disabled makes the menu impossible to open.
     Disabled bool
@@ -3885,8 +3888,8 @@ const (
     // drawn otherwise (the default). The zero value.
     NativeAuto NativeMode = iota
     // NativeOn uses the OS's menu where the platform has one, whatever
-    // the app asks. Where it has none (Linux, a browser, a menu bar on a
-    // frameless Windows window) the menu is drawn.
+    // the app asks. Where it has none (Linux, a browser, the menu bar of a
+    // macOS window or of a frameless Windows one) the menu is drawn.
     NativeOn
     // NativeOff always draws the menu in the kit's look, so a menu can
     // stay drawn while the app's others are native.
@@ -4318,7 +4321,8 @@ type RadioGroup[K comparable] struct {
     // Invalid marks the group wrong: the circles take the invalid look. A
     // [Field] with an Error sets it.
     Invalid bool
-    // AriaLabel names the group; without it a [FieldSet]'s legend does.
+    // AriaLabel names the group; without it the label of a [Field] or the
+    // legend of a [FieldSet] around it does.
     AriaLabel string
     // Render draws one option in place of the default (circle, label and
     // description); see [RadioState]. It runs while the group builds.
@@ -4354,12 +4358,12 @@ To draw the options yourself, such as theme cards, give Render: it is called for
 ```go
 kit.RadioGroup[string]{AriaLabel: "Theme", DefaultValue: new("light"), Orientation: kit.Horizontal,
     Items: themes, Render: func(it kit.RadioItem[string], st kit.RadioState) tela.Node {
-        return h.Button(st.Props, cls("rounded-lg border p-4 aria-checked:border-primary"),
+        return h.Button(st.Props, h.Class("rounded-lg border p-4 aria-checked:border-primary"),
             h.Text(it.Label))
     }}
 ```
 
-Inside a [`Field`](#type-field) the group takes the field's description and invalid state. Name it with AriaLabel, or put it in a [`FieldSet`](#type-fieldset) whose Legend names it.
+Inside a [`Field`](#type-field) the group takes the field's description and invalid state, and the field's label names it. So does the Legend of a [`FieldSet`](#type-fieldset); elsewhere, name it with AriaLabel.
 
 **Example**
 
@@ -4777,7 +4781,7 @@ Separator is a thin line that divides content, shadcn/ui's Separator. By default
 
 ```go
 kit.Separator{}
-h.Div(cls("flex h-5 items-center gap-4"), h.Text("Blog"), kit.Separator{Orientation: kit.Vertical}, h.Text("Docs"))
+h.Div(h.Class("flex h-5 items-center gap-4"), h.Text("Blog"), kit.Separator{Orientation: kit.Vertical}, h.Text("Docs"))
 ```
 
 A Caption puts a label in the middle of the line, as login forms do:
@@ -4861,9 +4865,9 @@ type Skeleton struct {
 Skeleton is a placeholder that pulses while content loads, shadcn/ui's Skeleton. Size it with Class, to the shape of what it stands for.
 
 ```go
-h.Div(cls("flex items-center gap-4"),
+h.Div(h.Class("flex items-center gap-4"),
     kit.Skeleton{Class: "size-12 rounded-full"},
-    h.Div(cls("flex flex-col gap-2"),
+    h.Div(h.Class("flex flex-col gap-2"),
         kit.Skeleton{Class: "h-4 w-[250px]"},
         kit.Skeleton{Class: "h-4 w-[200px]"}))
 ```
@@ -5160,7 +5164,7 @@ The kit components call it; call it yourself to build components that follow the
 ```go
 func (b Banner) Build() tela.Node {
     s := kit.UseStyle()
-    return h.Div(cls(s.Card.Root, "bg-accent"), b.Children)
+    return h.Div(h.Class(s.Card.Root, "bg-accent"), b.Children)
 }
 ```
 
@@ -6196,7 +6200,7 @@ type Toaster struct {
 Toaster shows the toasts of its app: shadcn/ui's Sonner. It goes once, around the app, and the components below it show toasts with a handle from [`UseToast`](#func-usetoast):
 
 ```go
-tela.Main(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}, Theme: &theme})
+tela.Main(kit.App(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}}))
 
 toast := kit.UseToast()
 toast.Success("Saved")
@@ -6380,7 +6384,8 @@ type ToggleGroup[K comparable] struct {
     Direction string
     // Disabled disables every item.
     Disabled bool
-    // AriaLabel names the group; without it a [FieldSet]'s legend does.
+    // AriaLabel names the group; without it the label of a [Field] or the
+    // legend of a [FieldSet] around it does.
     AriaLabel string
     // Class is added after the recipe's classes; ItemClass is added to every
     // item.
@@ -6704,7 +6709,7 @@ TriggerFunc makes a function a [`Trigger`](#type-trigger): it is given the props
 ```go
 kit.Popover{
     Trigger: kit.TriggerFunc(func(p tela.Prop) tela.Node {
-        return h.Button(p, cls("rounded-full"), kit.Avatar{Fallback: "AB"})
+        return h.Button(p, h.Class("rounded-full"), kit.Avatar{Fallback: "AB"})
     }),
     Children: profile,
 }
@@ -6806,7 +6811,7 @@ TabsLine is the Variant of a [`Tabs`](#type-tabs) list that draws no background 
 
 ```go
 type Video struct {
-    // Player is the player to show and drive: the *videoCtl of
+    // Player is the player to show and drive: the *video.Player of
     // video.UsePlayer. Required: a nil one panics in dev mode.
     Player VideoPlayer
     // Title names the player for assistive technologies ("Video" by
@@ -7047,7 +7052,7 @@ kit.WindowControls{Variant: kit.Windows, HideMinimize: true}
 
 Each button is a real button with the window-control prop of h.WindowControl, so a click does what its name says without any handler, the OS knows what the button is (Windows 11 shows its snap layouts over the maximize button), and the keyboard works. The maximize button's name and glyph follow the window's state: "Maximize" and "Restore". The group takes no space of its own beyond its buttons, and is not a drag area: put it inside a bar that has h.WindowDrag (the buttons are holes in it by themselves).
 
-Without a window, as in tela snapshot, the buttons draw and do nothing. In a window with tela.App.TitleBarOverlay on macOS, the OS keeps its own buttons over the content (State().TitleBarControls is the rectangle they cover): the group then draws nothing, and [`TitleBar`](#type-titlebar) keeps their room free.
+Without a window, as in tela snapshot, the buttons draw and do nothing. In a window with tela.App.TitleBarOverlay on macOS and Windows 11, the OS keeps its own buttons over the content (State().TitleBarControls is the rectangle they cover): the group then draws nothing, and [`TitleBar`](#type-titlebar) keeps their room free.
 
 Variant Plain draws the same arrangement and glyphs as the platform's look in ghost buttons: the glyphs in the muted foreground, a hover in the accent color and a destructive hover on close (on macOS, small neutral dots that turn destructive on close). Look picks another arrangement.
 

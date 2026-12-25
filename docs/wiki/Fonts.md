@@ -15,7 +15,7 @@ The theme's font stacks are CSS generic family names:
 |---|---|---|
 | `font-sans` (the default text) | `ui-sans-serif, system-ui, sans-serif` | the interface font |
 | `font-serif` | `ui-serif, serif` | text with serifs |
-| `font-mono` (`code`, `kbd`, `pre`) | `ui-monospace, monospace` | code |
+| `font-mono` (and the text of a `Code`) | `ui-monospace, monospace` | code |
 | emoji | `emoji` | the color emoji font |
 
 Each generic name resolves, per operating system, to the first installed
@@ -96,7 +96,7 @@ tela.App{
 The family is the name the font is used by, `font-['Lora']`; `""` takes the
 name from the first file. Give the files of one family: an upright file and an
 italic one, or one variable font (weights and optical sizes work as in CSS).
-TrueType, OpenType/CFF and color fonts (COLRv1, CBDT, sbix) are supported.
+TrueType, OpenType/CFF, WOFF and color fonts (COLRv1, CBDT, sbix) are supported, not WOFF2.
 
 A font is a value, and these methods return a modified copy:
 
@@ -159,7 +159,7 @@ var fonts = []tela.Font{
 ```
 
 A relative address is a file of the package's folder, which `tela build -web`
-copies. The files are TrueType or OpenType, not WOFF2, and another host must
+copies. The files are TrueType, OpenType or WOFF, not WOFF2, and another host must
 allow the page to read them (CORS). Characters that no font covers (Chinese,
 Japanese, Hebrew...) show the missing glyph until the app names a font for them.
 
@@ -193,8 +193,8 @@ language) when the app has a dictionary for it.
 
 ```go
 import (
-    "github.com/kuronosu/tela/hyphen/en" // en.US, en.GB (54 KB)
-    "github.com/kuronosu/tela/hyphen/es" // es.Spanish (16 KB)
+    "github.com/kuronosu/tela/hyphen/en" // en.US, en.GB (48 KB)
+    "github.com/kuronosu/tela/hyphen/es" // es.Spanish (12 KB)
 )
 
 tela.Main(tela.App{Hyphenation: []tela.Hyphenation{en.US, es.Spanish}, Root: Article()})
@@ -202,7 +202,7 @@ tela.Main(tela.App{Hyphenation: []tela.Hyphenation{en.US, es.Spanish}, Root: Art
 P(Class("hyphens-auto"), Lang("en"), Text("Internationalization..."))
 ```
 
-`hyphen/fr` has French (12 KB) and `hyphen/de` German (72 KB). Other languages take TeX patterns, such as
+`hyphen/fr` has French (8 KB) and `hyphen/de` German (72 KB). Other languages take TeX patterns, such as
 hyph-utf8's `hyph-it.pat.txt`: `tela.HyphenationPatterns("it", patterns, "")`.
 Tests hyphenate only with the app's dictionaries (`telatest.FromApp`,
 [`telatest.Hyphenation`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Hyphenation)).

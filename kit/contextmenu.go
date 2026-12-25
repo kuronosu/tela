@@ -79,7 +79,7 @@ func init() {
 // OS's context menu. It then opens where the drawn one would
 // (the pointer, or the focused element for Shift+F10 and the Menu key),
 // and
-// where the platform has no native context menu (Linux) the drawn menu
+// where the platform has no native context menu (Linux, a browser) the drawn menu
 // opens instead, in the same event and frame. The area's own Native
 // setting wins over the app's, so one menu can stay drawn while the
 // others are native (kit.NativeOff).

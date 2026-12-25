@@ -264,9 +264,9 @@ func (a *App) Golden(name string, opts ...GoldenOption) {
 	golden.Image(a.tb, name, a.Screenshot(), gopts...)
 }
 
-// AriaGolden compares the app's aria snapshot, with a final newline (what
-// `tela inspect` prints), with the text file testdata/<name>
-// (TELA_UPDATE=1 writes it). Use it for snapshots too long to write in the
+// AriaGolden compares the app's aria snapshot ([App.AriaSnapshot]), with a
+// final newline, with the text file testdata/<name> (TELA_UPDATE=1 writes
+// it). Use it for snapshots too long to write in the
 // test; [App.ExpectAria] is better for short ones.
 func (a *App) AriaGolden(name string) {
 	a.tb.Helper()

@@ -111,7 +111,7 @@ func Notes() tela.Node {
 
 - **`UseQuery` options:** `StaleTime(d)` (0: asks again on mount and focus), `Enabled(cond)`, `RefetchInterval(d)`, `KeepPreviousData()`. Results: `Data`, `Err` (Data stays), `IsPending` (no Data yet), `IsFetching`, `IsPlaceholder`, `Refetch`.
 - **`UseMutation` options:** `Invalidates(queries...)`; `Resets()`, to sign in and out, forgets every answer; `Optimistic(ListNotes, func(old []Note, f Filter, n NewNote) []Note {...})` shows it until a failure (copy `old`). `Mutate`'s callback does not run if its component left.
-- **`UseStream` results** (func or nil): `Last`, `IsConnected`, `Err`. It retries a lost connection (`web.Unavailable`); another error ends it.
+- **`UseStream`** (its func optional): `Last`, `IsConnected`, `Err`. It retries a lost connection (`web.Unavailable`); another error ends it.
 - **Without a hook:** `notes, err := ListNotes(ctx, f)` waits: call it in `UseGo` or `UseAsync`, not in a handler (panics).
 
 **Both ways, many times a second**: `var Live = web.Socket[Req, In, Out]("board.live")`; server `Live.Handle(func(ctx, r Req, c *web.Conn[Out, In]) error {...})`; client, in `UseGo`, `Live(ctx, r, func(ctx, c *web.Conn[In, Out]) error {...}, web.Reconnect(nil))`. It closes when either func returns. Loop on `v, err := c.Receive()` and return its error. `c.Send(v)` waits: send on another goroutine; a handler leaves it the last value in a channel of one (`select { case <-latest: default: }; latest <- v`).

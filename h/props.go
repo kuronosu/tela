@@ -60,7 +60,8 @@ func Style(props ...tela.StyleProp) tela.Prop { return core.Style(core.StyleOpsO
 // comparable value, such as an item ID: a slice, a map or a func does not
 // compile, and a nil interface, or one holding a value that cannot be
 // compared, panics. Elements built from data (Map) should have keys. A
-// component or a fragment takes its key from tela.WithKey.
+// Fragment, a Portal, a Presence and tela.C, tela.CP and tela.Memo take a
+// Key too; a struct component takes its key from tela.WithKey.
 func Key[K comparable](k K) tela.Prop { return core.Key(k) }
 
 // Dir sets the direction of an element and its subtree, like HTML's dir

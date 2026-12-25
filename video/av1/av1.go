@@ -10,8 +10,9 @@
 // time only on several cores.
 //
 // It decodes 4:2:0, 4:2:2, 4:4:4 and monochrome, in 8, 10 and 12 bits, in
-// the studio or the full range, with BT.601, BT.709, BT.2020 or identity
-// (RGB) matrix coefficients, and applies film grain. Of a stream of spatial
+// the studio or the full range, with BT.601, BT.709 or BT.2020 matrix
+// coefficients, and applies film grain. A stream with the identity matrix (RGB)
+// decodes, but shows wrong colors. Of a stream of spatial
 // layers it shows the highest. See package codecs for the size and the speed.
 package av1
 

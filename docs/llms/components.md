@@ -47,7 +47,7 @@ func Search() tela.Node {
 }
 ```
 
-**Long lists:** `VirtualList(count, estimateSize, renderItem, props...)` builds only the visible rows; it is the scroll container (style it like a `Div`). `renderItem` returns a `tela.Node` (a struct component is one) and must not call hooks (return a struct component for rows with state). `ItemKey(func(i int) K)` keys rows by identity; `ItemHeight(h)` is for rows of one height. Horizontal lists and grids are not virtualized.
+**Long lists:** `VirtualList(count, estimateSize, renderItem, props...)` builds only the visible rows; it is the scroll container (style it like a `Div`). `renderItem` returns a `tela.Node` (a struct component is one) and must not call hooks (return a struct component for rows with state). `ItemKey(func(i int) K)` keys rows by identity; `ItemHeight(h)` is for rows of one height. Horizontal lists and grids are not virtualized. `tela.UseScroll(ref)`, `UseSize(ref)` and `UseBounds(ref)` follow any element with `Value`s.
 
 ```go
 type Row struct{ Name string }

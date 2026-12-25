@@ -115,5 +115,5 @@ of Tela your `go.mod` requires:
 There is one variable of static data per icon and no map by name on purpose.
 The linker drops the variables a program does not use, so an unused icon costs
 nothing, and 50 icons add about 30 KiB. A map would reference all of them
-(about 0.9 MB for 1,600 icons). If you need to find an icon by a name known at
+(about 0.9 MB for Lucide's). If you need to find an icon by a name known at
 run time, build a map of the icons you use.

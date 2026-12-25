@@ -110,8 +110,9 @@
 // # Tela's own texts
 //
 // Importing i18n makes the catalogs the source of the texts Tela shows by
-// itself: the fallback title bar's buttons, message boxes, kit's
-// toast viewport, the standard menu items, the macOS save panel. A message
+// itself: the fallback title bar's buttons, message boxes, the labels of
+// kit's components (toasts, dialogs, date and color pickers, the video
+// player...), the standard menu items, the macOS save panel. A message
 // whose key is the label's ID translates it; tela.Labels lists the IDs
 // with their English texts, and [Formatter.Label] gives one for a locale:
 //

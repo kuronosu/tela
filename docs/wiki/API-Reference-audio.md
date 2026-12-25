@@ -119,7 +119,8 @@ var (
     // decode it.
     ErrUnsupported = pcm.ErrUnsupported
     // ErrNotSeekable is returned by [Decoder.Seek] for a source that is read
-    // once, forward.
+    // once, forward. It is also the error of a [Stream] of an .m4a whose index
+    // comes after the sound.
     ErrNotSeekable = pcm.ErrNotSeekable
     // ErrClosed is returned by the methods of a closed stream, encoder or
     // decoder.
@@ -1248,7 +1249,7 @@ StreamOptions are the options of [`OpenOutput`](#func-openoutput), [`OpenInput`]
 type Tags = pcm.Tags
 ```
 
-Tags are what a recording says about itself: Title, Artist, Album, Track (0 if unknown) and Cover, the encoded image of its front cover (nil if there is none), which h.SrcBytes shows.
+Tags are what a recording says about itself: Title, Artist, Album, Track (0 if unknown) and Cover, the encoded image of its front cover (nil if there is none, and for an .m4a), which h.SrcBytes shows.
 
 `Tags` is an alias of `pcm.Tags`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 

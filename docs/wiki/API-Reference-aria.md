@@ -3255,11 +3255,11 @@ type ListBoxOptions[K comparable] struct {
     // DisallowSelectAll turns off Ctrl+A (Cmd+A on a Mac) in a multiple
     // selection.
     DisallowSelectAll bool
-    // OnAction is called when an item is activated: with Enter, with a
-    // tap, or with a click when nothing is selected (SelectionBehavior
-    // "toggle") or the list does not select (SelectionMode "none"). With
-    // SelectionBehavior "replace" and a selection, a click selects and a
-    // double click or Enter runs the action.
+    // OnAction is called when an item is activated with a click, a tap or
+    // Enter. In a list that selects, with SelectionBehavior "toggle", they
+    // do it only while nothing is selected, and select after that; with
+    // "replace" a click selects, and a double click, a tap or Enter runs
+    // the action.
     OnAction func(K)
     // Orientation is "vertical" (the default; ArrowUp and ArrowDown move
     // the focus) or "horizontal" (ArrowLeft and ArrowRight).
@@ -6067,7 +6067,8 @@ type TooltipTriggerOptions struct {
     // tooltip opens: [DefaultTooltipDelay] when zero, none with [NoDelay].
     // A tooltip opened by the keyboard focus has no delay, and neither
     // does one that opens while another tooltip is open or closed less than
-    // CloseDelay ago (React Aria's warm-up and cool-down).
+    // its CloseDelay ago, or less than [DefaultTooltipCloseDelay] when that
+    // is longer (React Aria's warm-up and cool-down).
     Delay time.Duration
     // CloseDelay is how long the tooltip stays after the pointer leaves:
     // [DefaultTooltipCloseDelay] when zero, none with [NoDelay]. Moving to
@@ -6141,7 +6142,7 @@ return Fragment(
             Text("Saves the file (Ctrl+S)"))))))
 ```
 
-The tooltips of a window behave as a group: opening one closes the others, and while one is open, or one closed less than [`DefaultTooltipCloseDelay`](#constants) ago, the next one opens at once. The delays run on the frame clock, with no goroutine, so an idle window with a tooltip pending or open asks for no frames.
+The tooltips of a window behave as a group: opening one closes the others, and while one is open, or one closed less than [`DefaultTooltipCloseDelay`](#constants) ago (its CloseDelay when longer), the next one opens at once. The delays run on the frame clock, with no goroutine, so an idle window with a tooltip pending or open asks for no frames.
 
 **Example**
 

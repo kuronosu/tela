@@ -146,9 +146,9 @@ and `ClearRect`, the transforms (`Translate`, `Rotate`, `Scale`, `Transform`,
 `SetTransform`) with `Save` and `Restore`, line styles (`LineWidth`, `LineCap`,
 `LineJoin`, `MiterLimit`, `SetLineDash`), gradients
 (`CreateLinearGradient`, `CreateRadialGradient`, `CreateConicGradient`), patterns
-(`CreatePattern` of an `image.Image`), images (`DrawImage`), text (`FillText`,
-`StrokeText`) and shadows (`ShadowColor`, `ShadowBlur`, `ShadowOffsetX`,
-`ShadowOffsetY`). What is open when the function returns is closed for you.
+(`CreatePattern` of an `image.Image`), images (`DrawImage`), icons (`DrawIcon`),
+text (`FillText`, `StrokeText`) and shadows (`ShadowColor`, `ShadowBlur`,
+`ShadowOffsetX`, `ShadowOffsetY`). What is open when the function returns is closed for you.
 [`tela.Path2D`](https://pkg.go.dev/github.com/kuronosu/tela#Path2D) is a path
 you keep and draw with any canvas (`FillPath`, `StrokePath`, `ClipPath`), and
 `tela.ParsePath("M8 5v14l11-7z")` reads SVG path data.
@@ -215,7 +215,7 @@ reach: give the interaction a second way in. Put the controls that do the same
 | `font = "600 12px Inter"` | `Font = tela.CanvasFont{Family: "Inter", Size: 12, Weight: 600}` |
 | `fillStyle` and `font` start as black and 10px sans-serif | they start as the element's |
 | `filter`, `getImageData`, `putImageData`, `OffscreenCanvas` | none: for pixels use [`UseTexture`](Hooks#external-textures-usetexture) |
-| `drawImage` of an element or a bitmap | `DrawImage` of an `image.Image` |
+| `drawImage` of an element or a bitmap | `DrawImage` of an `image.Image`; with a size, `DrawImageSize`, and of a part, `DrawImageRegion` |
 
 Invalid values never stop a draw: what the browser ignores is ignored, and what
 it answers with an error (a negative radius, a gradient stop above 1) does
