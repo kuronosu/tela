@@ -51,6 +51,8 @@ func (r *run) checkAll() (errs []string) {
 						return true
 					}
 					switch n := n.(type) {
+					case *ast.File:
+						p.checkStaleSets(n)
 					case *ast.CallExpr:
 						p.checkCall(n)
 					case *ast.CompositeLit:
@@ -166,4 +168,5 @@ func (p *pass) checkCall(call *ast.CallExpr) {
 	p.checkHookCall(call)
 	p.checkComponentCall(call, fn)
 	p.checkFragment(call, fn)
+	p.checkIfEager(call, fn)
 }

@@ -9,8 +9,8 @@
 //	func App() tela.Node {
 //	    return router.Router{Children: Div(Class("flex h-full flex-col"),
 //	        Div(Class("flex gap-4 p-3"),
-//	            router.Link{To: "/", Children: Text("Home")},
-//	            router.Link{To: "/notes", Children: Text("Notes")}),
+//	            router.Link{To: "/", Text: "Home"},
+//	            router.Link{To: "/notes", Text: "Notes"}),
 //	        router.Routes(
 //	            router.Route{Path: "/", Element: tela.C(Home)},
 //	            router.Route{Path: "/notes", Element: tela.C(NotesLayout), Children: []router.Route{
@@ -85,7 +85,8 @@
 // # State
 //
 // The history is hook state of the Router, so `tela dev` keeps it across
-// reloads. It is not saved when the app exits: to restore the
+// reloads. Outside a browser it keeps 50 entries, as Chromium does: a
+// navigation past them drops the oldest. It is not saved when the app exits: to restore the
 // last screen, store the location (UseLocation) in a setting and give it to
 // Router.Initial.
 package router

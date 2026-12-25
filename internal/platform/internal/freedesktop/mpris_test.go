@@ -256,6 +256,64 @@ func TestMediaSession(t *testing.T) {
 	}
 }
 
+// TestMediaSessionModes: shuffle and repeat are properties while the app
+// handles them, and a client writes them.
+func TestMediaSessionModes(t *testing.T) {
+	addr := privateBus(t)
+	h, _, _ := mediaHarness(t, addr)
+	s := platform.MediaSession{Title: "Uno", Actions: platform.MediaPlay | platform.MediaSetShuffle | platform.MediaSetRepeat, Repeat: platform.MediaRepeatAll}
+	if err := h.d.SetMediaSession(&s); err != nil {
+		t.Fatal(err)
+	}
+	c := newMprisClient(t, addr, "org.mpris.MediaPlayer2.com.example.My-Player")
+	wantProps(t, c.all(mprisPlayer), map[string]any{"Shuffle": false, "LoopStatus": "Playlist"})
+	set := func(name string, v any) error {
+		return c.obj.Call(propsIface+".Set", 0, mprisPlayer, name, dbus.MakeVariant(v)).Err
+	}
+	for _, x := range []struct {
+		name string
+		v    any
+		want platform.MediaSessionEvent
+	}{
+		{"Shuffle", true, platform.MediaSessionEvent{Action: platform.MediaSetShuffle, Shuffle: true}},
+		{"Shuffle", false, platform.MediaSessionEvent{Action: platform.MediaSetShuffle}},
+		{"LoopStatus", "Track", platform.MediaSessionEvent{Action: platform.MediaSetRepeat, Repeat: platform.MediaRepeatOne}},
+		{"LoopStatus", "Playlist", platform.MediaSessionEvent{Action: platform.MediaSetRepeat, Repeat: platform.MediaRepeatAll}},
+		{"LoopStatus", "None", platform.MediaSessionEvent{Action: platform.MediaSetRepeat}},
+	} {
+		if err := set(x.name, x.v); err != nil {
+			t.Errorf("%s = %v: %v", x.name, x.v, err)
+			continue
+		}
+		if e := h.event(x.name); e != x.want {
+			t.Errorf("%s = %v: event %+v, want %+v", x.name, x.v, e, x.want)
+		}
+	}
+	for _, x := range [][2]any{{"Shuffle", "true"}, {"LoopStatus", "Album"}, {"LoopStatus", 1.0}, {"Volume", 0.5}} {
+		if set(x[0].(string), x[1]) == nil {
+			t.Errorf("%v = %v was taken", x[0], x[1])
+		}
+	}
+
+	on := s
+	on.Shuffle, on.Repeat = true, platform.MediaRepeatOne
+	h.d.SetMediaSession(&on)
+	sig := c.signal("the modes")
+	if changed := sig.Body[1].(map[string]dbus.Variant); len(changed) != 2 || changed["Shuffle"].Value() != true || changed["LoopStatus"].Value() != "Track" {
+		t.Errorf("the modes signaled %v", sig.Body)
+	}
+	// The app stops offering one: the property is gone, and a client is told.
+	on.Actions = platform.MediaPlay | platform.MediaSetRepeat
+	h.d.SetMediaSession(&on)
+	sig = c.signal("no shuffle")
+	if changed := sig.Body[1].(map[string]dbus.Variant); len(changed) != 0 || !slices.Equal(sig.Body[2].([]string), []string{"Shuffle"}) {
+		t.Errorf("no shuffle signaled %v", sig.Body)
+	}
+	if _, ok := c.all(mprisPlayer)["Shuffle"]; ok || set("Shuffle", true) == nil {
+		t.Error("Shuffle is there without an app that handles it")
+	}
+}
+
 func TestMediaSessionNoBus(t *testing.T) {
 	h, _, dir := mediaHarness(t, "unix:path=/nonexistent/tela-test-bus")
 	if err := h.d.SetMediaSession(&platform.MediaSession{Artwork: pngFile(t, 2)}); !errors.Is(err, platform.ErrUnsupported) {
@@ -292,7 +350,7 @@ func TestMediaSessionPlayerctl(t *testing.T) {
 	h, _, _ := mediaHarness(t, addr)
 	if err := h.d.SetMediaSession(&platform.MediaSession{
 		Title: "Uno", Artist: "Ana", State: platform.MediaPaused, Duration: 3 * time.Minute, Position: 83 * time.Second,
-		Actions: platform.MediaPlay | platform.MediaPause | platform.MediaSeekTo | platform.MediaSetVolume, HasVolume: true, Volume: 0.25,
+		Actions: platform.MediaPlay | platform.MediaPause | platform.MediaSeekTo | platform.MediaSetVolume | platform.MediaSetShuffle | platform.MediaSetRepeat, HasVolume: true, Volume: 0.25,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -323,6 +381,8 @@ func TestMediaSessionPlayerctl(t *testing.T) {
 		{[]string{"position", "42"}, platform.MediaSessionEvent{Action: platform.MediaSeekTo, Position: 42 * time.Second}},
 		{[]string{"position", "10+"}, platform.MediaSessionEvent{Action: platform.MediaSeekTo, Position: 93 * time.Second}},
 		{[]string{"volume", "0.5"}, platform.MediaSessionEvent{Action: platform.MediaSetVolume, Volume: 0.5}},
+		{[]string{"shuffle", "On"}, platform.MediaSessionEvent{Action: platform.MediaSetShuffle, Shuffle: true}},
+		{[]string{"loop", "Playlist"}, platform.MediaSessionEvent{Action: platform.MediaSetRepeat, Repeat: platform.MediaRepeatAll}},
 	} {
 		run(x.args...)
 		if e := h.event(x.args[0]); e != x.want {

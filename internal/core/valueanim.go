@@ -227,32 +227,40 @@ type motionOpts struct {
 }
 
 // resolveMotion turns the options of hook, animating a Value of type typ,
-// into the motion they describe. Mistakes (options that contradict each
-// other or the hook, invalid values) panic in dev mode with what to write
-// instead; otherwise the offending option is ignored, as Motion does.
+// into the motion they describe: collect gathers what they say, and build
+// makes the motion. Mistakes (options that contradict each other or the
+// hook, invalid values) panic in dev mode with what to write instead;
+// otherwise the offending option is ignored, as Motion does.
 func (t *Tree) resolveMotion(hook string, mode animMode, typ string, opts []AnimOption) motionOpts {
 	problem := func(format string, args ...any) {
 		if t.dev {
 			panic("tela: " + hook + ": " + fmt.Sprintf(format, args...))
 		}
 	}
-	var m motionOpts
-	velocity := func(op *animOpt) {
-		switch {
-		case op.err != "":
-			problem("%s", op.err)
-		case op.typ != typ:
-			problem("Velocity of a %s for a Value of %s: pass a velocity of the Value's type, such as tela.Velocity(%s(...))", op.typ, typ, typ)
-		default:
-			m.vel, m.hasVel = op.vel, true
-		}
-	}
-	var (
-		stiff, damp, bounce []*animOpt
-		dur, springDur      *time.Duration
-		curve               anim.Curve
-		spring              bool
-	)
+	var g givenMotion
+	g.collect(mode, typ, opts, problem)
+	return g.build(mode, problem)
+}
+
+// problemFunc reports a mistake in the options of an animation.
+type problemFunc func(format string, args ...any)
+
+// givenMotion is what the options of an animation say, the last one of each
+// kind; nil is an option not given.
+type givenMotion struct {
+	stiffness, damping, bounce *float64
+	// springDur is the Duration inside Spring.
+	dur, springDur *time.Duration
+	curve          anim.Curve
+	// spring: there is a Spring, even one without options.
+	spring bool
+	onDone func()
+	vel    anim.Vec
+	hasVel bool
+}
+
+// collect gathers opts, for a Value of type typ.
+func (g *givenMotion) collect(mode animMode, typ string, opts []AnimOption, problem problemFunc) {
 	for _, o := range opts {
 		op := o.o
 		if op == nil {
@@ -263,7 +271,7 @@ func (t *Tree) resolveMotion(hook string, mode animMode, typ string, opts []Anim
 			if op.fn == nil {
 				problem("OnDone(nil): pass the function to call when the animation ends")
 			}
-			m.onDone = op.fn
+			g.onDone = op.fn
 		case optInitial:
 			switch {
 			case mode == animAuto:
@@ -271,142 +279,164 @@ func (t *Tree) resolveMotion(hook string, mode animMode, typ string, opts []Anim
 			case op.typ != typ:
 				problem("Initial(%s) for a Value of %s: the initial value must have the target's type, such as tela.Initial(%s(...))", op.typ, typ, typ)
 			}
-		case optVelocity:
-			velocity(op)
-		case optStiffness:
-			stiff = append(stiff, op)
-		case optDamping:
-			damp = append(damp, op)
-		case optBounce:
-			bounce = append(bounce, op)
 		case optDuration:
-			d := op.d
-			dur = &d
+			g.dur = &op.d
 		case optEase:
 			if op.err != "" {
 				problem("%s", op.err)
 				continue
 			}
-			curve = op.curve
+			g.curve = op.curve
 		case optSpring:
-			spring = true
-			for _, so := range op.sub {
-				sp := so.o
-				if sp == nil {
-					continue
-				}
-				switch sp.kind {
-				case optStiffness:
-					stiff = append(stiff, sp)
-				case optDamping:
-					damp = append(damp, sp)
-				case optBounce:
-					bounce = append(bounce, sp)
-				case optDuration:
-					d := sp.d
-					springDur = &d
-				case optEase:
-					problem("Ease does not apply to a spring, whose motion comes from Stiffness and Damping, or Duration and Bounce; remove it, or use a tween (Duration and Ease without Spring)")
-				case optSpring:
-					problem("Spring inside Spring: pass the spring options to one Spring")
-				case optVelocity:
-					velocity(sp)
-				case optOnDone:
-					problem("OnDone inside Spring: pass it next to Spring, as an option of the animation")
-				case optInitial:
-					problem("Initial inside Spring: pass it next to Spring, as an option of UseSpring")
-				}
-			}
+			g.spring = true
+			g.collectSpring(typ, op.sub, problem)
+		default:
+			g.springOption(typ, op, problem)
 		}
 	}
-	springOpts := spring || len(stiff) > 0 || len(damp) > 0 || len(bounce) > 0 || m.hasVel
-	if mode == animTween && springOpts {
-		problem("UseTween takes Duration, Ease and OnDone; Stiffness, Damping, Bounce, Velocity and Spring are for springs (use UseSpring)")
-		springOpts, m.hasVel = false, false
-	}
-	springy := mode == animSpring || springOpts || (mode == animAuto && dur == nil && curve == nil)
-	if mode == animTween {
-		springy = false
-	}
-	if !springy {
-		d := defaultTween
-		if dur != nil {
-			d = *dur
+}
+
+// collectSpring gathers the options of a Spring.
+func (g *givenMotion) collectSpring(typ string, opts []AnimOption, problem problemFunc) {
+	for _, o := range opts {
+		op := o.o
+		if op == nil {
+			continue
 		}
-		if d < 0 {
-			problem("Duration(%v) is negative; pass a duration of 0 or more, such as 300*time.Millisecond", d)
-			d = 0
+		switch op.kind {
+		case optDuration:
+			g.springDur = &op.d
+		case optEase:
+			problem("Ease does not apply to a spring, whose motion comes from Stiffness and Damping, or Duration and Bounce; remove it, or use a tween (Duration and Ease without Spring)")
+		case optSpring:
+			problem("Spring inside Spring: pass the spring options to one Spring")
+		case optOnDone:
+			problem("OnDone inside Spring: pass it next to Spring, as an option of the animation")
+		case optInitial:
+			problem("Initial inside Spring: pass it next to Spring, as an option of UseSpring")
+		default:
+			g.springOption(typ, op, problem)
 		}
-		if curve == nil {
-			curve = anim.Ease
-		}
-		m.spec = anim.MotionSpec{Duration: d, Curve: curve}
-		m.instant = d == 0
-		return m
 	}
-	if curve != nil {
+}
+
+// springOption gathers op, an option of springs that means the same inside
+// Spring and next to it.
+func (g *givenMotion) springOption(typ string, op *animOpt, problem problemFunc) {
+	switch op.kind {
+	case optStiffness:
+		g.stiffness = &op.f
+	case optDamping:
+		g.damping = &op.f
+	case optBounce:
+		g.bounce = &op.f
+	case optVelocity:
+		switch {
+		case op.err != "":
+			problem("%s", op.err)
+		case op.typ != typ:
+			problem("Velocity of a %s for a Value of %s: pass a velocity of the Value's type, such as tela.Velocity(%s(...))", op.typ, typ, typ)
+		default:
+			g.vel, g.hasVel = op.vel, true
+		}
+	}
+}
+
+// build makes the motion: a tween for UseTween, and for Animate with a
+// Duration or an Ease and no option of springs; else a spring.
+func (g *givenMotion) build(mode animMode, problem problemFunc) motionOpts {
+	m := motionOpts{onDone: g.onDone, vel: g.vel, hasVel: g.hasVel}
+	spring := g.spring || g.stiffness != nil || g.damping != nil || g.bounce != nil || g.hasVel
+	switch mode {
+	case animTween:
+		if spring {
+			problem("UseTween takes Duration, Ease and OnDone; Stiffness, Damping, Bounce, Velocity and Spring are for springs (use UseSpring)")
+			spring, m.hasVel = false, false
+		}
+	case animSpring:
+		spring = true
+	case animAuto:
+		spring = spring || g.dur == nil && g.curve == nil
+	}
+	if spring {
+		m.spec, m.instant = g.springSpec(problem)
+	} else {
+		m.spec, m.instant = g.tweenSpec(problem)
+	}
+	return m
+}
+
+// tweenSpec returns the tween of the options, and whether it is instant.
+func (g *givenMotion) tweenSpec(problem problemFunc) (spec anim.MotionSpec, instant bool) {
+	spec = anim.MotionSpec{Duration: defaultTween, Curve: g.curve}
+	if g.curve == nil {
+		spec.Curve = anim.Ease
+	}
+	if g.dur != nil {
+		if spec.Duration = *g.dur; spec.Duration < 0 {
+			problem("Duration(%v) is negative; pass a duration of 0 or more, such as 300*time.Millisecond", spec.Duration)
+			spec.Duration = 0
+		}
+	}
+	return spec, spec.Duration == 0
+}
+
+// springSpec returns the spring of the options, of Stiffness and Damping or
+// else of Duration and Bounce, and whether it is instant.
+func (g *givenMotion) springSpec(problem problemFunc) (spec anim.MotionSpec, instant bool) {
+	if g.curve != nil {
 		problem("Ease applies to tweens; a spring's motion comes from Stiffness and Damping, or Duration and Bounce: remove Ease, or the spring options for a tween")
 	}
-	if springDur == nil {
-		springDur = dur
+	dur := g.springDur
+	if dur == nil {
+		dur = g.dur
 	}
-	last := func(os []*animOpt) (float64, bool) {
-		if len(os) == 0 {
-			return 0, false
-		}
-		return os[len(os)-1].f, true
-	}
-	k, hasK := last(stiff)
-	c, hasC := last(damp)
-	b, hasB := last(bounce)
-	if hasK || hasC {
-		if springDur != nil || hasB {
+	spec = anim.MotionSpec{Spring: true, Physics: anim.DefaultSpring()}
+	if g.stiffness != nil || g.damping != nil {
+		if dur != nil || g.bounce != nil {
 			problem("Stiffness and Damping set a spring's physics, Duration and Bounce derive it: use one pair or the other")
 		}
-		if !hasK {
-			k = 100
-		} else if !(k > 0) || math.IsInf(k, 0) {
-			problem("Stiffness(%v): the stiffness must be a positive number, such as 300", k)
-			k = 100
+		if k := g.stiffness; k != nil {
+			if *k > 0 && !math.IsInf(*k, 0) {
+				spec.Physics.Stiffness = *k
+			} else {
+				problem("Stiffness(%v): the stiffness must be a positive number, such as 300", *k)
+			}
 		}
-		if !hasC {
-			c = 10
-		} else if !(c >= 0) || math.IsInf(c, 0) {
-			problem("Damping(%v): the damping must be 0 or more, such as 30", c)
-			c = 10
+		if c := g.damping; c != nil {
+			if *c >= 0 && !math.IsInf(*c, 0) {
+				spec.Physics.Damping = *c
+			} else {
+				problem("Damping(%v): the damping must be 0 or more, such as 30", *c)
+			}
 		}
-		m.spec = anim.MotionSpec{Spring: true, Physics: anim.Spring{Stiffness: k, Damping: c, Mass: 1}}
-		return m
+		return spec, false
 	}
-	if springDur != nil || hasB {
-		d := defaultSpringDuration
-		if springDur != nil {
-			d = *springDur
-		}
-		if d < 0 {
-			problem("Duration(%v) is negative; pass a duration of 0 or more, such as 500*time.Millisecond", d)
-			d = defaultSpringDuration
-		}
-		if !hasB {
-			b = defaultBounce
-		} else if math.IsNaN(b) || math.IsInf(b, 0) {
-			problem("Bounce(%v): the bounce must be a number, from 0 (no bounce) toward 1 (very bouncy)", b)
-			b = defaultBounce
-		}
-		if d == 0 {
-			// Duration(0) jumps to the target (SpringForDuration would
-			// clamp it to a 10 ms spring).
-			m.spec = anim.MotionSpec{Spring: true, Physics: anim.DefaultSpring()}
-			m.instant = true
-			return m
-		}
-		// SpringForDuration clamps the duration to Motion's 10 ms to 10 s.
-		md := min(max(d, 10*time.Millisecond), 10*time.Second)
-		m.spec = anim.MotionSpec{Spring: true, Physics: anim.SpringForDuration(d, b), MinDuration: md}
-		return m
+	if dur == nil && g.bounce == nil {
+		return spec, false
 	}
-	m.spec = anim.MotionSpec{Spring: true, Physics: anim.DefaultSpring()}
-	return m
+	d, b := defaultSpringDuration, defaultBounce
+	if dur != nil {
+		if *dur >= 0 {
+			d = *dur
+		} else {
+			problem("Duration(%v) is negative; pass a duration of 0 or more, such as 500*time.Millisecond", *dur)
+		}
+	}
+	if g.bounce != nil {
+		if !math.IsNaN(*g.bounce) && !math.IsInf(*g.bounce, 0) {
+			b = *g.bounce
+		} else {
+			problem("Bounce(%v): the bounce must be a number, from 0 (no bounce) toward 1 (very bouncy)", *g.bounce)
+		}
+	}
+	if d == 0 {
+		return spec, true // SpringForDuration would clamp it to a 10 ms spring
+	}
+	// SpringForDuration clamps the duration to Motion's 10 ms to 10 s.
+	spec.MinDuration = min(max(d, 10*time.Millisecond), 10*time.Second)
+	spec.Physics = anim.SpringForDuration(d, b)
+	return spec, false
 }
 
 // ---------------------------------------------------------------------

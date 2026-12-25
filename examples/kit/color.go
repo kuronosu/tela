@@ -5,7 +5,6 @@ import (
 
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
-	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/kit"
 )
 
@@ -54,7 +53,7 @@ func colorPickerPage() tela.Node {
 }
 
 func colorInputPage() tela.Node {
-	tr := trFor(i18n.UseFormatter())
+	tr := useTr()
 	fill, setFill := tela.UseState(tela.Hex("#6366f1"))
 	saved, setSaved := tela.UseState("")
 	return grid(

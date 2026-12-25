@@ -38,6 +38,7 @@ func TestRTLGoldens(t *testing.T) {
 		"input":         func(testing.TB) *sheet { return inputSheet() },
 		"label":         func(testing.TB) *sheet { return labelSheet() },
 		"menubar":       func(testing.TB) *sheet { return menubarSheet() },
+		"numberinput":   func(testing.TB) *sheet { return numberInputSheet() },
 		"popover":       func(testing.TB) *sheet { return popoverSheet() },
 		"progress":      func(testing.TB) *sheet { return progressSheet() },
 		"radiogroup":    func(testing.TB) *sheet { return radioGroupSheet() },

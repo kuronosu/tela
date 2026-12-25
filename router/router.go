@@ -80,7 +80,8 @@ func useRouter(who string) routerState {
 // to the components below: [Routes] renders the screen of the current
 // location, [Link] and [UseNavigate] change it, and [UseLocation] and
 // [UseParams] read it. The history is hook state, so `tela dev` keeps it
-// across reloads.
+// across reloads. It keeps 50 entries, as Chromium does: a navigation past
+// them drops the oldest.
 //
 // In a browser the history is the page's: the Router of the main window
 // starts at the page's address, its navigations change it, and the browser's
@@ -207,20 +208,11 @@ func (d deepLinks) Build() tela.Node {
 	desktop.UseLaunch(func(l desktop.Launch) {
 		for _, u := range l.URLs() {
 			if loc, ok := deepLinkLocation(d.Scheme, u); ok {
-				rs.set.Update(func(h history) history { return goTo(h, loc) })
+				rs.set.Update(func(h history) history { return rs.addr.goTo(h, loc) })
 			}
 		}
 	})
 	return nil
-}
-
-// goTo pushes loc, or replaces the current entry when it is the same
-// location, as a click on the link of the page one is on does.
-func goTo(h history, loc Location) history {
-	if h.current() == loc {
-		return h.replace(loc)
-	}
-	return h.push(loc)
 }
 
 // deepLinkLocation returns the location a link of scheme names:

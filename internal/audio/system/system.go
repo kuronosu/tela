@@ -35,6 +35,10 @@ const lingerTime = 10 * time.Second
 
 // System is where an app plays and captures.
 type System struct {
+	// Await, after an Acquire that failed, calls changed when another may not;
+	// it returns nil when there is nothing to wait for. It may be nil.
+	Await func(changed func()) (stop func())
+
 	open   func(app, id string) (device.Driver, error)
 	linger time.Duration
 	pacer  device.Pacer // nil: device.Realtime
@@ -94,6 +98,7 @@ func Process() *System {
 			return
 		}
 		process.s = New(auto.Open)
+		process.s.Await = auto.Await
 	})
 	return process.s
 }

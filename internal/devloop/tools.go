@@ -108,6 +108,15 @@ const (
 // ToolsBatch bounds how often the child pushes frames and logs.
 const ToolsBatch = 100 * time.Millisecond
 
+// ToolsTextPart is one of the texts a line of KindToolsSemantics joins:
+// the element that shows it (0 for the space between blocks) and its text.
+// The result's "parts" gives them by line index, for the text lines that
+// join texts of several elements.
+type ToolsTextPart struct {
+	Element uint64 `json:"el,omitempty"`
+	Text    string `json:"text"`
+}
+
 // ToolsParams is the payload of the tools requests; each kind reads the
 // fields it needs.
 type ToolsParams struct {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
+	"github.com/kuronosu/tela/telatest"
 )
 
 // shadcn/ui's Textarea (new-york-v4/ui/textarea.tsx at kit.ShadcnCommit),
@@ -50,4 +51,30 @@ func TestTextareaGolden(t *testing.T) {
 func TestChromiumTextarea(t *testing.T) {
 	t.Parallel()
 	textareaSheet().chromium(t)
+}
+
+// Rows is how tall the field is, whatever its text: the heights are those of
+// Chromium for a textarea with rows and field-sizing: fixed.
+func TestTextareaRows(t *testing.T) {
+	t.Parallel()
+	const long = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10"
+	for _, c := range []struct {
+		name string
+		area kit.Textarea
+		want float32
+	}{
+		{"none", kit.Textarea{}, 64},
+		{"none, long", kit.Textarea{DefaultValue: long}, 218},
+		{"1", kit.Textarea{Rows: 1}, 38},
+		{"3", kit.Textarea{Rows: 3}, 78},
+		{"8", kit.Textarea{Rows: 8}, 178},
+		{"3, long", kit.Textarea{Rows: 3, DefaultValue: long}, 78},
+		{"3, a class", kit.Textarea{Rows: 3, Class: "field-sizing-content min-h-32"}, 128},
+	} {
+		c.area.AriaLabel = "Bio"
+		app := telatest.Mount(t, h.Div(h.Class("p-4"), c.area), telatest.Size(800, 600))
+		if got := app.Bounds(telatest.ByRole("textbox", "Bio")).Height; got != c.want {
+			t.Errorf("Rows %s: %g px tall, want %g", c.name, got, c.want)
+		}
+	}
 }

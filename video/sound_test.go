@@ -404,3 +404,35 @@ func TestChoose(t *testing.T) {
 		}
 	}
 }
+
+// The sound of a file reads its own track only, and that of a stream all.
+func TestSoundReadsItsTrack(t *testing.T) {
+	for _, path := range ramps {
+		dmx, c, video, sound := packetsOf(t, path, 1)
+		if _, err := dmx.Seek(0); err != nil {
+			t.Fatal(err)
+		}
+		count := func(sink sink, want int) {
+			t.Helper()
+			s, err := newSound(context.Background(), dmx, c.sound, sink, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n := 0
+			for {
+				if _, err := s.dmx.ReadPacket(); err != nil {
+					break
+				}
+				n++
+			}
+			if n != want {
+				t.Errorf("%s: %d packets, want %d", path, n, want)
+			}
+		}
+		count(&feed{}, len(video)+len(sound))
+		if _, err := dmx.Seek(0); err != nil {
+			t.Fatal(err)
+		}
+		count(nil, len(sound))
+	}
+}

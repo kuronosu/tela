@@ -68,9 +68,9 @@ func drawScene(img *image.RGBA, u *uniforms) {
 // drawRow draws row y into pix.
 func drawRow(s shader, pix []byte, u *uniforms, y int) {
 	w, h, unit := u.Size[0], u.Size[1], u.V[6][1]
-	py := float32((float32(0.5*h) - (float32(y) + 0.5)) * unit)
+	py := float32((float32(0.5*h)-(float32(y)+0.5))*unit) + u.V[6][3]
 	for x := range len(pix) / 4 {
-		px := float32((float32(x) + 0.5 - float32(0.5*w)) * unit)
+		px := float32((float32(x)+0.5-float32(0.5*w))*unit) + u.V[6][2]
 		c := s.pixel(x, y, px, py)
 		d := hash(int32(x), int32(y), 77)
 		p := pix[4*x:][:4]
@@ -99,6 +99,7 @@ func encode(x, d float32) byte {
 // a tile, on the GPU too.
 type grid struct {
 	w, h, unit float32 // unit: of the scene, in it
+	midX, midY float32 // the point of the scene in the middle
 	tile       int
 	step       float32 // 1/tile
 	at         func(x, y float32) vec3
@@ -112,7 +113,7 @@ type grid struct {
 }
 
 func newGrid(u *uniforms, at func(x, y float32) vec3) grid {
-	g := grid{w: u.Size[0], h: u.Size[1], unit: u.V[6][1], tile: int(u.V[6][0]), row: -1, tileRow: -2, at: at}
+	g := grid{w: u.Size[0], h: u.Size[1], unit: u.V[6][1], midX: u.V[6][2], midY: u.V[6][3], tile: int(u.V[6][0]), row: -1, tileRow: -2, at: at}
 	g.step = 1 / float32(g.tile)
 	corners := int(g.w)/g.tile + 2
 	g.top, g.bottom = make([]vec3, corners), make([]vec3, corners)
@@ -149,9 +150,9 @@ func (g *grid) startRow(row int) {
 }
 
 func (g *grid) corners(out []vec3, j int) {
-	y := float32((float32(0.5*g.h) - float32(j*g.tile)) * g.unit)
+	y := float32((float32(0.5*g.h)-float32(j*g.tile))*g.unit) + g.midY
 	for i := range out {
-		out[i] = g.at((float32(i*g.tile)-float32(0.5*g.w))*g.unit, y)
+		out[i] = g.at(float32((float32(i*g.tile)-float32(0.5*g.w))*g.unit)+g.midX, y)
 	}
 }
 

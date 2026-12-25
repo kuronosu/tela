@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -121,7 +122,40 @@ func TestStreamIsLost(t *testing.T) {
 	}
 }
 
-// deafWriter takes the first message, and then its connection is closed.
+var (
+	guarded    = Stream[None, int]("streamtest.guarded")
+	guardTakes time.Duration
+)
+
+func init() {
+	Use("streamtest.guarded", func(ctx context.Context, _ string, next func(context.Context) error) error {
+		time.Sleep(guardTakes)
+		if err := SetCookie(ctx, &http.Cookie{Name: "a", Value: "b"}); err != nil {
+			return err
+		}
+		return Unauthorized
+	})
+	guarded.Handle(func(context.Context, None, func(int) error) error { return nil })
+}
+
+// A middleware that takes long decides before the answer begins, unless the
+// client gave up.
+func TestStreamSlowMiddleware(t *testing.T) {
+	for takes, want := range map[time.Duration]error{35 * time.Second: Unauthorized, time.Minute: Unavailable} {
+		inBubble(t, Handler(), func(t *testing.T, _ *memNet) {
+			guardTakes = takes
+			for _, err := range guarded(t.Context(), None{}) {
+				if !errors.Is(err, want) {
+					t.Errorf("a middleware of %v: %v, want %v", takes, err, want)
+				}
+			}
+			time.Sleep(takes)
+		})
+	}
+}
+
+// deafWriter takes the line that opens the stream and the first message, and then
+// its connection is closed.
 type deafWriter struct {
 	http.ResponseWriter
 	wrote bool
@@ -133,7 +167,7 @@ func (w *deafWriter) Write(b []byte) (int, error) {
 	if w.wrote {
 		return 0, net.ErrClosed
 	}
-	w.wrote = true
+	w.wrote = len(b) > 1
 	return w.ResponseWriter.Write(b)
 }
 
@@ -183,6 +217,34 @@ func TestReconnect(t *testing.T) {
 	start := time.Now()
 	if got, err := collect(ctx, tick{}, 0, Reconnect(func(error) { cancel() })); len(got) != 1 || err != nil || time.Since(start) > 400*time.Millisecond {
 		t.Errorf("%v, %v after %v", got, err, time.Since(start))
+	}
+}
+
+// A server that takes a call and never answers is called less and less often.
+func TestReconnectToASilentServer(t *testing.T) {
+	quietLog(t)
+	for name, call := range map[string]func(context.Context, StreamOption) error{
+		"stream": func(ctx context.Context, o StreamOption) error {
+			_, err := collect(ctx, tick{}, 0, o)
+			return err
+		},
+		"socket": func(ctx context.Context, o StreamOption) error { return talk(ctx, hello{}, nothing, o) },
+	} {
+		inBubble(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body) // or the server does not see that the client left
+			<-r.Context().Done()
+		}), func(t *testing.T, _ *memNet) {
+			ctx, cancel := context.WithCancel(t.Context())
+			var lost []time.Time
+			_ = call(ctx, Reconnect(func(error) {
+				if lost = append(lost, time.Now()); len(lost) == 6 {
+					cancel()
+				}
+			}))
+			if waited := lost[5].Sub(lost[4]) - silence; waited < 8*time.Second {
+				t.Errorf("%s: the fifth wait is %v", name, waited)
+			}
+		})
 	}
 }
 

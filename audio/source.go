@@ -21,8 +21,8 @@ import (
 	"github.com/kuronosu/tela/internal/core"
 )
 
-// Source is where a sound comes from: [Path], [FS], [File], [Bytes] or
-// [Stream] makes one. It is a comparable value, so it can be a prop and a
+// Source is where a sound comes from: [Path], [FS], [File], [Bytes], [Stream]
+// or [Live] makes one. It is a comparable value, so it can be a prop and a
 // dependency, and one made again on every build from the same arguments is the
 // same source: [UsePlayer] does not load it again.
 //
@@ -30,7 +30,7 @@ import (
 // zero Source is none: a player of it waits for another.
 type Source struct {
 	kind sourceKind
-	// name is the path, or the key of a stream; data the bytes of Bytes.
+	// name is the path, or the key of a Stream or a Live; data the bytes of Bytes.
 	name, data string
 	fsys       fs.FS
 	stream     *streamSource
@@ -48,6 +48,7 @@ const (
 	sourceFile
 	sourceBytes
 	sourceStream
+	sourceLive
 )
 
 // Path is a file of the file systems registered with tela.Assets, with the
@@ -83,18 +84,20 @@ func Bytes(data []byte) Source {
 	return Source{kind: sourceBytes, data: unsafe.String(unsafe.SliceData(data), len(data))}
 }
 
-// Stream is a sound that is read once, forward, as it comes: a network radio,
-// the output of a program. open is called when it is first to be played, not
-// before, on a goroutine of the player's, and again when it is played again
-// after its end. When the player does not want it any more the context is
-// done and the reader is closed, also while it is being read, as the body of
+// Stream is a sound that is read once, forward, as it comes: a song of the
+// network, the output of a program. For a radio, use [Live].
+//
+// open is called when it is first to be played, not before, on a goroutine of
+// the player's, and again when it is played again after its end. When the
+// player does not want it any more the context is done and the reader is
+// closed, also while it is being read, as the body of
 // an HTTP response, a file or a pipe allows.
 //
 // key identifies the stream, as the key of an element does: two Streams with
 // the same key are the same source, whatever their functions, of which the
 // last one given is called. The URL is a good key.
 //
-//	radio := audio.Stream(url, func(ctx context.Context) (io.ReadCloser, error) {
+//	song := audio.Stream(url, func(ctx context.Context) (io.ReadCloser, error) {
 //	    req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 //	    if err != nil {
 //	        return nil, err
@@ -113,14 +116,44 @@ func Bytes(data []byte) Source {
 // A player cannot seek in one, and its duration is +Inf unless the data says
 // it. Its reader need not return quickly: the player waits for it
 // ([Player].Waiting).
+//
+// Paused, it stays open, and goes on later with what came next.
 func Stream(key string, open func(ctx context.Context) (io.ReadCloser, error)) Source {
 	if open == nil {
 		panic(fmt.Sprintf("audio.Stream(%q, nil): pass the function that opens the stream, such as one that makes an HTTP request with its context and returns the body", key))
 	}
-	s := intern(streamKey(key), func() *streamSource { return &streamSource{} })
-	s.open.Store(&open)
-	return Source{kind: sourceStream, name: key, stream: s}
+	return streamOf(sourceStream, key, open)
 }
+
+// Live is a [Stream] of what goes on without the player: a radio, a camera.
+// Pause ends the connection, with the context done and the reader closed, and
+// Play opens another, so that what is heard is what is on now and nothing is
+// open while it is paused.
+//
+//	radio := audio.UsePlayer(audio.Live(url, func(ctx context.Context) (io.ReadCloser, error) {
+//	    ... // as the one of Stream
+//	}))
+//	h.Button(h.OnClick(radio.Toggle), h.Text("On / Off"))
+//
+// Its time starts over at 0 with each connection. Its Tags stay while it is
+// paused, until those of the next one come, and so does its media session
+// ([UseMediaSession]), whose keys turn it on again. If the connection ends by
+// itself, it is the end of the sound, as that of a Stream.
+func Live(key string, open func(ctx context.Context) (io.ReadCloser, error)) Source {
+	if open == nil {
+		panic(fmt.Sprintf("audio.Live(%q, nil): pass the function that opens the connection, such as one that makes an HTTP request with its context and returns the body", key))
+	}
+	return streamOf(sourceLive, key, open)
+}
+
+func streamOf(kind sourceKind, key string, open func(ctx context.Context) (io.ReadCloser, error)) Source {
+	s := intern(streamKey{kind, key}, func() *streamSource { return &streamSource{} })
+	s.open.Store(&open)
+	return Source{kind: kind, name: key, stream: s}
+}
+
+// streamed reports whether s is read once, forward: a Stream or a Live.
+func (s Source) streamed() bool { return s.stream != nil }
 
 // IsZero reports whether s is the zero Source, which is no sound.
 func (s Source) IsZero() bool { return s.kind == sourceNone }
@@ -150,7 +183,8 @@ func (s Source) identity() string {
 	return fmt.Sprintf("%d %s", s.kind, s.name)
 }
 
-// streamSource is what the Sources of a stream with the same key share.
+// streamSource is what the Sources of a Stream, or of a Live, with the same key
+// share.
 type streamSource struct {
 	open atomic.Pointer[func(ctx context.Context) (io.ReadCloser, error)]
 }
@@ -172,8 +206,11 @@ func comparableFS(fsys fs.FS) fs.FS {
 }
 
 type (
-	streamKey string
-	fsKey     struct {
+	streamKey struct {
+		kind sourceKind
+		key  string
+	}
+	fsKey struct {
 		typ reflect.Type
 		ptr uintptr
 	}
@@ -233,7 +270,7 @@ func (s Source) open(ctx context.Context, sys *system.System) (io.ReadCloser, er
 			io.ReadSeeker
 			io.Closer
 		}{strings.NewReader(s.data), io.NopCloser(nil)}, nil
-	case sourceStream:
+	case sourceStream, sourceLive:
 		back := sys.Outside()
 		r, err := (*s.stream.open.Load())(ctx)
 		back()
@@ -244,10 +281,10 @@ func (s Source) open(ctx context.Context, sys *system.System) (io.ReadCloser, er
 			return nil, errors.New("the open function of the stream returned a nil reader and a nil error")
 		}
 		f := &forward{r: r, sys: sys}
-		f.stop = context.AfterFunc(ctx, func() { f.Close() })
+		f.stop = context.AfterFunc(ctx, f.end)
 		return f, nil
 	}
-	return nil, fmt.Errorf("the zero Source is no sound; make one with audio.Path, FS, File, Bytes or Stream")
+	return nil, fmt.Errorf("the zero Source is no sound; make one with audio.Path, FS, File, Bytes, Stream or Live")
 }
 
 // seekable returns f, or its content in memory if it cannot seek.
@@ -285,11 +322,13 @@ func (f *forward) Read(b []byte) (int, error) {
 }
 
 func (f *forward) Close() error {
-	f.once.Do(func() {
-		if f.stop != nil {
-			f.stop()
-		}
-		f.err = f.r.Close()
-	})
+	f.stop()
+	f.end()
 	return f.err
+}
+
+// end closes the reader. The context's end calls it, which may be before open
+// has set stop.
+func (f *forward) end() {
+	f.once.Do(func() { f.err = f.r.Close() })
 }

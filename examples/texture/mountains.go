@@ -68,7 +68,7 @@ func newMountains(u *uniforms) *mountainsShader {
 	s.margin = 2 * u.V[6][0] * s.pixel1
 	s.columns = make([]mountainColumn, int(u.Size[0]))
 	for x := range s.columns {
-		s.columns[x].set(s, float32((float32(x)+0.5-float32(0.5*u.Size[0]))*u.V[6][1]), u.V[0][3])
+		s.columns[x].set(s, float32((float32(x)+0.5-float32(0.5*u.Size[0]))*u.V[6][1])+u.V[6][2], u.V[0][3])
 	}
 	return s
 }

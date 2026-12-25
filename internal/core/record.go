@@ -157,6 +157,9 @@ type paintIn struct {
 	lscale gfx.Point
 	mode   boxMode
 	flags  uint8
+	// sel is 1 for an image that the static selection covers, 2 in a window
+	// without the focus (its color is another).
+	sel uint8
 }
 
 // paintIn flags.
@@ -303,6 +306,12 @@ func (p *painter) inputsIn(bx *Box) paintIn {
 	}
 	if bx.el != nil && bx.mode == modeImage {
 		in.tint = bx.el.node.d.media.tintOf()
+	}
+	if bx.selTint {
+		in.sel = 1
+		if !p.t.foc.window {
+			in.sel = 2
+		}
 	}
 	if s := bx.scr; s != nil && s.chunked {
 		in.flags |= inChunked
@@ -506,14 +515,18 @@ type colIn struct {
 	kids kidsRef
 	part bool
 	// ver counts the changes of the children a box with many collects
-	// through (kidRuns.ver, paint.go: aggChunks).
-	ver uint32
+	// through (kidRuns.ver, paint.go: aggChunks), and zver those of a
+	// paragraph's positioned inline elements (Box.ilay).
+	ver, zver uint32
 }
 
 func colOf(bx *Box) colIn {
 	c := colIn{kids: kidsOf(bx.kids), part: bx.hasPart}
 	if r := bx.runs; r != nil {
 		c.ver = r.ver
+	}
+	if bx.ilay {
+		c.zver = bx.para.zver
 	}
 	return c
 }
@@ -704,24 +717,39 @@ func (p *painter) canRecord(l *layer) (at int, ok bool) {
 			b := l.lead
 			return -1, placed(b) && b.scr != nil && b.scr.chunked && b.scr == l.space
 		}
-		if l.band != 0 {
+		if l.piece <= pieceBand {
 			return -1, placed(l.lead) && l.lead.edge != nil && l.lead.space == l.space
 		}
 		e := l.hoist
-		if !placed(e) || !placed(l.sc) || participant(e) != !l.outl {
-			// An outline item is painted in flow (paint.go, "Outlines").
+		if !placed(e) || !placed(l.sc) {
 			return -1, false
 		}
-		if l.lead == e {
+		switch {
+		case l.piece > 0:
+			ok = e.ilay && slices.Contains(e.para.posInl, int(l.piece-1))
+		case l.piece == pieceOutline:
+			ok = !participant(e) // painted in flow (paint.go, "Outlines")
+		default:
+			ok = participant(e)
+		}
+		if !ok {
+			return -1, false
+		}
+		p.piece = l.piece
+		defer func() { p.piece = 0 }()
+		if l.lead == e && l.piece <= 0 {
 			return -1, e.space == l.space
 		}
 		start := len(p.clips)
-		p.clipChain(l.sc, e, false)
+		p.pieceChain(l.sc, e, false)
 		for i, c := range p.clips[start:] {
-			if c == l.lead {
-				return i, c.space == l.space
+			if c == l.lead && c.space == l.space {
+				return i, true
 			}
 		}
+		// (An inline element's paragraph leads the chunk of its clip,
+		// above, and that of its content.)
+		return -1, l.lead == e && p.pieceSpace(e) == l.space
 	}
 	return -1, false
 }
@@ -762,28 +790,13 @@ func (p *painter) recordLayer(l *layer, clips []*Box, at int) {
 			p.innerBody(l.lead)
 			break
 		}
-		if l.band != 0 {
-			p.paintEdge(l.lead)
-			break
+		p.piece = l.piece
+		if at < 0 {
+			p.pieceBody(l.hoist)
+		} else {
+			p.hoistChain(l.sc, l.hoist, clips, at, true)
 		}
-		e := l.hoist
-		if l.outl {
-			// The chunk of an outline item, or of a clipping ancestor of
-			// one (paint.go, "Outlines").
-			p.outlining = true
-			if l.lead == e {
-				p.outlineBody(e)
-			} else {
-				p.hoistChain(l.sc, e, clips, at, true)
-			}
-			p.outlining = false
-			break
-		}
-		if l.lead == e {
-			p.hoistBody(e)
-			break
-		}
-		p.hoistChain(l.sc, e, clips, at, true)
+		p.piece = 0
 	}
 	p.endLayer(l)
 }
@@ -844,7 +857,7 @@ func (L *layerState) bury() {
 
 // take returns the old child of l with the given identity, removing it
 // from the pool, or nil.
-func (l *layer) take(kind layerKind, box *Box, space *scroller, lead, hoist *Box, outl bool, band uint8) *layer {
+func (l *layer) take(kind layerKind, box *Box, space *scroller, lead, hoist *Box, piece boxPiece) *layer {
 	n := len(l.pool)
 	for i := range n {
 		j := l.pi + i
@@ -852,7 +865,7 @@ func (l *layer) take(kind layerKind, box *Box, space *scroller, lead, hoist *Box
 			j -= n
 		}
 		k := l.pool[j]
-		if k != nil && k.kind == kind && k.box == box && k.space == space && k.lead == lead && k.hoist == hoist && k.outl == outl && k.band == band {
+		if k != nil && k.kind == kind && k.box == box && k.space == space && k.lead == lead && k.hoist == hoist && k.piece == piece {
 			l.pool[j] = nil
 			l.pi = j + 1
 			k.pooled = false

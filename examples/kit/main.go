@@ -32,19 +32,15 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-var theme = kit.Theme()
-
 // App is the window: main runs it, the tests mount it (telatest.MountApp)
 // and `tela snapshot` renders it at the same size, with the same theme.
-var App = tela.App{
-	Title:     "Tela - kit",
-	AppID:     "dev.telaui.kit",
-	Width:     1280,
-	Height:    800,
-	Theme:     &theme,
-	RootClass: "bg-background text-foreground",
-	Root:      Gallery{},
-}
+var App = kit.App(tela.App{
+	Title:  "Tela - kit",
+	AppID:  "dev.telaui.kit",
+	Width:  1280,
+	Height: 800,
+	Root:   Gallery{},
+})
 
 // Previews has the whole gallery ("Gallery", "Gallery Rounded" in the
 // second style on the Button page, and "Gallery Arabic" on the Date Picker

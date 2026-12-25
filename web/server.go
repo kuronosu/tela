@@ -525,8 +525,13 @@ func serveStream(ctx context.Context, w http.ResponseWriter, r *http.Request, d 
 		for {
 			select {
 			case <-t.C:
+				// Nothing before the middleware let the caller in: the first line
+				// tells the client so. A middleware slower than silence is a server
+				// that went silent for it, an Unavailable error.
 				mu.Lock()
-				_ = line()
+				if begun {
+					_ = line()
+				}
 				mu.Unlock()
 			case <-down:
 				mu.Lock()
@@ -539,7 +544,11 @@ func serveStream(ctx context.Context, w http.ResponseWriter, r *http.Request, d 
 			}
 		}
 	})
-	_, err := d.invoke(ctx, run, body, link{send: func(b []byte) error {
+	_, err := d.invoke(ctx, run, body, link{open: func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		return line()
+	}, send: func(b []byte) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if err := ctx.Err(); err != nil {

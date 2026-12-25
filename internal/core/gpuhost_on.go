@@ -8,6 +8,8 @@ import (
 	"image"
 	"os"
 	"runtime"
+	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,6 +47,16 @@ type hostGPU struct {
 	trace  bool
 	// present is the value of EnvPresent: "", "copy" or "dmabuf".
 	present string
+	// losses counts the devices lost in a row, and the tries that opened
+	// none; usedAt is the backend time at which the last device opened or
+	// was lost (goneGPU).
+	losses int
+	usedAt time.Duration
+	// start is the device being opened (gpuopen.go), nil when none is.
+	start *gpuStart
+	// tookOver: the GPU took the windows over from the CPU rasterizer,
+	// whose memory is still to be given back (gpuTick).
+	tookOver bool
 	// quitting: the app quits (Host.Quit), and the swapchains on the
 	// windows are gone, before the backend destroys the windows when its
 	// loop ends: the frames handled until then are read back, and no
@@ -58,8 +70,9 @@ type viewGPU struct {
 	// frame on the GPU.
 	surf *GPUSurface
 	// off: the GPU failed for this window, which the CPU rasterizer draws
-	// from then on.
-	off bool
+	// until offs says to try again.
+	off  bool
+	offs gpuRetry
 	// chain presents the window's frames without a copy; nil for a window
 	// that does not present dmabufs, and until its first frame on the GPU.
 	chain *GPUSwapchain
@@ -70,8 +83,9 @@ type viewGPU struct {
 	// windows, and until the first frame on the GPU.
 	wsurf *GPUWindowSurface
 	// copied: presenting without a copy failed for this window, whose
-	// frames are read back from then on.
+	// frames are read back until copies says to try again.
 	copied bool
+	copies gpuRetry
 	// owed: a frame the window was not given is still to be presented, in
 	// full: every buffer was busy, the window dropped the present, or it
 	// was shown again.
@@ -83,6 +97,46 @@ type viewGPU struct {
 	// holds no frame until the CPU rasterizer draws one, which was asked
 	// for.
 	lag bool
+}
+
+// gpuRetry says when what failed for a window is tried again: 1 s after the
+// first failure, then 4 s, 16 s..., gpuRetries times in a row (23 minutes),
+// at a frame the window draws anyway. The errors that pass are those of
+// memory: another program fills the GPU's for a while.
+type gpuRetry struct {
+	fails int           // in a row
+	at    time.Duration // of the next try, 0 for never
+	since time.Duration // the last try
+}
+
+const gpuRetries = 6
+
+// gpuSteady is how long the GPU, or what failed of it, must have worked for
+// the next failure to count as the first one.
+const gpuSteady = 10 * time.Minute
+
+// fail notes a failure at now, and returns what the error log says of it.
+func (r *gpuRetry) fail(now time.Duration) string {
+	if now-r.since > gpuSteady {
+		r.fails = 0
+	}
+	r.fails++
+	if r.fails > gpuRetries {
+		r.at = 0
+		return "from now on"
+	}
+	wait := time.Second << (2 * (r.fails - 1))
+	r.at = now + wait
+	return fmt.Sprintf("for %v at least", wait)
+}
+
+// again reports whether what failed is tried again at now.
+func (r *gpuRetry) again(now time.Duration) bool {
+	if r.at == 0 || now < r.at {
+		return false
+	}
+	r.at, r.since = 0, now
+	return true
 }
 
 // onPage: the program runs in a browser.
@@ -133,6 +187,9 @@ func (h *Host) openGPU() {
 // says why there is none.
 func (h *Host) openedGPU(g *GPU, err error, trace bool) {
 	switch {
+	case err != nil && h.gpu.losses > 0:
+		h.lostGPU(err) // no device in the place of the lost one, yet
+		return
 	case errors.Is(err, gpu.ErrSoftwareDevice):
 		// A machine whose only Vulkan device is a software one (a virtual
 		// machine, a server): not worth a line, unless a device was asked
@@ -161,7 +218,7 @@ func (h *Host) openedGPU(g *GPU, err error, trace bool) {
 // gives a Host on the headless backend the GPU of the device it tests.
 func (h *Host) UseGPU(g *GPU) {
 	h.closeGPU()
-	h.gpu.g, h.gpu.quitting = g, false
+	h.gpu.g, h.gpu.quitting, h.gpu.usedAt = g, false, h.backend.Now()
 	switch v := os.Getenv(EnvPresent); v {
 	case "", "copy", "dmabuf":
 		h.gpu.present = v
@@ -174,14 +231,10 @@ func (h *Host) UseGPU(g *GPU) {
 	}
 	for _, v := range h.views {
 		v.gpu.off, v.gpu.copied, v.gpu.why = false, false, ""
+		v.gpu.offs, v.gpu.copies = gpuRetry{}, gpuRetry{}
 	}
 	h.syncTextures() // gputexture.go
 }
-
-// OpenGPU opens the GPU for the Host's windows as Run does, after the main
-// window exists (openGPU): for a caller that runs the backend's loop
-// itself (a live test).
-func (h *Host) OpenGPU() { h.openGPU() }
 
 // GPUWindow describes how the GPU's frames of a window reach it.
 type GPUWindow struct {
@@ -251,8 +304,47 @@ func (h *Host) lostGPU(err error) {
 	fmt.Fprintf(h.log, "tela: the GPU device is lost, the app is drawn by the CPU rasterizer %s: %s\n", until, oneLine(err))
 }
 
-// closeGPU releases the windows' targets and buffers and closes the GPU.
+// A device lost (the driver was reset, the system slept, the browser's GPU
+// process restarted) is replaced by a new one after GPUReopen, and then after
+// four times as long each time, gpuReopens times in a row: an application
+// stays open for days, and what fails that often would go on failing.
+const gpuReopens = 3
+
+// GPUReopen is a variable for the program of a test, which does not wait as
+// long (internal/platform/web).
+var GPUReopen = time.Second
+
+// goneGPU runs after a device was lost, by err, and reports whether another
+// one will be opened.
+func (h *Host) goneGPU(err error) bool {
+	if h.backend.Now()-h.gpu.usedAt > gpuSteady {
+		h.gpu.losses = 0
+	}
+	h.gpu.usedAt = h.backend.Now() // the tries that follow are in a row
+	h.gpu.losses++
+	if h.gpu.losses > gpuReopens || h.ended || errors.Is(err, gpu.ErrUnavailable) {
+		return false
+	}
+	time.AfterFunc(GPUReopen<<(2*(h.gpu.losses-1)), func() { h.tree.enqueue(update{post: h.openGPU}) })
+	return true
+}
+
+// takeOverGPU asks the windows, which the CPU rasterizer draws, for a frame
+// of the GPU that opened.
+func (h *Host) takeOverGPU() {
+	h.gpu.tookOver = true
+	for _, v := range h.views {
+		if v.fb != nil {
+			v.stale = true
+			v.win.RequestFrame()
+		}
+	}
+}
+
+// closeGPU releases the windows' targets and buffers and closes the GPU,
+// also one that is being opened.
 func (h *Host) closeGPU() {
+	h.dropGPUStart()
 	g := h.gpu.g
 	if g == nil {
 		return
@@ -348,6 +440,9 @@ func (h *Host) presentOwed(v *winView) bool {
 // line of the error log says why, once per reason.
 func (h *Host) direct(v *winView) bool {
 	g := h.gpu.g
+	if v.gpu.copied && v.gpu.copies.again(h.backend.Now()) {
+		v.gpu.copied = false
+	}
 	if v.gpu.copied || h.gpu.present == "copy" {
 		return false
 	}
@@ -402,6 +497,10 @@ func (h *Host) direct(v *winView) bool {
 // window.
 func (h *Host) rasterize(v *winView, full bool) Damage {
 	g := h.gpu.g
+	if g != nil && v.gpu.off && v.gpu.offs.again(h.backend.Now()) {
+		v.gpu.off = false
+		h.syncTextures()
+	}
 	if g == nil || v.gpu.off {
 		v.gpu.lag = false // a frame of the CPU rasterizer after the GPU's is whole
 		if v.gpu.wsurf != nil {
@@ -409,6 +508,7 @@ func (h *Host) rasterize(v *winView, full bool) Damage {
 			// window is gone (gpuFailed closed it already).
 			v.gpu.wsurf.Close()
 		}
+		needPixels(v.fb)
 		return v.tree.RasterizeFrame(v.fb, &v.renderer, full)
 	}
 	if v.gpu.surf == nil {
@@ -492,8 +592,8 @@ func (h *Host) present(v *winView, d Damage, damage []image.Rectangle) (bool, er
 // presenting it without a copy failed (a buffer the display server does
 // not import, an error of the device or of the window): the frame is
 // read back, or drawn by the CPU rasterizer when the device is gone, and
-// the window's frames are read back from then on. One line of the error
-// log says why.
+// the window's frames are read back until it is tried again (gpuRetry). One
+// line of the error log says why.
 func (h *Host) directFailed(v *winView, err error) error {
 	g := h.gpu.g
 	v.gpu.copied, v.gpu.owed = true, false
@@ -505,25 +605,26 @@ func (h *Host) directFailed(v *winView, err error) error {
 	}
 	v.gpu.surf.SetDirect(false)
 	if !g.Lost() {
-		fmt.Fprintf(h.log, "tela: this window's frames cannot be presented without a copy, they are read back from now on: %s\n", oneLine(err))
-		if err = v.gpu.surf.Sync(v.fb); err == nil && v.gpu.surf.Behind() {
+		fmt.Fprintf(h.log, "tela: this window's frames cannot be presented without a copy, they are read back %s: %s\n", v.gpu.copies.fail(h.backend.Now()), oneLine(err))
+		if err = v.gpu.surf.Sync(v.fb, v.fb.Rect); err == nil && v.gpu.surf.Behind() {
 			err = errors.New("gpu: the surface holds no frame to read back")
 		}
 	}
 	if err != nil {
 		h.gpuFailed(v, err)
+		needPixels(v.fb)
 		v.tree.RasterizeFrame(v.fb, &v.renderer, true)
 		v.gpu.lag, v.stale = false, false // the framebuffer holds the frame
 	}
 	return v.win.Present(v.fb, nil)
 }
 
-// syncPixels brings window v's framebuffer to the frame the window shows,
-// when its frames are presented without a copy and not read back: for
-// what reads the framebuffer once in a while (a drag image, FramePixels).
-// It reports whether the framebuffer holds the frame: not when the target
-// was released (a minimized window) or the read failed.
-func (v *winView) syncPixels() bool {
+// syncPixels brings the pixels r of window v's framebuffer to the frame the
+// window shows, when its frames are presented without a copy and not read
+// back: for what reads the framebuffer once in a while (a drag image,
+// FramePixels). It reports whether the framebuffer holds them: not when the
+// target was released (a minimized window) or the read failed.
+func (v *winView) syncPixels(r image.Rectangle) bool {
 	if v.gpu.lag {
 		return false
 	}
@@ -531,16 +632,20 @@ func (v *winView) syncPixels() bool {
 	if s == nil || v.gpu.off || v.fb == nil || !s.Behind() {
 		return true
 	}
-	if err := s.Sync(v.fb); err != nil {
+	if s.target == nil {
+		return false
+	}
+	if err := s.Sync(v.fb, r); err != nil {
 		v.host.gpuFailed(v, err) // the next frame is the CPU rasterizer's
 		return false
 	}
-	return !s.Behind()
+	return true
 }
 
 // gpuFailed switches window v to the CPU rasterizer after an error of the
-// GPU (the frame was already drawn by it, in full), or every window when
-// the device is lost, and says so once in the error log.
+// GPU (the frame was already drawn by it, in full), until it is tried again
+// (gpuRetry), or every window when the device is lost, and says so in the
+// error log.
 func (h *Host) gpuFailed(v *winView, err error) {
 	g := h.gpu.g
 	v.lagGPU()
@@ -552,7 +657,10 @@ func (h *Host) gpuFailed(v *winView, err error) {
 	v.gpu.off = true
 	if !g.Lost() {
 		h.syncTextures() // the last window of the GPU, maybe
-		fmt.Fprintf(h.log, "tela: the GPU renderer failed, this window is drawn by the CPU rasterizer from now on: %s\n", oneLine(err))
+		if !slices.ContainsFunc(h.views, func(v *winView) bool { return !v.gpu.off }) {
+			g.r.Trim() // no window draws from it, and it may be memory that lacks
+		}
+		fmt.Fprintf(h.log, "tela: the GPU renderer failed, this window is drawn by the CPU rasterizer %s: %s\n", v.gpu.offs.fail(h.backend.Now()), oneLine(err))
 		return
 	}
 	h.lostGPU(err)
@@ -606,6 +714,18 @@ func (h *Host) gpuTick(now time.Duration) {
 				if v.chain() != nil {
 					v.chain().Trim() // the buffers a slower OS needed
 				}
+				if s := v.gpu.surf; s != nil && s.Behind() && v.fb != nil && !v.gpu.lag {
+					// Nothing reads the framebuffer of a window presented
+					// without a copy (needPixels).
+					v.fb = &image.RGBA{Stride: v.fb.Stride, Rect: v.fb.Rect}
+				}
+			}
+			if h.gpu.tookOver && !onPage {
+				// What the CPU rasterizer drew the frames before the GPU's
+				// with is free, and more than the app will use again (80 MB
+				// at 2560x1440 with blurs): the runtime would keep it.
+				h.gpu.tookOver = false
+				go debug.FreeOSMemory()
 			}
 		}
 	}

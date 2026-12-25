@@ -9,11 +9,10 @@ import (
 	. "github.com/kuronosu/tela/h"
 )
 
-// Counter is the public component, with a component boundary of its own;
-// counter has the hooks.
-func Counter() tela.Node { return tela.C(counter) }
+// Counter shows a count and a button that adds one.
+type Counter struct{}
 
-func counter() tela.Node {
+func (Counter) Build() tela.Node {
 	count, setCount := tela.UseState(0)
 
 	return Div(Class("flex items-center justify-center h-full bg-stone-200"),
@@ -31,11 +30,7 @@ func counter() tela.Node {
 	)
 }
 
-func main() {
-	tela.Main(tela.App{Title: "Demo", Width: 800, Height: 600, Root: Counter()})
-}
+// App is the window, and what `tela snapshot` and `tela inspect` render.
+var App = tela.App{Title: "Demo", Width: 800, Height: 600, Root: Counter{}}
 
-// Preview is the screen of `tela snapshot` and `tela inspect`. Counter() is
-// the component boundary around counter, so its UseState is not a hook of
-// Preview.
-func Preview() tela.Node { return Counter() }
+func main() { tela.Main(App) }

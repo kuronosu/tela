@@ -3,6 +3,7 @@ package audio_test
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -487,7 +489,7 @@ func TestFailures(t *testing.T) {
 		{"a directory", audio.File(t.TempDir()), nil, "directory"},
 		{"text", audio.Bytes([]byte("this is not a sound, of any kind at all")), audio.ErrFormat, "not WAV"},
 		{"nothing", audio.Bytes(nil), audio.ErrFormat, "no data"},
-		{"AAC", audio.Bytes([]byte("\x00\x00\x00\x20ftypM4A \x00\x00\x00\x00")), audio.ErrUnsupported, "convert it"},
+		{"AAC", audio.File("../internal/video/aac/testdata/chirp.m4a"), audio.ErrUnsupported, "convert it"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := play(t, c.src, []audio.PlayerOption{audio.Autoplay(true)})
@@ -720,6 +722,176 @@ func TestStream(t *testing.T) {
 	}
 }
 
+// station is a Live, which counts its connections. play gives the data of the
+// connection n, from 1.
+type station struct {
+	audio.Source
+	opened, closed atomic.Int32
+}
+
+func live(play func(ctx context.Context, n int) (io.Reader, error)) *station {
+	x := &station{}
+	x.Source = audio.Live("station", func(ctx context.Context) (io.ReadCloser, error) {
+		r, err := play(ctx, int(x.opened.Add(1)))
+		if err != nil {
+			return nil, err
+		}
+		return struct {
+			io.Reader
+			io.Closer
+		}{r, closing(func() { x.closed.Add(1) })}, nil
+	})
+	return x
+}
+
+type closing func()
+
+func (f closing) Close() error { f(); return nil }
+
+func (x *station) expect(t testing.TB, app *telatest.App, when string, opened, closed int32) {
+	t.Helper()
+	app.WaitFor(when+": the end of the connection", func() bool { return x.closed.Load() >= closed })
+	if o, c := x.opened.Load(), x.closed.Load(); o != opened || c != closed {
+		t.Errorf("%s: %d connections, %d closed; want %d and %d", when, o, c, opened, closed)
+	}
+}
+
+// TestLive turns a radio off and on: each time is another connection, from 0,
+// and there is none while it is off.
+func TestLive(t *testing.T) {
+	down := errors.New("503 Service Unavailable")
+	radio := live(func(_ context.Context, n int) (io.Reader, error) {
+		if n == 3 {
+			return nil, down
+		}
+		return bytes.NewReader(titled(t, fmt.Sprint("Song ", n))), nil // 2 s
+	})
+	if radio.Source == stream("station", nil2) {
+		t.Error("a Stream with the same key is the same source")
+	}
+	s := play(t, radio.Source, nil)
+	s.settle()
+	radio.expect(t, s.app, "mounted", 0, 0)
+	s.Play()
+	s.app.Advance(500 * time.Millisecond)
+	s.expect(t, "on", 0.5, false, false, false)
+	s.Seek(0.1)
+	s.expect(t, "Seek does nothing", 0.5, false, false, false)
+
+	s.Pause()
+	s.app.Advance(time.Second)
+	radio.expect(t, s.app, "off", 1, 1)
+	s.app.ExpectIdle()
+	if now := s.CurrentTime.Get(); !s.Paused.Get() || s.Err.Get() != nil || now < 0.5 || now > 0.55 || s.Tags.Get().Title != "Song 1" {
+		t.Errorf("off: at %v, paused %v, %q, %v", now, s.Paused.Get(), s.Tags.Get().Title, s.Err.Get())
+	}
+
+	s.Play()
+	s.app.Advance(300 * time.Millisecond)
+	s.expect(t, "on again", 0.3, false, false, false)
+	if got := s.Tags.Get().Title; got != "Song 2" {
+		t.Errorf("the title is %q", got)
+	}
+	radio.expect(t, s.app, "on again", 2, 1)
+	s.app.Advance(3 * time.Second)
+	if s.ended != 1 || !s.Ended.Get() || !s.Paused.Get() {
+		t.Errorf("it ended by itself: %d, ended %v, paused %v", s.ended, s.Ended.Get(), s.Paused.Get())
+	}
+	radio.expect(t, s.app, "it ended by itself", 2, 2)
+	if d, at := step(s.heard(t)); d > 0.04 { // the song has one of 0.0392
+		t.Errorf("a click: a step of %.3f at sample %d", d, at)
+	}
+
+	s.Play()
+	s.settle()
+	if err := s.Err.Get(); !errors.Is(err, down) || !s.Paused.Get() {
+		t.Errorf("down: %v, paused %v", err, s.Paused.Get())
+	}
+	s.Play()
+	s.app.Advance(100 * time.Millisecond)
+	s.expect(t, "up", 0.1, false, false, false)
+	if err := s.Err.Get(); err != nil {
+		t.Errorf("up: %v", err)
+	}
+	s.show.Set(false)
+	radio.expect(t, s.app, "unmounted", 4, 3)
+	s.app.ExpectIdle()
+}
+
+// TestLiveIsNow turns a radio off and on at once: nothing of the connection
+// before is heard after the cut, whatever was buffered of it.
+func TestLiveIsNow(t *testing.T) {
+	level := func(v float32) []byte {
+		s := make([]float32, 48000*4)
+		for i := range s {
+			s[i] = v
+		}
+		return encoded(t, audio.WAV, mono, s)
+	}
+	first, then := level(0.5), level(-0.5)
+	radio := live(func(_ context.Context, n int) (io.Reader, error) {
+		if n == 1 {
+			return bytes.NewReader(first), nil
+		}
+		return bytes.NewReader(then), nil
+	})
+	s := play(t, radio.Source, []audio.PlayerOption{audio.Autoplay(true)})
+	s.app.Advance(500 * time.Millisecond)
+	s.Pause()
+	s.Play()
+	s.app.Advance(100 * time.Millisecond)
+	n := len(s.heard(t))
+	s.app.Advance(3 * time.Second)
+	for i, v := range s.heard(t)[n:] {
+		if math.Abs(float64(v)+0.5) > 1e-4 {
+			t.Fatalf("sample %d after the cut is %v", i, v)
+		}
+	}
+	radio.expect(t, s.app, "at once", 2, 1)
+	smooth(t, "off and on", s.heard(t))
+}
+
+// TestLiveHangsUp turns it off while its open and its reader wait: the context
+// is done, the reader closed, and it is not an error.
+func TestLiveHangsUp(t *testing.T) {
+	tone := encoded(t, audio.WAV, mono, sine(time.Second, 440))
+	var pipes [2]*io.PipeReader
+	radio := live(func(ctx context.Context, n int) (io.Reader, error) {
+		if n == 1 {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		r, w := io.Pipe()
+		go w.Write(tone)
+		context.AfterFunc(ctx, func() { r.Close() })
+		pipes[n-2] = r
+		return r, nil
+	})
+	s := play(t, radio.Source, nil)
+	s.Play()
+	s.app.WaitFor("the first connection", func() bool { return radio.opened.Load() == 1 })
+	s.expect(t, "it opens", 0, false, false, true)
+	s.Pause()
+	s.app.ExpectIdle()
+	s.expect(t, "off", 0, true, false, false)
+
+	for n := range int32(2) {
+		s.Play()
+		s.app.WaitFor("it plays", func() bool { return !s.Waiting.Get() })
+		s.app.Advance(500 * time.Millisecond)
+		s.Pause() // its reader waits for more
+		radio.expect(t, s.app, "off", n+2, n+1)
+		if _, err := pipes[n].Read(make([]byte, 1)); err != io.ErrClosedPipe {
+			t.Errorf("the reader of connection %d: %v", n+2, err)
+		}
+		s.app.ExpectIdle()
+	}
+	s.settle()
+	if err := s.Err.Get(); err != nil || len(s.errs) > 0 {
+		t.Errorf("Err %v, %v", err, s.errs)
+	}
+}
+
 func nil2(context.Context) (io.Reader, error) { return nil, errors.New("not this one") }
 
 // TestSlowStream plays a stream whose data the test gives bit by bit.
@@ -792,4 +964,89 @@ func TestStreamIgnoresItsContext(t *testing.T) {
 	if s.Err.Get() != nil || s.Duration.Get() != 0.1 {
 		t.Errorf("the next source: %v, %v", s.Err.Get(), s.Duration.Get())
 	}
+}
+
+// song of a chain: silk.opus, which lasts 2 s, with a title.
+func titled(t testing.TB, title string) []byte {
+	t.Helper()
+	data, err := os.ReadFile("../internal/audio/opus/testdata/silk.opus")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The second page has the comments, and nothing else.
+	at := bytes.Index(data[4:], []byte("OggS")) + 4
+	next := at + 4 + bytes.Index(data[at+4:], []byte("OggS"))
+	comments := append([]byte("OpusTags\x00\x00\x00\x00\x01\x00\x00\x00"), byte(len(title)+6), 0, 0, 0)
+	comments = append(comments, "TITLE="+title...)
+	page := append(slices.Clone(data[at:at+26]), 1, byte(len(comments)))
+	page = append(page, comments...)
+	copy(page[22:], make([]byte, 4))
+	var sum uint32
+	for _, b := range page {
+		sum ^= uint32(b) << 24
+		for range 8 {
+			sum = sum<<1 ^ 0x04c11db7&-(sum>>31)
+		}
+	}
+	binary.LittleEndian.PutUint32(page[22:], sum)
+	return slices.Concat(data[:at], page, data[next:])
+}
+
+// The tags of a chain change when its next song is heard, not before, and come
+// back with a seek.
+func TestTagsOfAChain(t *testing.T) {
+	chain := slices.Concat(titled(t, "One"), titled(t, "Two"))
+	radio := stream("radio", func(context.Context) (io.Reader, error) { return bytes.NewReader(chain), nil })
+	for _, src := range []audio.Source{audio.Bytes(chain), radio} {
+		s := play(t, src, nil)
+		expect := func(when, want string) {
+			t.Helper()
+			s.settle()
+			if got := s.Tags.Get().Title; got != want {
+				t.Errorf("%v, %s: the title is %q, want %q", src, when, got, want)
+			}
+		}
+		s.Play()
+		s.app.Advance(1900 * time.Millisecond)
+		expect("at 1.9 s", "One")
+		s.app.Advance(300 * time.Millisecond)
+		expect("at 2.2 s", "Two")
+		if src == radio {
+			continue
+		}
+		if d := s.Duration.Get(); d != 4 {
+			t.Errorf("Duration %v, want 4", d)
+		}
+		s.Seek(1)
+		s.app.Advance(100 * time.Millisecond)
+		expect("back in the first", "One")
+		s.Pause()
+		s.Seek(3)
+		s.app.Advance(100 * time.Millisecond)
+		s.Play()
+		s.app.Advance(100 * time.Millisecond)
+		expect("in the second", "Two")
+	}
+}
+
+// The duration is what is left of a file once its damage is reached.
+func TestDurationOfADamagedFile(t *testing.T) {
+	data, err := os.ReadFile("../internal/audio/mp3/testdata/cbr-44100-crc.mp3") // 0.7 s
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear(data[len(data)/2:])
+	s := play(t, audio.Bytes(data), nil)
+	s.settle()
+	if d := s.Duration.Get(); d != 0.7 {
+		t.Errorf("Duration %v as the file opens, want 0.7", d)
+	}
+	s.Play()
+	s.app.Advance(100 * time.Millisecond)
+	s.settle()
+	if d := s.Duration.Get(); d < 0.3 || d > 0.4 {
+		t.Errorf("Duration %v of a file with half its data", d)
+	}
+	s.app.Advance(500 * time.Millisecond)
+	s.expect(t, "at the end", s.Duration.Get(), true, true, false)
 }

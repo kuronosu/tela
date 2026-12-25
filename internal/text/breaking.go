@@ -273,13 +273,12 @@ func (l *Layout) clusterWidth(i int32, x float32, sizes boxSizes, tabs []float32
 // opportunity, so the one after an anchor ending a word ("word <abs>
 // next") is after the anchor, but Blink's out-of-flow and empty inline
 // items have no text (hyphenPoints). ok is false when there is an
-// opportunity before i itself or the style of i does not hyphenate.
-func (l *Layout) hyphenWord(start, i, opp int32, whole bool) (ws, we int32, h *Hyphenator, ok bool) {
+// opportunity before i itself or no style hyphenates.
+func (l *Layout) hyphenWord(start, i, opp int32, whole bool) (ws, we int32, ok bool) {
 	cl := l.clusters
 	n := int32(len(cl))
-	h = l.sinfo[cl[i].style].hyph
-	if h == nil || (i > start && cl[i].flags&cfSoftBefore != 0) {
-		return 0, 0, nil, false
+	if !l.hyphenates || (i > start && cl[i].flags&cfSoftBefore != 0) {
+		return 0, 0, false
 	}
 	ws = start
 	if whole {
@@ -300,7 +299,7 @@ func (l *Layout) hyphenWord(start, i, opp int32, whole bool) (ws, we int32, h *H
 	for we > i+1 && outsideWord(cl[we-1].flags) {
 		we--
 	}
-	return ws, we, h, true
+	return ws, we, true
 }
 
 // breakableSpace reports the white space Blink's line breaker skips around
@@ -315,44 +314,73 @@ func outsideWord(f clusterFlag) bool {
 	return breakableSpace(f) || f&cfTag != 0
 }
 
-// hyphenPoints returns the clusters of [ws, we) that start a hyphenation
-// point of h, in increasing order (a point inside a cluster, a
-// ligature, is not one). The placeholders inside the word are left out of
-// what Liang's algorithm sees, as Blink's out-of-flow and empty inline
-// items have no text: "interna<abs>tionalization" is one word, and a
-// point at the anchor breaks after it, like a soft wrap.
-func (l *Layout) hyphenPoints(ws, we int32, h *Hyphenator) []int32 {
+// hyphenPoints returns the clusters of the word [ws, we) that start a
+// hyphenation point, in increasing order (a point inside a cluster, a
+// ligature, is not one). Each part of the word (hyphenPart) breaks inside it,
+// not at its ends, at the points that the dictionary of its style has in the
+// word from the part on, as Blink hyphenates the items of a word one by one:
+// "hyphen<b>ation</b>" breaks only after "hy".
+func (l *Layout) hyphenPoints(ws, we int32) []int32 {
 	cl := l.clusters
-	r0 := cl[ws].r0
 	r1 := cl[we-1].r1
-	word := l.text.runes[r0:r1]
-	var at []int32 // the rune of each rune of word, when placeholders are left out
-	if l.hasPlaceholders() && slices.ContainsFunc(l.text.box[r0:r1], l.isPlaceholder) {
-		l.hword, l.hat = l.hword[:0], l.hat[:0]
-		for r := r0; r < r1; r++ {
-			if !l.isPlaceholder(l.text.box[r]) {
-				l.hword = append(l.hword, l.text.runes[r])
-				l.hat = append(l.hat, r)
+	out := l.hpts[:0]
+	for p := ws; p < we; {
+		e := l.hyphenPart(p, we)
+		h := l.sinfo[cl[p].style].hyph
+		if h == nil || e-p <= hyphenMinPrefix {
+			p = e
+			continue
+		}
+		r0 := cl[p].r0
+		word := l.text.runes[r0:r1]
+		var at []int32 // the rune of each rune of word, when placeholders are left out
+		if l.hasPlaceholders() && slices.ContainsFunc(l.text.box[r0:r1], l.isPlaceholder) {
+			l.hword, l.hat = l.hword[:0], l.hat[:0]
+			for r := r0; r < r1; r++ {
+				if !l.isPlaceholder(l.text.box[r]) {
+					l.hword = append(l.hword, l.text.runes[r])
+					l.hat = append(l.hat, r)
+				}
+			}
+			word, at = l.hword, l.hat
+		}
+		l.hlocs = h.points(word, l.hlocs[:0])
+		k := p
+		for _, q := range l.hlocs {
+			r := r0 + q
+			if at != nil {
+				r = at[q]
+			}
+			for k < e && cl[k].r0 < r {
+				k++
+			}
+			if k < e && cl[k].r0 == r {
+				out = append(out, k)
 			}
 		}
-		word, at = l.hword, l.hat
+		p = e
 	}
-	l.hpts = h.points(word, l.hpts[:0])
-	out := l.hpts[:0]
-	k := ws
-	for _, p := range l.hpts {
-		r := r0 + p
-		if at != nil {
-			r = at[p]
-		}
-		for k < we && cl[k].r0 < r {
-			k++
-		}
-		if k < we && cl[k].r0 == r {
-			out = append(out, k)
-		}
-	}
+	l.hpts = out
 	return out
+}
+
+// hyphenPart returns the end of the part of the word that ends before we
+// which starts at cluster p: the text of one element, up to a tag, an
+// out-of-flow box or a change of style.
+func (l *Layout) hyphenPart(p, we int32) int32 {
+	cl := l.clusters
+	e := p + 1
+	for e < we && (cl[e].flags|cl[e-1].flags)&cfTag == 0 && cl[e].style == cl[p].style {
+		e++
+	}
+	for i := range l.inlines {
+		for _, c := range [...]int32{l.inlines[i].c0, l.inlines[i].c1} {
+			if p < c && c < e {
+				e = c
+			}
+		}
+	}
+	return e
 }
 
 // hyphenateBefore returns the cluster before which the line that starts at
@@ -362,7 +390,7 @@ func (l *Layout) hyphenPoints(ws, we int32, h *Hyphenator) []int32 {
 // hyphenate the last word of a paragraph, unless it starts the line or
 // is the paragraph's only word.
 func (l *Layout) hyphenateBefore(start, i, opp int32, minContent bool) int32 {
-	ws, we, h, ok := l.hyphenWord(start, i, opp, minContent)
+	ws, we, ok := l.hyphenWord(start, i, opp, minContent)
 	if !ok || we-ws < hyphenMinWord {
 		return 0
 	}
@@ -370,7 +398,7 @@ func (l *Layout) hyphenateBefore(start, i, opp int32, minContent bool) int32 {
 		return 0
 	}
 	var best int32
-	for _, k := range l.hyphenPoints(ws, we, h) {
+	for _, k := range l.hyphenPoints(ws, we) {
 		if k > i {
 			break
 		}
@@ -387,7 +415,7 @@ func (l *Layout) hyphenateBefore(start, i, opp int32, minContent bool) int32 {
 // (Blink's ShapingLineBreaker::Hyphenate forwards). With minContent, the
 // first point of the whole word after start.
 func (l *Layout) hyphenateAfter(start, i int32, minContent bool) int32 {
-	ws, we, h, ok := l.hyphenWord(start, i, -1, minContent)
+	ws, we, ok := l.hyphenWord(start, i, -1, minContent)
 	if !ok || we-ws < hyphenMinWord {
 		return 0
 	}
@@ -395,7 +423,7 @@ func (l *Layout) hyphenateAfter(start, i int32, minContent bool) int32 {
 	if minContent {
 		from = start + 1
 	}
-	for _, k := range l.hyphenPoints(ws, we, h) {
+	for _, k := range l.hyphenPoints(ws, we) {
 		if k >= from {
 			return k
 		}

@@ -76,6 +76,11 @@ func Filter() tela.Node {
 }
 ```
 
+`BindValue` takes any [`tela.Binding`](https://pkg.go.dev/github.com/kuronosu/tela#Binding) too, such as
+[one field of the struct in a Value](Kit#bind): `BindValue(note.Field(func(n *Note) *string { return &n.Title }))`.
+The component that has the field then builds at each edit. The controls of `kit` take
+a binding of any type in their `Bind`.
+
 ## Field props
 
 | Prop | Does |
@@ -86,7 +91,7 @@ func Filter() tela.Node {
 | [`ReadOnly`](https://pkg.go.dev/github.com/kuronosu/tela/h#ReadOnly) | Focusable, selectable and copyable, but not editable; matches `read-only:` |
 | [`MaxLength`](https://pkg.go.dev/github.com/kuronosu/tela/h#MaxLength) | Limits typed and pasted text to n UTF-16 code units (HTML's `maxlength`) |
 | [`Name`](https://pkg.go.dev/github.com/kuronosu/tela/h#Name) | Names a field or button in its form |
-| [`AutoComplete`](https://pkg.go.dev/github.com/kuronosu/tela/h#AutoComplete), [`SpellCheck`](https://pkg.go.dev/github.com/kuronosu/tela/h#SpellCheck) | Accepted for familiarity; Tela has no autofill or spell checker |
+| [`AutoComplete`](https://pkg.go.dev/github.com/kuronosu/tela/h#AutoComplete), [`SpellCheck`](https://pkg.go.dev/github.com/kuronosu/tela/h#SpellCheck) | Accepted for familiarity; Tela has no autofill or spell checker. In a browser, password managers go by the field's `Type` |
 
 A `Textarea` also wraps its text, scrolls when the text is taller than it, and
 Enter inserts a line break; with `text-nowrap` (or `whitespace-pre`) its lines
@@ -127,6 +132,9 @@ no mounted `Input`, `Textarea` or `Button`, and none is inside it) names and
 focuses nothing, so dev mode warns about it once; for a caption that labels
 no field, use `Span` or `P`.
 
+To check what the user writes and show each error at its field, see
+[`kit.UseForm`](Kit#forms-that-check-themselves-useform).
+
 ## Events of a text field
 
 | Handler | Event | When |
@@ -160,7 +168,9 @@ code. Offsets are UTF-8 byte offsets of the value:
 - [`ElementRef.Select`](API-Reference-tela#func-elementref-select) selects all of it.
 - [`ElementRef.SetSelectionRange`](API-Reference-tela#func-elementref-setselectionrange) selects part of it and
   [`ElementRef.SelectionRange`](API-Reference-tela#func-elementref-selectionrange) returns the selection.
-- [`ElementRef.Focus`](API-Reference-tela#func-elementref-focus) focuses the field.
+- [`ElementRef.Focus`](API-Reference-tela#func-elementref-focus) focuses the field. The first time, its caret is at
+  the end of the text an `Input` appeared with and at the start of a `Textarea`'s, as
+  with React in a browser; so with `AutoFocus`. Later it is where the user left it.
 
 ```go
 func Search() tela.Node {
@@ -184,13 +194,16 @@ Text outside fields can be selected with the mouse and copied, as on the web: a 
 and a drag select across paragraphs, Shift+click extends, a double click selects a
 word and a triple click a paragraph; Ctrl+C (Command+C on a Mac) copies, Ctrl+A
 selects all, and the cursor is the I-beam over selectable text. `select-none` turns
-it off for a subtree (`select-text` turns it back on), `select-all` selects an
-element whole, and `selection:bg-* selection:text-*` color the highlight, as in a
-field. Buttons, draggable elements, elements with drag handlers and presses of the
+it off for a subtree, or for a span in the middle of a text, which the copy leaves
+out (`select-text` turns it back on), `select-all` selects an element whole, and
+`selection:bg-* selection:text-*` color the highlight, as in a field. On Linux what
+is selected, here or in a field, goes to the primary selection too, and a middle
+click pastes that in a field. Buttons, draggable elements, elements with drag handlers and presses of the
 `aria` hooks (`PressOptions.AllowTextSelectionOnPress` opts in) start no selection;
 an overlay in a `Portal` has a selection of its own, and focusing a field clears it.
 In tests, [`App.SelectedText`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.SelectedText)
-returns the selected text.
+returns the selected text. A finger selects with a long press and two handles
+([Events](Events#fingers)).
 
 ```go
 P(Class("text-sm"), Text("Order "), Code(Class("select-all"), Text("#A-1029")), Text(" shipped."))
@@ -205,8 +218,7 @@ P(Class("text-sm"), Text("Order "), Code(Class("select-all"), Text("#A-1029")), 
 The `examples/login` screen puts all of this together in its Create account
 mode: `kit.Field` around every control with an `aria-invalid` e-mail, a
 password with a show/hide toggle and a strength meter, an auto-growing
-textarea with a live counter, and a submit button that stays disabled until
-the form is valid. Its Sign in mode shows the errors after the first try and a
-request in flight.
+textarea with a live counter, and a submit button that says what is missing.
+Its Sign in mode has other rules for the same values, and a request in flight.
 
 ![The login example in its Create account mode, with an invalid e-mail](https://raw.githubusercontent.com/kuronosu/tela/main/docs/images/login-create-account.png)

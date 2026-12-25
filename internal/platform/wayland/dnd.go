@@ -288,7 +288,7 @@ func (d *dataDevice) onDrop() {
 	pending := len(want)
 	for i, t := range want {
 		target := targetFor(s.offer.mimes, t)
-		b.readOffer(s.offer, target, func(data []byte, err error) {
+		b.readOffer(s.offer.wl.Receive, target, func(data []byte, err error) {
 			if err == nil {
 				got[i], ok[i] = convertRead(t, target, data), true
 			}
@@ -414,10 +414,11 @@ type dragSource struct {
 }
 
 // StartDrag starts a drag of opts.Data with wl_data_device.start_drag
-// from the press that the window's seat holds (else platform.ErrNoGrab).
-// The window gets PointerCancel and PointerLeave at once; DragDoneEvent
-// follows when the compositor ends the drag. Without a data device of
-// version 3 it returns an error wrapping platform.ErrUnsupported.
+// from the press or the finger that the window's seat holds (else
+// platform.ErrNoGrab). The window gets PointerCancel, and PointerLeave for
+// a mouse, at once; DragDoneEvent follows when the compositor ends the
+// drag. Without a data device of version 3 it returns an error wrapping
+// platform.ErrUnsupported.
 func (w *Window) StartDrag(opts platform.DragOptions) error {
 	platform.CheckDragOptions(opts)
 	b := w.b
@@ -428,9 +429,15 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 		return platform.ErrNoGrab
 	}
 	var s *seat
+	var f *finger
+	var serial uint32
 	for _, x := range b.seats {
 		if x.pointer != nil && x.ptr.focus == w && x.ptr.buttons != 0 && !x.ptr.taken {
-			s = x
+			s, serial = x, x.pressSerial
+			break
+		}
+		if f = x.dragFinger(w); f != nil {
+			s, serial = x, f.serial
 			break
 		}
 	}
@@ -455,10 +462,15 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 	// dnd_drop_performed needs nothing: the source stays alive until
 	// dnd_finished or cancelled, which follow it.
 	icon := ds.makeIcon(opts.Image, opts.Hotspot)
-	d.wl.StartDrag(ds.src.wl, w.surface, icon, s.pressSerial)
+	d.wl.StartDrag(ds.src.wl, w.surface, icon, serial)
 	ds.commitIcon()
 	b.drag = ds
-	s.takePointer()
+	if f != nil {
+		b.loop.ExtractPointer(w, platform.PointerTouch, f.id)
+		s.cancelTouch(w)
+	} else {
+		s.takePointer()
+	}
 	return nil
 }
 
@@ -561,15 +573,16 @@ func (ds *dragSource) destroyIcon() {
 }
 
 // takePointer ends the app's pointer sequence on the seat's focused window
-// when a drag takes the pointer: pointer events of the window still
+// when a drag takes the pointer: the mouse's events of the window still
 // queued are dropped, PointerCancel and PointerLeave are queued, and the
 // seat's pointer events are ignored until the compositor's leave or next
 // enter (pointerState.taken).
 func (s *seat) takePointer() {
+	s.endLock(s.ptr.focus)
 	s.flushPointer()
 	p := &s.ptr
 	w := p.focus
-	s.b.loop.Extract(w, func(e platform.Event) bool { _, ok := e.(platform.PointerEvent); return ok })
+	s.b.loop.ExtractPointer(w, platform.PointerMouse, 0)
 	now := s.b.Now()
 	p.osHeld, p.captionPending, p.edge, p.finger = 0, false, 0, false
 	p.buttons = 0

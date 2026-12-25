@@ -169,6 +169,16 @@ func devStep(el *Element) string {
 	return ident + "@" + id
 }
 
+// semKey returns the semantics.Node.Key of primitive el: its step and those of
+// the components up to the primitive around it.
+func semKey(el *Element) string {
+	k := devStep(el)
+	for p := el.parent; p != nil && p.parent != nil && p.kind == elemComponent; p = p.parent {
+		k = devStep(p) + "/" + k
+	}
+	return k
+}
+
 // devPath returns the path of el from the root, for keys of messages.
 func devPath(el *Element) string {
 	var parts []string
@@ -367,6 +377,8 @@ func devSlotKind(el *Element, j int) hookKind {
 		return hookWindowSpec
 	case *Texture:
 		return hookTexture
+	case *GameInput:
+		return hookGameInput
 	case envHook:
 		return hookKind(h)
 	case nil:
@@ -501,7 +513,7 @@ func devFrameworkPkg(path string) bool {
 	}
 	first, _, _ := strings.Cut(rest, "/")
 	switch first {
-	case "h", "aria", "i18n", "kit", "desktop", "audio", "camera", "video", "update", "router", "oauth", "web", "telatest", "internal", "icons", "cmd":
+	case "h", "aria", "i18n", "kit", "desktop", "audio", "camera", "video", "form", "update", "router", "oauth", "web", "telatest", "internal", "icons", "cmd":
 		return true
 	}
 	return false

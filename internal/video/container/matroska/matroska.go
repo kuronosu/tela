@@ -21,6 +21,12 @@
 // headers of the blocks are read, not their data, to the last key frame at
 // or before the time; [cio.Filter] drops what precedes it.
 //
+// A damaged element of a Cluster is where its header is not one, or its size
+// goes past the Cluster: what follows is read from the next Cluster on, which
+// is searched for, as ffmpeg does. A file whose Info has no duration, such as
+// a live recording, lasts until the end of its last blocks, if they are in the
+// last [maxTail] bytes of a source that can seek.
+//
 // Hostile input: every element is checked against the source's size before
 // it is read, header elements are read whole only up to [maxHeader], the
 // Cues up to [maxCues] and a block up to cio.MaxPacket. The frames of a
@@ -37,6 +43,7 @@ import (
 	"encoding/binary"
 	"io"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -64,6 +71,7 @@ type track struct {
 	delay      time.Duration // CodecDelay: subtracted from every time
 	strip      []byte        // header stripping: prepended to each frame
 	zlib       bool
+	off        bool // not selected (media.Selector)
 }
 
 type demuxer struct {
@@ -148,18 +156,16 @@ func Open(src media.Source) (media.Demuxer, error) {
 	if d.tracks == nil {
 		return nil, errf("no Tracks")
 	}
-	for _, t := range d.tracks {
-		if t.info.Kind == media.KindVideo && (d.video == nil ||
-			d.video.info.Codec == media.CodecUnknown && t.info.Codec != media.CodecUnknown) {
-			d.video = t
-		}
-	}
+	d.pickVideo()
 	if d.title != "" {
 		if _, ok := d.tags["title"]; !ok {
 			d.tags["title"] = d.title
 		}
 	}
 	if d.first >= 0 {
+		if d.duration == 0 && r.Seekable() {
+			d.duration = d.lastEnd()
+		}
 		if r.Pos() == d.firstHdr.data {
 			// Still at the first Cluster: a source that cannot seek goes on.
 			h := d.firstHdr
@@ -171,6 +177,25 @@ func Open(src media.Source) (media.Demuxer, error) {
 		d.segEnd = 0 // nothing to read
 	}
 	return d, nil
+}
+
+// pickVideo sets the track that seeks find key frames in.
+func (d *demuxer) pickVideo() {
+	d.video = nil
+	for _, t := range d.tracks {
+		if !t.off && t.info.Kind == media.KindVideo && (d.video == nil ||
+			d.video.info.Codec == media.CodecUnknown && t.info.Codec != media.CodecUnknown) {
+			d.video = t
+		}
+	}
+}
+
+// Select implements media.Selector.
+func (d *demuxer) Select(ids ...int) {
+	for _, t := range d.tracks {
+		t.off = !slices.Contains(ids, t.info.ID)
+	}
+	d.pickVideo()
 }
 
 // readHeaders reads the Segment's elements up to the first Cluster, and
@@ -461,6 +486,9 @@ func (d *demuxer) readTrack(b []byte, budget int64) (*track, error) {
 	if delay < uint64(time.Hour) {
 		t.delay = time.Duration(delay)
 	}
+	if err := t.readEncodings(encodings, &d.z, budget); err != nil {
+		return nil, err
+	}
 	if t.info.Codec == media.Opus {
 		t.info.SampleRate = 48000
 		if p := t.info.CodecPrivate; len(p) >= 12 && string(p[:8]) == "OpusHead" {
@@ -468,9 +496,6 @@ func (d *demuxer) readTrack(b []byte, budget int64) (*track, error) {
 		} else if delay > 0 {
 			t.info.PreSkip = int(min(delay, 1e10) * 48000 / 1e9)
 		}
-	}
-	if err := t.readEncodings(encodings, &d.z, budget); err != nil {
-		return nil, err
 	}
 	return t, nil
 }

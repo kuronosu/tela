@@ -99,7 +99,7 @@ func init() {
 
 func layout() tela.Node {
 	return Div(web.Head{Description: "A blog about tea.", Image: "/preview.png"},
-		Div(router.Link{To: "/", Children: Text("Home")}, router.Link{To: "/me", Children: Text("Me")}), Div(router.Outlet()))
+		Div(router.Link{To: "/", Text: "Home"}, router.Link{To: "/me", Text: "Me"}), Div(router.Outlet()))
 }
 
 func postList() tela.Node {
@@ -108,7 +108,7 @@ func postList() tela.Node {
 		return P(Text("Loading posts"))
 	}
 	return Div(web.Head{MaxAge: time.Minute}, H1(Text("Posts")), Div(Map(posts.Data, func(p article) tela.Node {
-		return tela.WithKey(Div(router.Link{To: "/posts/" + p.Slug, Children: Text(p.Title)}), p.Slug)
+		return tela.WithKey(Div(router.Link{To: "/posts/" + p.Slug, Text: p.Title}), p.Slug)
 	})))
 }
 

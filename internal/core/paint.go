@@ -84,7 +84,8 @@ import (
 // stacking context. Such a hoisted box keeps the overflow clips of its
 // ancestors that are on its containing-block chain (an absolute box
 // escapes the clip of a static ancestor between it and its containing
-// block, as in CSS).
+// block, as in CSS). The positioned inline elements of a paragraph are
+// participants too, without a box of their own (inline.go).
 //
 // Simplifications: an in-flow box paints atomically (its background, its
 // text and its children together, in tree order), while CSS paints the
@@ -189,20 +190,33 @@ type painter struct {
 	apart bool
 	dy    float32
 	// oitems is a stack of the outline items being painted (each outline
-	// root uses the part it appended), outlining reports that they are:
-	// the chunks it opens are theirs.
-	oitems    []*Box
-	outlining bool
+	// root uses the part it appended). piece is what is painted of the box
+	// whose chunks are being opened: the box, its outline or one of its
+	// positioned inline elements (hoistChain), or its background in a band.
+	oitems []*Box
+	piece  boxPiece
 	// edges is a stack of the edge boxes whose backgrounds are painted in
-	// the bands, and band the one a chunk is opened for (insets.go).
+	// the bands (insets.go).
 	edges []*Box
-	band  uint8
 }
 
-// paintItem is a box painted by its stacking context out of tree order.
+// boxPiece is a part of a box that is painted on its own: the box itself
+// (0), its outlines (pieceOutline, "Outlines"), of an edge box its background
+// in band i of the window (pieceBand-i, insets.go) or, of a paragraph, its
+// positioned inline element k (k+1, inline.go).
+type boxPiece int32
+
+const (
+	pieceOutline boxPiece = -1
+	pieceBand    boxPiece = -2
+)
+
+// paintItem is a box painted by its stacking context out of tree order, or
+// a positioned inline element of paragraph box bx (piece).
 type paintItem struct {
-	bx *Box
-	z  int32
+	bx    *Box
+	z     int32
+	piece boxPiece
 }
 
 // place records, for bx and its subtree, the paint-phase style, the
@@ -301,6 +315,14 @@ func (p *painter) place(bx *Box, parent *Box) {
 	// as bx's scrollport (it clips them), and children in other spaces
 	// (boxes that escape a scroll container) make them unbounded.
 	sub := bx.u
+	if pa := bx.para; pa != nil && bx.mode == modeParagraph && (len(pa.inl) > 0 || len(pa.posInl) > 0) {
+		// Which of its inline elements are positioned, and where they all
+		// are: read below, and selfInk does not always prepare the
+		// paragraph (its ink may be cached, or it is invisible), whose
+		// lines a size query leaves at another width.
+		pa.setHeight(layout.InlineHeight(bx))
+		pa.prepare(t, max(contentRect(bx.u, l).Width(), 0))
+	}
 	ink := p.selfInk(bx)
 	if bx.mode == modeParagraph && bx.para != nil && len(bx.para.inl) > 0 && (bx.scr == nil || !bx.scr.chunked) {
 		// The fragments of inline elements are hit where they are
@@ -366,9 +388,15 @@ func (p *painter) place(bx *Box, parent *Box) {
 	if ink != bx.ink && !p.ref {
 		t.lay.recull = true // the lists check what they culled (record.go)
 	}
+	bx.ilay = bx.mode == modeParagraph && bx.para != nil && bx.para.lay != nil && len(bx.para.posInl) > 0 && t.pr == nil
+	if bx.ilay {
+		bx.para.noteLayers()
+		part = true
+		parts += len(bx.para.posInl)
+	}
 	bx.ink, bx.hasPart, bx.blendDesc, bx.hasEdge = ink, part, blend, agg.edge
 	bx.oitem = hasOutline(bx.pcs)
-	bx.ioutl = bx.mode == modeParagraph && bx.para != nil && !clipsOverflow(bx.pcs) && bx.para.outlinedInline()
+	bx.ioutl = bx.mode == modeParagraph && bx.para != nil && !clipsOverflow(bx.pcs) && bx.para.outlinedInline(bx.ilay)
 	bx.outl = agg.outl
 	if stacking(bx) {
 		wt, parts = wt+parts, 0
@@ -453,8 +481,9 @@ func (p *painter) aggKids(bx *Box, kids []*Box, all, deep, chunked bool) kidAgg 
 		if k.ls.Display == layout.DisplayNone {
 			continue
 		}
+		pk := participant(k)
 		switch {
-		case participant(k):
+		case pk:
 			a.parts++
 			if !stacking(k) {
 				a.parts += int(k.parts)
@@ -468,7 +497,7 @@ func (p *painter) aggKids(bx *Box, kids []*Box, all, deep, chunked bool) kidAgg 
 		a.blend = a.blend || blendsIn(k)
 		a.listed = a.listed || k.listed != 0 || k.hasListed
 		a.edge = a.edge || k.edge != nil || k.hasEdge
-		if pk := participant(k); !k.hiddenAtom && (pk || k.hasPart) {
+		if !k.hiddenAtom && (pk || k.hasPart) {
 			a.rel = append(a.rel, int32(i))
 		} else if !pk && !k.hiddenAtom {
 			a.cink = a.cink.Union(k.ink)
@@ -481,7 +510,6 @@ func (p *painter) aggKids(bx *Box, kids []*Box, all, deep, chunked bool) kidAgg 
 		default:
 			a.unb = true
 		}
-		pk := participant(k)
 		a.part = a.part || pk || k.hasPart
 		if !pk && !k.hiddenAtom && !atomicFlow(k) && (k.oitem || k.ioutl || k.outl) {
 			a.outl = true
@@ -553,7 +581,7 @@ func (p *painter) offset(s *scroller) {
 	off := gfx.Point{X: p.snap(pos.X), Y: p.snap(pos.Y)}
 	if off != s.soff {
 		s.soff = off
-		p.t.semGeomBox(s.box) // its content moved
+		p.t.semScrolled(s.box)
 		p.t.scr.moved = true
 	}
 	s.chunked = s.max.X > 0 || s.max.Y > 0 || off != (gfx.Point{})
@@ -658,6 +686,9 @@ func (p *painter) selfInk(bx *Box) gfx.Rect {
 	if bx.mode == modeParagraph && bx.para != nil {
 		key.lay = bx.para.lay
 		key.content = contentRect(bx.u, bx.ld.Layout())
+		if bx.para.decorated() {
+			key.ver = bx.para.ver // its inline elements and boxes, and where they are
+		}
 	}
 	if key == bx.inkKey {
 		return bx.selfInkRect
@@ -672,6 +703,7 @@ type inkKey struct {
 	u, content gfx.Rect
 	cs         *style.ComputedStyle
 	lay        *text.Layout
+	ver        uint64
 	edge       *edgeBox
 	chunked    bool
 }
@@ -686,18 +718,17 @@ func (p *painter) computeSelfInk(bx *Box) gfx.Rect {
 			u = bx.edge.ext // its shadows'
 		}
 	}
-	if cs.Visibility != style.VisibilityVisible {
-		return r
-	}
+	visible := cs.Visibility == style.VisibilityVisible
 	for i := range cs.BoxShadows {
-		if sh := &cs.BoxShadows[i]; !sh.Inset {
+		if sh := &cs.BoxShadows[i]; visible && !sh.Inset {
 			r = r.Union(u.Translate(sh.OffsetX, sh.OffsetY).Outset(max(sh.Spread, 0) + 1.5*max(sh.Blur, 0) + 2))
 		}
 	}
-	if o := &cs.Outline; o.Width > 0 {
+	if o := &cs.Outline; visible && o.Width > 0 {
 		r = r.Union(bx.u.Outset(max(o.Offset, 0) + o.Width + 2))
 	}
-	if bx.mode == modeParagraph && bx.para != nil && bx.para.lay != nil {
+	// (The inline elements of an invisible paragraph may be visible.)
+	if bx.mode == modeParagraph && bx.para != nil && bx.para.lay != nil && (visible || len(bx.para.inl) > 0) {
 		l := bx.ld.Layout()
 		if s := bx.scr; s != nil && s.chunked {
 			// The text is in the box's content layer, behind its clip.
@@ -775,6 +806,10 @@ func participant(bx *Box) bool {
 // stacking contexts, but it does inside positioned boxes without one, and
 // skips subtrees without participants (hasPart).
 func (p *painter) collect(bx *Box) {
+	if bx.ilay {
+		p.collectInlines(bx, p.collectBox)
+		return
+	}
 	if r := bx.runs; r != nil {
 		// Only the children that are participants or have some below
 		// (the runs' rel); what the others are is bx's colIn (ver).
@@ -791,14 +826,23 @@ func (p *painter) collect(bx *Box) {
 	}
 }
 
-// collectKid is collect for child k.
+// collectKid is collect for child k, but for one that is collected with the
+// paragraph that holds it (collectInlines).
 func (p *painter) collectKid(k *Box) {
+	if !k.withAnchor() {
+		p.collectBox(k)
+	}
+}
+
+// collectBox appends to p.items box k, if it is a participant, and those
+// below it.
+func (p *painter) collectBox(k *Box) {
 	p.odep(k)
 	if k.ls.Display == layout.DisplayNone || k.hiddenAtom {
 		return
 	}
 	if participant(k) {
-		p.items = append(p.items, paintItem{k, zIndex(k)})
+		p.items = append(p.items, paintItem{k, zIndex(k), 0})
 		if stacking(k) {
 			return
 		}
@@ -859,7 +903,7 @@ func (p *painter) stackBody(bx *Box) {
 	slices.SortStableFunc(items, func(a, b paintItem) int { return cmp.Compare(a.z, b.z) })
 	i := 0
 	for ; i < len(items) && items[i].z < 0; i++ {
-		p.paintItem(bx, items[i].bx) // paintHoisted, but for the insets (insets.go)
+		p.paintItem(bx, items[i]) // paintHoisted, but for the insets (insets.go)
 	}
 	p.paintBands(bx, nil)
 	safe := p.openSafe(bx)
@@ -868,7 +912,7 @@ func (p *painter) stackBody(bx *Box) {
 	p.paintOutline(bx)
 	p.closeSafe(safe)
 	for ; i < len(items); i++ {
-		p.paintItem(bx, items[i].bx)
+		p.paintItem(bx, items[i])
 	}
 	p.items = p.items[:start]
 	safe = p.openSafe(bx)
@@ -876,20 +920,48 @@ func (p *painter) stackBody(bx *Box) {
 	p.closeSafe(safe)
 }
 
-// paintHoisted paints a participant e of the stacking context root, under
+// paintHoisted paints participant it of the stacking context root, under
 // the overflow clips of its ancestors on its containing-block chain. Each
-// clip is pushed in the scroll space of its box, and e is painted in its
-// own (layer.go: enter).
-func (p *painter) paintHoisted(root, e *Box) {
+// clip is pushed in the scroll space of its box, and the participant is
+// painted in its own (layer.go: enter).
+func (p *painter) paintHoisted(root *Box, it paintItem) {
+	e := it.bx
 	p.odep(e)
-	if p.cull && !stacking(e) && !p.cdep(e, e.space) {
+	if p.cull && (it.piece != 0 || !stacking(e)) && !p.cdep(e, e.space) {
 		return // outside the recorded part of its layer
 	}
 	start := len(p.clips)
-	p.clipChain(root, e, true)
+	piece := p.piece
+	p.piece = it.piece
+	p.pieceChain(root, e, true)
 	clips := p.clips[start:]
 	p.hoistChain(root, e, clips, len(clips)-1, false)
+	p.piece = piece
 	p.clips = p.clips[:start]
+}
+
+// pieceChain is clipChain for the part of e being painted: a positioned
+// inline element is inside the overflow clip of its paragraph e, which may
+// be the stacking context root itself.
+func (p *painter) pieceChain(root, e *Box, note bool) {
+	if p.piece > 0 {
+		if clipsOverflow(e.pcs) {
+			p.clips = append(p.clips, e)
+		}
+		if e == root {
+			return
+		}
+	}
+	p.clipChain(root, e, note)
+}
+
+// pieceSpace returns the scroll space of the part of e being painted: that
+// of e, or of its content for an inline element.
+func (p *painter) pieceSpace(e *Box) *scroller {
+	if p.piece > 0 {
+		return contentSpace(e)
+	}
+	return e.space
 }
 
 // clipChain appends to p.clips the ancestors of hoisted box e, below its
@@ -918,7 +990,9 @@ func (p *painter) clipChain(root, e *Box, note bool) {
 // clips[i], clips[i-1], ..., clips[0] (the outermost first), each pushed in
 // the scroll space of its box, and e in its own. here: the list being
 // recorded is the chunk of clips[i] (record.go). A chunk kept clean
-// (enterKept) holds the rest: nothing more is painted.
+// (enterKept) holds the rest: nothing more is painted. So a chunk reads how
+// every box from e to the one that leads it is placed: any of them may
+// start to clip.
 func (p *painter) hoistChain(root, e *Box, clips []*Box, i int, here bool) {
 	astart := len(p.acts)
 	for ; i >= 0; i-- {
@@ -928,9 +1002,15 @@ func (p *painter) hoistChain(root, e *Box, clips []*Box, i int, here bool) {
 			switch p.enter(c.space, c, e, root) {
 			case enterNew:
 				act |= 1
+				here = true
 			case enterKept:
 				p.unwind(astart)
 				return
+			}
+		}
+		if here {
+			for a := e; a != c; a = a.parent {
+				p.odep(a)
 			}
 		}
 		here = false
@@ -943,23 +1023,37 @@ func (p *painter) hoistChain(root, e *Box, clips []*Box, i int, here bool) {
 		}
 		p.acts = append(p.acts, act)
 	}
-	switch p.enter(e.space, e, e, root) {
+	switch p.enter(p.pieceSpace(e), e, e, root) {
 	case enterSame:
-		if p.outlining {
-			p.outlineBody(e)
+		if p.piece == 0 {
+			p.odep(e) // this list paints it, or holds its group
+			p.groupBody(e)
 			break
 		}
-		p.odep(e) // this list paints it, or holds its group
-		p.groupBody(e)
+		p.pieceBody(e)
 	case enterNew:
-		if p.outlining {
-			p.outlineBody(e)
-		} else {
-			p.hoistBody(e)
-		}
+		p.pieceBody(e)
 		p.leave()
 	}
 	p.unwind(astart)
+}
+
+// pieceBody paints the part p.piece of hoisted box e in the list being
+// recorded. What it paints inside opens its own chunks.
+func (p *painter) pieceBody(e *Box) {
+	piece := p.piece
+	p.piece = 0
+	switch {
+	case piece == 0:
+		p.hoistBody(e)
+	case piece == pieceOutline:
+		p.outlineBody(e)
+	case piece <= pieceBand:
+		p.paintEdge(e)
+	default:
+		p.inlineBody(e, int(piece-1))
+	}
+	p.piece = piece
 }
 
 // unwind pops the clips and leaves the chunks of hoistChain from act
@@ -1126,8 +1220,8 @@ func (p *painter) paintOutlines(bx *Box) {
 	start := len(p.oitems)
 	p.collectOutlines(bx)
 	end := len(p.oitems)
-	outlining := p.outlining
-	p.outlining = true
+	piece := p.piece
+	p.piece = pieceOutline
 	for _, e := range p.oitems[start:end] {
 		c0 := len(p.clips)
 		p.clipChain(bx, e, false)
@@ -1135,7 +1229,7 @@ func (p *painter) paintOutlines(bx *Box) {
 		p.hoistChain(bx, e, clips, len(clips)-1, false)
 		p.clips = p.clips[:c0]
 	}
-	p.outlining = outlining
+	p.piece = piece
 	clear(p.oitems[start:end])
 	p.oitems = p.oitems[:start]
 }
@@ -1171,10 +1265,10 @@ func (p *painter) outlineBody(e *Box) {
 	if e.oitem {
 		p.paintOutline(e)
 	}
-	if e.ioutl && e.pcs.Visibility == style.VisibilityVisible && e.para != nil && e.para.lay != nil {
+	if e.ioutl && e.para != nil && e.para.lay != nil {
 		c := p.textRect(e)
 		e.para.prepare(p.t, max(c.Width(), 0))
-		p.paintInlineOutlines(e.para, c.Origin())
+		p.paintInlineOutlines(e, c.Origin(), -1)
 	}
 }
 
@@ -1207,7 +1301,7 @@ func (p *painter) innerBody(bx *Box) {
 		// decorations of its inline elements (inline.go).
 		c := p.textRect(bx)
 		bx.para.prepare(p.t, max(c.Width(), 0))
-		p.paintParagraph(bx, c.Origin(), bx.pcs.Visibility == style.VisibilityVisible)
+		p.paintParagraph(bx, c.Origin(), -1)
 	} else {
 		if bx.pcs.Visibility == style.VisibilityVisible {
 			p.paintContent(bx)
@@ -1599,15 +1693,16 @@ func (p *painter) paintContent(bx *Box) {
 		para.prepare(p.t, max(c.Width(), 0))
 		// The static selection (textsel.go): its highlight under the
 		// text, the selected text again in the selection's color.
-		rects, bg, fg := p.selHighlight(bx, false, -1)
-		p.paintSelBg(rects, c.Origin(), bg, -1)
+		hl := p.selHighlight(bx, false, -1)
+		p.paintSelBg(hl, c.Origin(), -1)
 		para.lay.PaintRecolored(p.b, c.Origin(), float32(p.scale), p.textPaints(bx))
-		p.paintSelText(para.lay, rects, c.Origin(), fg, -1, false, -1)
+		p.paintSelText(para.lay, hl, c.Origin(), -1, false, -1)
 	case modeField:
 		if bx.fld != nil {
 			p.paintField(bx)
 		}
 	case modeImage:
 		p.paintReplaced(bx) // media.go
+		p.paintSelTint(bx)  // textsel.go
 	}
 }

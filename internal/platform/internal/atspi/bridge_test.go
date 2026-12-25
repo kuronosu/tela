@@ -3,7 +3,9 @@
 package atspi
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -400,6 +402,75 @@ func TestBridgeListeners(t *testing.T) {
 		if e.name == "StateChanged" && e.detail == "active" {
 			t.Errorf("state-changed:active went out without a listener")
 		}
+	}
+}
+
+// TestBridgeScroll: a scroll sends the container alone. The nodes that come into
+// the window or leave it say so, and to an AT that asked for the bounds, those
+// in the window or that were; the others nothing. All answer where they are.
+func TestBridgeScroll(t *testing.T) {
+	for _, bounds := range []bool{false, true} {
+		t.Run(fmt.Sprint("bounds ", bounds), func(t *testing.T) {
+			events := []string{"object:state-changed"}
+			if bounds {
+				events = append(events, "object:bounds-changed")
+			}
+			_, w, _, _, a := activate(t, events...)
+			list := el(2, "list", "Songs")
+			list.States, list.Bounds, list.Origin = platform.AccessScrollable, platform.Rect{Y: 200, W: 400, H: 100}, platform.Point{Y: 200}
+			u := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2, 20}, Bounds: platform.Rect{W: 400, H: 300}}}}
+			for i := range platform.AccessID(10) {
+				n := el(3+i, "listitem", fmt.Sprint(i))
+				n.Scroller, n.Bounds = 2, platform.Rect{Y: 100 * float32(i), W: 400, H: 100}
+				list.Children = append(list.Children, n.ID)
+				u.Nodes = append(u.Nodes, n)
+			}
+			other := el(20, "button", "Play")
+			other.Bounds = platform.Rect{W: 50, H: 20}
+			u.Nodes = append(u.Nodes, list, other)
+			replaceTree(t, w, u)
+			a.drain()
+
+			// check wants the changes of showing "node 0 or 1", in order.
+			check := func(moved bool, want ...string) {
+				t.Helper()
+				var got, evs []string
+				for _, e := range a.drain() {
+					got = append(got, fmt.Sprintf("%s %s:%s %d", e.path[len(w.path):], e.name, e.detail, e.d1))
+				}
+				for _, s := range want {
+					id, shows, _ := strings.Cut(s, " ")
+					evs = append(evs, fmt.Sprintf("_%s StateChanged:showing %s", id, shows))
+					if bounds && moved {
+						evs = append(evs, fmt.Sprintf("_%s BoundsChanged: 0", id))
+					}
+				}
+				if !slices.Equal(got, evs) {
+					t.Errorf("events\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(evs, "\n"))
+				}
+			}
+			list.Scroll.Y, list.Origin.Y = 300, -100 // the item 3 takes the place of 0
+			replaceTree(t, w, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{list}})
+			check(true, "3 0", "6 1")
+			if a.states(pathOf(w, 3)).has(stateShowing) || !a.states(pathOf(w, 6)).has(stateShowing) {
+				t.Error("the first item is still showing, or the fourth is not")
+			}
+			var e extents
+			a.must(pathOf(w, 6), ifaceComponent+".GetExtents", []any{uint32(coordWindow)}, &e)
+			var hit ref
+			a.must(w.path, ifaceComponent+".GetAccessibleAtPoint", []any{int32(20), int32(250), uint32(coordWindow)}, &hit)
+			if e != (extents{0, 200, 400, 100}) || hit.Path != pathOf(w, 6) {
+				t.Errorf("the fourth item is at %+v; %s is at 20, 250", e, hit.Path)
+			}
+			// A lower window hides what was at its end; nothing moves.
+			root := u.Nodes[0]
+			root.Bounds.H = 150
+			replaceTree(t, w, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{root}})
+			if bounds { // the window's own
+				a.waitEvent("the bounds of the window", func(e event) bool { return e.name == "BoundsChanged" && e.path == w.path })
+			}
+			check(false, "2 0", "6 0")
+		})
 	}
 }
 

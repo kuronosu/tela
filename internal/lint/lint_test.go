@@ -185,6 +185,28 @@ func TestPropNode(t *testing.T) {
 	}
 }
 
+func TestStaleSet(t *testing.T) {
+	parallelLint(t)
+	needGo(t)
+	res := checkFixtures(t, "staleset")
+	for _, d := range res.Diagnostics {
+		if d.Severity != SeverityError {
+			t.Errorf("%s: a stale-set finding is an error, got %q", d, d.Severity)
+		}
+	}
+}
+
+func TestIfEager(t *testing.T) {
+	parallelLint(t)
+	needGo(t)
+	res := checkFixtures(t, "ifeager")
+	for _, d := range res.Diagnostics {
+		if d.Severity != SeverityError || d.Fixable {
+			t.Errorf("%s: an if-eager finding is an error without a fix, got fixable=%v severity=%q", d, d.Fixable, d.Severity)
+		}
+	}
+}
+
 // fixFixture copies the fixture package dir into a directory of its own
 // inside testdata (it must be inside the module to import tela), lints it
 // with Fix and returns the fixed source and the result of the run.
@@ -217,19 +239,15 @@ func fixFixture(t *testing.T, dir string) (string, *Result) {
 	return string(out), res
 }
 
-// -fix removes exactly the wrappers the rule reports and formats the
-// result (the golden is the fixture fixed).
-func TestFragmentFix(t *testing.T) {
-	parallelLint(t)
-	needGo(t)
-	got, res := fixFixture(t, "fragment")
-	if want := len(wants(t, "fragment")); len(res.Fixed) != want {
-		t.Errorf("fixed %d findings, want %d", len(res.Fixed), want)
-	}
+// checkFixGolden compares the fixture dir, fixed, with testdata/<dir>.fixed,
+// and returns the findings that are left when the fixed text is linted.
+func checkFixGolden(t *testing.T, dir string) (left []Diagnostic, res *Result) {
+	t.Helper()
+	got, res := fixFixture(t, dir)
 	if res.FixedFiles != 1 {
 		t.Errorf("wrote %d files, want 1", res.FixedFiles)
 	}
-	golden := filepath.Join("testdata", "fragment.fixed")
+	golden := filepath.Join("testdata", dir+".fixed")
 	if os.Getenv("TELA_UPDATE") != "" {
 		if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
 			t.Fatal(err)
@@ -242,13 +260,7 @@ func TestFragmentFix(t *testing.T) {
 	if got != string(want) {
 		t.Errorf("fixed source differs from %s (TELA_UPDATE=1 regenerates it):\n%s", golden, got)
 	}
-}
 
-// The fixed text type-checks, and linting it finds nothing left to fix.
-func TestFragmentFixLeavesNothing(t *testing.T) {
-	parallelLint(t)
-	needGo(t)
-	got, _ := fixFixture(t, "fragment")
 	tmp, err := os.MkdirTemp("testdata", "fixed-")
 	if err != nil {
 		t.Fatal(err)
@@ -257,15 +269,44 @@ func TestFragmentFixLeavesNothing(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tmp, "f.go"), []byte(got), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err := Run(Options{Patterns: []string{"./" + filepath.ToSlash(tmp)}})
+	again, err := Run(Options{Patterns: []string{"./" + filepath.ToSlash(tmp)}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.LoadErrors) > 0 {
-		t.Fatalf("the fixed file does not type-check: %v", res.LoadErrors)
+	if len(again.LoadErrors) > 0 {
+		t.Fatalf("the fixed file does not type-check: %v", again.LoadErrors)
 	}
-	for _, d := range res.Diagnostics {
+	return again.Diagnostics, res
+}
+
+// -fix removes exactly the wrappers the rule reports and formats the
+// result (the golden is the fixture fixed), which type-checks and has
+// nothing left to fix.
+func TestFragmentFix(t *testing.T) {
+	parallelLint(t)
+	needGo(t)
+	left, res := checkFixGolden(t, "fragment")
+	if want := len(wants(t, "fragment")); len(res.Fixed) != want {
+		t.Errorf("fixed %d findings, want %d", len(res.Fixed), want)
+	}
+	for _, d := range left {
 		t.Errorf("left after the fix: %s", d)
+	}
+}
+
+// -fix writes an Update where the argument can move into it; the fixture's
+// section "Reported without a fix" is what is left.
+func TestStaleSetFix(t *testing.T) {
+	parallelLint(t)
+	needGo(t)
+	left, res := checkFixGolden(t, "staleset")
+	if len(res.Fixed) == 0 || len(left) != len(res.Diagnostics) {
+		t.Errorf("fixed %d findings and left %d, but the fixed file has %d", len(res.Fixed), len(res.Diagnostics), len(left))
+	}
+	for _, d := range left {
+		if d.Fixable {
+			t.Errorf("left after the fix: %s", d)
+		}
 	}
 }
 

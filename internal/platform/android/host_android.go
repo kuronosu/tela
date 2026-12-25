@@ -166,7 +166,7 @@ const (
 func Java_dev_telaui_Shim_start(env, class unsafe.Pointer, look int32, textScale float32) int32 {
 	dark := look&lookDark != 0
 	s := platform.SystemSettings{DarkMode: dark, LightMode: !dark, ReducedMotion: look&lookStill != 0,
-		HighContrast: look&lookContrast != 0, TextScale: min(max(math.Round(float64(textScale)*1000)/1000, 0), platform.MaxTextScale)}
+		HighContrast: look&lookContrast != 0, Pointers: platform.PointersCoarse, TextScale: min(max(math.Round(float64(textScale)*1000)/1000, 0), platform.MaxTextScale)}
 	host.mu.Lock()
 	host.look = s
 	host.mu.Unlock()

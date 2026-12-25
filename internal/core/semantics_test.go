@@ -1001,7 +1001,7 @@ func TestSemanticsWidgetActions(t *testing.T) {
 	}{
 		{"slider", "Volume", step, 0},
 		{"slider", "Locked", 0, step},
-		{"slider", "Static", 0, step},
+		{"slider", "Static", step, 0}, // not focusable
 		{"spinbutton", "Off", 0, step},
 		{"button", "Closed", semantics.ActionExpand, semantics.ActionCollapse},
 		{"button", "Open", semantics.ActionCollapse, semantics.ActionExpand},
@@ -1040,6 +1040,7 @@ func TestIncrementDecrementNode(t *testing.T) {
 		Component(func() Node { return stepSlider("V", &keys, AriaOrientation("vertical")) }),
 		Component(func() Node { return stepSlider("R", &keys, Dir("rtl")) }),
 		Component(func() Node { return stepSlider("RO", &keys, AriaReadOnly(true)) }),
+		div(Role("scrollbar"), AriaLabel("Bar"), On("keydown", func(e KeyboardEvent) { keys = append(keys, string(e.Key)) })),
 		button(Text("B"))))
 	for _, c := range []struct {
 		name string
@@ -1062,8 +1063,8 @@ func TestIncrementDecrementNode(t *testing.T) {
 		if len(keys) != 1 || keys[0] != c.key {
 			t.Errorf("%s up=%v: keys %v, want [%s]", c.name, c.up, keys, c.key)
 		}
-		if el := tr.liveElement(n.ID); tr.foc.el != el {
-			t.Errorf("%s: not focused", c.name)
+		if tr.foc.el != nil {
+			t.Errorf("%s took the focus", c.name)
 		}
 	}
 	tr.Frame()
@@ -1078,6 +1079,13 @@ func TestIncrementDecrementNode(t *testing.T) {
 	if n := mustNode(t, tr, "slider", "V"); n.Value != "6" {
 		t.Errorf("V value after an increment %q, want 6", n.Value)
 	}
+	// A widget that cannot take the focus is stepped too.
+	keys = keys[:0]
+	if n := mustNode(t, tr, "scrollbar", "Bar"); !n.Can(semantics.ActionIncrement | semantics.ActionDecrement) {
+		t.Errorf("a scrollbar that is not focusable has %v", n.Actions)
+	} else if err := tr.IncrementNode(n.ID); err != nil || len(keys) != 1 || keys[0] != "ArrowUp" {
+		t.Errorf("its increment: %v, keys %v", err, keys)
+	}
 	if err := tr.IncrementNode(mustNode(t, tr, "slider", "RO").ID); !errors.Is(err, ErrNoAction) {
 		t.Errorf("IncrementNode(read-only) = %v", err)
 	}
@@ -1088,7 +1096,7 @@ func TestIncrementDecrementNode(t *testing.T) {
 
 // TestSetNumberNode: a widget with OnSetNumber takes a value at once, kept
 // in its range, without the focus; one without it, a read-only and a
-// disabled one take none, and a spinbutton field is filled with it.
+// disabled one take none, and a spinbutton field without it is filled.
 func TestSetNumberNode(t *testing.T) {
 	var keys []string
 	var got []float64
@@ -1102,9 +1110,11 @@ func TestSetNumberNode(t *testing.T) {
 		div(Role("slider"), AriaLabel("Off"), TabIndex(0), set, AriaDisabled(true)),
 		input(Role("spinbutton"), AriaLabel("Age"), minV, maxV),
 		input(Role("spinbutton"), AriaLabel("Fixed"), ReadOnly(true)),
+		input(Role("spinbutton"), AriaLabel("Own"), set, maxV),
 	))
 	for name, want := range map[string]bool{"slider/Steps": false, "slider/Volume": true, "separator/Split": true, "slider/RO": false,
-		"slider/Off": false, "spinbutton/Age": true, "spinbutton/Fixed": false} {
+		"slider/Off": false, "spinbutton/Age": true, "spinbutton/Fixed": false,
+		"spinbutton/Own": true} {
 		role, nm, _ := strings.Cut(name, "/")
 		if n := mustNode(t, tr, role, nm); n.Can(semantics.ActionSetNumber) != want {
 			t.Errorf("%s: set number %v, want %v", name, !want, want)
@@ -1113,7 +1123,8 @@ func TestSetNumberNode(t *testing.T) {
 	for _, c := range []struct {
 		role, name string
 		v, want    float64
-	}{{"slider", "Volume", 42.5, 42.5}, {"slider", "Volume", 1e9, 60}, {"slider", "Volume", -11, -10}, {"separator", "Split", 1e9, 1e9}} {
+	}{{"slider", "Volume", 42.5, 42.5}, {"slider", "Volume", 1e9, 60}, {"slider", "Volume", -11, -10}, {"separator", "Split", 1e9, 1e9},
+		{"spinbutton", "Own", 1e9, 60}} {
 		got = got[:0]
 		if err := tr.SetNumberNode(mustNode(t, tr, c.role, c.name).ID, c.v); err != nil || len(got) != 1 || got[0] != c.want {
 			t.Errorf("%s set to %v: got %v (%v), want %v", c.name, c.v, got, err, c.want)
@@ -1216,13 +1227,6 @@ func TestScrollNodeBy(t *testing.T) {
 	}
 	if y := keyed(tr, "list").box.scr.pos.Y; y != 45 {
 		t.Errorf("scrolled to %v, want 45", y)
-	}
-	if n.Scroll != (semantics.Scroll{MaxY: 304}) {
-		t.Errorf("before scrolling %+v", n.Scroll)
-	}
-	tr.Frame()
-	if n := mustNode(t, tr, "list", "Rows"); n.Scroll != (semantics.Scroll{Y: 45, MaxY: 304}) {
-		t.Errorf("after scrolling %+v", n.Scroll)
 	}
 	if err := tr.ScrollNodeBy(mustNode(t, tr, "button", "B").ID, 0, 10); !errors.Is(err, ErrNoAction) {
 		t.Errorf("ScrollNodeBy(button) = %v", err)

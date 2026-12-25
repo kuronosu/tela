@@ -12,11 +12,15 @@ func TestMediaHandlerIIDs(t *testing.T) {
 	handler := func(argsClass, argsIID string) string {
 		return "pinterface({" + iidStrTypedEventHandler + "};rc(" + mediaControlsRuntimeClass + ";{" + iidStrMediaControls + "});rc(" + argsClass + ";{" + argsIID + "}))"
 	}
-	if got := pinterfaceIID(handler(mediaButtonArgsRuntimeClass, iidStrMediaButtonArgs)); got != iidStrMediaButtonHandler {
-		t.Errorf("the ButtonPressed handler's IID is %s, want %s", got, iidStrMediaButtonHandler)
-	}
-	if got := pinterfaceIID(handler(mediaPositionArgsRuntimeClass, iidStrMediaPositionArgs)); got != iidStrMediaPositionHandler {
-		t.Errorf("the PlaybackPositionChangeRequested handler's IID is %s, want %s", got, iidStrMediaPositionHandler)
+	for _, h := range []struct{ event, args, argsIID, iid string }{
+		{"ButtonPressed", mediaButtonArgsRuntimeClass, iidStrMediaButtonArgs, iidStrMediaButtonHandler},
+		{"PlaybackPositionChangeRequested", mediaPositionArgsRuntimeClass, iidStrMediaPositionArgs, iidStrMediaPositionHandler},
+		{"ShuffleEnabledChangeRequested", mediaShuffleArgsRuntimeClass, iidStrMediaShuffleArgs, iidStrMediaShuffleHandler},
+		{"AutoRepeatModeChangeRequested", mediaRepeatArgsRuntimeClass, iidStrMediaRepeatArgs, iidStrMediaRepeatHandler},
+	} {
+		if got := pinterfaceIID(handler(h.args, h.argsIID)); got != h.iid {
+			t.Errorf("the %s handler's IID is %s, want %s", h.event, got, h.iid)
+		}
 	}
 }
 

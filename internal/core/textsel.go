@@ -1,8 +1,11 @@
 package core
 
 import (
+	"fmt"
 	"image"
+	"maps"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/kuronosu/tela/internal/gfx"
@@ -10,6 +13,7 @@ import (
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/style"
 	"github.com/kuronosu/tela/internal/text"
+	"github.com/kuronosu/tela/internal/text/edit"
 )
 
 // Selection of static text (ADR-271; ARCHITECTURE sections 11 and 14).
@@ -43,19 +47,24 @@ import (
 // Every paragraph that the range covers highlights its part (and, when
 // the range goes on past its end, the break of its last line), with the
 // selection colors of text fields: the selection: background and text
-// colors, or Chromium's (fieldpaint.go). An atomic inline is not
-// highlighted as a box: its own text is. The text of a positioned inline
-// element, painted after the rest of its paragraph (inline.go), has its
-// highlight painted with it, over its background and moved by its
-// offset, as Chromium paints the highlight with each text fragment. The
-// highlight is part of what painting a paragraph reads (paragraph.ver),
+// colors, or Chromium's (fieldpaint.go). Each inline element has its own:
+// the text of one with select-none is left out, of the copy too, and one
+// with select-text in a select-none paragraph is selected (selParts). An
+// atomic inline is not highlighted as a box: its own text is. An image is
+// covered with the selection's color, translucent (Chromium's
+// ReplacedPainter), as high as its line (paintSelTint). The text of a
+// positioned inline element, painted after the rest of its paragraph
+// (inline.go), has its highlight painted with it, over its background and
+// moved by its offset, as Chromium paints the highlight with each text
+// fragment. The highlight is part of what painting a paragraph reads (paragraph.ver),
 // so a change records again the layers that paint the paragraphs whose
 // part changed, and damage tracking rasterizes what changed: no layer of
 // its own, and no frame when nothing changes. A change of the range (a
 // drag, a Shift press) computes the parts of the paragraphs between the
 // old and the new place of each end that moved, not of the whole range
-// (updateHighlights); a frame that changed the tree walks the whole range
-// (checkSel).
+// (updateHighlights). A frame that changed the tree computes those of the
+// paragraphs whose boxes changed or were moved (touchMarked), and walks the
+// whole range when they are many (checkSel).
 //
 // # The pointer
 //
@@ -75,8 +84,9 @@ import (
 // under the pointer, which clears what was selected; with Shift it
 // extends the selection instead (from the anchor; under the Mac flavor
 // from the end farther from the press, Chromium's non-directional
-// selection); a double click selects a word and a triple click a
-// paragraph, with the break after it (Chromium's paragraph granularity).
+// selection); a double click selects a word, with the spaces after it under
+// the Windows flavor, and a triple click a paragraph, with the break after it
+// (Chromium's paragraph granularity). The other buttons are in selclicks.go.
 // The content of an element whose user-select is all is selected as a
 // whole: a press in it selects all of it, and an end that a drag or a
 // Shift press brings into it goes to its far edge.
@@ -162,6 +172,8 @@ type textSel struct {
 	hl   []*Box
 	hlAt map[*Box]int
 	gen  uint64
+	// imgs are the images of the range (Box.selTint).
+	imgs map[*Box]struct{}
 	// shown says that the highlights are those of the range [hs, he] of
 	// root shownRoot: a change of the range from there updates only the
 	// paragraphs between the old and the new place of each end
@@ -169,6 +181,10 @@ type textSel struct {
 	shown     bool
 	shownRoot *Box
 	hs, he    selPos
+	// stale asks checkSel for the whole range: something changed that marks
+	// no box (what is inert or outside the modal), or a place took the marks
+	// of boxes that checkSel did not see.
+	stale bool
 	// touch is the scratch of updateHighlights, and touched the number of
 	// paragraphs whose part the last change of the highlights computed
 	// (tests).
@@ -214,18 +230,105 @@ func paraBox(bx *Box) bool {
 	return bx != nil && bx.mode == modeParagraph && bx.para != nil && bx.para.lay != nil
 }
 
-// selectableBox reports whether the text of paragraph box bx can be
-// selected: it has text, is visible, its user-select is not none, and its
-// element takes input (not inert, not outside the active modal).
+// selectableBox reports whether some text of paragraph box bx can be
+// selected (selectable) and its element takes input (not inert, not outside
+// the active modal).
 func selectableBox(bx *Box) bool {
-	if !paraBox(bx) || bx.para.empty || bx.cs == nil || bx.cs.UserSelect == style.UserSelectNone {
-		return false
-	}
-	if cs := paintStyle(bx); cs.Visibility != style.VisibilityVisible {
+	if !paraBox(bx) || bx.para.empty || bx.cs == nil || !bx.para.selectable(bx) {
 		return false
 	}
 	o := bx.owner
 	return o != nil && o.mounted && !o.inert && o.outside == outsideNo
+}
+
+// selectable reports whether some text of the paragraph, whose box is bx,
+// is visible with a user-select other than none (not in the paint style:
+// checkSel runs before the place that sets it).
+func (p *paragraph) selectable(bx *Box) bool {
+	if len(p.inl) == 0 {
+		return selectableText(bx.cs)
+	}
+	for _, tg := range p.targets {
+		if selectableText(targetStyle(bx, tg.el)) {
+			return true
+		}
+	}
+	return false
+}
+
+// targetStyle returns the style of the text of paragraph box bx that belongs
+// to el: the paragraph's own for the element of the paragraph.
+func targetStyle(bx *Box, el *Element) *style.ComputedStyle {
+	if el != nil && el.mounted && el.box.inPara == bx && el.box.cs != nil {
+		return el.box.cs
+	}
+	return bx.cs
+}
+
+func selectableText(cs *style.ComputedStyle) bool {
+	return cs.UserSelect != style.UserSelectNone && cs.Visibility == style.VisibilityVisible
+}
+
+// selColors are the colors of selected text: its background and its paint,
+// nil to keep the text's own.
+type selColors struct {
+	bg gfx.Color
+	fg gfx.Paint
+}
+
+// selParts returns the parts of the text of paragraph box bx for the static
+// selection, and the colors of each: the first is the paragraph's own, and
+// the text that is not selectable is in none. A nil part has one part.
+func (t *Tree) selParts(bx *Box) (part text.PartFunc, cols []selColors) {
+	cs := bx.cs
+	if bx.pcs != nil {
+		cs = bx.pcs
+	}
+	bg, fg := t.selectionColors(cs)
+	cols = append(cols, selColors{bg, fg})
+	pa := bx.para
+	uniform := true
+	for _, tg := range pa.targets {
+		if ts := targetStyle(bx, tg.el); ts != bx.cs && (ts.Selection != bx.cs.Selection || !selectableText(ts)) || !selectableText(bx.cs) {
+			uniform = false
+			break
+		}
+	}
+	if uniform {
+		return nil, cols
+	}
+	of := make([]int, len(pa.targets))
+	sels := []*style.SelectionColors{bx.cs.Selection}
+	for i, tg := range pa.targets {
+		ts := targetStyle(bx, tg.el)
+		if !selectableText(ts) {
+			of[i] = -1
+			continue
+		}
+		k := slices.Index(sels, ts.Selection)
+		if k < 0 {
+			k = len(sels)
+			sels = append(sels, ts.Selection)
+			bg, fg := t.selectionColors(ts)
+			cols = append(cols, selColors{bg, fg})
+		}
+		of[i] = k
+	}
+	return func(off int) int {
+		i, _ := slices.BinarySearchFunc(pa.targets, off, func(tg paraTarget, off int) int {
+			if tg.end <= off {
+				return -1
+			}
+			return 1
+		})
+		return of[min(i, len(of)-1)]
+	}, cols
+}
+
+// selImage reports whether the selection covers box bx as an image: a
+// visible Img whose user-select is not none.
+func selImage(bx *Box) bool {
+	return bx.mode == modeImage && bx.kind == style.KindImg && bx.cs != nil && selectableText(bx.cs)
 }
 
 // selRoot returns the selection root of bx: the portal box it is in, or
@@ -383,6 +486,8 @@ type rangeWalk struct {
 	// emit reports a part [a, b] of paragraph bx; it returns whether it
 	// took the pending line breaks.
 	emit func(bx *Box, a, b text.Cursor, nl int) bool
+	// image reports an image (selImage) that the range covers; nil for none.
+	image func(bx *Box)
 }
 
 // walk runs w over the subtree of bx, an atomic inline when atom; ci is
@@ -397,6 +502,9 @@ func (w *rangeWalk) walk(bx *Box, atom bool, ci int) {
 	if paraBox(bx) {
 		w.para(bx, ci)
 	} else {
+		if w.image != nil && w.state == 1 && selImage(bx) {
+			w.image(bx)
+		}
 		for _, k := range bx.kids {
 			if w.state == 2 {
 				break
@@ -510,15 +618,15 @@ func (t *Tree) selOrdered() (start, end selPos) {
 }
 
 // walkRange runs emit over the range [start, end], from the deepest box
-// that holds both.
-func (t *Tree) walkRange(start, end selPos, emit func(bx *Box, a, b text.Cursor, nl int) bool) {
+// that holds both, and image (nil for none) over its images.
+func (t *Tree) walkRange(start, end selPos, emit func(bx *Box, a, b text.Cursor, nl int) bool, image func(bx *Box)) {
 	ca := chainOfBox(nil, start.bx)
 	cb := chainOfBox(nil, end.bx)
 	i, j := len(ca)-1, len(cb)-1
 	for i > 0 && j > 0 && ca[i-1] == cb[j-1] {
 		i, j = i-1, j-1
 	}
-	w := rangeWalk{start: start, end: end, emit: emit, chain: ca}
+	w := rangeWalk{start: start, end: end, emit: emit, image: image, chain: ca}
 	from := ca[i] // the deepest box that holds both
 	_, _, atom := atomSlot(from.parent, from)
 	w.walk(from, atom, i)
@@ -582,7 +690,7 @@ func (t *Tree) partOf(bx *Box, start, end selPos) paraSel {
 func (t *Tree) setSel(root *Box, anchor, focus selPos) {
 	s := &t.tsel
 	s.root, s.anchor, s.focus = root, anchor, focus
-	if !t.updateHighlights() {
+	if !t.updateHighlights(false) {
 		t.refreshHighlights()
 	}
 }
@@ -590,7 +698,7 @@ func (t *Tree) setSel(root *Box, anchor, focus selPos) {
 // clearSel removes the selection.
 func (t *Tree) clearSel() {
 	s := &t.tsel
-	if !s.active() && len(s.hl) == 0 {
+	if !s.active() && len(s.hl) == 0 && len(s.imgs) == 0 {
 		return
 	}
 	s.root, s.anchor, s.focus = nil, selPos{}, selPos{}
@@ -613,6 +721,8 @@ func (t *Tree) refreshHighlights() {
 	old := s.hl
 	var next []*Box
 	s.touched = 0
+	oldImgs := s.imgs
+	s.imgs = nil
 	if s.active() && s.anchor != s.focus {
 		start, end := t.selOrdered()
 		t.walkRange(start, end, func(bx *Box, a, b text.Cursor, _ int) bool {
@@ -629,7 +739,7 @@ func (t *Tree) refreshHighlights() {
 				pa.nsel.sel.Focus = b
 			}
 			return true
-		})
+		}, func(bx *Box) { t.tintImage(bx, true) })
 		for _, bx := range next {
 			pa := bx.para
 			_, docEnd := docBounds(bx)
@@ -637,6 +747,11 @@ func (t *Tree) refreshHighlights() {
 			if pa.nsel.sel.IsCollapsed() && !pa.nsel.more {
 				pa.nsel.on = false
 			}
+		}
+	}
+	for bx := range oldImgs {
+		if _, in := s.imgs[bx]; !in {
+			t.tintImage(bx, false)
 		}
 	}
 	for _, bx := range next {
@@ -659,6 +774,7 @@ func (t *Tree) refreshHighlights() {
 			s.list(bx, true)
 		}
 	}
+	s.stale = false
 	s.shown = s.active() && s.anchor != s.focus
 	s.shownRoot, s.hs, s.he = nil, selPos{}, selPos{}
 	if s.shown {
@@ -672,11 +788,13 @@ func (t *Tree) refreshHighlights() {
 // the old and the new place of each end that moved can change their part,
 // so only those are walked and computed again; the others keep theirs. A
 // drag that extends the selection by a word computes one paragraph, not
-// every paragraph of the range. It reports false, having changed nothing,
-// when the highlights must be computed from the whole range
-// (refreshHighlights): there is no range shown, or it is in another root,
-// or one of the ends left the tree.
-func (t *Tree) updateHighlights() bool {
+// every paragraph of the range. tree says that the tree may have changed
+// too, before a paint: then the paragraphs it can have changed are computed
+// as well (touchMarked). It reports false when the highlights must be
+// computed from the whole range (refreshHighlights): there is no range
+// shown, or it is in another root, or one of the ends left the tree, or the
+// tree changed in too many places.
+func (t *Tree) updateHighlights(tree bool) bool {
 	s := &t.tsel
 	root := s.root
 	if !s.shown || s.shownRoot != root || !s.active() || s.anchor == s.focus {
@@ -697,6 +815,20 @@ func (t *Tree) updateHighlights() bool {
 		}
 		return true
 	}
+	image := func(bx *Box) {
+		at := selPos{bx: bx}
+		t.tintImage(bx, selImage(bx) && t.cmpPos(ns, at) < 0 && t.cmpPos(at, ne) < 0)
+	}
+	if tree {
+		c := selChanges{left: selChangesMax, para: func(bx *Box) { note(bx, text.Cursor{}, text.Cursor{}, 0) }, image: image}
+		if !t.touchMarked(root, false, &c) {
+			clear(touched)
+			return false
+		}
+		if c.kids {
+			t.dropLeft(root)
+		}
+	}
 	between := func(a, b selPos) {
 		if a == b {
 			return
@@ -704,7 +836,7 @@ func (t *Tree) updateHighlights() bool {
 		if t.cmpPos(a, b) > 0 {
 			a, b = b, a
 		}
-		t.walkRange(a, b, note)
+		t.walkRange(a, b, note, image)
 	}
 	between(os, ns)
 	between(oe, ne)
@@ -727,6 +859,81 @@ func (t *Tree) updateHighlights() bool {
 	return true
 }
 
+// selChangesMax is the number of paragraphs and images that touchMarked
+// takes: each is found in the document on its own, which for many costs more
+// than a walk of the range.
+const selChangesMax = 64
+
+// selChanges are what touchMarked reports: the paragraphs and the images
+// whose part of the range may have changed, while left is not spent, and
+// whether a box has other children.
+type selChanges struct {
+	left        int
+	para, image func(bx *Box)
+	kids        bool
+}
+
+// touchMarked reports to c the paragraphs and images of box b and below it
+// whose part of the range a change of the tree since the last paint can have
+// changed: those marked for the next place (place.go: their text, their
+// style, their visibility), those in a box whose children changed or with
+// all, and those in a paragraph whose text may have moved around them. It
+// returns false when there are too many.
+func (t *Tree) touchMarked(b *Box, all bool, c *selChanges) bool {
+	if all || b.placeDirty {
+		switch {
+		case b.para != nil:
+			c.left--
+			c.para(b)
+		case b.mode == modeImage:
+			c.left--
+			c.image(b)
+		default:
+			t.tsel.list(b, false) // it may have been a paragraph
+		}
+	}
+	if kidsOf(b.kids) != b.placedKids {
+		c.kids, all = true, true
+	}
+	all = all || b.placeDirty && b.para != nil
+	if !all && !b.dirtyBelow {
+		return true
+	}
+	for i := 0; i < len(b.kids) && c.left >= 0; i++ {
+		if n := i / aggChunk; !all && i%aggChunk == 0 && b.runs != nil && !b.runs.all && n/64 < len(b.runs.dirty) && b.runs.dirty[n/64]&(1<<(n%64)) == 0 {
+			i += aggChunk - 1 // no marked box in this run
+			continue
+		}
+		if k := b.kids[i]; !k.portal && (all || k.placeDirty || k.dirtyBelow) {
+			t.touchMarked(k, all, c)
+		}
+	}
+	return c.left >= 0
+}
+
+// dropLeft takes out of the highlights the paragraphs and the images that
+// left selection root root.
+func (t *Tree) dropLeft(root *Box) {
+	s := &t.tsel
+	out := func(bx *Box) bool { return !t.inTree(bx) || t.selRoot(bx) != root }
+	for i := len(s.hl) - 1; i >= 0; i-- {
+		bx := s.hl[i]
+		if !out(bx) {
+			continue
+		}
+		if pa := bx.para; pa != nil && pa.hl.on {
+			pa.hl = paraSel{}
+			t.paraSelChanged(bx)
+		}
+		s.list(bx, false)
+	}
+	for bx := range s.imgs {
+		if out(bx) {
+			t.tintImage(bx, false)
+		}
+	}
+}
+
 // paraSelChanged records that what paragraph box bx paints of the
 // selection changed: the layers that paint it are recorded again in the
 // next frame (record.go).
@@ -740,9 +947,40 @@ func (t *Tree) paraSelChanged(bx *Box) {
 	t.requestRepaint()
 }
 
-// repaintSel marks every highlighted paragraph changed (the window's
-// focus changes the selection's colors).
+// tintImage covers image bx with the selection's color, or not (on).
+func (t *Tree) tintImage(bx *Box, on bool) {
+	s := &t.tsel
+	if on {
+		if s.imgs == nil {
+			s.imgs = map[*Box]struct{}{}
+		}
+		s.imgs[bx] = struct{}{}
+	} else {
+		delete(s.imgs, bx)
+	}
+	if bx.selTint != on {
+		bx.selTint = on
+		t.imageSelChanged(bx)
+	}
+}
+
+// imageSelChanged is paraSelChanged for the tint of image bx, which is one
+// of the inputs of its box (record.go: inputsIn).
+func (t *Tree) imageSelChanged(bx *Box) {
+	t.markPlace(bx)
+	if bx.pcs != nil && !t.inFrame {
+		p := painter{t: t, scale: float64(t.scale)}
+		p.notePlaced(bx)
+	}
+	t.requestRepaint()
+}
+
+// repaintSel marks every highlighted paragraph and image changed (the
+// window's focus changes the selection's colors).
 func (t *Tree) repaintSel() {
+	for bx := range t.tsel.imgs {
+		t.imageSelChanged(bx)
+	}
 	for _, bx := range t.tsel.hl {
 		if bx.para != nil && bx.para.hl.on {
 			t.paraSelChanged(bx)
@@ -751,11 +989,12 @@ func (t *Tree) repaintSel() {
 }
 
 // checkSel drops a selection whose ends left the tree or their root, and
-// clamps its cursors to the text of their paragraphs; then the parts are
-// computed again (a frame that changed the tree, before paint).
+// clamps its cursors to the text of their paragraphs; then the parts that
+// can have changed are computed again (a frame that changed the tree, before
+// paint). TELA_CHECK_LAYOUT=1 compares them with those of the whole range.
 func (t *Tree) checkSel() {
 	s := &t.tsel
-	if !s.active() && len(s.hl) == 0 {
+	if !s.active() && len(s.hl) == 0 && len(s.imgs) == 0 {
 		return
 	}
 	if s.active() {
@@ -772,7 +1011,36 @@ func (t *Tree) checkSel() {
 			}
 		}
 	}
+	if s.stale || !t.updateHighlights(true) {
+		t.refreshHighlights()
+	} else if checkLayout {
+		t.checkHighlights()
+	}
+	switch s := &t.touch; {
+	case !t.touchValid():
+		t.touchOff()
+	case s.mode == touchStatic && s.ui.items != 0 && s.ui.items != t.touchItems():
+		s.again = true // there is more to select, or no more
+	}
+}
+
+// checkHighlights panics if a walk of the whole range changes a highlight.
+func (t *Tree) checkHighlights() {
+	s := &t.tsel
+	hl, n, imgs := make(map[*Box]paraSel, len(s.hl)), s.touched, maps.Clone(s.imgs)
+	for _, bx := range s.hl {
+		hl[bx] = bx.para.hl
+	}
 	t.refreshHighlights()
+	s.touched = n
+	for _, bx := range s.hl {
+		if got := hl[bx]; got != bx.para.hl {
+			panic(fmt.Sprintf("tela: %s: %s paints %+v of the selection, a walk of the whole range gives it %+v", envCheckLayout, t.describeBox(bx), got, bx.para.hl))
+		}
+	}
+	if len(hl) != len(s.hl) || !maps.Equal(imgs, s.imgs) {
+		panic(fmt.Sprintf("tela: %s: %d paragraphs and %d images in the selection, a walk of the whole range finds %d and %d", envCheckLayout, len(hl), len(imgs), len(s.hl), len(s.imgs)))
+	}
 }
 
 // ---------------------------------------------------------------------
@@ -795,13 +1063,20 @@ func (t *Tree) paraToWindow(bx *Box, r gfx.Rect) gfx.Rect {
 
 // paraOrigin returns the origin of the text layout of paragraph box bx:
 // its content box in window coordinates before transforms, scrolled.
-func (t *Tree) paraOrigin(bx *Box) gfx.Point {
+func (t *Tree) paraOrigin(bx *Box) gfx.Point { return t.paraOriginIn(bx, nil) }
+
+// paraOriginIn is paraOrigin measured from the content of s, which may be bx
+// itself (semTextScroller), or from the window's when s is nil.
+func (t *Tree) paraOriginIn(bx, s *Box) gfx.Point {
 	l := bx.ld.Layout()
-	o := t.semOrigin(bx).Add(gfx.Point{X: l.Border.Left + l.Padding.Left, Y: l.Border.Top + l.Padding.Top})
-	if s := bx.scr; s != nil {
-		o = o.Sub(s.soff)
+	o := gfx.Point{X: l.Border.Left + l.Padding.Left, Y: l.Border.Top + l.Padding.Top}
+	if bx == s {
+		return o
 	}
-	return o
+	if bx.scr != nil {
+		o = o.Sub(bx.scr.soff)
+	}
+	return o.Add(t.semOriginIn(bx, s))
 }
 
 // paraTextMatrix returns the map from the text coordinates of paragraph
@@ -1075,11 +1350,7 @@ func (t *Tree) selPress(ps *pointerState, target *Element) {
 	if !ok {
 		return
 	}
-	bx := t.geomBox(target)
-	if bx == nil {
-		return
-	}
-	root := t.selRoot(bx)
+	root := t.selRoot(t.geomBox(target))
 	if root == nil {
 		return
 	}
@@ -1104,7 +1375,11 @@ func (t *Tree) selPress(ps *pointerState, target *Element) {
 		return
 	case ps.clickCount == 2:
 		s.unit = selWord
-		s.ustart, s.uend = t.expandAll(t.unitAt(selWord, pos, ps.pos))
+		a, b := t.unitAt(selWord, pos, ps.pos)
+		if t.flavor == platform.FlavorWindows && paraBox(b.bx) && a != b {
+			b.cur = b.bx.para.lay.AfterSpaces(b.cur)
+		}
+		s.ustart, s.uend = t.expandAll(a, b)
 		t.setSel(root, s.ustart, s.uend)
 	case ps.clickCount >= 3:
 		s.unit = selPara
@@ -1175,7 +1450,7 @@ func (t *Tree) textDistance(a, b selPos) int {
 	t.walkRange(a, b, func(bx *Box, x, y text.Cursor, _ int) bool {
 		n += max(y.Offset-x.Offset, 0)
 		return true
-	})
+	}, nil)
 	return n
 }
 
@@ -1202,7 +1477,7 @@ func (t *Tree) selDragTo(ps *pointerState) {
 		t.clearSel()
 		return
 	}
-	if ps.key.kind == platform.PointerTouch {
+	if t.touchDrags(ps) {
 		p := ps.pos.Add(s.off)
 		if pos, ok := t.posAt(s.root, p); ok && (s.unit != selChar || pos.bx != s.anchor.bx || pos.cur.Offset != s.anchor.cur.Offset) {
 			t.selExtendTo(pos, p, false) // a finger leaves a character at least
@@ -1223,6 +1498,7 @@ func (t *Tree) selPointerUp(ps *pointerState, cancel bool) {
 	s := &t.tsel
 	if s.drag == ps {
 		s.drag = nil
+		t.putPrimary()
 	}
 	if s.inSel == ps {
 		s.inSel = nil
@@ -1263,10 +1539,17 @@ func (t *Tree) onSel(p gfx.Point) bool {
 			continue
 		}
 		lp := t.paraPoint(bx, p)
-		for _, r := range pa.lay.HighlightRects(pa.hl.sel, false, nil) {
+		part, _ := t.selParts(bx)
+		for _, r := range pa.lay.HighlightLineRects(pa.hl.sel, false, text.AllLayers, part, nil) {
 			if r.Contains(lp) {
 				return true
 			}
+		}
+	}
+	for bx := range t.tsel.imgs {
+		sz := bx.ld.Layout().Size
+		if (gfx.Rect{X1: sz.W, Y1: sz.H}).Contains(t.boxPoint(bx, p)) {
+			return true
 		}
 	}
 	return false
@@ -1287,7 +1570,7 @@ func (t *Tree) selAutoscroll(move bool) bool {
 		return false
 	}
 	r := gfx.Rect{X0: ps.pos.X, Y0: ps.pos.Y, X1: ps.pos.X + 1, Y1: ps.pos.Y + 1}
-	touch := ps.key.kind == platform.PointerTouch
+	touch := t.touchDrags(ps)
 	k := float32(1)
 	if touch {
 		if d := ps.pos.Sub(s.from); max(d.X, -d.X, d.Y, -d.Y) <= touchHandle/2 {
@@ -1370,7 +1653,8 @@ func (t *Tree) selectedText() string {
 		if !selectableBox(bx) {
 			return false
 		}
-		txt := bx.para.lay.RenderedText(text.NewSelection(a, b))
+		part, _ := t.selParts(bx)
+		txt := bx.para.lay.RenderedParts(text.NewSelection(a, b), part)
 		if txt == "" {
 			nl = min(nl, 1)
 		}
@@ -1379,8 +1663,15 @@ func (t *Tree) selectedText() string {
 		}
 		sb.WriteString(txt)
 		return true
-	})
+	}, nil)
 	return sb.String()
+}
+
+// copySel copies the static selection, if it has any text.
+func (t *Tree) copySel() {
+	if s := t.selectedText(); s != "" {
+		t.writeClipboard(s)
+	}
 }
 
 // SelectedText returns the text of the window's selection of static text
@@ -1394,9 +1685,7 @@ func (t *Tree) SelectedText() string { return t.selectedText() }
 func (t *Tree) selectAll() {
 	var root *Box
 	if el := t.foc.el; el != nil && el.mounted {
-		if bx := t.geomBox(el); bx != nil {
-			root = t.selRoot(bx)
-		}
+		root = t.selRoot(t.geomBox(el))
 	}
 	if root == nil && t.tsel.active() {
 		root = t.tsel.root
@@ -1404,9 +1693,12 @@ func (t *Tree) selectAll() {
 	if root == nil {
 		root = t.rootBox
 	}
-	if root == nil {
-		return
+	if root != nil {
+		t.selectAllIn(root)
 	}
+}
+
+func (t *Tree) selectAllIn(root *Box) {
 	if a, b, ok := t.selBounds(root); ok {
 		t.tsel.unit = selChar
 		t.setSel(root, a, b)
@@ -1415,7 +1707,7 @@ func (t *Tree) selectAll() {
 
 // selBounds returns the first and last positions of the selectable text
 // in the subtree of bx, in document order: the walk goes down before it
-// goes on, so the first selectable paragraph starts first, but the text
+// goes on, so the last selectable paragraph ends last, but the text
 // of a paragraph after an atomic inline comes after the atom's.
 func (t *Tree) selBounds(bx *Box) (a, b selPos, ok bool) {
 	var walk func(bx *Box)
@@ -1423,19 +1715,22 @@ func (t *Tree) selBounds(bx *Box) (a, b selPos, ok bool) {
 		if bx.ls.Display == layout.DisplayNone || bx.cs == nil {
 			return
 		}
+		var end selPos
 		if selectableBox(bx) {
 			s, e := docBounds(bx)
 			if a.bx == nil {
 				a = selPos{bx, s}
 			}
-			if end := (selPos{bx, e}); b.bx == nil || t.cmpPos(end, b) > 0 {
-				b = end
-			}
+			end = selPos{bx, e}
+			b = end
 		}
 		for _, k := range bx.kids {
 			if !(k.portal && bx == t.rootBox) {
 				walk(k)
 			}
+		}
+		if end.bx != nil && t.cmpPos(end, b) > 0 {
+			b = end
 		}
 	}
 	walk(bx)
@@ -1460,22 +1755,7 @@ func (t *Tree) allRange(p selPos) (a, b selPos, ok bool) {
 	if all == nil {
 		return selPos{}, selPos{}, false
 	}
-	if pb := all.box.inPara; pb != nil && paraBox(pb) {
-		// An inline element: its text in its paragraph.
-		for i, el := range pb.para.inl {
-			if el == all && i < len(pb.para.inlines) {
-				in := pb.para.inlines[i]
-				lay := pb.para.lay
-				return selPos{pb, lay.SnapCursor(text.Cursor{Offset: in.Start, Affinity: text.Upstream})},
-					selPos{pb, lay.SnapCursor(text.Cursor{Offset: in.End, Affinity: text.Downstream})}, true
-			}
-		}
-		return selPos{}, selPos{}, false
-	}
-	if bx := t.geomBox(all); bx != nil {
-		return t.selBounds(bx)
-	}
-	return selPos{}, selPos{}, false
+	return t.elementRange(all)
 }
 
 // allEdge moves position p, the focus of a selection, to the edge of the
@@ -1504,34 +1784,19 @@ func (t *Tree) expandAll(a, b selPos) (selPos, selPos) {
 }
 
 // selKey runs the selection's key bindings for keydown e, with the focus
-// outside text fields; it reports whether e was one.
+// outside text fields: those with which a field copies and selects all,
+// without Shift or Alt. It reports whether e was one.
 func (t *Tree) selKey(e KeyboardEvent) bool {
-	var copyKey, all bool
-	if t.flavor == platform.FlavorMac {
-		if e.Meta && !e.Ctrl && !e.Alt && !e.Shift {
-			switch shortcutLetter(e) {
-			case "c":
-				copyKey = true
-			case "a":
-				all = true
-			}
-		}
-	} else if e.Ctrl && !e.Alt && !e.Meta && !e.Shift {
-		switch {
-		case shortcutLetter(e) == "c", e.Key == KeyValue(platform.KeyInsert):
-			copyKey = true
-		case shortcutLetter(e) == "a":
-			all = true
-		}
+	if e.Shift || e.Alt {
+		return false
 	}
-	switch {
-	case copyKey:
-		if txt := t.selectedText(); txt != "" {
-			t.writeClipboard(txt)
-		}
+	switch cmd, _ := fieldBinding(t.flavor, true, e, ""); cmd.Kind {
+	case edit.Copy:
+		t.copySel()
 		return true
-	case all:
+	case edit.SelectAll:
 		t.selectAll()
+		t.putPrimary()
 		return true
 	}
 	return false
@@ -1540,46 +1805,50 @@ func (t *Tree) selKey(e KeyboardEvent) bool {
 // ---------------------------------------------------------------------
 // Painting.
 
-// selHighlight returns the highlight rectangles of paragraph box bx, with
-// their lines, and the selection's colors (fieldpaint.go's
-// selectionColors: a nil text paint keeps the text's own colors); none
-// when the paragraph paints no part of the selection. When layered (the
-// paragraph paints its positioned inlines in their own layers, inline.go)
-// they are those of the text of paint layer layer only
-// (text.Layout.HighlightLineRects).
-func (p *painter) selHighlight(bx *Box, layered bool, layer int) (rects []text.LineRect, bg gfx.Color, fg gfx.Paint) {
+// selHighlight is what a paragraph highlights of the static selection: the
+// rectangles, by line, and the colors of each part (selParts).
+type selHighlight struct {
+	rects []text.LineRect
+	cols  []selColors
+}
+
+// selHighlight returns the highlight of paragraph box bx, empty when the
+// paragraph paints no part of the selection. When layered (the paragraph
+// paints its positioned inlines in their own layers, inline.go) it is that of
+// the text of paint layer layer only (text.Layout.HighlightLineRects).
+func (p *painter) selHighlight(bx *Box, layered bool, layer int) (h selHighlight) {
 	pa := bx.para
-	if !pa.hl.on || bx.pcs == nil || bx.pcs.Visibility != style.VisibilityVisible {
-		return nil, gfx.Color{}, nil
+	if !pa.hl.on || bx.pcs == nil {
+		return h
 	}
-	bg, fg = p.t.selectionColors(bx.pcs)
 	if !layered {
 		layer = text.AllLayers
 	}
-	return pa.lay.HighlightLineRects(pa.hl.sel, pa.hl.more, layer, nil), bg, fg
+	part, cols := p.t.selParts(bx)
+	h.cols = cols
+	h.rects = pa.lay.HighlightLineRects(pa.hl.sel, pa.hl.more, layer, part, nil)
+	return h
 }
 
-// paintSelBg paints the highlight of the rectangles of line li (all of
-// them when li < 0) of a paragraph whose content box is at origin,
-// snapped like box edges (as fields snap theirs).
-func (p *painter) paintSelBg(rects []text.LineRect, origin gfx.Point, bg gfx.Color, li int) {
-	for _, sr := range rects {
+// paintSelBg paints highlight h of line li (all of them when li < 0) of a
+// paragraph whose content box is at origin, snapped like box edges (as fields
+// snap theirs).
+func (p *painter) paintSelBg(h selHighlight, origin gfx.Point, li int) {
+	for _, sr := range h.rects {
 		if li < 0 || sr.Line == li {
-			p.b.FillRect(p.snapRect(sr.Rect.Translate(origin.X, origin.Y)), bg)
+			p.b.FillRect(p.snapRect(sr.Rect.Translate(origin.X, origin.Y)), h.cols[sr.Part].bg)
 		}
 	}
 }
 
 // paintSelText paints the selected text again in the selection's text
-// color fg, clipped to each rectangle of line li (all lines when li < 0);
+// colors, clipped to each rectangle of h on line li (all lines when li < 0);
 // when layered, only the text of paint layer layer
 // (text.Layout.PaintLineLayerWith).
-func (p *painter) paintSelText(lay *text.Layout, rects []text.LineRect, origin gfx.Point, fg gfx.Paint, li int, layered bool, layer int) {
-	if fg == nil {
-		return
-	}
-	for _, sr := range rects {
-		if li >= 0 && sr.Line != li {
+func (p *painter) paintSelText(lay *text.Layout, h selHighlight, origin gfx.Point, li int, layered bool, layer int) {
+	for _, sr := range h.rects {
+		fg := h.cols[sr.Part].fg
+		if fg == nil || li >= 0 && sr.Line != li {
 			continue
 		}
 		p.b.PushClipRect(p.snapRect(sr.Rect.Translate(origin.X, origin.Y)))
@@ -1590,4 +1859,26 @@ func (p *painter) paintSelText(lay *text.Layout, rects []text.LineRect, origin g
 		}
 		p.b.PopClip()
 	}
+}
+
+// paintSelTint covers the selected image bx, painted before, with the
+// selection's color: its border box, and on a line of text its line's height.
+func (p *painter) paintSelTint(bx *Box) {
+	if !bx.selTint {
+		return
+	}
+	r := bx.u
+	if pb := bx.parent; paraBox(pb) {
+		if _, i, ok := atomSlot(pb, bx); ok {
+			p.dep(pb)
+			lay, bi := pb.para.lay, pb.para.atomBox[i]
+			if at, ok := lay.BoxRect(bi); ok {
+				ln := lay.Line(lay.BoxLine(bi))
+				top := r.Y0 - bx.ld.Layout().Margin.Top - at.Y0 // of the text, where bx is painted
+				r.Y0, r.Y1 = min(r.Y0, top+ln.Top), max(r.Y1, top+ln.Top+ln.Height)
+			}
+		}
+	}
+	bg, _ := p.t.selectionColors(bx.pcs)
+	p.b.FillRect(p.snapRect(r), blendWithWhite(bg))
 }

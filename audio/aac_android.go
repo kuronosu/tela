@@ -2,4 +2,9 @@
 
 package audio
 
-import _ "github.com/kuronosu/tela/internal/video/mediacodec" // the AAC of an Android device
+import (
+	"github.com/kuronosu/tela/internal/video/aac"
+	"github.com/kuronosu/tela/internal/video/mediacodec"
+)
+
+func init() { aac.SetSystem(mediacodec.Sound) }

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/platformtest"
 	"github.com/kuronosu/tela/internal/utf16x"
 )
 
@@ -132,7 +133,7 @@ func TestUIAReadOnly(t *testing.T) {
 }
 
 func TestUIAProperties(t *testing.T) {
-	n := &platform.AccessNode{ID: 3, Kind: platform.AccessElement, Role: "heading", Name: "Settings", Level: 2,
+	n := &platform.AccessNode{ID: 3, Kind: platform.AccessElement, Role: "heading", Name: "Settings", Level: 2, AutomationID: "title",
 		Description: "All of them", KeyShortcuts: "Control+S Meta+Shift+S", States: platform.AccessRequired | platform.AccessInvalid,
 		PosInSet: 2, SetSize: 5, Bounds: platform.Rect{X: 10, Y: 10, W: 100, H: 20}}
 	s := testSnapshot(t, n)
@@ -159,7 +160,7 @@ func TestUIAProperties(t *testing.T) {
 		{uiaAriaPropertiesPropertyID, uiaS("level=2;posinset=2;required=true;setsize=5")},
 		{uiaIsPasswordPropertyID, uiaB(false)},
 		{uiaClassNamePropertyID, uiaS("Tela.heading")},
-		{uiaAutomationIDPropertyID, uiaVal{}},
+		{uiaAutomationIDPropertyID, uiaS("title")},
 	} {
 		if got := uiaProperty(s, n, c.id); got != c.want {
 			t.Errorf("property %d = %+v, want %+v", c.id, got, c.want)
@@ -167,8 +168,8 @@ func TestUIAProperties(t *testing.T) {
 	}
 	off := *n
 	off.Bounds = platform.Rect{X: 900, Y: 10, W: 50, H: 20}
-	if got := uiaProperty(s, &off, uiaIsOffscreenPropertyID); got != uiaB(true) {
-		t.Errorf("a node right of the window: IsOffscreen %+v", got)
+	if s := testSnapshot(t, &off); uiaProperty(s, &off, uiaIsOffscreenPropertyID) != uiaB(true) {
+		t.Error("a node right of the window: IsOffscreen is false")
 	}
 	if got := uiaAriaProperties(&platform.AccessNode{Kind: platform.AccessElement, Role: "x", Current: "a=b;c"}); got != `current=a\=b\;c` {
 		t.Errorf("escaping: %q", got)
@@ -234,6 +235,7 @@ func TestUIASnapshot(t *testing.T) {
 	if got := s.kids(3); !slices.Equal(got, []platform.AccessID{4}) {
 		t.Errorf("heading's children %v", got)
 	}
+	scrolled := newUIASnapshot(applyTree(t, nil, platformtest.AccessScrolled(loginTree(), platform.Point{X: 7, Y: 900})))
 	for _, id := range []platform.AccessID{2, 7, 9} {
 		if _, ok := s.node(id); ok {
 			t.Errorf("node %d is exposed", id)
@@ -260,6 +262,9 @@ func TestUIASnapshot(t *testing.T) {
 		if got := s.at(c.x, c.y); got != c.want {
 			t.Errorf("at(%v, %v) = %d, want %d", c.x, c.y, got, c.want)
 		}
+		if got := scrolled.at(c.x, c.y); got != c.want {
+			t.Errorf("at(%v, %v) of a scrolled window = %d, want %d", c.x, c.y, got, c.want)
+		}
 	}
 	text, _ := s.node(4)
 	if uiaName(text) != "Sign in" {
@@ -276,6 +281,9 @@ func TestUIASnapshot(t *testing.T) {
 		t.Error("the empty snapshot has a root")
 	}
 }
+
+// allKnown is a client that reached every node.
+func allKnown(platform.AccessID) bool { return true }
 
 func eventString(evs []uiaEvent) string {
 	var b strings.Builder
@@ -299,7 +307,7 @@ func TestUIAEvents(t *testing.T) {
 	t0 := applyTree(t, nil, first)
 	s0 := newUIASnapshot(t0)
 	// The first update raises the focus only.
-	if got := eventString(uiaEvents(newUIASnapshot(nil), s0, &first)); got != "event 20005 on 1\n" {
+	if got := eventString(uiaEvents(newUIASnapshot(nil), s0, &first, allKnown)); got != "event 20005 on 1\n" {
 		t.Errorf("first update: %s", got)
 	}
 	// The checkbox is checked, the field focused and its value changed,
@@ -317,11 +325,13 @@ func TestUIAEvents(t *testing.T) {
 		"property 30045 on 5: {kind:4 b:false i:0 f:0 s:ana@example.com} -> {kind:4 b:false i:0 f:0 s:ana@example.org}\n" +
 		"event 20015 on 5\n" +
 		"event 20014 on 5\n" +
+		"property 30102 on 6: {kind:4 b:false i:0 f:0 s:checked=false} -> {kind:4 b:false i:0 f:0 s:checked=true}\n" +
 		"property 30086 on 6: {kind:2 b:false i:0 f:0 s:} -> {kind:2 b:false i:1 f:0 s:}\n" +
+		"event 20015 on 1\n" +
 		"event 20005 on 5\n" +
 		"notification 2 \"Saved\"\n" +
 		"notification 1 \"Error\"\n"
-	if got := eventString(uiaEvents(s0, s1, &u)); got != want {
+	if got := eventString(uiaEvents(s0, s1, &u, allKnown)); got != want {
 		t.Errorf("events:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -350,7 +360,7 @@ func TestUIASelectionAndMenuEvents(t *testing.T) {
 	u := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{root, a, b, menu}}
 	t1 := applyTree(t, t0, u)
 	s1 := newUIASnapshot(t1)
-	got := eventString(uiaEvents(s0, s1, &u))
+	got := eventString(uiaEvents(s0, s1, &u, allKnown))
 	for _, w := range []string{"structure on 1", "event 20003 on 5", "event 20012 on 4", "property 30079 on 3"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("events lack %q:\n%s", w, got)
@@ -359,7 +369,7 @@ func TestUIASelectionAndMenuEvents(t *testing.T) {
 	root.Children = []platform.AccessID{2}
 	u2 := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{root}}
 	s2 := newUIASnapshot(applyTree(t, t1, u2))
-	if got := eventString(uiaEvents(s1, s2, &u2)); !strings.Contains(got, "event 20007 on 5") {
+	if got := eventString(uiaEvents(s1, s2, &u2, allKnown)); !strings.Contains(got, "event 20007 on 5") {
 		t.Errorf("menu closed missing:\n%s", got)
 	}
 }

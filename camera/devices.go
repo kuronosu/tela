@@ -15,9 +15,11 @@ import (
 )
 
 // Device is a camera: the ID is what [DeviceID] takes, to keep in the settings;
-// Name is for people, and Side where it looks. A browser says neither the ID nor
-// the name before the user gave the permission once, and it is one entry with
-// empty fields that tells that there is a camera.
+// Name is for people, and Side where it looks. The ID is the same after a restart, and
+// on Linux on another port too, unless two equal cameras without a serial number are
+// connected. A browser says neither the ID nor the name before the user gave the
+// permission once, and it is one entry with empty fields that tells that there is a
+// camera.
 type Device = device.Info
 
 // Side is where a camera looks.
@@ -25,7 +27,7 @@ type Side = device.Side
 
 // The sides of a [Device], and what [Facing] takes.
 const (
-	// AnySide is a camera whose side is not known, as a computer's often is not.
+	// AnySide is a camera whose side is not known, as none is on Linux and Windows.
 	AnySide = device.AnySide
 	// Front looks at the user.
 	Front = device.Front
@@ -77,10 +79,10 @@ func UseDevices() []Device {
 			asked++
 			n := asked
 			owner.Go("listing the cameras", func(context.Context) {
-				l, err := drv.Devices()
+				l, _ := drv.Devices() // with an error there is none
 				mu.Lock()
 				defer mu.Unlock()
-				if err == nil && n == asked && !ended && !slices.Equal(l, last) {
+				if n == asked && !ended && !slices.Equal(l, last) {
 					last = l
 					setList.Set(l)
 				}

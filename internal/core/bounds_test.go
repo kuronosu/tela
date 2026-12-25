@@ -123,6 +123,38 @@ func TestBoundsOfInlineAndHiddenElements(t *testing.T) {
 	}
 }
 
+// What was displayed keeps no bounds when it is not any more.
+func TestBoundsOfWhatIsHiddenLater(t *testing.T) {
+	var outer, inner, inl ElementRef
+	var hide func(bool)
+	comp := func() Node {
+		outer, inner, inl = UseElementRef(), UseElementRef(), UseElementRef()
+		h, set := UseStateSet(false)
+		hide = set
+		class := ""
+		if h {
+			class = "hidden"
+		}
+		return div(div(AttachRef(outer), Class(class), Text("some words"),
+			div(AttachRef(inner), Class("contents"), Text("more"), span(AttachRef(inl), Text("inline")))))
+	}
+	tr := newTestTree(t, 300, 200, Component(comp), nil)
+	tr.Frame()
+	refs := map[string]ElementRef{"outer": outer, "contents": inner, "inline": inl}
+	for name, r := range refs {
+		if r.Bounds() == (Rect{}) {
+			t.Errorf("%s: no bounds while it is displayed", name)
+		}
+	}
+	hide(true)
+	tr.Frame()
+	for name, r := range refs {
+		if b := r.Bounds(); b != (Rect{}) {
+			t.Errorf("%s: %+v when it is hidden", name, b)
+		}
+	}
+}
+
 // boundsHarness is a component that shows its bounds.
 type boundsHarness struct {
 	t      *testing.T
@@ -325,7 +357,7 @@ func TestInspectBounds(t *testing.T) {
 	if in := mustFind(t, tr, "inner"); in.Bounds == nil {
 		t.Error("the child of a scaled box has no bounds")
 	}
-	js, err := json.Marshal(n)
+	js, err := json.Marshal(n.JSON())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +398,7 @@ func TestInspectBoundsInScrolledContent(t *testing.T) {
 
 func mustJSON(t *testing.T, n *InspectNode) []byte {
 	t.Helper()
-	js, err := json.Marshal(n)
+	js, err := json.Marshal(n.JSON())
 	if err != nil {
 		t.Fatal(err)
 	}

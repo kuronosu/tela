@@ -71,18 +71,28 @@
 //     point and the runs of attributes in textlayout.go, from the layouts
 //     and styles of the tree. Without a layout, a line is a paragraph and
 //     extents are estimates.
-//   - EditableText: editable fields: SetTextContents, InsertText and
-//     DeleteText become a set-value action (not on a password field,
-//     whose value is masked, except SetTextContents); cut and paste are
-//     not supported (the tree has no action for the clipboard).
+//   - EditableText: text fields: SetTextContents and InsertText become a
+//     set-value action (InsertText not on a password field, whose value is
+//     masked); cut, copy, paste and delete the actions of the clipboard on
+//     the range given. Each answers whether the field can.
 //   - Selection: listbox, tablist, tree, treegrid, grid, menu, menubar,
 //     radiogroup: child indices are those of the direct children, the
-//     selected ones those of its groups and rows too. SelectChild performs
-//     the child's default action, ClearSelection that of each selected item;
-//     SelectAll is not supported (the tree has no action for it).
+//     selected ones those of its groups and rows too. Each method asks for
+//     the action of the item or the container that says the same, and for the
+//     item's default action where it has none.
+//   - Table and TableCell: a table, grid or treegrid and its cells (table.go):
+//     positions count what is in the tree, attributes the whole table.
+//   - Hyperlink: a link's URL.
+//
+// Every one has Collection too (collection.go): the objects below it that
+// match a rule, which is how Orca finds the next heading or button.
 //
 // There is no Hypertext: a paragraph with a link has a label for each text
-// and the link as children, in order, and no text of its own.
+// and the link as children, in order, and no text of its own. Chromium gives
+// the paragraph a text with U+FFFC in the link's place, but only Orca's web
+// script, which it loads for the browser engines, puts the link's words back;
+// the default one, which reads Tela, drops the character, and the words with
+// it.
 //
 // Roles follow W3C Core-AAM 1.2 (roles.go); a protected field is a
 // password text. A query on a node that is gone answers

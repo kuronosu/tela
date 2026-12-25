@@ -200,7 +200,7 @@ func TestInstrumentElements(t *testing.T) {
 	if byID, err := tr.InspectElementID(btn.ID); err != nil || byID.Rect != in.Rect {
 		t.Errorf("InspectElementID: %v, %v; want %v", byID.Rect, err, in.Rect)
 	}
-	if j, _ := in.MarshalJSON(); !strings.Contains(string(j), fmt.Sprintf(`"element":%d`, btn.ID)) {
+	if j := mustJSON(t, &in); !strings.Contains(string(j), fmt.Sprintf(`"element":%d`, btn.ID)) {
 		t.Errorf("the JSON lacks the element: %s", j)
 	}
 	if r := tr.Inspect(); r.Element == 0 {

@@ -220,7 +220,7 @@ func (n Navigator) resolve(to string, cur Location) Location {
 // [UseNavigate].
 func (n Navigator) To(path string) {
 	n.check("Navigator.To")
-	n.set.Update(func(h history) history { return h.push(n.resolve(path, h.current())) })
+	n.set.Update(func(h history) history { return n.addr.push(h, n.resolve(path, h.current())) })
 }
 
 // Replace goes to path like [Navigator.To], but replaces the current entry,

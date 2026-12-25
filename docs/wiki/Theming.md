@@ -50,6 +50,9 @@ Give the window the page colors with `RootClass`:
 tela.Main(tela.App{Title: "Notes", Root: Notes(), RootClass: "bg-background text-foreground"})
 ```
 
+An app that uses package `kit` wraps it in [`kit.App`](Kit#a-first-screen), which does
+this and sets the kit's theme.
+
 ## Your own theme
 
 Start from the default theme and change what you need. A

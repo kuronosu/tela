@@ -4,6 +4,7 @@ package aac
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"slices"
@@ -167,7 +168,12 @@ func TestSystemMissing(t *testing.T) {
 		t.Error(err)
 	}
 	SetSystem(func(Params) (Codec, error) { return nil, errors.New("none") })
-	if err := Check(track); err == nil || err.Error() != "video: this device has no decoder for AAC (none)" {
+	if err := Check(track); err == nil || err.Error() != "video: this computer has no decoder for AAC of 2 channels at 44100 Hz (none)" {
+		t.Error(err)
+	}
+	advice := media.ErrPlatform{Why: "install it"}
+	SetSystem(func(Params) (Codec, error) { return nil, fmt.Errorf("opening: %w", advice) })
+	if err := Check(track); err != advice {
 		t.Error(err)
 	}
 }

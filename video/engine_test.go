@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -324,5 +325,61 @@ func TestLoadOfTheNewSource(t *testing.T) {
 	e.loaded(e.gen)
 	if e.loading != nil {
 		t.Error("the step for the new source did not end its Load")
+	}
+}
+
+// echo is a demuxer and a decoder: a frame for each time, given back into done.
+type echo struct {
+	media.Demuxer
+	at   []time.Duration
+	done int
+}
+
+func (e *echo) ReadPacket() (media.Packet, error) {
+	if len(e.at) == 0 {
+		return media.Packet{}, io.EOF
+	}
+	p := media.Packet{PTS: e.at[0]}
+	e.at = e.at[1:]
+	return p, nil
+}
+func (e *echo) Decode(p media.Packet) ([]media.Frame, error) {
+	return []media.Frame{{PTS: p.PTS, Release: func() { e.done++ }}}, nil
+}
+func (e *echo) Flush() ([]media.Frame, error) { return nil, nil }
+func (e *echo) Reset()                        {}
+func (e *echo) Close() error                  { return nil }
+
+// The frames that the edits of a file cut are decoded and not shown.
+func TestHiddenFrames(t *testing.T) {
+	x := &echo{at: []time.Duration{0, media.Hidden, media.Hidden, time.Second}}
+	r := &reel{dmx: x, dec: x}
+	var got []time.Duration
+	for end := false; !end; {
+		var frames []media.Frame
+		frames, end, _, _ = (&engine{}).decodeNext(r)
+		for _, f := range frames {
+			got = append(got, f.PTS)
+		}
+	}
+	if !slices.Equal(got, []time.Duration{0, time.Second}) || x.done != 2 {
+		t.Errorf("shown %v, %d given back", got, x.done)
+	}
+}
+
+// one is a demuxer of a packet.
+type one struct {
+	media.Demuxer
+	p media.Packet
+}
+
+func (o one) ReadPacket() (media.Packet, error) { return o.p, nil }
+
+// All the times of a Live count from its first packet, also those of a frame that is
+// not shown.
+func TestFromNow(t *testing.T) {
+	d := &fromNow{Demuxer: one{p: media.Packet{PTS: media.Hidden, DTS: time.Second, Place: 1200 * time.Millisecond}}}
+	if p, err := d.ReadPacket(); err != nil || p.PTS != media.Hidden || p.DTS != 0 || p.Place != 200*time.Millisecond {
+		t.Errorf("%+v, %v", p, err)
 	}
 }

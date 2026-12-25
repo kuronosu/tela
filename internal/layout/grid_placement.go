@@ -231,10 +231,11 @@ func clampSpanToGrid(s lineSpan) lineSpan {
 }
 
 // placeItems places the items in the grid (CSS Grid 1 section 8.5, Taffy's
-// place_grid_items), growing the implicit grid. It returns the items in
-// placement order.
-func placeItems(occ *occupancy, children []gridChild, placements [][2]ozPair, flow GridAutoFlow, alignItems, justifyItems Align) []gridItem {
-	items := make([]gridItem, 0, len(children))
+// place_grid_items), growing the implicit grid. It returns the lines of
+// each child and the order in which they were placed (nil: tree order).
+func placeItems(occ *occupancy, children []gridChild, placements [][2]ozPair, flow GridAutoFlow) (cols, rows []lineSpan, order []int32) {
+	cols, rows = make([]lineSpan, len(children)), make([]lineSpan, len(children))
+	placed, inOrder := 0, true
 	primary := flow.primaryAxis()
 	secondary := otherAxis(primary)
 	get := func(p [2]ozPair, a axis) ozPair {
@@ -246,11 +247,22 @@ func placeItems(occ *occupancy, children []gridChild, placements [][2]ozPair, fl
 	record := func(i int, pSpan, sSpan lineSpan, state cellState) {
 		pSpan, sSpan = clampSpanToGrid(pSpan), clampSpanToGrid(sSpan)
 		occ.mark(primary, pSpan, sSpan, state)
-		col, row := pSpan, sSpan
-		if primary == vertical {
-			col, row = sSpan, pSpan
+		if primary == horizontal {
+			cols[i], rows[i] = pSpan, sSpan
+		} else {
+			cols[i], rows[i] = sSpan, pSpan
 		}
-		items = append(items, newGridItem(children[i], col, row, alignItems, justifyItems))
+		if inOrder && i != placed {
+			inOrder = false
+			order = make([]int32, placed, len(children))
+			for k := range order {
+				order[k] = int32(k)
+			}
+		}
+		if !inOrder {
+			order = append(order, int32(i))
+		}
+		placed++
 	}
 
 	// 1. Items with definite positions in both axes.
@@ -305,7 +317,7 @@ func placeItems(occ *occupancy, children []gridChild, placements [][2]ozPair, fl
 			pos = [2]int{pSpan.end, sSpan.start}
 		}
 	}
-	return items
+	return cols, rows, order
 }
 
 // placeIndefinite places an item without a definite secondary-axis

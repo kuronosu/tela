@@ -107,14 +107,15 @@ func TestNewCreatesApp(t *testing.T) {
 		t.Fatalf("exit code %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
 	for file, wants := range map[string][]string{
-		"go.mod":       {"module my-notes\n", "go " + templateGoVersion + "\n"},
-		"main.go":      {"// Command my-notes is", `Title:  "My Notes"`, "func main() { tela.Main(App) }"},
-		"main_test.go": {"telatest.MountApp(t, App)", `ByRole("button", "Increment")`},
-		"README.md":    {"# My Notes", "tela dev"},
-		".gitignore":   {"/my-notes\n", "/my-notes.exe\n"},
-		"AGENTS.md":    {"My Notes is a [Tela]", "https://telaui.dev/llms.txt", "https://telaui.dev/llms/NAME.md", "go list -m -f '{{.Dir}}' github.com/kuronosu/tela)/docs/llms.txt", "docs/llms/", "tela check .", "tela lint ./...", "CGO_ENABLED=0 go test ./..."},
-		"CLAUDE.md":    {"@AGENTS.md\n"},
-		".mcp.json":    {`"command": "tela"`, `"args": ["mcp", "."]`},
+		"go.mod":          {"module my-notes\n", "go " + templateGoVersion + "\n"},
+		"main.go":         {"// Command my-notes is", `Title:  "My Notes"`, "func main() { tela.Main(App) }"},
+		"counter.go":      {"func (Counter) Build() tela.Node {"},
+		"counter_test.go": {"telatest.MountApp(t, App)", `ByRole("button", "Increment")`},
+		"README.md":       {"# My Notes", "tela dev"},
+		".gitignore":      {"/my-notes\n", "/my-notes.exe\n"},
+		"AGENTS.md":       {"My Notes is a [Tela]", "https://telaui.dev/llms.txt", "https://telaui.dev/llms/NAME.md", "go list -m -f '{{.Dir}}' github.com/kuronosu/tela)/docs/llms.txt", "docs/llms/", "tela check .", "tela lint ./...", "CGO_ENABLED=0 go test ./..."},
+		"CLAUDE.md":       {"@AGENTS.md\n"},
+		".mcp.json":       {`"command": "tela"`, `"args": ["mcp", "."]`},
 	} {
 		b, err := os.ReadFile(filepath.Join(dir, file))
 		if err != nil {
@@ -203,8 +204,8 @@ func TestNewTemplates(t *testing.T) {
 		pkg      string
 	}{
 		{"notes", "\tmodernc.org/sqlite v", []string{"main.go", "store.go", "icons/icons_gen.go", "icons/LICENSE", "testdata/notes.aria.yml", "notes_test.go"}, "editor.go", "icons"},
-		{"settings", "", []string{"main.go", "form.go", "lucide/icons_gen.go", "testdata/settings.aria.yml", "settings_test.go"}, "main.go", "lucide"},
-		{"dashboard", "", []string{"main.go", "overview.go", "icons/icons_gen.go", "img/dunes-dark.jpg", "testdata/palette.aria.yml", "dashboard_test.go"}, "main.go", "icons"},
+		{"settings", "", []string{"main.go", "state.go", "lucide/icons_gen.go", "testdata/settings.aria.yml", "settings_test.go"}, "window.go", "lucide"},
+		{"dashboard", "", []string{"main.go", "overview.go", "icons/icons_gen.go", "img/dunes-dark.jpg", "testdata/palette.aria.yml", "dashboard_test.go"}, "commands.go", "icons"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "my-app")

@@ -6,18 +6,19 @@
 import "github.com/kuronosu/tela/kit"
 ```
 
-This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela/kit). For guides and examples, start at the [wiki home](Home).
+This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela/kit). For guides and examples, start at the [guides](Home).
 
 ## Index
 
 - [Overview](#overview)
 - [Constants](#constants)
-- [Functions](#functions): [`DefaultStyle`](#func-defaultstyle) · [`Initials`](#func-initials) · [`LoadingTrigger`](#func-loadingtrigger) · [`Theme`](#func-theme) · [`ToastAction`](#func-toastaction) · [`ToastDescription`](#func-toastdescription) · [`ToastDuration`](#func-toastduration) · [`ToastOnAutoClose`](#func-toastonautoclose) · [`ToastOnDismiss`](#func-toastondismiss) · [`ToastReplace`](#func-toastreplace) · [`UseStyle`](#func-usestyle) · [`UseToast`](#func-usetoast)
+- [Functions](#functions): [`App`](#func-app) · [`DefaultStyle`](#func-defaultstyle) · [`Initials`](#func-initials) · [`LoadingTrigger`](#func-loadingtrigger) · [`Theme`](#func-theme) · [`ToastAction`](#func-toastaction) · [`ToastDescription`](#func-toastdescription) · [`ToastDuration`](#func-toastduration) · [`ToastOnAutoClose`](#func-toastonautoclose) · [`ToastOnDismiss`](#func-toastondismiss) · [`ToastReplace`](#func-toastreplace) · [`UseForm`](#func-useform) · [`UseMarkdown`](#func-usemarkdown) · [`UseStyle`](#func-usestyle) · [`UseToast`](#func-usetoast)
 - [Types](#types)
   - [`type Alert`](#type-alert): [`Build`](#func-alert-build)
   - [`type AlertDialog`](#type-alertdialog): [`Build`](#func-alertdialog-build) · [`WithTriggerProps`](#func-alertdialog-withtriggerprops)
   - [`type AlertDialogStyle`](#type-alertdialogstyle)
   - [`type AlertStyle`](#type-alertstyle)
+  - [`type AnyField`](#type-anyfield)
   - [`type Avatar`](#type-avatar): [`Build`](#func-avatar-build)
   - [`type AvatarColor`](#type-avatarcolor)
   - [`type AvatarGroup`](#type-avatargroup): [`Build`](#func-avatargroup-build)
@@ -51,12 +52,17 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type FieldSet`](#type-fieldset): [`Build`](#func-fieldset-build)
   - [`type FieldSetStyle`](#type-fieldsetstyle)
   - [`type FieldStyle`](#type-fieldstyle)
+  - [`type Form`](#type-form): [`UseForm`](#func-useform) · [`Field`](#func-formt-field) · [`Get`](#func-formt-get) · [`Latest`](#func-formt-latest) · [`List`](#func-formt-list) · [`OnSubmit`](#func-formt-onsubmit) · [`Refuse`](#func-formt-refuse) · [`Reset`](#func-formt-reset) · [`Update`](#func-formt-update) · [`Validate`](#func-formt-validate)
+  - [`type FormField`](#type-formfield): [`Error`](#func-formfieldv-error) · [`Get`](#func-formfieldv-get) · [`Refuse`](#func-formfieldv-refuse) · [`Set`](#func-formfieldv-set)
+  - [`type FormList`](#type-formlist): [`Add`](#func-formliste-add) · [`Error`](#func-formliste-error) · [`Field`](#func-formliste-field) · [`Key`](#func-formliste-key) · [`Len`](#func-formliste-len) · [`List`](#func-formliste-list) · [`Move`](#func-formliste-move) · [`Remove`](#func-formliste-remove)
   - [`type Input`](#type-input): [`Build`](#func-input-build)
   - [`type InputStyle`](#type-inputstyle)
   - [`type Label`](#type-label): [`Build`](#func-label-build)
   - [`type LabelStyle`](#type-labelstyle)
   - [`type LegendVariant`](#type-legendvariant)
   - [`type Markdown`](#type-markdown): [`Build`](#func-markdown-build)
+  - [`type MarkdownDoc`](#type-markdowndoc): [`UseMarkdown`](#func-usemarkdown) · [`Headings`](#func-markdowndoc-headings) · [`ScrollTo`](#func-markdowndoc-scrollto)
+  - [`type MarkdownHeading`](#type-markdownheading)
   - [`type MarkdownStyle`](#type-markdownstyle)
   - [`type MenuItem`](#type-menuitem)
   - [`type MenuKind`](#type-menukind)
@@ -65,6 +71,9 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type MenubarMenu`](#type-menubarmenu)
   - [`type MenubarStyle`](#type-menubarstyle)
   - [`type NativeMode`](#type-nativemode): [`String`](#func-nativemode-string)
+  - [`type NumberButtons`](#type-numberbuttons)
+  - [`type NumberInput`](#type-numberinput): [`Build`](#func-numberinputt-build)
+  - [`type NumberInputStyle`](#type-numberinputstyle)
   - [`type Orientation`](#type-orientation)
   - [`type Popover`](#type-popover): [`Build`](#func-popover-build) · [`WithTriggerProps`](#func-popover-withtriggerprops)
   - [`type PopoverStyle`](#type-popoverstyle)
@@ -135,14 +144,15 @@ Package kit provides styled components for Tela apps: a button, a card, a text f
 Every component is a struct component: its props are the fields of the struct, and Build returns its element.
 
 ```go
-kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Children: h.Text("Save")}
+kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Text: "Save"}
 ```
 
 Every component has the same few fields, with the same meaning:
 
 - Class is added to the classes of the root element after the component's own, and Tela's class order is last-wins, so Class overrides the look with no merging: Class: "w-full" widens a Card, Class: "rounded-full" rounds a Button.
 - Props is a tela.Child with more props for the root element, such as h.Key, h.TestID or h.OnMouseEnter(...). It takes one value: merge several with tela.MergeProps(h.TestID("save"), h.OnMouseEnter(warm)).
-- Children is a tela.Component, the content of the component. A component with several parts has a slot for each as a tela.Component field (kit.Card has Title, Description, Action, Children and Footer); nil leaves a slot out. A slot that is only text for assistive technologies, such as a Field's Label, Description and Error, is a string. The Class of a part is named after it: HeaderClass, FooterClass.
+- Text is the label of a Button, Badge, Toggle, Label or Tooltip, and Children (Content in a Tooltip) is the content as a tela.Component; in those it is drawn in place of Text.
+- A component with several parts has a tela.Component field for each (kit.Card has Action, Children and Footer); nil leaves it out. A part that is nearly always text is a string (Title, Description, a Field's Label and Error), with a second field for a component in its place: TitleContent, DescriptionContent. The Class of a part is named after it: HeaderClass, FooterClass.
 - Behavior fields are named after the HTML or React prop they stand for: Disabled, OnClick, Type, Placeholder, Name, ID, ReadOnly, AutoFocus, MaxLength. Variant and Size choose among the looks of the recipe.
 - Icons are slots: every icon a component draws is a tela.Icon field (Button.Icon and IconEnd, Badge.Icon), so an app uses the icon set it likes, such as icons/lucide. Where shadcn draws an icon itself, the field has Lucide's as its default (the X of Dialog.CloseIcon).
 
@@ -160,7 +170,14 @@ kit.Input{DefaultValue: "Ana"}                      // uncontrolled
 
 The same names recur: Value/DefaultValue/OnValueChange for a string, Checked (\*bool)/DefaultChecked/OnCheckedChange for an on/off control, Open (\*bool)/DefaultOpen/OnOpenChange for what opens and closes. A control that holds a choice among keys takes Value \*K, DefaultValue \*K and OnValueChange func(K).
 
-A DefaultValue is a pointer when the zero value of its type is a valid value, so that "no default" and "the zero value" differ: a choice among keys (the int 0 can be a tab), a slider (0 can be where it starts) and a color (the zero Color is transparent black) take new(...) of the value (kit.Tabs\[int\]{DefaultValue: new(0)}), and nil leaves the choice to the component. Where the zero value means "none" it stays a value: a string, an aria.Date, an aria.DateRange.
+Bind is the value and its change in one field, a [`tela.Binding`](API-Reference-tela#type-binding): a \*tela.Value, or one field of the struct in a Value ([`tela.Value.Field`](API-Reference-tela#func-value-field)). What opens and closes has BindOpen, and the checkbox item of a menu BindChecked:
+
+```go
+open := tela.UseValue(false)
+kit.Dialog{BindOpen: open, Title: "Welcome"}
+```
+
+A DefaultValue is a pointer when the zero value of its type is a valid value, so that "no default" and "the zero value" differ: a choice among keys (the int 0 can be a tab), a slider (0 can be where it starts) and a color (the zero Color is transparent black) take new(...) of the value (kit.Tabs\[int\]{DefaultValue: new(0)}), and nil leaves the choice to the component. Where the zero value means "none" it stays a value: a string, an aria.Date, an aria.DateRange. So it does in a [`NumberInput`](#type-numberinput).
 
 ### Customization, in three levels
 
@@ -169,9 +186,10 @@ A DefaultValue is a pointer when the zero value of its type is a valid value, so
 ```go
 theme := kit.Theme()
 theme.Colors["primary"] = tela.SchemeColor{Light: tela.Hex("#4f46e5"), Dark: tela.Hex("#818cf8")}
-tela.Main(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme,
-    RootClass: "bg-background text-foreground"})
+tela.Main(kit.App(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme}))
 ```
+
+[`App`](#func-app) gives a window the theme, when it has none, and its background and text color.
 
 2\. Recipes. The whole look of a component is data: a [`Style`](#type-style) has one struct of class strings per component (ButtonStyle, CardStyle...), with a Root for the root element and a field for each other part, variant and size. [`DefaultStyle`](#func-defaultstyle) returns a copy of the defaults to edit and [`StyleProvider`](#type-styleprovider) applies the edited one to a subtree, as h.Scheme does for the color scheme:
 
@@ -187,12 +205,12 @@ A Variant or Size is valid when the active recipe defines it, so "glass" above i
 3\. Per instance. Class, the Class of a part, Props and the icon slots change one component:
 
 ```go
-kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, Title: h.Text("Billing")}
+kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, Title: "Billing"}
 ```
 
 ### What is there
 
-Button, Badge, Alert, Card, Avatar, AvatarGroup, Label, Input, Textarea, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and Toaster; the overlays Dialog, AlertDialog, Popover and Tooltip; the menus DropdownMenu, Menubar and ContextMenu; and the controls that choose: Checkbox, Switch, RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and Progress; and the dates: Calendar, RangeCalendar, DatePicker and DateRangePicker; [`Markdown`](#type-markdown) and [`Video`](#type-video); and the [`TitleBar`](#type-titlebar) and [`WindowControls`](#type-windowcontrols) of a frameless window (below). A [`ColorPicker`](#type-colorpicker) chooses a [`tela.Color`](API-Reference-tela#type-color) with an area for the saturation and brightness, a hue slider, an optional alpha slider, a hex field and optional swatches; a [`ColorInput`](#type-colorinput) is the same behind a button that shows the color (the look of both is the kit's own, shadcn/ui has no color picker):
+Button, Badge, Alert, Card, Avatar, AvatarGroup, Label, Input, Textarea, NumberInput, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and Toaster; the overlays Dialog, AlertDialog, Popover and Tooltip; the menus DropdownMenu, Menubar and ContextMenu; the controls that choose: Checkbox, Switch, RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and Progress; the dates: Calendar, RangeCalendar, DatePicker and DateRangePicker; [`Markdown`](#type-markdown) and [`Video`](#type-video); and the [`TitleBar`](#type-titlebar) and [`WindowControls`](#type-windowcontrols) of a frameless window (below). [`UseForm`](#func-useform) checks what the user writes in them. A [`ColorPicker`](#type-colorpicker) chooses a [`tela.Color`](API-Reference-tela#type-color) with an area for the saturation and brightness, a hue slider, an optional alpha slider, a hex field and optional swatches; a [`ColorInput`](#type-colorinput) is the same behind a button that shows the color (the look of both is the kit's own, shadcn/ui has no color picker):
 
 ```go
 kit.ColorPicker{Value: &color, OnValueChange: setColor.Set, Alpha: true,
@@ -203,9 +221,9 @@ kit.ColorInput{DefaultValue: new(tela.Hex("#6366f1")), OnValueCommit: save}
 An [`Alert`](#type-alert) is a callout with an icon, a title and a description; the tones [`Success`](#type-variant), [`Warning`](#type-variant) and [`Info`](#type-variant) are variants of it and of [`Badge`](#type-badge), which also has a Dot; a [`Button`](#type-button) with Loading shows a spinner, ignores presses and keeps its width; an [`Input`](#type-input) takes an Icon and an IconEnd; a [`Separator`](#type-separator) a Caption; an [`Avatar`](#type-avatar) a Name and a Color (AvatarAuto picks one from the name), and an [`AvatarGroup`](#type-avatargroup) overlaps a row of them with a "+N":
 
 ```go
-kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: h.Text("Payment failed"),
-    Description: h.Text("Your card was declined.")}
-kit.Button{Type: "submit", Loading: saving, Children: h.Text("Save")}
+kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: "Payment failed",
+    Description: "Your card was declined."}
+kit.Button{Type: "submit", Loading: saving, Text: "Save"}
 kit.Input{Icon: lucide.Search, Placeholder: "Search...", Class: "max-w-sm"}
 kit.AvatarGroup{Max: 3, Avatars: []kit.Avatar{{Name: "Mei Tanaka", Color: kit.AvatarAuto}, {Name: "Ada Lovelace", Color: kit.AvatarAuto}}}
 ```
@@ -228,7 +246,7 @@ day, setDay := tela.UseState(aria.Date{})
 kit.DatePicker{Value: &day, OnValueChange: setDay.Set, Min: aria.Today()}
 ```
 
-A [`Field`](#type-field) is the usual way to put a label, a control, help text and an error together: it ties them with an id, so the label names the control and clicking it focuses the control, and the control is described by the error or the help text. Input, Textarea, Select, DatePicker, DateRangePicker, ColorInput, Checkbox and Switch take the field's id; a ColorPicker gives it to its hex field.
+A [`Field`](#type-field) is the usual way to put a label, a control, help text and an error together: it ties them with an id, so the label names the control and clicking it focuses the control, and the control is described by the error or the help text. Input, Textarea, NumberInput, Select, DatePicker, DateRangePicker, ColorInput, Checkbox and Switch take the field's id; a ColorPicker gives it to its hex field.
 
 ```go
 kit.Field{Label: "Email", Description: "We never share it.", Error: errs.Email,
@@ -249,7 +267,7 @@ A window that draws its own title bar (tela.Window and tela.App with Frameless, 
 
 ```go
 kit.TitleBar{
-    Title:    h.Text("Notes"),
+    Title:    "Notes",
     Leading:  kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Menu, AriaLabel: "Menu"},
     Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Settings, AriaLabel: "Settings"},
 }
@@ -270,15 +288,15 @@ Each of them also has a Direction field ("ltr" or "rtl"), which wins over the di
 
 ### Overlays and triggers
 
-A [`Dialog`](#type-dialog), [`AlertDialog`](#type-alertdialog), [`Popover`](#type-popover) and [`Tooltip`](#type-tooltip) draw in a Portal over the window, exist only while they are open (so what is inside them starts afresh each time) and enter and leave with a transition. Each has a Trigger slot, the element that opens it, and the Open (\*bool), DefaultOpen and OnOpenChange of the controlled and uncontrolled rule.
+A [`Dialog`](#type-dialog), [`AlertDialog`](#type-alertdialog), [`Popover`](#type-popover) and [`Tooltip`](#type-tooltip) draw in a Portal over the window, exist only while they are open (so what is inside them starts afresh each time) and enter and leave with a transition. Each has a Trigger slot, the element that opens it, BindOpen, and the Open (\*bool), DefaultOpen and OnOpenChange of the controlled and uncontrolled rule.
 
 ```go
 kit.Dialog{
-    Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Edit profile")},
-    Title:       h.Text("Edit profile"),
-    Description: h.Text("Make changes to your profile here."),
+    Trigger:     kit.Button{Variant: kit.Outline, Text: "Edit profile"},
+    Title:       "Edit profile",
+    Description: "Make changes to your profile here.",
     Children:    form,
-    Footer:      kit.Button{Children: h.Text("Save changes")},
+    Footer:      kit.Button{Text: "Save changes"},
 }
 ```
 
@@ -289,7 +307,7 @@ kit.Tooltip{
     Trigger: kit.TriggerFunc(func(p tela.Prop) tela.Node {
         return h.Button(p, h.Class("rounded-full"), h.Text("Docs"))
     }),
-    Content: h.Text("Open the manual"),
+    Text: "Open the manual",
 }
 ```
 
@@ -308,7 +326,7 @@ kit.Tabs[string]{Tabs: []kit.Tab[string]{
 Toasts have no component to place: a [`Toaster`](#type-toaster) goes once around the app, and any component below it gets a handle with [`UseToast`](#func-usetoast) and shows toasts with it, from a handler or from any goroutine (the handle is comparable and every method is safe to call from any goroutine; there is no global):
 
 ```go
-tela.Main(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}})
+tela.Main(kit.App(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}}))
 
 toast := kit.UseToast()
 id := toast.Loading("Uploading…")
@@ -321,7 +339,7 @@ A [`DropdownMenu`](#type-dropdownmenu) (opens from a button), a [`Menubar`](#typ
 
 ```go
 kit.DropdownMenu[string]{
-    Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Account")},
+    Trigger: kit.Button{Variant: kit.Outline, Text: "Account"},
     Align:   "start",
     Items: []kit.MenuItem[string]{
         {Kind: kit.MenuLabel, Label: "My account"},
@@ -362,6 +380,24 @@ ToastForever as a duration keeps a toast until it is dismissed.
 
 ## Functions
 
+### func App
+
+```go
+func App(app tela.App) tela.App
+```
+
+App returns app with what the components of the kit need from the window: [`Theme`](#func-theme) when it has no Theme, and the theme's background and text color under its RootClass. Nothing else changes:
+
+```go
+var App = kit.App(tela.App{Title: "Notes", Width: 900, Height: 600, Root: Notes{}})
+
+func main() { tela.Main(App) }
+```
+
+Without the two, a window is white with black text whatever the color scheme, and the corners are not those that the recipes were made for.
+
+The classes of RootClass come after the kit's, so they win, and one that is about something else ("overflow-hidden") needs no colors beside it. A Transparent window gets no background. A [`tela.Backdrop`](API-Reference-tela#type-backdrop) shows only through a root that lets it: add a RootClass such as "bg-background/60".
+
 ### func Initials
 
 ```go
@@ -380,11 +416,11 @@ Theme returns the theme of the kit's look: shadcn/ui's neutral colors with a bas
 
 ```go
 theme := kit.Theme()
-tela.Main(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme,
-    RootClass: "bg-background text-foreground"})
+theme.Colors["primary"] = tela.SchemeColor{Light: tela.Hex("#4f46e5"), Dark: tela.Hex("#818cf8")}
+tela.Main(kit.App(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme}))
 ```
 
-Change the tokens on the returned value (theme.Colors\["primary"\] = ...) to restyle every component at once; see [`DefaultStyle`](#func-defaultstyle) to restyle one.
+[`App`](#func-app) uses it for an app that has no theme of its own. Change the tokens on the returned value (theme.Colors\["primary"\] = ...) to restyle every component at once; see [`DefaultStyle`](#func-defaultstyle) to restyle one.
 
 ## Types
 
@@ -397,8 +433,11 @@ type Alert struct {
     // Icon is drawn in the first column, level with the title.
     Icon tela.Icon
     // Title is the first line, in medium weight; Description follows it
-    // in the muted color, and may be several lines or a few paragraphs.
-    Title, Description tela.Component
+    // in the muted color, and may be several lines. Empty draws nothing.
+    Title, Description string
+    // TitleContent and DescriptionContent are drawn in place of Title and
+    // Description, for text that is not plain: a link, a few paragraphs.
+    TitleContent, DescriptionContent tela.Component
     // Action is drawn at the top end corner of the alert, over the room the
     // alert keeps for it; see above.
     Action tela.Component
@@ -417,11 +456,11 @@ type Alert struct {
 Alert is a callout that tells the user something, shadcn/ui's Alert: a bordered card with an optional icon, a title and a description.
 
 ```go
-kit.Alert{Icon: lucide.Terminal, Title: h.Text("Heads up!"),
-    Description: h.Text("You can add components to your app using the CLI.")}
+kit.Alert{Icon: lucide.Terminal, Title: "Heads up!",
+    Description: "You can add components to your app using the CLI."}
 
-kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: h.Text("Payment failed"),
-    Description: h.Text("Your card was declined. Update it and try again.")}
+kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: "Payment failed",
+    Description: "Your card was declined. Update it and try again."}
 ```
 
 The variants are [`Default`](#type-variant) and [`Destructive`](#type-variant), as in shadcn, and the tones [`Success`](#type-variant), [`Warning`](#type-variant) and [`Info`](#type-variant) that [`Badge`](#type-badge) has.
@@ -429,8 +468,8 @@ The variants are [`Default`](#type-variant) and [`Destructive`](#type-variant), 
 Action puts a button (or a few) at the top end corner, shadcn's AlertAction: a way to undo, retry or dismiss. The alert keeps 72 px free at its end for it, shadcn's pe-18, which holds an action up to 60 px wide; a wider one (two buttons) makes the room as wide as the action as laid out, with the corner's 12 px and 8 px between it and the text. Class can still set the padding ("pe-32").
 
 ```go
-kit.Alert{Title: h.Text("Update available"), Description: h.Text("Restart to install it."),
-    Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Children: h.Text("Restart")}}
+kit.Alert{Title: "Update available", Description: "Restart to install it.",
+    Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Text: "Restart"}}
 ```
 
 An alert has the alert role, as shadcn's does: a live region that assistive technologies announce at once when it appears in the page, which is right for an error that shows after the user did something. An alert that is part of the page from the start (a notice at the top of a form) is not an interruption: give it Role "status" (a polite live region) or "note" (none).
@@ -452,9 +491,16 @@ type AlertDialog struct {
     Trigger Trigger
     // Title and Description are the question and its explanation; both name
     // the dialog for assistive technologies.
-    Title, Description tela.Component
-    // Cancel and Action are the labels of the buttons.
-    Cancel, Action tela.Component
+    Title, Description string
+    // TitleContent and DescriptionContent are drawn in place of Title and
+    // Description, for text that is not plain.
+    TitleContent, DescriptionContent tela.Component
+    // Cancel and Action are the labels of the buttons, "Cancel" and
+    // "Continue" in the locale's language when empty. CancelContent and
+    // ActionContent are drawn in their place, for a label that is not plain
+    // text.
+    Cancel, Action               string
+    CancelContent, ActionContent tela.Component
     // Destructive gives the Action button the destructive variant.
     Destructive bool
     // OnAction and OnCancel are called when the Action or Cancel button is
@@ -464,6 +510,10 @@ type AlertDialog struct {
     // equal columns and centered text.
     Size Size
 
+    // BindOpen is the open state and its change in one, in place of Open and
+    // OnOpenChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The dialog follows it, whoever changes it.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled dialog; nil leaves the
     // state to the dialog, which starts closed unless DefaultOpen is set.
     Open         *bool
@@ -494,10 +544,10 @@ AlertDialog is a modal dialog that interrupts the user with a question that need
 
 ```go
 kit.AlertDialog{
-    Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Delete project")},
-    Title:       h.Text("Are you absolutely sure?"),
-    Description: h.Text("This action cannot be undone. The project and its deployments are deleted."),
-    Action:      h.Text("Delete"),
+    Trigger:     kit.Button{Variant: kit.Outline, Text: "Delete project"},
+    Title:       "Are you absolutely sure?",
+    Description: "This action cannot be undone. The project and its deployments are deleted.",
+    Action:      "Delete",
     Destructive: true,
     OnAction:    deleteProject,
 }
@@ -505,7 +555,7 @@ kit.AlertDialog{
 
 Cancel and Action are the labels of the two buttons; nil is the built-in labels "tela.alertdialog.cancel" and ".continue" of [`tela.Labels`](API-Reference-tela#func-labels) ("Cancel" and "Continue") in the component's locale. A slot may be any component, such as a label with an icon. The buttons are \[Button\]s: Action is the default variant, or Destructive with Destructive set, and Cancel is the outline variant; ActionClass and CancelClass add classes to them. Both close the dialog; OnAction and OnCancel say which was chosen. Escape closes it as Cancel does, without calling OnCancel.
 
-The Trigger slot is a [`Trigger`](#type-trigger). Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair.
+The Trigger slot is a [`Trigger`](#type-trigger). BindOpen binds the open state to a Value; Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair.
 
 **Example**
 
@@ -515,10 +565,10 @@ defer t.close()
 deleted := false
 page := func() tela.Node {
     return h.Div(h.Class("p-6"), kit.AlertDialog{
-        Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Delete project")},
-        Title:       h.Text("Are you absolutely sure?"),
-        Description: h.Text("This action cannot be undone."),
-        Action:      h.Text("Delete"),
+        Trigger:     kit.Button{Variant: kit.Outline, Text: "Delete project"},
+        Title:       "Are you absolutely sure?",
+        Description: "This action cannot be undone.",
+        Action:      "Delete",
         Destructive: true,
         OnAction:    func() { deleted = true },
     })
@@ -602,6 +652,16 @@ type AlertStyle struct {
 ```
 
 AlertStyle is the recipe of [`Alert`](#type-alert) (shadcn/ui's Alert, AlertTitle and AlertDescription).
+
+### type AnyField
+
+```go
+type AnyField interface {
+    // contains filtered or unexported methods
+}
+```
+
+AnyField is a [`FormField`](#type-formfield) or a [`FormList`](#type-formlist), of any type, for [`Form.Validate`](#func-formt-validate).
 
 ### type Avatar
 
@@ -776,7 +836,9 @@ type Badge struct {
     // DotClass is added after the recipe's classes of the dot, such as
     // "bg-emerald-500" to color it apart from the text.
     DotClass string
-    // Children is the label.
+    // Text is the label. Children is drawn in its place, for a label that is
+    // not plain text.
+    Text     string
     Children tela.Component
     // Class is added after the recipe's classes.
     Class string
@@ -788,15 +850,15 @@ type Badge struct {
 Badge is a small label, shadcn/ui's Badge: a status, a count, a tag.
 
 ```go
-kit.Badge{Variant: kit.Secondary, Children: h.Text("Draft")}
-kit.Badge{Variant: kit.Destructive, Icon: lucide.CircleAlert, Children: h.Text("Failed")}
+kit.Badge{Variant: kit.Secondary, Text: "Draft"}
+kit.Badge{Variant: kit.Destructive, Icon: lucide.CircleAlert, Text: "Failed"}
 ```
 
 The tones [`Success`](#type-variant), [`Warning`](#type-variant) and [`Info`](#type-variant) are for a status, and Dot puts a small disc before the label, as a status badge in a table does:
 
 ```go
-kit.Badge{Variant: kit.Success, Dot: true, Children: h.Text("Active")}
-kit.Badge{Variant: kit.Outline, Dot: true, DotClass: "bg-amber-500", Children: h.Text("Pending")}
+kit.Badge{Variant: kit.Success, Dot: true, Text: "Active"}
+kit.Badge{Variant: kit.Outline, Dot: true, DotClass: "bg-amber-500", Text: "Pending"}
 ```
 
 shadcn's hover styles for a badge that is a link (\[a\&\]:hover:) are not part of the recipe: a Badge is not a link here; put it in an h.A or give it Props with an OnClick and a Class with hover: classes.
@@ -858,7 +920,9 @@ type Button struct {
     Icon, IconEnd tela.Icon
     // IconClass is added to the classes of both icons, after the recipe's.
     IconClass string
-    // Children is the label.
+    // Text is the label. Children is drawn in its place, for a label that is
+    // not plain text: a bold word, a shortcut at its end.
+    Text     string
     Children tela.Component
     // Class is added after the recipe's classes, so it wins over them.
     Class string
@@ -872,17 +936,17 @@ type Button struct {
 Button is a button, shadcn/ui's Button: the rounded, medium-weight control in six variants and eight sizes. It is an h.Button, so it takes focus with Tab, is activated with Enter and Space, shows hover and active states, and inside an h.Form submits it (Type "submit" is the HTML default there).
 
 ```go
-kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Children: h.Text("Save")}
+kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Text: "Save"}
 
 // An icon before the label (your own tela.Icon), and an icon-only button.
-kit.Button{Icon: lucide.Mail, Children: h.Text("Login with email")}
+kit.Button{Icon: lucide.Mail, Text: "Login with email"}
 kit.Button{Variant: kit.Outline, Size: kit.Icon, Icon: lucide.ChevronRight, AriaLabel: "Next"}
 ```
 
 Loading shows that the button's action is under way, as a button that submits a form does while the request is out. The button turns its Icon (or, with none, its IconEnd) into a spinner, or when it has neither draws a spinner over the content, which stays in place and invisible: either way the button keeps its width, so nothing around it moves. A loading button is marked aria-busy, ignores presses (the pointer and the keyboard, and it does not submit its form) and stays in the tab order, unlike a Disabled one, so the focus does not jump away from it.
 
 ```go
-kit.Button{Type: "submit", Loading: saving, Icon: lucide.Save, Children: h.Text("Save")}
+kit.Button{Type: "submit", Loading: saving, Icon: lucide.Save, Text: "Save"}
 ```
 
 A Variant or Size the active [`Style`](#type-style) does not define panics in dev mode with the closest one.
@@ -895,7 +959,7 @@ defer t.close()
 saved := 0
 page := func() tela.Node {
     return h.Div(h.Class("p-6"),
-        kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: func() { saved++ }, Children: h.Text("Save")})
+        kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: func() { saved++ }, Text: "Save"})
 }
 app := telatest.MountFunc(t, page)
 app.Click(telatest.ByRole("button", "Save"))
@@ -958,6 +1022,10 @@ ButtonStyle is the recipe of [`Button`](#type-button) (shadcn/ui's buttonVariant
 
 ```go
 type Calendar struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[aria.Date]
     // Value points to the selected date of a controlled calendar; nil
     // leaves it to the calendar, which starts at DefaultValue.
     Value        *aria.Date
@@ -1153,8 +1221,12 @@ const (
 
 ```go
 type Card struct {
-    // Title and Description are the header's heading and its muted line.
-    Title, Description tela.Component
+    // Title and Description are the header's heading and its muted line;
+    // empty draws nothing.
+    Title, Description string
+    // TitleContent and DescriptionContent are drawn in place of Title and
+    // Description, for text that is not plain.
+    TitleContent, DescriptionContent tela.Component
     // TitleLevel makes the Title a heading of that level, 1 to 6 (h1 to
     // h6); 0 keeps shadcn's div. A level outside 0 to 6 panics in dev mode
     // and is clamped otherwise.
@@ -1184,18 +1256,18 @@ Card is a surface with a header, content and a footer, shadcn/ui's Card. Its par
 
 ```go
 kit.Card{
-    Title:       h.Text("Create project"),
-    Description: h.Text("Deploy your new project in one click."),
+    Title:       "Create project",
+    Description: "Deploy your new project in one click.",
     Action:      kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.X, AriaLabel: "Close"},
     Children:    form,
-    Footer:      h.Fragment(kit.Button{Variant: kit.Outline, Children: h.Text("Cancel")}, ...),
+    Footer:      h.Fragment(kit.Button{Variant: kit.Outline, Text: "Cancel"}, ...),
 }
 ```
 
 The Title is a div, as in shadcn. TitleLevel from 1 to 6 makes it a heading (h1 to h6) with the same classes, so that assistive technologies list it and a screen reader user can jump to it; give it the level that fits the page's outline, with plain text in Title:
 
 ```go
-kit.Card{TitleLevel: 2, Title: h.Text("Notifications")}
+kit.Card{TitleLevel: 2, Title: "Notifications"}
 ```
 
 The recipe's Header, Title, Description, Action, Content and Footer classes style the parts; the fields ending in Class add to them for one card.
@@ -1234,6 +1306,10 @@ CardStyle is the recipe of [`Card`](#type-card) (shadcn/ui's Card, CardHeader, C
 
 ```go
 type Checkbox struct {
+    // Bind is the value and its change in one, in place of Checked and
+    // OnCheckedChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[bool]
     // Checked points to the state of a controlled checkbox; nil leaves it
     // to the checkbox, which starts at DefaultChecked.
     Checked *bool
@@ -1295,7 +1371,7 @@ agreed := false
 page := func() tela.Node {
     return h.Div(h.Class("flex items-center gap-3"),
         kit.Checkbox{ID: "terms", OnCheckedChange: func(b bool) { agreed = b }},
-        kit.Label{For: "terms", Children: h.Text("Accept the terms")})
+        kit.Label{For: "terms", Text: "Accept the terms"})
 }
 app := telatest.MountFunc(t, page)
 app.Click(telatest.ByText("Accept the terms")) // the label toggles the checkbox
@@ -1342,6 +1418,10 @@ CheckboxStyle is the recipe of [`Checkbox`](#type-checkbox) (shadcn/ui's Checkbo
 
 ```go
 type ColorInput struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[tela.Color]
     // The color, as in [ColorPicker].
     Value         *tela.Color
     DefaultValue  *tela.Color
@@ -1359,8 +1439,9 @@ type ColorInput struct {
     Placement, Align string
     Offset           float32
 
-    // Open points to the open state of a controlled panel, as a
-    // [Popover]'s does.
+    // BindOpen, Open, DefaultOpen and OnOpenChange are the open state of the
+    // panel, as a [Popover]'s are.
+    BindOpen     tela.Binding[bool]
     Open         *bool
     DefaultOpen  bool
     OnOpenChange func(open bool)
@@ -1462,6 +1543,10 @@ ColorInputStyle is the recipe of [`ColorInput`](#type-colorinput).
 
 ```go
 type ColorPicker struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[tela.Color]
     // Value points to the color of a controlled picker; nil leaves it to
     // the picker, which starts at DefaultValue. OnValueChange is called with
     // the next color on every change.
@@ -1704,12 +1789,16 @@ type ContextMenu[K comparable] struct {
     // dot of a radio item, SubIcon the chevron of a submenu's item.
     CheckIcon, RadioIcon, SubIcon tela.Icon
 
+    // BindOpen is the open state and its change in one, in place of Open and
+    // OnOpenChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The menu follows it, whoever changes it.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled menu; nil leaves it to
     // the component. OnOpenChange is called with the next state.
     Open         *bool
     OnOpenChange func(open bool)
     // Position is where, in window coordinates, a controlled menu that the
-    // app opens itself (setting Open to true) appears (MUI's
+    // app opens itself (setting Open or BindOpen to true) appears (MUI's
     // anchorPosition); nil opens it as Shift+F10 does, at the focused
     // element in the area (else the area's top-left corner, or with
     // nothing focused the window's, as Chromium). A right click still
@@ -1742,7 +1831,7 @@ kit.ContextMenu[string]{
 }
 ```
 
-The items are the \[MenuItem\]s of [`DropdownMenu`](#type-dropdownmenu), submenus and roles included (Cut, Copy and Paste in the context menu of a text field act on the field). The root element is the area, a div that holds Children. Open and OnOpenChange are the usual controlled pair (a menu opens at a point, so there is no DefaultOpen).
+The items are the \[MenuItem\]s of [`DropdownMenu`](#type-dropdownmenu), submenus and roles included (Cut, Copy and Paste in the context menu of a text field act on the field). The root element is the area, a div that holds Children. BindOpen binds the open state to a Value, and Open and OnOpenChange are the usual controlled pair (a menu opens at a point, so there is no DefaultOpen).
 
 ##### The keyboard
 
@@ -1762,7 +1851,7 @@ The menu then opens at the area's center, inside it, however large the area is. 
 
 The menu is drawn in the kit's look unless Native (kit.NativeOn), or tela.App.NativeMenus when Native is left at kit.NativeAuto, asks for the OS's context menu. It then opens where the drawn one would (the pointer, or the focused element for Shift+F10 and the Menu key), and where the platform has no native context menu (Linux) the drawn menu opens instead, in the same event and frame. The area's own Native setting wins over the app's, so one menu can stay drawn while the others are native (kit.NativeOff).
 
-A native menu shows each item's Label, Shortcut (as its accelerator: text only), Disabled state and separators; checkbox items are check items and the items of a radio group check items with the chosen one checked. Icons, the destructive Variant, Inset, KeepOpen (the OS's menu always closes), Class, ContentClass and the check and radio icons are not shown, a label becomes a disabled item, and a group's items appear without it. Choosing an item does what it does in the drawn menu (OnSelect, OnCheckedChange, OnValueChange and the menu's OnSelect). While a native menu is up the drawn one does not open, and Open and OnOpenChange are not involved: the OS owns the menu and reports only the choice.
+A native menu shows each item's Label, Shortcut (as its accelerator: text only), Disabled state and separators; checkbox items are check items and the items of a radio group check items with the chosen one checked. Icons, the destructive Variant, Inset, KeepOpen (the OS's menu always closes), Class, ContentClass and the check and radio icons are not shown, a label becomes a disabled item, and a group's items appear without it. Choosing an item does what it does in the drawn menu (OnSelect, OnCheckedChange, OnValueChange and the menu's OnSelect). While a native menu is up the drawn one does not open, and BindOpen, Open and OnOpenChange are not involved: the OS owns the menu and reports only the choice.
 
 **Example**
 
@@ -1803,6 +1892,10 @@ Build returns the area and, in a portal, the menu.
 
 ```go
 type DatePicker struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[aria.Date]
     // Value points to the chosen date of a controlled picker; nil leaves it
     // to the picker, which starts at DefaultValue. OnValueChange is called
     // with the date the user chooses.
@@ -1852,6 +1945,9 @@ type DatePicker struct {
     Align string
     // KeepOpen leaves the popover open after a date is chosen.
     KeepOpen bool
+    // BindOpen is the open state of the popover and its change in one, in
+    // place of Open and OnOpenChange, as Bind is for the date.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled popover; nil leaves it
     // to the picker, which starts at DefaultOpen. OnOpenChange is called with
     // the next state.
@@ -1941,6 +2037,10 @@ DatePickerStyle is the recipe of [`DatePicker`](#type-datepicker) and [`DateRang
 
 ```go
 type DateRangePicker struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[aria.DateRange]
     // Value points to the chosen range of a controlled picker; nil leaves it
     // to the picker, which starts at DefaultValue. OnValueChange is called
     // with the range the user completes.
@@ -1974,6 +2074,7 @@ type DateRangePicker struct {
     Icon          tela.Icon
     Align         string
     KeepOpen      bool
+    BindOpen      tela.Binding[bool]
     Open          *bool
     DefaultOpen   bool
     OnOpenChange  func(open bool)
@@ -2032,7 +2133,11 @@ type Dialog struct {
     // Title and Description name and describe the dialog for assistive
     // technologies and sit in its header. Give a dialog that has no visible
     // title an AriaLabel.
-    Title, Description tela.Component
+    Title, Description string
+    // TitleContent and DescriptionContent are drawn in place of Title and
+    // Description, for text that is not plain, and name and describe the
+    // dialog as they do.
+    TitleContent, DescriptionContent tela.Component
     // Children is the content, between the header and the footer.
     Children tela.Component
     // Footer is the row of actions at the bottom, usually buttons.
@@ -2049,6 +2154,10 @@ type Dialog struct {
     // AriaLabel names a dialog that has no Title.
     AriaLabel string
 
+    // BindOpen is the open state and its change in one, in place of Open and
+    // OnOpenChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The dialog follows it, whoever changes it.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled dialog; nil leaves the
     // state to the dialog, which starts closed unless DefaultOpen is set.
     // OnOpenChange is called with the next state when the trigger, Escape,
@@ -2080,21 +2189,23 @@ Dialog is a modal window over the page, shadcn/ui's Dialog: a trigger, and a pan
 
 ```go
 kit.Dialog{
-    Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Edit profile")},
-    Title:       h.Text("Edit profile"),
-    Description: h.Text("Make changes to your profile here."),
+    Trigger:     kit.Button{Variant: kit.Outline, Text: "Edit profile"},
+    Title:       "Edit profile",
+    Description: "Make changes to your profile here.",
     Children:    form,
-    Footer:      kit.Button{Children: h.Text("Save changes")},
+    Footer:      kit.Button{Text: "Save changes"},
 }
 ```
 
 The Trigger slot is a [`Trigger`](#type-trigger): a [`Button`](#type-button), or anything made one with [`TriggerFunc`](#type-triggerfunc). Without a Trigger the dialog is opened from your state:
 
 ```go
-kit.Dialog{Open: &open, OnOpenChange: setOpen.Set, Title: h.Text("Welcome")}
+open := tela.UseValue(false)
+kit.Button{Text: "Welcome", OnClick: func() { open.Set(true) }}
+kit.Dialog{BindOpen: open, Title: "Welcome"}
 ```
 
-The panel exists only while the dialog is open, so the state of what is inside it starts afresh each time. Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair. Close the dialog from inside with a button whose handler asks for it through OnOpenChange, or with the state you control.
+The panel exists only while the dialog is open, so the state of what is inside it starts afresh each time. BindOpen binds the open state, and opening builds the dialog and not the component that holds the Value. Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair. Close the dialog from inside with a button whose handler sets your state.
 
 A dialog that asks for a decision and must not close by a press outside is an [`AlertDialog`](#type-alertdialog).
 
@@ -2105,11 +2216,11 @@ t := &exampleT{}
 defer t.close()
 page := func() tela.Node {
     return h.Div(h.Class("p-6"), kit.Dialog{
-        Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Edit profile")},
-        Title:       h.Text("Edit profile"),
-        Description: h.Text("Make changes to your profile here."),
+        Trigger:     kit.Button{Variant: kit.Outline, Text: "Edit profile"},
+        Title:       "Edit profile",
+        Description: "Make changes to your profile here.",
         Children:    kit.Input{Placeholder: "Name"},
-        Footer:      kit.Button{Children: h.Text("Save changes")},
+        Footer:      kit.Button{Text: "Save changes"},
     })
 }
 app := telatest.MountFunc(t, page)
@@ -2134,8 +2245,8 @@ app := telatest.MountFunc(t, func() tela.Node {
     return kit.Dialog{
         Open:         &open,
         OnOpenChange: func(next bool) { fmt.Println("asked to open:", next) },
-        Title:        h.Text("Welcome"),
-        Description:  h.Text("Controlled by the app's own state."),
+        Title:        "Welcome",
+        Description:  "Controlled by the app's own state.",
     }
 })
 app.Press("Escape")
@@ -2221,6 +2332,10 @@ type DropdownMenu[K comparable] struct {
     // dot of a radio item, SubIcon the chevron of a submenu's item.
     CheckIcon, RadioIcon, SubIcon tela.Icon
 
+    // BindOpen is the open state and its change in one, in place of Open and
+    // OnOpenChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The menu follows it, whoever changes it.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled menu; nil leaves it to
     // the component, which starts closed unless DefaultOpen is set.
     // OnOpenChange is called with the next state.
@@ -2241,7 +2356,7 @@ DropdownMenu is a menu of actions that opens from a button, shadcn/ui's Dropdown
 
 ```go
 kit.DropdownMenu[string]{
-    Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Open")},
+    Trigger: kit.Button{Variant: kit.Outline, Text: "Open"},
     Align:   "start",
     Items: []kit.MenuItem[string]{
         {Kind: kit.MenuLabel, Label: "My account"},
@@ -2257,7 +2372,7 @@ kit.DropdownMenu[string]{
 
 The items are \[MenuItem\]s: plain items with an icon, a shortcut and a destructive variant, checkbox items, radio groups, labels, separators, groups, submenus (MenuSub) and standard items with a Role.
 
-The Trigger slot is a [`Trigger`](#type-trigger) (see there): a [`Button`](#type-button), or anything made one with [`TriggerFunc`](#type-triggerfunc). Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair; the panel exists only while the menu is open. It opens on the side Placement says ("bottom" by default, "top", "left" or "right") and Align puts it along that side ("start", "center" or "end"; Radix's default is the center), 4 px away unless Offset says otherwise, and it flips and shifts to stay in the window; a menu taller than the room left scrolls.
+The Trigger slot is a [`Trigger`](#type-trigger) (see there): a [`Button`](#type-button), or anything made one with [`TriggerFunc`](#type-triggerfunc). BindOpen binds the open state to a Value; Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair. The panel exists only while the menu is open. It opens on the side Placement says ("bottom" by default, "top", "left" or "right") and Align puts it along that side ("start", "center" or "end"; Radix's default is the center), 4 px away unless Offset says otherwise, and it flips and shifts to stay in the window; a menu taller than the room left scrolls.
 
 **Example**
 
@@ -2267,7 +2382,7 @@ defer t.close()
 dark := true
 page := func() tela.Node {
     return h.Div(h.Class("p-6"), kit.DropdownMenu[string]{
-        Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Account")},
+        Trigger: kit.Button{Variant: kit.Outline, Text: "Account"},
         Align:   "start",
         Items: []kit.MenuItem[string]{
             {Kind: kit.MenuLabel, Label: "My account"},
@@ -2391,7 +2506,7 @@ The label and the description are text, and take rich content too: LabelContent 
 ```go
 kit.Field{
     Label:    "Password",
-    LabelEnd: kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto p-0", Children: h.Text("Forgot password?")},
+    LabelEnd: kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto p-0", Text: "Forgot password?"},
     Children: kit.Input{Type: "password"},
 }
 ```
@@ -2569,10 +2684,326 @@ type FieldStyle struct {
 
 FieldStyle is the recipe of [`Field`](#type-field) (shadcn/ui's Field, FieldLabel, FieldContent, FieldDescription and FieldError).
 
+### type Form
+
+```go
+type Form[T any] struct {
+    // contains filtered or unexported fields
+}
+```
+
+Form is a form that checks what the user writes: the values, a struct, and which of its fields have an error to show. [`UseForm`](#func-useform) makes it.
+
+#### func UseForm
+
+```go
+func UseForm[T any](initial T, check func(*T, *form.Errors)) *Form[T]
+```
+
+UseForm returns a form for a struct of values, which starts as initial. check says what is wrong with them, the rules of two fields too, and is nil for a form with no rules:
+
+```go
+type Account struct{ Email, Password, Repeat string }
+
+func (a *Account) Check(e *form.Errors) {
+    if !strings.Contains(a.Email, "@") {
+        e.Add(&a.Email, "Write a full e-mail address.")
+    }
+    if a.Repeat != a.Password {
+        e.Add(&a.Repeat, "The passwords are different.")
+    }
+}
+
+func signUp() tela.Node {
+    f := kit.UseForm(Account{}, (*Account).Check)
+    email := f.Field(func(a *Account) *string { return &a.Email })
+    return Form(f.OnSubmit(func(a Account) { create(a) }),
+        kit.Field{Label: "E-mail", Error: email.Error(), Children: kit.Input{Bind: email}},
+        ...
+        kit.Button{Type: "submit", Text: "Create account"})
+}
+```
+
+The user is told of an error when they leave a field that they changed, and of all of them when they try to send the form, which also moves the focus to the first. From then on, what a field says follows what is typed. Leave the submit button enabled: pressing it is how the user learns what is missing.
+
+check runs at every change, on a copy of the values, maybe on another goroutine: it only looks at them and at what it captured in the build. One that needs something of the screen, such as the language or a limit, is a func that captures it, and may call the method of the type.
+
+The rows of a slice are fields too: see [`Form.List`](#func-formt-list).
+
+Typing builds the control and whatever reads the form ([`Form.Get`](#func-formt-get)); the component that called UseForm builds again only when an error comes or goes.
+
+#### func (*Form[T]) Field
+
+```go
+func (f *Form[T]) Field[V any](at func(*T) *V) *FormField[V]
+```
+
+Field returns one field of the values, for the Bind of a control and the Error of its [`Field`](#type-field): at returns the address of the field in the struct that it is given, as for [`tela.Value.Field`](API-Reference-tela#func-value-field). It is not a hook, and it returns the same for the same field. For a field of an element of a slice, see [`Form.List`](#func-formt-list).
+
+#### func (*Form[T]) Get
+
+```go
+func (f *Form[T]) Get() T
+```
+
+Get returns the values, and subscribes the component that builds to every change of them. A part of the screen that shows a value while it is typed is better a component of its own that reads its [`Form.Field`](#func-formt-field).
+
+#### func (*Form[T]) Latest
+
+```go
+func (f *Form[T]) Latest() T
+```
+
+Latest returns the values with the changes that are still queued, and subscribes nothing: it is for handlers.
+
+#### func (*Form[T]) List
+
+```go
+func (f *Form[T]) List[E any](at func(*T) *[]E) *FormList[E]
+```
+
+List returns the slice of the values that at points to, whose rows are fields of the form too. It is not a hook, and it returns the same for the same slice.
+
+```go
+type Line struct{ Product, Note string }
+
+type Order struct {
+    Customer string
+    Lines    []Line
+}
+
+func (o *Order) Check(e *form.Errors) {
+    if len(o.Lines) == 0 {
+        e.Add(&o.Lines, "Add a product.")
+    }
+    for i := range o.Lines {
+        if o.Lines[i].Product == "" {
+            e.Add(&o.Lines[i].Product, "Write the product.")
+        }
+    }
+}
+
+func order() tela.Node {
+    f := kit.UseForm(Order{Lines: make([]Line, 1)}, (*Order).Check)
+    lines := f.List(func(o *Order) *[]Line { return &o.Lines })
+    var rows []tela.Node
+    for i := range lines.Len() {
+        product := lines.Field(i, func(l *Line) *string { return &l.Product })
+        rows = append(rows, Div(Key(lines.Key(i)),
+            kit.Field{Label: "Product", Error: product.Error(), Children: kit.Input{Bind: product}},
+            kit.Button{Type: "button", Text: "Remove", OnClick: func() { lines.Remove(i) }}))
+    }
+    return Form(f.OnSubmit(send),
+        Nodes(rows),
+        kit.Field{Error: lines.Error(), Children: kit.Button{Type: "button", Text: "Add", OnClick: func() { lines.Add(Line{}) }}},
+        kit.Button{Type: "submit", Text: "Send"})
+}
+```
+
+The errors of a row, and what the user did in it, go with it when rows are added, removed or moved.
+
+The component that has the rows builds again when an error comes or goes, or the rows change, and not while the user types, as it would with [`Form.Get`](#func-formt-get). Each row needs its [`FormList.Key`](#func-formliste-key): h.Range gives it the index.
+
+The elements are values and not pointers. For a slice in an element see [`FormList.List`](#func-formliste-list).
+
+#### func (*Form[T]) OnSubmit
+
+```go
+func (f *Form[T]) OnSubmit(send func(T)) tela.Prop
+```
+
+OnSubmit is the prop of the h.Form that has the fields. When the user sends the form it calls send with the values if nothing is wrong with them; otherwise it shows every error and focuses the first field with one.
+
+```go
+Form(f.OnSubmit(func(a Account) {
+    create.Mutate(a, func(_ User, err error) {
+        if err := f.Refuse(err); err != nil {
+            toast.Error(err.Error())
+        }
+    })
+}), ...)
+```
+
+While the answer has not come, give the submit button [`Button`](#type-button).Loading: a second send makes the form forget the first, and [`Form.Refuse`](#func-formt-refuse) takes the answer that comes before for that of the last.
+
+#### func (*Form[T]) Refuse
+
+```go
+func (f *Form[T]) Refuse(err error) error
+```
+
+Refuse shows what a server said of the values, each message at its field until the user edits it or sends the form again. A field that was edited since the form was sent shows nothing: the message was about another value. It returns what there is still to say: nil for a nil error and for one whose messages are all of fields on the screen, otherwise err. Safe from any goroutine.
+
+The error, or one that it wraps, has the messages by the name of the field in the JSON, in letters of any case: a \*web.Error does, in its Fields. A row of a list goes by its index in the values that were sent, as in "lines.2.qty", and the message finds it where it is now.
+
+#### func (*Form[T]) Reset
+
+```go
+func (f *Form[T]) Reset(values T)
+```
+
+Reset starts the form again with other values: no error shows, and no field has been edited.
+
+#### func (*Form[T]) Update
+
+```go
+func (f *Form[T]) Update(change func(T) T)
+```
+
+Update changes the values, as [`tela.Value.Update`](API-Reference-tela#func-value-update) does: an element of a slice, on a copy of the slice. It does not count as an edit of the user: a field that shows no error goes on without one.
+
+The form does not know what became of each row of a list: it takes the one at an index for the one that was there. To remove or move one, use its [`FormList`](#type-formlist).
+
+#### func (*Form[T]) Validate
+
+```go
+func (f *Form[T]) Validate(fields ...AnyField) bool
+```
+
+Validate shows the errors of these fields, or every one without any, and reports whether there is none. It is for the Next of a form in steps, with the fields of the step, or for a form that opens with values that may be wrong:
+
+```go
+kit.Button{Type: "button", Text: "Next", OnClick: func() {
+    if f.Validate(email, password) {
+        setStep.Set(1)
+    }
+}}
+```
+
+Give the elements of each step another Key, or its submit button takes the place of that Next in the middle of the click, which then sends the form. A list counts with its rows, and a struct with its fields. The focus stays where it is.
+
+### type FormField
+
+```go
+type FormField[V any] struct {
+    // contains filtered or unexported fields
+}
+```
+
+FormField is a field of a [`Form`](#type-form), or of a row of a [`FormList`](#type-formlist). It is a [`tela.Binding`](API-Reference-tela#type-binding), for the Bind of a control of this package.
+
+A control of your own reads Get and calls Set, as h.BindValue does for a plain h.Input. The form knows when the user leaves the controls of this package, and focuses them; what is wrong with another one shows when the form is sent.
+
+#### func (*FormField[V]) Error
+
+```go
+func (x *FormField[V]) Error() string
+```
+
+Error returns the error to show now, "" for none, for the Error of a [`Field`](#type-field). It subscribes the component that builds.
+
+#### func (*FormField[V]) Get
+
+```go
+func (x *FormField[V]) Get() (value V)
+```
+
+Get returns the value, and subscribes the component that builds to the form. Of a row that is no longer in its list, it is the zero value.
+
+#### func (*FormField[V]) Refuse
+
+```go
+func (x *FormField[V]) Refuse(message string)
+```
+
+Refuse shows a message at the field until the user edits it, such as that a name is taken. For the answer of a server see [`Form.Refuse`](#func-formt-refuse).
+
+#### func (*FormField[V]) Set
+
+```go
+func (x *FormField[V]) Set(value V)
+```
+
+Set sets the value, as the user does: when they leave the field, its error shows. Safe from any goroutine. For a row that is no longer in its list it does nothing, and warns in dev mode.
+
+### type FormList
+
+```go
+type FormList[E any] struct {
+    // contains filtered or unexported fields
+}
+```
+
+FormList is a slice of the values of a [`Form`](#type-form) that the user edits row by row. [`Form.List`](#func-formt-list) makes it, and [`FormList.List`](#func-formliste-list) that of a row.
+
+Its methods take the index of a row, as in what [`Form.Get`](#func-formt-get) returns in a build, and as in [`Form.Latest`](#func-formt-latest) in a handler, where each change counts for the next. When the slice was in a row that has been removed, it has no rows, and what changes it does nothing and warns in dev mode.
+
+#### func (*FormList[E]) Add
+
+```go
+func (l *FormList[E]) Add(row E)
+```
+
+Add adds a row at the end. Its errors show as those of any field: not yet, or at once if the user tried to send the form.
+
+#### func (*FormList[E]) Error
+
+```go
+func (l *FormList[E]) Error() string
+```
+
+Error returns the error of the slice as a whole, as [`FormField.Error`](#func-formfieldv-error) does. It shows when the user tries to send the form.
+
+#### func (*FormList[E]) Field
+
+```go
+func (l *FormList[E]) Field[V any](i int, at func(*E) *V) *FormField[V]
+```
+
+Field returns a field of the row at i, as [`Form.Field`](#func-formt-field) does: at returns its address in the element that it is given, or that element for the whole row. It is of that row wherever it moves to.
+
+#### func (*FormList[E]) Key
+
+```go
+func (l *FormList[E]) Key(i int) int
+```
+
+Key returns what tells a row from the others for as long as it is in the list, for the Key of its element. No other row of the list gets the same one, not even later. Rows keep it by index when [`Form.Update`](#func-formt-update) or [`Form.Reset`](#func-formt-reset) change the slice.
+
+#### func (*FormList[E]) Len
+
+```go
+func (l *FormList[E]) Len() int
+```
+
+Len returns how many rows there are, for a loop over them. In a build it subscribes the component to the rows, and not to what is typed in them.
+
+#### func (*FormList[E]) List
+
+```go
+func (l *FormList[E]) List[N any](i int, at func(*E) *[]N) *FormList[N]
+```
+
+List returns a slice of the row at i as a list, as [`Form.List`](#func-formt-list) does. It is of that row wherever it moves to, and goes with it when it is removed.
+
+```go
+notes := lines.List(i, func(l *Line) *[]Note { return &l.Notes })
+```
+
+#### func (*FormList[E]) Move
+
+```go
+func (l *FormList[E]) Move(from, to int)
+```
+
+Move takes the row at from to the index to, and the rows between them move by one. It does nothing when there is no row at one of the two.
+
+#### func (*FormList[E]) Remove
+
+```go
+func (l *FormList[E]) Remove(i int)
+```
+
+Remove removes the row at i, with its errors. It does nothing when there is none.
+
 ### type Input
 
 ```go
 type Input struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[string]
     // Value points to the text of a controlled field; nil leaves the text
     // to the field, which starts with DefaultValue.
     Value *string
@@ -2711,7 +3142,9 @@ type Label struct {
     // that is a sibling after a label with the class "peer" dims it with
     // peer-disabled: without it.
     Disabled bool
-    // Children is the text.
+    // Text is the caption. Children is drawn in its place, for a caption that
+    // is not plain text: a link, an icon.
+    Text     string
     Children tela.Component
     // Class is added after the recipe's classes.
     Class string
@@ -2723,7 +3156,7 @@ type Label struct {
 Label is the caption of a form control, shadcn/ui's Label. Clicking it focuses the control it labels, which also gets its accessible name from it. It labels the control whose ID is its For, or else the field or button inside it.
 
 ```go
-kit.Label{For: "email", Children: h.Text("Email")}
+kit.Label{For: "email", Text: "Email"}
 kit.Input{ID: "email", Type: "email"}
 ```
 
@@ -2775,12 +3208,15 @@ const (
 type Markdown struct {
     // Source is the document, in Markdown.
     Source string
+    // Doc is the document that [UseMarkdown] returned, in place of Source, for
+    // an app that lists its headings or goes to one.
+    Doc *MarkdownDoc
     // OnLink is called with the destination of a link when it is pressed
     // (the URL as an HTML renderer would write it: percent-encoded). Nil
     // opens it with [tela.OpenURL]; a destination that has no scheme (a
-    // relative link, a "#heading") then does nothing. Use it to route the
-    // links your app understands (a [router]'s paths) and to ask before
-    // leaving for a web page.
+    // relative link, a "#..." that names no heading) then does nothing. Use it
+    // to route the links your app understands (a [router]'s paths) and to ask
+    // before leaving for a web page.
     OnLink func(href string)
     // OnToggleTask is called when the user checks or unchecks a task-list
     // item: index counts the tasks of the document from 0, in document
@@ -2795,7 +3231,7 @@ type Markdown struct {
 }
 ```
 
-Markdown renders CommonMark with GitHub's extensions (tables, task lists, strikethrough and autolinks) as Tela elements, in the look of Tailwind Typography's prose at the size of an app, in the theme's tokens. The text is selectable as any static text is, and a selection that crosses blocks copies a blank line between paragraphs and one line break between list items and table cells.
+Markdown renders CommonMark with GitHub's extensions (tables, task lists, strikethrough, autolinks and footnotes) as Tela elements, in the look of Tailwind Typography's prose at the size of an app, in the theme's tokens. The text is selectable as any static text is, and a selection that crosses blocks copies a blank line between paragraphs and one line break between list items and table cells.
 
 ```go
 kit.Markdown{Source: "# Notes\n\nSome **bold** text and a [link](https://tela.dev).\n\n- [x] Done\n- [ ] To do\n"}
@@ -2808,7 +3244,9 @@ What a document draws:
 - headings as H1 to H6, with their level for assistive technologies; paragraphs; emphasis, strong text and strikethrough; code spans and fenced or indented code blocks in monospace with the whitespace kept (no syntax highlighting; a block scrolls sideways instead of wrapping); blockquotes; thematic breaks; hard and soft line breaks;
 - ordered lists, which start at their first number, unordered lists, nested up to 25 deep; a task-list item is a checkbox, read-only unless OnToggleTask is set;
 - tables, with the alignment of their columns;
-- links (an A with Href) and autolinks, activated by a press or by Enter: OnLink is called with the destination, or without it the destination is opened with [`tela.OpenURL`](API-Reference-tela#func-openurl);
+- footnotes: "\[^1\]" is a small raised number that links to the note that "\[^1\]: text" defines, and the notes are a region named "Footnotes" at the end of the document, numbered in the order of their first references, each with a link back to every reference. A note nothing refers to is left out, and a reference without a note is its text. The names of the region and of the links are the built-in labels "tela.markdown.footnotes", "tela.markdown.footnote" and "tela.markdown.footnoteBack" of [`tela.Labels`](API-Reference-tela#func-labels);
+- links within the document: each heading has the anchor GitHub gives it (its text in lower case, without punctuation, with "-" for each space, and "-1", "-2"... for the ones that repeat), and a link to "#anchor" moves the focus to the heading and scrolls it to the top of what scrolls the document. OnLink is not called for it; a "#..." that names no heading of the document is a link like any other;
+- links (an A with Href) and autolinks, activated by a press or by Enter: OnLink is called with the destination, or without it the destination is opened with [`tela.OpenURL`](API-Reference-tela#func-openurl) (but see the links within the document, above);
 - images, only from the files of [`tela.Assets`](API-Reference-tela#func-assets): a destination such as "img/logo.png" is loaded from there, and Tela fetches nothing over the network, so any other destination (a URL with a scheme, a "data:" URL) shows the image's alt text instead;
 - raw HTML, a block or inline, as the text it is. Entities and backslash escapes are decoded.
 
@@ -2849,6 +3287,95 @@ func (m Markdown) Build() tela.Node
 ```
 
 Build returns the document's element.
+
+### type MarkdownDoc
+
+```go
+type MarkdownDoc struct {
+    // contains filtered or unexported fields
+}
+```
+
+MarkdownDoc is a document that [`UseMarkdown`](#func-usemarkdown) parsed, for the Doc of one [`Markdown`](#type-markdown).
+
+#### func UseMarkdown
+
+```go
+func UseMarkdown(source string) *MarkdownDoc
+```
+
+UseMarkdown parses a document, again only when source changes, for an app that does more than show it, such as a table of contents:
+
+```go
+doc := kit.UseMarkdown(guide)
+return Div(Class("flex"),
+    Div(Role("navigation"), AriaLabel("Contents"), MapKeyed(doc.Headings(),
+        func(h kit.MarkdownHeading) string { return h.Anchor },
+        func(h kit.MarkdownHeading) tela.Node {
+            return kit.Button{Variant: kit.Link, OnClick: func() { doc.ScrollTo(h.Anchor) }, Text: h.Text}
+        })),
+    kit.Markdown{Doc: doc},
+)
+```
+
+**Example**
+
+```go
+t := &exampleT{}
+defer t.close()
+// A document with a table of contents.
+app := telatest.MountFunc(t, func() tela.Node {
+    doc := kit.UseMarkdown("# Tela\n\n## Install\n\nRun `go get`.\n")
+    return h.Div(h.Class("flex"),
+        h.Div(h.Role("navigation"), h.AriaLabel("Contents"), h.MapKeyed(doc.Headings(),
+            func(m kit.MarkdownHeading) string { return m.Anchor },
+            func(m kit.MarkdownHeading) tela.Node {
+                return kit.Button{Variant: kit.Link, OnClick: func() { doc.ScrollTo(m.Anchor) }, Text: m.Text}
+            })),
+        kit.Markdown{Doc: doc},
+    )
+})
+app.Click(telatest.ByRole("button", "Install"))
+app.ExpectFocused(telatest.ByRole("heading", "Install"))
+fmt.Println("at Install")
+// Output: at Install
+```
+
+#### func (*MarkdownDoc) Headings
+
+```go
+func (d *MarkdownDoc) Headings() []MarkdownHeading
+```
+
+Headings returns the headings in the order of the document.
+
+#### func (*MarkdownDoc) ScrollTo
+
+```go
+func (d *MarkdownDoc) ScrollTo(anchor string) bool
+```
+
+ScrollTo scrolls the heading with this anchor to the top and gives it the focus, as a link of the document does; the anchor may have its "#". It returns false when there is no such heading, or no [`Markdown`](#type-markdown) shows the document yet.
+
+An effect may call it, such as for a link that opens the app at a heading:
+
+```go
+tela.UseEffectDo(func() { doc.ScrollTo(loc.Hash) }, loc.Hash)
+```
+
+### type MarkdownHeading
+
+```go
+type MarkdownHeading struct {
+    Level int // 1 to 6
+    Text  string
+    // Anchor is what a link of the document to the heading has after its "#"
+    // (see [Markdown]).
+    Anchor string
+}
+```
+
+MarkdownHeading is a heading of a [`MarkdownDoc`](#type-markdowndoc).
 
 ### type MarkdownStyle
 
@@ -2905,6 +3432,9 @@ type MarkdownStyle struct {
     Table, Grid, Head, Cell, LastRow string
     // HTML is a raw HTML block, shown as the text it is.
     HTML string
+    // FootnoteRef is the number in the text that links to a footnote, after
+    // Link. Footnotes is the box of the notes at the end.
+    FootnoteRef, Footnotes string
 }
 ```
 
@@ -2951,6 +3481,10 @@ type MenuItem[K comparable] struct {
     // OnSelect is called when a plain item is chosen.
     OnSelect func()
 
+    // BindChecked is the state of a checkbox item and its change in one, in
+    // place of Checked and OnCheckedChange: a *tela.Value, or a field of the
+    // struct in one ([tela.Value.Field]).
+    BindChecked tela.Binding[bool]
     // Checked points to the state of a controlled checkbox item; nil leaves
     // it to the menu, which starts at DefaultChecked. OnCheckedChange is
     // called with the next state.
@@ -2958,6 +3492,10 @@ type MenuItem[K comparable] struct {
     DefaultChecked  bool
     OnCheckedChange func(checked bool)
 
+    // Bind is the chosen item of a radio group and its change in one, in
+    // place of Value and OnValueChange: it holds the Key of the chosen item,
+    // and a value that is no item's Key chooses none.
+    Bind tela.Binding[K]
     // Value points to the chosen item of a controlled radio group; nil
     // leaves it to the menu, which starts at DefaultValue (an item whose
     // Key it equals; nil: none chosen, a pointer so that the zero K can be
@@ -3030,7 +3568,7 @@ Choosing a role item without an OnSelect of its own carries the role out, and ne
 
 ##### Access keys
 
-On Windows and Linux (not under the Mac's key conventions) an item can have an access key, as in native menus: typed in the open menu, alone or with Alt, it chooses the item (a submenu's item opens the submenu), and the menu shows it underlined while the keyboard's cues are on (Alt held, or the menu opened from the keyboard). AccessKey sets it ('F'): the first character of the label equal to it, in either case, is underlined, else it is appended ("ファイル(F)"). In the menus of a Menubar that is the window's bar (AppMenu, ActivationKeys), every item without one gets one, by the rule of Windows' native menu bars that the Win32 backend also follows: the first letter of its label that no item before it took, or a Latin letter appended to a label written without such letters (Chinese, Japanese, Korean). In the other menus only the items with an AccessKey have one, as in Windows' popup menus. Several items with the same key take turns getting the focus instead. Before typeahead: a key that is an item's is not a search.
+On Windows and Linux (not under the Mac's key conventions) an item can have an access key, as in native menus: typed in the open menu, alone or with Alt, it chooses the item (a submenu's item opens the submenu), and the menu shows it underlined while the keyboard's cues are on (Alt held, the menu opened from the keyboard, or Windows' setting that underlines access keys always). AccessKey sets it ('F'): the first character of the label equal to it, in either case, is underlined, else it is appended ("ファイル(F)"). In the menus of a Menubar that is the window's bar (AppMenu, ActivationKeys), every item without one gets one, by the rule of Windows' native menu bars that the Win32 backend also follows: the first letter of its label that no item before it took, or a Latin letter appended to a label written without such letters (Chinese, Japanese, Korean). In the other menus only the items with an AccessKey have one, as in Windows' popup menus. Several items with the same key take turns getting the focus instead. Before typeahead: a key that is an item's is not a search.
 
 ##### Shortcuts
 
@@ -3038,7 +3576,17 @@ Shortcut is shown as written, with two exceptions that follow the platform of th
 
 Choosing a plain item calls its OnSelect and the menu's, and closes the menu; a checkbox item toggles and a radio item chooses, and they close the menu too (Radix's default) unless KeepOpen is set. A disabled item is skipped by the keyboard and dimmed.
 
-Checkbox items and radio groups follow the kit's value rule: Checked (a pointer to your state) with OnCheckedChange controls a checkbox item, DefaultChecked starts an uncontrolled one; Value with OnValueChange controls a radio group, DefaultValue starts one. An uncontrolled state is kept by the menu component, so it survives the menu closing and opening.
+Checkbox items and radio groups follow the kit's value rule: Checked (a pointer to your state) with OnCheckedChange controls a checkbox item, DefaultChecked starts an uncontrolled one; Value with OnValueChange controls a radio group, DefaultValue starts one. BindChecked and Bind bind one to a Value, the radio group to the Key of the chosen item:
+
+```go
+bars := tela.UseValue(true)
+theme := tela.UseValue("light")
+...
+{Kind: kit.MenuCheckbox, Key: "bars", Label: "Status bar", BindChecked: bars},
+{Kind: kit.MenuRadioGroup, Key: "theme", Bind: theme, Items: themes},
+```
+
+An uncontrolled state is kept by the menu component, so it survives the menu closing and opening.
 
 ### type MenuKind
 
@@ -3055,13 +3603,13 @@ const (
     // Disabled, Inset, OnSelect.
     MenuPlain MenuKind = iota
     // MenuCheckbox is an item that is on or off (DropdownMenuCheckboxItem):
-    // Key, Label, Shortcut, Disabled and Checked/DefaultChecked/
-    // OnCheckedChange.
+    // Key, Label, Shortcut, Disabled and BindChecked or
+    // Checked/DefaultChecked/OnCheckedChange.
     MenuCheckbox
     // MenuRadioGroup is a set of exclusive items (DropdownMenuRadioGroup
     // with its RadioItems): Key names the group and Items are the radio
-    // items, whose Key is their value. Value/DefaultValue/OnValueChange say
-    // which is chosen.
+    // items, whose Key is their value. Bind or Value/DefaultValue/
+    // OnValueChange say which is chosen.
     MenuRadioGroup
     // MenuLabel is a heading (DropdownMenuLabel): Label and Inset.
     MenuLabel
@@ -3174,6 +3722,12 @@ type Menubar[K comparable] struct {
     // dot of a radio item, SubIcon the chevron of a submenu's item.
     CheckIcon, RadioIcon, SubIcon tela.Icon
 
+    // BindOpen is the open menu and its change in one, in place of Open and
+    // OnOpenChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). It holds the Key of the open menu and the zero
+    // value of K when none is, so no menu may have the zero value as its Key
+    // (start a constant set at iota + 1).
+    BindOpen tela.Binding[K]
     // Open points to the open menu of a controlled bar; nil leaves it to
     // the component, which starts with DefaultOpen (nil: all closed).
     // OnOpenChange is called with the menu that opens (open true) or the one
@@ -3214,13 +3768,13 @@ kit.Menubar[string]{
 }
 ```
 
-The items are the \[MenuItem\]s of [`DropdownMenu`](#type-dropdownmenu), submenus and roles included: an Edit menu can mix the app's items with standard ones ({Key: "copy", Role: desktop.RoleCopy}), drawn or native. In a submenu, ArrowRight (ArrowLeft under "rtl") on an item that is not a submenu trigger moves to the next menu of the bar, as the arrows do in a menu. The keys of the menus and of the items have the same type K; an item key needs to be distinct only within its menu (its submenus included). The open menu follows the kit's value rule with Open (a pointer to the key of the open menu; a key no menu has, such as the zero K, means all closed), DefaultOpen and OnOpenChange.
+The items are the \[MenuItem\]s of [`DropdownMenu`](#type-dropdownmenu), submenus and roles included: an Edit menu can mix the app's items with standard ones ({Key: "copy", Role: desktop.RoleCopy}), drawn or native. In a submenu, ArrowRight (ArrowLeft under "rtl") on an item that is not a submenu trigger moves to the next menu of the bar, as the arrows do in a menu. The keys of the menus and of the items have the same type K; an item key needs to be distinct only within its menu (its submenus included). The open menu follows the kit's value rule with Open (a pointer to the key of the open menu; a key no menu has, such as the zero K, means all closed), DefaultOpen and OnOpenChange, or BindOpen binds it to a Value, where the zero K means all closed.
 
 ##### Native menu bar
 
 The bar is drawn in the kit's look unless Native (kit.NativeOn), or tela.App.NativeMenus when Native is left at kit.NativeAuto, asks for the OS's window menu bar: the menus are given to the window (desktop.MenuBar) and the component draws nothing where it is. A window has a native bar on Windows when it has the OS's title bar; a frameless window (kit.TitleBar draws its own), Linux, and a window of a tree with no running app have none, and there the drawn bar replaces it: the native attempt reports it after the component's first frame, so the drawn bar appears one frame later. A bar's own Native setting wins over the app's.
 
-Each menu is a top-level entry with its items, converted as a native ContextMenu's are: Label, Shortcut (shown as text; handle the keys yourself), Disabled, separators, check items for checkbox and radio items, the OS's submenus and the roles of role items; icons, the destructive Variant, Inset, KeepOpen, Class, Direction, the classes of the bar, buttons and panels, and the check and radio icons are not shown, a label becomes a disabled item and a group appears without it. Choosing an item does what it does in the drawn menu. Open, DefaultOpen and OnOpenChange belong to the drawn bar: the OS owns a native one and none of them is called, and the keyboard navigation is the OS's.
+Each menu is a top-level entry with its items, converted as a native ContextMenu's are: Label, Shortcut (shown as text; handle the keys yourself), Disabled, separators, check items for checkbox and radio items, the OS's submenus and the roles of role items; icons, the destructive Variant, Inset, KeepOpen, Class, Direction, the classes of the bar, buttons and panels, and the check and radio icons are not shown, a label becomes a disabled item and a group appears without it. Choosing an item does what it does in the drawn menu. BindOpen, Open, DefaultOpen and OnOpenChange belong to the drawn bar: the OS owns a native one and none of them is read or called, and the keyboard navigation is the OS's.
 
 ##### The app's menu bar
 
@@ -3346,6 +3900,159 @@ const (
 func (n NativeMode) String() string
 ```
 
+### type NumberButtons
+
+```go
+type NumberButtons string
+```
+
+NumberButtons is where the two buttons of a [`NumberInput`](#type-numberinput) are.
+
+```go
+const (
+    // NumberStacked, the default, has an arrow up and an arrow down at the end,
+    // one over the other.
+    NumberStacked NumberButtons = ""
+    // NumberSides has a minus at the start and a plus at the end, with the
+    // number centered between them: the largest buttons, for a touchscreen or a
+    // small amount.
+    NumberSides NumberButtons = "sides"
+    // NumberEnd has a minus and a plus side by side at the end.
+    NumberEnd NumberButtons = "end"
+)
+```
+
+### type NumberInput
+
+```go
+type NumberInput[T number] struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[T]
+    // BindOptional is Bind for a number that may be missing: nil shows the empty
+    // text and its Placeholder, and an empty text sets nil. A step from nil goes
+    // to Min, or to 0 without one. Each change sets a new pointer. To hear of
+    // each change, nil too, give it a [tela.Binding] of your own.
+    //
+    //	type Guest struct {
+    //		Name string
+    //		Age  *int // nil: not said
+    //	}
+    //	kit.NumberInput[int]{BindOptional: guest.Field(func(g *Guest) **int { return &g.Age }), Min: new(0)}
+    BindOptional tela.Binding[*T]
+    // Value points to the number of a controlled field; nil leaves it to the
+    // field, which starts at DefaultValue.
+    Value *T
+    // DefaultValue is the initial number of an uncontrolled field, brought to
+    // the nearest limit: without one, it starts at 0 or at Min.
+    DefaultValue T
+    // OnValueChange is called with the new number after every change of the
+    // user. For a controlled field it is how the change is asked for. It is not
+    // called when the user empties a field with BindOptional.
+    OnValueChange func(T)
+    // Min and Max are the limits, nil for none. They are pointers so that 0 can
+    // be one: Min: new(0), or new(0.0) for a float64.
+    Min, Max *T
+    // Step is what a key or a button adds: 0 is 1.
+    Step T
+    // Buttons is where the buttons are: NumberStacked, NumberSides or NumberEnd.
+    Buttons     NumberButtons
+    Placeholder string
+    // Name names the field in its h.Form, which sends the number as JSON writes
+    // it and not as the language does, and an empty text for none.
+    Name string
+    // ID is the field's id, for a [Label]'s For. Inside a [Field] it
+    // defaults to the field's.
+    ID string
+    // AriaLabel names a field that has no label of its own (see [Input]), and
+    // its buttons.
+    AriaLabel string
+    Disabled  bool
+    ReadOnly  bool
+    // Invalid marks the value as wrong (see [Input]); a [Field] with an
+    // Error sets it.
+    Invalid   bool
+    AutoFocus bool
+    // Class is added after the recipe's classes of the whole field, and
+    // InputClass after those of its text.
+    Class      string
+    InputClass string
+    // Props are more props for the input element.
+    Props tela.Child
+}
+```
+
+NumberInput is a field for a number, of any integer or float type T: React Aria's NumberField with the look of [`Input`](#type-input). The user types it, or steps it with the arrow keys and the two buttons.
+
+```go
+qty := tela.UseValue(1)
+kit.NumberInput[int]{Bind: qty, Min: new(1), Max: new(99), AriaLabel: "Quantity"}
+
+kit.NumberInput[float64]{Bind: price, Min: new(0.0), Step: 0.5}
+```
+
+It has a value always, but with BindOptional, where nil is no number. Its value follows the rule of the whole kit: Bind, or Value and OnValueChange, or DefaultValue to let the field keep it.
+
+Min and Max are pointers, since 0 is the most common limit and must differ from no limit: new(0) makes one, and nil is no limit but that of T.
+
+##### Typing
+
+The field takes only what a number of the language has (i18n): its digits and the ASCII ones, the separators of its decimals and its groups, and a minus where Min lets one be. An integer T takes no decimals. A paste and an input method follow the same rule.
+
+The value changes at each key that makes a number within the limits, and the text stays as it is typed. A keypad has a point whatever the language is: in Spanish 1.5 is read as 1,5, and 1.500 as fifteen hundred. What is out of the limits, or not finished ("-", "1,"), stays as text until the field loses the focus or the user presses Enter, which also submits the form: then it is brought to the nearest limit and written as the language does, with its groups and its decimals, at least those of Step (with 0.5: 1.0, 1.5). An empty text, or one that is no number, goes back to the value; with BindOptional an empty one sets nil at once, and stays. A typed number need not be a multiple of Step.
+
+A change of the value from elsewhere while the user types takes the place of the text. So does one of the language.
+
+##### Stepping
+
+ArrowUp and ArrowDown go to the next multiple of Step, counted from Min, or from 0 without one: with a Step of 5, 3 goes to 5. PageUp and PageDown go ten steps, and Home and End to Min and Max, or move the caret where there is none. A button that is held repeats. The wheel does nothing. The sums are those of decimals: 0.1 and 0.2 make 0.3.
+
+To assistive technologies it is a spinbutton. The buttons are out of the tab order, and named after the label of the [`Field`](#type-field), or AriaLabel.
+
+#### func (NumberInput[T]) Build
+
+```go
+func (n NumberInput[T]) Build() tela.Node
+```
+
+Build returns the field: a box with the input and its buttons.
+
+### type NumberInputStyle
+
+```go
+type NumberInputStyle struct {
+    // Root is the field: the box with the border and the focus ring, which
+    // holds the text and the buttons.
+    Root string
+    // Buttons are added to Root for each NumberInput.Buttons, as the other maps
+    // are to their part.
+    Buttons map[NumberButtons]string
+    // Invalid and Disabled are added to Root in those states.
+    Invalid, Disabled string
+    // Input is the text.
+    Input  string
+    Inputs map[NumberButtons]string
+    // Stepper is the box of the buttons that are together: those of
+    // NumberStacked and NumberEnd.
+    Stepper map[NumberButtons]string
+    // Button is each of the two buttons, and Increase and Decrease are added to
+    // one of them. ButtonDisabled is added to one that is at its limit.
+    Button             string
+    ButtonDisabled     string
+    Increase, Decrease map[NumberButtons]string
+    // IncreaseTarget and DecreaseTarget are the class of an empty box in a
+    // button that is smaller than a pointer needs: it reaches out of the button
+    // and takes the pointer for it.
+    IncreaseTarget, DecreaseTarget map[NumberButtons]string
+    // Icon is the icon of a button.
+    Icon  string
+    Icons map[NumberButtons]string
+}
+```
+
+NumberInputStyle is the recipe of [`NumberInput`](#type-numberinput).
+
 ### type Orientation
 
 ```go
@@ -3387,6 +4094,10 @@ type Popover struct {
     // "Dimensions" dialog.
     AriaLabel string
 
+    // BindOpen is the open state and its change in one, in place of Open and
+    // OnOpenChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The popover follows it, whoever changes it.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled popover; nil leaves the
     // state to the popover, which starts closed unless DefaultOpen is set.
     // OnOpenChange is called with the next state when the trigger, Escape or
@@ -3411,13 +4122,13 @@ Popover is a panel anchored to its trigger, shadcn/ui's Popover: it opens next t
 
 ```go
 kit.Popover{
-    Trigger:   kit.Button{Variant: kit.Outline, Children: h.Text("Dimensions")},
+    Trigger:   kit.Button{Variant: kit.Outline, Text: "Dimensions"},
     Placement: "bottom", Align: "start",
     Children:  dimensionsForm,
 }
 ```
 
-The Trigger slot is a [`Trigger`](#type-trigger): a [`Button`](#type-button), or anything made one with [`TriggerFunc`](#type-triggerfunc). The panel is placed with Floating UI's algorithm: it flips to the other side when there is no room and shifts to stay in the window. Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair; the panel exists only while it is open.
+The Trigger slot is a [`Trigger`](#type-trigger): a [`Button`](#type-button), or anything made one with [`TriggerFunc`](#type-triggerfunc). The panel is placed with Floating UI's algorithm: it flips to the other side when there is no room and shifts to stay in the window. BindOpen binds the open state to a Value; Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair. The panel exists only while it is open.
 
 **Example**
 
@@ -3426,7 +4137,7 @@ t := &exampleT{}
 defer t.close()
 page := func() tela.Node {
     return h.Div(h.Class("p-6"), kit.Popover{
-        Trigger:   kit.Button{Variant: kit.Outline, Children: h.Text("Dimensions")},
+        Trigger:   kit.Button{Variant: kit.Outline, Text: "Dimensions"},
         Placement: "bottom", Align: "start",
         AriaLabel: "Dimensions",
         Children:  h.P(h.Text("Set the dimensions for the layer.")),
@@ -3579,6 +4290,10 @@ ProgressStyle is the recipe of [`Progress`](#type-progress) (shadcn/ui's Progres
 type RadioGroup[K comparable] struct {
     // Items are the options, in order.
     Items []RadioItem[K]
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[K]
     // Value points to the checked key of a controlled group; nil leaves it
     // to the group, which starts at DefaultValue (nil: nothing checked).
     Value        *K
@@ -3762,6 +4477,10 @@ RadioState is what a [`RadioGroup`](#type-radiogroup)'s Render func is given abo
 
 ```go
 type RangeCalendar struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[aria.DateRange]
     // Value points to the selected range of a controlled calendar; nil
     // leaves it to the calendar, which starts at DefaultValue.
     Value        *aria.DateRange
@@ -3845,6 +4564,10 @@ Build returns the calendar element.
 type Select[K comparable] struct {
     // Items are the options, in order.
     Items []SelectItem[K]
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[K]
     // Value points to the chosen option of a controlled Select; nil leaves
     // the choice to the component, which starts at DefaultValue.
     Value *K
@@ -3854,6 +4577,9 @@ type Select[K comparable] struct {
     // OnValueChange is called with the key of the option the user chose. For
     // a controlled Select it is how the change is asked for.
     OnValueChange func(K)
+    // BindOpen is the open state of the list and its change in one, in place
+    // of Open and OnOpenChange, as Bind is for the value.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled list; nil leaves it to
     // the component, which starts at DefaultOpen. OnOpenChange is called with
     // the next state.
@@ -4027,7 +4753,10 @@ type Separator struct {
     Orientation Orientation
     // Caption is drawn in the middle of the line, between two lines that
     // fill the rest of the width (or the height of a Vertical separator).
-    Caption tela.Component
+    Caption string
+    // CaptionContent is drawn in place of Caption, for one that is not plain
+    // text: an icon, a badge.
+    CaptionContent tela.Component
     // CaptionAlign is CaptionCenter (the default), CaptionStart or CaptionEnd.
     CaptionAlign CaptionAlign
     // Semantic makes the separator part of the accessibility tree, with
@@ -4054,13 +4783,13 @@ h.Div(cls("flex h-5 items-center gap-4"), h.Text("Blog"), kit.Separator{Orientat
 A Caption puts a label in the middle of the line, as login forms do:
 
 ```go
-kit.Separator{Caption: h.Text("Or continue with")}
+kit.Separator{Caption: "Or continue with"}
 ```
 
 CaptionAlign moves the caption to the start or the end of the line, after or before a short line, as a section heading does:
 
 ```go
-kit.Separator{Caption: h.Text("Yesterday"), CaptionAlign: kit.CaptionStart}
+kit.Separator{Caption: "Yesterday", CaptionAlign: kit.CaptionStart}
 ```
 
 The caption is text for the page, so a captioned separator is not hidden from assistive technologies, and has no separator role (a separator's children are presentational in ARIA, which would drop the text): the lines are decorative and the caption is read as it is.
@@ -4163,6 +4892,10 @@ SkeletonStyle is the recipe of [`Skeleton`](#type-skeleton) (shadcn/ui's Skeleto
 
 ```go
 type Slider struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[float64]
     // Value points to the value of a controlled one-knob slider; nil leaves
     // it to the slider, which starts at DefaultValue (Min when it is nil: a
     // pointer, so that 0 can be a start, as RadioGroup.DefaultValue is).
@@ -4364,6 +5097,7 @@ type Style struct {
     Label          LabelStyle
     Markdown       MarkdownStyle
     Menubar        MenubarStyle
+    NumberInput    NumberInputStyle
     Popover        PopoverStyle
     Progress       ProgressStyle
     RadioGroup     RadioGroupStyle
@@ -4460,7 +5194,7 @@ style := kit.DefaultStyle()
 style.Button.Variants["glass"] = "bg-white/10 text-white backdrop-blur hover:bg-white/20"
 page := func() tela.Node {
     return kit.StyleProvider{Style: &style, Children: h.Div(h.Class("bg-slate-900 p-6"),
-        kit.Button{Variant: "glass", Children: h.Text("Glass")})}
+        kit.Button{Variant: "glass", Text: "Glass"})}
 }
 app := telatest.MountFunc(t, page)
 fmt.Println(app.Count(telatest.ByClass("backdrop-blur")))
@@ -4481,6 +5215,10 @@ Build provides the style to the children.
 type Switch struct {
     // Size is Default or Sm.
     Size Size
+    // Bind is the value and its change in one, in place of Checked and
+    // OnCheckedChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[bool]
     // Checked points to the state of a controlled switch; nil leaves it to
     // the switch, which starts at DefaultChecked.
     Checked *bool
@@ -4868,6 +5606,10 @@ shadcn's table is an HTML table; Tela has no table layout, so this one is a CSS 
 type Tabs[K comparable] struct {
     // Tabs are the tabs, in order.
     Tabs []Tab[K]
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[K]
     // Value points to the selected tab of a controlled Tabs; nil leaves
     // the selection to the component, which starts at DefaultValue.
     Value *K
@@ -4999,6 +5741,10 @@ TabsStyle is the recipe of [`Tabs`](#type-tabs) (shadcn/ui's Tabs, TabsList, Tab
 
 ```go
 type Textarea struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[string]
     // Value points to the text of a controlled field; nil leaves the text
     // to the field, which starts with DefaultValue.
     Value        *string
@@ -5012,8 +5758,8 @@ type Textarea struct {
     ID string
     // AriaLabel names a field that has no label of its own (see [Input]).
     AriaLabel string
-    // Rows is the number of lines the field is tall (h.Rows); 0 leaves the
-    // recipe's minimum height and the text to size it.
+    // Rows is the number of lines the field is tall (h.Rows), whatever its
+    // text; 0 leaves the recipe's minimum height and the text to size it.
     Rows     int
     Disabled bool
     ReadOnly bool
@@ -5029,7 +5775,7 @@ type Textarea struct {
 }
 ```
 
-Textarea is a multi-line text field, shadcn/ui's Textarea. It grows with its text (field-sizing-content) from a minimum height of 64 px, and scrolls once a max-h-\* class in Class caps it. Its value follows the same rule as [`Input`](#type-input)'s.
+Textarea is a multi-line text field, shadcn/ui's Textarea. It grows with its text (field-sizing-content) from a minimum height of 64 px, and scrolls once a max-h-\* class in Class caps it. With Rows it is that many lines tall and scrolls. Its value follows the same rule as [`Input`](#type-input)'s.
 
 ```go
 kit.Textarea{Placeholder: "Write a message", Value: &msg, OnValueChange: setMsg.Set}
@@ -5066,7 +5812,9 @@ type TitleBar struct {
     // MacOS. Empty is the platform's. It is read only with Variant Plain.
     Look Variant
     // Title is the window's name, truncated when there is no room.
-    Title tela.Component
+    Title string
+    // TitleContent is drawn in place of Title, for one that is not plain text.
+    TitleContent tela.Component
     // Leading is drawn at the start, before the title: a menu button, the
     // app's icon, a back button. On MacOS it follows the window controls.
     Leading tela.Component
@@ -5104,7 +5852,7 @@ func Notes() tela.Node {
     return h.Div(h.Class("flex h-screen flex-col"),
         kit.TitleBar{
             Leading:  kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Menu, AriaLabel: "Menu"},
-            Title:    h.Text("Notes"),
+            Title:    "Notes",
             Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Settings, AriaLabel: "Settings"},
         },
         h.Div(h.Class("min-h-0 grow"), content),
@@ -5188,7 +5936,7 @@ func Save() tela.Node {
     toast := kit.UseToast()
     return kit.Button{OnClick: func() {
         toast.Success("Saved", kit.ToastDescription("Your changes are live."))
-    }, Children: h.Text("Save")}
+    }, Text: "Save"}
 }
 ```
 
@@ -5490,6 +6238,10 @@ type Toggle struct {
     Variant Variant
     // Size is Default, Sm or Lg.
     Size Size
+    // Bind is the value and its change in one, in place of Pressed and
+    // OnPressedChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[bool]
     // Pressed points to the state of a controlled toggle; nil leaves it to
     // the toggle, which starts at DefaultPressed.
     Pressed *bool
@@ -5507,7 +6259,9 @@ type Toggle struct {
     AriaLabel string
     // Icon is drawn before the children.
     Icon tela.Icon
-    // Children is the label.
+    // Text is the label. Children is drawn in its place, for a label that is
+    // not plain text.
+    Text     string
     Children tela.Component
     // Class is added after the recipe's classes.
     Class string
@@ -5574,6 +6328,10 @@ type ToggleGroup[K comparable] struct {
     Spacing int
     // Multiple lets any number of items be on.
     Multiple bool
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[K]
     // Value points to the key that is on in a controlled single-choice
     // group; nil leaves it to the group, which starts at DefaultValue (nil:
     // none on). OnValueChange is called with the key that has just been
@@ -5779,7 +6537,9 @@ ToggleStyle is the recipe of [`Toggle`](#type-toggle) (shadcn/ui's toggleVariant
 type Tooltip struct {
     // Trigger is the element the tooltip is about.
     Trigger Trigger
-    // Content is what the tooltip says: text, or a short component.
+    // Text is what the tooltip says. Content is drawn in its place, for more
+    // than plain text: a shortcut after it, a short component.
+    Text    string
     Content tela.Component
     // Placement is the side of the trigger the tooltip is on: "top" (the
     // default), "bottom", "left" or "right"; a Floating UI placement such as
@@ -5797,6 +6557,10 @@ type Tooltip struct {
     // Disabled keeps the tooltip from opening.
     Disabled bool
 
+    // BindOpen is the open state and its change in one, in place of Open and
+    // OnOpenChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The tooltip follows it, whoever changes it.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled tooltip; nil leaves the
     // state to the tooltip, which starts closed unless DefaultOpen is set.
     Open         *bool
@@ -5818,13 +6582,13 @@ Tooltip is a small label that explains its trigger, shadcn/ui's Tooltip: it appe
 ```go
 kit.Tooltip{
     Trigger: kit.Button{Variant: kit.Outline, Size: kit.Icon, AriaLabel: "Add", Icon: plus},
-    Content: h.Text("Add to library"),
+    Text: "Add to library",
 }
 ```
 
 The Trigger slot is a [`Trigger`](#type-trigger). The tooltips of a window are a group, as in shadcn's TooltipProvider and React Aria: only one is open, and once one has opened, moving to another trigger shows its tooltip at once, whatever its Delay; there is nothing to wrap them in.
 
-A tooltip is for elements that already have a name and a tab stop; it should hold text, never controls. The tooltip exists only while it is open. Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair.
+A tooltip is for elements that already have a name and a tab stop; it should hold text, never controls. The tooltip exists only while it is open. BindOpen binds the open state to a Value; Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair.
 
 **Example**
 
@@ -5833,8 +6597,8 @@ t := &exampleT{}
 defer t.close()
 page := func() tela.Node {
     return h.Div(h.Class("p-6"), kit.Tooltip{
-        Trigger: kit.Button{Variant: kit.Outline, Size: kit.Icon, AriaLabel: "Add", Children: h.Text("+")},
-        Content: h.Text("Add to library"),
+        Trigger: kit.Button{Variant: kit.Outline, Size: kit.Icon, AriaLabel: "Add", Text: "+"},
+        Text:    "Add to library",
     })
 }
 app := telatest.MountFunc(t, page, telatest.NoSettle())
@@ -5903,7 +6667,7 @@ Trigger is what a trigger slot takes: the Trigger field of [`Dialog`](#type-dial
 
 One rule holds for every trigger slot of the kit:
 
-- a kit component that can be a trigger implements Trigger: [`Button`](#type-button) (Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Open")}), [`Toggle`](#type-toggle), [`Checkbox`](#type-checkbox), [`Switch`](#type-switch) and [`Slider`](#type-slider) (so that they can have a tooltip), and the overlays [`Tooltip`](#type-tooltip), [`Popover`](#type-popover), [`Dialog`](#type-dialog), [`AlertDialog`](#type-alertdialog) and [`DropdownMenu`](#type-dropdownmenu), so that one element can have several overlays: Tooltip{Content: h.Text("More actions"), Trigger: kit.DropdownMenu\[string\]{Trigger: kit.Button{...}, Items: items}} is a button with a tooltip that opens a menu (Radix's asChild on both triggers; nest them either way);
+- a kit component that can be a trigger implements Trigger: [`Button`](#type-button) (Trigger: kit.Button{Variant: kit.Outline, Text: "Open"}), [`Toggle`](#type-toggle), [`Checkbox`](#type-checkbox), [`Switch`](#type-switch) and [`Slider`](#type-slider) (so that they can have a tooltip), and the overlays [`Tooltip`](#type-tooltip), [`Popover`](#type-popover), [`Dialog`](#type-dialog), [`AlertDialog`](#type-alertdialog) and [`DropdownMenu`](#type-dropdownmenu), so that one element can have several overlays: Tooltip{Text: "More actions", Trigger: kit.DropdownMenu\[string\]{Trigger: kit.Button{...}, Items: items}} is a button with a tooltip that opens a menu (Radix's asChild on both triggers; nest them either way);
 - a trigger's own Disabled wins over the overlay's props, as the overlay's Disabled does: a disabled trigger opens nothing, and a Loading [`Button`](#type-button) opens nothing either, from the pointer or the keyboard, while it keeps its tab stop, also when a [`TriggerFunc`](#type-triggerfunc) renders it (it tells the overlay itself; [`LoadingTrigger`](#func-loadingtrigger) is for a busy element that is not a Button);
 - a component of your own implements it with one method, merging p into the props of its root element (the way a kit component merges it with its Props field);
 - anything else, an element or a function component, is made a Trigger with [`TriggerFunc`](#type-triggerfunc), which receives the props and puts them on the element it chooses.

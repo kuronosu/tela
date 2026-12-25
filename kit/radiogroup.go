@@ -136,6 +136,10 @@ type RadioState struct {
 type RadioGroup[K comparable] struct {
 	// Items are the options, in order.
 	Items []RadioItem[K]
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[K]
 	// Value points to the checked key of a controlled group; nil leaves it
 	// to the group, which starts at DefaultValue (nil: nothing checked).
 	Value        *K
@@ -195,6 +199,7 @@ func (r radioIndicator) Build() tela.Node {
 
 // Build returns the group element.
 func (g RadioGroup[K]) Build() tela.Node {
+	g.Value, g.OnValueChange = useControl("RadioGroup", "Value", g.Bind, g.Value, g.OnValueChange, g.Disabled)
 	s := &UseStyle().RadioGroup
 	o := orientationOr(g.Orientation, Vertical)
 	id, invalid, field := useChoiceField("", g.Invalid)
@@ -236,7 +241,7 @@ func (g RadioGroup[K]) Build() tela.Node {
 			radio = append(radio, h.Span(cls(s.Indicator), h.Icon(iconCircle, cls(s.Icon))))
 		}
 		var text tela.Child
-		label := Label{For: grp.RadioID(it.Value), Children: h.Text(it.Label), Class: joinClass(s.Label, when(hasDesc, s.LabelWithDescription), g.LabelClass)}
+		label := Label{For: grp.RadioID(it.Value), Text: it.Label, Class: joinClass(s.Label, when(hasDesc, s.LabelWithDescription), g.LabelClass)}
 		if hasDesc {
 			text = h.Div(cls(s.Content), label, h.P(cls(s.Description, g.DescriptionClass), h.Text(it.Description)))
 		} else {

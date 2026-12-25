@@ -58,15 +58,15 @@ type uiaTextCache struct {
 
 // textOf returns the text of node n of s.
 func (b *uiaBridge) textOf(s *uiaSnapshot, n *platform.AccessNode) *uiaUnitText {
-	k := uiaTextCache{n: n, lang: s.tree.Language(n.ID)}
+	k, cache := uiaTextCache{n: n, lang: s.tree.Language(n.ID)}, &b.text
 	if uiaIsDocument(n) {
-		k.s = s
+		k.s, cache = s, &b.doc
 	}
-	if c := b.text.Load(); c != nil && c.n == k.n && c.s == k.s && c.lang == k.lang {
+	if c := cache.Load(); c != nil && c.n == k.n && c.s == k.s && c.lang == k.lang {
 		return c.t
 	}
 	k.t = s.textOf(n)
-	b.text.Store(&k)
+	cache.Store(&k)
 	return k.t
 }
 
@@ -181,11 +181,12 @@ func uiaTextRangeFromChild(this, child, ret uintptr) (hr uintptr) {
 func uiaTextRangeFromPoint(this uintptr, x, y float64, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
-	u, _, n, t, hr := resolveText(this)
+	u, s, n, t, hr := resolveText(this)
 	if hr != sOK {
 		return hr
 	}
-	off := t.offsetAt(u.b.toContent(x, y))
+	cx, cy := u.b.toContent(x, y)
+	off := t.offsetAt(s, cx, cy)
 	return u.b.rangeOut(ret, n.ID, t, uiaTextRange{off, off})
 }
 
@@ -231,6 +232,34 @@ func uiaTextGetCaretRange(this, isActive, ret uintptr) (hr uintptr) {
 	setBool(isActive, s.focus == n.ID)
 	off := t.at(&t.pieces[0], n.Selection.Focus)
 	return u.b.rangeOut(ret, n.ID, t, uiaTextRange{off, off})
+}
+
+// --- ITextChildProvider ---
+
+// ITextChildProvider::get_TextContainer: the document around the element.
+func uiaTextContainer(this, ret uintptr) (hr uintptr) {
+	defer uiaRecover(&hr)
+	*(*uintptr)(ptrFromUintptr(ret)) = 0
+	u, s, n, hr := resolveFor(this, uiaTextChildPatternID)
+	if hr != sOK {
+		return hr
+	}
+	return out(ret, u.b.provider(s.textContainer(n.ID)), uiaIfSimple)
+}
+
+// ITextChildProvider::get_TextRange: the text of the element in that of the
+// document.
+func uiaTextChildRange(this, ret uintptr) (hr uintptr) {
+	defer uiaRecover(&hr)
+	*(*uintptr)(ptrFromUintptr(ret)) = 0
+	u, s, n, hr := resolveFor(this, uiaTextChildPatternID)
+	if hr != sOK {
+		return hr
+	}
+	doc := s.textContainer(n.ID)
+	dn, _ := s.tree.Node(doc)
+	t := u.b.textOf(s, dn)
+	return u.b.rangeOut(ret, doc, t, t.elems[n.ID])
 }
 
 // --- ITextRangeProvider ---

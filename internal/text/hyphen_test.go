@@ -123,7 +123,7 @@ func TestHyphenCompactForm(t *testing.T) {
 		t.Error("a malformed compact form loads")
 	}
 	// The packages' dictionaries load.
-	for _, h := range []*Hyphenator{testHyphenUS(), testHyphenGB(), testHyphenES(), testHyphenFR()} {
+	for _, h := range []*Hyphenator{testHyphenUS(), testHyphenGB(), testHyphenDE(), testHyphenES(), testHyphenFR()} {
 		if err := h.Load(); err != nil {
 			t.Errorf("%s: %v", h.Lang(), err)
 		}
@@ -145,16 +145,16 @@ func TestHyphenLocale(t *testing.T) {
 			t.Errorf("hyphenLocale(%q) = %q, want %q", c.lang, got, c.want)
 		}
 	}
-	us, gb, es := testHyphenUS(), testHyphenGB(), testHyphenES()
+	us, gb, de, es := testHyphenUS(), testHyphenGB(), testHyphenDE(), testHyphenES()
 	c := NewCollection()
 	if c.hyphenator("en") != nil {
 		t.Error("a collection without dictionaries has one")
 	}
-	c.SetHyphenators([]*Hyphenator{us, gb, es})
+	c.SetHyphenators([]*Hyphenator{us, gb, de, es})
 	for _, k := range []struct {
 		lang string
 		want *Hyphenator
-	}{{"en", us}, {"en-US", us}, {"en-GB", gb}, {"en-NZ", gb}, {"es-AR", es}, {"fr", nil}, {"", nil}} {
+	}{{"en", us}, {"en-US", us}, {"en-GB", gb}, {"en-NZ", gb}, {"de", de}, {"de-AT", de}, {"de-CH", de}, {"es-AR", es}, {"fr", nil}, {"", nil}} {
 		if got := c.hyphenator(k.lang); got != k.want {
 			t.Errorf("%q: %v, want %v", k.lang, got, k.want)
 		}
@@ -400,12 +400,19 @@ func TestPlaceholderHyphenation(t *testing.T) {
 			}
 		})
 	}
-	// An anchor at the point stays at the end of the hyphenated line,
-	// before the hyphen, which has the style of the text before it.
+	// The word does not break at a point where an anchor is, as in Chromium
+	// (TestChromiumHyphens, auto-anchor-point), but does after a soft hyphen
+	// before one: the anchor stays at the end of the hyphenated line, before
+	// the hyphen, which has the style of the text before it.
 	l := NewLayout(coll, para("Words and interna", "tionalization more text", anchor))
 	l.BreakLines(150)
+	if !l.Line(0).Hyphen || l.Line(0).TextEnd != len("Words and inter") {
+		t.Errorf("a point at an anchor: lines %q, hyphen %v", lineTexts(l), l.Line(0).Hyphen)
+	}
+	l = NewLayout(coll, para("Words and interna\u00ad", "tionalization more text", anchor))
+	l.BreakLines(150)
 	l.AlignTo(150)
-	if !l.Line(0).Hyphen || l.Line(0).TextEnd != len("Words and interna") {
+	if !l.Line(0).Hyphen || l.Line(0).TextEnd != len("Words and interna\u00ad") {
 		t.Fatalf("lines %q, hyphen %v", lineTexts(l), l.Line(0).Hyphen)
 	}
 	if pos, ok := l.AnchorPosition(0); !ok || pos.Line != 0 || !near(pos.X, l.Line(0).HyphenX) {

@@ -38,7 +38,7 @@ import (
 //     saw the event (a callback posted behind it): accepted when the
 //     window's sticky SetDropEffect is in Allowed, with that action, and
 //     an empty rectangle with "send positions" set, so every move is
-//     reported.
+//     reported. An answer that changes later sends another XdndStatus.
 //   - XdndLeave is DragLeave. XdndDrop, also behind the queued events: a
 //     refused session ends with DragLeave and XdndFinished (not
 //     accepted); an accepted one converts XdndSelection to the best
@@ -65,6 +65,7 @@ type dropSession struct {
 	pos      platform.Point
 	mods     platform.Modifiers
 	allowed  platform.DropEffect
+	owed     bool // a position waits for its XdndStatus
 	dropped  bool // XdndDrop arrived: XdndLeave is ignored
 	finished bool // XdndFinished was sent
 	// located: ox, oy are the window's root origin (physical pixels),
@@ -96,7 +97,15 @@ func (w *Window) SetDropEffect(effect platform.DropEffect, types ...string) {
 	if w.Closed() || d.session == nil && !d.dropping && !d.appOver {
 		return
 	}
+	old := d.answer.effect
 	d.answer = dropAnswer{effect: effect, types: slices.Clone(types)}
+	if s := d.session; s != nil && effect != old && !s.owed && !d.dropping {
+		// The answer changed under a pointer that rests (content scrolled
+		// under the drag): the source, which decides at the release by the
+		// last status, gets one more.
+		s.owed = true
+		w.b.loop.Post(func() { w.b.sendStatus(w, s) })
+	}
 }
 
 // accepted returns the effect the window's answer gives a drag allowing
@@ -208,6 +217,7 @@ func (b *Backend) xdndPosition(w *Window, source xproto.Window, x, y int16, acti
 	// Answer once the app handled the event (or at once, behind the
 	// queue, when nothing changed): the source waits for this status
 	// before it sends the next position.
+	s.owed = true
 	b.loop.Post(func() { b.sendStatus(w, s) })
 }
 
@@ -278,6 +288,7 @@ func (b *Backend) sendStatus(w *Window, s *dropSession) {
 	if w.Closed() || w.dnd.session != s || s.dropped {
 		return
 	}
+	s.owed = false
 	effect := w.dnd.accepted(s.allowed)
 	flags := uint32(2) // send positions even inside the (empty) rectangle
 	if effect != platform.DropNone {

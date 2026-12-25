@@ -221,6 +221,29 @@ func TestTargetOverlap(t *testing.T) {
 	}
 }
 
+// A button scrolled out of its container lies over nothing, and two of one
+// container do wherever they are.
+func TestTargetOverlapScrolledOut(t *testing.T) {
+	t.Parallel()
+	button := func(class, name string) tela.Node {
+		return Button(Class("block h-8 w-24 bg-stone-200 "+class), Text(name))
+	}
+	page := func() tela.Node {
+		return Div(Class("flex h-full flex-col"),
+			Div(Class("min-h-0 flex-1 overflow-y-auto"), Div(Class("h-[72px]")), button("", "Below")),
+			button("shrink-0", "Footer"))
+	}
+	if vs := audit(t, page, 300, 100, "target-overlap"); len(vs) != 0 {
+		t.Errorf("scrolled out: %v", vs)
+	}
+	inside := func() tela.Node {
+		return Div(Class("h-full overflow-y-auto"), Div(Class("h-[400px]")), button("", "One"), button("-mt-6", "Two"))
+	}
+	if vs := audit(t, inside, 300, 100, "target-overlap"); len(vs) != 1 {
+		t.Errorf("below the fold: %v", vs)
+	}
+}
+
 func TestClickEventsHaveKeyEvents(t *testing.T) {
 	t.Parallel()
 	vs := audit(t, func() tela.Node {

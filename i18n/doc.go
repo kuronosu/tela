@@ -32,9 +32,12 @@
 //
 // The current locale is the one given to [SetLocale]; until then, the
 // system's when a loaded catalog covers its language: the browser's
-// languages, the user's default locale on Windows, and elsewhere LC_ALL,
-// LC_MESSAGES or LANG (a macOS app opened from the Finder usually has none:
-// call SetLocale there). Else it is the fallback locale ("en", else the first catalog loaded, or [SetFallback]). A message is looked
+// languages, the user's default locale on Windows, the user's preferred
+// languages on macOS (unless LC_ALL or LC_MESSAGES is set; LANG, which
+// Terminal sets by itself, does not override them), and elsewhere LC_ALL,
+// LC_MESSAGES or LANG. Of a list of languages, the first that a catalog
+// covers wins. Else it is the fallback locale ("en", else the first catalog
+// loaded, or [SetFallback]). A message is looked
 // up in the locale's catalog, then its parents' (es-MX, es) and the
 // fallback's; a key found nowhere is returned as is, and reported once in
 // dev mode (Tela's: on unless the program is a release build, App.Dev
@@ -83,9 +86,9 @@
 //
 // Currency symbols and patterns cover every CLDR locale; currency names
 // and compact patterns, like dates and lists, the locales listed in
-// internal/gen (other locales use the closest one). Only the currencies
-// some region uses today have symbols and names; others are written with
-// their code. Dates are Gregorian and
+// internal/gen (other locales use the closest one). The currencies in
+// use, and those that ended since 2020, have symbols and names; others are
+// written with their code. Dates are Gregorian and
 // in the time.Time's own zone. For calendars, [Formatter.MonthName] and
 // [Formatter.WeekdayName] give the names on their own in four widths
 // ([NameWidth]), and [FirstDayOfWeek] the day a week starts on, from

@@ -59,3 +59,26 @@ func TestAXTreeUpdate(t *testing.T) {
 		}
 	}
 }
+
+// BenchmarkAccessNotch takes a wheel notch over a list of 8,600 nodes, once
+// applied to the tree: the exposed tree and its notifications.
+func BenchmarkAccessNotch(b *testing.B) {
+	l := platformtest.NewAccessList(1428)
+	first := l.First()
+	tree, _, err := (*platform.AccessTree)(nil).Apply(&first)
+	if err != nil {
+		b.Fatal(err)
+	}
+	v := newAXTree(tree)
+	b.ReportAllocs()
+	for b.Loop() {
+		b.StopTimer()
+		u := l.Notch()
+		next, removed, _ := tree.Apply(&u)
+		ids := l.IDs(&u)
+		b.StartTimer()
+		cur := updateAXTree(v, next, ids, removed)
+		axNotes(v, cur, &u)
+		tree, v = next, cur
+	}
+}

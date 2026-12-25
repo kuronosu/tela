@@ -104,9 +104,9 @@ func (t *Tree) setID(el *Element, old string) {
 	if old == id {
 		return
 	}
-	t.semLabelsChanged()
 	if old != "" {
 		indexRemove(t.ids, old, el)
+		t.semLabelled(old)
 	}
 	if id != "" {
 		if t.dev {
@@ -116,6 +116,7 @@ func (t *Tree) setID(el *Element, old string) {
 			t.devIDs = append(t.devIDs, id)
 		}
 		indexAdd(&t.ids, id, el)
+		t.semLabelled(id)
 	}
 }
 
@@ -160,25 +161,25 @@ func (t *Tree) setLabelFor(el *Element, old string) {
 	if old == id || el.box.kind != style.KindLabel {
 		return
 	}
-	t.semLabelsChanged()
 	if old != "" {
 		indexRemove(t.labels, old, el)
 	}
 	if id != "" {
 		indexAdd(&t.labels, id, el)
 	}
+	t.semLabelled(old)
+	t.semLabelled(id)
 }
 
 // unmountIndexed forgets primitive el in the indexes of IDs and labels.
 func (t *Tree) unmountIndexed(el *Element) {
-	if el.node.d.id != "" || el.box.kind == style.KindLabel {
-		t.semLabelsChanged()
-	}
 	if id := el.node.d.id; id != "" {
 		indexRemove(t.ids, id, el)
+		t.semLabelled(id)
 	}
 	if id := forID(el.node.d); id != "" && el.box.kind == style.KindLabel {
 		indexRemove(t.labels, id, el)
+		t.semLabelled(id)
 	}
 }
 
@@ -519,7 +520,7 @@ func formFields(form *Element) []FormField {
 	walk = func(el *Element) {
 		for _, c := range el.children {
 			if f := textField(c); f != nil && f.props().name != "" && outermostDisabled(c) == nil {
-				out = append(out, FormField{f.props().name, f.ed.RawValue()})
+				out = append(out, FormField{f.props().name, f.sentValue()})
 			}
 			walk(c)
 		}
@@ -547,7 +548,10 @@ func (t *Tree) resetForm(form *Element) {
 	walk = func(el *Element) {
 		for _, c := range el.children {
 			if f := textField(c); f != nil {
-				if fp := f.props(); !fp.hasValue && fp.bind == nil {
+				fp := f.props()
+				if fp.reset != nil {
+					fp.reset()
+				} else if !fp.hasValue && fp.bind == nil {
 					t.setFieldValue(f, fp.defValue)
 				}
 			}
@@ -722,11 +726,7 @@ func (t *Tree) fillElement(el *Element, s string) error {
 	if t.foc.el != el {
 		return fmt.Errorf("%w: %s", ErrNotFocusable, t.describe(el))
 	}
-	if f.ed.Composing() {
-		t.finishComposition(f)
-		t.ime.reset = true
-	}
-	if !f.alive() {
+	if !t.endComposition(f) {
 		return fmt.Errorf("%w: %s", ErrNodeGone, t.describe(el))
 	}
 	t.fieldChanged(f, f.ed.Do(edit.Command{Kind: edit.SelectAll}, nil))

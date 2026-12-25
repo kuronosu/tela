@@ -33,9 +33,10 @@ const (
 	hoverPaints  = 11
 	hoverPlaced  = 180
 
-	// One character typed in the report dialog's name field.
+	// One character typed in the report dialog's name field; builds measured
+	// 2026-12-24: a button with a Text has comparable fields and is skipped.
 	typeFrames  = 1
-	typeBuilds  = 9
+	typeBuilds  = 8
 	typeStyles  = 0
 	typeLaidOut = 0
 	typePaints  = 1
@@ -115,7 +116,7 @@ func TestTypeBudget(t *testing.T) {
 	w := a.Measure(func() { a.Type("s") })
 	checkBudgets(t, "typing a key in the report's name field", workCounts("type", w,
 		typeFrames, typeBuilds, typeStyles, typeLaidOut, typePaints, typePlaced)...)
-	a.ExpectValue(name, "ssQ3 revenue summary") // autofocus puts the caret at the start
+	a.ExpectValue(name, "Q3 revenue summaryss") // autofocus puts the caret at the end
 	a.Advance(11 * time.Second)
 	a.ExpectIdle()
 }

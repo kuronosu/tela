@@ -106,6 +106,29 @@ func TestPressMouseLeavesAndReturns(t *testing.T) {
 	}
 }
 
+// A part of the element that reaches out of its box is the element.
+func TestPressOnWhatReachesOut(t *testing.T) {
+	presses := 0
+	app := telatest.MountFunc(t, func() tela.Node {
+		p := aria.UsePress(aria.PressOptions{OnPress: func(aria.PressEvent) { presses++ }})
+		return Div(Class("p-10"), Div(p.Props, Class("relative size-4"), Div(Class("absolute -inset-4"))))
+	}, telatest.Size(200, 100))
+	app.MouseMove(30, 48)
+	app.MouseDown()
+	app.MouseMove(31, 48)
+	app.MouseUp()
+	if presses != 1 {
+		t.Errorf("%d presses, want 1", presses)
+	}
+	app.MouseMove(30, 48)
+	app.MouseDown()
+	app.MouseMove(20, 48) // out of it all
+	app.MouseUp()
+	if presses != 1 {
+		t.Errorf("%d presses after leaving it, want 1", presses)
+	}
+}
+
 func TestPressShouldCancelOnPointerExit(t *testing.T) {
 	var ev events
 	app := telatest.MountFunc(t, pressPage(&ev, func(o *aria.PressOptions) { o.ShouldCancelOnPointerExit = true }), telatest.Size(300, 100))

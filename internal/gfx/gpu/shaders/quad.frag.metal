@@ -1,5 +1,5 @@
 // Made from quad.frag.spv by metal.sh: do not edit.
-// sha256 90786c1dde148eae34cb8a05ff891fb1e1d83b752f81cacbe397e6ec97d3303f
+// sha256 fe7707a6bdbfee483b0dfae27b6c2200f22764267c361d1c590b399c8dbc7153
 
 #pragma clang diagnostic ignored "-Wmissing-prototypes"
 #pragma clang diagnostic ignored "-Wmissing-braces"
@@ -158,14 +158,19 @@ struct RampSegments
     float4 items[1];
 };
 
+constant uint ONLY = 0u;
+constant bool _3530 = (ONLY == 1u);
+constant bool _3535 = (ONLY == 2u);
+constant bool _3540 = (ONLY == 3u);
+
 struct Target
 {
     float2 scale;
     float2 origin;
 };
 
-constant spvUnsafeArray<float, 9> _339 = spvUnsafeArray<float, 9>({ -0.57735025882720947265625, 0.57735025882720947265625, -0.774596691131591796875, 0.0, 0.774596691131591796875, -0.86113631725311279296875, -0.3399810492992401123046875, 0.3399810492992401123046875, 0.86113631725311279296875 });
-constant spvUnsafeArray<float, 9> _359 = spvUnsafeArray<float, 9>({ 1.0, 1.0, 0.5555555820465087890625, 0.888888895511627197265625, 0.5555555820465087890625, 0.3478548526763916015625, 0.6521451473236083984375, 0.6521451473236083984375, 0.3478548526763916015625 });
+constant spvUnsafeArray<float, 9> _352 = spvUnsafeArray<float, 9>({ -0.57735025882720947265625, 0.57735025882720947265625, -0.774596691131591796875, 0.0, 0.774596691131591796875, -0.86113631725311279296875, -0.3399810492992401123046875, 0.3399810492992401123046875, 0.86113631725311279296875 });
+constant spvUnsafeArray<float, 9> _372 = spvUnsafeArray<float, 9>({ 1.0, 1.0, 0.5555555820465087890625, 0.888888895511627197265625, 0.5555555820465087890625, 0.3478548526763916015625, 0.6521451473236083984375, 0.6521451473236083984375, 0.3478548526763916015625 });
 
 struct main0_out
 {
@@ -176,6 +181,24 @@ struct main0_in
 {
     int inIndex [[user(locn0)]];
 };
+
+static inline __attribute__((always_inline))
+uint flagsOf(const device Instances& instances, thread int& inIndex)
+{
+    if (_3530)
+    {
+        return 16544u;
+    }
+    if (_3535)
+    {
+        return 65537u;
+    }
+    if (_3540)
+    {
+        return 65541u;
+    }
+    return ((device uint*)&instances.items[inIndex].head)[0u];
+}
 
 static inline __attribute__((always_inline))
 float clampAvg(thread const float& a, thread const float& b)
@@ -194,26 +217,26 @@ float clampAvg(thread const float& a, thread const float& b)
     {
         return precise::clamp(0.5 * (lo + hi), 0.0, 1.0);
     }
-    float _713;
+    float _726;
     if (lo <= 0.0)
     {
-        _713 = 0.0;
+        _726 = 0.0;
     }
     else
     {
-        _713 = (0.5 * lo) * lo;
+        _726 = (0.5 * lo) * lo;
     }
-    float gl = _713;
-    float _725;
+    float gl = _726;
+    float _738;
     if (hi >= 1.0)
     {
-        _725 = hi - 0.5;
+        _738 = hi - 0.5;
     }
     else
     {
-        _725 = (0.5 * hi) * hi;
+        _738 = (0.5 * hi) * hi;
     }
-    float gh = _725;
+    float gh = _738;
     return (gh - gl) / (hi - lo);
 }
 
@@ -281,16 +304,16 @@ float halfPlane(thread const float& s, thread const float2& n)
             c = (e * e) / ((2.0 * lo) * hi);
         }
     }
-    float _669;
+    float _682;
     if (s >= 0.0)
     {
-        _669 = 1.0 - c;
+        _682 = 1.0 - c;
     }
     else
     {
-        _669 = c;
+        _682 = c;
     }
-    return _669;
+    return _682;
 }
 
 static inline __attribute__((always_inline))
@@ -309,16 +332,16 @@ float arcCover(thread const float2& w, thread const float2& r, thread const floa
     float2 jn = float2(dot(gx, n), dot(gy, n));
     float hnn = ((k.x * jn.x) * jn.x) + ((k.y * jn.y) * jn.y);
     float disc = (gl * gl) - ((2.0 * hnn) * f);
-    float _931;
+    float _944;
     if (disc > 0.0)
     {
-        _931 = ((-2.0) * f) / (gl + sqrt(disc));
+        _944 = ((-2.0) * f) / (gl + sqrt(disc));
     }
     else
     {
-        _931 = (-f) / gl;
+        _944 = (-f) / gl;
     }
-    float h = _931;
+    float h = _944;
     if (abs(h) >= 1.5)
     {
         return float(h > 0.0);
@@ -386,24 +409,24 @@ float coverLocal(thread const Shape& s, thread const float2& rel)
     }
     float2 gx = s.inv.xz;
     float2 gy = s.inv.yw;
-    float _1343;
-    float _1359;
-    float _1377;
-    float _1391;
+    float _1356;
+    float _1372;
+    float _1390;
+    float _1404;
     for (int i = 0; i < 4; i++)
     {
         float2 r = float2(s.radX[i], s.radY[i]);
-        bool _1320 = r.x > 0.0;
-        bool _1326;
-        if (_1320)
+        bool _1333 = r.x > 0.0;
+        bool _1339;
+        if (_1333)
         {
-            _1326 = r.y > 0.0;
+            _1339 = r.y > 0.0;
         }
         else
         {
-            _1326 = _1320;
+            _1339 = _1333;
         }
-        if (!_1326)
+        if (!_1339)
         {
             continue;
         }
@@ -411,48 +434,48 @@ float coverLocal(thread const Shape& s, thread const float2& rel)
         bool bottom = i >= 2;
         if (right)
         {
-            _1343 = s.rect.z - r.x;
+            _1356 = s.rect.z - r.x;
         }
         else
         {
-            _1343 = s.rect.x + r.x;
+            _1356 = s.rect.x + r.x;
         }
         if (bottom)
         {
-            _1359 = s.rect.w - r.y;
+            _1372 = s.rect.w - r.y;
         }
         else
         {
-            _1359 = s.rect.y + r.y;
+            _1372 = s.rect.y + r.y;
         }
-        float2 w = p - float2(_1343, _1359);
+        float2 w = p - float2(_1356, _1372);
         if (right)
         {
-            _1377 = w.x;
+            _1390 = w.x;
         }
         else
         {
-            _1377 = -w.x;
+            _1390 = -w.x;
         }
-        bool _1387 = _1377 > 0.0;
-        bool _1402;
-        if (_1387)
+        bool _1400 = _1390 > 0.0;
+        bool _1415;
+        if (_1400)
         {
             if (bottom)
             {
-                _1391 = w.y;
+                _1404 = w.y;
             }
             else
             {
-                _1391 = -w.y;
+                _1404 = -w.y;
             }
-            _1402 = _1391 > 0.0;
+            _1415 = _1404 > 0.0;
         }
         else
         {
-            _1402 = _1387;
+            _1415 = _1400;
         }
-        if (_1402)
+        if (_1415)
         {
             float2 param_8 = w;
             float2 param_9 = r;
@@ -480,9 +503,9 @@ float outsideUnit(thread const float& ul, thread const float& uh, thread const f
             float mid = a + (((float(k) * 2.0) + 1.0) * half_);
             for (int i = 5; i < 9; i++)
             {
-                float u = mid + (half_ * _339[i]);
+                float u = mid + (half_ * _352[i]);
                 float f = sqrt((1.0 - u) * (1.0 + u));
-                area += ((((half_ * _359[i]) * (u - sh)) * (u + sh)) / (vh + f));
+                area += ((((half_ * _372[i]) * (u - sh)) * (u + sh)) / (vh + f));
             }
         }
     }
@@ -494,17 +517,17 @@ float cornerOutside(thread const float2& d, thread const float2& r)
 {
     float2 a = precise::max(d, float2(0.0));
     float2 b = precise::min(d + float2(1.0), r);
-    bool _402 = a.x < b.x;
-    bool _411;
-    if (_402)
+    bool _415 = a.x < b.x;
+    bool _424;
+    if (_415)
     {
-        _411 = a.y < b.y;
+        _424 = a.y < b.y;
     }
     else
     {
-        _411 = _402;
+        _424 = _415;
     }
-    if (!_411)
+    if (!_424)
     {
         return 0.0;
     }
@@ -514,14 +537,14 @@ float cornerOutside(thread const float2& d, thread const float2& r)
     {
         return 0.0;
     }
-    float _447;
+    float _460;
     if (lo.y >= lo.x)
     {
         float param = lo.x;
         float param_1 = hi.x;
         float param_2 = lo.y;
         float param_3 = hi.y;
-        _447 = outsideUnit(param, param_1, param_2, param_3);
+        _460 = outsideUnit(param, param_1, param_2, param_3);
     }
     else
     {
@@ -529,9 +552,9 @@ float cornerOutside(thread const float2& d, thread const float2& r)
         float param_5 = hi.y;
         float param_6 = lo.x;
         float param_7 = hi.x;
-        _447 = outsideUnit(param_4, param_5, param_6, param_7);
+        _460 = outsideUnit(param_4, param_5, param_6, param_7);
     }
-    float o = _447;
+    float o = _460;
     return (o * r.x) * r.y;
 }
 
@@ -577,20 +600,20 @@ float coverDevice(thread const Shape& s, thread const float2& px)
 static inline __attribute__((always_inline))
 float cover8(thread const Shape& s, thread const bool& local, thread const float2& rel)
 {
-    float _1422;
+    float _1435;
     if (local)
     {
         Shape param = s;
         float2 param_1 = rel;
-        _1422 = coverLocal(param, param_1);
+        _1435 = coverLocal(param, param_1);
     }
     else
     {
         Shape param_2 = s;
         float2 param_3 = rel - float2(0.5);
-        _1422 = coverDevice(param_2, param_3);
+        _1435 = coverDevice(param_2, param_3);
     }
-    float param_4 = _1422;
+    float param_4 = _1435;
     return to8(param_4);
 }
 
@@ -601,16 +624,16 @@ void gauss(thread const float& t, thread float& cdf, thread float& pdf)
     pdf = 0.398942291736602783203125 * e;
     float k = 1.0 / (1.0 + ((0.3275910913944244384765625 * abs(t)) * 0.707106769084930419921875));
     float tail = ((0.5 * e) * k) * (0.254829585552215576171875 + (k * ((-0.284496724605560302734375) + (k * (1.42141377925872802734375 + (k * ((-1.45315206050872802734375) + (k * 1.0614054203033447265625))))))));
-    float _1486;
+    float _1499;
     if (t > 0.0)
     {
-        _1486 = 1.0 - tail;
+        _1499 = 1.0 - tail;
     }
     else
     {
-        _1486 = tail;
+        _1499 = tail;
     }
-    cdf = _1486;
+    cdf = _1499;
 }
 
 static inline __attribute__((always_inline))
@@ -657,6 +680,66 @@ float stepAvg(thread const float& p, thread const float& w, thread const float& 
 }
 
 static inline __attribute__((always_inline))
+float cornerTaken(thread float2& q, const device Edges& edges, const device Instances& instances, thread int& inIndex)
+{
+    int2 size = int2(((device int*)&instances.items[inIndex].tex)[1u] & 65535, ((device int*)&instances.items[inIndex].tex)[1u] >> 16);
+    q = (q + float2(3.5)) * 6.0;
+    int2 i = int2(floor(q));
+    bool _2266 = any(i < int2(0));
+    bool _2274;
+    if (!_2266)
+    {
+        _2274 = any(i >= size);
+    }
+    else
+    {
+        _2274 = _2266;
+    }
+    if (_2274)
+    {
+        return 0.0;
+    }
+    q -= float2(i);
+    float4 c = edges.items[(((device int*)&instances.items[inIndex].tex)[0u] + (i.y * size.x)) + i.x];
+    return mix(mix(c.x, c.y, q.x), mix(c.z, c.w, q.x), q.y);
+}
+
+static inline __attribute__((always_inline))
+float softShadow(thread const Shape& sh, thread const float2& s, thread const float2& w, thread float2& p, const device Edges& edges, const device Instances& instances, thread int& inIndex)
+{
+    float4 r = sh.rect;
+    float param = p.x;
+    float param_1 = w.x;
+    float param_2 = r.x;
+    float param_3 = s.x;
+    float param_4 = p.x;
+    float param_5 = w.x;
+    float param_6 = r.z;
+    float param_7 = s.x;
+    float param_8 = p.y;
+    float param_9 = w.y;
+    float param_10 = r.y;
+    float param_11 = s.y;
+    float param_12 = p.y;
+    float param_13 = w.y;
+    float param_14 = r.w;
+    float param_15 = s.y;
+    float v = (stepAvg(param, param_1, param_2, param_3) - stepAvg(param_4, param_5, param_6, param_7)) * (stepAvg(param_8, param_9, param_10, param_11) - stepAvg(param_12, param_13, param_14, param_15));
+    p += (w * 0.5);
+    float2 a = (p - r.xy) / s;
+    float2 b = (r.zw - p) / s;
+    float2 param_16 = a;
+    float _2396 = cornerTaken(param_16, edges, instances, inIndex);
+    float2 param_17 = float2(b.x, a.y);
+    float _2404 = cornerTaken(param_17, edges, instances, inIndex);
+    float2 param_18 = b;
+    float _2408 = cornerTaken(param_18, edges, instances, inIndex);
+    float2 param_19 = float2(a.x, b.y);
+    float _2416 = cornerTaken(param_19, edges, instances, inIndex);
+    return (((v - _2396) - _2404) - _2408) - _2416;
+}
+
+static inline __attribute__((always_inline))
 float interval(thread const float& p, thread const float& w, thread const float& a, thread const float& b, thread const float& s)
 {
     float param = p;
@@ -674,17 +757,17 @@ static inline __attribute__((always_inline))
 float densAvg(thread const float& p, thread const float& w, thread const float& v, thread const float& s)
 {
     float ks = 4.0 * s;
-    bool _1599 = (p + w) <= (v - ks);
-    bool _1608;
-    if (!_1599)
+    bool _1612 = (p + w) <= (v - ks);
+    bool _1621;
+    if (!_1612)
     {
-        _1608 = p >= (v + ks);
+        _1621 = p >= (v + ks);
     }
     else
     {
-        _1608 = _1599;
+        _1621 = _1612;
     }
-    if (_1608)
+    if (_1621)
     {
         return 0.0;
     }
@@ -751,7 +834,7 @@ float piece(thread const float& pu, thread const float& wu, thread const float& 
         float mid = a + ((k + 0.5) * ph);
         for (int i = first; i < last; i++)
         {
-            float u = mid + (half_ * _339[i]);
+            float u = mid + (half_ * _352[i]);
             float param = pu;
             float param_1 = wu;
             float param_2 = u;
@@ -766,7 +849,7 @@ float piece(thread const float& pu, thread const float& wu, thread const float& 
                 float param_6 = edge;
                 float param_7 = arc;
                 float param_8 = sv;
-                sum += (((half_ * _359[i]) * dn) * interval(param_4, param_5, param_6, param_7, param_8));
+                sum += (((half_ * _372[i]) * dn) * interval(param_4, param_5, param_6, param_7, param_8));
             }
         }
     }
@@ -801,22 +884,22 @@ float blurred(thread const Shape& sh, thread const float2& s, thread const float
     float fy = stepAvg(param_8, param_9, param_10, param_11) - stepAvg(param_12, param_13, param_14, param_15);
     float v = fx * fy;
     float2 reach = (s * 4.0) + w;
-    float _1979;
-    float _1989;
+    float _1992;
+    float _2002;
     for (int i = 0; i < 4; i++)
     {
         float2 rad = float2(sh.radX[i], sh.radY[i]);
-        bool _1950 = rad.x > 0.0;
-        bool _1956;
-        if (_1950)
+        bool _1963 = rad.x > 0.0;
+        bool _1969;
+        if (_1963)
         {
-            _1956 = rad.y > 0.0;
+            _1969 = rad.y > 0.0;
         }
         else
         {
-            _1956 = _1950;
+            _1969 = _1963;
         }
-        if (!_1956)
+        if (!_1969)
         {
             continue;
         }
@@ -825,53 +908,53 @@ float blurred(thread const Shape& sh, thread const float2& s, thread const float
         float2 g = float2(right ? 1.0 : (-1.0), bottom ? 1.0 : (-1.0));
         if (right)
         {
-            _1979 = r.z;
+            _1992 = r.z;
         }
         else
         {
-            _1979 = r.x;
+            _1992 = r.x;
         }
         if (bottom)
         {
-            _1989 = r.w;
+            _2002 = r.w;
         }
         else
         {
-            _1989 = r.y;
+            _2002 = r.y;
         }
-        float2 box = float2(_1979, _1989);
+        float2 box = float2(_1992, _2002);
         float2 c = box - (g * rad);
         float2 zlo = precise::min(box, c) - reach;
         float2 zhi = precise::max(box, c) + reach;
-        bool _2024 = (p.x + w.x) <= zlo.x;
-        bool _2033;
-        if (!_2024)
+        bool _2037 = (p.x + w.x) <= zlo.x;
+        bool _2046;
+        if (!_2037)
         {
-            _2033 = p.x >= zhi.x;
+            _2046 = p.x >= zhi.x;
         }
         else
         {
-            _2033 = _2024;
+            _2046 = _2037;
         }
-        bool _2045;
-        if (!_2033)
+        bool _2058;
+        if (!_2046)
         {
-            _2045 = (p.y + w.y) <= zlo.y;
+            _2058 = (p.y + w.y) <= zlo.y;
         }
         else
         {
-            _2045 = _2033;
+            _2058 = _2046;
         }
-        bool _2054;
-        if (!_2045)
+        bool _2067;
+        if (!_2058)
         {
-            _2054 = p.y >= zhi.y;
+            _2067 = p.y >= zhi.y;
         }
         else
         {
-            _2054 = _2045;
+            _2067 = _2058;
         }
-        if (_2054)
+        if (_2067)
         {
             continue;
         }
@@ -937,16 +1020,16 @@ float spreadT(thread const float& t, thread const uint& spread)
     if (spread == 1u)
     {
         float u = t - (2.0 * floor(t * 0.5));
-        float _2345;
+        float _2539;
         if (u > 1.0)
         {
-            _2345 = 2.0 - u;
+            _2539 = 2.0 - u;
         }
         else
         {
-            _2345 = u;
+            _2539 = u;
         }
-        return _2345;
+        return _2539;
     }
     return t;
 }
@@ -967,17 +1050,17 @@ float4 rampColor(thread const float& t, const device Instances& instances, threa
     uint k = 0u;
     for (;;)
     {
-        bool _2272 = (k + 1u) < n;
-        bool _2287;
-        if (_2272)
+        bool _2466 = (k + 1u) < n;
+        bool _2481;
+        if (_2466)
         {
-            _2287 = t >= ((device float*)&segments.items[(row + k) + 1u])[0u];
+            _2481 = t >= ((device float*)&segments.items[(row + k) + 1u])[0u];
         }
         else
         {
-            _2287 = _2272;
+            _2481 = _2466;
         }
-        if (_2287)
+        if (_2481)
         {
             k++;
             continue;
@@ -1088,27 +1171,27 @@ uint4 texel8(thread const int2& p, thread const int2& size, texture2d<float> ima
 static inline __attribute__((always_inline))
 float4 imageColor(thread const float2& uv, thread const float2& rel, thread const uint& flags, thread const bool& nearest, const device Instances& instances, thread int& inIndex, texture2d<float> image)
 {
-    bool _2809 = (flags & 524288u) != 0u;
-    bool _2816;
-    if (_2809)
+    bool _3001 = (flags & 524288u) != 0u;
+    bool _3008;
+    if (_3001)
     {
-        _2816 = (flags & 65536u) == 0u;
+        _3008 = (flags & 65536u) == 0u;
     }
     else
     {
-        _2816 = _2809;
+        _3008 = _3001;
     }
-    bool yuv = _2816;
-    int2 _2819;
+    bool yuv = _3008;
+    int2 _3011;
     if (yuv)
     {
-        _2819 = int2(instances.items[inIndex].blur.rect.xy);
+        _3011 = int2(instances.items[inIndex].blur.rect.xy);
     }
     else
     {
-        _2819 = int2(image.get_width(), image.get_height());
+        _3011 = int2(image.get_width(), image.get_height());
     }
-    int2 size = _2819;
+    int2 size = _3011;
     int2 i;
     uint2 wj;
     uint2 wi;
@@ -1120,18 +1203,18 @@ float4 imageColor(thread const float2& uv, thread const float2& rel, thread cons
         if (nearest)
         {
             int2 p = clamp(int2(precise::clamp(floor(uv), lo, hi)), int2(0), size - int2(1));
-            float4 _2862;
+            float4 _3054;
             if (yuv)
             {
                 int2 param = p;
-                uint4 _2867 = yuvTexel(param, instances, inIndex, image);
-                _2862 = float4(_2867) / float4(255.0);
+                uint4 _3059 = yuvTexel(param, instances, inIndex, image);
+                _3054 = float4(_3059) / float4(255.0);
             }
             else
             {
-                _2862 = image.read(uint2(p), 0);
+                _3054 = image.read(uint2(p), 0);
             }
-            return _2862;
+            return _3054;
         }
         float2 f = floor(precise::clamp(uv - float2(0.5), lo, hi) * 256.0);
         i = int2(f) >> int2(8);
@@ -1147,16 +1230,16 @@ float4 imageColor(thread const float2& uv, thread const float2& rel, thread cons
         float2 f_1 = floor(spvFAdd(part, rest) * 256.0);
         f_1 = precise::clamp(f_1, float2(-536870912.0), float2(536870912.0));
         i = (int2(whole) * int2(256)) + int2(f_1);
-        uint2 _2988;
+        uint2 _3180;
         if (nearest)
         {
-            _2988 = uint2(0u);
+            _3180 = uint2(0u);
         }
         else
         {
-            _2988 = uint2(i & int2(255));
+            _3180 = uint2(i & int2(255));
         }
-        wj = _2988;
+        wj = _3180;
         wi = uint2(256u) - wj;
         i = i >> int2(8);
         bool2 rep = bool2((flags & 131072u) != 0u, (flags & 262144u) != 0u);
@@ -1169,159 +1252,165 @@ float4 imageColor(thread const float2& uv, thread const float2& rel, thread cons
             i.y = int(uint(max((i.y + size.y), 0)) % uint(size.y));
         }
         j = i + int2(1);
-        bool _3062;
+        bool _3253;
         if (rep.x)
         {
-            _3062 = j.x == size.x;
+            _3253 = j.x == size.x;
         }
         else
         {
-            _3062 = rep.x;
+            _3253 = rep.x;
         }
-        int _3063;
-        if (_3062)
+        int _3254;
+        if (_3253)
         {
-            _3063 = 0;
+            _3254 = 0;
         }
         else
         {
-            _3063 = j.x;
+            _3254 = j.x;
         }
-        j.x = _3063;
-        bool _3080;
+        j.x = _3254;
+        bool _3271;
         if (rep.y)
         {
-            _3080 = j.y == size.y;
+            _3271 = j.y == size.y;
         }
         else
         {
-            _3080 = rep.y;
+            _3271 = rep.y;
         }
-        int _3081;
-        if (_3080)
+        int _3272;
+        if (_3271)
         {
-            _3081 = 0;
+            _3272 = 0;
         }
         else
         {
-            _3081 = j.y;
+            _3272 = j.y;
         }
-        j.y = _3081;
-        bool _3091 = i.x >= 0;
-        bool _3099;
-        if (_3091)
+        j.y = _3272;
+        bool _3282 = i.x >= 0;
+        bool _3290;
+        if (_3282)
         {
-            _3099 = i.x < size.x;
+            _3290 = i.x < size.x;
         }
         else
         {
-            _3099 = _3091;
+            _3290 = _3282;
         }
-        uint _3100;
-        if (_3099)
+        uint _3291;
+        if (_3290)
         {
-            _3100 = wi.x;
+            _3291 = wi.x;
         }
         else
         {
-            _3100 = 0u;
+            _3291 = 0u;
         }
-        wi.x = _3100;
-        bool _3110 = i.y >= 0;
-        bool _3118;
-        if (_3110)
+        wi.x = _3291;
+        bool _3301 = i.y >= 0;
+        bool _3309;
+        if (_3301)
         {
-            _3118 = i.y < size.y;
+            _3309 = i.y < size.y;
         }
         else
         {
-            _3118 = _3110;
+            _3309 = _3301;
         }
-        uint _3119;
-        if (_3118)
+        uint _3310;
+        if (_3309)
         {
-            _3119 = wi.y;
+            _3310 = wi.y;
         }
         else
         {
-            _3119 = 0u;
+            _3310 = 0u;
         }
-        wi.y = _3119;
-        bool _3129 = j.x >= 0;
-        bool _3137;
-        if (_3129)
+        wi.y = _3310;
+        bool _3320 = j.x >= 0;
+        bool _3328;
+        if (_3320)
         {
-            _3137 = j.x < size.x;
+            _3328 = j.x < size.x;
         }
         else
         {
-            _3137 = _3129;
+            _3328 = _3320;
         }
-        uint _3138;
-        if (_3137)
+        uint _3329;
+        if (_3328)
         {
-            _3138 = wj.x;
+            _3329 = wj.x;
         }
         else
         {
-            _3138 = 0u;
+            _3329 = 0u;
         }
-        wj.x = _3138;
-        bool _3148 = j.y >= 0;
-        bool _3156;
-        if (_3148)
+        wj.x = _3329;
+        bool _3339 = j.y >= 0;
+        bool _3347;
+        if (_3339)
         {
-            _3156 = j.y < size.y;
+            _3347 = j.y < size.y;
         }
         else
         {
-            _3156 = _3148;
+            _3347 = _3339;
         }
-        uint _3157;
-        if (_3156)
+        uint _3348;
+        if (_3347)
         {
-            _3157 = wj.y;
+            _3348 = wj.y;
         }
         else
         {
-            _3157 = 0u;
+            _3348 = 0u;
         }
-        wj.y = _3157;
+        wj.y = _3348;
     }
     if (yuv)
     {
         int2 param_1 = i;
-        uint4 _3172 = yuvTexel(param_1, instances, inIndex, image);
-        uint4 sum = _3172 * uint4(wi.x * wi.y);
+        uint4 _3363 = yuvTexel(param_1, instances, inIndex, image);
+        uint4 sum = _3363 * uint4(wi.x * wi.y);
         if (wj.x != 0u)
         {
             int2 param_2 = int2(j.x, i.y);
-            uint4 _3191 = yuvTexel(param_2, instances, inIndex, image);
-            sum += (_3191 * uint4(wj.x * wi.y));
+            uint4 _3382 = yuvTexel(param_2, instances, inIndex, image);
+            sum += (_3382 * uint4(wj.x * wi.y));
         }
         if (wj.y != 0u)
         {
             int2 param_3 = int2(i.x, j.y);
-            uint4 _3212 = yuvTexel(param_3, instances, inIndex, image);
-            sum += (_3212 * uint4(wi.x * wj.y));
+            uint4 _3403 = yuvTexel(param_3, instances, inIndex, image);
+            sum += (_3403 * uint4(wi.x * wj.y));
             if (wj.x != 0u)
             {
                 int2 param_4 = j;
-                uint4 _3229 = yuvTexel(param_4, instances, inIndex, image);
-                sum += (_3229 * uint4(wj.x * wj.y));
+                uint4 _3420 = yuvTexel(param_4, instances, inIndex, image);
+                sum += (_3420 * uint4(wj.x * wj.y));
             }
         }
         return float4((sum + uint4(32768u)) >> uint4(int4(16))) / float4(255.0);
     }
-    int2 param_5 = i;
-    int2 param_6 = size;
-    int2 param_7 = int2(j.x, i.y);
+    if (all(wj == uint2(0u)) && all(wi == uint2(256u)))
+    {
+        int2 param_5 = i;
+        int2 param_6 = size;
+        return float4(texel8(param_5, param_6, image)) / float4(255.0);
+    }
+    int2 param_7 = i;
     int2 param_8 = size;
-    int2 param_9 = int2(i.x, j.y);
+    int2 param_9 = int2(j.x, i.y);
     int2 param_10 = size;
-    int2 param_11 = j;
+    int2 param_11 = int2(i.x, j.y);
     int2 param_12 = size;
-    uint4 sum_1 = (((texel8(param_5, param_6, image) * uint4(wi.x * wi.y)) + (texel8(param_7, param_8, image) * uint4(wj.x * wi.y))) + (texel8(param_9, param_10, image) * uint4(wi.x * wj.y))) + (texel8(param_11, param_12, image) * uint4(wj.x * wj.y));
+    int2 param_13 = j;
+    int2 param_14 = size;
+    uint4 sum_1 = (((texel8(param_7, param_8, image) * uint4(wi.x * wi.y)) + (texel8(param_9, param_10, image) * uint4(wj.x * wi.y))) + (texel8(param_11, param_12, image) * uint4(wi.x * wj.y))) + (texel8(param_13, param_14, image) * uint4(wj.x * wj.y));
     return float4((sum_1 + uint4(32768u)) >> uint4(int4(16))) / float4(255.0);
 }
 
@@ -1352,16 +1441,16 @@ float focalT(thread const float& u, thread const float& v, thread bool& ok, cons
         ok = false;
         return 0.0;
     }
-    float _2442;
+    float _2636;
     if (b < 0.0)
     {
-        _2442 = -sqrt(disc);
+        _2636 = -sqrt(disc);
     }
     else
     {
-        _2442 = sqrt(disc);
+        _2636 = sqrt(disc);
     }
-    float q = b + _2442;
+    float q = b + _2636;
     float t1 = 0.0;
     float t2 = 0.0;
     if (q != 0.0)
@@ -1383,18 +1472,18 @@ float focalT(thread const float& u, thread const float& v, thread bool& ok, cons
 static inline __attribute__((always_inline))
 float4 paintColor(thread const float2& rel, thread const int2& px, const device Instances& instances, thread int& inIndex, const device RampSegments& segments, texture2d<float> ramps, texture2d<float> image, texture2d_array<float> sprites)
 {
-    uint kind = (((device uint*)&instances.items[inIndex].head)[0u] >> 5u) & 7u;
+    uint kind = (flagsOf(instances, inIndex) >> 5u) & 7u;
     if (kind == 0u)
     {
         return unpack_unorm4x8_to_float(((device uint*)&instances.items[inIndex].head)[2u]);
     }
     if (kind == 7u)
     {
-        int3 _3360 = int3(px + instances.items[inIndex].tex.xy, int(((device float*)&instances.items[inIndex].origin)[2u]));
-        return sprites.read(uint2(_3360.xy), uint(_3360.z), 0);
+        int3 _3588 = int3(px + instances.items[inIndex].tex.xy, int(((device float*)&instances.items[inIndex].origin)[2u]));
+        return sprites.read(uint2(_3588.xy), uint(_3588.z), 0);
     }
-    uint spread = (((device uint*)&instances.items[inIndex].head)[0u] >> 8u) & 3u;
-    float p = ((((device float*)&instances.items[inIndex].paint0)[0u] * rel.x) + (((device float*)&instances.items[inIndex].paint0)[1u] * rel.y)) + ((device float*)&instances.items[inIndex].paint0)[2u];
+    uint spread = (flagsOf(instances, inIndex) >> 8u) & 3u;
+    float p = spvFAdd(spvFAdd(spvFMul(((device float*)&instances.items[inIndex].paint0)[0u], rel.x), spvFMul(((device float*)&instances.items[inIndex].paint0)[1u], rel.y)), ((device float*)&instances.items[inIndex].paint0)[2u]);
     if (kind == 1u)
     {
         float param = p;
@@ -1402,12 +1491,12 @@ float4 paintColor(thread const float2& rel, thread const int2& px, const device 
         float param_2 = spreadT(param, param_1);
         return rampColor(param_2, instances, inIndex, segments, ramps);
     }
-    float q = ((((device float*)&instances.items[inIndex].paint1)[0u] * rel.x) + (((device float*)&instances.items[inIndex].paint1)[1u] * rel.y)) + ((device float*)&instances.items[inIndex].paint1)[2u];
+    float q = spvFAdd(spvFAdd(spvFMul(((device float*)&instances.items[inIndex].paint1)[0u], rel.x), spvFMul(((device float*)&instances.items[inIndex].paint1)[1u], rel.y)), ((device float*)&instances.items[inIndex].paint1)[2u]);
     if ((kind == 5u) || (kind == 6u))
     {
         float2 param_3 = float2(p, q);
         float2 param_4 = rel;
-        uint param_5 = ((device uint*)&instances.items[inIndex].head)[0u];
+        uint param_5 = flagsOf(instances, inIndex);
         bool param_6 = kind == 6u;
         return imageColor(param_3, param_4, param_5, param_6, instances, inIndex, image);
     }
@@ -1427,9 +1516,9 @@ float4 paintColor(thread const float2& rel, thread const int2& px, const device 
     float param_11 = p;
     float param_12 = q;
     bool param_13;
-    float _3490 = focalT(param_11, param_12, param_13, instances, inIndex);
+    float _3714 = focalT(param_11, param_12, param_13, instances, inIndex);
     bool ok = param_13;
-    float t_1 = _3490;
+    float t_1 = _3714;
     if (!ok)
     {
         return float4(0.0);
@@ -1451,44 +1540,44 @@ static inline __attribute__((always_inline))
 int4 porterDuff(thread const uint& mode, thread const int4& s, thread const int4& d)
 {
     uint m = 1u << mode;
-    int _3515;
+    int _3739;
     if ((m & 655360u) != 0u)
     {
-        _3515 = d.w;
+        _3739 = d.w;
     }
     else
     {
-        int _3525;
+        int _3749;
         if ((m & 43253760u) != 0u)
         {
-            _3525 = 255 - d.w;
+            _3749 = 255 - d.w;
         }
         else
         {
-            _3525 = ((m & 16777216u) != 0u) ? 255 : 0;
+            _3749 = ((m & 16777216u) != 0u) ? 255 : 0;
         }
-        _3515 = _3525;
+        _3739 = _3749;
     }
-    int fa = _3515;
-    int _3544;
+    int fa = _3739;
+    int _3768;
     if ((m & 10485760u) != 0u)
     {
-        _3544 = s.w;
+        _3768 = s.w;
     }
     else
     {
-        int _3554;
+        int _3778;
         if ((m & 38273024u) != 0u)
         {
-            _3554 = 255 - s.w;
+            _3778 = 255 - s.w;
         }
         else
         {
-            _3554 = ((m & 1048576u) != 0u) ? 255 : 0;
+            _3778 = ((m & 1048576u) != 0u) ? 255 : 0;
         }
-        _3544 = _3554;
+        _3768 = _3778;
     }
-    int fb = _3544;
+    int fb = _3768;
     return (((s * int4(fa)) + (d * int4(fb))) + int4(127)) / int4(255);
 }
 
@@ -1501,16 +1590,16 @@ int rdiv255(thread const int& v)
 static inline __attribute__((always_inline))
 int hardLight(thread const int& s, thread const int& sa, thread const int& d, thread const int& da)
 {
-    int _3614;
+    int _3838;
     if ((2 * s) <= sa)
     {
-        _3614 = (2 * s) * d;
+        _3838 = (2 * s) * d;
     }
     else
     {
-        _3614 = (sa * da) - ((2 * (da - d)) * (sa - s));
+        _3838 = (sa * da) - ((2 * (da - d)) * (sa - s));
     }
-    return _3614;
+    return _3838;
 }
 
 static inline __attribute__((always_inline))
@@ -1531,16 +1620,16 @@ float3 setSat(thread const float3& c, thread const float& s)
 {
     float mn = precise::min(c.x, precise::min(c.y, c.z));
     float mx = precise::max(c.x, precise::max(c.y, c.z));
-    float3 _3776;
+    float3 _4000;
     if (mx > mn)
     {
-        _3776 = ((c - float3(mn)) * s) / float3(mx - mn);
+        _4000 = ((c - float3(mn)) * s) / float3(mx - mn);
     }
     else
     {
-        _3776 = float3(0.0);
+        _4000 = float3(0.0);
     }
-    return _3776;
+    return _4000;
 }
 
 static inline __attribute__((always_inline))
@@ -1558,31 +1647,31 @@ float3 setLum(thread float3& c, thread float& l)
     l = lum(param_1);
     float n = precise::min(c.x, precise::min(c.y, c.z));
     float x = precise::max(c.x, precise::max(c.y, c.z));
-    bool _3683 = n < 0.0;
-    bool _3690;
-    if (_3683)
+    bool _3907 = n < 0.0;
+    bool _3914;
+    if (_3907)
     {
-        _3690 = (l - n) != 0.0;
+        _3914 = (l - n) != 0.0;
     }
     else
     {
-        _3690 = _3683;
+        _3914 = _3907;
     }
-    if (_3690)
+    if (_3914)
     {
         c = float3(l) + (((c - float3(l)) * l) / float3(l - n));
     }
-    bool _3708 = x > 1.0;
-    bool _3715;
-    if (_3708)
+    bool _3932 = x > 1.0;
+    bool _3939;
+    if (_3932)
     {
-        _3715 = (x - l) != 0.0;
+        _3939 = (x - l) != 0.0;
     }
     else
     {
-        _3715 = _3708;
+        _3939 = _3932;
     }
-    if (_3715)
+    if (_3939)
     {
         c = float3(l) + (((c - float3(l)) * (1.0 - l)) / float3(x - l));
     }
@@ -1708,61 +1797,61 @@ int4 blendPixel(thread const uint& mode, thread const int4& s, thread const int4
     float3 bl = float3(0.0);
     if (mode == 6u)
     {
-        float _4120;
-        float _4128;
+        float _4344;
+        float _4352;
         for (int c_2 = 0; c_2 < 3; c_2++)
         {
             if (cb[c_2] == 0.0)
             {
-                _4120 = 0.0;
+                _4344 = 0.0;
             }
             else
             {
                 if (cs[c_2] >= 1.0)
                 {
-                    _4128 = 1.0;
+                    _4352 = 1.0;
                 }
                 else
                 {
-                    _4128 = precise::min(1.0, cb[c_2] / (1.0 - cs[c_2]));
+                    _4352 = precise::min(1.0, cb[c_2] / (1.0 - cs[c_2]));
                 }
-                _4120 = _4128;
+                _4344 = _4352;
             }
-            bl[c_2] = _4120;
+            bl[c_2] = _4344;
         }
     }
     else
     {
         if (mode == 7u)
         {
-            float _4164;
-            float _4172;
+            float _4388;
+            float _4396;
             for (int c_3 = 0; c_3 < 3; c_3++)
             {
                 if (cb[c_3] >= 1.0)
                 {
-                    _4164 = 1.0;
+                    _4388 = 1.0;
                 }
                 else
                 {
                     if (cs[c_3] <= 0.0)
                     {
-                        _4172 = 0.0;
+                        _4396 = 0.0;
                     }
                     else
                     {
-                        _4172 = 1.0 - precise::min(1.0, (1.0 - cb[c_3]) / cs[c_3]);
+                        _4396 = 1.0 - precise::min(1.0, (1.0 - cb[c_3]) / cs[c_3]);
                     }
-                    _4164 = _4172;
+                    _4388 = _4396;
                 }
-                bl[c_3] = _4164;
+                bl[c_3] = _4388;
             }
         }
         else
         {
             if (mode == 9u)
             {
-                float _4232;
+                float _4456;
                 for (int c_4 = 0; c_4 < 3; c_4++)
                 {
                     float b = cb[c_4];
@@ -1775,13 +1864,13 @@ int4 blendPixel(thread const uint& mode, thread const int4& s, thread const int4
                     {
                         if (b <= 0.25)
                         {
-                            _4232 = ((((16.0 * b) - 12.0) * b) + 4.0) * b;
+                            _4456 = ((((16.0 * b) - 12.0) * b) + 4.0) * b;
                         }
                         else
                         {
-                            _4232 = sqrt(b);
+                            _4456 = sqrt(b);
                         }
-                        float dd = _4232;
+                        float dd = _4456;
                         bl[c_4] = b + (((2.0 * f) - 1.0) * (dd - b));
                     }
                 }
@@ -1796,8 +1885,8 @@ int4 blendPixel(thread const uint& mode, thread const int4& s, thread const int4
                     float3 param_17 = cb;
                     float3 param_18 = setSat(param_15, param_16);
                     float param_19 = lum(param_17);
-                    float3 _4280 = setLum(param_18, param_19);
-                    bl = _4280;
+                    float3 _4504 = setLum(param_18, param_19);
+                    bl = _4504;
                 }
                 else
                 {
@@ -1809,8 +1898,8 @@ int4 blendPixel(thread const uint& mode, thread const int4& s, thread const int4
                         float3 param_23 = cb;
                         float3 param_24 = setSat(param_21, param_22);
                         float param_25 = lum(param_23);
-                        float3 _4299 = setLum(param_24, param_25);
-                        bl = _4299;
+                        float3 _4523 = setLum(param_24, param_25);
+                        bl = _4523;
                     }
                     else
                     {
@@ -1819,16 +1908,16 @@ int4 blendPixel(thread const uint& mode, thread const int4& s, thread const int4
                             float3 param_26 = cb;
                             float3 param_27 = cs;
                             float param_28 = lum(param_26);
-                            float3 _4312 = setLum(param_27, param_28);
-                            bl = _4312;
+                            float3 _4536 = setLum(param_27, param_28);
+                            bl = _4536;
                         }
                         else
                         {
                             float3 param_29 = cs;
                             float3 param_30 = cb;
                             float param_31 = lum(param_29);
-                            float3 _4320 = setLum(param_30, param_31);
-                            bl = _4320;
+                            float3 _4544 = setLum(param_30, param_31);
+                            bl = _4544;
                         }
                     }
                 }
@@ -1836,17 +1925,17 @@ int4 blendPixel(thread const uint& mode, thread const int4& s, thread const int4
         }
     }
     float3 v_1 = ((ps * (1.0 - fda)) + (pd * (1.0 - fsa))) + (bl * (fsa * fda));
-    int3 _4348 = min(int3(floor((precise::clamp(v_1, float3(0.0), float3(1.0)) * 255.0) + float3(0.5))), int3(a));
-    o.x = _4348.x;
-    o.y = _4348.y;
-    o.z = _4348.z;
+    int3 _4572 = min(int3(floor((precise::clamp(v_1, float3(0.0), float3(1.0)) * 255.0) + float3(0.5))), int3(a));
+    o.x = _4572.x;
+    o.y = _4572.y;
+    o.z = _4572.z;
     return o;
 }
 
 fragment main0_out main0(main0_in in [[stage_in]], const device Instances& instances [[buffer(0)]], constant Target& target [[buffer(7)]], const device RampSegments& segments [[buffer(1)]], const device Edges& edges [[buffer(6)]], texture2d<float> image [[texture(0)]], texture2d<float> layerMask [[texture(1)]], texture2d<float> ramps [[texture(5)]], texture2d<float> backdrop [[texture(2)]], texture2d_array<float> coverage [[texture(3)]], texture2d_array<float> sprites [[texture(4)]], float4 gl_FragCoord [[position]])
 {
     main0_out out = {};
-    uint flags = ((device uint*)&instances.items[in.inIndex].head)[0u];
+    uint flags = flagsOf(instances, in.inIndex);
     float2 center = gl_FragCoord.xy + target.origin;
     float2 rel = center - instances.items[in.inIndex].origin.xy;
     int2 px = int2(floor(center));
@@ -1862,17 +1951,17 @@ fragment main0_out main0(main0_in in [[stage_in]], const device Instances& insta
         {
             if ((flags & 4u) != 0u)
             {
-                bool _4411 = any(center < instances.items[in.inIndex].bounds.xy);
-                bool _4422;
-                if (!_4411)
+                bool _4633 = any(center < instances.items[in.inIndex].bounds.xy);
+                bool _4644;
+                if (!_4633)
                 {
-                    _4422 = any(center > instances.items[in.inIndex].bounds.zw);
+                    _4644 = any(center > instances.items[in.inIndex].bounds.zw);
                 }
                 else
                 {
-                    _4422 = _4411;
+                    _4644 = _4633;
                 }
-                if (_4422)
+                if (_4644)
                 {
                     discard_fragment();
                     return out;
@@ -1884,8 +1973,8 @@ fragment main0_out main0(main0_in in [[stage_in]], const device Instances& insta
             }
             else
             {
-                int3 _4455 = int3(px + instances.items[in.inIndex].tex.xy, int(((device float*)&instances.items[in.inIndex].origin)[2u]));
-                cov = floor((coverage.read(uint2(_4455.xy), uint(_4455.z), 0).x * 255.0) + 0.5);
+                int3 _4676 = int3(px + instances.items[in.inIndex].tex.xy, int(((device float*)&instances.items[in.inIndex].origin)[2u]));
+                cov = floor((coverage.read(uint2(_4676.xy), uint(_4676.z), 0).x * 255.0) + 0.5);
             }
         }
         else
@@ -1901,16 +1990,16 @@ fragment main0_out main0(main0_in in [[stage_in]], const device Instances& insta
             cov = cover8(param_3, param_4, param_5);
             if (kind != 0u)
             {
-                float _4493;
+                float _4714;
                 if (kind == 2u)
                 {
-                    _4493 = cov;
+                    _4714 = cov;
                 }
                 else
                 {
-                    _4493 = 255.0 - cov;
+                    _4714 = 255.0 - cov;
                 }
-                float box = _4493;
+                float box = _4714;
                 if (box == 0.0)
                 {
                     discard_fragment();
@@ -1922,20 +2011,21 @@ fragment main0_out main0(main0_in in [[stage_in]], const device Instances& insta
                 {
                     float2 w = instances.items[in.inIndex].sigma.zw;
                     float2 p = float2(((((device float*)&instances.items[in.inIndex].blur.inv)[0u] * rel.x) + (((device float*)&instances.items[in.inIndex].blur.inv)[2u] * rel.y)) + ((device float*)&instances.items[in.inIndex].blur.invT)[0u], ((((device float*)&instances.items[in.inIndex].blur.inv)[1u] * rel.x) + (((device float*)&instances.items[in.inIndex].blur.inv)[3u] * rel.y)) + ((device float*)&instances.items[in.inIndex].blur.invT)[1u]) - (w * 0.5);
-                    Shape param_6;
-                    param_6.rect = instances.items[in.inIndex].blur.rect;
-                    param_6.radX = instances.items[in.inIndex].blur.radX;
-                    param_6.radY = instances.items[in.inIndex].blur.radY;
-                    param_6.inv = instances.items[in.inIndex].blur.inv;
-                    param_6.invT = instances.items[in.inIndex].blur.invT;
-                    float2 param_7 = instances.items[in.inIndex].sigma.xy;
-                    float2 param_8 = w;
-                    float2 param_9 = p;
-                    v = precise::clamp(blurred(param_6, param_7, param_8, param_9), 0.0, 1.0);
-                }
-                else
-                {
-                    if (mode != 3u)
+                    if ((flags & 65536u) != 0u)
+                    {
+                        Shape param_6;
+                        param_6.rect = instances.items[in.inIndex].blur.rect;
+                        param_6.radX = instances.items[in.inIndex].blur.radX;
+                        param_6.radY = instances.items[in.inIndex].blur.radY;
+                        param_6.inv = instances.items[in.inIndex].blur.inv;
+                        param_6.invT = instances.items[in.inIndex].blur.invT;
+                        float2 param_7 = instances.items[in.inIndex].sigma.xy;
+                        float2 param_8 = w;
+                        float2 param_9 = p;
+                        float _4808 = softShadow(param_6, param_7, param_8, param_9, edges, instances, in.inIndex);
+                        v = _4808;
+                    }
+                    else
                     {
                         Shape param_10;
                         param_10.rect = instances.items[in.inIndex].blur.rect;
@@ -1943,57 +2033,74 @@ fragment main0_out main0(main0_in in [[stage_in]], const device Instances& insta
                         param_10.radY = instances.items[in.inIndex].blur.radY;
                         param_10.inv = instances.items[in.inIndex].blur.inv;
                         param_10.invT = instances.items[in.inIndex].blur.invT;
-                        bool param_11 = mode == 2u;
-                        float2 param_12 = rel;
-                        v = cover8(param_10, param_11, param_12) / 255.0;
+                        float2 param_11 = instances.items[in.inIndex].sigma.xy;
+                        float2 param_12 = w;
+                        float2 param_13 = p;
+                        v = blurred(param_10, param_11, param_12, param_13);
                     }
-                }
-                float _4612;
-                if (kind == 2u)
-                {
-                    _4612 = 1.0 - v;
+                    v = precise::clamp(v, 0.0, 1.0);
                 }
                 else
                 {
-                    _4612 = v;
+                    if (mode != 3u)
+                    {
+                        Shape param_14;
+                        param_14.rect = instances.items[in.inIndex].blur.rect;
+                        param_14.radX = instances.items[in.inIndex].blur.radX;
+                        param_14.radY = instances.items[in.inIndex].blur.radY;
+                        param_14.inv = instances.items[in.inIndex].blur.inv;
+                        param_14.invT = instances.items[in.inIndex].blur.invT;
+                        bool param_15 = mode == 2u;
+                        float2 param_16 = rel;
+                        v = cover8(param_14, param_15, param_16) / 255.0;
+                    }
                 }
-                cov = floor((_4612 * box) + 0.5);
+                float _4864;
+                if (kind == 2u)
+                {
+                    _4864 = 1.0 - v;
+                }
+                else
+                {
+                    _4864 = v;
+                }
+                cov = floor((_4864 * box) + 0.5);
             }
         }
     }
     if (((flags >> 5u) & 7u) == 7u)
     {
-        float param_13 = cov;
-        float param_14 = float(((device uint*)&instances.items[in.inIndex].head)[2u] >> uint(24));
-        cov = mul8(param_13, param_14);
+        float param_17 = cov;
+        float param_18 = float(((device uint*)&instances.items[in.inIndex].head)[2u] >> uint(24));
+        cov = mul8(param_17, param_18);
     }
     uint clip = (flags >> 3u) & 3u;
     if (clip != 0u)
     {
-        Shape param_15;
-        param_15.rect = instances.items[in.inIndex].clip.rect;
-        param_15.radX = instances.items[in.inIndex].clip.radX;
-        param_15.radY = instances.items[in.inIndex].clip.radY;
-        param_15.inv = instances.items[in.inIndex].clip.inv;
-        param_15.invT = instances.items[in.inIndex].clip.invT;
-        bool param_16 = clip == 2u;
-        float2 param_17 = rel;
-        float param_18 = cov;
-        float param_19 = cover8(param_15, param_16, param_17);
-        cov = mul8(param_18, param_19);
+        Shape param_19;
+        param_19.rect = instances.items[in.inIndex].clip.rect;
+        param_19.radX = instances.items[in.inIndex].clip.radX;
+        param_19.radY = instances.items[in.inIndex].clip.radY;
+        param_19.inv = instances.items[in.inIndex].clip.inv;
+        param_19.invT = instances.items[in.inIndex].clip.invT;
+        bool param_20 = clip == 2u;
+        float2 param_21 = rel;
+        float param_22 = cov;
+        float param_23 = cover8(param_19, param_20, param_21);
+        cov = mul8(param_22, param_23);
     }
     if ((flags & 4096u) != 0u)
     {
-        int3 _4692 = int3(px + instances.items[in.inIndex].tex.zw, int(((device float*)&instances.items[in.inIndex].origin)[3u]));
-        float param_20 = cov;
-        float param_21 = floor((coverage.read(uint2(_4692.xy), uint(_4692.z), 0).x * 255.0) + 0.5);
-        cov = mul8(param_20, param_21);
+        int3 _4944 = int3(px + instances.items[in.inIndex].tex.zw, int(((device float*)&instances.items[in.inIndex].origin)[3u]));
+        float param_24 = cov;
+        float param_25 = floor((coverage.read(uint2(_4944.xy), uint(_4944.z), 0).x * 255.0) + 0.5);
+        cov = mul8(param_24, param_25);
     }
     if ((flags & 40960u) == 32768u)
     {
-        float param_22 = cov;
-        float param_23 = float(((device uint*)&instances.items[in.inIndex].head)[1u] & 255u);
-        cov = mul8(param_22, param_23);
+        float param_26 = cov;
+        float param_27 = float(((device uint*)&instances.items[in.inIndex].head)[1u] & 255u);
+        cov = mul8(param_26, param_27);
     }
     if (cov == 0.0)
     {
@@ -2002,9 +2109,9 @@ fragment main0_out main0(main0_in in [[stage_in]], const device Instances& insta
     }
     if ((flags & 8192u) == 0u)
     {
-        float2 param_24 = rel;
-        int2 param_25 = px;
-        out.outColor = paintColor(param_24, param_25, instances, in.inIndex, segments, ramps, image, sprites) * (cov / 255.0);
+        float2 param_28 = rel;
+        int2 param_29 = px;
+        out.outColor = paintColor(param_28, param_29, instances, in.inIndex, segments, ramps, image, sprites) * (cov / 255.0);
         return out;
     }
     uint lp = ((device uint*)&instances.items[in.inIndex].head)[1u];
@@ -2020,52 +2127,52 @@ fragment main0_out main0(main0_in in [[stage_in]], const device Instances& insta
     if (maskKind != 0u)
     {
         uint4 m = uint4((layerMask.read(uint2((px + int2(instances.items[in.inIndex].paint1.xy))), 0) * 255.0) + float4(0.5));
-        uint _4800;
+        uint _5052;
         if (maskKind == 2u)
         {
-            _4800 = ((((13933u * m.x) + (46871u * m.y)) + (4732u * m.z)) + 32768u) >> uint(16);
+            _5052 = ((((13933u * m.x) + (46871u * m.y)) + (4732u * m.z)) + 32768u) >> uint(16);
         }
         else
         {
-            _4800 = m.w;
+            _5052 = m.w;
         }
-        uint mc = _4800;
-        int param_26 = k;
-        int param_27 = int(mc);
-        k = imul8(param_26, param_27);
+        uint mc = _5052;
+        int param_30 = k;
+        int param_31 = int(mc);
+        k = imul8(param_30, param_31);
     }
     int c = int(cov);
     if (mode_1 == 0u)
     {
         if ((lp >> uint(24)) != 0u)
         {
-            int param_28 = s.x;
-            int param_29 = k;
-            int param_30 = s.y;
-            int param_31 = k;
-            int param_32 = s.z;
+            int param_32 = s.x;
             int param_33 = k;
-            int param_34 = s.w;
+            int param_34 = s.y;
             int param_35 = k;
-            s = int4(imul8(param_28, param_29), imul8(param_30, param_31), imul8(param_32, param_33), imul8(param_34, param_35));
+            int param_36 = s.z;
+            int param_37 = k;
+            int param_38 = s.w;
+            int param_39 = k;
+            s = int4(imul8(param_32, param_33), imul8(param_34, param_35), imul8(param_36, param_37), imul8(param_38, param_39));
         }
         else
         {
-            int param_36 = k;
-            int param_37 = c;
-            c = imul8(param_36, param_37);
+            int param_40 = k;
+            int param_41 = c;
+            c = imul8(param_40, param_41);
         }
-        bool _4873 = c == 0;
-        bool _4880;
-        if (!_4873)
+        bool _5125 = c == 0;
+        bool _5132;
+        if (!_5125)
         {
-            _4880 = s.w == 0;
+            _5132 = s.w == 0;
         }
         else
         {
-            _4880 = _4873;
+            _5132 = _5125;
         }
-        if (_4880)
+        if (_5132)
         {
             discard_fragment();
             return out;
@@ -2075,45 +2182,45 @@ fragment main0_out main0(main0_in in [[stage_in]], const device Instances& insta
     }
     if (k != 255)
     {
-        int param_38 = s.x;
-        int param_39 = k;
-        int param_40 = s.y;
-        int param_41 = k;
-        int param_42 = s.z;
+        int param_42 = s.x;
         int param_43 = k;
-        int param_44 = s.w;
+        int param_44 = s.y;
         int param_45 = k;
-        s = int4(imul8(param_38, param_39), imul8(param_40, param_41), imul8(param_42, param_43), imul8(param_44, param_45));
+        int param_46 = s.z;
+        int param_47 = k;
+        int param_48 = s.w;
+        int param_49 = k;
+        s = int4(imul8(param_42, param_43), imul8(param_44, param_45), imul8(param_46, param_47), imul8(param_48, param_49));
     }
-    bool _4923 = s.w == 0;
-    bool _4932;
-    if (_4923)
+    bool _5175 = s.w == 0;
+    bool _5184;
+    if (_5175)
     {
-        _4932 = all(s.xyz == int3(0));
+        _5184 = all(s.xyz == int3(0));
     }
     else
     {
-        _4932 = _4923;
+        _5184 = _5175;
     }
-    bool _4940;
-    if (_4932)
+    bool _5192;
+    if (_5184)
     {
-        _4940 = ((1u << mode_1) & 27656192u) == 0u;
+        _5192 = ((1u << mode_1) & 27656192u) == 0u;
     }
     else
     {
-        _4940 = _4932;
+        _5192 = _5184;
     }
-    if (_4940)
+    if (_5192)
     {
         discard_fragment();
         return out;
     }
     int4 d = int4((backdrop.read(uint2((px + int2(instances.items[in.inIndex].paint1.zw))), 0) * 255.0) + float4(0.5));
-    uint param_46 = mode_1;
-    int4 param_47 = s;
-    int4 param_48 = d;
-    int4 r = blendPixel(param_46, param_47, param_48);
+    uint param_50 = mode_1;
+    int4 param_51 = s;
+    int4 param_52 = d;
+    int4 r = blendPixel(param_50, param_51, param_52);
     out.outColor = float4((((r * int4(c)) + (d * int4(255 - c))) + int4(127)) / int4(255)) / float4(255.0);
     return out;
 }

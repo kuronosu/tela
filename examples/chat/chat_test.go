@@ -62,6 +62,18 @@ func TestNoDevMessages(t *testing.T) {
 	}
 }
 
+// TestFits is the screen on a narrow window, the list and then a conversation,
+// and with the text at twice its size: no text is cut or lies
+// over another, as `tela verify` asks.
+func TestFits(t *testing.T) {
+	layout := telatest.WithRules("text-clipped", "text-overlap", "target-overlap")
+	narrow := mount(t, 360, windowH)
+	narrow.ExpectAccessible(layout)
+	narrow.Click(maya)
+	narrow.ExpectAccessible(layout)
+	mount(t, windowW, windowH, telatest.TextScale(2)).ExpectAccessible(layout)
+}
+
 // TestGolden is the first screen in light and dark, at scale 1.
 func TestGolden(t *testing.T) {
 	for _, scale := range []float64{1} {
@@ -355,9 +367,16 @@ func TestRebuildsAreNarrow(t *testing.T) {
 	}
 }
 
+// mountPhone opens the screen as on a phone: narrow, and pointed at with a
+// finger.
+func mountPhone(t *testing.T) *telatest.App {
+	t.Helper()
+	return mount(t, 412, 842, telatest.CoarsePointer())
+}
+
 // TestPhoneGolden is the first screen of a phone: the list alone.
 func TestPhoneGolden(t *testing.T) {
-	a := mount(t, 412, 842)
+	a := mountPhone(t)
 	a.ExpectAccessible()
 	a.Golden("chat_phone_x1.png")
 }
@@ -365,7 +384,7 @@ func TestPhoneGolden(t *testing.T) {
 // TestPhoneKeyboard: the keyboard of a phone takes a third of the window. The
 // last message stays in view, unless the user is reading further up.
 func TestPhoneKeyboard(t *testing.T) {
-	a := mount(t, 412, 842)
+	a := mountPhone(t)
 	a.Click(maya)
 	last := message("Maya Chen", "1:58 PM")
 	a.Resize(412, 500)
@@ -381,7 +400,7 @@ func TestPhoneKeyboard(t *testing.T) {
 // TestPhoneNavigation: on a phone a conversation is a screen of its own,
 // which its back button and Escape leave.
 func TestPhoneNavigation(t *testing.T) {
-	a := mount(t, 412, 842)
+	a := mountPhone(t)
 	back := telatest.ByRole("button", "Back to conversations")
 	a.ExpectCount(composer, 0)
 	a.ExpectCount(back, 0)

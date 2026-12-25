@@ -103,7 +103,9 @@ type Decoder interface {
 	// which it decodes and drops). Past the end, the next Read returns
 	// io.EOF. It returns [ErrNotSeekable] for a source that cannot.
 	SeekFrame(frame int64) error
-	// Tags is what the stream says about itself, read when it is opened.
+	// Tags is what the stream says about itself, read when it is opened. A
+	// chained Ogg stream says it again in each of its links: it is that of the
+	// samples that Read gave last.
 	Tags() Tags
 }
 

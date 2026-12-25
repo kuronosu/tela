@@ -97,7 +97,10 @@ func (c *conv) markerGeometry(e *element, st *style, vp viewport, path gfx.Path)
 	}
 	switch e.tag {
 	case "path":
-		d, _ := e.attr("d")
+		d := pathData(e)
+		if !c.addWork(byteWork * len(d)) {
+			return path
+		}
 		return markerPathData(d)
 	case "rect":
 		r, rx, ry, ok := c.rectGeometry(e, st, vp)
@@ -479,7 +482,6 @@ func (c *conv) markerInstances(m *element, k int, segs []markerSeg, strokeWidth 
 	sx, sy := float32(math.Hypot(float64(vbT[0]), float64(vbT[1]))), float32(math.Hypot(float64(vbT[2]), float64(vbT[3])))
 	before := c.spent
 	var content []node
-	c.addWork(m.size)
 	c.under(gfx.Scale(float32(sx*scale), float32(sy*scale)), func() {
 		c.resourceContent(func() { content = c.children(m, mst, vp) })
 	})

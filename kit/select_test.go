@@ -265,8 +265,8 @@ func (c controlledSelect) Build() tela.Node {
 				setV.Set(k)
 			}
 		}},
-		kit.Button{OnClick: func() { setV.Set("blueberry") }, Children: h.Text("Blueberry please")},
-		kit.Button{OnClick: func() { setV.Set("") }, Children: h.Text("Clear")},
+		kit.Button{OnClick: func() { setV.Set("blueberry") }, Text: "Blueberry please"},
+		kit.Button{OnClick: func() { setV.Set("") }, Text: "Clear"},
 	)
 }
 

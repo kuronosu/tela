@@ -196,7 +196,7 @@ func (c controlledTabs) Build() tela.Node {
 				setV.Set(k)
 			}
 		}},
-		kit.Button{Variant: kit.Outline, OnClick: func() { setV.Set("password") }, Children: h.Text("Go to password")},
+		kit.Button{Variant: kit.Outline, OnClick: func() { setV.Set("password") }, Text: "Go to password"},
 	)
 }
 

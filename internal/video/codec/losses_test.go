@@ -43,4 +43,25 @@ func TestLosses(t *testing.T) {
 	if n < patience || n > 2*patience {
 		t.Errorf("a decoder that worked is tried %d times", n)
 	}
+	// The system takes it at the same place every time, after frames: the packet
+	// is to blame.
+	l = Losses{}
+	n = 1
+	for ; n < 1000; n++ {
+		l.Frame(at / 4)
+		l.Frame(at / 2)
+		if !l.Failed(at, true) {
+			break
+		}
+		l.Failed(0, true) // there is none for a while
+	}
+	if n != patience+1 {
+		t.Errorf("a decoder that is taken at the same packet is tried %d times", n)
+	}
+	for i := range 1000 { // and at others it is not
+		l.Frame(at + time.Duration(i))
+		if !l.Failed(at+time.Duration(i+1), true) {
+			t.Fatal("a decoder that is taken at another packet is not tried again")
+		}
+	}
 }

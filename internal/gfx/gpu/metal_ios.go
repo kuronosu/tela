@@ -70,8 +70,8 @@ var metalSources = [mslFunctions]struct{ name, function, source string }{
 
 // The pipelines after those of Pipeline.
 const (
-	metalFilterF16 = PipelineOpaque + 1 + iota // the filter into FormatRGBA16F
-	metalShow                                  // a target into a drawable
+	metalFilterF16 = numPipelines + iota // the filter into FormatRGBA16F
+	metalShow                            // a target into a drawable
 	metalPipelines
 )
 
@@ -88,6 +88,10 @@ var metalPipelineOf = [metalPipelines]struct {
 	metalFilterF16: {mslVertex, mslFilter, metal.RGBA16Float, false},
 	metalShow:      {mslBlitVertex, mslBlit, metal.BGRA8Unorm, false},
 }
+
+// metalSame are the pipelines that draw with that of another: the quad's
+// shader is not compiled again for the kinds that Vulkan has apart.
+var metalSame = map[Pipeline]Pipeline{PipelineImage: PipelineQuad, PipelineShadow: PipelineQuad, PipelineShadowTurned: PipelineQuad}
 
 const (
 	// metalFlight is the number of submissions the GPU may be behind.
@@ -282,13 +286,20 @@ func (d *metalDevice) compile() error {
 	if err != nil {
 		return err
 	}
-	return beside(len(d.pipes), func(i int) (err error) {
+	err = beside(len(d.pipes), func(i int) (err error) {
+		if _, ok := metalSame[Pipeline(i)]; ok {
+			return nil
+		}
 		p := metalPipelineOf[i]
 		if d.pipes[i], err = metal.NewPipeline(d.dev, functions[p.vertex], functions[p.fragment], p.format, p.over); err != nil {
 			return fmt.Errorf("gpu: Metal makes no pipeline of %s and %s: %w", metalSources[p.vertex].name, metalSources[p.fragment].name, err)
 		}
 		return nil
 	})
+	for p, as := range metalSame {
+		d.pipes[p] = d.pipes[as].Retain()
+	}
+	return err
 }
 
 // beside runs f(0) to f(n-1), each on a goroutine, and returns the first of

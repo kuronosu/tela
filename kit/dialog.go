@@ -79,23 +79,26 @@ var iconX = tela.Icon{SVG: `<svg xmlns="http://www.w3.org/2000/svg" width="24" h
 // out.
 //
 //	kit.Dialog{
-//	    Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Edit profile")},
-//	    Title:       h.Text("Edit profile"),
-//	    Description: h.Text("Make changes to your profile here."),
+//	    Trigger:     kit.Button{Variant: kit.Outline, Text: "Edit profile"},
+//	    Title:       "Edit profile",
+//	    Description: "Make changes to your profile here.",
 //	    Children:    form,
-//	    Footer:      kit.Button{Children: h.Text("Save changes")},
+//	    Footer:      kit.Button{Text: "Save changes"},
 //	}
 //
 // The Trigger slot is a [Trigger]: a [Button], or anything made one with
 // [TriggerFunc]. Without a Trigger the dialog is opened from your state:
 //
-//	kit.Dialog{Open: &open, OnOpenChange: setOpen.Set, Title: h.Text("Welcome")}
+//	open := tela.UseValue(false)
+//	kit.Button{Text: "Welcome", OnClick: func() { open.Set(true) }}
+//	kit.Dialog{BindOpen: open, Title: "Welcome"}
 //
 // The panel exists only while the dialog is open, so the state of what is
-// inside it starts afresh each time. Open, DefaultOpen and OnOpenChange are
-// the usual controlled and uncontrolled pair. Close the dialog from inside
-// with a button whose handler asks for it through OnOpenChange, or with
-// the state you control.
+// inside it starts afresh each time. BindOpen binds the open state, and
+// opening builds the dialog and not the component that holds the Value. Open,
+// DefaultOpen and OnOpenChange are the usual controlled and uncontrolled
+// pair. Close the dialog from inside with a button whose handler sets your
+// state.
 //
 // A dialog that asks for a decision and must not close by a press outside
 // is an [AlertDialog].
@@ -106,7 +109,11 @@ type Dialog struct {
 	// Title and Description name and describe the dialog for assistive
 	// technologies and sit in its header. Give a dialog that has no visible
 	// title an AriaLabel.
-	Title, Description tela.Component
+	Title, Description string
+	// TitleContent and DescriptionContent are drawn in place of Title and
+	// Description, for text that is not plain, and name and describe the
+	// dialog as they do.
+	TitleContent, DescriptionContent tela.Component
 	// Children is the content, between the header and the footer.
 	Children tela.Component
 	// Footer is the row of actions at the bottom, usually buttons.
@@ -123,6 +130,10 @@ type Dialog struct {
 	// AriaLabel names a dialog that has no Title.
 	AriaLabel string
 
+	// BindOpen is the open state and its change in one, in place of Open and
+	// OnOpenChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The dialog follows it, whoever changes it.
+	BindOpen tela.Binding[bool]
 	// Open points to the open state of a controlled dialog; nil leaves the
 	// state to the dialog, which starts closed unless DefaultOpen is set.
 	// OnOpenChange is called with the next state when the trigger, Escape,
@@ -171,6 +182,7 @@ func (d Dialog) triggerBusy() bool { return isBusy(d.Trigger) }
 
 // Build returns the trigger and the dialog's portal.
 func (d Dialog) Build() tela.Node {
+	d.Open, d.OnOpenChange = openState("Dialog", d.BindOpen, d.Open, d.OnOpenChange, d.Disabled)
 	s := &UseStyle().Dialog
 	slot := useTriggerSlot()
 	trig := aria.UseOverlayTrigger(aria.OverlayTriggerOptions{
@@ -184,7 +196,7 @@ func (d Dialog) Build() tela.Node {
 	f := i18n.UseFormatter() // the close button follows the locale (ADR-251)
 
 	panel := dialogPanel{
-		style: s, title: d.Title, description: d.Description, children: d.Children, footer: d.Footer,
+		style: s, title: textOr(d.TitleContent, d.Title), description: textOr(d.DescriptionContent, d.Description), children: d.Children, footer: d.Footer,
 		showClose: !d.HideClose, closeIcon: d.CloseIcon, closeLabel: cmp.Or(d.CloseLabel, f.Label("tela.dialog.close")), onClose: trig.Close,
 		class: d.Class, headerClass: d.HeaderClass, titleClass: d.TitleClass, descriptionClass: d.DescriptionClass,
 		footerClass: d.FooterClass, closeClass: d.CloseClass,

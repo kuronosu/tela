@@ -9,10 +9,10 @@ import (
 )
 
 // boardScreen is a board: the canvases, one over the other, and the cards that
-// float over them. It joins when it is mounted.
+// float over them.
 type boardScreen struct {
-	Stage    *stage
-	ID, Name string
+	Stage *stage
+	ID    string
 	// Ask is what asks for a name, over the board, or nil.
 	Ask    tela.Node
 	Rename func() // asks for another one
@@ -20,7 +20,6 @@ type boardScreen struct {
 
 func (b boardScreen) Build() tela.Node {
 	s := b.Stage
-	s.c, s.views = useClient(b.ID, b.Name)
 	// In a browser, two fingers and Ctrl with the wheel are the board's
 	// everywhere, and not the page's.
 	return Div(Role("main"), Class("relative h-screen w-full touch-none overflow-hidden"), OnWheel(s.zoomWheel),
@@ -30,11 +29,7 @@ func (b boardScreen) Build() tela.Node {
 				e.PreventDefault()
 			}
 		}),
-		OnKeyUp(func(e tela.KeyboardEvent) {
-			if e.Key == " " {
-				s.space = false
-			}
-		}),
+		OnKeyUp(s.keyUp),
 		arrival{s, b.ID},
 		Div(Class("absolute inset-0"), Inert(b.Ask != nil), OnWheel(s.wheel),
 			canvases{s},
@@ -50,7 +45,7 @@ func (b boardScreen) Build() tela.Node {
 			selectionBar{s},
 			itemList{s},
 		)),
-		notices{s},
+		notices{State: s.views.State, Note: s.note},
 	)
 }
 
@@ -106,33 +101,13 @@ func (p pad) Build() tela.Node {
 			}),
 			AriaDescription("Press L for a list of the items, which reads, selects and edits them. The arrow keys move the selection, or the board."),
 			OnPointerDown(s.down), OnPointerMove(s.move), OnPointerUp(s.up), OnPointerCancel(s.interrupted),
-			OnPointerLeave(func() {
-				if s.act == nil {
-					s.leave()
-				}
-			}),
-			OnDoubleClick(func(e tela.MouseEvent) {
-				if items := s.selected(); len(items) == 1 && s.tool.Latest() == Select && !s.dragged {
-					s.edit(items[0].ID)
-				}
-			}),
+			OnPointerLeave(s.pointerLeft), OnDoubleClick(s.doubleClick),
 		),
 		// The focus shows in the corner of the rulers: a ring around all of it
 		// would be on the screen most of the time.
 		Div(Class("pointer-events-none absolute top-0 left-0 hidden size-5 bg-ring peer-focus-visible:block")),
 		// What is selected, for who does not see it.
-		Div(Role("status"), Class("sr-only"), TextFn(func() string {
-			picked := s.picked.Get()
-			for id := range picked {
-				if it := s.c.Item(id); it != nil && len(picked) == 1 {
-					return "Selected: " + it.describe()
-				}
-			}
-			if len(picked) == 0 {
-				return ""
-			}
-			return fmt.Sprintf("%d items selected", len(picked))
-		})),
+		Div(Role("status"), Class("sr-only"), TextFn(s.selectedText)),
 	)
 }
 

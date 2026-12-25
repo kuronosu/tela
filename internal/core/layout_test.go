@@ -388,7 +388,7 @@ func TestInspectJSON(t *testing.T) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false) // as tela inspect does
-	if err := enc.Encode(root); err != nil {
+	if err := enc.Encode(root.JSON()); err != nil {
 		t.Fatal(err)
 	}
 	js := buf.Bytes()

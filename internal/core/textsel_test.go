@@ -150,6 +150,22 @@ func TestTextSelKeys(t *testing.T) {
 	}
 }
 
+// A named key on a letter's physical key is not that letter's shortcut: the
+// fourth layer of the Neo layout has Home on A and Insert on C.
+func TestTextSelNamedKeyOnLetter(t *testing.T) {
+	x := newKeys(t, twoParas(), 400, 200)
+	tr := x.tree()
+	x.drag(textAt(t, tr, "a", 0, 0), textAt(t, tr, "a", 5, 0))
+	x.press(platform.KeyHome, platform.CodeKeyA, platform.ModCtrl)
+	if got := tr.SelectedText(); got != "Hello" {
+		t.Errorf("Ctrl+Home on A's key selected %q, want the selection kept", got)
+	}
+	x.press(platform.KeyInsert, platform.CodeKeyC, platform.ModCtrl)
+	if got := x.readClip(); got != "Hello" {
+		t.Errorf("Ctrl+Insert on C's key copied %q", got)
+	}
+}
+
 func TestTextSelNotStarted(t *testing.T) {
 	clicks := 0
 	root := div(Class("p-4 w-96"),

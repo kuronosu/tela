@@ -65,10 +65,10 @@ import (
 	. "github.com/kuronosu/tela/h"
 )
 
-// Counter is the public name; tela.C gives counter its own state and hooks.
-func Counter() tela.Node { return tela.C(counter) }
+// Counter shows a count and a button that adds one.
+type Counter struct{}
 
-func counter() tela.Node {
+func (Counter) Build() tela.Node {
 	count, setCount := tela.UseState(0)
 
 	return Div(Class("flex items-center justify-center h-full bg-stone-200"),
@@ -86,9 +86,9 @@ func counter() tela.Node {
 	)
 }
 
-func main() {
-	tela.Main(tela.App{Title: "Demo", Width: 800, Height: 600, Root: Counter()})
-}
+var App = tela.App{Title: "Demo", Width: 800, Height: 600, Root: Counter{}}
+
+func main() { tela.Main(App) }
 ```
 
 <p align="center">
@@ -115,8 +115,8 @@ tela inspect .                 # the screen as text
 
 ```yaml
 - text: COUNT
-- heading "0" [level=1] [src=main.go:23]
-- button "Increment" [src=main.go:24]
+- heading "0" [level=1] [src=counter.go:18]
+- button "Increment" [src=counter.go:19]
 ```
 
 To try the examples, clone the repository and run
@@ -134,11 +134,11 @@ AppImage, a deb or a flatpak, a zip or an MSIX, a macOS application or a web app
 | [`kit`](docs/wiki/Kit.md) | Ready-made components in the look of shadcn/ui, from buttons to date pickers, that you restyle with data |
 | [`aria`](docs/wiki/Aria.md) | The behavior of components with no look, in React Aria's model: overlays, menus, lists, tabs, positioning |
 | [Text input](docs/wiki/Forms-and-Text-Input.md) and [i18n](docs/wiki/Internationalization.md) | Fields with undo and IME, message catalogs, plurals, dates and numbers, right-to-left layout |
-| [Accessibility](docs/wiki/Accessibility.md) | Screen readers on Linux, Windows and macOS, and checks for contrast, targets and focus |
+| [Accessibility](docs/wiki/Accessibility.md) | Screen readers on every system and in browsers, and checks for contrast, targets and focus |
 | [Windows and desktop](docs/wiki/Windows-and-Desktop.md) | Several windows, custom title bars, dialogs, tray, notifications, menus, shortcuts, deep links, secrets, [updates](docs/wiki/Updates.md) |
 | [Web apps](docs/wiki/Web-Apps.md) | The same app in a browser, pages rendered on the server, and typed calls between the two |
 | [Canvas](docs/wiki/Canvas.md), [icons](docs/wiki/Icons.md), PDF | The browser's 2D drawing API, SVG, printing |
-| [Audio](docs/wiki/Audio.md), [video](docs/wiki/Video.md), [camera](docs/wiki/Camera.md) | Players and recording with HTML's names; the camera in browsers only |
+| [Audio](docs/wiki/Audio.md), [video](docs/wiki/Video.md), [camera](docs/wiki/Camera.md) | Players, recording and photos, with HTML's names |
 | [Testing](docs/wiki/Testing.md) | Mount, click, expect and compare images, without a window |
 
 ## Examples
@@ -184,7 +184,7 @@ macOS, or of the desktop the app runs on:
 
 ```go
 func TestIncrement(t *testing.T) {
-	app := telatest.Mount(t, Counter(), telatest.Size(800, 600))
+	app := telatest.Mount(t, Counter{}, telatest.Size(800, 600))
 
 	app.Click(telatest.ByRole("button", "Increment"))
 
@@ -223,7 +223,8 @@ features and what each system has of them. In short:
   enough for most screens; large glass effects at 2x are not at 60 frames a
   second.
 - **A browser** has no tray, global shortcuts, native menus or place for
-  secrets, and the camera works only there.
+  secrets.
+- **The camera** was never tried on a Mac.
 
 The rest is in [known limitations](docs/LIMITATIONS.md), and what comes next in
 the [roadmap](docs/ROADMAP.md).

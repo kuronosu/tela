@@ -26,7 +26,7 @@ func (DemoWindow) Build() tela.Node {
 	open, setOpen := tela.UseState(false)
 	return Fragment(
 		kit.Button{Variant: kit.Outline, Icon: icons.LayoutGrid, OnClick: func() { setOpen.Set(true) },
-			Children: Text(tr("playground.open", "Open a frameless window"))},
+			Text: tr("playground.open", "Open a frameless window")},
 		If(open, tela.Component(tela.Window{
 			Title: tr("playground.title", "Frameless window"),
 			Width: 560, Height: 420, MinWidth: 380, MinHeight: 300,
@@ -46,7 +46,7 @@ func (demoCard) Build() tela.Node {
 	tr := trFor(f)
 	win := tela.UseWindow()
 	last, setLast := tela.UseState("")
-	showSize, setShowSize := tela.UseState(true)
+	showSize := tela.UseValue(true)
 	card := tela.UseElementRef()
 	size := tela.UseSize(card).Get()
 
@@ -64,7 +64,7 @@ func (demoCard) Build() tela.Node {
 			{Key: "close", Label: tr("playground.close", "Close window"), Shortcut: "Cmd+W"},
 		}},
 		{Key: "view", Label: tr("menubar.view", "View"), Items: []kit.MenuItem[string]{
-			{Kind: kit.MenuCheckbox, Key: "size", Label: tr("playground.showSize", "Show the size"), Checked: &showSize, OnCheckedChange: setShowSize.Set},
+			{Kind: kit.MenuCheckbox, Key: "size", Label: tr("playground.showSize", "Show the size"), BindChecked: showSize},
 			{Key: "reload", Label: tr("menubar.reload", "Reload"), Shortcut: "Cmd+R"},
 		}},
 		{Key: "help", Label: tr("playground.help", "Help"), Items: []kit.MenuItem[string]{
@@ -76,7 +76,7 @@ func (demoCard) Build() tela.Node {
 		kit.TitleBar{
 			Variant: kit.Plain, Class: "border-b border-border bg-muted/40",
 			Leading: ic(icons.LayoutGrid, "size-4 text-primary"),
-			Title:   Text(tr("playground.title", "Frameless window")),
+			Title:   tr("playground.title", "Frameless window"),
 		},
 		Div(Class("border-b border-border px-2 py-1"),
 			kit.Menubar[string]{
@@ -94,7 +94,7 @@ func (demoCard) Build() tela.Node {
 		Div(Class("flex min-h-0 flex-1 flex-col justify-center gap-3 p-6 text-sm"),
 			P(Text(tr("playground.keys", "Press F10 or Alt: the menu bar takes the focus. F10 or Escape gives it back."))),
 			P(Class("text-muted-foreground"), Text(tr("playground.edges", "Drag the title bar to move the window, and its edges or corners to resize it."))),
-			If(showSize, P(Class("font-medium tabular-nums"), TestID("playground-size"),
+			If(showSize.Get(), P(Class("font-medium tabular-nums"), TestID("playground-size"),
 				Text(tr("playground.size", "Size: {width} × {height}", "width", f.Number(float64(size.Width)), "height", f.Number(float64(size.Height)))))),
 			chose(tr, barName(f, menus, last), tr("playground.pick", "Choose something from the menus.")),
 		),

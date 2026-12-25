@@ -313,3 +313,40 @@ func TestOptionalServicesAcrossReloads(t *testing.T) {
 	cc.Close()
 	is("after a crash", false, false, 0, 0)
 }
+
+// TestPointerLockForwarded: the active build locks the real window's pointer
+// and gets its motion, and the lock ends with the build.
+func TestPointerLockForwarded(t *testing.T) {
+	p := newPair(t, HostOptions{}, headless.Options{})
+	a := p.dial("a").start()
+	w := a.newWindow(platform.WindowOptions{Size: platform.Size{W: 100, H: 100}})
+	a.configured()
+	hw := p.window(0)
+	waitFrame(t, hw, "first frame", a.presentNow(w, 1, nil))
+	lock := func(locked bool) {
+		t.Helper()
+		a.ui(w.(platform.PointerLockWindow).LockPointer)
+		if e := a.waitEvent("the answer", isType[platform.PointerLockEvent]).(platform.PointerLockEvent); e.Locked != locked {
+			t.Fatalf("locked %v, want %v", e.Locked, locked)
+		}
+		a.take()
+	}
+	lock(false) // without the focus
+	hw.SetFocused(true)
+	a.waitEvent("focus", isType[platform.FocusEvent])
+	lock(true)
+	hw.Inject(platform.PointerEvent{Action: platform.PointerMove, Motion: platform.Point{X: 3, Y: -4}})
+	if e := a.waitEvent("the move", isType[platform.PointerEvent]).(platform.PointerEvent); e.Motion != (platform.Point{X: 3, Y: -4}) {
+		t.Errorf("motion %v", e.Motion)
+	}
+	a.ui(w.(platform.PointerLockWindow).UnlockPointer)
+	waitFor(t, "the end", func() bool { return !hw.PointerLocked() })
+	lock(true)
+	hw.EndPointerLock()
+	a.waitEvent("the system's end", isType[platform.PointerLockEvent])
+	a.take()
+	lock(true)
+	a.b.Quit()
+	<-p.child(0).Done()
+	waitFor(t, "the end of the build", func() bool { return !hw.PointerLocked() })
+}

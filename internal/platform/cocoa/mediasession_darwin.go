@@ -5,6 +5,7 @@ package cocoa
 import (
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/kuronosu/tela/internal/darwin"
@@ -28,6 +29,8 @@ import (
 //   - A command is shown and sent while it is enabled and has a target.
 //     The system gives the skip commands an interval of its own, and may
 //     show them in the place of the next and previous ones.
+//   - The shuffle and repeat commands have the mode that the controls show, as
+//     a property of theirs.
 //   - The handlers' thread is not documented: they read the event, and the
 //     rest is done on the main thread (onMain).
 //
@@ -87,6 +90,13 @@ func infoCenter() darwin.ID {
 	return darwin.SendClass(darwin.GetClass("MPNowPlayingInfoCenter"), darwin.Sel("defaultCenter"))
 }
 
+func commandCenter() darwin.ID {
+	return darwin.SendClass(darwin.GetClass("MPRemoteCommandCenter"), darwin.Sel("sharedCommandCenter"))
+}
+
+// repeatTypes is the MPRepeatType of each MediaRepeat.
+var repeatTypes = [...]int{platform.MediaRepeatOff: darwin.MPRepeatTypeOff, platform.MediaRepeatOne: darwin.MPRepeatTypeOne, platform.MediaRepeatAll: darwin.MPRepeatTypeAll}
+
 // end takes the session away.
 func (m *mediaCenter) end() {
 	pool := darwin.PoolPush()
@@ -116,11 +126,20 @@ func (m *mediaCenter) update(s *platform.MediaSession) {
 			darwin.Send(cmd.command, darwin.Sel("setEnabled:"), s.Can(cmd.can))
 		}
 	}
+	if c&platform.MediaModes != 0 {
+		shuffle := darwin.MPShuffleTypeOff
+		if s.Shuffle {
+			shuffle = darwin.MPShuffleTypeItems
+		}
+		center := commandCenter()
+		darwin.Send(darwin.Send(center, darwin.Sel("changeShuffleModeCommand")), darwin.Sel("setCurrentShuffleType:"), shuffle)
+		darwin.Send(darwin.Send(center, darwin.Sel("changeRepeatModeCommand")), darwin.Sel("setCurrentRepeatType:"), repeatTypes[s.Repeat])
+	}
 	if c&platform.MediaArtwork != 0 {
 		darwin.Release(m.artwork)
 		m.artwork = newArtwork(s.Artwork)
 	}
-	if c&^(platform.MediaActions|platform.MediaVolume|platform.MediaAppName) != 0 {
+	if c&^(platform.MediaActions|platform.MediaVolume|platform.MediaAppName|platform.MediaModes) != 0 {
 		darwin.Send(infoCenter(), darwin.Sel("setNowPlayingInfo:"), m.info(now))
 	}
 	if c&platform.MediaStateChange != 0 {
@@ -188,13 +207,15 @@ func newImage(p []byte) darwin.ID {
 
 // addCommands gives the command center its handlers.
 func (m *mediaCenter) addCommands() {
-	center := darwin.SendClass(darwin.GetClass("MPRemoteCommandCenter"), darwin.Sel("sharedCommandCenter"))
-	add := func(property string, can platform.MediaAction, event func(v float64) (platform.MediaSessionEvent, bool), value string) {
+	center := commandCenter()
+	// value reads what event needs of the command's event, on the thread of the
+	// handler; it may be nil.
+	add := func(property string, can platform.MediaAction, event func(v float64) (platform.MediaSessionEvent, bool), value func(e darwin.ID) float64) {
 		cmd := darwin.Send(center, darwin.Sel(property))
 		block := darwin.NewBlock(func(_ darwin.Block, e darwin.ID) int {
 			v := 0.0
-			if value != "" {
-				v = darwin.SendFloat(e, darwin.Sel(value))
+			if value != nil {
+				v = value(e)
 			}
 			m.b.onMain(func() {
 				if m.b.desk.media != m || m.s == nil {
@@ -210,7 +231,13 @@ func (m *mediaCenter) addCommands() {
 		m.commands = append(m.commands, mediaCommand{property, cmd, block, target, can})
 	}
 	action := func(property string, a, can platform.MediaAction) {
-		add(property, can, func(float64) (platform.MediaSessionEvent, bool) { return m.s.Event(a) }, "")
+		add(property, can, func(float64) (platform.MediaSessionEvent, bool) { return m.s.Event(a) }, nil)
+	}
+	seconds := func(property string) func(darwin.ID) float64 {
+		return func(e darwin.ID) float64 { return darwin.SendFloat(e, darwin.Sel(property)) }
+	}
+	mode := func(property string) func(darwin.ID) float64 { // an NSInteger
+		return func(e darwin.ID) float64 { return float64(darwin.SendInt(e, darwin.Sel(property))) }
 	}
 	action("playCommand", platform.MediaPlay, platform.MediaPlay|platform.MediaToggle)
 	action("pauseCommand", platform.MediaPause, platform.MediaPause|platform.MediaToggle)
@@ -223,13 +250,24 @@ func (m *mediaCenter) addCommands() {
 			e, ok := m.s.Event(a)
 			e.Offset = max(mediaSeconds(v), 0)
 			return e, ok
-		}, "interval") // of an MPSkipIntervalCommandEvent
+		}, seconds("interval")) // of an MPSkipIntervalCommandEvent
 	}
 	skip("skipForwardCommand", platform.MediaSeekForward)
 	skip("skipBackwardCommand", platform.MediaSeekBackward)
 	add("changePlaybackPositionCommand", platform.MediaSeekTo|platform.MediaSeekForward|platform.MediaSeekBackward,
 		func(v float64) (platform.MediaSessionEvent, bool) { return m.s.SeekTo(mediaSeconds(v), m.b.Now()) },
-		"positionTime") // of an MPChangePlaybackPositionCommandEvent
+		seconds("positionTime")) // of an MPChangePlaybackPositionCommandEvent
+	add("changeShuffleModeCommand", platform.MediaSetShuffle, func(v float64) (platform.MediaSessionEvent, bool) {
+		e, ok := m.s.Event(platform.MediaSetShuffle)
+		e.Shuffle = int(v) != darwin.MPShuffleTypeOff
+		return e, ok
+	}, mode("shuffleType")) // of an MPChangeShuffleModeCommandEvent
+	add("changeRepeatModeCommand", platform.MediaSetRepeat, func(v float64) (platform.MediaSessionEvent, bool) {
+		e, ok := m.s.Event(platform.MediaSetRepeat)
+		i := slices.Index(repeatTypes[:], int(v))
+		e.Repeat = platform.MediaRepeat(max(i, 0))
+		return e, ok && i >= 0
+	}, mode("repeatType")) // of an MPChangeRepeatModeCommandEvent
 }
 
 // mediaSeconds converts an NSTimeInterval, 0 for one out of range.

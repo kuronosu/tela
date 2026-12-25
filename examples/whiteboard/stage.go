@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -9,8 +8,9 @@ import (
 	"github.com/kuronosu/tela"
 )
 
-// stage is what the person at this screen sees of a board and does with it. It
-// outlives the Client, which is of one name. All of it is for the UI thread.
+// stage is what the person at this screen sees of a board and does with it,
+// over the Client that has the board. Views read its Values and call its
+// methods. All of it is for the UI thread.
 //
 // What changes while someone draws, pans or zooms is in Values that the canvases
 // read, so no component builds for it.
@@ -28,8 +28,8 @@ type stage struct {
 	erased  *tela.Value[map[string]bool] // under the eraser, until it is lifted
 	editing *tela.Value[string]          // the ID of the item whose text is being written
 	cursor  *tela.Value[string]          // the class of the pointer's look over a handle
-	note    *tela.Value[string]          // what to tell the person
 	listing *tela.Value[bool]            // the list of items is open
+	note    notice
 
 	pad    tela.ElementRef // the board as an element: it has the pointer and the focus
 	window tela.WindowHandle
@@ -41,7 +41,7 @@ type stage struct {
 	last  string
 	wrote bool // something, since the editor opened
 
-	// Of the pointer: see tools.go.
+	// Of the pointer: see pointer.go.
 	act      *action
 	by       int // the pointer that acts
 	from     pt  // where it was pressed
@@ -54,15 +54,19 @@ type stage struct {
 	hovering bool
 }
 
-func useStage() *stage {
+// useStage joins a board, for as long as the component is there, and makes what
+// is done with it. Give the component a key with the board: a stage is of one.
+func useStage(board, name string) *stage {
+	c, views := useClient(board, name)
 	view, drawn := tela.UseValue(View{}), tela.UseValue(sheet{})
 	tool, tone, filled := tela.UseValue(Select), tela.UseValue(Plain), tela.UseValue(false)
 	picked, marquee, erased := tela.UseValue(map[string]bool(nil)), tela.UseValue(Box{}), tela.UseValue(map[string]bool(nil))
-	editing, cursor, note, listing := tela.UseValue(""), tela.UseValue(""), tela.UseValue(""), tela.UseValue(false)
+	editing, cursor, listing := tela.UseValue(""), tela.UseValue(""), tela.UseValue(false)
+	note := useNotice()
 	pad, window := tela.UseElementRef(), tela.UseWindow()
 	return tela.UseOnce(func() *stage {
-		return &stage{view: view, drawn: drawn, tool: tool, tone: tone, filled: filled, picked: picked, marquee: marquee, erased: erased,
-			editing: editing, cursor: cursor, note: note, listing: listing, pad: pad, window: window, paint: newPainter()}
+		return &stage{c: c, views: views, view: view, drawn: drawn, tool: tool, tone: tone, filled: filled, picked: picked, marquee: marquee, erased: erased,
+			editing: editing, cursor: cursor, listing: listing, note: note, pad: pad, window: window, paint: newPainter()}
 	})
 }
 
@@ -223,12 +227,17 @@ func (s *stage) show(b Box) {
 	s.look(v)
 }
 
-// goTo centers the view on where someone points.
-func (s *stage) goTo(who Person) {
-	w, h := s.size()
-	v := s.view.Latest()
-	at := v.screen(pt{who.X, who.Y})
-	s.look(v.pan(pt{w/2 - at.X, h/2 - at.Y}))
+// goTo centers the view on where someone points now, which no build has: who
+// only moves builds nothing.
+func (s *stage) goTo(person int) {
+	for _, who := range s.c.Others() {
+		if who.ID == person {
+			w, h := s.size()
+			v := s.view.Latest()
+			at := v.screen(pt{who.X, who.Y})
+			s.look(v.pan(pt{w/2 - at.X, h/2 - at.Y}))
+		}
+	}
 }
 
 // ---- The selection.
@@ -267,6 +276,20 @@ func (s *stage) use(t Tool) {
 	}
 }
 
+// toggleFilled says whether the next shapes are filled.
+func (s *stage) toggleFilled() { s.filled.Update(func(on bool) bool { return !on }) }
+
+// ---- The list of items.
+
+func (s *stage) showList() { s.listing.Set(true) }
+
+func (s *stage) toggleList() { s.listing.Update(func(on bool) bool { return !on }) }
+
+func (s *stage) closeList() {
+	s.listing.Set(false)
+	s.pad.Focus()
+}
+
 // ---- The changes. All go through do, which tells why one cannot be.
 
 // do makes a change. What it is called says when it goes on with the last one;
@@ -288,7 +311,7 @@ func (s *stage) done(what string, err error) {
 	s.last = what
 	if err != nil {
 		s.last = ""
-		s.note.Set(err.Error())
+		s.note.say(err.Error())
 	}
 }
 
@@ -312,6 +335,9 @@ func (s *stage) change(what string, props Props, f func(i int, it *Item)) {
 	}
 	s.do(what, ops...)
 }
+
+// rename gives the board another name.
+func (s *stage) rename(title string) { s.do("", Op{Do: Rename, Item: Item{Text: title}}) }
 
 func (s *stage) remove() {
 	var ops []Op
@@ -439,36 +465,4 @@ func (s *stage) endEdit() {
 	}
 	s.last = ""
 	s.pad.Focus()
-}
-
-// ---- What a screen reader says of the board.
-
-func kindName(k Kind) string {
-	switch k {
-	case KindPen:
-		return "stroke"
-	case KindRect:
-		return "rectangle"
-	}
-	return string(k)
-}
-
-// describe says what an item is, in a few words.
-func (it *Item) describe() string {
-	name := kindName(it.Kind)
-	name = strings.ToUpper(name[:1]) + name[1:]
-	if it.Tone != Plain {
-		name += ", " + toneNames[it.Tone]
-	}
-	if text := strings.Join(strings.Fields(it.Text), " "); text != "" {
-		return name + ": " + text
-	}
-	return name
-}
-
-func plural(n int, one string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return fmt.Sprintf("%d %ss", n, one)
 }

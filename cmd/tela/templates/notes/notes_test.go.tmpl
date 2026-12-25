@@ -96,10 +96,10 @@ func mountApp(t *testing.T, app tela.App, look kit.Variant, opts ...telatest.Opt
 	}
 	opts = append([]telatest.Option{telatest.Size(windowW, windowH), telatest.PlatformKeys(keys)}, opts...)
 	// The library is read off the UI thread (tela.UseAsync), which settling
-	// waits for. The stored tokens are too, by oauth.UseSession on a
-	// tela.UseGo goroutine, which settling does not wait for: on a busy
-	// machine a snapshot could be taken before the account card was there,
-	// so the mount waits for the goroutines.
+	// waits for. After a sign-in the stored tokens are too, by
+	// oauth.UseSession on a tela.UseGo goroutine, which settling does not
+	// wait for: on a busy machine a snapshot could be taken before the
+	// account card was there, so the mount waits for the goroutines.
 	a := telatest.MountApp(t, app, opts...)
 	waitGoroutines(t, a)
 	return a
@@ -190,6 +190,37 @@ func TestNoDevMessages(t *testing.T) {
 		mount(t, telatest.Size(s[0], s[1]))
 	}
 	mount(t, telatest.Dark())
+}
+
+// TestAccessible is every screen as `tela verify` tries them: in both schemes
+// and with every accent, in a window as wide as a phone and with the text at
+// twice its size.
+func TestAccessible(t *testing.T) {
+	sandbox(t)
+	screen := func(root tela.Component, opts ...telatest.Option) *telatest.App {
+		app := appFor(kit.GNOME)
+		app.Root, app.MinWidth, app.MinHeight = root, 0, 0
+		return mountApp(t, app, kit.GNOME, opts...)
+	}
+	roots := []tela.Component{Notes{Preview: true}, Notes{Overview: true, Preview: true}}
+	for _, s := range sections {
+		roots = append(roots, Preferences{Tab: s.ID})
+	}
+	layout := telatest.WithRules("text-clipped", "text-overlap", "target-overlap")
+	for _, root := range roots {
+		size := telatest.Size(windowW, windowH)
+		if _, ok := root.(Preferences); ok {
+			size = telatest.Size(540, 440)
+		}
+		screen(root, size).ExpectAccessible()
+		screen(root, size, telatest.Dark()).ExpectAccessible()
+		screen(root, size, telatest.TextScale(2)).ExpectAccessible(layout)
+		screen(root, telatest.Size(360, windowH)).ExpectAccessible(layout)
+	}
+	for _, a := range accents {
+		setSetting(t, keyAccent, a.Name)
+		screen(roots[0]).ExpectAccessible(telatest.WithRules("color-contrast"))
+	}
 }
 
 // A frameless window: the title bar is the app's, with drag regions and
@@ -570,7 +601,7 @@ func TestPreferencesWindow(t *testing.T) {
 		t.Errorf("wordWrap in the settings store = %v, want false", stored)
 	}
 	prefs.Click(telatest.ByRole("radio", "Large"))
-	a.ExpectCount(editor.Filter(telatest.HasClass("text-[18px]")), 1)
+	a.ExpectCount(editor.Filter(telatest.HasClass("text-[1.125rem]")), 1)
 	prefs.Click(telatest.ByRole("radio", "Loose"))
 	a.ExpectCount(editor.Filter(telatest.HasClass("leading-loose")), 1)
 
@@ -612,7 +643,7 @@ func TestSettingsSurviveARestart(t *testing.T) {
 	prefs.Expect(telatest.ByRole("switch", "Notify when a file is saved"), telatest.Checked(false))
 	prefs.Click(telatest.ByRole("button", "Editor"))
 	prefs.Expect(telatest.ByRole("radio", "Small"), telatest.Checked(true))
-	b.ExpectCount(editor.Filter(telatest.HasClass("text-[13px]")), 1)
+	b.ExpectCount(editor.Filter(telatest.HasClass("text-[0.8125rem]")), 1)
 }
 
 // The Preferences window opens where it was closed.

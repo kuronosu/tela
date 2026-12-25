@@ -123,6 +123,8 @@ func TestKeyFrames(t *testing.T) {
 	}
 }
 
+// Run this one and those of the containers with -fuzzminimizetime 2s: the fuzzer stalls
+// while it makes a large input smaller.
 func FuzzOpen(f *testing.F) {
 	for _, file := range files {
 		if b, err := os.ReadFile(file.path); err == nil {

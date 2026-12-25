@@ -22,8 +22,8 @@
 //	    })
 //	}
 //
-// A screen shows it with a hook, [UseQuery] or [UseMutation], and anything else
-// calls it: notes, err := ListNotes(ctx, Filter{}).
+// A screen shows it with a hook, [UseQuery], [UseMutation] or [UseStream], and
+// anything else calls it: notes, err := ListNotes(ctx, Filter{}).
 //
 // # Where a call goes
 //

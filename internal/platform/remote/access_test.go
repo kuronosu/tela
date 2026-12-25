@@ -10,6 +10,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/headless"
+	"github.com/kuronosu/tela/internal/platform/platformtest"
 )
 
 // TestAccessUpdateRoundTrip: an update with every field set, and random
@@ -30,14 +31,16 @@ func TestAccessUpdateRoundTrip(t *testing.T) {
 	}
 	full := platform.AccessUpdate{Root: 1, Focus: 3, Nodes: []platform.AccessNode{
 		{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{3}},
-		{ID: 3, Role: "slider", Name: "Volume", Description: "d", Value: "40", Text: "t", URL: "u", Placeholder: "p", KeyShortcuts: "Control+V", Language: "es",
+		{ID: 3, Role: "slider", Name: "Volume", Description: "d", Value: "40", Text: "t", URL: "u", Placeholder: "p", KeyShortcuts: "Control+V", AutomationID: "volume", Language: "es",
 			Range:  platform.AccessRange{Now: 40, Min: -1.5, Max: 100, HasNow: true, HasMin: true, HasMax: true},
 			States: platform.AccessFocused | platform.AccessInline, Checked: platform.ToggleMixed, Pressed: platform.ToggleTrue,
 			Selected: platform.ToggleFalse, Expanded: platform.ToggleTrue, Actions: platform.AccessActionsOf(platform.AccessActionIncrement),
-			Level: 2, PosInSet: 3, SetSize: -1, RowCount: 7, RowIndex: 2, Scroll: platform.AccessScroll{X: 1, Y: 2, MaxX: 3, MaxY: 4.5}, Sort: "ascending", Current: "page", HasPopup: "menu",
+			Level: 2, PosInSet: 3, SetSize: -1, RowCount: 7, RowIndex: 2, Sort: "ascending", Current: "page", HasPopup: "menu",
 			Orientation: "vertical", AutoComplete: "both", Live: "assertive", LiveRoot: 3, Controls: 9, ActiveDescendant: 10,
 			LabelledBy: []platform.AccessID{4, 5}, DescribedBy: 6, ErrorMessage: 7,
-			Selection: platform.AccessSelection{Anchor: 4, Focus: 1}, HasSelection: true, Bounds: platform.Rect{X: -3, Y: 4.5, W: 10, H: 20}},
+			Selection: platform.AccessSelection{Anchor: 4, Focus: 1}, HasSelection: true,
+			Scroll: platform.AccessScroll{X: 1, Y: 2, ViewW: 3, ViewH: 4, ContentW: 5, ContentH: 6}, Bounds: platform.Rect{X: -3, Y: 4.5, W: 10, H: 20},
+			Scroller: 1, Origin: platform.Point{X: -1.5, Y: 7}},
 	}, Announcements: []platform.Announcement{{Text: "Saved", Assertive: true}, {Text: "Polite"}}}
 	if got := trip(full); !reflect.DeepEqual(got, full) {
 		t.Errorf("round trip\n got %+v\nwant %+v", got, full)
@@ -83,13 +86,13 @@ func TestAccessUpdateRoundTrip(t *testing.T) {
 }
 
 // accessUpdate is a small tree: a root with buttons named names, IDs from
-// 2.
+// 2, in its content.
 func accessUpdate(names ...string) platform.AccessUpdate {
 	u := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{{ID: 1, Kind: platform.AccessRoot}}}
 	for i, n := range names {
 		id := platform.AccessID(i + 2)
 		u.Nodes[0].Children = append(u.Nodes[0].Children, id)
-		u.Nodes = append(u.Nodes, platform.AccessNode{ID: id, Role: "button", Name: n})
+		u.Nodes = append(u.Nodes, platform.AccessNode{ID: id, Role: "button", Name: n, Scroller: 1})
 	}
 	return u
 }
@@ -97,8 +100,8 @@ func accessUpdate(names ...string) platform.AccessUpdate {
 // TestAccessibilityForwarded: the host's bridge activation reaches the
 // active child, its updates reach the real window with the child's
 // serial in their IDs, actions come back with the child's IDs; a reload
-// is activated at its promotion and replaces the tree, and the outgoing
-// build's actions and updates are dropped.
+// is activated at its promotion and takes the tree over, and the outgoing
+// build's updates and the actions on its nodes that are gone are dropped.
 func TestAccessibilityForwarded(t *testing.T) {
 	release, started := make(chan struct{}), make(chan struct{})
 	var once sync.Once
@@ -149,7 +152,7 @@ func TestAccessibilityForwarded(t *testing.T) {
 	if tree.Root() != sa|1 || tree.Len() != 3 {
 		t.Fatalf("real window's tree: root %#x, %d nodes", tree.Root(), tree.Len())
 	}
-	if n, ok := tree.Node(sa | 3); !ok || n.Name != "Cancel" {
+	if n, ok := tree.Node(sa | 3); !ok || n.Name != "Cancel" || n.Scroller != sa|1 {
 		t.Errorf("node %#x: %+v", sa|3, n)
 	}
 	for _, e := range p.settled(a) {
@@ -163,13 +166,13 @@ func TestAccessibilityForwarded(t *testing.T) {
 	}
 
 	// A reload: pending, it is not told; at its promotion it is, and its
-	// tree replaces the old one.
+	// tree takes the old one's place.
 	p.ui(p.host.Freeze)
 	b := p.dial("b").start()
 	wb := b.newWindow(platform.WindowOptions{Title: "a11y"})
 	cb := p.child(1)
 	b.configured()
-	hw.Inject(platform.AccessActionEvent{Node: sa | 2, Action: platform.AccessActionDefault}) // frozen: dropped
+	hw.Inject(platform.AccessActionEvent{Node: sa | 2, Action: platform.AccessActionDefault}) // frozen: it waits, for nothing
 	b.waitEvent("B's frame", isType[platform.FrameEvent])
 	b.presentNow(wb, 1, nil)
 	waitChan(t, cb.FirstFrame(), "B's first frame")
@@ -185,9 +188,9 @@ func TestAccessibilityForwarded(t *testing.T) {
 	a.ui(func() { wa.SetAccessibility(accessUpdate("Stale")) }) // detached: dropped
 	b.ui(func() { wb.SetAccessibility(accessUpdate("Reloaded")) })
 	const sb = platform.AccessID(2) << accessShift
-	waitFor(t, "B's tree", func() bool { return hw.AccessTree().Root() == sb|1 })
-	if tree := hw.AccessTree(); tree.Len() != 2 {
-		t.Errorf("after the reload's update: %v", tree)
+	waitFor(t, "B's tree", func() bool { return hw.AccessTree().Len() == 2 })
+	if tree := hw.AccessTree(); tree.Root() != sa|1 {
+		t.Errorf("the reload has another root: %#x", tree.Root())
 	} else if n, _ := tree.Node(sb | 2); n.Name != "Reloaded" {
 		t.Errorf("B's button %+v", n)
 	}
@@ -272,4 +275,27 @@ func randomLayout(r *rand.Rand, n *platform.AccessNode) *platform.AccessTextLayo
 		lines, chars = append(lines, ln), append(chars, cs)
 	}
 	return platform.FixedAccessText(lines, chars)
+}
+
+// BenchmarkAccessNotch writes and reads a wheel notch over a list of 8,600
+// nodes, as tela dev does.
+func BenchmarkAccessNotch(b *testing.B) {
+	l := platformtest.NewAccessList(1428)
+	b.ReportAllocs()
+	size := 0
+	for b.Loop() {
+		b.StopTimer()
+		u := l.Notch()
+		b.StartTimer()
+		e := newMsg(msgSetAccessibility)
+		e.accessUpdate(&u)
+		buf := e.bytes()
+		size = len(buf)
+		d := &dec{b: buf[5:]}
+		d.accessUpdate()
+		if err := d.end(); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportMetric(float64(size), "bytes/op")
 }

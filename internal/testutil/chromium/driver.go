@@ -54,6 +54,8 @@ type Page struct {
 	ws   *wsConn
 	next int
 	port string // of the browser's DevTools
+	// opened has a line for each link given to the desktop.
+	opened string
 
 	mu      sync.Mutex
 	replies map[int]chan reply
@@ -67,6 +69,13 @@ type Page struct {
 type reply struct {
 	Result json.RawMessage
 	Error  *struct{ Message string }
+}
+
+// Opened returns what the browser gave to the desktop to open (a mailto: link),
+// one a line, which opens nothing there.
+func (p *Page) Opened() string {
+	b, _ := os.ReadFile(p.opened)
+	return string(b)
 }
 
 // Launch starts Chromium with an empty profile and returns its first tab.
@@ -95,10 +104,24 @@ func Launch(t testing.TB, o Options) *Page {
 		args = append(args, gpuFlags...)
 	}
 	cmd := exec.Command(bin, append(args, "about:blank")...)
+	// A link that leaves the browser (mailto:) goes to the desktop through
+	// these programs, and would open the mail of whoever runs the tests.
+	helpers := filepath.Join(profile, "bin")
+	if err := os.Mkdir(helpers, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	opened := filepath.Join(profile, "opened")
+	for _, name := range []string{"xdg-open", "xdg-email"} {
+		script := fmt.Sprintf("#!/bin/sh\necho \"$@\" >> '%s'\n", opened)
+		if err := os.WriteFile(filepath.Join(helpers, name), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd.Env = append(os.Environ(), "PATH="+helpers+string(os.PathListSeparator)+os.Getenv("PATH"))
 	if o.GPU != "" && o.GPU != "any" {
 		// The browser composes the page and draws for it with one GPU: the
 		// Vulkan loader hides the others.
-		cmd.Env = append(os.Environ(), "VK_LOADER_VENDOR_ID_FILTER="+o.GPU)
+		cmd.Env = append(cmd.Env, "VK_LOADER_VENDOR_ID_FILTER="+o.GPU)
 	}
 	cmd.Stdout, cmd.Stderr = nil, nil
 	if err := cmd.Start(); err != nil {
@@ -106,7 +129,7 @@ func Launch(t testing.TB, o Options) *Page {
 	}
 	done := make(chan struct{})
 	go func() { _ = cmd.Wait(); close(done) }()
-	p := &Page{t: t, replies: map[int]chan reply{}}
+	p := &Page{t: t, replies: map[int]chan reply{}, opened: opened}
 	t.Cleanup(func() {
 		if p.ws != nil {
 			_ = p.ws.write(wsText, []byte(`{"id":1000000,"method":"Browser.close"}`))

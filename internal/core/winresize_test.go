@@ -229,9 +229,10 @@ func TestWindowResizePortalHolesVisits(t *testing.T) {
 	// The grid (its 200 cells skipped), the floating box's wrapper (its
 	// bounds are unbounded: a child in another scroll space) and the
 	// floating box (its 2 children skipped), the toast viewport and its 4
-	// toasts.
-	if n := tr.reg.holeVisits; n != 8 {
-		t.Errorf("%d elements visited, want 8", n)
+	// toasts: 8. And of the root's content, the wrapper, the card, its drag
+	// area and the anchor.
+	if n := tr.reg.holeVisits; n != 12 {
+		t.Errorf("%d elements visited, want 12", n)
 	}
 	setOver(true)
 	x.drain()
@@ -239,5 +240,60 @@ func TestWindowResizePortalHolesVisits(t *testing.T) {
 	hole := platform.HitRegion{Kind: platform.HitClient, Rect: platform.Rect{X: 200, Y: 15, W: 80, H: 30}}
 	if n := len(got); n != 14 || got[n-1] != hole {
 		t.Errorf("hit regions %v, want the card's 13 then %v", got, hole)
+	}
+}
+
+// What takes the pointer in the root's content over the band or the title
+// bar of an element that it is not in takes the press there, as the portals'
+// content does; what only shows does not, nor what is under the card, inside
+// it or around it.
+func TestContentOverWindowRegions(t *testing.T) {
+	var clicks int
+	click := On("click", func(MouseEvent) { clicks++ })
+	x := newWinHarness(t, Options{Window: WindowSpec{Frameless: true}, Root: div(Class("relative w-full h-full"), TabIndex(-1),
+		button(Class("absolute left-[180px] top-[0px] w-[20px] h-[30px]"), click), // under the card
+		div(Class("absolute left-[20px] top-[130px] w-[200px] h-[20px]"), WindowDrag(),
+			button(Class("w-[20px] h-[20px]"), click), // in a drag area, over the band below
+		),
+		div(Class("absolute left-[20px] top-[10px] w-[200px] h-[100px]"), WindowResize(),
+			div(Class("h-8"), WindowDrag()),
+			button(Class("absolute z-10 left-[60px] top-[0px] w-[20px] h-[8px]"), click), // in it: the band wins
+		),
+		div(Class("absolute -z-10 left-[20px] top-[130px] w-[200px] h-[50px]"), WindowResize()),
+		div(Class("absolute z-10 left-[40px] top-[0px] w-[30px] h-[30px]")), // only shows
+		div(Class("absolute z-10 left-[100px] top-[0px]"),
+			button(Class("block w-[30px] h-[30px]"), click),
+		),
+		div(Class("absolute z-10 left-[200px] top-[50px] w-[40px] h-[20px]"), WindowNoDrag(),
+			div(Class("w-full h-[10px]"), WindowDrag()),
+		),
+	)})
+	main := x.windows()[0]
+	for _, c := range []struct {
+		what string
+		x, y float32
+		want platform.HitKind
+	}{
+		{"the button over the band", 110, 12, platform.HitClient},
+		{"the button over the title bar", 110, 25, platform.HitClient},
+		{"the band beside it", 140, 12, platform.HitResizeTop},
+		{"the title bar beside it", 140, 25, platform.HitCaption},
+		{"the button under the card", 190, 12, platform.HitResizeTop},
+		{"the button in the card", 90, 12, platform.HitResizeTop},
+		{"the box that only shows", 50, 12, platform.HitResizeTop},
+		{"the button in a drag area over a band", 30, 132, platform.HitClient},
+		{"the WindowNoDrag panel", 217, 65, platform.HitClient},
+		{"the drag area of that panel", 217, 55, platform.HitCaption},
+		{"the band below that panel", 217, 80, platform.HitResizeRight},
+	} {
+		if k := platform.HitTest(main.HitRegions(), platform.Point{X: c.x, Y: c.y}); k != c.want {
+			t.Errorf("%s is %v, want %v", c.what, k, c.want)
+		}
+	}
+	main.Inject(down(110, 12))
+	main.Inject(up(110, 12))
+	x.drain()
+	if clicks != 1 || len(main.ResizeStarts()) != 0 {
+		t.Errorf("%d clicks and resizes %v, want the button's click and no resize", clicks, main.ResizeStarts())
 	}
 }

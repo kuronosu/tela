@@ -390,14 +390,10 @@ func (l *Layout) wrapCandidates(la, lb int) []wrapCand {
 		for ws < we && outsideWord(cl[ws].flags) {
 			ws++
 		}
-		if we-ws < hyphenMinWord {
+		if !l.hyphenates || we-ws < hyphenMinWord {
 			return
 		}
-		h := l.sinfo[cl[ws].style].hyph
-		if h == nil {
-			return
-		}
-		for _, k := range l.hyphenPoints(ws, we, h) {
+		for _, k := range l.hyphenPoints(ws, we) {
 			if k > ws && k < we {
 				x := adv[k-c0] + ext[k-c0]
 				cands = append(cands, wrapCand{at: k, noBreak: x, ifBreak: x + l.hyphenFor(l.hyphenStyle(ws, k)).width, hy: true})

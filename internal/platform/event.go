@@ -212,6 +212,13 @@ type PointerEvent struct {
 	// Pos is in logical pixels relative to the content area's top-left.
 	// It may lie outside the window while a button is held.
 	Pos Point
+	// Motion is how far the mouse moved since the event before, in a PointerMove
+	// while the pointer is locked ([PointerLockWindow]); zero otherwise. It is
+	// the mouse's own, without the system's acceleration, where the system
+	// tells it: Windows' counts, X11's raw values and Wayland's unaccelerated
+	// distance, one unit of which is about a logical pixel at a low speed.
+	// Elsewhere it is the accelerated distance in logical pixels.
+	Motion Point
 	// Button is the button that changed, for PointerDown and PointerUp;
 	// ButtonNone otherwise.
 	Button PointerButton
@@ -363,7 +370,10 @@ type NotificationEvent struct {
 	// through its COM activator, or reaches the running one. ID and Action
 	// are that process's, so they name none of this process's
 	// notifications; Kind is NotificationActivated or
-	// NotificationActionInvoked. Only Win32 sends it.
+	// NotificationActionInvoked. Only Win32 sends it, and only for a
+	// notification without a link (Notification.Open), or whose process
+	// still runs and reports the click itself; the others are a
+	// LaunchEvent (contract v25, ADR-400).
 	Earlier bool
 }
 
@@ -440,7 +450,8 @@ type AccessibilityEvent struct {
 // action are set: Value for AccessActionSetValue, DX and DY (logical
 // pixels, positive toward the right and down) for AccessActionScrollBy,
 // Selection for AccessActionSetSelection, Number for
-// AccessActionSetNumber. It arrives only while the
+// AccessActionSetNumber, and Selection with HasSelection for the cut, copy,
+// paste and delete of a range instead of the field's selection. It arrives only while the
 // window's bridge is active; the node may be gone by then (the app
 // ignores it), and an action the node does not support does nothing.
 type AccessActionEvent struct {
@@ -450,6 +461,8 @@ type AccessActionEvent struct {
 	DX, DY    float32
 	Selection AccessSelection
 	Number    float64
+
+	HasSelection bool // Selection says what a clipboard action acts on
 }
 
 func (AccessibilityEvent) isEvent()  {}
@@ -474,5 +487,6 @@ func (FocusEvent) isEvent()          {}
 func (WakeEvent) isEvent()           {}
 func (SettingsEvent) isEvent()       {}
 func (PointerEvent) isEvent()        {}
+func (PointerLockEvent) isEvent()    {}
 func (ScrollEvent) isEvent()         {}
 func (KeyEvent) isEvent()            {}

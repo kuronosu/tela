@@ -94,6 +94,9 @@ func Style() kit.Style {
 		"placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground " +
 		"focus-visible:border-b-2 focus-visible:border-b-primary disabled:opacity-50"
 
+	base.NumberInput(&s, "h-8 rounded-md border border-input border-b-edge bg-field "+fs+" focus-within:border-b-2 focus-within:border-b-primary",
+		"hover:bg-accent active:bg-foreground/10", "calc(var(--radius-md)-1px)")
+
 	// The select takes the text box, and its list the flyout.
 	s.Select.Root = "flex w-full items-center justify-between gap-2 rounded-md border border-input border-b-edge bg-field px-3 " + fs + " whitespace-nowrap outline-none " +
 		"focus-visible:border-b-2 focus-visible:border-b-primary disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive"

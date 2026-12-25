@@ -46,9 +46,8 @@ A string is a class string when it is an argument of Class(...), the value of
 a field named Class or ending in Class, or a value of ClassAliases; once the
 file has type-checked, every string that tela lint checks is one, the
 constants that are used as classes (const card = "..."; Class(card)) among
-them. Completion
-and hover read the text only, so they answer while the file does not
-compile. Diagnostics need the go command in PATH and a module that requires
+them. Completion and hover read the text only, so they answer while the file
+does not compile. Diagnostics need the go command in PATH and a module that requires
 Tela; the first run of a package builds the export data of its dependencies,
 and the server keeps what it read of the module between runs, so that the
 later ones check only what changed. Aliases and theme colors are
@@ -57,9 +56,8 @@ declare them (the app's main package, a theme package), as "tela lint" finds
 them in the packages it lints.
 
 The messages are the Language Server Protocol's, with Content-Length framing
-and UTF-16 positions; the text of a file is synchronized in full. See
-"tela help lsp" and the CLI wiki page for configuring VS Code, Neovim, Helix
-and Zed.
+and UTF-16 positions; the text of a file is synchronized in full. The CLI
+wiki page says how to configure VS Code, Neovim, Helix and Zed.
 
 Flags:
 

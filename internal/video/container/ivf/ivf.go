@@ -146,6 +146,7 @@ func (d *demuxer) ReadPacket() (media.Packet, error) {
 		Track: TrackID,
 		PTS:   t,
 		DTS:   t,
+		Place: t,
 		Key:   IsKey(d.track.Codec, data),
 		Data:  data,
 	}, nil

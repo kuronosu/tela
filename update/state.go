@@ -78,6 +78,9 @@ type installState struct {
 	// Rollbacks are the versions put back on this install, newest last.
 	// Check does not offer them again.
 	Rollbacks []Rollback `json:"rollbacks,omitempty"`
+	// Swap is the change of a zip folder's entries that is being made, or
+	// that a killed process left halfway.
+	Swap *swap `json:"swap,omitempty"`
 }
 
 // pending is an applied, unconfirmed version.

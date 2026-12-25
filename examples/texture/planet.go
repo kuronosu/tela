@@ -12,6 +12,7 @@ type planetShader struct {
 	pixel1, pixels   float32 // a pixel, and the pixels of a radius
 	moons            [2]planetMoon
 	planeX, planeY   float32 // the height of the plane of the rings over a point
+	x, y, scale      float32 // where the planet is, and 1 / its radius
 
 	dust1, dust2   [3]noise2
 	stars1, stars2 stars
@@ -32,7 +33,7 @@ type planetMoon struct {
 }
 
 const (
-	planetR = 0.36
+	planetR = 0.36 // from where the camera starts
 	planetX = 0.10
 	planetY = -0.02
 	ringIn  = 1.30
@@ -47,9 +48,10 @@ func newPlanet(u *uniforms) *planetShader {
 	s.east = s.axis.cross(s.meridian)
 	s.east2 = s.axis.cross(s.meridian2)
 	s.shade = s.axis.dot(s.light)
-	s.pixels = float32(u.Size[2] * planetR)
+	s.x, s.y, s.scale = planetX+u.V[6][2], planetY+u.V[6][3], u.V[2][3] // the camera looks at it
+	s.pixels = float32(u.Size[2] * u.V[1][3])
 	s.pixel1 = 1 / s.pixels
-	s.ringSoft = float32(0.8*s.pixel1) / s.axis.z
+	s.ringSoft = float32(0.8*s.pixel1) / abs(s.axis.z)
 	s.dust = newGrid(u, s.dustAt)
 	s.planeX, s.planeY = -s.axis.x/s.axis.z, -s.axis.y/s.axis.z
 	for i, color := range [...]vec3{{0.62, 0.54, 0.45}, {0.52, 0.53, 0.54}} {
@@ -61,7 +63,7 @@ func newPlanet(u *uniforms) *planetShader {
 }
 
 func (s *planetShader) pixel(col, row int, px, py float32) vec3 {
-	x, y := float32((px-planetX)*(1/planetR)), float32((py-planetY)*(1/planetR))
+	x, y := float32((px-s.x)*s.scale), float32((py-s.y)*s.scale)
 	dd := dot2(x, y)
 	r, cover := float32(2), float32(0) // of the planet
 	if dd < 2 {

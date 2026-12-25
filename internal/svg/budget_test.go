@@ -47,6 +47,11 @@ func TestHostile(t *testing.T) {
 		fmt.Fprintf(&masks, `<mask id="m%d" mask="url(#m%d)"><rect width="9" height="9" fill="#fff"/></mask>`, i, i+1)
 	}
 	full := `<rect width="100" height="100" fill-opacity=".5"/>`
+	// used is defs with an element of id a, for 2000 uses.
+	long := strings.Repeat(" ", 200000)
+	used := func(defs string) string {
+		return `<defs>` + defs + `</defs>` + strings.Repeat(`<use href="#a"/>`, 2000)
+	}
 	for _, c := range []struct{ name, body string }{
 		{"markers in markers", markers(5)},
 		{"markers in markers, deep", markers(30)},
@@ -57,6 +62,11 @@ func TestHostile(t *testing.T) {
 		{"many full fills", nestedUses(4, 10, full)},
 		{"many full masks", `<mask id="m">` + full + `</mask>` + nestedUses(3, 10, `<rect width="100" height="100" mask="url(#m)"/>`)},
 		{"a chain of masks", masks.String() + `<rect width="9" height="9" mask="url(#m0)"/>`},
+		{"a long path with a marker", used(`<marker id="m"/><path id="a" d="M0 0H1` + long + `" marker-start="url(#m)"/>`)},
+		{"a long viewBox", used(`<symbol id="a" viewBox="0 0 9 9` + long + `"><rect width="1" height="1"/></symbol>`)},
+		{"a long transform of a gradient", used(`<linearGradient id="g" gradientTransform="scale(1)` + long + `"><stop/><stop offset="1"/></linearGradient><rect id="a" width="1" height="1" fill="url(#g)"/>`)},
+		{"a long condition", used(`<switch id="a"><rect systemLanguage="es` + long + `"/></switch>`)},
+		{"a long list of fonts", `<text font-family="` + strings.Repeat(strings.Repeat("a", 99)+",", 2000) + `a">` + strings.Repeat(`<tspan>a</tspan>`, 2000) + `</text>`},
 		{"nested layers", strings.Repeat(`<g opacity=".9">`, 200) + full + strings.Repeat(`</g>`, 200)},
 		{"nested filters", strings.Repeat(`<g filter="blur(1px)">`, 200) + `<rect width="9" height="9"/>` + strings.Repeat(`</g>`, 200)},
 		{"dashes", `<path id="d" d="M0 0L100 100" stroke="red" stroke-dasharray=".003"/>` + nestedUses(3, 10, `<use href="#d"/>`)},

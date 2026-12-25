@@ -93,6 +93,7 @@ func (b *Backend) translate(e xevent) {
 		// iconified (ICCCM 4.1.4); the backend unmaps it to hide it.
 		// Frames pause until it is mapped again.
 		if w := b.windows[ev.Window]; w != nil && ev.Event == ev.Window {
+			b.endLock(w)
 			w.osUnmapped = true
 			w.updateHidden()
 		}
@@ -161,6 +162,10 @@ func (b *Backend) translate(e xevent) {
 		}
 
 	case xproto.ClientMessageEvent:
+		if ev.Type == b.atoms.telaFence && ev.Format == 32 && len(ev.Data.Data32) > 0 {
+			b.lock.passed = ev.Data.Data32[0] // pointerlock.go
+			return
+		}
 		w := b.windows[ev.Window]
 		if w != nil && b.xdndMessage(w, ev) {
 			return
@@ -267,6 +272,10 @@ func (b *Backend) pointer(w *Window, pe platform.PointerEvent) {
 // resize cursor follows the band of a frameless window.
 func (b *Backend) ptrMotion(p ptr) {
 	w := p.w
+	if b.lock.has(w) {
+		b.lockedMotion(p)
+		return
+	}
 	w.lastPos = w.posf(p.x, p.y)
 	if w.osPointer(p, platform.ButtonNone) {
 		b.captionMoved(w, w.lastPos)
@@ -284,7 +293,7 @@ func (b *Backend) ptrMotion(p ptr) {
 // ptrEnter translates the pointer entering a window.
 func (b *Backend) ptrEnter(p ptr, mode, detail byte) {
 	w := p.w
-	if detail == xproto.NotifyDetailInferior {
+	if detail == xproto.NotifyDetailInferior || b.lockedCrossing(w, func() { b.ptrEnter(p, mode, detail) }) {
 		return
 	}
 	if w.leavePending {
@@ -324,7 +333,7 @@ func (b *Backend) ptrEnter(p ptr, mode, detail byte) {
 // brings it back. The inside flag drops duplicates.
 func (b *Backend) ptrLeave(p ptr, mode, detail byte) {
 	w := p.w
-	if detail == xproto.NotifyDetailInferior || !w.inside {
+	if detail == xproto.NotifyDetailInferior || b.lockedCrossing(w, func() { b.ptrLeave(p, mode, detail) }) || !w.inside {
 		return
 	}
 	if w.edge != 0 {
@@ -371,6 +380,10 @@ func (b *Backend) ptrLeave(p ptr, mode, detail byte) {
 func (b *Backend) ptrButton(p ptr, detail uint32, press bool) {
 	w := p.w
 	pos := w.posf(p.x, p.y)
+	locked := b.lock.has(w)
+	if locked {
+		pos = w.lastPos // where the lock began
+	}
 	w.lastPos = pos
 	btn, steps, ok := mapButton(detail)
 	if !ok {
@@ -397,10 +410,11 @@ func (b *Backend) ptrButton(p ptr, detail uint32, press bool) {
 			w.extra &^= btn.Mask()
 		}
 	}
-	if !press && w.osHeld.Has(btn) {
+	// A locked pointer is nowhere: every press is the app's.
+	if !locked && !press && w.osHeld.Has(btn) {
 		b.captionReleased(w, p, btn, pos)
 	}
-	if press && b.osPress(p, btn, pos) || !press && w.osPointer(p, btn) {
+	if !locked && (press && b.osPress(p, btn, pos) || !press && w.osPointer(p, btn)) {
 		return // a caption or resize edge sequence: the OS's
 	}
 	// The held set is the state before the event, so the pressed or
@@ -421,6 +435,7 @@ func (b *Backend) ptrButton(p ptr, detail uint32, press bool) {
 		Mods:    p.mods,
 	})
 	w.pressed = held
+	b.lock.held = held
 	if press {
 		w.pressDevice = p.device
 	}
@@ -428,6 +443,9 @@ func (b *Backend) ptrButton(p ptr, detail uint32, press bool) {
 		// The release ended the implicit grab outside the window: deliver
 		// the deferred leave now.
 		w.leavePending = false
+		if locked {
+			return // the end of the grab brings it
+		}
 		if p.x < 0 || p.y < 0 || p.x >= float64(w.osSize.X) || p.y >= float64(w.osSize.Y) {
 			b.leave(w, 0, p.mods)
 		}

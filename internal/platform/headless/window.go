@@ -23,7 +23,8 @@ type Window struct {
 	// closed, frame requests, full-Present flag).
 	loop.WindowState
 	title    string
-	unsaved  bool // SetUnsaved
+	unsaved  bool      // SetUnsaved
+	lock     lockState // pointerlock.go
 	cursor   platform.Cursor
 	os       platform.Metrics // the "OS" state: latest size/scale, maybe not delivered yet
 	bars     [2]color.NRGBA   // SetBarColors
@@ -46,8 +47,10 @@ type Window struct {
 
 	// Pointer state of the pointer events delivered to the app (tracker):
 	// the held buttons (StartDrag needs one), the last position and
-	// modifiers.
+	// modifiers, and which pointer it was.
 	buttons platform.Buttons
+	ptrKind platform.PointerKind
+	ptrID   platform.PointerID
 	pointer platform.Point
 	mods    platform.Modifiers
 
@@ -203,6 +206,7 @@ func (w *Window) closeLocked() {
 	if d := w.b.drag; d != nil && d.over == w {
 		d.over = nil // the drag goes on over nothing
 	}
+	w.lock = lockState{}
 	w.b.loop.Remove(w)
 }
 
@@ -233,6 +237,10 @@ func (w *Window) closeLocked() {
 // click of a double click, is also a click: its release queues a
 // CaptionClickEvent (ADR-252).
 //
+// While the pointer is locked (LockPointer), a move is delivered with its
+// Motion where the lock began, whatever its Pos, and an enter or a leave is
+// dropped; without the lock no pointer event may have a Motion.
+//
 // Key events follow the platform keyboard contract, and Inject enforces it
 // so that tests describe sequences a real backend can produce: the window
 // must have focus (SetFocused(true) first); a press of a held key must be
@@ -256,6 +264,9 @@ func (w *Window) Inject(e platform.Event) {
 	case platform.PointerEvent:
 		if ev.Time == 0 {
 			ev.Time = w.b.Now()
+		}
+		if w.lockedPointer(&ev) {
+			return // pointerlock.go
 		}
 		if w.draggedPointer(ev) {
 			return
@@ -349,6 +360,14 @@ func (w *Window) injectKey(e platform.KeyEvent) {
 	b.signal()
 }
 
+// KeyHeld reports whether a press of the key c was injected and neither its
+// release nor the loss of the focus followed.
+func (w *Window) KeyHeld(c platform.KeyCode) bool {
+	w.b.mu.Lock()
+	defer w.b.mu.Unlock()
+	return w.held.IsHeld(c)
+}
+
 // injectFocus records the focus state and queues a FocusEvent, preceded by
 // the synthetic releases of the held keys when the focus is lost.
 func (w *Window) injectFocus(e platform.FocusEvent) {
@@ -369,6 +388,7 @@ func (w *Window) queueFocus(focused bool) {
 	b := w.b
 	w.focused = focused
 	if !focused {
+		w.endLock()
 		for _, r := range w.held.ReleaseAll(b.now()) {
 			b.loop.Enqueue(w, r)
 		}

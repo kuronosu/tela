@@ -40,15 +40,17 @@ type ShareData struct {
 // it only then. It returns at once; done runs later, on the UI thread, exactly
 // once: with shared false and a nil error when the user canceled. The returned
 // error says that no sheet is shown, and done is then never called: no running
-// app, nothing to share, or no share sheet for it (errors.Is(err,
-// [ErrUnsupported])).
+// app, nothing to share, a file that is not there, or no share sheet for it
+// (errors.Is(err, [ErrUnsupported])). On Windows, which opens the files while the
+// app goes on, no sheet shows either for a file that does not open, and it is done
+// that gets the error.
 //
 // Browsers have it on the phone, and Safari, Chrome and Edge on Windows and
 // macOS too; Firefox and the browsers of Linux do not. Desktop programs have it
-// on Windows 10 (1809) and later, for a text and a URL but no files yet, and on
-// macOS, over the window at the pointer. There a program that
-// was chosen may not tell how it ended (Copy): done then runs when the next sheet
-// is asked for, with true. Tests answer it with telatest's App.AnswerShare.
+// on Windows 10 (1809) and later and on macOS, over the window at the pointer.
+// Both take folders among the Files. On macOS a program that was chosen may not
+// tell how it ended (Copy): done then runs when the next sheet is asked for, with
+// true. Tests answer it with telatest's App.AnswerShare.
 func Share(s ShareData, done func(shared bool, err error)) error {
 	if done == nil {
 		panic("desktop.Share(s, nil): pass the function that receives the outcome, such as desktop.Share(s, func(shared bool, err error) { ... })")

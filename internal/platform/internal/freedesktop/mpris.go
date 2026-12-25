@@ -49,8 +49,10 @@ import (
 //     mpris:trackid it read: it must be an object path and change with the
 //     track. One of an earlier track is ignored, as the specification
 //     says.
-//   - The optional Shuffle, LoopStatus, Fullscreen and track list are left
-//     out, and Rate is read-only: the contract has no such actions.
+//   - Shuffle and LoopStatus are optional, and there only while the app
+//     handles a change of them: a client offers its button for one that is
+//     there. Fullscreen and the track list are left out, and Rate is
+//     read-only: the contract has no such actions.
 
 const (
 	mprisPrefix = "org.mpris.MediaPlayer2."
@@ -186,9 +188,15 @@ func (m *mediaPlayer) update(s *platform.MediaSession) {
 		get  func(mediaSnapshot) map[string]dbus.Variant
 	}{{mprisRoot, mediaSnapshot.root}, {mprisPlayer, mediaSnapshot.player}} {
 		old, changed := iface.get(before), iface.get(after)
+		gone := []string{} // an optional one
+		for k := range old {
+			if _, ok := changed[k]; !ok {
+				gone = append(gone, k)
+			}
+		}
 		maps.DeleteFunc(changed, func(k string, v dbus.Variant) bool { return k == "Position" || reflect.DeepEqual(v, old[k]) })
-		if len(changed) > 0 {
-			m.conn.Emit(mprisPath, propsIface+".PropertiesChanged", iface.name, changed, []string{})
+		if len(changed)+len(gone) > 0 {
+			m.conn.Emit(mprisPath, propsIface+".PropertiesChanged", iface.name, changed, gone)
 		}
 	}
 	if c&platform.MediaJump != 0 {
@@ -336,7 +344,7 @@ func (p mediaSnapshot) player() map[string]dbus.Variant {
 	if s.HasVolume {
 		volume = s.Volume
 	}
-	return map[string]dbus.Variant{
+	props := map[string]dbus.Variant{
 		"PlaybackStatus": dbus.MakeVariant([...]string{"Stopped", "Paused", "Playing"}[s.State]),
 		"Rate":           dbus.MakeVariant(s.Speed()),
 		"MinimumRate":    dbus.MakeVariant(min(s.Speed(), 1)),
@@ -351,6 +359,37 @@ func (p mediaSnapshot) player() map[string]dbus.Variant {
 		"CanSeek":        dbus.MakeVariant(s.Can(platform.MediaSeekTo | platform.MediaSeekForward | platform.MediaSeekBackward)),
 		"CanControl":     dbus.MakeVariant(true),
 	}
+	if s.Can(platform.MediaSetShuffle) {
+		props["Shuffle"] = dbus.MakeVariant(s.Shuffle)
+	}
+	if s.Can(platform.MediaSetRepeat) {
+		props["LoopStatus"] = dbus.MakeVariant(mprisLoop[s.Repeat])
+	}
+	return props
+}
+
+// mprisLoop is the LoopStatus of each MediaRepeat.
+var mprisLoop = [...]string{platform.MediaRepeatOff: "None", platform.MediaRepeatOne: "Track", platform.MediaRepeatAll: "Playlist"}
+
+// setEvent returns the event of a write of a property of the player: of the
+// ones that can be written, with a value that it takes.
+func setEvent(name string, v any) (e platform.MediaSessionEvent, ok bool) {
+	switch name {
+	case "Volume":
+		e.Action = platform.MediaSetVolume
+		e.Volume, ok = v.(float64)
+		ok = ok && e.Volume == e.Volume
+		e.Volume = max(0, min(e.Volume, 1))
+	case "Shuffle":
+		e.Action = platform.MediaSetShuffle
+		e.Shuffle, ok = v.(bool)
+	case "LoopStatus":
+		e.Action = platform.MediaSetRepeat
+		status, _ := v.(string)
+		i := slices.Index(mprisLoop[:], status)
+		e.Repeat, ok = platform.MediaRepeat(max(i, 0)), i >= 0
+	}
+	return e, ok
 }
 
 // send queues the event f returns for the session, if any: a method of an
@@ -437,13 +476,11 @@ func (m *mediaPlayer) export() error {
 				return all, nil
 			},
 			"Set": func(iface, name string, v dbus.Variant) *dbus.Error {
-				vol, ok := v.Value().(float64)
-				if iface != mprisPlayer || name != "Volume" || !ok || vol != vol || !m.snapshot().s.Can(platform.MediaSetVolume) {
-					return dbus.NewError("org.freedesktop.DBus.Error.PropertyReadOnly", []any{name + " is read-only"})
+				e, ok := setEvent(name, v.Value())
+				if iface != mprisPlayer || !ok || !m.snapshot().s.Can(e.Action) {
+					return dbus.NewError("org.freedesktop.DBus.Error.PropertyReadOnly", []any{name + " is read-only, or does not take this value"})
 				}
-				return m.send(func(mediaSnapshot) (platform.MediaSessionEvent, bool) {
-					return platform.MediaSessionEvent{Action: platform.MediaSetVolume, Volume: max(0, min(vol, 1))}, true
-				})
+				return m.send(func(mediaSnapshot) (platform.MediaSessionEvent, bool) { return e, true })
 			},
 		},
 	}
@@ -485,6 +522,8 @@ const mprisIntrospection = `<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Obj
   <property name="MaximumRate" type="d" access="read"/>
   <property name="Metadata" type="a{sv}" access="read"/>
   <property name="Volume" type="d" access="readwrite"/>
+  <property name="Shuffle" type="b" access="readwrite"/>
+  <property name="LoopStatus" type="s" access="readwrite"/>
   <property name="Position" type="x" access="read"><annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="false"/></property>
   <property name="CanGoNext" type="b" access="read"/>
   <property name="CanGoPrevious" type="b" access="read"/>

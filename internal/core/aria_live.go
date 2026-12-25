@@ -207,7 +207,8 @@ func semLive(a *ariaProps, n *semantics.Node, inherited semantics.NodeID) semant
 			atomic = x.atomic == semantics.ToggleTrue
 		}
 		n.KeyShortcuts = x.keyShortcuts
-		n.PosInSet, n.SetSize = int(x.posInSet), int(x.setSize)
+		n.AriaPosInSet, n.AriaSetSize = int(x.posInSet), int(x.setSize)
+		n.PosInSet, n.SetSize = n.AriaPosInSet, n.AriaSetSize // numbered later (semNumber)
 	}
 	root := inherited
 	switch live {

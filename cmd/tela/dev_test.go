@@ -1003,7 +1003,7 @@ func TestDevBuildFailure(t *testing.T) {
 	next3 := &proc{gen: 3, exited: make(chan struct{})}
 	s.procs[3] = next3
 	s.gen = 3
-	s.swap = &swapState{res: buildResult{gen: 3}, proc: next3, state: "reset", promoting: true, timer: time.NewTimer(time.Hour)}
+	s.swap = &swapState{res: buildResult{gen: 3}, proc: next3, state: "reset", phase: swapPromoting, timer: time.NewTimer(time.Hour)}
 	s.handle(evPromoted{gen: 3})
 	if s.problem || s.swap != nil || s.active != next3 {
 		t.Errorf("after the promotion: problem %v swap %v active %v", s.problem, s.swap, s.active)

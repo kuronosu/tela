@@ -672,6 +672,7 @@ func (x *Texture) close() {
 		x.unref(shown)
 	}
 	for _, w := range x.waiters {
+		w.unpark()
 		close(w.ch)
 	}
 	x.waiters = nil
@@ -807,7 +808,19 @@ type FrameTime struct {
 
 // texWaiter is a NextFrame call in progress. ch gets the frame, or is
 // closed when the texture is.
-type texWaiter struct{ ch chan FrameTime }
+type texWaiter struct {
+	ch chan FrameTime
+	// run is the UseGo goroutine that waits, nil for any other: it is
+	// parked until the waiter is let go (pending.go).
+	run *goRun
+}
+
+// unpark says that the goroutine of w runs again, or is about to.
+func (w *texWaiter) unpark() {
+	if w.run != nil {
+		w.run.parked.Store(false)
+	}
+}
 
 // NextFrame blocks the calling goroutine until the window that shows the
 // texture has taken what its next frame shows, and asks that window for one:
@@ -842,6 +855,10 @@ func (x *Texture) NextFrame(ctx context.Context) (FrameTime, error) {
 		x.mu.Unlock()
 		return FrameTime{}, ErrTextureClosed
 	}
+	if r, ok := ctx.Value(goRunKey{}).(*goRun); ok && r.g == goid() {
+		w.run = r
+		r.parked.Store(true)
+	}
 	x.waiters = append(x.waiters, w)
 	v := x.askable()
 	x.mu.Unlock()
@@ -856,6 +873,7 @@ func (x *Texture) NextFrame(ctx context.Context) (FrameTime, error) {
 		return ft, nil
 	case <-ctx.Done():
 		x.mu.Lock()
+		w.unpark()
 		if i := slices.Index(x.waiters, w); i >= 0 {
 			x.waiters = slices.Delete(x.waiters, i, i+1)
 		}
@@ -935,10 +953,12 @@ type TextureDevice struct {
 // 'RGBA' on macOS, none on Windows. A GPU that imports nothing has its
 // identity alone.
 //
-// The GPU opens with the first window: call it in an effect or a goroutine,
-// not in a build. The answer changes when the device is lost, or when the
-// GPU failed for every window: ask again when Import or Submit returns an
-// error that wraps ErrTextureUnsupported.
+// The GPU opens beside the first frames, and Device waits for it: a tenth of
+// a second, or a second or two when the driver never compiled Tela's shaders.
+// Call it in a goroutine (UseGo), not in a build or an effect, where the
+// window would stop for as long. The answer changes when the device is lost,
+// or when the GPU failed for every window: ask again when Import or Submit
+// returns an error that wraps ErrTextureUnsupported.
 func (x *Texture) Device() TextureDevice {
 	if imp := x.importer(); imp != nil {
 		return imp.textureDevice()

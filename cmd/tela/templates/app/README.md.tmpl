@@ -1,6 +1,7 @@
 # {{.Title}}
 
-A [Tela](https://github.com/kuronosu/tela) app.{{if .Description}}
+A [Tela](https://github.com/kuronosu/tela) app.{{if eq .Template "counter"}} `main.go` is the
+window and `counter.go` what it shows.{{end}}{{if .Description}}
 
 It starts from the `{{.Template}}` template of `tela new`: {{.Description}} Its
 tests run without a window; they carry no pixel goldens, which depend on the
@@ -20,6 +21,9 @@ tela inspect .                 # print what it contains, as text
 
 Install the `tela` command once with
 `CGO_ENABLED=0 go install github.com/kuronosu/tela/cmd/tela@latest`.
+
+When it grows, [App Structure](https://github.com/kuronosu/tela/wiki/App-Structure)
+says where its data, its rules and its screens go.
 
 {{if eq .Template "web"}}The guide to web apps is
 https://github.com/kuronosu/tela/wiki/Web-Apps.

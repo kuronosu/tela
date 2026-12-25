@@ -13,8 +13,10 @@ import (
 // the device pixels the cover paints fully, changes no pixel of either
 // frame there, provided the cover is the same command in both frames (a
 // matched pair, which lies after the unmatched commands of both lists that
-// come before it: rpos < 2j). Its damage is dropped, so that neither the
-// frame nor the backdrop filters that read those pixels see it: the root's
+// come before it: rpos < 2j), and that no backdrop filter painted between
+// the two spreads those pixels out of the cover (the glass around a dialog).
+// Its damage is dropped, so that neither the frame nor the backdrop filters
+// painted after the cover that read those pixels see it: the root's
 // background that follows the color scheme under a wallpaper that does
 // not, which otherwise made every glass pane blur its unchanged backdrop
 // again after a scheme switch.
@@ -49,7 +51,7 @@ func (d *damager) occlude() {
 		hidden := false
 		if d.rkind[m] != rectOther {
 			for _, c := range cs {
-				if d.rpos[m] < 2*c.at && r.In(c.r) {
+				if d.rpos[m] < 2*c.at && r.In(c.r) && d.spread(r, d.rpos[m], c.at).In(c.r) {
 					hidden = true
 					break
 				}
@@ -61,6 +63,18 @@ func (d *damager) occlude() {
 		}
 	}
 	d.rects, d.rpos, d.rkind = d.rects[:n], d.rpos[:n], d.rkind[:n]
+}
+
+// spread returns r, pixels that differ from position pos (rpos) on, and those
+// that the backdrop filters between it and command at then change.
+func (d *damager) spread(r image.Rectangle, pos, at int) image.Rectangle {
+	B := d.b.dl
+	for k := range B.NumBackdrops() {
+		if i, read, _, _ := B.Backdrop(k); pos < 2*i && i < at && r.Overlaps(d.devRect(read)) {
+			r = r.Union(d.refiltered(k, r))
+		}
+	}
+	return r
 }
 
 // covers returns the opaque covers of the new frame that are matched with

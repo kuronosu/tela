@@ -13,12 +13,17 @@ import (
 type muxer struct {
 	out []byte
 	seq map[uint32]uint32
+	// Of each link of file: its title.
+	titles []string
 }
 
 // page adds a page and returns its offset.
 func (m *muxer) page(serial uint32, flags byte, granule int64, lacing, body []byte) int {
 	if m.seq == nil {
 		m.seq = map[uint32]uint32{}
+	}
+	if flags&flagBOS != 0 {
+		m.seq[serial] = 0
 	}
 	off := len(m.out)
 	h := make([]byte, headerSize)
@@ -174,7 +179,9 @@ func (m *muxer) file(rnd *rand.Rand, links ...testLink) (length int64, want []fl
 		head := testHead(l.rate, 2, l.skip, l.warmup)
 		m.page(l.serial, flagBOS, 0, []byte{byte(len(head))}, head)
 		w := writer{m: m, serial: l.serial, rnd: rnd, video: l.video, other: other}
-		w.packet(make([]byte, rnd.IntN(100_000)), 0)
+		comments := make([]byte, rnd.IntN(100_000))
+		m.titles = append(m.titles, fmt.Sprint(len(comments)))
+		w.packet(comments, 0)
 		w.packet([]byte{5}, 0)
 		w.flush(0)
 		center := l.start

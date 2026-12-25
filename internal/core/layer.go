@@ -141,12 +141,9 @@ type layer struct {
 	// clipping ancestor), sc the stacking context that painted it; nil for
 	// other layers.
 	hoist, sc *Box
-	// outl reports a chunk opened for an outline item (hoist: its box)
-	// by its outline root (sc) (paint.go, "Outlines").
-	outl bool
-	// band numbers, from 1, the band that a chunk with the background of an
-	// edge box is for (insets.go: paintBands); 0 for other layers.
-	band uint8
+	// piece is, for a chunk, the piece of its hoisted box that it paints:
+	// for an outline item, sc is its outline root (paint.go, "Outlines").
+	piece boxPiece
 	// upright reports a group of a printed tree that no transform applies
 	// to: the pages it is not on skip it (print.go: appendPrinted).
 	upright bool
@@ -396,17 +393,18 @@ func (t *Tree) paintPhase(full bool) *gfx.DisplayList {
 	p.full = place
 	if place {
 		t.la.places++
+		t.tsel.stale = t.tsel.stale || !full // it takes the marks of the boxes (checkSel)
 		// A frame that builds, restyles or lays out places the boxes whose
 		// place can have changed (place.go); what needs every box placed
 		// again (a box that starts or stops being a layer, a content that
 		// starts or stops moving) places them all.
 		partial := t.beginPlace(&p, marked, full && !needPlace)
 		p.place(t.rootBox, nil)
-		switch {
-		case partial && !t.endPlace(&p):
-			p.place(t.rootBox, nil) // the sticky or floating boxes changed
-		case partial && checkLayout:
-			t.checkPlace(&p)
+		if partial {
+			t.endPlace(&p)
+			if checkLayout {
+				t.checkPlace(&p)
+			}
 		}
 	}
 	// The floating elements follow their anchors (floating.go), before
@@ -479,10 +477,13 @@ func (p *painter) openLayer(kind layerKind, box *Box, space *scroller, lead, hoi
 		interest = p.interestOf(space)
 	}
 	cull := p.cull && kind != layerDeferred // everything in a deferred layer is recorded
-	outl := p.outlining && kind == layerChunk
+	var piece boxPiece
+	if kind == layerChunk && hoist != nil {
+		piece = p.piece
+	}
 	var l *layer
 	if up != nil && len(up.pool) > 0 {
-		l = up.take(kind, box, space, lead, hoist, outl, p.band)
+		l = up.take(kind, box, space, lead, hoist, piece)
 	}
 	if l == nil && kind == layerGroup {
 		l = p.adopt(box, space)
@@ -500,7 +501,7 @@ func (p *painter) openLayer(kind layerKind, box *Box, space *scroller, lead, hoi
 			box.glayer = l
 		}
 	}
-	l.parent, l.lead, l.hoist, l.up, l.outl, l.band = p.space, lead, hoist, up, outl, p.band
+	l.parent, l.lead, l.hoist, l.up, l.piece = p.space, lead, hoist, up, piece
 	l.upright = p.t.pr != nil && kind == layerGroup && box.parent.upright()
 	if up != nil {
 		up.kids = append(up.kids, l)

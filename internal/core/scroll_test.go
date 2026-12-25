@@ -1146,7 +1146,7 @@ func TestViewportScrolls(t *testing.T) {
 		t.Errorf("Home: %g", vs.pos.Y)
 	}
 	// ScrollIntoView reaches the viewport as the last container.
-	tr.scrollIntoView(keyed(tr, "r20"))
+	tr.scrollIntoView(keyed(tr, "r20"), false)
 	x.settle()
 	if vs.pos.Y != 1050-300 {
 		t.Errorf("ScrollIntoView: %g, want 750", vs.pos.Y)
@@ -1178,7 +1178,7 @@ func TestViewportOverflowHidden(t *testing.T) {
 	if vs.pos.Y != 0 {
 		t.Errorf("wheel scrolled a hidden viewport to %g", vs.pos.Y)
 	}
-	x.tree().scrollIntoView(keyed(x.tree(), "r20"))
+	x.tree().scrollIntoView(keyed(x.tree(), "r20"), false)
 	if vs.pos.Y != 750 {
 		t.Errorf("ScrollIntoView in a hidden viewport: %g", vs.pos.Y)
 	}

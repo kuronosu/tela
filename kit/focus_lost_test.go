@@ -27,7 +27,7 @@ func listDialog() tela.Node {
 	rows := make([]tela.Child, 0, len(items)+1)
 	rows = append(rows, h.Class("flex flex-col gap-2"))
 	for _, it := range items {
-		rows = append(rows, h.Div(h.Key(it), kit.Button{Variant: kit.Outline, Children: h.Text("Remove " + it),
+		rows = append(rows, h.Div(h.Key(it), kit.Button{Variant: kit.Outline, Text: "Remove " + it,
 			OnClick: func() {
 				setItems.Update(func(s []string) []string {
 					return slices.DeleteFunc(slices.Clone(s), func(x string) bool { return x == it })
@@ -35,8 +35,8 @@ func listDialog() tela.Node {
 			}}))
 	}
 	return h.Div(h.Class("p-6"), kit.Dialog{
-		Trigger:  kit.Button{Variant: kit.Outline, Children: h.Text("Edit list")},
-		Title:    h.Text("Edit list"),
+		Trigger:  kit.Button{Variant: kit.Outline, Text: "Edit list"},
+		Title:    "Edit list",
 		Children: h.Div(rows...),
 	})
 }

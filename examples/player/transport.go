@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -30,6 +31,7 @@ import (
 //   - Track, Queue and the player's Paused, Duration, Err and Volume are read
 //     in component bodies: a change rebuilds the components that show them.
 //
+// A view reads these Values and calls the methods below; it does not set one.
 // A *Transport is created once per player (see useTransport) and is
 // comparable, so it can sit in the fields of struct components.
 //
@@ -84,14 +86,14 @@ func useTransport(start int, startAt float64) *Transport {
 		return nil
 	})
 
-	// The system's now playing and the media keys, for music: the session
-	// takes an audio.Player, and a video.Player is not one, so a video is not
-	// in the system's media controls (the session waits while the audio
-	// player has no source).
-	audio.UseMediaSession(audio.MediaSession{
-		Player: tr.Player, Title: track.Title, Artist: track.Artist, Album: "Tela examples", Artwork: track.Artwork(),
+	// The system's now playing and the media keys: of the player that plays, the
+	// other has no source.
+	session := audio.MediaSession{
+		Title: track.Title, Artist: track.Artist, Album: "Tela examples", Artwork: track.Artwork(),
 		OnNext: tr.Next, OnPrevious: tr.Prev,
-	})
+	}
+	audio.UseMediaSession(tr.Player, session)
+	video.UseMediaSession(tr.Video, session)
 	return tr
 }
 
@@ -145,7 +147,7 @@ func (tr *Transport) Seek(seconds float64) {
 		tr.Video.Seek(seconds)
 		return
 	}
-	tr.SeekTo(seconds)
+	tr.SeekMusic(seconds)
 }
 
 // Play plays the track that is selected.
@@ -184,13 +186,24 @@ func (tr *Transport) Toggle() {
 	tr.Player.Toggle()
 }
 
-// SeekTo moves the player to a number of seconds, never to its very end.
-func (tr *Transport) SeekTo(seconds float64) {
+// SeekMusic moves the audio player to a number of seconds, never to its very
+// end: the seek bar of the card calls it.
+func (tr *Transport) SeekMusic(seconds float64) {
 	end := tr.Player.Duration.Latest()
 	if end > 0 {
 		seconds = min(seconds, 0.999*end)
 	}
 	tr.Player.Seek(max(seconds, 0))
+}
+
+// CountSecond moves Beat: a second of sound was heard.
+func (tr *Transport) CountSecond() { tr.Beat.Update(func(n int) int { return n + 1 }) }
+
+// LearnLength keeps the length of a video, which is known once it loads, and
+// shows the queue again: its rows read it.
+func (tr *Transport) LearnLength(t *Track, seconds float64) {
+	t.Length = seconds
+	tr.Queue.Update(func(q []*Track) []*Track { return slices.Clone(q) })
 }
 
 // Open asks for files of music or video, to add to the queue.

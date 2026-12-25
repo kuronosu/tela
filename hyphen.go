@@ -13,8 +13,8 @@ import "github.com/kuronosu/tela/internal/core"
 // break words whatever the dictionaries, unless the class hyphens-none is
 // set.
 //
-// Take one from Tela's packages, hyphen/en (en.US, en.GB), hyphen/es
-// (es.Spanish) and hyphen/fr (fr.French), or make one with
+// Take one from Tela's packages, hyphen/de (de.German), hyphen/en (en.US,
+// en.GB), hyphen/es (es.Spanish) and hyphen/fr (fr.French), or make one with
 // [HyphenationPatterns]:
 //
 //	import "github.com/kuronosu/tela/hyphen/en"
@@ -37,7 +37,7 @@ type Hyphenation core.Hyphenation
 
 // HyphenationPatterns returns the dictionary of TeX hyphenation patterns
 // for the text whose language is lang, a BCP 47 tag ("it", "pt-BR",
-// "de-1996"; the dictionary Chromium calls so), for languages without a
+// "de-1901"; the dictionary Chromium calls so), for languages without a
 // Tela package. patterns is the text of a patterns file in hyph-utf8's
 // format (hyph-*.pat.txt: letters with the digits of Liang's algorithm
 // between them, such as "hy3ph", separated by white space; % starts a

@@ -462,7 +462,7 @@ func TestSemanticsBuildsOnlyWhatChanged(t *testing.T) {
 				return button(Text(s))
 			})),
 			div(Fragment(semSiblings(30)...))))
-		tr.semTexts(texts)
+		tr.semAccess(texts)
 		tr.Semantics()
 		set("Saved")
 		tr.Frame()

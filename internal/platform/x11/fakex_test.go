@@ -81,7 +81,7 @@ func newFakeX(b *Backend) *fakeX {
 		taken:    map[[2]int]bool{},
 		grabbed:  map[[2]int]bool{},
 	}
-	for a, n := range map[xproto.Atom]string{xproto.AtomString: "STRING", xproto.AtomAtom: "ATOM",
+	for a, n := range map[xproto.Atom]string{xproto.AtomPrimary: "PRIMARY", xproto.AtomString: "STRING", xproto.AtomAtom: "ATOM",
 		xproto.AtomInteger: "INTEGER", xproto.AtomWindow: "WINDOW"} {
 		x.f.names[a] = n
 	}
@@ -281,6 +281,18 @@ func (x *fakeX) grabPointer(win xproto.Window, c platform.Cursor) bool {
 
 func (x *fakeX) changeGrabCursor(c platform.Cursor) { x.log("cursor %v", c) }
 func (x *fakeX) ungrabPointerCore()                 { x.log("ungrab pointer") }
+
+func (x *fakeX) lockPointer(win xproto.Window, device uint16) bool {
+	if x.noPointer {
+		return false
+	}
+	x.log("lock win=%d device=%d", win, device)
+	return true
+}
+
+func (x *fakeX) unlockPointer(device uint16) { x.log("unlock device=%d", device) }
+
+func (x *fakeX) warpPointer(win xproto.Window, px, py int) { x.log("warp win=%d %d,%d", win, px, py) }
 
 func (x *fakeX) grabKeyboard(win xproto.Window) bool {
 	x.log("grab keyboard win=%d", win)

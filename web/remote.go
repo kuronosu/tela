@@ -26,7 +26,8 @@ import (
 //
 // An answer is the JSON of the result with status 200, or of an Error with the
 // status of its code. A stream is a line of JSON per message, {"event": ...},
-// a last {"end": true} or {"error": ...}, and an empty line now and then.
+// a last {"end": true} or {"error": ...}, and an empty line now and then: the
+// first one once the middleware let the caller in, before the handler runs.
 
 // funcPath is where Handler serves the functions, under the base path.
 const funcPath = "_tela/fn/"
@@ -148,8 +149,8 @@ type request struct {
 	cache string
 	// call: it is a call of a function, not a Fetch.
 	call bool
-	// socket: it asks for a WebSocket.
-	socket bool
+	// lasts: it goes on after its answer began, as a Stream or a Socket.
+	lasts bool
 }
 
 type response struct {
@@ -273,6 +274,11 @@ func (d *decl) answered(ctx context.Context, resp *response, r *request, want st
 		}
 	}
 	code := codeOfStatus(resp.status)
+	if code == TimedOut && d.kind.lasts() {
+		// Of a gateway whose server does not answer, as in a restart: a Stream
+		// and a Socket have no limit of their own.
+		code = Unavailable
+	}
 	where, _, _ := strings.Cut(r.url, "?")
 	var cause error
 	switch {
@@ -289,8 +295,9 @@ func (d *decl) answered(ctx context.Context, resp *response, r *request, want st
 }
 
 // remoteStream listens to a Stream of the server at base until it ends (nil),
-// got returns an error, which it returns, or the connection is lost.
-func (d *decl) remoteStream(ctx context.Context, base string, body []byte, got func([]byte) error) error {
+// got returns an error, which it returns, or the connection is lost. opened is
+// told that the server let it in.
+func (d *decl) remoteStream(ctx context.Context, base string, body []byte, opened func(), got func([]byte) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// A computer that slept, or a network that went, says nothing: the
@@ -305,7 +312,7 @@ func (d *decl) remoteStream(ctx context.Context, base string, body []byte, got f
 		return failed(ctx, err)
 	}
 
-	r := request{method: "POST", url: base + funcPath + d.name, body: body, call: true,
+	r := request{method: "POST", url: base + funcPath + d.name, body: body, call: true, lasts: true,
 		headers: map[string]string{"Accept": streamType, "Content-Type": jsonType}}
 	resp, err := transport(ctx, &r)
 	if err != nil {
@@ -315,6 +322,7 @@ func (d *decl) remoteStream(ctx context.Context, base string, body []byte, got f
 	if err := d.answered(ctx, resp, &r, streamType); err != nil {
 		return err
 	}
+	opened()
 	lines := bufio.NewReaderSize(resp.body, 4096)
 	for {
 		line, err := lines.ReadBytes('\n')

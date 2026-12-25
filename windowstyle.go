@@ -46,7 +46,7 @@ type TitleBarColors = core.TitleBarColors
 //
 //	tela.App{
 //	    Backdrop:  tela.BackdropMica,
-//	    RootClass: "bg-background/60", // Mica shows through; elsewhere a plain background
+//	    RootClass: "bg-background/60", // Mica shows through; elsewhere, the white of the window
 //	    Root:      Notes{},
 //	}
 //

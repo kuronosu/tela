@@ -17,4 +17,4 @@ A flat color outside a smaller window (before) shows a line against a gradient o
 
 ## What it changes
 
-`telatest.WithInsets` and `App.SetInsets`; protocol v25 of remote windows; ARCHITECTURE §9 (viewport), §10 (classes), §13 (backgrounds) and §15 (contract).
+`telatest.WithInsets` and `App.SetInsets`; contract v32 and protocol v34 of remote windows; ARCHITECTURE §9 (viewport), §10 (classes), §13 (backgrounds) and §15 (contract).

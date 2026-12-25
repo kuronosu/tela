@@ -6,7 +6,7 @@
 import "github.com/kuronosu/tela/desktop"
 ```
 
-This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela/desktop). For guides and examples, start at the [wiki home](Home).
+This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela/desktop). For guides and examples, start at the [guides](Home).
 
 ## Index
 
@@ -456,6 +456,8 @@ desktop.OpenFile(func(path string, err error) {
 
 Call it on the UI thread: an event handler or an effect (from a goroutine, wrap it in tela.Post). It returns at once; done runs later on the UI thread, exactly once, so it may set state. The returned error says the dialog could not be shown, and done is then never called: no running app, or a desktop without file dialogs (errors.Is(err, [`ErrUnsupported`](#variables)): on Linux, no XDG Desktop Portal). Tests answer the dialog with telatest's App.AnswerFileDialog.
 
+On a phone the path is of a copy with the document's name, which is gone the next time that the app starts: keep what it needs. The dialog shows the types of all the filters together, and for images alone, an iPhone shows the photos.
+
 **Example**
 
 An open button: the dialog answers on the UI thread, and a desktop without file dialogs falls back to a path field.
@@ -550,7 +552,7 @@ _ = app // tela.Main(app)
 func PickFolder(done func(path string, err error), opts ...DialogOption) error
 ```
 
-PickFolder shows the OS's folder chooser and calls done with the chosen folder ("" with a nil error: canceled). Same rules as [`OpenFile`](#func-openfile); filters do not apply.
+PickFolder shows the OS's folder chooser and calls done with the chosen folder ("" with a nil error: canceled). Same rules as [`OpenFile`](#func-openfile); filters do not apply. Phones have none ([`ErrUnsupported`](#variables)): there an app gets files, with [`OpenFiles`](#func-openfiles), or gives them, with [`SaveFile`](#func-savefile) and [`Share`](#func-share).
 
 ### func PopupMenu
 
@@ -761,6 +763,8 @@ desktop.SaveFile(func(path string, err error) {
 }, desktop.DefaultName("Untitled.md"), desktop.Filter("Markdown", "*.md"))
 ```
 
+On a phone the document is where the user chose, empty, when done runs, and has what the app writes at the path each time it does, until the app ends. Write the path given, with no other extension: nothing else goes there.
+
 ### func SavePlacement
 
 ```go
@@ -833,7 +837,7 @@ SetBadge shows the number n on the app's icon, such as how many messages are not
 tela.UseEffectDo(func() { _ = desktop.SetBadge(unread) }, unread)
 ```
 
-Call it on the UI thread. The error wraps [`ErrUnsupported`](#variables) where icons have no numbers, as in Firefox. A nil error does not say that the user sees it, so show the number in the window or its title too: the other browsers show it once the user installed the page as an app, and do not say whether they did, and on Linux nobody answers. KDE's task bar and docks such as Ubuntu's show it there, for an app with a desktop entry named after [`AppID`](#func-appid); GNOME's own dash and most bars do not. On macOS it is on the icon in the Dock, and on Windows over the task bar button of each window, unless the user turned the badges off. Large numbers are shortened (99+). In a browser it stays when the app ends, elsewhere it goes with it. Tests read it with telatest's App.Badge.
+Call it on the UI thread. The error wraps [`ErrUnsupported`](#variables) where icons have no numbers, as in Firefox. A nil error does not say that the user sees it, so show the number in the window or its title too: the other browsers show it once the user installed the page as an app, and do not say whether they did, and on Linux nobody answers. KDE's task bar and docks such as Ubuntu's show it there, for an app with a desktop entry named after [`AppID`](#func-appid); GNOME's own dash and most bars do not. On macOS it is on the icon in the Dock, and on Windows over the task bar button of each window, unless the user turned the badges off. Large numbers are shortened (99+). In a browser it stays when the app ends, as on an iPhone, elsewhere it goes with it. An iPhone asks the user as for the first [`Notify`](#func-notify), and Android has no such number. Tests read it with telatest's App.Badge.
 
 ### func SetLogLevel
 
@@ -849,7 +853,7 @@ SetLogLevel sets the least severe level [`Logger`](#func-logger) writes (slog.Le
 func SetSecret(name string, secret []byte) error
 ```
 
-SetSecret stores secret under name in the OS's secure storage, for this app ([`AppID`](#func-appid)), replacing an earlier value: the Credential Manager on Windows, the Keychain on macOS, the Secret Service (GNOME Keyring, KWallet) on Linux. Use it for passwords, tokens and encryption keys, never in a plain file.
+SetSecret stores secret under name in the OS's secure storage, for this app ([`AppID`](#func-appid)), replacing an earlier value: the Credential Manager on Windows, the Keychain on macOS, the Secret Service (GNOME Keyring, KWallet) on Linux, the Keychain on an iPhone, and on Android a file of the app enciphered with a key of the system's keystore. Use it for passwords, tokens and encryption keys, never in a plain file.
 
 ```go
 tela.UseGo(func(ctx context.Context) {
@@ -870,7 +874,7 @@ func SetStartAtLogin(on bool) error
 SetStartAtLogin makes the desktop start the app when the user logs in (on), or stops it (off), as a settings screen's "Open at login" switch does: on Windows the Run key of the user's registry, on Linux an XDG autostart entry ($XDG_CONFIG_HOME/autostart/\<AppID\>.desktop; in a Flatpak sandbox the Background portal, which may ask the user), on macOS 13 and later the app's login item (SMAppService), which needs the app to be a bundle (tela build, tela run) and which the user may have to approve in System Settings › Login Items. A start at login is told by [`Launch`](#type-launch).AtLogin. Nothing is written when nothing changes.
 
 ```go
-kit.Switch{Label: "Open at login", Checked: atLogin, OnChange: func(on bool) {
+kit.Switch{AriaLabel: "Open at login", Checked: &atLogin, OnCheckedChange: func(on bool) {
     if err := desktop.SetStartAtLogin(on); err != nil {
         toast.Error("Could not change it", kit.ToastDescription(err.Error()))
         return
@@ -991,9 +995,9 @@ func share() {
 }
 ```
 
-Call it on the UI thread, in the handler of a click or a key: a browser shows it only then. It returns at once; done runs later, on the UI thread, exactly once: with shared false and a nil error when the user canceled. The returned error says that no sheet is shown, and done is then never called: no running app, nothing to share, or no share sheet for it (errors.Is(err, [`ErrUnsupported`](#variables))).
+Call it on the UI thread, in the handler of a click or a key: a browser shows it only then. It returns at once; done runs later, on the UI thread, exactly once: with shared false and a nil error when the user canceled. The returned error says that no sheet is shown, and done is then never called: no running app, nothing to share, a file that is not there, or no share sheet for it (errors.Is(err, [`ErrUnsupported`](#variables))). On Windows, which opens the files while the app goes on, no sheet shows either for a file that does not open, and it is done that gets the error.
 
-Browsers have it on the phone, and Safari, Chrome and Edge on Windows and macOS too; Firefox and the browsers of Linux do not. Desktop programs have it on Windows 10 (1809) and later, for a text and a URL but no files yet, and on macOS, over the window at the pointer. There a program that was chosen may not tell how it ended (Copy): done then runs when the next sheet is asked for, with true. Tests answer it with telatest's App.AnswerShare.
+Browsers have it on the phone, and Safari, Chrome and Edge on Windows and macOS too; Firefox and the browsers of Linux do not. Desktop programs have it on Windows 10 (1809) and later and on macOS, over the window at the pointer. Both take folders among the Files. On macOS a program that was chosen may not tell how it ended (Copy): done then runs when the next sheet is asked for, with true. Tests answer it with telatest's App.AnswerShare.
 
 ### func ShowMessage
 
@@ -1152,7 +1156,7 @@ Several components may ask at once: the screen stays on until the last one stops
 func UseLaunch(f func(Launch))
 ```
 
-UseLaunch calls f, on the UI thread, with each launch of the app: once with the process's own start, after the component mounts (LaunchStart), with every later start that [`SingleInstance`](#func-singleinstance) forwarded to this process (LaunchForwarded), and with the links and files the OS opens with the running app (LaunchOpened: macOS Launch Services, also the file that started the app, just after the start). Launches that arrive before the app's first frame wait for it, so the UseLaunch calls of the first frame get them. Use Launch.Files and Launch.URLs to open what the user asked for:
+UseLaunch calls f, on the UI thread, with each launch of the app: once with the process's own start, after the component mounts (LaunchStart), with every later start that [`SingleInstance`](#func-singleinstance) forwarded to this process (LaunchForwarded), with the links and files the OS opens with the running app (LaunchOpened: macOS Launch Services, also the file that started the app, just after the start), and with the links of the notifications the user clicked (LaunchNotification: see [`Notification`](#type-notification).Open). In a [`SingleInstance`](#func-singleinstance) app each later launch brings the main window to the front; another app does it itself. Launches that arrive before the app's first frame wait for it, so the UseLaunch calls of the first frame get them. Use Launch.Files and Launch.URLs to open what the user asked for:
 
 ```go
 desktop.UseLaunch(func(l desktop.Launch) {
@@ -1779,7 +1783,8 @@ func (r HandlerRole) String() string
 ```go
 type Launch struct {
     // Args are the command-line arguments after the program's name, or
-    // the links and files opened (files as paths).
+    // the links and files opened (files as paths), or the notification's
+    // link alone.
     Args []string
     // Dir is the working directory of the process that was started, for
     // relative paths in Args.
@@ -1788,18 +1793,16 @@ type Launch struct {
     // another process of the app, or the OS.
     Source LaunchSource
     // AtStart reports a launch that came with this process's start: the
-    // LaunchStart one, and a LaunchOpened that names the files or links
-    // the user opened to start the app. On macOS Launch Services hands
-    // them just after the start; elsewhere a LaunchOpened that
-    // arrives before the main window first shows is marked: on
-    // Linux the org.freedesktop.Application Open call of a D-Bus
-    // activation. On Windows and Linux a file or link the app was started
+    // LaunchStart one, a LaunchOpened that names the files or links
+    // the user opened to start the app, and a LaunchNotification whose
+    // click started it. On macOS Launch Services hands
+    // them just after the start, and on Linux D-Bus does, with the
+    // org.freedesktop.Application Open call that it activated the app
+    // for. On Windows and Linux a file or link the app was started
     // with is normally on its command line, so in the LaunchStart launch.
     // A LaunchForwarded launch, another process's start, never is. An app
     // that restores its last session at start can skip it when such a
-    // launch names what to open. An app started hidden (a tray app) shows
-    // nothing at first, so outside macOS its LaunchOpened launches are not
-    // marked.
+    // launch names what to open.
     AtStart bool
     // AtLogin reports, on the LaunchStart launch, that the desktop started
     // the app because the user logged in ([SetStartAtLogin]): an app that
@@ -1812,7 +1815,7 @@ type Launch struct {
 }
 ```
 
-Launch is a request to open something: the command-line arguments and the working directory of a process of the app, or the links and files the OS opened with it. [`UseLaunch`](#func-uselaunch) gives the app its own start's, with [`SingleInstance`](#func-singleinstance) those of every later start that another process forwarded (a file opened from a file manager, a deep link such as "notes:open?id=3" clicked in a browser), and on macOS the links and files Launch Services hands the app. Source says which.
+Launch is a request to open something: the command-line arguments and the working directory of a process of the app, or the links and files the OS opened with it. [`UseLaunch`](#func-uselaunch) gives the app its own start's, with [`SingleInstance`](#func-singleinstance) those of every later start that another process forwarded (a file opened from a file manager, a deep link such as "notes:open?id=3" clicked in a browser), on macOS the links and files Launch Services hands the app, and the links of the notifications ([`Notification`](#type-notification).Open). Source says which.
 
 **Example**
 
@@ -1867,6 +1870,12 @@ const (
     // are then empty); on Linux the desktop's launchers that call the
     // running instance over D-Bus (org.freedesktop.Application).
     LaunchOpened
+    // LaunchNotification is a click on a notification, or on one of its
+    // actions, that has a link ([Notification].Open): one an earlier process
+    // of the app left on screen or in the OS's list, whether the click
+    // started the app or a running one got it, or one of this process
+    // without an OnClick. Launch.URLs has the link.
+    LaunchNotification
 )
 ```
 
@@ -1924,7 +1933,7 @@ near := tela.UseCallback(func() {
 
 It ends when ctx does, with an error that wraps ctx's (context.DeadlineExceeded after a timeout). The time the user takes to answer counts. The other errors are [`ErrLocationDenied`](#variables), [`ErrLocationInsecure`](#variables), [`ErrLocationUnavailable`](#variables) and [`ErrUnsupported`](#variables); none of them has a position in its text.
 
-It blocks: call it from a goroutine, not from a handler or an effect, which would freeze the app (dev mode warns). It is safe from any goroutine, and needs a running app (tela.Run or telatest). In a browser it is the Geolocation API, on Linux the desktop portal's Location with GeoClue, which asks the user only for a sandboxed app (Flatpak, Snap): elsewhere the reason beside the button is all that tells them. On macOS it is Core Location, which shows the user the text of the app's Services.Location ([`tela.App`](API-Reference-tela#type-app)) and answers only a program with one, started from its bundle (tela run, tela build): any other gets [`ErrUnsupported`](#variables). On Windows 10 and later it is the system's location, which the user allows in Settings. Tests answer with telatest's App.SetLocation and App.FailLocation.
+It blocks: call it from a goroutine, not from a handler or an effect, which would freeze the app (dev mode warns). It is safe from any goroutine, and needs a running app (tela.Run or telatest). In a browser it is the Geolocation API, on Linux the desktop portal's Location with GeoClue, which asks the user only for a sandboxed app (Flatpak, Snap): elsewhere the reason beside the button is all that tells them. On macOS it is Core Location, which shows the user the text of the app's Services.Location ([`tela.App`](API-Reference-tela#type-app)) and answers only a program with one, started from its bundle (tela run, tela build): any other gets [`ErrUnsupported`](#variables). On Windows 10 and later it is the system's location, which the user allows in Settings. A phone answers while the app is on the screen, and the user may give it only an approximate one, whatever it asks for; iOS shows the reason that the app was built with, and an app built without one gets [`ErrUnsupported`](#variables). Tests answer with telatest's App.SetLocation and App.FailLocation.
 
 **Example**
 
@@ -2185,8 +2194,19 @@ type Notification struct {
     // shows none (its balloon notifications have no buttons): keep every
     // action reachable from the app too.
     Actions []NotificationAction
-    // OnClick runs when the user clicks the notification itself.
+    // OnClick runs when the user clicks the notification itself, while the
+    // process that showed it runs.
     OnClick func()
+    // Open is a link of the app that says what the notification is about,
+    // such as "notes:open?id=3". When the user clicks the notification after
+    // the process that showed it ended, the app starts, or its running
+    // instance gets the click, and the link arrives in [UseLaunch] as a
+    // [Launch] with the source [LaunchNotification]. Without an OnClick it
+    // arrives there while the process runs too, so an app can have one path
+    // for every click. Empty: a click after the process ended says nothing
+    // to the app. See [Notify] for the links it takes and the desktops that
+    // keep it.
+    Open string
     // OnClose runs when the notification goes away without OnClick or an
     // action: the user dismissed it, or it expired, as far as the OS
     // reports it (not after [ShownNotification].Close).
@@ -2202,8 +2222,12 @@ Notification is a desktop notification: a toast in the OS's notification area.
 type NotificationAction struct {
     // Label is the button's text.
     Label string
-    // OnClick runs when the user clicks the button.
+    // OnClick runs when the user clicks the button, while the process that
+    // showed the notification runs.
     OnClick func()
+    // Open is the button's link, as [Notification].Open is the
+    // notification's: a button without one does not use the notification's.
+    Open string
 }
 ```
 
@@ -2529,7 +2553,24 @@ desktop.Notify(desktop.Notification{
 
 Call it on the UI thread (a handler, an effect; from a goroutine, wrap it in tela.Post). The error says the notification could not be shown: no running app, or no notification service (errors.Is(err, [`ErrUnsupported`](#variables))), where the app should show the news itself. Tests read the notifications with telatest's App.Notifications and click them with App.ClickNotification. macOS shows notifications only for an app bundle (tela build, tela run): outside one the error wraps [`ErrUnsupported`](#variables).
 
-The callbacks live as long as the process. On Windows a notification stays in the Action Center after the app exits, and clicking it there starts the app again (its main window opens as at any start; while a process of the app runs, the click reaches it instead): the process started so gets "-ToastActivated" from COM, which may add "-Embedding", and Tela removes both from os.Args before main runs, so an app that parses its flags never sees them. The callbacks of the earlier run are not called.
+A phone asks the user the first time that the app calls it, and Notify returns meanwhile. When the answer is no, OnClose runs, and later calls wrap [`ErrUnsupported`](#variables). A click and an action open the app. It has to run: a phone stops an app soon after the user leaves it.
+
+The callbacks live as long as the process, but a notification may stay longer. Its Open is what a click then says, to the app started for it or to the one that runs:
+
+```go
+desktop.Notify(desktop.Notification{
+    Title: "Reminder: call Ana",
+    Open:  "notes:open?id=" + url.QueryEscape(id),
+})
+...
+desktop.UseLaunch(func(l desktop.Launch) {
+    for _, u := range l.URLs() { openLink(u) }
+})
+```
+
+Open is a URL with a scheme (not file:) of at most 512 bytes without control characters; Notify returns an error for another. The scheme needs no registration. The link comes back from outside the process, where another program can send one too: check what it names, as with every link, and never do because of it what cannot be undone.
+
+On Windows (10 1809 and later) the toasts stay in the Action Center, and on macOS in Notification Center: a click starts the app when it is not running (Launch.AtStart is set then). The process Windows starts so gets "-ToastActivated" from COM, which may add "-Embedding", and Tela removes both from os.Args before main runs, so an app that parses its flags never sees them. On Linux, on the web and on phones a click reaches only the process, or the page, that showed the notification: Open arrives there while it runs, and a later click does nothing, or on a phone only opens the app.
 
 **Example**
 

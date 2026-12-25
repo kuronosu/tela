@@ -69,6 +69,7 @@ func Counter() tela.Node {
 
 | Page | What you learn |
 |---|---|
+| [App Structure](App-Structure) | Where the state goes, and how to split an app that grows |
 | [Routing](Routing) | Screens with addresses, back and forward |
 | [Platform Support](Platform-Support) | What works on Linux, Windows, macOS and in a browser |
 | [Windows and Desktop](Windows-and-Desktop) | Several windows, title bars, dialogs, notifications, the tray, settings, app folders |
@@ -77,7 +78,7 @@ func Counter() tela.Node {
 | [SQLite](SQLite) | A database in an app, without cgo |
 | [Audio](Audio) | Playing, synthesizing and recording sound, media keys |
 | [Video](Video) | Playing video, codecs, streams |
-| [Camera](Camera) | The camera and photos, in a browser |
+| [Camera](Camera) | The camera and photos, on the desktop and in a browser |
 | [Updates](Updates) | Packages that update themselves from a signed manifest |
 
 **Tools**
@@ -89,7 +90,7 @@ func Counter() tela.Node {
 
 ## API reference
 
-Every symbol is documented on pkg.go.dev. The wiki also carries the same doc
+Every symbol is documented on pkg.go.dev. These docs also carry the same doc
 comments as generated pages, which in addition list the fields and
 methods of the event, state and element-handle types (pkg.go.dev shows only
 the aliases for those).
@@ -104,6 +105,7 @@ the aliases for those).
 | `audio` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/audio) | [API-Reference-audio](API-Reference-audio) |
 | `video` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/video) | [API-Reference-video](API-Reference-video) |
 | `camera` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/camera) | [API-Reference-camera](API-Reference-camera) |
+| `form` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/form) | [API-Reference-form](API-Reference-form) |
 | `telatest` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/telatest) | [API-Reference-telatest](API-Reference-telatest) |
 | `i18n` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/i18n) |  |
 | `router` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/router) |  |

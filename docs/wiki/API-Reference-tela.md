@@ -6,20 +6,21 @@
 import "github.com/kuronosu/tela"
 ```
 
-This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela). For guides and examples, start at the [wiki home](Home).
+This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela). For guides and examples, start at the [guides](Home).
 
 ## Index
 
 - [Overview](#overview)
 - [Constants](#constants)
 - [Variables](#variables)
-- [Functions](#functions): [`Animate`](#func-animate) · [`Assets`](#func-assets) · [`BackgroundGradient`](#func-backgroundgradient) · [`BackgroundGradientFn`](#func-backgroundgradientfn) · [`Bg`](#func-bg) · [`BgFn`](#func-bgfn) · [`BgImage`](#func-bgimage) · [`BorderColor`](#func-bordercolor) · [`BorderWidth`](#func-borderwidth) · [`Bottom`](#func-bottom) · [`Bounce`](#func-bounce) · [`Box`](#func-box) · [`BoxShadow`](#func-boxshadow) · [`C`](#func-c) · [`CP`](#func-cp) · [`CreateContext`](#func-createcontext) · [`CubicBezier`](#func-cubicbezier) · [`Damping`](#func-damping) · [`DefaultLang`](#func-defaultlang) · [`DefaultTheme`](#func-defaulttheme) · [`DevMode`](#func-devmode) · [`Duration`](#func-duration) · [`Ease`](#func-ease) · [`ExportPDF`](#func-exportpdf) · [`FontData`](#func-fontdata) · [`FontFS`](#func-fontfs) · [`FontSize`](#func-fontsize) · [`FontURL`](#func-fonturl) · [`FontWeight`](#func-fontweight) · [`Gap`](#func-gap) · [`Height`](#func-height) · [`HeightFn`](#func-heightfn) · [`Hex`](#func-hex) · [`HyphenationPatterns`](#func-hyphenationpatterns) · [`Initial`](#func-initial) · [`Label`](#func-label) · [`Labels`](#func-labels) · [`LabelsChanged`](#func-labelschanged) · [`Left`](#func-left) · [`LinearGradient`](#func-lineargradient) · [`Main`](#func-main) · [`MapValue`](#func-mapvalue) · [`Margin`](#func-margin) · [`MaxHeight`](#func-maxheight) · [`MaxWidth`](#func-maxwidth) · [`Memo`](#func-memo) · [`MergeProps`](#func-mergeprops) · [`MinHeight`](#func-minheight) · [`MinWidth`](#func-minwidth) · [`MustPath`](#func-mustpath) · [`MustSVG`](#func-mustsvg) · [`OKLCH`](#func-oklch) · [`OnDone`](#func-ondone) · [`Opacity`](#func-opacity) · [`OpacityFn`](#func-opacityfn) · [`OpenPath`](#func-openpath) · [`OpenURL`](#func-openurl) · [`Padding`](#func-padding) · [`PaddingXY`](#func-paddingxy) · [`Paginate`](#func-paginate) · [`ParsePath`](#func-parsepath) · [`ParseSVG`](#func-parsesvg) · [`Post`](#func-post) · [`Quit`](#func-quit) · [`RGB`](#func-rgb) · [`RGBA`](#func-rgba) · [`Radius`](#func-radius) · [`ResizeBand`](#func-resizeband) · [`ResizeEdges`](#func-resizeedges) · [`Right`](#func-right) · [`Rotate`](#func-rotate) · [`Run`](#func-run) · [`Scale`](#func-scale) · [`ScaleFn`](#func-scalefn) · [`SetColorScheme`](#func-setcolorscheme) · [`SetDefaultLang`](#func-setdefaultlang) · [`SetLabelSource`](#func-setlabelsource) · [`SetTheme`](#func-settheme) · [`Snapshot`](#func-snapshot) · [`Spring`](#func-spring) · [`Stiffness`](#func-stiffness) · [`Stop`](#func-stop) · [`StopAt`](#func-stopat) · [`StopPropagation`](#func-stoppropagation) · [`SyncFile`](#func-syncfile) · [`TextColor`](#func-textcolor) · [`TextColorFn`](#func-textcolorfn) · [`Toggle`](#func-toggle) · [`Top`](#func-top) · [`Translate`](#func-translate) · [`TranslateFn`](#func-translatefn) · [`UseAccentColor`](#func-useaccentcolor) · [`UseAsync`](#func-useasync) · [`UseBounds`](#func-usebounds) · [`UseCallback`](#func-usecallback) · [`UseCloseRequest`](#func-usecloserequest) · [`UseColorScheme`](#func-usecolorscheme) · [`UseContext`](#func-usecontext) · [`UseDebounced`](#func-usedebounced) · [`UseDirection`](#func-usedirection) · [`UseEffect`](#func-useeffect) · [`UseEffectDo`](#func-useeffectdo) · [`UseElementRef`](#func-useelementref) · [`UseGo`](#func-usego) · [`UseHighContrast`](#func-usehighcontrast) · [`UseID`](#func-useid) · [`UseInterval`](#func-useinterval) · [`UseLabels`](#func-uselabels) · [`UseLayoutEffect`](#func-uselayouteffect) · [`UseMemo`](#func-usememo) · [`UseMount`](#func-usemount) · [`UseNativeMenus`](#func-usenativemenus) · [`UseOnce`](#func-useonce) · [`UsePlatformKeys`](#func-useplatformkeys) · [`UsePresence`](#func-usepresence) · [`UsePresenceTween`](#func-usepresencetween) · [`UseQuitRequest`](#func-usequitrequest) · [`UseReducedMotion`](#func-usereducedmotion) · [`UseReducer`](#func-usereducer) · [`UseRef`](#func-useref) · [`UseScroll`](#func-usescroll) · [`UseSize`](#func-usesize) · [`UseSpring`](#func-usespring) · [`UseState`](#func-usestate) · [`UseStateSet`](#func-usestateset) · [`UseStateUpdate`](#func-usestateupdate) · [`UseTextScale`](#func-usetextscale) · [`UseTexture`](#func-usetexture) · [`UseTheme`](#func-usetheme) · [`UseTimeout`](#func-usetimeout) · [`UseTween`](#func-usetween) · [`UseUnsavedChanges`](#func-useunsavedchanges) · [`UseUpdateEffect`](#func-useupdateeffect) · [`UseValue`](#func-usevalue) · [`UseWindow`](#func-usewindow) · [`Velocity`](#func-velocity) · [`WH`](#func-wh) · [`Width`](#func-width) · [`WidthFn`](#func-widthfn) · [`WithKey`](#func-withkey) · [`ZIndex`](#func-zindex)
+- [Functions](#functions): [`Animate`](#func-animate) · [`Assets`](#func-assets) · [`BackgroundGradient`](#func-backgroundgradient) · [`BackgroundGradientFn`](#func-backgroundgradientfn) · [`Bg`](#func-bg) · [`BgFn`](#func-bgfn) · [`BgImage`](#func-bgimage) · [`BorderColor`](#func-bordercolor) · [`BorderWidth`](#func-borderwidth) · [`Bottom`](#func-bottom) · [`Bounce`](#func-bounce) · [`Box`](#func-box) · [`BoxShadow`](#func-boxshadow) · [`C`](#func-c) · [`CP`](#func-cp) · [`CreateContext`](#func-createcontext) · [`CubicBezier`](#func-cubicbezier) · [`Damping`](#func-damping) · [`DefaultLang`](#func-defaultlang) · [`DefaultTheme`](#func-defaulttheme) · [`DevMode`](#func-devmode) · [`Duration`](#func-duration) · [`Ease`](#func-ease) · [`ExportPDF`](#func-exportpdf) · [`FontData`](#func-fontdata) · [`FontFS`](#func-fontfs) · [`FontSize`](#func-fontsize) · [`FontURL`](#func-fonturl) · [`FontWeight`](#func-fontweight) · [`Gap`](#func-gap) · [`Height`](#func-height) · [`HeightFn`](#func-heightfn) · [`Hex`](#func-hex) · [`HyphenationPatterns`](#func-hyphenationpatterns) · [`Initial`](#func-initial) · [`Label`](#func-label) · [`Labels`](#func-labels) · [`LabelsChanged`](#func-labelschanged) · [`Left`](#func-left) · [`LinearGradient`](#func-lineargradient) · [`Main`](#func-main) · [`MapValue`](#func-mapvalue) · [`Margin`](#func-margin) · [`MaxHeight`](#func-maxheight) · [`MaxWidth`](#func-maxwidth) · [`Memo`](#func-memo) · [`MergeProps`](#func-mergeprops) · [`MinHeight`](#func-minheight) · [`MinWidth`](#func-minwidth) · [`MustPath`](#func-mustpath) · [`MustSVG`](#func-mustsvg) · [`OKLCH`](#func-oklch) · [`OnDone`](#func-ondone) · [`Opacity`](#func-opacity) · [`OpacityFn`](#func-opacityfn) · [`OpenPath`](#func-openpath) · [`OpenURL`](#func-openurl) · [`Padding`](#func-padding) · [`PaddingXY`](#func-paddingxy) · [`Paginate`](#func-paginate) · [`ParsePath`](#func-parsepath) · [`ParseSVG`](#func-parsesvg) · [`Post`](#func-post) · [`Quit`](#func-quit) · [`RGB`](#func-rgb) · [`RGBA`](#func-rgba) · [`Radius`](#func-radius) · [`ResizeBand`](#func-resizeband) · [`ResizeEdges`](#func-resizeedges) · [`Right`](#func-right) · [`Rotate`](#func-rotate) · [`Run`](#func-run) · [`Scale`](#func-scale) · [`ScaleFn`](#func-scalefn) · [`SetColorScheme`](#func-setcolorscheme) · [`SetDefaultLang`](#func-setdefaultlang) · [`SetLabelSource`](#func-setlabelsource) · [`SetTheme`](#func-settheme) · [`Snapshot`](#func-snapshot) · [`Spring`](#func-spring) · [`Stiffness`](#func-stiffness) · [`Stop`](#func-stop) · [`StopAt`](#func-stopat) · [`StopPropagation`](#func-stoppropagation) · [`SyncFile`](#func-syncfile) · [`TextColor`](#func-textcolor) · [`TextColorFn`](#func-textcolorfn) · [`Toggle`](#func-toggle) · [`Top`](#func-top) · [`Translate`](#func-translate) · [`TranslateFn`](#func-translatefn) · [`UseAccentColor`](#func-useaccentcolor) · [`UseAsync`](#func-useasync) · [`UseBounds`](#func-usebounds) · [`UseCallback`](#func-usecallback) · [`UseCloseRequest`](#func-usecloserequest) · [`UseCoarsePointer`](#func-usecoarsepointer) · [`UseColorScheme`](#func-usecolorscheme) · [`UseContext`](#func-usecontext) · [`UseDebounced`](#func-usedebounced) · [`UseDirection`](#func-usedirection) · [`UseEffect`](#func-useeffect) · [`UseEffectDo`](#func-useeffectdo) · [`UseElementRef`](#func-useelementref) · [`UseGameInput`](#func-usegameinput) · [`UseGo`](#func-usego) · [`UseHighContrast`](#func-usehighcontrast) · [`UseID`](#func-useid) · [`UseInterval`](#func-useinterval) · [`UseLabels`](#func-uselabels) · [`UseLayoutEffect`](#func-uselayouteffect) · [`UseMemo`](#func-usememo) · [`UseMount`](#func-usemount) · [`UseNativeMenus`](#func-usenativemenus) · [`UseOnce`](#func-useonce) · [`UsePlatformKeys`](#func-useplatformkeys) · [`UsePresence`](#func-usepresence) · [`UsePresenceTween`](#func-usepresencetween) · [`UseQuitRequest`](#func-usequitrequest) · [`UseReducedMotion`](#func-usereducedmotion) · [`UseReducer`](#func-usereducer) · [`UseRef`](#func-useref) · [`UseScroll`](#func-usescroll) · [`UseSize`](#func-usesize) · [`UseSpring`](#func-usespring) · [`UseState`](#func-usestate) · [`UseStateSet`](#func-usestateset) · [`UseStateUpdate`](#func-usestateupdate) · [`UseTextScale`](#func-usetextscale) · [`UseTexture`](#func-usetexture) · [`UseTheme`](#func-usetheme) · [`UseTimeout`](#func-usetimeout) · [`UseTween`](#func-usetween) · [`UseUnsavedChanges`](#func-useunsavedchanges) · [`UseUpdateEffect`](#func-useupdateeffect) · [`UseValue`](#func-usevalue) · [`UseWindow`](#func-usewindow) · [`Velocity`](#func-velocity) · [`WH`](#func-wh) · [`Width`](#func-width) · [`WidthFn`](#func-widthfn) · [`WithKey`](#func-withkey) · [`ZIndex`](#func-zindex)
 - [Types](#types)
   - [`type Animatable`](#type-animatable)
   - [`type AnimationOption`](#type-animationoption): [`Bounce`](#func-bounce) · [`Damping`](#func-damping) · [`Duration`](#func-duration) · [`Ease`](#func-ease) · [`Initial`](#func-initial) · [`OnDone`](#func-ondone) · [`Spring`](#func-spring) · [`Stiffness`](#func-stiffness) · [`Velocity`](#func-velocity)
   - [`type App`](#type-app)
   - [`type Async`](#type-async): [`UseAsync`](#func-useasync) · [`Reload`](#func-async-reload)
   - [`type Backdrop`](#type-backdrop)
+  - [`type Binding`](#type-binding)
   - [`type Callback`](#type-callback): [`UseCallback`](#func-usecallback) · [`Fn`](#func-callback-fn) · [`IsZero`](#func-callback-iszero)
   - [`type Canvas`](#type-canvas): [`Arc`](#func-canvas-arc) · [`ArcTo`](#func-canvas-arcto) · [`BeginPath`](#func-canvas-beginpath) · [`BezierCurveTo`](#func-canvas-beziercurveto) · [`ClearRect`](#func-canvas-clearrect) · [`Clip`](#func-canvas-clip) · [`ClipPath`](#func-canvas-clippath) · [`ClosePath`](#func-canvas-closepath) · [`Color`](#func-canvas-color) · [`CreateConicGradient`](#func-canvas-createconicgradient) · [`CreateLinearGradient`](#func-canvas-createlineargradient) · [`CreatePattern`](#func-canvas-createpattern) · [`CreateRadialGradient`](#func-canvas-createradialgradient) · [`DrawIcon`](#func-canvas-drawicon) · [`DrawImage`](#func-canvas-drawimage) · [`DrawImageRegion`](#func-canvas-drawimageregion) · [`DrawImageSize`](#func-canvas-drawimagesize) · [`Ellipse`](#func-canvas-ellipse) · [`Fill`](#func-canvas-fill) · [`FillPath`](#func-canvas-fillpath) · [`FillRect`](#func-canvas-fillrect) · [`FillText`](#func-canvas-filltext) · [`IsPointInPath`](#func-canvas-ispointinpath) · [`IsPointInStroke`](#func-canvas-ispointinstroke) · [`LineDash`](#func-canvas-linedash) · [`LineTo`](#func-canvas-lineto) · [`MeasureText`](#func-canvas-measuretext) · [`MoveTo`](#func-canvas-moveto) · [`QuadraticCurveTo`](#func-canvas-quadraticcurveto) · [`Rect`](#func-canvas-rect) · [`RequestFrame`](#func-canvas-requestframe) · [`Reset`](#func-canvas-reset) · [`ResetTransform`](#func-canvas-resettransform) · [`Restore`](#func-canvas-restore) · [`Rotate`](#func-canvas-rotate) · [`RoundRect`](#func-canvas-roundrect) · [`Save`](#func-canvas-save) · [`Scale`](#func-canvas-scale) · [`SetLineDash`](#func-canvas-setlinedash) · [`SetTransform`](#func-canvas-settransform) · [`Stroke`](#func-canvas-stroke) · [`StrokePath`](#func-canvas-strokepath) · [`StrokeRect`](#func-canvas-strokerect) · [`StrokeText`](#func-canvas-stroketext) · [`Transform`](#func-canvas-transform) · [`Translate`](#func-canvas-translate)
   - [`type CanvasFont`](#type-canvasfont)
@@ -47,13 +48,19 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type DropEffect`](#type-dropeffect)
   - [`type Easing`](#type-easing): [`CubicBezier`](#func-cubicbezier)
   - [`type Edge`](#type-edge): [`String`](#func-edge-string)
-  - [`type ElementRef`](#type-elementref): [`UseElementRef`](#func-useelementref) · [`Blur`](#func-elementref-blur) · [`Bounds`](#func-elementref-bounds) · [`Click`](#func-elementref-click) · [`Focus`](#func-elementref-focus) · [`Focused`](#func-elementref-focused) · [`ScrollBy`](#func-elementref-scrollby) · [`ScrollIntoView`](#func-elementref-scrollintoview) · [`ScrollOffset`](#func-elementref-scrolloffset) · [`ScrollTo`](#func-elementref-scrollto) · [`ScrollToIndex`](#func-elementref-scrolltoindex) · [`Select`](#func-elementref-select) · [`SelectionRange`](#func-elementref-selectionrange) · [`SetSelectionRange`](#func-elementref-setselectionrange) · [`Value`](#func-elementref-value)
+  - [`type ElementRef`](#type-elementref): [`UseElementRef`](#func-useelementref) · [`Blur`](#func-elementref-blur) · [`Bounds`](#func-elementref-bounds) · [`Click`](#func-elementref-click) · [`ExitPointerLock`](#func-elementref-exitpointerlock) · [`Focus`](#func-elementref-focus) · [`Focused`](#func-elementref-focused) · [`PointerLocked`](#func-elementref-pointerlocked) · [`RequestPointerLock`](#func-elementref-requestpointerlock) · [`ScrollBy`](#func-elementref-scrollby) · [`ScrollIntoView`](#func-elementref-scrollintoview) · [`ScrollOffset`](#func-elementref-scrolloffset) · [`ScrollTo`](#func-elementref-scrollto) · [`ScrollToIndex`](#func-elementref-scrolltoindex) · [`Select`](#func-elementref-select) · [`SelectionRange`](#func-elementref-selectionrange) · [`SetSelectionRange`](#func-elementref-setselectionrange) · [`Value`](#func-elementref-value)
   - [`type Fence`](#type-fence): [`SyncFile`](#func-syncfile)
   - [`type FileType`](#type-filetype)
   - [`type FillRule`](#type-fillrule): [`String`](#func-fillrule-string)
   - [`type FocusEvent`](#type-focusevent): [`DefaultPrevented`](#func-focusevent-defaultprevented) · [`PreventDefault`](#func-focusevent-preventdefault) · [`StopPropagation`](#func-focusevent-stoppropagation)
   - [`type Font`](#type-font): [`FontData`](#func-fontdata) · [`FontFS`](#func-fontfs) · [`FontURL`](#func-fonturl) · [`Emoji`](#func-font-emoji) · [`Mono`](#func-font-mono) · [`Sans`](#func-font-sans) · [`Scripts`](#func-font-scripts) · [`Serif`](#func-font-serif)
   - [`type FrameTime`](#type-frametime)
+  - [`type GameFrame`](#type-gameframe): [`Pad`](#func-gameframe-pad)
+  - [`type GameInput`](#type-gameinput): [`UseGameInput`](#func-usegameinput) · [`Read`](#func-gameinput-read) · [`Wait`](#func-gameinput-wait)
+  - [`type GameKeys`](#type-gamekeys): [`Axis`](#func-gamekeys-axis) · [`Down`](#func-gamekeys-down) · [`Pressed`](#func-gamekeys-pressed) · [`Released`](#func-gamekeys-released)
+  - [`type GameMouse`](#type-gamemouse): [`Down`](#func-gamemouse-down) · [`Pressed`](#func-gamemouse-pressed) · [`Released`](#func-gamemouse-released)
+  - [`type Gamepad`](#type-gamepad): [`Axis`](#func-gamepad-axis) · [`Down`](#func-gamepad-down) · [`Pressed`](#func-gamepad-pressed) · [`Released`](#func-gamepad-released) · [`Rumble`](#func-gamepad-rumble)
+  - [`type GamepadButton`](#type-gamepadbutton)
   - [`type Gradient`](#type-gradient): [`LinearGradient`](#func-lineargradient) · [`Paint`](#func-gradient-paint)
   - [`type GradientStop`](#type-gradientstop): [`Stop`](#func-stop) · [`StopAt`](#func-stopat)
   - [`type HandlerRole`](#type-handlerrole)
@@ -111,7 +118,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type Theme`](#type-theme): [`DefaultTheme`](#func-defaulttheme)
   - [`type ThemeValues`](#type-themevalues): [`UseTheme`](#func-usetheme) · [`Color`](#func-themevalues-color) · [`FontMono`](#func-themevalues-fontmono) · [`FontSans`](#func-themevalues-fontsans) · [`Lookup`](#func-themevalues-lookup) · [`Radius`](#func-themevalues-radius) · [`Scheme`](#func-themevalues-scheme) · [`Tokens`](#func-themevalues-tokens)
   - [`type TitleBarColors`](#type-titlebarcolors)
-  - [`type Value`](#type-value): [`UseBounds`](#func-usebounds) · [`UsePresenceTween`](#func-usepresencetween) · [`UseScroll`](#func-usescroll) · [`UseSize`](#func-usesize) · [`UseSpring`](#func-usespring) · [`UseTween`](#func-usetween) · [`UseValue`](#func-usevalue) · [`Get`](#func-value-get) · [`Latest`](#func-value-latest) · [`Set`](#func-value-set) · [`Update`](#func-value-update)
+  - [`type Value`](#type-value): [`UseBounds`](#func-usebounds) · [`UsePresenceTween`](#func-usepresencetween) · [`UseScroll`](#func-usescroll) · [`UseSize`](#func-usesize) · [`UseSpring`](#func-usespring) · [`UseTween`](#func-usetween) · [`UseValue`](#func-usevalue) · [`Field`](#func-value-field) · [`Get`](#func-value-get) · [`Latest`](#func-value-latest) · [`Set`](#func-value-set) · [`Update`](#func-value-update)
   - [`type WheelEvent`](#type-wheelevent): [`CmdOrCtrl`](#func-wheelevent-cmdorctrl) · [`DefaultPrevented`](#func-wheelevent-defaultprevented) · [`PreventDefault`](#func-wheelevent-preventdefault) · [`StopPropagation`](#func-wheelevent-stoppropagation)
   - [`type Window`](#type-window): [`Build`](#func-window-build)
   - [`type WindowControl`](#type-windowcontrol): [`String`](#func-windowcontrol-string)
@@ -875,6 +882,16 @@ tela.UseCloseRequest(func(e tela.CloseRequestEvent) {
 ```
 
 To go on after asking, call [`WindowHandle`](#type-windowhandle).Destroy, which runs the default without the handlers ([`WindowHandle`](#type-windowhandle).Close would ask again), or [`Quit`](#func-quit), or drop the Window from the state.
+
+### func UseCoarsePointer
+
+```go
+func UseCoarsePointer() bool
+```
+
+UseCoarsePointer reports whether the user points with a finger first: the primary pointer is a touch screen, as on a tablet without a mouse, and the pointer-coarse: classes apply. With a mouse or a touchpad too it is false on the desktop systems, as in browsers. The component builds again when it changes, as when a mouse is connected. It is a hook: call it at the top level of a component.
+
+Classes do not need it: size-6 pointer-coarse:size-10 already follows it. It is for another layout.
 
 ### func UseContext
 
@@ -2076,8 +2093,8 @@ type App struct {
     //	tela.Main(tela.App{Title: "Notes", Fonts: []tela.Font{inter.Sans}, Root: Notes()})
     Fonts []Font
     // Hyphenation are the hyphenation dictionaries of the class
-    // hyphens-auto, from Tela's packages hyphen/en, hyphen/es and
-    // hyphen/fr or tela.HyphenationPatterns. Without them no
+    // hyphens-auto, from Tela's packages hyphen/de, hyphen/en, hyphen/es
+    // and hyphen/fr or tela.HyphenationPatterns. Without them no
     // word is hyphenated (soft hyphens still break) and the binary
     // carries no patterns. Text is hyphenated in its language (h.Lang,
     // else the app's default, tela.SetDefaultLang) when one of them is for
@@ -2235,7 +2252,7 @@ The zero value, [`BackdropDefault`](#constants), leaves the choice to the system
 ```go
 tela.App{
     Backdrop:  tela.BackdropMica,
-    RootClass: "bg-background/60", // Mica shows through; elsewhere a plain background
+    RootClass: "bg-background/60", // Mica shows through; elsewhere, the white of the window
     Root:      Notes{},
 }
 ```
@@ -2248,6 +2265,32 @@ Windows 10, browsers and headless ignore Backdrop, and so does Windows 11 before
 
 ```go
 type Backdrop = platform.Backdrop
+```
+
+### type Binding
+
+```go
+type Binding[T any] = core.Binding[T]
+```
+
+Binding is a value that a control shows and changes, for the Bind, the BindOpen or the BindChecked of a component of kit, or for h.BindValue. A \*[`Value`](#type-value) is one, and so is a field of the struct in a Value, or of a kit.Form:
+
+```go
+note := tela.UseValue(Note{})
+kit.Input{Bind: note.Field(func(n *Note) *string { return &n.Title })}
+```
+
+Get reads it, and what builds with it builds again when it changes. An app may give a control a type of its own with these two methods, such as one that converts a number to its text.
+
+`Binding` is an alias of `core.Binding`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type Binding[T any] interface {
+    // Get returns the value, and subscribes what is being built to it.
+    Get() T
+    // Set queues setting it. Safe from any goroutine.
+    Set(T)
+}
 ```
 
 ### type Callback
@@ -3762,7 +3805,7 @@ buf, err := tex.Import(tela.D3DTexture{
 
 The texture is a 2D one of one mip level, one array slice and one sample, bound as D3D11_BIND_SHADER_RESOURCE. Width, Height and Format must be its own: Tela cannot check them against it. The handle stays the application's: Import keeps nothing of it, and it may be closed once Import returned; the memory stays imported until the buffer is closed.
 
-Only the GPU that draws the windows reads it (a build with -tags telagpu, and a Vulkan device with VK_KHR_external_memory_win32), sampling it where it lies; an \_SRGB texture is copied once per frame on the GPU. Without that GPU, of another adapter, and on other systems, Import returns an error that wraps [`ErrTextureUnsupported`](#variables): submit pixels with Texture.SubmitImage instead. Import in an effect or a goroutine: the GPU opens with the first window.
+Only the GPU that draws the windows reads it (a build with -tags telagpu, and a Vulkan device with VK_KHR_external_memory_win32), sampling it where it lies; an \_SRGB texture is copied once per frame on the GPU. Without that GPU, of another adapter, and on other systems, Import returns an error that wraps [`ErrTextureUnsupported`](#variables): submit pixels with Texture.SubmitImage instead. Device and Import wait for the GPU to open: call them in a goroutine ([`UseGo`](#func-usego)).
 
 With KeyedMutex, Tela acquires the texture's keyed mutex with Key before each of its reads and releases it with Key after them (VK_KHR_win32_keyed_mutex). The application releases it with Key (IDXGIKeyedMutex::ReleaseSync) once it drew the frame, before Submit, and acquires it again only after the frame's Release. Tela's GPU then waits for the application's, and so would the window's frame: the frame's [`Fence`](#type-fence) keeps it from waiting. A texture without a keyed mutex, and a Direct3D 12 resource, needs that Fence: Tela never reads its pixels before it signals. An ID3D11Fence or ID3D12Fence waited with an event does:
 
@@ -4475,6 +4518,7 @@ ElementRef is a handle on the element it is attached to with h.Ref, returned by 
 - ScrollIntoView scrolls every scrolling ancestor of the element so that it is visible, each as little as possible (block and inline "nearest").
 - Bounds returns the element's border box in window coordinates as a [`Rect`](#type-rect), moved by scrolling and transforms (getBoundingClientRect); the zero Rect before it is laid out. [`UseBounds`](#func-usebounds) follows it in a [`Value`](#type-value).
 - ScrollToIndex(i, align) scrolls an h.VirtualList to item i, placed as [`ScrollAlign`](#type-scrollalign) says, and keeps it there while the items around it are measured; it does nothing for other elements.
+- RequestPointerLock asks for the lock of the mouse, to turn a camera or drag a value without an edge (the DOM's requestPointerLock): its pointer is hidden and stays where it is, and every event of the mouse is the element's, with the distance it moved in MovementX and MovementY. A press then clicks, but starts no drag. h.OnPointerLockChange tells the answer. ExitPointerLock releases it, and so does the user with Escape, which the app does not see; so do the window or the element losing the focus and the element unmounting or getting hidden, disabled or behind a modal. After Escape, the loss of the window's focus or an end by the system, a request is refused until the user presses a button or a key in the window again. PointerLocked reports whether the element has it. When another element asks, the lock moves to it.
 - Text fields (h.Input, h.Textarea): Value returns the value (the DOM's input.value: mainly for uncontrolled fields), Select selects all of it, SetSelectionRange(start, end) selects part of it and SelectionRange returns the selection, in UTF-8 byte offsets of the value (HTML's select(), setSelectionRange, selectionStart and selectionEnd); on other elements they do nothing and return "" or 0, 0.
 
 For example, "/" focuses a search box:
@@ -4554,6 +4598,14 @@ Click clicks the element like HTML's element.click(): a click event (the primary
 
 Call it on the UI thread, in a handler or an effect: the updates the click makes are applied and built by the event or the frame that is running (after the passive effects, by the host's next step, which the updates wake); called from elsewhere on the UI thread, it applies and builds them before it returns, as a real click does.
 
+#### func (ElementRef) ExitPointerLock
+
+```go
+func (r ElementRef) ExitPointerLock()
+```
+
+ExitPointerLock releases the mouse when the element has it locked or has asked for it.
+
 #### func (ElementRef) Focus
 
 ```go
@@ -4569,6 +4621,22 @@ func (r ElementRef) Focused() bool
 ```
 
 Focused reports whether the element is the focused element of its window (also while the window itself does not have keyboard focus).
+
+#### func (ElementRef) PointerLocked
+
+```go
+func (r ElementRef) PointerLocked() bool
+```
+
+PointerLocked reports whether the element has the mouse locked.
+
+#### func (ElementRef) RequestPointerLock
+
+```go
+func (r ElementRef) RequestPointerLock()
+```
+
+RequestPointerLock asks for the lock of the mouse for the element (the DOM's requestPointerLock): its pointer is hidden and stays where it is, and the mouse's events are the element's, with the distance it moved in MovementX and MovementY. OnPointerLockChange tells the answer, true or false, after the caller has returned. With the lock, or a request, of another element of the window it passes to this one; it does nothing when this one has either. The user leaves with Escape, and until they press a button or a key again a request is refused. From inside an OnPointerLockChange(false) it does nothing.
 
 #### func (ElementRef) ScrollBy
 
@@ -5039,6 +5107,370 @@ type FrameTime struct {
 }
 ```
 
+### type GameFrame
+
+```go
+type GameFrame = core.GameFrame
+```
+
+GameFrame is the mouse, the keyboard and the gamepads in a frame, returned by [`GameInput`](#type-gameinput) Read: Mouse, Keys and Pad(0), the first [`Gamepad`](#type-gamepad).
+
+Each of them answers three questions about a button or a key:
+
+- Down: is it down? A tap that began and ended since the Read before counts for one frame.
+- Pressed: was it pressed since the Read before? Once for each press: a key that repeats is not pressed again.
+- Released: did the user let it go since the Read before? When the view loses the focus or the gamepad goes, nothing is down and nobody released it.
+
+And Used says whether the user is using the device: something of it moved, or is down. It tells whether to show the keys or the buttons of the gamepad.
+
+In dev mode a name that no key or button has panics.
+
+`GameFrame` is an alias of `core.GameFrame`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type GameFrame struct {
+    Mouse GameMouse
+    Keys  GameKeys
+    // contains filtered or unexported fields
+}
+```
+
+#### func (GameFrame) Pad
+
+```go
+func (f GameFrame) Pad(i int) Gamepad
+```
+
+Pad returns gamepad i, from 0. Without one it is at rest, and Rumble does nothing. The first call in the app opens the gamepads of the system. The frames after the view's first call have them.
+
+### type GameInput
+
+```go
+type GameInput = core.GameInput
+```
+
+GameInput is the input of an element as state that a loop reads once a frame, returned by [`UseGameInput`](#func-usegameinput): the same pointer on every build. It has one reader: of two, each event reaches one.
+
+Read returns what happened since the Read before, a [`GameFrame`](#type-gameframe), and forgets it. It is safe from any goroutine and allocates nothing. In the draw function of an h.Canvas it also has the canvas drawn again when there is something new, so one that rests needs neither handlers nor a timer. A tap that is over is down for one frame, and the canvas is drawn once more without it. Pressed, Released and the movements are of one frame too, but ask for no other: what is drawn from them stays until the next input or c.RequestFrame.
+
+Wait(ctx) blocks until there is something new to Read, for a loop that rests in a goroutine of its own. A key that is held or a stick that is pushed is not new. It returns the error of ctx, which ends with the component in [`UseGo`](#func-usego), and panics on the UI thread:
+
+```go
+tela.UseGo(func(ctx context.Context) {
+    for in.Wait(ctx) == nil {
+        step(in.Read())
+    }
+}, tela.Once)
+```
+
+`GameInput` is an alias of `core.GameInput`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type GameInput struct {
+    // contains filtered or unexported fields
+}
+```
+
+#### func UseGameInput
+
+```go
+func UseGameInput(view ElementRef) *GameInput
+```
+
+UseGameInput returns a [`GameInput`](#type-gameinput) with the mouse, the keyboard and the gamepads for the element view is attached to, for a loop that draws frames: a Canvas, or a goroutine that renders to a [`Texture`](#type-texture).
+
+```go
+view := tela.UseElementRef()
+in := tela.UseGameInput(view)
+paused, setPaused := tela.UseState(true)
+return Div(Class("relative h-full"),
+    Canvas(func(c *tela.Canvas) {
+        f := in.Read() // what happened since the last read
+        pad := f.Pad(0)
+        dt := float32(c.Delta.Seconds())
+        cam.Turn(f.Mouse.MovementX*sens+pad.RightX*turn*dt, f.Mouse.MovementY*sens+pad.RightY*turn*dt)
+        player.Walk((f.Keys.Axis("KeyA", "KeyD") + pad.LeftX) * dt)
+        if f.Keys.Pressed("Space") || pad.Pressed(tela.GamepadSouth) {
+            player.Jump()
+        }
+        if f.Mouse.Locked && f.Mouse.Pressed(tela.MouseButtonLeft) {
+            gun.Fire()
+        }
+        scene.Draw(c, cam)
+        c.RequestFrame()
+    }, Ref(view), TabIndex(0), Class("size-full"),
+        OnClick(func() { view.RequestPointerLock() }),
+        OnPointerLockChange(func(locked bool) { setPaused.Set(!locked) })),
+    If(paused, Text("Click to play")))
+```
+
+The view is in the window of the component. The keys count while the view, or something inside it, has the keyboard focus, so it needs an h.TabIndex; the gamepads while its window has it, whatever has it inside. A button of the mouse counts when it is pressed on the view while that has the focus or the lock, and so does the press that gives it the focus.
+
+The keys that the loop asks for are the game's while the view itself has the focus: Space and the arrows do not scroll the page, for example, and Tab stays if the game reads it. The others, and the shortcuts with Ctrl, Alt or Meta, work as always. To the loop a key is a key: Ctrl+S has KeyS down too.
+
+The system's gamepads are opened at the app's first call of Pad. The frame of a view's first call has none, and the ones after it do.
+
+Handlers get the same events, whether the loop reads them or not. An event counts before its handlers run, so a Read after them has it.
+
+#### func (*GameInput) Read
+
+```go
+func (g *GameInput) Read() GameFrame
+```
+
+Read returns what happened since the Read before, and forgets it. The draw function of a Canvas that calls it runs again when there is something new. What is down for this frame alone, a tap that is over, is up in the next one, which is new too; that something was pressed, was let go or moved asks for no other.
+
+#### func (*GameInput) Wait
+
+```go
+func (g *GameInput) Wait(ctx context.Context) error
+```
+
+Wait blocks until there is something new to read, which it leaves there: of the mouse, of the keys or, once the loop has asked for one, of a gamepad. What stays as it is, a key that is held or a stick that is pushed, is not new. It returns the error of ctx once ctx is done, and context.Canceled when the component unmounts. It panics on the UI thread, where the input arrives.
+
+### type GameKeys
+
+```go
+type GameKeys = core.GameKeys
+```
+
+GameKeys are the keys of a view in a [`GameFrame`](#type-gameframe), by their place on the keyboard whatever the layout: f.Keys.Down("KeyW"), or [`CodeKeyW`](#type-keycode).
+
+Axis("KeyA", "KeyD") is two keys as a stick: -1 while the first is down, 1 while the second is, and 0 with both or none.
+
+`GameKeys` is an alias of `core.GameKeys`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type GameKeys struct {
+    Used bool // a key is down, or was let go
+    // contains filtered or unexported fields
+}
+```
+
+#### func (GameKeys) Axis
+
+```go
+func (k GameKeys) Axis(negative, positive KeyCode) float32
+```
+
+Axis is two keys as a stick: -1 while the first is down, 1 while the second is, 0 with both or none.
+
+#### func (GameKeys) Down
+
+```go
+func (k GameKeys) Down(code KeyCode) bool
+```
+
+Down reports whether a key is down. A tap that began and ended since the Read before counts for one frame.
+
+#### func (GameKeys) Pressed
+
+```go
+func (k GameKeys) Pressed(code KeyCode) bool
+```
+
+Pressed reports whether a key was pressed since the Read before. The repeats of a key that is held are not presses.
+
+#### func (GameKeys) Released
+
+```go
+func (k GameKeys) Released(code KeyCode) bool
+```
+
+Released reports whether the user let a key go since the Read before.
+
+### type GameMouse
+
+```go
+type GameMouse = core.GameMouse
+```
+
+GameMouse is the mouse of a view in a [`GameFrame`](#type-gameframe). Its buttons are those of events: f.Mouse.Down([`MouseButtonLeft`](#constants)).
+
+X and Y are where the pointer is, from the top-left corner of the view, as LocalX and LocalY of a [`MouseEvent`](#type-mouseevent). MovementX and MovementY are how far the mouse moved while the view had it locked ([`ElementRef`](#type-elementref) RequestPointerLock) or a button that was pressed on the view was down, so a pointer that only passes over the view turns nothing.
+
+WheelX and WheelY are how far the wheel scrolled, in pixels, down and right positive. Notches is WheelY in whole notches of 53 pixels, to go through a list one by one; what is left of one counts for the next.
+
+Locked is whether the view has the mouse. The click that asks for the lock comes while Locked is still false, and is over when it is true: a game that shoots only while Locked does not shoot with it.
+
+`GameMouse` is an alias of `core.GameMouse`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type GameMouse struct {
+    // X and Y are where the pointer is, in pixels from the top-left corner of the
+    // view, as LocalX and LocalY of its events. They stay while the mouse is locked
+    // and when the pointer leaves.
+    X, Y float32
+    // MovementX and MovementY are how far the mouse moved while it was locked, or
+    // while a button pressed on the view was down.
+    MovementX, MovementY float32
+    // WheelX and WheelY are how far the wheel scrolled, in pixels, down and right
+    // positive. Notches is WheelY in whole notches of 53 pixels; what is left of
+    // one counts for the next.
+    WheelX, WheelY float32
+    Notches        int
+    // Locked is whether the view has the mouse (RequestPointerLock). The click
+    // that asks for it comes while Locked is still false, and is over when it is
+    // true.
+    Locked bool
+    Used   bool // it moved, also when it only passed over the view, or a button is down
+    // contains filtered or unexported fields
+}
+```
+
+#### func (GameMouse) Down
+
+```go
+func (m GameMouse) Down(b MouseButton) bool
+```
+
+Down reports whether a button that was pressed on the view is down. A click that began and ended since the Read before counts for one frame.
+
+#### func (GameMouse) Pressed
+
+```go
+func (m GameMouse) Pressed(b MouseButton) bool
+```
+
+Pressed reports whether a button was pressed on the view since the Read before.
+
+#### func (GameMouse) Released
+
+```go
+func (m GameMouse) Released(b MouseButton) bool
+```
+
+Released reports whether the user let a button go since the Read before.
+
+### type Gamepad
+
+```go
+type Gamepad = core.Gamepad
+```
+
+Gamepad is a gamepad in a [`GameFrame`](#type-gameframe), as its Pad returns it. Pad(0) is the first one, and there are eight at most: one keeps its number while it is connected, and a new one takes the lowest free. Without one it is at rest and Rumble does nothing, so a loop need not ask for Connected; Name is for the user.
+
+```go
+pad := f.Pad(0)
+cam.Turn(pad.RightX*speed, pad.RightY*speed)
+car.Throttle(pad.RightTrigger)
+if pad.Pressed(tela.GamepadSouth) {
+    player.Jump()
+    pad.Rumble(0.3, 0.8, 150*time.Millisecond)
+}
+```
+
+The sticks, LeftX, LeftY, RightX and RightY, go from -1 to 1, right and down positive as the mouse; the triggers, LeftTrigger and RightTrigger, from 0 to 1. All are 0 at rest: the dead zones are applied. Axis("DPadLeft", "DPadRight") is two buttons as a stick.
+
+Rumble(low, high, d) runs the heavy and the light motor at a speed from 0 to 1, for 5 seconds at most. Another call replaces it, and it ends when the window loses the focus.
+
+`Gamepad` is an alias of `core.Gamepad`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type Gamepad struct {
+    Connected bool
+    Name      string // for the user
+    // The sticks go from -1 to 1, right and down positive as the mouse, and are 0
+    // at rest: the dead zone is applied.
+    LeftX, LeftY, RightX, RightY float32
+    // The triggers go from 0 to 1.
+    LeftTrigger, RightTrigger float32
+    Used                      bool // a stick, a trigger or a button is not at rest, or was let go
+    // contains filtered or unexported fields
+}
+```
+
+#### func (Gamepad) Axis
+
+```go
+func (p Gamepad) Axis(negative, positive GamepadButton) float32
+```
+
+Axis is two buttons as a stick, as GameKeys.Axis: Axis("DPadLeft", "DPadRight").
+
+#### func (Gamepad) Down
+
+```go
+func (p Gamepad) Down(b GamepadButton) bool
+```
+
+Down reports whether a button is down. A tap that began and ended since the Read before counts for one frame.
+
+#### func (Gamepad) Pressed
+
+```go
+func (p Gamepad) Pressed(b GamepadButton) bool
+```
+
+Pressed reports whether a button was pressed since the Read before.
+
+#### func (Gamepad) Released
+
+```go
+func (p Gamepad) Released(b GamepadButton) bool
+```
+
+Released reports whether the user let a button go since the Read before.
+
+#### func (Gamepad) Rumble
+
+```go
+func (p Gamepad) Rumble(low, high float32, d time.Duration)
+```
+
+Rumble runs the motors at low (the heavy one) and high (the light one), from 0 to 1, for d, at most 5 seconds. Another call replaces it, and it ends when the window loses the focus.
+
+### type GamepadButton
+
+```go
+type GamepadButton = core.GamepadButton
+```
+
+GamepadButton is a button of a [`Gamepad`](#type-gamepad) by its place, as the letters change with the make. The sticks and the triggers are buttons too, for a menu or a shot: "LeftStickUp" is down while the stick is pushed at least halfway up, and "LeftTrigger" while the trigger is pulled at all.
+
+`GamepadButton` is an alias of `core.GamepadButton`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type GamepadButton string
+```
+
+```go
+const (
+    GamepadSouth GamepadButton = "South" // A on an Xbox gamepad, the cross on a PlayStation's, B on a Nintendo's
+    GamepadEast  GamepadButton = "East"  // B, the circle, A
+    GamepadWest  GamepadButton = "West"  // X, the square, Y
+    GamepadNorth GamepadButton = "North" // Y, the triangle, X
+
+    GamepadLeftShoulder  GamepadButton = "LeftShoulder"
+    GamepadRightShoulder GamepadButton = "RightShoulder"
+    GamepadLeftTrigger   GamepadButton = "LeftTrigger"
+    GamepadRightTrigger  GamepadButton = "RightTrigger"
+
+    GamepadDPadUp    GamepadButton = "DPadUp"
+    GamepadDPadDown  GamepadButton = "DPadDown"
+    GamepadDPadLeft  GamepadButton = "DPadLeft"
+    GamepadDPadRight GamepadButton = "DPadRight"
+
+    GamepadLeftStick      GamepadButton = "LeftStick" // pressed in
+    GamepadLeftStickUp    GamepadButton = "LeftStickUp"
+    GamepadLeftStickDown  GamepadButton = "LeftStickDown"
+    GamepadLeftStickLeft  GamepadButton = "LeftStickLeft"
+    GamepadLeftStickRight GamepadButton = "LeftStickRight"
+
+    GamepadRightStick      GamepadButton = "RightStick" // pressed in
+    GamepadRightStickUp    GamepadButton = "RightStickUp"
+    GamepadRightStickDown  GamepadButton = "RightStickDown"
+    GamepadRightStickLeft  GamepadButton = "RightStickLeft"
+    GamepadRightStickRight GamepadButton = "RightStickRight"
+
+    GamepadStart GamepadButton = "Start" // Menu, Options, plus
+    GamepadBack  GamepadButton = "Back"  // View, Share, Create, minus
+    GamepadGuide GamepadButton = "Guide" // the one with the logo; often the system's
+)
+```
+
+The buttons of a [`Gamepad`](#type-gamepad).
+
 ### type Gradient
 
 ```go
@@ -5161,7 +5593,7 @@ type Hyphenation core.Hyphenation
 
 Hyphenation is the hyphenation dictionary of a language, for [`App`](#type-app).Hyphenation: what the hyphens-auto class breaks words with. Text is hyphenated in its language (h.Lang, else the app's default language: [`SetDefaultLang`](#func-setdefaultlang), package i18n's locale, else the user's), when the app brings a dictionary for it; text of no known language is not, as in browsers. Declare the language of text that can be in another one than the user's. Without App.Hyphenation a binary carries no patterns. Soft hyphens (U+00AD, "\\u00ad" in Go strings) break words whatever the dictionaries, unless the class hyphens-none is set.
 
-Take one from Tela's packages, hyphen/en (en.US, en.GB), hyphen/es (es.Spanish) and hyphen/fr (fr.French), or make one with [`HyphenationPatterns`](#func-hyphenationpatterns):
+Take one from Tela's packages, hyphen/de (de.German), hyphen/en (en.US, en.GB), hyphen/es (es.Spanish) and hyphen/fr (fr.French), or make one with [`HyphenationPatterns`](#func-hyphenationpatterns):
 
 ```go
 import "github.com/kuronosu/tela/hyphen/en"
@@ -5182,7 +5614,7 @@ A text's language picks a dictionary as Chromium does: "en" and "en-US" use Amer
 func HyphenationPatterns(lang, patterns, exceptions string) Hyphenation
 ```
 
-HyphenationPatterns returns the dictionary of TeX hyphenation patterns for the text whose language is lang, a BCP 47 tag ("it", "pt-BR", "de-1996"; the dictionary Chromium calls so), for languages without a Tela package. patterns is the text of a patterns file in hyph-utf8's format (hyph-\*.pat.txt: letters with the digits of Liang's algorithm between them, such as "hy3ph", separated by white space; % starts a comment) and exceptions that of an exceptions file (hyph-\*.hyp.txt: words with hyphens where they break, such as "ta-ble"), "" for none. The letters of the patterns, and their capitals, are the alphabet: a word with another letter does not break.
+HyphenationPatterns returns the dictionary of TeX hyphenation patterns for the text whose language is lang, a BCP 47 tag ("it", "pt-BR", "de-1901"; the dictionary Chromium calls so), for languages without a Tela package. patterns is the text of a patterns file in hyph-utf8's format (hyph-\*.pat.txt: letters with the digits of Liang's algorithm between them, such as "hy3ph", separated by white space; % starts a comment) and exceptions that of an exceptions file (hyph-\*.hyp.txt: words with hyphens where they break, such as "ta-ble"), "" for none. The letters of the patterns, and their capitals, are the alphabet: a word with another letter does not break.
 
 An empty pattern text or a malformed tag makes [`Run`](#func-run) return an error before the window opens; patterns that do not compile are logged when text first needs them, and the text is not hyphenated (in tests, telatest fails at Mount).
 
@@ -5342,7 +5774,7 @@ StopPropagation stops the event from bubbling (see MouseEvent).
 ### type KeyCode
 
 ```go
-type KeyCode = core.CodeValue
+type KeyCode = core.KeyCode
 ```
 
 KeyCode is a physical key, the type of [`KeyboardEvent`](#type-keyboardevent).Code: its position on the keyboard whatever the layout (a W3C KeyboardEvent code value), one of the Code constants. Use it for shortcuts that depend on the position (WASD), and Key for those that depend on the meaning (Ctrl+Z):
@@ -5351,10 +5783,10 @@ KeyCode is a physical key, the type of [`KeyboardEvent`](#type-keyboardevent).Co
 if e.Code == tela.CodeKeyW || e.Code == "ArrowUp" { moveUp() }
 ```
 
-`KeyCode` is an alias of `core.CodeValue`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+`KeyCode` is an alias of `core.KeyCode`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
 ```go
-type CodeValue string
+type KeyCode string
 ```
 
 ```go
@@ -5844,7 +6276,7 @@ type KeyboardEvent struct {
     Key KeyValue
     // Code is the physical key ("KeyS", "Enter", "ShiftLeft"), the same
     // whatever the layout and modifiers.
-    Code CodeValue
+    Code KeyCode
     // Location tells left and right modifiers and the numeric keypad
     // apart.
     Location KeyLocation
@@ -6086,6 +6518,12 @@ type MouseEvent struct {
     Button MouseButton
     // Buttons are the buttons held after the event.
     Buttons MouseButtons
+    // MovementX and MovementY are, in OnMouseMove, the distance from the
+    // mouse's move before, in logical pixels. While an element has the mouse
+    // locked (ElementRef.RequestPointerLock) they are how far the mouse itself
+    // moved. They are 0 in the other events, and in the move that enters the
+    // window.
+    MovementX, MovementY float32
     // Modifier keys held during the event; Meta is the Windows, Command
     // or Super key.
     Shift, Ctrl, Alt, Meta bool
@@ -6661,6 +7099,9 @@ type PointerEvent struct {
     // enter and leave); Buttons the buttons held after the event.
     Button  MouseButton
     Buttons MouseButtons
+    // MovementX and MovementY are, in OnPointerMove, the distance from the
+    // pointer's move before (see MouseEvent).
+    MovementX, MovementY float32
     // Modifier keys held during the event.
     Shift, Ctrl, Alt, Meta bool
     // Kind is the device: mouse, touch or pen.
@@ -6804,7 +7245,7 @@ var Previews = tela.Previews{
 }
 ```
 
-A Preview is itself a Component that builds Wrap(Root): the CLI mounts exactly that, and a test mounts a preview the way the CLI does with telatest.Mount(t, Previews\["mocked"\]), which applies its Theme and ColorScheme too, as does an App whose Root is a Preview, for tela.Run and tela.Main. Only a Preview that is the root counts: the theme and the color scheme belong to the window, so one that a component returns, deeper in the tree, applies its Wrap and not its Theme or ColorScheme.
+A Preview is itself a Component that builds Wrap(Root): the CLI mounts exactly that, and a test mounts a preview the way the CLI does with telatest.Mount(t, Previews\["mocked"\]), which applies its Theme and ColorScheme too, as does an App whose Root is a Preview, for tela.Run and tela.Main. Only a Preview that is the root counts: the theme and the color scheme belong to the window, so one that a component returns, deeper in the tree, applies its Wrap and not its Theme or ColorScheme, and dev mode warns.
 
 **Example**
 
@@ -6826,7 +7267,7 @@ for _, name := range inboxPreviews.Names() {
 func (p Preview) Build() Node
 ```
 
-Build returns the node the preview mounts: Root, or Wrap(Root) when Wrap is set. It panics when Root is nil.
+Build returns the node the preview mounts: Root, or Wrap(Root) when Wrap is set. It panics when Root is nil. In dev mode it warns when it is not the root and has a Theme or a ColorScheme, which only the root's count.
 
 ### type Previews
 
@@ -6895,7 +7336,7 @@ MergeProps returns one [`Prop`](#type-prop) that applies props in order, for a p
 It takes only props, and style props such as tela.Width. A [`Node`](#type-node) (an element or a struct component) is not a prop and cannot be merged into one: dev mode panics, naming the argument, and otherwise it is ignored.
 
 ```go
-kit.Button{Children: Text("Save"), Props: tela.MergeProps(
+kit.Button{Text: "Save", Props: tela.MergeProps(
     TestID("save"), OnMouseEnter(prefetch), AriaLabel("Save the draft"))}
 ```
 
@@ -8087,6 +8528,18 @@ Its methods are safe from any goroutine:
 - NextFrame blocks until the window starts its next frame, to render at its pace.
 - Device says which device to render on, and Stats counts the frames.
 
+An application that uses Vulkan itself waits for Device before its first call to Vulkan:
+
+```go
+tela.UseGo(func(ctx context.Context) {
+    dev := tex.Device()        // waits for Tela's GPU to open
+    r, err := newRenderer(dev) // the application's: vkCreateInstance...
+    ...
+}, tela.Once)
+```
+
+A build with -tags telagpu loads Vulkan's driver beside the start of the app, and NVIDIA's for Linux ends the process with a segmentation fault if another thread asks for the extensions of Vulkan (vkEnumerateInstanceExtensionProperties) meanwhile. It is loaded once: a device that Tela opens later, after a loss, needs no wait.
+
 A texture whose component unmounted is closed: its methods return [`ErrTextureClosed`](#variables).
 
 `Texture` is an alias of `core.Texture`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
@@ -8155,7 +8608,7 @@ func (x *Texture) Device() TextureDevice
 
 Device describes the device that draws the app's windows. Without a GPU (a default build, or the CPU rasterizer chosen or fallen back to) it has no identity but MetalRegistryID, and its formats are those Import maps and copies: AR24, XR24, AB24 and XB24 in linear memory on Linux, 'BGRA' and 'RGBA' on macOS, none on Windows. A GPU that imports nothing has its identity alone.
 
-The GPU opens with the first window: call it in an effect or a goroutine, not in a build. The answer changes when the device is lost, or when the GPU failed for every window: ask again when Import or Submit returns an error that wraps ErrTextureUnsupported.
+The GPU opens beside the first frames, and Device waits for it: a tenth of a second, or a second or two when the driver never compiled Tela's shaders. Call it in a goroutine (UseGo), not in a build or an effect, where the window would stop for as long. The answer changes when the device is lost, or when the GPU failed for every window: ask again when Import or Submit returns an error that wraps ErrTextureUnsupported.
 
 #### func (*Texture) Import
 
@@ -8165,9 +8618,9 @@ func (x *Texture) Import(m TextureMemory) (*TextureBuffer, error)
 
 Import imports memory that the application allocated, to submit it as frames (Submit): once per buffer, not per frame. The memory stays the application's, and Import keeps its own reference to it until the buffer is closed.
 
-A Dmabuf is imported by the GPU that draws the windows when it takes its format and reaches its memory (Device), and its frames are drawn without the CPU. Otherwise a Dmabuf with one linear plane (modifier 0) is mapped, and copied by the CPU for every frame that becomes ready, on a goroutine of Tela's. The GPU opens with the first window: a buffer imported before, in the first build, stays a mapped one, so import in an effect or a goroutine. An IOSurface is always copied so: no GPU of Tela's draws on macOS. A D3DTexture is imported by the GPU alone: without it Import returns an error that wraps ErrTextureUnsupported.
+A Dmabuf is imported by the GPU that draws the windows when it takes its format and reaches its memory (Device), and its frames are drawn without the CPU. Otherwise a Dmabuf with one linear plane (modifier 0) is mapped, and copied by the CPU for every frame that becomes ready, on a goroutine of Tela's. An IOSurface is always copied so: no GPU of Tela's draws on macOS. A D3DTexture is imported by the GPU alone: without it Import returns an error that wraps ErrTextureUnsupported.
 
-Import may be called from any goroutine, the UI thread included. It waits for the GPU's frame being drawn, if there is one, and for nothing else: not for the UI thread.
+Import in a goroutine (UseGo). It waits for the GPU to open, as Device does, and for the frame that it is drawing; it does not wait for the UI thread, which may call it too, but whose window stops meanwhile. In the first build nothing opens the GPU yet, and a buffer imported there stays a mapped one.
 
 A GPU may be lost while the app runs (its driver was reset). Nothing has to be imported again for linear buffers: they are mapped from then on. The others, Direct3D textures included, show nothing any more, and Submit returns an error that wraps ErrTextureUnsupported for them: ask Device again, and import buffers of a format it has.
 
@@ -8929,6 +9382,21 @@ func UseDrag() Drag {
 
 In handlers, effects and goroutines, read a Value that may have queued changes with Latest: Get returns the value applied last, and dev mode warns about a Get that misses queued changes.
 
+#### func (*Value) Field
+
+```go
+func (v *Value[S]) Field[T any](at func(*S) *T) Binding[T]
+```
+
+Field returns a binding to one field of the struct that v holds, for a control to show and edit: at returns the address of that field in the struct it is given. Its Get reads v, so what builds with it builds again when any field of v changes; its Set is an Update of v that changes the field and keeps the others.
+
+```go
+note := tela.UseValue(Note{})
+title := note.Field(func(n *Note) *string { return &n.Title })
+```
+
+at runs at every Get and Set, on a copy of the struct, and must only return an address inside it, of a nested struct or an array too. One reached through a pointer, a slice or a map belongs to the value that is being shown, which nothing may write: it panics. Edit such an element with Update, on a copy of the slice.
+
 #### func (*Value) Get
 
 ```go
@@ -9221,8 +9689,10 @@ WindowHandle is a window of the app: the one a component renders in ([`UseWindow
 - Hide and Show: hide the window (it stays open, with its state) and show it again (activated). The app keeps running while its windows are hidden: App.OnClose can hide the main window to keep the app in the tray. A hidden or minimized window draws nothing, but its components build, its effects run and its Windows open as usual (a tray menu declared in it follows its state); it draws the current state when it shows.
 - Focus: raise the window and give it the keyboard focus, bringing it back from minimized.
 - Close: ask to close the window as its close button does (its OnClose runs; for the main window App.OnClose, or the app quits).
+- Destroy: close it without asking the UseCloseRequest handlers, once the user answered their question.
 - State() WindowState: maximized, fullscreen, minimized, focused, hidden, suspended (out of sight), whether the app draws the title bar (ClientSideDecorations) and where the OS's window buttons are over it (TitleBarControls). Read in a component's body, it rebuilds the component when the state changes.
 - Placement() WindowPlacement: where the window is, to save and give back as App.Placement or Window.Placement next time.
+- ActiveElement() (ElementRef, bool): the element that has the focus.
 - IsZero() bool: the zero handle (no window).
 
 The requests are safe from any goroutine: they are made on the UI thread, in order with the state updates. The OS may refuse one (a tiling window manager does not maximize); State says what happened. The handle of a closed window, or one in tela snapshot (no window), does nothing.

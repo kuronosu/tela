@@ -120,17 +120,26 @@ type measureEntry struct {
 type cache struct {
 	final    output
 	finalKey cacheKey
-	hasFinal bool
 	entries  [cacheSize]measureEntry
-	used     [cacheSize]bool
+	used     uint16 // entries that hold a result (a bit each)
 	recent   uint16 // entries used since the eviction cursor last passed them
 	next     uint8  // the next entry to consider replacing
-	nonEmpty bool
 	// evicted reports that a size result was replaced by another since
 	// the cache was cleared: a parent may hold a result computed from it
 	// (Engine.MarkContent cannot check it).
-	evicted bool
+	evicted  bool
+	hasFinal bool
+	// lent reports that the parent took the result in one width for that in
+	// another without asking (trackSizer.keepsHeight): MarkContent cannot
+	// check it either.
+	lent bool
+	// fits is the largest of what rowNeeds gave for the results in a known
+	// width since the cache was cleared (fits.go).
+	fits float32
 }
+
+// has reports whether size entry i holds a result.
+func (c *cache) has(i int) bool { return c.used&(1<<i) != 0 }
 
 // get returns a cached result for in.
 func (c *cache) get(in *input) (output, bool) {
@@ -143,7 +152,7 @@ func (c *cache) get(in *input) (output, bool) {
 	case computeSize:
 		for i := range c.entries {
 			e := &c.entries[i]
-			if c.used[i] && e.key.sameRequest(&key) && e.key.sizeValidFor(&key) {
+			if c.has(i) && e.key.sameRequest(&key) && e.key.sizeValidFor(&key) {
 				c.recent |= 1 << i
 				return output{size: e.size, firstBaseline: e.base, lastBaseline: e.last}, true
 			}
@@ -157,12 +166,10 @@ func (c *cache) store(in *input, out output) {
 	key := makeKey(in)
 	switch in.run {
 	case performLayout:
-		c.nonEmpty = true
 		c.final, c.finalKey, c.hasFinal = out, key, true
 	case computeSize:
-		c.nonEmpty = true
 		for i := range c.entries {
-			if c.used[i] && c.entries[i].key == key {
+			if c.has(i) && c.entries[i].key == key {
 				c.entries[i].size, c.entries[i].base, c.entries[i].last = out.size, out.firstBaseline, out.lastBaseline
 				c.recent |= 1 << i
 				return
@@ -178,11 +185,11 @@ func (c *cache) store(in *input, out output) {
 			}
 		}
 		i := c.next
-		if c.used[i] {
+		if c.has(int(i)) {
 			c.evicted = true
 		}
 		c.entries[i] = measureEntry{key: key, size: out.size, base: out.firstBaseline, last: out.lastBaseline}
-		c.used[i] = true
+		c.used |= 1 << i
 		c.recent |= 1 << i
 		c.next++
 		if c.next == cacheSize {
@@ -193,7 +200,7 @@ func (c *cache) store(in *input, out output) {
 
 // clear empties the cache and reports whether it held anything.
 func (c *cache) clear() bool {
-	if !c.nonEmpty {
+	if c.used == 0 && !c.hasFinal {
 		return false
 	}
 	*c = cache{}

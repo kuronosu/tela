@@ -3,14 +3,13 @@ package main
 import (
 	"math"
 	"slices"
-	"strings"
 
 	"github.com/kuronosu/tela"
 
 	"github.com/kuronosu/tela/examples/whiteboard/icons"
 )
 
-// The tools: what the pointer, the fingers and the keys do on the board.
+// The tools, and what a press with each does until it is released.
 
 // Tool is what a press on the board does.
 type Tool int
@@ -30,22 +29,21 @@ const (
 
 // toolInfo is how a tool is shown, and the letter that takes it.
 type toolInfo struct {
-	Tool Tool
 	Name string
 	Key  tela.KeyName
 	Icon tela.Icon
 }
 
-var tools = []toolInfo{
-	{Select, "Select", "v", icons.MousePointer2},
-	{Hand, "Move the board", "h", icons.Hand},
-	{Pen, "Pen", "p", icons.Pencil},
-	{NoteTool, "Note", "n", icons.StickyNote},
-	{RectTool, "Rectangle", "r", icons.Square},
-	{EllipseTool, "Ellipse", "o", icons.Circle},
-	{ArrowTool, "Arrow", "a", icons.MoveUpRight},
-	{TextTool, "Text", "t", icons.Type},
-	{Eraser, "Eraser", "e", icons.Eraser},
+var tools = [...]toolInfo{
+	Select:      {"Select", "v", icons.MousePointer2},
+	Hand:        {"Move the board", "h", icons.Hand},
+	Pen:         {"Pen", "p", icons.Pencil},
+	NoteTool:    {"Note", "n", icons.StickyNote},
+	RectTool:    {"Rectangle", "r", icons.Square},
+	EllipseTool: {"Ellipse", "o", icons.Circle},
+	ArrowTool:   {"Arrow", "a", icons.MoveUpRight},
+	TextTool:    {"Text", "t", icons.Type},
+	Eraser:      {"Eraser", "e", icons.Eraser},
 }
 
 // action is what a press does until it is released: it follows the pointer, in
@@ -55,148 +53,6 @@ type action struct {
 	move   func(p pt)
 	end    func(p pt)
 	cancel func()
-}
-
-type finger struct {
-	id int
-	at pt
-}
-
-// How far a press moves before it is a drag and no click, in pixels, and how
-// near it has to be to touch something.
-const (
-	mouseSlop, touchSlop   = 3, 8
-	mouseReach, touchReach = 6, 14
-)
-
-func (s *stage) down(e tela.PointerEvent) {
-	p := pt{float64(e.LocalX), float64(e.LocalY)}
-	if e.Kind == tela.PointerTouch {
-		s.fingers = append(s.fingers, finger{e.PointerID, p})
-		if len(s.fingers) > 1 { // the first finger was not to draw
-			s.cancel()
-			s.pinched = true
-			return
-		}
-	}
-	if s.act != nil || s.view.Latest().Zoom == 0 {
-		return
-	}
-	s.endEdit()
-	s.mouse, s.hovering = p, true
-	s.point(p)
-	s.from, s.dragged = p, false
-	s.act, s.by = s.start(p, e), e.PointerID
-}
-
-func (s *stage) move(e tela.PointerEvent) {
-	p := pt{float64(e.LocalX), float64(e.LocalY)}
-	if i := slices.IndexFunc(s.fingers, func(f finger) bool { return f.id == e.PointerID }); i >= 0 {
-		before := slices.Clone(s.fingers)
-		s.fingers[i].at = p
-		if s.pinched {
-			s.pinch(before, s.fingers)
-			return
-		}
-	} else if e.Kind == tela.PointerTouch {
-		return
-	}
-	s.mouse, s.hovering = p, true
-	s.dragged = s.dragged || p.distance(s.from) > touchSlop
-	if s.act == nil {
-		s.hover(p)
-	} else if e.PointerID == s.by && s.act.move != nil {
-		s.act.move(p)
-	}
-	s.point(p)
-}
-
-func (s *stage) up(e tela.PointerEvent) {
-	p := pt{float64(e.LocalX), float64(e.LocalY)}
-	if e.PointerID == s.by && s.act != nil && e.Buttons == 0 {
-		act := s.act
-		s.act = nil
-		if act.end != nil {
-			act.end(p)
-		}
-	}
-	s.lift(e)
-}
-
-// interrupted is when the system takes the pointer away.
-func (s *stage) interrupted(e tela.PointerEvent) {
-	if e.PointerID == s.by {
-		s.cancel()
-	}
-	s.lift(e)
-}
-
-// lift forgets a finger, which points at nothing any more.
-func (s *stage) lift(e tela.PointerEvent) {
-	if e.Kind != tela.PointerTouch {
-		return
-	}
-	s.fingers = slices.DeleteFunc(s.fingers, func(f finger) bool { return f.id == e.PointerID })
-	if len(s.fingers) == 0 {
-		s.pinched = false
-		s.leave()
-	}
-}
-
-func (s *stage) leave() {
-	s.hovering = false
-	s.c.Leave()
-}
-
-func (s *stage) cancel() {
-	if act := s.act; act != nil {
-		s.act = nil
-		if act.cancel != nil {
-			act.cancel()
-		}
-	}
-}
-
-// pinch is after a finger moved while there are, or were, several: they hold the
-// paper. The one that stays goes on moving it.
-func (s *stage) pinch(before, after []finger) {
-	v := s.view.Latest()
-	if len(after) == 1 {
-		s.glide(v.pan(after[0].at.sub(before[0].at)))
-		return
-	}
-	from, to := middle(before[0].at, before[1].at), middle(after[0].at, after[1].at)
-	v = v.pan(to.sub(from))
-	if d := before[0].at.distance(before[1].at); d > 0 {
-		v = v.zoom(v.Zoom*after[0].at.distance(after[1].at)/d, to)
-	}
-	s.glide(v)
-}
-
-// zoomWheel is the wheel with Ctrl, which a pinch of the touchpad comes as.
-func (s *stage) zoomWheel(e tela.WheelEvent) {
-	if e.CmdOrCtrl() || e.Ctrl {
-		e.PreventDefault()
-		s.zoomBy(wheelZoom(float64(e.DeltaY)), pt{float64(e.LocalX), float64(e.LocalY)})
-	}
-}
-
-// wheel moves the board.
-func (s *stage) wheel(e tela.WheelEvent) {
-	if e.CmdOrCtrl() || e.Ctrl {
-		return
-	}
-	e.PreventDefault()
-	s.turned = s.turned.sub(pt{float64(e.DeltaX), float64(e.DeltaY)})
-	by := s.turned.whole()
-	s.turned = s.turned.sub(by)
-	s.glide(s.view.Latest().pan(by))
-}
-
-// wheelZoom is how much a turn of the wheel zooms, or a pinch of the touchpad,
-// which comes as many small ones and whose scale it is.
-func wheelZoom(delta float64) float64 {
-	return math.Exp(-min(max(delta, -25), 25) / 100)
 }
 
 // start returns what a press at p does.
@@ -519,193 +375,4 @@ func (s *stage) hover(p pt) {
 		}
 	}
 	s.cursor.Set(class)
-}
-
-// ---- What is under a place.
-
-// hit returns the item in front at p, but for those in without. What is within
-// reach of a line is on it.
-func hit(items []*Item, p pt, reach float64, without map[string]bool) *Item {
-	for _, it := range slices.Backward(items) {
-		if !without[it.ID] && it.at(p, reach) {
-			return it
-		}
-	}
-	return nil
-}
-
-func (it *Item) at(p pt, reach float64) bool {
-	reach += it.Line / 2
-	if !it.Box().grow(reach).contains(p) {
-		return false
-	}
-	p = pt{p.X - it.X, p.Y - it.Y}
-	switch it.Kind {
-	case KindPen:
-		return near(it.Points, p, reach)
-	case KindArrow:
-		var line Points // the curve as straight pieces
-		for i := range 17 {
-			t := float64(i) / 16
-			a, b, c := (1-t)*(1-t), 2*t*(1-t), t*t
-			for axis := range 2 {
-				line = append(line, int32(a*float64(it.Points[axis])+b*float64(it.Points[2+axis])+c*float64(it.Points[4+axis])))
-			}
-		}
-		return near(line, p, reach)
-	case KindRect, KindEllipse:
-		if it.Fill || it.Text != "" {
-			return true
-		}
-		if it.Kind == KindRect { // an empty frame is only its line
-			return !(Box{W: it.W, H: it.H}).grow(-reach).contains(p)
-		}
-		rx, ry := max(it.W/2, 1), max(it.H/2, 1)
-		d := math.Hypot((p.X-rx)/rx, (p.Y-ry)/ry)
-		return math.Abs(d-1)*min(rx, ry) <= reach
-	}
-	return true
-}
-
-// near reports whether a line of points passes by p.
-func near(line Points, p pt, reach float64) bool {
-	x, y := line.At(0)
-	a := pt{x, y}
-	if a.distance(p) <= reach {
-		return true
-	}
-	for i := 1; i < line.Len(); i++ {
-		x, y := line.At(i)
-		b := pt{x, y}
-		d := b.sub(a)
-		t := 0.
-		if l := d.X*d.X + d.Y*d.Y; l > 0 {
-			t = min(max(((p.X-a.X)*d.X+(p.Y-a.Y)*d.Y)/l, 0), 1)
-		}
-		if (pt{a.X + d.X*t, a.Y + d.Y*t}).distance(p) <= reach {
-			return true
-		}
-		a = b
-	}
-	return false
-}
-
-// ---- The keys.
-
-// key does what a key does anywhere on the screen, but in a field, and reports
-// whether it was one of the board's.
-func (s *stage) key(e tela.KeyboardEvent) bool {
-	if len(e.Key) == 1 {
-		e.Key = tela.KeyName(strings.ToLower(string(e.Key))) // Caps Lock gives capitals
-	}
-	if e.CmdOrCtrl() {
-		switch {
-		case e.Key == "z" && !e.Shift:
-			s.undo()
-		case e.Key == "z":
-			s.redo()
-		case e.Shift:
-			return false
-		case e.Key == "y":
-			s.redo()
-		case e.Key == "a":
-			s.tool.Set(Select)
-			s.pick(ids(s.c.Items())...)
-		case e.Key == "d":
-			s.duplicate()
-		default:
-			return false
-		}
-		return true
-	}
-	if e.Alt || e.Meta || s.inMenu {
-		return false
-	}
-	switch e.Key {
-	case tela.KeyDelete, tela.KeyBackspace:
-		s.remove()
-	case "]":
-		s.toFront()
-	case "[":
-		s.toBack()
-	case "+", "=":
-		s.step(true)
-	case "-":
-		s.step(false)
-	case "0":
-		s.zoomTo(1)
-	case "f":
-		s.fitAll()
-	case "l":
-		s.listing.Update(func(on bool) bool { return !on })
-	case tela.KeyEscape:
-		if s.away() {
-			return false // it closes a menu
-		}
-		if s.act != nil {
-			s.cancel()
-		} else if len(s.picked.Latest()) > 0 {
-			s.pick()
-		} else {
-			s.tool.Set(Select)
-		}
-	default:
-		i := slices.IndexFunc(tools, func(t toolInfo) bool { return t.Key == e.Key })
-		if i < 0 {
-			return !s.away() && s.padKey(e)
-		}
-		s.use(tools[i].Tool)
-	}
-	return true
-}
-
-// padKey is for the keys that mean something else on a button: they act when
-// none has the focus.
-func (s *stage) padKey(e tela.KeyboardEvent) bool {
-	step := 1.
-	if e.Shift {
-		step = 10
-	}
-	arrow := func(dx, dy float64) {
-		if len(s.picked.Latest()) > 0 {
-			s.nudge(dx*step, dy*step)
-		} else {
-			s.glide(s.view.Latest().pan(pt{-dx * 40, -dy * 40}))
-		}
-	}
-	switch e.Key {
-	case tela.KeyArrowLeft:
-		arrow(-1, 0)
-	case tela.KeyArrowRight:
-		arrow(1, 0)
-	case tela.KeyArrowUp:
-		arrow(0, -1)
-	case tela.KeyArrowDown:
-		arrow(0, 1)
-	case " ":
-		s.space = true
-	case tela.KeyEnter:
-		s.enter()
-	default:
-		return false
-	}
-	return true
-}
-
-// enter writes in the item that is selected, or does what a click in the middle
-// of the screen would.
-func (s *stage) enter() {
-	if items := s.selected(); len(items) == 1 {
-		s.edit(items[0].ID)
-		return
-	}
-	if s.space {
-		return // a click pans now
-	}
-	switch s.tool.Latest() {
-	case NoteTool, TextTool, RectTool, EllipseTool:
-		w, h := s.size()
-		p := pt{w / 2, h / 2}
-		s.start(p, tela.PointerEvent{Button: tela.MouseButtonLeft}).end(p)
-	}
 }

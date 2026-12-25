@@ -1283,7 +1283,8 @@ The key opens its trigger's menu from a focused trigger, before typeahead; with
 press, wheel, pointer leaving the window, resize or focus change in between),
 Alt and the key do from anywhere in the window. `ShowAccessKeys` is true while
 Alt is held and while the keyboard is in the bar since those keys brought it
-there: underline the keys then (`AccessKey.Split`). A menu's items take keys
+there, and always with Windows' "Underline access keys when available":
+underline the keys then (`AccessKey.Split`). A menu's items take keys
 through `MenuOptions.AccessKey`: the key, alone or with Alt, chooses its item
 (several items with one key take turns getting the focus).
 

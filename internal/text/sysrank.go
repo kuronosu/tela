@@ -234,8 +234,8 @@ func isCJKScript(script language.Script) bool {
 // closest weight of a family's fonts: 0 below 200 (a Regular for a Light
 // or a Medium request), then one more per 200. So a family installed in
 // one thin weight loses to one with a Regular for body text, and a family
-// with a Bold wins for bold text, before region and coverage count.
-// Variable fonts count at their default weight, as the index has it.
+// with a Bold wins for bold text, before region and coverage count. A
+// variable font has every weight of its axis (systemFonts.weightRange).
 func weightRank(closest, want float32) int {
 	d := closest - want
 	if d < 0 {

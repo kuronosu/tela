@@ -162,14 +162,15 @@ func (d *demuxer) scanClusters() {
 			return
 		}
 		h, err := readHeader(d.r)
-		if err != nil {
-			return
+		if err == nil && h.id != idCluster && h.size >= 0 && (level1(h.id) || h.id == idVoid || h.id == idCRC32) {
+			pos = h.end()
+			continue
 		}
-		if h.id != idCluster {
-			if !level1(h.id) && h.id != idVoid && h.id != idCRC32 || h.size < 0 {
+		if err != nil || h.id != idCluster {
+			if d.resync(media.ErrFormat) != nil {
 				return
 			}
-			pos = h.end()
+			pos = d.r.Pos()
 			continue
 		}
 		var at int64
@@ -199,8 +200,12 @@ func (d *demuxer) scanClusters() {
 		}
 		for {
 			c, err := readHeader(d.r)
-			if err != nil || c.size < 0 && !level1(c.id) {
-				return
+			if err != nil || c.size < 0 && !level1(c.id) || !level1(c.id) && d.past(c) {
+				if d.resync(media.ErrFormat) != nil {
+					return
+				}
+				pos = d.r.Pos()
+				break
 			}
 			if level1(c.id) || c.id == idEBML || c.id == idSegment {
 				pos = c.pos
@@ -234,41 +239,23 @@ func (d *demuxer) scanKeys(pos, end int64, t time.Duration, first bool) (time.Du
 		if err != nil || end >= 0 && d.clusterPos >= end {
 			break
 		}
-		var num uint64
-		var ts time.Duration
-		key, ok := false, false
+		var b blockHead
+		ok := false
 		switch h.id {
 		case idSimpleBlock:
-			num, ts, key, ok = d.blockHeader(h.size)
+			b, ok = d.blockHeader(h.size)
 		case idBlockGroup:
-			groupEnd := h.end()
-			ref := false
-			for d.r.Pos() < groupEnd {
-				c, err := readHeader(d.r)
-				if err != nil || c.size < 0 {
-					break
-				}
-				switch c.id {
-				case idBlock:
-					num, ts, _, ok = d.blockHeader(c.size)
-				case idRefBlock:
-					ref = true
-				}
-				if d.r.SeekTo(c.end()) != nil {
-					break
-				}
-			}
-			key = !ref
+			b, ok = d.groupHeader(h)
 		}
-		if ok && num == want {
-			if first && key {
-				return ts, d.clusterPos, true, nil
+		if ok && b.num == want {
+			if first && b.key {
+				return b.at, d.clusterPos, true, nil
 			}
-			if !first && ts > t {
+			if !first && b.at > t {
 				break
 			}
-			if key {
-				at, atPos, found = ts, d.clusterPos, true
+			if b.key {
+				at, atPos, found = b.at, d.clusterPos, true
 			}
 		}
 		if err := d.r.SeekTo(h.end()); err != nil {
@@ -278,18 +265,56 @@ func (d *demuxer) scanKeys(pos, end int64, t time.Duration, first bool) (time.Du
 	return at, atPos, found, nil
 }
 
-// blockHeader peeks at the track, time and key flag of a block of size
-// bytes at the reader's position.
-func (d *demuxer) blockHeader(size int64) (num uint64, at time.Duration, key, ok bool) {
-	b, _ := d.r.Peek(int(min(size, 12)))
+// blockHead is what the header of a block says, or that of its BlockGroup too.
+type blockHead struct {
+	num    uint64 // of the track
+	at     time.Duration
+	key    bool
+	frames int   // laced in it
+	dur    int64 // in ticks, -1 when unknown
+}
+
+// groupHeader reads the header of the block of a BlockGroup, and what the group
+// says of it.
+func (d *demuxer) groupHeader(h header) (b blockHead, ok bool) {
+	dur, key := int64(-1), true
+	for d.r.Pos() < h.end() {
+		c, err := readHeader(d.r)
+		if err != nil || c.size < 0 {
+			break
+		}
+		switch c.id {
+		case idBlock:
+			b, ok = d.blockHeader(c.size)
+		case idRefBlock:
+			key = false
+		case idBlockDur:
+			v, _ := d.r.Peek(int(min(c.size, 8)))
+			dur = int64(min(uintOf(v), math.MaxInt64/4))
+		}
+		if d.r.SeekTo(c.end()) != nil {
+			break
+		}
+	}
+	b.dur, b.key = dur, key
+	return b, ok
+}
+
+// blockHeader peeks at the header of a block of size bytes at the reader's
+// position.
+func (d *demuxer) blockHeader(size int64) (blockHead, bool) {
+	b, _ := d.r.Peek(int(min(size, 13)))
 	num, n := vint(b, false)
 	if n == 0 || len(b) < n+3 {
-		return 0, 0, false, false
+		return blockHead{}, false
 	}
 	rel := int64(int16(binary.BigEndian.Uint16(b[n:])))
-	at = cio.Time(d.clusterTime+rel, d.scale, 1e9)
+	h := blockHead{num: num, at: cio.Time(d.clusterTime+rel, d.scale, 1e9), key: b[n+2]&0x80 != 0, frames: 1, dur: -1}
 	if t := d.byNum[num]; t != nil {
-		at -= t.delay
+		h.at -= t.delay
 	}
-	return num, at, b[n+2]&0x80 != 0, true
+	if b[n+2]&6 != 0 && len(b) > n+3 {
+		h.frames = int(b[n+3]) + 1
+	}
+	return h, true
 }

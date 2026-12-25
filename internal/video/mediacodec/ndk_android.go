@@ -15,11 +15,11 @@ import (
 	"github.com/kuronosu/tela/internal/video/media"
 )
 
-// Importing the package makes it the decoders of the system.
-func init() {
-	media.SetPlatform(platform{ndk{}})
-	aac.SetSystem(func(p aac.Params) (aac.Codec, error) { return openSound(ndk{}, p) })
-}
+// Video returns the decoders of the device. It makes none.
+func Video() media.Platform { return driver(ndk{}).Platform() }
+
+// Sound makes the decoder of a track, for aac.SetSystem.
+func Sound(p aac.Params) (aac.Codec, error) { return openSound(ndk{}, p) }
 
 // media/NdkMediaCodec.h and NdkMediaFormat.h, of API 21 but for getName,
 // releaseName and getRect, of 28. An int32 is a media_status_t, 0 for success,

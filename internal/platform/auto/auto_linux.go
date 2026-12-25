@@ -63,3 +63,6 @@ func prefetch(name string) {
 		freedesktop.PrefetchSettings()
 	}
 }
+
+// dropPrefetch closes the connection of a read that no backend took.
+func dropPrefetch() { freedesktop.DropPrefetch() }

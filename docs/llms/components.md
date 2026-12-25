@@ -162,9 +162,39 @@ func notes() tela.Node {
 				return P(Key(i), If(i == len(items)-1, Ref(last)), Class("text-sm"), Text(s))
 			})),
 		kit.Input{Placeholder: "New note", AriaLabel: "New note", Value: &draft, OnValueChange: setDraft.Set},
-		kit.Button{Disabled: draft == "", Children: Text("Add"), OnClick: func() {
+		kit.Button{Disabled: draft == "", Text: "Add", OnClick: func() {
 			dispatch.Dispatch(action{kind: "add", text: draft})
 			setDraft.Set("")
 		}})
+}
+```
+
+**The structure of an app.** Ask who owns each piece of data. *One component*: `UseState` in it. *The app* (a document, a file): a **model**, plain Go whose methods return the changed value, and a **state**, a struct (not a pointer) that a hook makes, with the model in a Value and a method for each action; views get it as a field, read it with `Get` and never `Set`. Data with rules in common is one model and one state. *A server*: `web.UseQuery` and `web.UseMutation`, on a desktop too, and no copy (recipe web). As it grows: a package for the data, one for the screens of each thing the app does, and an `app.go` that joins them; screens import the data and never each other.
+
+```go
+type Library struct{ Texts []string }
+
+func (l Library) Add(text string) Library { // the model: go test
+	l.Texts = append(append([]string(nil), l.Texts...), text)
+	return l
+}
+
+type State struct { // no func, slice or map: copies are ==
+	lib   *tela.Value[Library]
+	store interface{ Save(Library) error }
+	toast kit.ToastHandle
+}
+
+func UseLibrary(store interface{ Save(Library) error }) State {
+	return State{lib: tela.UseValue(Library{}), store: store, toast: kit.UseToast()}
+}
+
+func (s State) Get() Library { return s.lib.Get() } // for a build
+
+func (s State) Add(text string) { // an action: views call it
+	s.lib.Update(func(l Library) Library { return l.Add(text) })
+	if err := s.store.Save(s.lib.Latest()); err != nil {
+		s.toast.Error("Not saved", kit.ToastDescription(err.Error()))
+	}
 }
 ```

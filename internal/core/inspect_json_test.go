@@ -19,15 +19,15 @@ func TestInspectNodeJSONRoundTrip(t *testing.T) {
 		Style:     StyleSummary{Display: "flex", Color: "#000", Font: "400 14px/20 Inter", Opacity: 1},
 		Children:  []InspectNode{{Kind: "span", Rect: gfx.RectXYWH(3, 3, 4, 4), Style: StyleSummary{Display: "inline", Opacity: 1}}},
 	}
-	data, err := json.Marshal(in)
+	data, err := json.Marshal(in.JSON())
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out InspectNode
-	if err := json.Unmarshal(data, &out); err != nil {
+	var back InspectJSON
+	if err := json.Unmarshal(data, &back); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(in, out) {
+	if out := back.Node(); !reflect.DeepEqual(in, out) {
 		t.Errorf("round trip:\n in  %+v\n out %+v", in, out)
 	}
 }

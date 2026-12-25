@@ -30,7 +30,10 @@ import (
 //   - Geometry: it has no size and takes no space; AnchorPosition reports
 //     its x on its line (the inline edges before it included) and its
 //     direction, which decides which edge of the out-of-flow box goes
-//     there.
+//     there. After a forced break that ends the text there is no line for
+//     it, as nothing else follows the break: it is where the next line
+//     would start, below the last one (CSS Inline 3 calls it a phantom
+//     line box), and so are the empty inlines there (InlineFragments).
 
 // isPlaceholder reports whether box b (an index into l.boxes) is a
 // zero-size placeholder that is transparent to line breaking: the
@@ -171,6 +174,9 @@ func (l *Layout) AnchorPosition(i int) (AnchorPos, bool) {
 	}
 	ln := &l.lines[l.cline[c]]
 	dx, dy := l.clusterOff(c)
+	if l.afterLastBreak(c) {
+		return AnchorPos{X: l.emptyLineX() + dx, Top: ln.top + ln.height + dy, Line: int(l.cline[c]), RTL: l.base == 1}, true
+	}
 	p := AnchorPos{X: l.cx[c] + dx, Top: ln.top + dy, Height: ln.height, Line: int(l.cline[c]), RTL: l.clusterLevel(c)%2 == 1}
 	for k := ln.c0; k < c; k++ {
 		if l.clusters[k].flags&cfTag == 0 {
@@ -179,4 +185,28 @@ func (l *Layout) AnchorPosition(i int) (AnchorPos, bool) {
 		}
 	}
 	return p, true
+}
+
+// afterLastBreak reports whether cluster c is a placeholder after a forced
+// break that ends the text, and has no line of its own: it is on the line
+// of the break.
+func (l *Layout) afterLastBreak(c int32) bool {
+	b := c
+	for b >= 0 && l.clusters[b].flags&cfTag != 0 {
+		b--
+	}
+	return b >= 0 && b < c && l.clusters[b].flags&cfNewline != 0 && l.cline[b] == l.cline[c]
+}
+
+// emptyLineX returns where a line without content starts, once aligned
+// (AlignTo).
+func (l *Layout) emptyLineX() float32 {
+	rtl := l.base == 1
+	switch a := l.para.Align; {
+	case a == AlignCenter:
+		return l.alignWidth / 2
+	case a == AlignRight, a == AlignEnd && !rtl, (a == AlignStart || a == AlignJustify) && rtl:
+		return l.alignWidth
+	}
+	return 0
 }

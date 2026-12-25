@@ -8,7 +8,7 @@
 // [UsePlayer] returns a player of a source, with the names and the rules of
 // HTML's audio element. A source is a file of tela.Assets ([Path]), of any
 // file system ([FS]) or of the computer ([File]), data in memory ([Bytes]), or a
-// stream that is read once, such as a network radio ([Stream]).
+// stream that is read once ([Stream]), or a radio ([Live]).
 //
 //	func Song() tela.Node {
 //	    p := audio.UsePlayer(audio.Path("sounds/intro.ogg"))
@@ -26,10 +26,11 @@
 // function, and Paused or Err in the build. A sound without a picture, such as
 // the click of a button, is a player too: Seek(0) and Play.
 //
-// WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play; WMA
-// does not ([ErrUnsupported]), and AAC (.m4a, .aac) only in a browser and on a
-// phone, with the decoder of the system. The format is recognized by the content
-// of the file.
+// WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play, and AAC
+// (.m4a, .aac) with the decoder of the system: on Windows, where an N edition needs
+// its Media Feature Pack, on Linux, where the ffmpeg program has to be installed, on
+// macOS, in a browser and on a phone. What does not play, as WMA, is [ErrUnsupported].
+// The format is recognized by the content of the file.
 //
 // # Media keys
 //
@@ -38,7 +39,9 @@
 // pause, stop, seek, next and previous. The title, artist and cover come from the
 // file's [Tags], or from the app.
 //
-//	audio.UseMediaSession(audio.MediaSession{Player: p, OnNext: next, OnPrevious: prev})
+//	audio.UseMediaSession(p, audio.MediaSession{OnNext: next, OnPrevious: prev})
+//
+// A video has the same, with video.UseMediaSession.
 //
 // # Samples
 //
@@ -101,7 +104,7 @@
 // AAC plays with the browser's decoder: packet by packet on a page from
 // https or localhost. Elsewhere, and in a browser without WebCodecs' AudioDecoder,
 // a file is decoded whole when it is opened, which is for up to 256 MB of
-// samples (11 minutes in stereo at 48 kHz) and not for a [Stream]. A longer one,
+// samples (11 minutes in stereo at 48 kHz) and not for a [Stream] or a [Live]. A longer one,
 // and a browser that has no AAC, are [ErrUnsupported], with the reason.
 //
 // # What it costs

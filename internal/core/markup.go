@@ -126,6 +126,8 @@ type MarkupRef struct {
 type MarkupField struct {
 	Type, Value, Placeholder string
 	Name                     string
+	Sent                     string // what a form sends, which can differ from Value (OwnValue)
+	Own                      bool   // the field has an OwnValue
 	ReadOnly                 bool
 	MaxLength, Rows          int
 }
@@ -510,6 +512,8 @@ func programHook(slot any) hookKind {
 		return hookWindowSpec
 	case *Texture:
 		return hookTexture
+	case *GameInput:
+		return hookGameInput
 	}
 	return 0
 }
@@ -595,13 +599,13 @@ func (b *markupBuilder) primitive(el *Element, comp string) *MarkupNode {
 	}
 	if f := el.box.fld; f != nil {
 		fp := f.props()
-		n.Field = &MarkupField{Name: fp.name, Value: f.ed.RawValue(), Placeholder: fp.placeholder, ReadOnly: fp.readOnly,
+		n.Field = &MarkupField{Name: fp.name, Value: f.ed.RawValue(), Sent: f.sentValue(), Own: fp.sent != nil, Placeholder: fp.placeholder, ReadOnly: fp.readOnly,
 			MaxLength: fp.maxLength, Rows: fp.rows}
 		if !f.multi {
 			n.Field.Type = fieldTypeNames[f.typ]
 		}
 		if f.typ == fieldPassword {
-			n.Field.Value = "" // a page is not the place of a secret
+			n.Field.Value, n.Field.Sent = "", "" // a page is not the place of a secret
 		}
 	}
 	b.media(el, n)
@@ -750,6 +754,10 @@ func (b *markupBuilder) aria(el *Element, n *MarkupNode) {
 	num("aria-level", a.level)
 	num("aria-rowcount", a.rowCount)
 	num("aria-rowindex", a.rowIndex)
+	num("aria-colcount", a.colCount)
+	num("aria-colindex", a.colIndex)
+	num("aria-colspan", a.colSpan)
+	num("aria-rowspan", a.rowSpan)
 	if w := a.w; w != nil {
 		add("aria-haspopup", w.hasPopup)
 		b.ref(n, "aria-controls", w.controls)

@@ -27,7 +27,8 @@
 // another (a chain, as network radios send). The first audio stream is
 // played and the others are ignored; the next link of a chain follows
 // without a pause if its codec, rate and channels are the same, and ends
-// the stream with an error otherwise.
+// the stream with an error otherwise. Files that were joined are such a chain,
+// where links may have the same serial.
 package ogg
 
 import (

@@ -164,7 +164,7 @@ func openSocket(ctx context.Context, at string, s *socket) (peer, error) {
 	watch := time.AfterFunc(silence, func() { quiet.Store(true); cancel() })
 	defer watch.Stop()
 	key := ws.NewKey()
-	r := request{method: "GET", url: at, headers: ws.Headers(key), call: true, socket: true}
+	r := request{method: "GET", url: at, headers: ws.Headers(key), call: true, lasts: true}
 	resp, err := transport(asking, &r)
 	switch {
 	case quiet.Load():

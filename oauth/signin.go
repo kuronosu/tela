@@ -20,8 +20,12 @@ import (
 type callback struct {
 	code  string
 	err   error
+	query url.Values // of the redirect, when its state is the request's
 	reply chan error // the sign-in's outcome, for the page shown in the browser
 }
+
+// metadataTimeout bounds how long anything waits for the server's metadata.
+const metadataTimeout = 10 * time.Second
 
 // SignIn signs the user in with the authorization code flow, PKCE and
 // the system browser (RFC 8252, RFC 7636): it listens on 127.0.0.1 at a
@@ -37,15 +41,26 @@ type callback struct {
 // a server's refusal is an *[Error] ([ErrAccessDenied] for a user who said
 // no).
 //
+// With Config.Issuer the redirect's issuer is checked (RFC 9207): another one
+// fails the sign-in, and so does none when the server's metadata says that its
+// redirects name it. Without it, that is so when the server publishes its
+// metadata at the origin of AuthURL
+// (/.well-known/oauth-authorization-server, RFC 8414, or
+// /.well-known/openid-configuration) with that AuthURL as its authorization
+// endpoint: one that publishes none there, or whose issuer has a path, needs
+// the Issuer to be checked. SignIn asks for the document while the user is in
+// the browser, or before when it needs an endpoint from it.
+//
 // When the tokens could not be stored (desktop.ErrUnsupported without a
 // keyring, ErrSecretCanceled), the error wraps that and the session stays
 // signed in for this run.
 func (s *Session) SignIn(ctx context.Context) error {
 	cfg := &s.cfg
-	if err := cfg.need("SignIn", "AuthURL", cfg.AuthURL); err != nil {
+	authorize, err := s.endpoint(ctx, "SignIn", authEndpoint)
+	if err != nil {
 		return err
 	}
-	if err := cfg.need("SignIn", "TokenURL", cfg.TokenURL); err != nil {
+	if _, err := s.endpoint(ctx, "SignIn", tokenEndpoint); err != nil {
 		return err
 	}
 	verifier := randomString(32)
@@ -89,7 +104,12 @@ func (s *Session) SignIn(ctx context.Context) error {
 		<-served
 	}()
 
-	authURL := s.authURL(redirect, state, challengeS256(verifier))
+	mctx, stopMetadata := context.WithTimeout(ctx, metadataTimeout)
+	defer stopMetadata()
+	published := make(chan *serverMetadata, 1)
+	go func() { published <- s.metadata(mctx) }()
+
+	authURL := s.authURL(authorize, redirect, state, challengeS256(verifier))
 	open := cfg.Open
 	if open == nil {
 		open = func(u string) error { return openBrowser(ctx, u) }
@@ -105,6 +125,18 @@ func (s *Session) SignIn(ctx context.Context) error {
 		return ctx.Err()
 	}
 	graceful = true
+	if got.query != nil {
+		// Before anything of the response is believed, an error included.
+		select {
+		case m := <-published:
+			if err := checkIssuer(m, got.query); err != nil {
+				got.err = err
+			}
+		case <-ctx.Done():
+			got.reply <- ctx.Err()
+			return ctx.Err()
+		}
+	}
 	if got.err != nil {
 		got.reply <- got.err
 		return got.err
@@ -128,9 +160,9 @@ func (s *Session) SignIn(ctx context.Context) error {
 
 // authURL builds the authorization request (RFC 6749 §4.1.1, RFC 7636
 // §4.3).
-func (s *Session) authURL(redirect, state, challenge string) string {
+func (s *Session) authURL(authorize, redirect, state, challenge string) string {
 	cfg := &s.cfg
-	u, _ := url.Parse(cfg.AuthURL) // validated
+	u, _ := url.Parse(authorize) // validated
 	q := u.Query()
 	for k, v := range cfg.Params {
 		q.Set(k, v)
@@ -167,8 +199,11 @@ func (s *Session) handleRedirect(w http.ResponseWriter, r *http.Request, host, s
 	}
 	var got callback
 	got.reply = make(chan error, 1)
+	if subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(state)) == 1 {
+		got.query = q
+	}
 	switch {
-	case subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(state)) != 1:
+	case got.query == nil:
 		got.err = ErrStateMismatch
 	case q.Has("error"):
 		got.err = &Error{Code: q.Get("error"), Description: q.Get("error_description"), URI: q.Get("error_uri")}

@@ -174,8 +174,7 @@ func (v *View) Hit(x, y float32) *Entry {
 		}
 	}
 	for label, control := range v.labels {
-		n, ok := v.Tree.Node(label)
-		if !ok || !contains(n.Bounds, x, y) {
+		if _, ok := v.Tree.Node(label); !ok || !contains(v.Tree.Bounds(label), x, y) {
 			continue
 		}
 		if c := v.byID[control]; c != nil && c.Stop && contains(clipOf(c, v.Root), x, y) {
@@ -287,7 +286,7 @@ func (b *build) node(group *Entry, n *platform.AccessNode, heading int, mute boo
 		}
 	case grouping(n):
 		b.flush(group)
-		e := &Entry{ID: n.ID, Node: n, Up: group, Label: n.Name, Bounds: n.Bounds}
+		e := &Entry{ID: n.ID, Node: n, Up: group, Label: n.Name, Bounds: b.v.Tree.Bounds(n.ID)}
 		sub := &build{v: b.v}
 		sub.children(e, n, heading, mute)
 		sub.flush(e)
@@ -330,7 +329,7 @@ func (b *build) node(group *Entry, n *platform.AccessNode, heading int, mute boo
 
 // stop adds a stop for n.
 func (b *build) stop(group *Entry, n *platform.AccessNode, heading int) *Entry {
-	e := &Entry{ID: n.ID, Node: n, Up: group, Stop: true, Heading: heading, Label: n.Name, Bounds: n.Bounds}
+	e := &Entry{ID: n.ID, Node: n, Up: group, Stop: true, Heading: heading, Label: n.Name, Bounds: b.v.Tree.Bounds(n.ID)}
 	group.Kids = append(group.Kids, e)
 	return e
 }
@@ -344,7 +343,7 @@ func (b *build) flush(group *Entry) {
 	var r platform.Rect
 	for _, t := range b.texts {
 		s.WriteString(t.Text)
-		r = union(r, t.Bounds)
+		r = union(r, b.v.Tree.Bounds(t.ID))
 	}
 	if label := collapse(s.String()); label != "" {
 		e := b.stop(group, b.texts[0], b.heading)
@@ -443,16 +442,17 @@ func (e *Entry) Page(d Direction) (dx, dy float32, ok bool) {
 		return 0, 0, false
 	}
 	b, s := e.Bounds, e.Node.Scroll
+	maxX, maxY := s.Max()
 	step := func(left, size float32) float32 { return max(min(left, size*0.9), 0) }
 	switch d {
 	case Up:
 		dy = -step(s.Y, b.H)
 	case Down:
-		dy = step(s.MaxY-s.Y, b.H)
+		dy = step(maxY-s.Y, b.H)
 	case Left:
 		dx = -step(s.X, b.W)
 	case Right:
-		dx = step(s.MaxX-s.X, b.W)
+		dx = step(maxX-s.X, b.W)
 	}
 	return dx, dy, abs(dx)+abs(dy) >= 1
 }

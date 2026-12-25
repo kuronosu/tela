@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/kuronosu/tela/internal/platform"
 )
 
 // StateFlags is a set of element states that variants test.
@@ -134,6 +136,9 @@ type VariantContext struct {
 	// HighContrast selects the contrast-more: variants: the system asks
 	// for more contrast.
 	HighContrast bool
+	// Pointers selects the pointer-coarse: variants and the like: what the
+	// user points with.
+	Pointers platform.PointerDevices
 	// Print selects the print: variants: the tree is laid out on pages,
 	// for a PDF or a printer (ADR-328).
 	Print bool
@@ -166,6 +171,10 @@ type Condition struct {
 	MotionReduce, MotionSafe bool
 	// ContrastMore requires the system's high contrast (contrast-more:).
 	ContrastMore bool
+	// PointerCoarse requires that the primary pointer is a finger
+	// (pointer-coarse:), PointerFine that it is a mouse; AnyPointerCoarse that
+	// there is a touch screen, AnyPointerFine a mouse.
+	PointerCoarse, PointerFine, AnyPointerCoarse, AnyPointerFine bool
 	// Print requires a tree laid out on pages (print:, CSS @media print).
 	Print bool
 	// Starting requires the starting style (starting:, CSS
@@ -206,6 +215,10 @@ func (c Condition) Matches(v VariantContext) bool {
 		c.MotionReduce && !v.ReducedMotion,
 		c.MotionSafe && v.ReducedMotion,
 		c.ContrastMore && !v.HighContrast,
+		c.PointerCoarse && !v.Pointers.Coarse(),
+		c.PointerFine && v.Pointers.Coarse(),
+		c.AnyPointerCoarse && !v.Pointers.AnyCoarse(),
+		c.AnyPointerFine && !v.Pointers.AnyFine(),
 		c.Print && !v.Print,
 		c.Starting && !v.Starting,
 		c.RTL && !v.RTL,
@@ -227,6 +240,10 @@ func (c Condition) and(d Condition) Condition {
 	c.MotionReduce = c.MotionReduce || d.MotionReduce
 	c.MotionSafe = c.MotionSafe || d.MotionSafe
 	c.ContrastMore = c.ContrastMore || d.ContrastMore
+	c.PointerCoarse = c.PointerCoarse || d.PointerCoarse
+	c.PointerFine = c.PointerFine || d.PointerFine
+	c.AnyPointerCoarse = c.AnyPointerCoarse || d.AnyPointerCoarse
+	c.AnyPointerFine = c.AnyPointerFine || d.AnyPointerFine
 	c.Print = c.Print || d.Print
 	c.Starting = c.Starting || d.Starting
 	c.RTL = c.RTL || d.RTL
@@ -264,6 +281,17 @@ func parseVariant(th *Theme, name string) (Condition, error) {
 	case "contrast-less":
 		return Condition{}, &UnsupportedClassError{Class: name,
 			Reason: "no system reports a low-contrast preference, so contrast-less: would never apply; Tela reads only high contrast: use contrast-more:"}
+	case "pointer-coarse":
+		return Condition{PointerCoarse: true}, nil
+	case "pointer-fine":
+		return Condition{PointerFine: true}, nil
+	case "any-pointer-coarse":
+		return Condition{AnyPointerCoarse: true}, nil
+	case "any-pointer-fine":
+		return Condition{AnyPointerFine: true}, nil
+	case "pointer-none", "any-pointer-none":
+		return Condition{}, &UnsupportedClassError{Class: name,
+			Reason: "a system with nothing to point with counts as one with a mouse, so " + name + ": would never apply; use pointer-coarse: for a finger and pointer-fine: for a mouse"}
 	case "print":
 		return Condition{Print: true}, nil
 	case "starting":
@@ -332,7 +360,7 @@ func parseVariant(th *Theme, name string) (Condition, error) {
 		strings.HasPrefix(name, "not-") || strings.HasPrefix(name, "nth-") || strings.HasPrefix(name, "supports-") ||
 		strings.HasPrefix(name, "*") || strings.HasPrefix(name, "[") {
 		return Condition{}, &UnsupportedClassError{Class: name,
-			Reason: "this variant is not supported; use explicit styles and the state, structural, aria and environment variants (hover:, group-hover:, first:, aria-expanded:, dark:, sm:, max-md:, motion-reduce:, contrast-more:, print:)"}
+			Reason: "this variant is not supported; use explicit styles and the state, structural, aria and environment variants (hover:, group-hover:, first:, aria-expanded:, dark:, sm:, max-md:, motion-reduce:, contrast-more:, pointer-coarse:, print:)"}
 	}
 	return Condition{}, &UnknownClassError{Class: name, Suggestion: suggestVariant(th, name), Variant: true}
 }
@@ -346,7 +374,7 @@ func variantNames(th *Theme) []string {
 			out = append(out, "group-"+sv.name, "peer-"+sv.name)
 		}
 	}
-	out = append(out, "enabled", "dark", "motion-reduce", "motion-safe", "contrast-more", "print", "starting", "rtl", "ltr", "placeholder", "selection")
+	out = append(out, "enabled", "dark", "motion-reduce", "motion-safe", "contrast-more", "pointer-coarse", "pointer-fine", "any-pointer-coarse", "any-pointer-fine", "print", "starting", "rtl", "ltr", "placeholder", "selection")
 	for _, bp := range th.Keys(NamespaceBreakpoint) {
 		out = append(out, bp, "max-"+bp, "min-"+bp)
 	}

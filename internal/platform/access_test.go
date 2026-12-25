@@ -11,15 +11,16 @@ import (
 func fullNode() AccessNode {
 	return AccessNode{
 		ID: 7, Kind: AccessElement, Role: "slider", Name: "Volume", Description: "Output", Value: "40",
-		Text: "t", URL: "https://example.com", Placeholder: "p", KeyShortcuts: "Control+V", Language: "es",
+		Text: "t", URL: "https://example.com", Placeholder: "p", KeyShortcuts: "Control+V", AutomationID: "volume", Language: "es",
 		Range:  AccessRange{Now: 40, Min: 0, Max: 100, HasNow: true, HasMin: true, HasMax: true},
 		States: AccessFocusable | AccessFocused, Checked: ToggleTrue, Pressed: ToggleMixed, Selected: ToggleFalse, Expanded: ToggleTrue,
 		Actions: AccessActionsOf(AccessActionIncrement, AccessActionDecrement),
-		Level:   2, PosInSet: 3, SetSize: 9, RowCount: 4, RowIndex: 2,
+		Level:   2, PosInSet: 3, SetSize: 9, RowCount: 4, RowIndex: 2, ColCount: 5, ColIndex: 3, RowSpan: 2, ColSpan: 2,
 		Sort: "ascending", Current: "page", HasPopup: "menu", Orientation: "horizontal", AutoComplete: "list",
 		Live: "polite", LiveRoot: 7, Controls: 8, ActiveDescendant: 9,
 		LabelledBy: []AccessID{12}, DescribedBy: 13, ErrorMessage: 14,
 		Selection: AccessSelection{Anchor: 1, Focus: 2}, HasSelection: true,
+		Key: "li@k:3", Scroll: AccessScroll{Y: 40, ViewW: 100, ViewH: 50, ContentW: 100, ContentH: 200},
 		Layout:   FixedAccessText([]AccessLine{{End: 1}}, [][]AccessChar{{{End: 1}}}),
 		Style:    &AccessTextStyle{Family: "Inter", Size: 16},
 		Bounds:   Rect{X: 1, Y: 2, W: 3, H: 4},
@@ -70,6 +71,20 @@ func TestAccessNodeEqualCoversEveryField(t *testing.T) {
 	}
 }
 
+// TestAccessNodeStrings: Strings has every string field.
+func TestAccessNodeStrings(t *testing.T) {
+	n := fullNode()
+	for _, s := range n.Strings() {
+		*s = ""
+	}
+	v := reflect.ValueOf(n)
+	for i := range v.NumField() {
+		if f := v.Field(i); f.Kind() == reflect.String && f.String() != "" {
+			t.Errorf("Strings lacks AccessNode.%s", v.Type().Field(i).Name)
+		}
+	}
+}
+
 func TestAccessNodeIgnored(t *testing.T) {
 	for _, c := range []struct {
 		n    AccessNode
@@ -101,6 +116,11 @@ func TestAccessActionsSet(t *testing.T) {
 	if got := s.String(); got != "default|show-menu" {
 		t.Errorf("String %q", got)
 	}
+	for a := AccessActionDefault; a < accessActionEnd; a++ {
+		if s := AccessActionsOf(a); a.String() == "" || !s.Has(a) || s.String() != a.String() {
+			t.Errorf("action %d: %q in the set %q", a, a, s)
+		}
+	}
 	if got := (AccessFocused | AccessInline | 1<<30).String(); got != "focused|inline|0x40000000" {
 		t.Errorf("states %q", got)
 	}
@@ -129,7 +149,12 @@ func TestCheckAccessUpdate(t *testing.T) {
 		}},
 		{"toggle", "invalid toggle", func(u *AccessUpdate) { u.Nodes[1].Checked = 7 }},
 		{"utf-8", "not valid UTF-8", func(u *AccessUpdate) { u.Nodes[1].Name = "\xff" }},
+		{"utf-8 ID", "not valid UTF-8", func(u *AccessUpdate) { u.Nodes[1].AutomationID = "\xff" }},
+		{"utf-8 key", "not valid UTF-8", func(u *AccessUpdate) { u.Nodes[1].Key = "\xff" }},
 		{"NaN", "must be finite", func(u *AccessUpdate) { u.Nodes[1].Bounds.X = float32(math.NaN()) }},
+		{"scroll", "it must be finite", func(u *AccessUpdate) { u.Nodes[1].Scroll.Y = float32(math.Inf(1)) }},
+		{"origin", "it must be finite", func(u *AccessUpdate) { u.Nodes[1].Origin.X = float32(math.NaN()) }},
+		{"its own scroller", "its own Scroller", func(u *AccessUpdate) { u.Nodes[1].Scroller = 2 }},
 		{"negative", "negative size", func(u *AccessUpdate) { u.Nodes[1].Bounds.W = -1 }},
 		{"child 0", "child with ID 0", func(u *AccessUpdate) { u.Nodes[0].Children = []AccessID{0} }},
 		{"label 0", "labelled by a node with ID 0", func(u *AccessUpdate) { u.Nodes[1].LabelledBy = []AccessID{3, 0} }},
@@ -236,5 +261,29 @@ func TestAccessTreeLanguage(t *testing.T) {
 		if got := tr.Language(id); got != want {
 			t.Errorf("node %d: %q, want %q", id, got, want)
 		}
+	}
+}
+
+func TestAccessScroll(t *testing.T) {
+	s := AccessScroll{Y: 30, ViewW: 100, ViewH: 50, ContentW: 100, ContentH: 200}
+	if x, y := s.Scrolls(); x || !y {
+		t.Errorf("Scrolls = %v, %v", x, y)
+	}
+	if x, y := s.Percent(); x != -1 || y != 20 {
+		t.Errorf("Percent = %v, %v, want -1, 20", x, y)
+	}
+	if x, y := s.ViewPercent(); x != 100 || y != 25 {
+		t.Errorf("ViewPercent = %v, %v, want 100, 25", x, y)
+	}
+	for _, c := range []struct {
+		x, y   float64
+		dx, dy float32
+	}{{-1, 50, 0, 45}, {50, -1, 0, 0}, {0, 0, 0, -30}, {0, 250, 0, 120}, {math.NaN(), math.NaN(), 0, 0}} {
+		if dx, dy := s.By(c.x, c.y); dx != c.dx || dy != c.dy {
+			t.Errorf("By(%v, %v) = %v, %v, want %v, %v", c.x, c.y, dx, dy, c.dx, c.dy)
+		}
+	}
+	if x, y := (AccessScroll{}).Percent(); x != -1 || y != -1 {
+		t.Errorf("a node that does not scroll: %v, %v", x, y)
 	}
 }

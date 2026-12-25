@@ -88,10 +88,10 @@ func init() {
 // states, and inside an h.Form submits it (Type "submit" is the HTML
 // default there).
 //
-//	kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Children: h.Text("Save")}
+//	kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Text: "Save"}
 //
 //	// An icon before the label (your own tela.Icon), and an icon-only button.
-//	kit.Button{Icon: lucide.Mail, Children: h.Text("Login with email")}
+//	kit.Button{Icon: lucide.Mail, Text: "Login with email"}
 //	kit.Button{Variant: kit.Outline, Size: kit.Icon, Icon: lucide.ChevronRight, AriaLabel: "Next"}
 //
 // Loading shows that the button's action is under way, as a button that
@@ -103,7 +103,7 @@ func init() {
 // and it does not submit its form) and stays in the tab order, unlike a
 // Disabled one, so the focus does not jump away from it.
 //
-//	kit.Button{Type: "submit", Loading: saving, Icon: lucide.Save, Children: h.Text("Save")}
+//	kit.Button{Type: "submit", Loading: saving, Icon: lucide.Save, Text: "Save"}
 //
 // A Variant or Size the active [Style] does not define panics in dev mode
 // with the closest one.
@@ -134,7 +134,9 @@ type Button struct {
 	Icon, IconEnd tela.Icon
 	// IconClass is added to the classes of both icons, after the recipe's.
 	IconClass string
-	// Children is the label.
+	// Text is the label. Children is drawn in its place, for a label that is
+	// not plain text: a bold word, a shortcut at its end.
+	Text     string
 	Children tela.Component
 	// Class is added after the recipe's classes, so it wins over them.
 	Class string
@@ -175,7 +177,8 @@ func (b Button) Build() tela.Node {
 	// A loading button turns its icon into the spinner; without one the
 	// spinner goes over the content.
 	lead, trail := icon(b.Icon, s.Icon, iconSize, b.IconClass), icon(b.IconEnd, s.Icon, iconSize, b.IconClass)
-	var content tela.Child = b.Children
+	label := textOr(b.Children, b.Text)
+	var content tela.Child = label
 	var overlay tela.Child
 	spinner := func() tela.Child {
 		return h.Icon(iconOr(b.LoadingIcon, toastLoader), cls(s.Icon, iconSize, s.LoadingIcon))
@@ -189,7 +192,7 @@ func (b Button) Build() tela.Node {
 			trail = spinner()
 		default:
 			overlayClass = s.LoadingOverlay
-			content = h.Span(cls(s.LoadingContent), b.Children)
+			content = h.Span(cls(s.LoadingContent), label)
 			overlay = h.Span(cls(s.LoadingSpinner), h.AriaHidden(true), spinner())
 		}
 	}

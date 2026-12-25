@@ -130,7 +130,7 @@ functions of `web`: a func of yours with the same types compiles there, and
 panics when it runs.
 
 The screens show the first two with `web.UseQuery` and `web.UseMutation`, which
-have TanStack Query's names. The function given to `Mutate` is not called when
+have TanStack Query's names, and a stream with [`web.UseStream`](#a-stream-on-the-screen). The function given to `Mutate` is not called when
 its component is gone; `web.OnSettled`, an option of `UseMutation`, is. The
 [package documentation](https://pkg.go.dev/github.com/kuronosu/tela/web)
 and the recipe [`llms/web.md`](https://github.com/kuronosu/tela/blob/main/docs/llms/web.md)
@@ -158,6 +158,47 @@ before, so they are as many a second as the network has round trips:
 | 200 ms | 5 updates/s | 58 updates/s |
 
 (A pointer that moves 60 times a second, seen by one other client.)
+
+### A stream on the screen
+
+`web.UseStream` listens while its component is on the screen:
+
+```go
+var Prices = web.Stream[Symbol, Price]("prices.watch") // both sides
+
+func Ticker(symbol Symbol) tela.Node {
+	price := web.UseStream(Prices, symbol)
+	return Div(
+		Textf("%.2f", price.Last.Amount),
+		If(price.Err != nil, P(Textf("%v", price.Err))),
+	)
+}
+```
+
+`Last` is the last event. To get each of them, give it a function, which runs on
+the UI thread: `func(m Msg) { chat.Add(m) }`, or
+`func(int64) { ListNotes.Invalidate() }` for a query that the news makes old.
+
+| | `IsConnected` | `Err` | `Last` |
+|---|---|---|---|
+| Calling the server | false | nil | the zero value |
+| The server let it in, with or without events | true | nil | the last event |
+| The connection was lost; it calls again by itself, after a second at first and up to 30 | false | `web.Unavailable` | stays |
+| The handler failed, such as with `web.Unauthorized`: the stream is over | false | that error | stays |
+| The handler returned nil: the stream is over | false | nil | stays |
+
+- **Events sent while it was not connected are lost**: send first how things are.
+- **Another request** ends the call and starts one, with `Last` empty again. To
+  call again after an error, give the component another `Key`.
+- **Each component has a call of its own.** Call it once, above those that show
+  it: over HTTP/1.1 a browser opens six connections to a server and no more.
+- **The answer begins before the handler runs**, so that the screen knows it is
+  connected: set a cookie in a middleware (`web.Use`). An error of the middleware
+  has its HTTP status; one of the handler goes in an answer with the status 200.
+
+In a test, the function that `Prices.Fake` takes sends the events.
+
+### A socket
 
 ```go
 var Cursors = web.Socket[BoardID, Point, Cursor]("board.cursors") // both sides
@@ -288,6 +329,7 @@ func ContactPage() tela.Node {
 - **The request** is a struct of strings, numbers and bools; each field gets the
   text of the input with its `Name`, the name in the JSON. A number that is none
   is an error before the handler, which checks the rest: nothing in the page does.
+  An empty text is 0, or nil for a pointer to a number, as `*int`.
   (From an `Input` of `Type("number")` a browser sends no such text: it is 0.)
 - **After an error** the page comes again with `send.Err`, and with what was typed
   in the fields, but for passwords, `ReadOnly` fields and hidden ones.
@@ -304,6 +346,39 @@ The function is called as any other: `web.Use`, sessions, `web.MaxRequest` and
 `web.Timeout` count, and a form of another site is refused. A proxy that limits
 the calls by their address has to count the `POST` of a page too. There are no
 files in such a form.
+
+### The same rules in the page and the server
+
+Anyone can call a function, so its handler checks what it got. With the rules in a
+method of the request, written for package [`form`](https://pkg.go.dev/github.com/kuronosu/tela/form), the page has them too: [`kit.UseForm`](Kit#forms-that-check-themselves-useform)
+shows them while the user writes.
+
+```go
+type NewUser struct{ Name string }
+
+func (n *NewUser) Check(e *form.Errors) {
+	if n.Name == "" {
+		e.Add(&n.Name, "Write your name.")
+	}
+}
+
+// In the server.
+AddUser.Handle(func(ctx context.Context, n NewUser) (User, error) {
+	if wrong := form.Check(&n, (*NewUser).Check); wrong.Len() > 0 {
+		return User{}, &web.Error{Code: web.Invalid, Fields: wrong.Fields()}
+	}
+	...
+})
+
+// In the page: what only the server knows, such as that a name is taken, shows at its field.
+user.OnSubmit(func(n NewUser) {
+	add.Mutate(n, func(_ User, err error) {
+		if err := user.Refuse(err); err != nil {
+			toast.Error(err.Error())
+		}
+	})
+})
+```
 
 ## Users
 
@@ -356,12 +431,14 @@ browser:
 | Threads | Goroutines run on every core | All on one thread: a long computation freezes the page, so give it to the server |
 | Audio | Plays and records | The same, once the user clicked or pressed a key in the page; the microphone needs https ([more](Audio#in-a-browser)) |
 | Location | `desktop.CurrentLocation` and `UseLocation` | The same, on pages over https ([more](Desktop-Integration#location)). `web.Handler` lets its own pages ask; a frame of another site needs `allow="geolocation"` |
-| Camera | `camera.ErrUnsupported` | `camera.UseCamera`, over https ([more](Camera)) |
+| Camera | `camera.UseCamera` | The same, over https ([more](Camera)) |
 | Other servers | Any | CORS, and the page's policy: `web.CSP("connect-src", ...)` |
 | Links | Your `OnClick` follows them, with `tela.OpenURL`; `router.Link` goes to a page of the app | The same, and in a page without a program the browser follows them. With Ctrl, Command or Shift, or the middle button, they open in another tab or window. An `OnClick` that takes the event keeps such a click with `PreventDefault` |
 | Keys | The app's | The browser keeps some, such as Ctrl+T and Ctrl+W |
 | Ctrl and the wheel, a touchpad's pinch | `OnWheel` with `Ctrl` | The same, and the page zooms unless the handler calls `PreventDefault` |
-| Fingers | No touch support | Scroll and zoom the page, unless a class such as `touch-none` keeps them for the app ([more](Events#fingers)) |
+| [Locking the mouse](Events#games-and-cameras) (`RequestPointerLock`) | The system grants it while the window has the focus | Only after a click or a key, with a message of the browser's, and not in the browsers of phones. For about a second after the user leaves with Escape, the browser may refuse another |
+| Gamepads (`Pad` of `UseGameInput`) | From the start | From the first button that the user presses on one, on pages over https, and only the makes that the browser knows. No rumble in Firefox |
+| Fingers | Scroll the app, on Linux and Windows | Scroll the app, and scroll and zoom the page, unless a class such as `touch-none` keeps them for the app ([more](Events#fingers)) |
 
 Code that the browser cannot build goes in a file with `//go:build !js`, tests
 that use it too. Some packages do not build for it at all, such as
@@ -451,9 +528,10 @@ both, and a proxy speaks HTTP/1.1 to the server.
 - **Under a path** (`example.com/blog/`), give the server
   `web.Configure(web.BasePath("/blog/"))` and have the proxy pass the path as it
   came.
-- **Settings** come from the environment: the server takes `-addr` and `-site`
-  and refuses other arguments. Set the keys of `web.Sessions` there, or everyone
-  is signed out at each start.
+- **Settings** come from the environment: the server takes `-addr`, `-site`
+  and the flags of [`ParseFlags`](#the-desktop-app), and refuses other
+  arguments. Set the keys of `web.Sessions` in the environment, or everyone is
+  signed out at each start.
 - **Several copies** share the sessions when they have the same keys, since a
   session is in its cookie. What one copy keeps in memory, and what its streams
   send, the others do not have. The same goes for sockets: a load balancer that
@@ -595,7 +673,8 @@ web.SetServer(server.URL, web.HTTPClient(&http.Client{Jar: jar}))
 ## Limits
 
 - **The GPU** draws the page where the browser has WebGPU, and the CPU where it has none: the same picture, slower on a large screen. Browsers have it on secure pages only: `https`, or `localhost`; a page opened by the address of another computer (`http://192.168.1.5:8080`) is drawn by the CPU. On Linux browsers often have it off: Firefox turns it on with `dom.webgpu.enabled` in `about:config`, and Chromium with `--enable-features=Vulkan`. `Texture.Device().Name` is empty when the CPU draws.
-- Effects and `UseAsync` do not run on the server; `web.UseQuery` does.
+- Effects, `UseAsync` and `web.UseStream` do not run on the server; `web.UseQuery`
+  does.
 - A request, or a message of a socket's client, is 1 MB at most, and a call that
   is no stream or socket takes 30 seconds at most, unless its function says
   otherwise (`web.MaxRequest`, `web.Timeout`); send files to a handler of your

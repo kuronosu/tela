@@ -47,9 +47,6 @@ func clampOZ(l int) int { return min(max(l, -maxGridTracks), maxGridTracks) }
 // lineSpan is a pair of origin-zero lines.
 type lineSpan struct{ start, end int }
 
-// span returns the number of tracks between the lines.
-func (l lineSpan) span() int { return max(l.end-l.start, 0) }
-
 // trackCounts holds the number of tracks of an axis before, in and after
 // the explicit grid.
 type trackCounts struct{ neg, explicit, pos int }
@@ -98,12 +95,12 @@ const (
 
 // trackFn is a resolved min or max track sizing function.
 type trackFn struct {
-	kind tfKind
 	// px and pct are the value of a fixed size or a fit-content()
 	// argument: px + pct × basis. hasPct says it needs a basis.
 	px, pct float32
-	hasPct  bool
 	fr      float32
+	kind    tfKind
+	hasPct  bool
 }
 
 var zeroTrackFn = trackFn{kind: tfFixed}
@@ -223,6 +220,11 @@ type gridTrack struct {
 	incurred, basePlanned, limitPlanned float32
 	infGrowable                         bool
 	limitSet                            bool // limitPlanned holds a span-1 item's contribution
+
+	// placed is the offset that the items of the track were last laid out
+	// at, and moved reports that offset is another now (gridState.place).
+	moved  bool
+	placed float32
 }
 
 func newTrack(t TrackSize) gridTrack {
@@ -700,11 +702,11 @@ type namedResolver struct {
 // <area>-end lines of the named areas.
 func newNamedResolver(g *GridTemplate, colReps, rowReps int) namedResolver {
 	var r namedResolver
-	r.cols.lines = map[string][]int{}
-	r.rows.lines = map[string][]int{}
-	if g == nil {
+	if len(g.Areas) == 0 && !hasNames(&g.Columns) && !hasNames(&g.Rows) {
 		return r
 	}
+	r.cols.lines = map[string][]int{}
+	r.rows.lines = map[string][]int{}
 	collectNames(r.cols.lines, &g.Columns, colReps)
 	collectNames(r.rows.lines, &g.Rows, rowReps)
 	for _, a := range g.Areas {
@@ -724,7 +726,7 @@ func newNamedResolver(g *GridTemplate, colReps, rowReps int) namedResolver {
 
 // collectNames records the origin-zero line of every name of a track list.
 func collectNames(m map[string][]int, l *TrackList, autoReps int) {
-	if len(l.LineNames) == 0 && !hasRepeatNames(l) {
+	if !hasNames(l) {
 		return
 	}
 	line := 0 // origin-zero
@@ -765,7 +767,11 @@ func collectNames(m map[string][]int, l *TrackList, autoReps int) {
 	}
 }
 
-func hasRepeatNames(l *TrackList) bool {
+// hasNames reports whether a track list names a line.
+func hasNames(l *TrackList) bool {
+	if len(l.LineNames) > 0 {
+		return true
+	}
 	for i := range l.Entries {
 		if len(l.Entries[i].LineNames) > 0 {
 			return true

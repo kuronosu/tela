@@ -56,6 +56,8 @@ type mtrack struct {
 	cttsV1    bool
 	noCtts    bool
 	noStss    bool
+	entries   [][]byte // sample entries after the first
+	entryOf   []int    // the entry of each chunk, from 1; default 1
 	edits     []edit
 	lang      string
 	tkW, tkH  uint32
@@ -81,11 +83,15 @@ func (t *mtrack) chunks() [][]msample {
 
 func (t *mtrack) stsc() []byte {
 	var entries [][]byte
-	last := -1
+	last, lastEntry := -1, 0
 	for i, c := range t.chunks() {
-		if len(c) != last {
-			entries = append(entries, cat(u32(uint32(i+1)), u32(uint32(len(c))), u32(1)))
-			last = len(c)
+		entry := 1
+		if i < len(t.entryOf) {
+			entry = t.entryOf[i]
+		}
+		if len(c) != last || entry != lastEntry {
+			entries = append(entries, cat(u32(uint32(i+1)), u32(uint32(len(c))), u32(uint32(entry))))
+			last, lastEntry = len(c), entry
 		}
 	}
 	return fullBox("stsc", 0, 0, u32(uint32(len(entries))), cat(entries...))
@@ -102,7 +108,7 @@ func (t *mtrack) stbl(offsets []uint64) []byte {
 		i = j
 	}
 	parts := [][]byte{
-		fullBox("stsd", 0, 0, u32(1), t.entry),
+		fullBox("stsd", 0, 0, u32(uint32(1+len(t.entries))), t.entry, cat(t.entries...)),
 		fullBox("stts", 0, 0, u32(uint32(len(stts))), cat(stts...)),
 	}
 	if !t.noCtts {
@@ -378,4 +384,56 @@ func ilst(items ...[]byte) []byte {
 
 func item(key, value string) []byte {
 	return box(key, box("data", u32(1), u32(0), []byte(value)))
+}
+
+// moofs are where the fragments of b start.
+func moofs(b []byte) (at []int) {
+	for i := 0; i+8 <= len(b); i += int(binary.BigEndian.Uint32(b[i:])) {
+		if string(b[i+4:i+8]) == "moof" {
+			at = append(at, i)
+		}
+	}
+	return at
+}
+
+// withSidx puts a segment index before the fragments of b, each of which lasts
+// dur ms from start on; or with each, one before each fragment.
+func withSidx(b []byte, start, dur int, each bool) []byte {
+	at := moofs(b)
+	index := func(from, to int) []byte {
+		var refs []byte
+		for i := from; i < to; i++ {
+			end := len(b)
+			if i+1 < len(at) {
+				end = at[i+1]
+			}
+			refs = cat(refs, u32(uint32(end-at[i])), u32(uint32(dur)), u32(0x90000000))
+		}
+		return fullBox("sidx", 0, 0, u32(1), u32(1000), u32(uint32(start+from*dur)), u32(0), u16(0), u16(uint16(to-from)), refs)
+	}
+	if !each {
+		return cat(b[:at[0]], index(0, len(at)), b[at[0]:])
+	}
+	out := cat(b[:at[0]])
+	for i := range at {
+		end := len(b)
+		if i+1 < len(at) {
+			end = at[i+1]
+		}
+		out = cat(out, index(i, i+1), b[at[i]:end])
+	}
+	return out
+}
+
+// withMfra adds the random access box to b, whose fragments start with a key
+// frame every dur units of track 1.
+func withMfra(b []byte, dur int) []byte {
+	var e []byte
+	at := moofs(b)
+	for i, pos := range at {
+		e = cat(e, u64(uint64(i*dur)), u64(uint64(pos)), u8(1), u8(1), u8(1))
+	}
+	tfra := fullBox("tfra", 1, 0, u32(1), u32(0), u32(uint32(len(at))), e)
+	n := uint32(8 + len(tfra) + 16)
+	return cat(b, box("mfra", tfra, fullBox("mfro", 0, 0, u32(n))))
 }

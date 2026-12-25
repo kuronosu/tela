@@ -121,7 +121,8 @@ const (
 	// layout coordinates; with Extend (shift+click) it moves the focus
 	// there, by the unit of a word, line or paragraph selection.
 	ClickAt
-	// SelectWordAt selects the word at the point (double click).
+	// SelectWordAt selects the word at the point (double click), with the
+	// spaces after it for WordsWindows.
 	SelectWordAt
 	// SelectLineAt selects the visual line at the point.
 	SelectLineAt
@@ -337,7 +338,11 @@ func (e *Editor) selectionFor(cmd Command, l *text.Layout) text.Selection {
 		}
 		return text.CaretSelection(l.HitTest(cmd.X, cmd.Y))
 	case SelectWordAt:
-		return l.SelectWordAt(cmd.X, cmd.Y)
+		w := l.SelectWordAt(cmd.X, cmd.Y)
+		if e.opts.Words == WordsWindows && !w.IsCollapsed() {
+			w.Focus = l.AfterSpaces(w.Focus)
+		}
+		return w
 	case SelectLineAt:
 		return l.SelectLineAt(cmd.X, cmd.Y)
 	case SelectParagraphAt:

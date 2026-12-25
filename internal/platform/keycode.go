@@ -364,6 +364,9 @@ var keyCodesByName = sync.OnceValue(func() map[string]KeyCode {
 	return m
 })
 
+// NumKeyCodes is more than every identified KeyCode, for sets of them.
+const NumKeyCodes = int(numKeyCodes)
+
 // ParseKeyCode returns the KeyCode whose W3C "code" value is name ("KeyA",
 // "Enter"); ok is false for unknown names and for "Unidentified".
 func ParseKeyCode(name string) (c KeyCode, ok bool) {

@@ -121,6 +121,15 @@ func TestEveryPageInEveryLanguage(t *testing.T) {
 	}
 }
 
+// TestNarrowPages is the gallery's own pages in a window as wide as a phone,
+// those whose layout did not fit it.
+func TestNarrowPages(t *testing.T) {
+	for _, name := range []string{"Tabs", "Internationalization es"} {
+		a := mount(t, Previews[name].Root, telatest.Size(360, 800))
+		a.ExpectAccessible(telatest.WithRules("text-clipped"))
+	}
+}
+
 // TestPreviewsMatchPages checks that Previews has one entry per page, the
 // gallery's three and the Internationalization page in the other languages,
 // that the home page is the first of the sidebar, and that the components are

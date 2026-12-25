@@ -5,7 +5,6 @@ package coreaudio
 import (
 	"errors"
 	"math"
-	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/audio/device"
 	"github.com/kuronosu/tela/internal/audio/pcm"
+	"github.com/kuronosu/tela/internal/darwin/privacy"
 )
 
 // These tests run on the Mac's own devices, and skip without them. What they
@@ -35,8 +35,8 @@ func needSystem(t *testing.T) {
 func TestSystemBasics(t *testing.T) {
 	needSystem(t)
 	m := mac{}
-	t.Logf("%s/%s, timebase %d/%d, AudioUnitRender at %#x, signal at %#x, responsible process known: %v",
-		runtime.GOOS, runtime.GOARCH, ticks[0], ticks[1], audioUnitRenderAddr, signalAddr, responsiblePid != nil)
+	t.Logf("%s/%s, timebase %d/%d, AudioUnitRender at %#x, signal at %#x",
+		runtime.GOOS, runtime.GOARCH, ticks[0], ticks[1], audioUnitRenderAddr, signalAddr)
 	for _, c := range []struct {
 		name      string
 		got, want uintptr
@@ -211,39 +211,6 @@ func noListeners(t *testing.T) {
 		t.Errorf("%d listeners are left", n)
 	}
 }
-
-// TestPrivacy tells what OpenInput would do, without asking the user.
-func TestPrivacy(t *testing.T) {
-	needSystem(t)
-	mediaType, err := avFoundation()
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := &macPrivacy{mediaType}
-	app, usage, other, ok := p.responsible()
-	program, _ := os.Executable()
-	t.Logf("%s: status %d, bundled %v, usage %q; responsible: app %q, usage %q, other process %v, known %v",
-		program, p.status(), p.bundled(), p.usage(), app, usage, other, ok)
-	if s := p.status(); s < micNotDetermined || s > micAuthorized {
-		t.Errorf("the status is %d", s)
-	}
-	if p.bundled() {
-		t.Error("a test binary is no bundle")
-	}
-	quiet := &noQuestion{macPrivacy: p}
-	err = askMicrophone(quiet)
-	t.Logf("OpenInput would ask: %v; %v", quiet.asked, err)
-	if err != nil && !errors.Is(err, device.ErrPermission) {
-		t.Error(err)
-	}
-}
-
-type noQuestion struct {
-	*macPrivacy
-	asked bool
-}
-
-func (p *noQuestion) ask() bool { p.asked = true; return false }
 
 func openReal(t *testing.T) *Driver {
 	t.Helper()
@@ -440,11 +407,9 @@ func TestRealCut(t *testing.T) {
 
 func TestRealCapture(t *testing.T) {
 	d := openReal(t)
-	mediaType, err := avFoundation()
-	if err != nil {
+	if s, err := privacy.Microphone.Status(); err != nil {
 		t.Fatal(err)
-	}
-	if s := (&macPrivacy{mediaType}).status(); s != micAuthorized {
+	} else if s != privacy.Authorized {
 		t.Skipf("the microphone is not allowed here: status %d", s)
 	}
 	for _, f := range []pcm.Format{{}, {Rate: 16000, Channels: 1}, {Rate: 44100, Channels: 2}} {
@@ -462,7 +427,7 @@ func TestRealCapture(t *testing.T) {
 			t.Skipf("no device to capture from: %v", err)
 		}
 		if err != nil {
-			if strings.Contains(err.Error(), micUsage) {
+			if strings.Contains(err.Error(), privacy.Microphone.Usage) {
 				t.Skip(err)
 			}
 			t.Errorf("%v: %v", f, err)

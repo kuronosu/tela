@@ -6,23 +6,26 @@
 import "github.com/kuronosu/tela/video"
 ```
 
-This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela/video). For guides and examples, start at the [wiki home](Home).
+This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela/video). For guides and examples, start at the [guides](Home).
 
 ## Index
 
 - [Overview](#overview)
+- [Constants](#constants)
 - [Variables](#variables)
-- Functions: [`Autoplay`](#func-autoplay) · [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Loop`](#func-loop) · [`Muted`](#func-muted) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`UsePlayer`](#func-useplayer)
+- [Functions](#functions): [`Autoplay`](#func-autoplay) · [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Live`](#func-live) · [`Loop`](#func-loop) · [`Muted`](#func-muted) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`UseMediaSession`](#func-usemediasession) · [`UsePlayer`](#func-useplayer)
 - [Types](#types)
+  - [`type MediaSession`](#type-mediasession)
   - [`type Player`](#type-player): [`UsePlayer`](#func-useplayer) · [`Pause`](#func-player-pause) · [`Play`](#func-player-play) · [`Seek`](#func-player-seek) · [`SetMuted`](#func-player-setmuted) · [`SetVolume`](#func-player-setvolume) · [`State`](#func-player-state) · [`Texture`](#func-player-texture) · [`Time`](#func-player-time) · [`Toggle`](#func-player-toggle) · [`View`](#func-player-view)
   - [`type PlayerOption`](#type-playeroption): [`Autoplay`](#func-autoplay) · [`InitialVolume`](#func-initialvolume) · [`Loop`](#func-loop) · [`Muted`](#func-muted) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice)
-  - [`type Source`](#type-source): [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`IsZero`](#func-source-iszero) · [`String`](#func-source-string)
+  - [`type RepeatMode`](#type-repeatmode)
+  - [`type Source`](#type-source): [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`Live`](#func-live) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`IsZero`](#func-source-iszero) · [`String`](#func-source-string)
   - [`type State`](#type-state)
   - [`type Tags`](#type-tags)
 
 ## Overview
 
-Package video plays video files: VP8, VP9 and AV1 in WebM, Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. In a browser also what it decodes: H.264, HEVC and AAC.
+Package video plays video files: VP8, VP9 and AV1 in WebM, Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. On Windows, on macOS, on Linux with the ffmpeg program, in a browser and on a phone also what the system decodes: H.264, HEVC and AAC.
 
 ### Playing
 
@@ -48,7 +51,9 @@ The decoders are not linked unless the app imports them: video/vp8, video/vp9 an
 import _ "github.com/kuronosu/tela/video/codecs"
 ```
 
-A file of a codec that is not imported, or of one Tela does not decode (H.264, HEVC), sets Err with an error that says so and wraps [`ErrUnsupported`](#variables). A sound that is not decoded (AAC, outside a browser) is left out, with a dev warning, and the picture plays alone. Of several tracks of a kind, the default one plays, else the first.
+H.264, HEVC and AAC need no import: they play with the decoders of the system, on Windows, on Linux, on macOS, in a browser and on a phone. Windows has those of H.264, of 8 bits, and AAC, an N edition with its Media Feature Pack, and that of HEVC with "HEVC Video Extensions" from the Microsoft Store. On Linux the ffmpeg program decodes, 4.4 or later, if it is installed: each video is a process of it, and an app that opens no such file runs none.
+
+A file of a codec that is not imported, or that the system does not decode, sets Err with an error that says what is missing and wraps [`ErrUnsupported`](#variables). A sound that is not decoded is left out, with a dev warning, and the picture plays alone. Of several tracks of a kind, the default one plays, else the first.
 
 ### In a browser
 
@@ -56,9 +61,15 @@ A program for a browser decodes with the browser's own decoders, through WebCode
 
 The browser's decoders take about 8 to 16 ms of the page's main thread for each 1080p frame when WebGPU draws the app. Without WebGPU the picture is converted and scaled by the CPU rasterizer, which takes about 90 ms for a 1080p frame: show smaller videos there.
 
+### On a phone (experimental)
+
+H.264, HEVC and AAC play with the decoders of the phone, VideoToolbox and AudioToolbox or MediaCodec, whatever the app imported: in 4:2:0, of 8 bits, and of 10 where the phone has them. VP9 and AV1 play with the chip's decoder where it has one, and else with the imported ones. A video that the phone has no decoder for sets Err with the reason. An Android phone may tell only when it decodes that it does not take a profile, such as 10 bits: then the sound plays alone, with a dev warning.
+
+The system takes the decoder of an app that goes to the background. The player asks for another one when it is back, and goes on at its place.
+
 ### Sources
 
-[`Path`](#func-path), [`FS`](#func-fs), [`File`](#func-file), [`Bytes`](#func-bytes) and [`Stream`](#func-stream) are those of package audio, and follow its rules. The format is recognized by the content. A [`Stream`](#func-stream) plays what the file allows without going back (WebM as a live encoder writes it, IVF, an MP4 whose index comes first), and does not seek.
+[`Path`](#func-path), [`FS`](#func-fs), [`File`](#func-file), [`Bytes`](#func-bytes), [`Stream`](#func-stream) and [`Live`](#func-live) are those of package audio, and follow its rules. The format is recognized by the content. A [`Stream`](#func-stream) plays what the file allows without going back (WebM as a live encoder writes it, IVF, an MP4 whose index comes first), and does not seek.
 
 ### The clock
 
@@ -66,9 +77,17 @@ The sound is the clock: a frame is submitted when the speaker plays its time ([`
 
 Seek goes exactly to its time: the frame shown is the one that covers it, decoded from the key frame before it, also while paused, and the sound starts with it. A loop shows the first frame of the next time around without a gap: it is decoded before the end.
 
+### Media keys
+
+[`UseMediaSession`](#func-usemediasession) shows what a player plays in the system's "now playing" and makes the media keys work, as audio.UseMediaSession does for a sound.
+
+```go
+video.UseMediaSession(v, video.MediaSession{Title: "Trailer"})
+```
+
 ### What it costs
 
-A paused player runs nothing: no goroutine, no timer, no frame. One that plays decodes up to 200 ms of frames ahead (8 at most, about 25 MB at 1080p) on one goroutine, which the decoders of VP9 and AV1 spread over half of GOMAXPROCS (at most 4 and 8), so that a key frame that takes longer than an interval to decode does not make the next ones late; a timer submits each to the texture when its time comes, with no copy: the planes go to the GPU, or to the CPU rasterizer's conversion. A file that can seek is read twice, by the sound and by the picture.
+A paused player runs nothing: no goroutine, no timer, no frame, but one that has no picture of its place yet asks for it now and then while the system has no decoder. One that plays decodes up to 200 ms of frames ahead (8 at most, about 25 MB at 1080p) on one goroutine, which the decoders of VP9 and AV1 spread over half of GOMAXPROCS (at most 4 and 8), so that a key frame that takes longer than an interval to decode does not make the next ones late; a timer submits each to the texture when its time comes, with no copy: the planes go to the GPU, or to the CPU rasterizer's conversion. A file that can seek is read twice, by the sound and by the picture.
 
 A 1080p VP9 video at 30 frames a second, in a 1280x720 window, takes about half of one core of a desktop CPU with the GPU renderer, and one and a half with the CPU rasterizer, which converts and scales every frame.
 
@@ -78,6 +97,19 @@ A reload of tela dev goes on where the video was, as audio's player does.
 
 In telatest the video plays on the app's fake speaker and clock (App.Audio): a test advances it frame by frame, and a playing video is pending as telatest.PendingVideo. The headless captures show its first frame.
 
+## Constants
+
+```go
+const (
+    // RepeatOff stops at the end of the list.
+    RepeatOff = audio.RepeatOff
+    // RepeatOne plays the same one again, with [Loop].
+    RepeatOne = audio.RepeatOne
+    // RepeatAll goes on with the start of the list.
+    RepeatAll = audio.RepeatAll
+)
+```
+
 ## Variables
 
 ```go
@@ -86,7 +118,7 @@ var (
     // (WebM, Matroska, MP4, IVF), or is damaged.
     ErrFormat = media.ErrFormat
     // ErrUnsupported: the data is a video with a codec or a feature this
-    // package does not have, such as H.264 (which a browser may decode), or
+    // package does not have, such as H.264 where the system does not decode it, or
     // whose decoder the app did not import (video/vp8, video/vp9, video/av1,
     // or video/codecs for the three).
     ErrUnsupported = media.ErrUnsupported
@@ -98,7 +130,71 @@ var (
 
 The errors of this package say what happened and to what; these are the ones to tell apart with errors.Is.
 
+## Functions
+
+### func UseMediaSession
+
+```go
+func UseMediaSession(player *Player, s MediaSession)
+```
+
+UseMediaSession puts what player plays in the system's media controls ("now playing"), and answers the media keys, for as long as the component is mounted and the player has a source:
+
+```go
+func Clip(p ClipProps) tela.Node {
+    v := video.UsePlayer(video.File(p.Path))
+    video.UseMediaSession(v, video.MediaSession{Title: p.Title})
+    ...
+}
+```
+
+It follows the rules of audio.UseMediaSession, and an app has one session for both: that of the player, of a sound or of a video, that was started last. An app that plays both can give the same MediaSession to the two hooks.
+
 ## Types
+
+### type MediaSession
+
+```go
+type MediaSession = audio.MediaSession
+```
+
+MediaSession is what the system shows of what an app plays, a video or a sound: that of package audio.
+
+`MediaSession` is an alias of `audio.MediaSession`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type MediaSession struct {
+    // Title, Artist and Album are what the system shows. What is empty is the
+    // Tags of the player's file, and the Title, else the app's title.
+    Title, Artist, Album string
+    // Artwork is the cover, a PNG or JPEG file. Empty: the cover of the player's
+    // Tags, if it is one of them.
+    Artwork []byte
+    // OnNext and OnPrevious are called, on the UI thread, when the user asks for
+    // the next or the previous one. A nil one is a button that the system
+    // does not offer.
+    OnNext, OnPrevious func()
+    // Shuffle and Repeat are the modes of the app's list, for the system to show,
+    // and OnShuffle and OnRepeat are called, on the UI thread, when the user asks
+    // for another. A nil one is a control that the system does not offer.
+    //
+    // They only tell and ask: the order of the list is the app's, in OnNext and
+    // OnEnded, and RepeatOne is [Loop].
+    //
+    //	player := audio.UsePlayer(src, audio.Loop(repeat == audio.RepeatOne), audio.OnEnded(next))
+    //	audio.UseMediaSession(player, audio.MediaSession{
+    //	    OnNext: next, OnPrevious: previous,
+    //	    Shuffle: shuffle, OnShuffle: setShuffle.Set,
+    //	    Repeat: repeat, OnRepeat: setRepeat.Set,
+    //	})
+    //
+    // A browser has no such controls.
+    Shuffle   bool
+    OnShuffle func(shuffle bool)
+    Repeat    RepeatMode
+    OnRepeat  func(mode RepeatMode)
+}
+```
 
 ### type Player
 
@@ -190,7 +286,7 @@ Play plays from where it is, or from the start after the end. If there is no dat
 func (p *Player) Seek(seconds float64)
 ```
 
-Seek goes to a time, in seconds from the start: before it is the start, and past the end, the end. The frame of that time is shown, also while paused, and the sound starts with it. It does nothing to a [`Stream`](#func-stream).
+Seek goes to a time, in seconds from the start: before it is the start, and past the end, the end. The frame of that time is shown, also while paused, and the sound starts with it. It does nothing to a [`Stream`](#func-stream) or a [`Live`](#func-live).
 
 #### func (*Player) SetMuted
 
@@ -326,6 +422,31 @@ func OutputDevice(id string) PlayerOption
 
 OutputDevice plays the sound on the device with the ID, one of audio.Devices, instead of on the default one.
 
+### type RepeatMode
+
+```go
+type RepeatMode = audio.RepeatMode
+```
+
+RepeatMode is the Repeat of a [`MediaSession`](#type-mediasession).
+
+`RepeatMode` is an alias of `audio.RepeatMode`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type RepeatMode int
+```
+
+```go
+const (
+    // RepeatOff stops at the end of the list.
+    RepeatOff RepeatMode = iota
+    // RepeatOne plays the same sound again.
+    RepeatOne
+    // RepeatAll goes on with the start of the list.
+    RepeatAll
+)
+```
+
 ### type Source
 
 ```go
@@ -334,7 +455,7 @@ type Source struct {
 }
 ```
 
-Source is where a video comes from: [`Path`](#func-path), [`FS`](#func-fs), [`File`](#func-file), [`Bytes`](#func-bytes) or [`Stream`](#func-stream) makes one, as those of package audio do, and it follows their rules. It is a comparable value, so it can be a prop and a dependency, and one made again on every build from the same arguments is the same source: [`UsePlayer`](#func-useplayer) does not load it again.
+Source is where a video comes from: [`Path`](#func-path), [`FS`](#func-fs), [`File`](#func-file), [`Bytes`](#func-bytes), [`Stream`](#func-stream) or [`Live`](#func-live) makes one, as those of package audio do, and it follows their rules. It is a comparable value, so it can be a prop and a dependency, and one made again on every build from the same arguments is the same source: [`UsePlayer`](#func-useplayer) does not load it again.
 
 The format of its data is recognized by its content, not by its name: WebM, Matroska, MP4 and IVF. The zero Source is none: a player of it waits for another.
 
@@ -362,6 +483,14 @@ func File(path string) Source
 
 File is a file of the computer, such as one that the user chose with desktop.OpenFile.
 
+#### func Live
+
+```go
+func Live(key string, open func(ctx context.Context) (io.ReadCloser, error)) Source
+```
+
+Live is a [`Stream`](#func-stream) of what goes on without the player: a broadcast, a camera. Pause ends the connection, with the context done and the reader closed, and Play opens another, so that what is shown is what is on now and nothing is open while it is paused. Its last frame stays until the first of the next connection, whose time starts at 0, also where the stream says another, as one that is joined in its middle does. See audio.Live.
+
 #### func Path
 
 ```go
@@ -385,7 +514,9 @@ p := video.UsePlayer(video.Path("clips/intro.webm"))
 func Stream(key string, open func(ctx context.Context) (io.ReadCloser, error)) Source
 ```
 
-Stream is a video that is read once, forward, as it comes: a live stream of the network, the output of a program. open is called when it is first to be played, not before, on a goroutine of the player's, and again when it is played again after its end; the context is done, and the reader closed, when the player does not want it any more. key identifies the stream, as the key of an element does: the URL is a good one. See audio.Stream.
+Stream is a video that is read once, forward, as it comes: a film of the network, the output of a program. For a broadcast, use [`Live`](#func-live).
+
+open is called when it is first to be played, not before, on a goroutine of the player's, and again when it is played again after its end; the context is done, and the reader closed, when the player does not want it any more. key identifies the stream, as the key of an element does: the URL is a good one. See audio.Stream.
 
 Only a file that plays from its start without going back plays from a stream: WebM and Matroska as a live encoder writes them, IVF, and an MP4 whose index comes first (ffmpeg's -movflags +faststart, or a fragmented one). Another MP4 fails with an error that wraps [`ErrNotSeekable`](#variables). A player cannot seek in a stream, nor loop it.
 

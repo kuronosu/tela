@@ -211,9 +211,11 @@ func (b *Backend) disown(sel xproto.Atom) {
 	b.xs.setOwner(0, sel, o.time)
 }
 
-// selectionClear: another client took a selection the backend owned.
+// selectionClear: another client took a selection the backend owned. One from
+// before the backend took it again is of the older ownership (ICCCM 2.2).
 func (b *Backend) selectionClear(ev xproto.SelectionClearEvent) {
-	if o := b.integ.owned[ev.Selection]; o != nil && o.owner == ev.Owner {
+	o := b.integ.owned[ev.Selection]
+	if o != nil && o.owner == ev.Owner && (o.time == 0 || int32(uint32(ev.Time)-o.time) >= 0) {
 		delete(b.integ.owned, ev.Selection)
 	}
 }

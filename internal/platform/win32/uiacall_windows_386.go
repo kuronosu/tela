@@ -24,7 +24,9 @@ func uiaArchCallbacks() (fromPoint, rangeSetValue, setScrollPercent, textFromPoi
 	rangeSetValue = syscall.NewCallback(func(this, lo, hi uintptr) uintptr {
 		return uiaRangeValueSetValue(this, f64(lo, hi))
 	})
-	setScrollPercent = syscall.NewCallback(func(this, hlo, hhi, vlo, vhi uintptr) uintptr { return uiaSetScrollPercent(this) })
+	setScrollPercent = syscall.NewCallback(func(this, xlo, xhi, ylo, yhi uintptr) uintptr {
+		return uiaSetScrollPercent(this, f64(xlo, xhi), f64(ylo, yhi))
+	})
 	textFromPoint = syscall.NewCallback(func(this, xlo, xhi, ylo, yhi, ret uintptr) uintptr {
 		return uiaTextRangeFromPoint(this, f64(xlo, xhi), f64(ylo, yhi), ret)
 	})

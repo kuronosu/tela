@@ -125,8 +125,11 @@ ones send key events to the focused element.
 | [`App.Scroll`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Scroll) | Scrolls the wheel over the element by `(dx, dy)` pixels, like a touchpad |
 | [`App.Drag`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Drag), [`App.DragBy`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.DragBy) | Press, move in steps ([`telatest.Steps`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Steps)) and release: a real drag |
 | [`App.ClickAt`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.ClickAt)(x, y), [`App.DragFromTo`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.DragFromTo)(from, to) | The same without locators, at window coordinates in logical pixels: for a canvas, a chart or a slider track (find the box with `App.Bounds`); `ClickAt` takes the same options as `Click`, so `app.ClickAt(x, y, telatest.Right())` opens a context menu at a point |
-| [`App.MouseMove`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.MouseMove), [`App.MouseDown`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.MouseDown), [`App.MouseUp`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.MouseUp) | The pointer by hand |
+| [`App.MouseMove`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.MouseMove), [`App.MouseDown`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.MouseDown), [`App.MouseUp`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.MouseUp) | The pointer by hand. `MouseDown(tela.MouseButtonRight)` holds another button |
+| [`App.MouseMoveBy`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.MouseMoveBy)(dx, dy), [`App.RefusePointerLock`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.RefusePointerLock)(refuse) | The motion of a mouse that an element has [locked](Events#games-and-cameras), or the pointer moved by a distance without a lock; and a system that refuses the lock. `app.Press("Escape")` releases it, as the user does |
 | [`App.Press`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Press) | A key or combination, Playwright's syntax: `"Enter"`, `"Shift+Tab"`, `"Control+s"`, `"ArrowDown"`, `"a"` |
+| [`App.KeyDown`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.KeyDown), [`App.KeyUp`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.KeyUp) | Hold what `Press` presses, and let it go: `app.KeyDown("w")`, `app.Advance(time.Second)`, `app.KeyUp("w")` for a [game or a camera](Events#games-and-cameras). `app.KeyDown("Shift")` counts for the clicks, moves and keys until its `KeyUp` |
+| [`App.ConnectGamepad`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.ConnectGamepad)(name) | A gamepad in the user's hands: `Down`, `Up` and `Press` of a button by its place, `LeftStick(x, y)`, `RightStick(x, y)`, `Triggers(left, right)`, `Rumbling()` and `Disconnect()`. The app has no other: a test opens none of the computer's |
 | [`App.Type`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Type) | Characters one key at a time (an upper case letter has no Shift, like Playwright's `keyboard.type`) |
 | [`App.Fill`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Fill) | Replaces a text field's value like Playwright's `fill`, firing `OnBeforeInput` and `OnChange` once |
 
@@ -366,6 +369,13 @@ visible). The options `telatest.Title`, `MinSize`, `MaxSize`, `FixedSize`,
 `Placement`, `OnClose` and `Screen` (the size of the fake screen that maximized windows fill) set them by
 hand for `Mount`.
 
+A tool that drives the app from another program (Appium, FlaUI, XCUITest, dogtail)
+finds an element by its role and name, as `ByRole` does, or by its
+[`h.ID`](https://pkg.go.dev/github.com/kuronosu/tela/h#ID): it is the AutomationId on Windows, the
+AXIdentifier on macOS, and on Linux the AccessibleId and the attribute `id` of AT-SPI. One
+made with `tela.UseID` is not there, since another run may give another. An element
+without a role, a name or a focus is not in those trees, with an ID or not.
+
 ## Several windows
 
 An app has one window per mounted `tela.Window`, besides its main window. The
@@ -465,14 +475,14 @@ func TestOpenAndClose(t *testing.T) {
 | `app.MessageBoxes()` | The open message boxes: `Kind`, `Title`, `Text`, `Buttons`, and `Drawn` |
 | `app.AnswerMessage(desktop.AnswerNo)` | Answers the oldest one. A box drawn by Tela gets a real click on its button; fails when the box has no such button |
 | `app.Notifications()` | Every notification shown, oldest first, closed ones included: `Title`, `Body`, `Actions` (labels), `Closed` |
-| `app.ClickNotification(title)`, `ClickNotificationAction(title, label)`, `DismissNotification(title)` | The user clicks it, one of its buttons, or closes it (its `OnClose` runs) |
+| `app.ClickNotification(title)`, `ClickNotificationAction(title, label)`, `DismissNotification(title)` | The user clicks it, one of its buttons, or closes it (its `OnClose` runs). A click without an `OnClick` gives the `Open` link to `desktop.UseLaunch` |
 | `app.Tray()`, `app.Trays()` | The icon: `Tooltip`, `Menu` (`TrayItem`s) and how many times it changed |
 | `app.ClickTray()`, `app.ClickTrayItem(path...)` | A click on the icon; a choice in its menu, named by label (labels of the submenus first). Fail unless the app shows exactly one icon |
 | `app.PrintDialogs()` | The open print dialogs (`desktop.Print`): `Title`, `Pages`, `PageSize`, `Paper`, `Landscape` and the `PDF` |
 | `app.AnswerPrintDialog(desktop.PrintResult{Printed: true})` | Prints, with the dialog's paper or the one given; a zero result cancels |
 | `app.PrintDialogPage(i, dpi)` | Page `i` of the job drawn at `dpi`, as Windows prints it |
 | `app.Document(opts)`, `app.PDF(opts)`, `app.Pages(opts)`, `app.GoldenPages(name, opts)` | The app's root laid out on pages (`tela.Paginate`) with the app's fonts and theme: the document, its PDF, its pages at 96 dpi, and the pages against `testdata/<name>_p1.png`… |
-| `app.Unsupported(telatest.FileDialogs, ...)` | From now on the desktop lacks those services (`FileDialogs`, `MessageBoxes`, `Notifications`, `TrayIcons`, `OpenURLs`, `Printing`): the calls return errors wrapping `desktop.ErrUnsupported`, and a message box is drawn. Without arguments, everything is supported again |
+| `app.Unsupported(telatest.FileDialogs, ...)` | From now on the desktop lacks those services (`FileDialogs`, `MessageBoxes`, `Notifications`, `TrayIcons`, `OpenURLs`, `Printing`, `Sharing`...; the [`DesktopService`](API-Reference-telatest#type-desktopservice) constants are all of them): the calls return errors wrapping `desktop.ErrUnsupported`, and a message box is drawn. Without arguments, everything is supported again |
 
 `Unsupported` is how you test the fallbacks: `app.Unsupported(telatest.FileDialogs)`
 and the app must show its path field instead.
@@ -527,16 +537,17 @@ desktop, and the test plays the part of the OS or the user. As with the other
 | Feature | Calls |
 |---|---|
 | Global shortcuts | `app.GlobalShortcuts()` lists what is registered (`ID`, `Keys`, `Status`, `Trigger`). `app.PressShortcut(id)` and `ReleaseShortcut(id)` are the user pressing it (the test fails if it is not bound). `app.SetShortcutStatus(id, desktop.ShortcutTaken, "")` plays the OS: taken, refused, revoked, or bound to other keys (`desktop.ShortcutBound` with a trigger). `app.SetShortcutUnassigned(id)` is Hyprland, bound with no keys (an empty `Trigger`); `app.FailShortcuts(desktop.ErrAppNotRegistered)` makes later registrations fail as on a Linux desktop without the app's entry |
-| Launches | `app.InjectLaunch(desktop.Launch{Args: ...})` is a second start that forwards its arguments: the window comes forward and `UseLaunch` runs. `SingleInstance` claims nothing in tests. `telatest.StartLaunch(desktop.Launch{Args: ..., AtLogin: true})` is the app's own start: `UseLaunch` gets it once (Source `LaunchStart`, `AtStart`, and `AtLogin` for a start at login). `app.AskForFileDefaults(true)` plays Windows: `desktop.MakeDefault` of a file type returns `DefaultAsked` (see `app.DefaultsAsked()`) until `app.SetDefaultHandler` plays the user's choice |
-| Clipboard | `app.Clipboard()` returns a `*tela.DataTransfer` with what the app copied. `app.SetClipboard(&dt)` is another application copying (nil empties it); then `app.Press("ControlOrMeta+V")` |
+| Launches | `app.InjectLaunch(desktop.Launch{Args: ...})` is a second start that forwards its arguments: the window comes forward and `UseLaunch` runs. `Source: desktop.LaunchOpened` is a link or a file from the OS, and `Source: desktop.LaunchNotification` a click on a notification that an earlier process left, with its link in `Args`; `AtStart: true` says it started the app. `SingleInstance` claims nothing in tests. `telatest.StartLaunch(desktop.Launch{Args: ..., AtLogin: true})` is the app's own start: `UseLaunch` gets it once (Source `LaunchStart`, `AtStart`, and `AtLogin` for a start at login). `app.AskForFileDefaults(true)` plays Windows: `desktop.MakeDefault` of a file type returns `DefaultAsked` (see `app.DefaultsAsked()`) until `app.SetDefaultHandler` plays the user's choice |
+| Clipboard | `app.Clipboard()` returns a `*tela.DataTransfer` with what the app copied. `app.SetClipboard(&dt)` is another application copying (nil empties it); then `app.Press("ControlOrMeta+V")`. `app.PrimarySelection()` is the text of Linux's primary selection |
 | Secrets | `app.StoredSecret(name)` and `app.SetStoredSecret(name, b)` read and seed the keyring; `app.FailSecrets(desktop.ErrSecretCanceled)` makes every secret call fail (nil stops it); `app.Unsupported(telatest.Secrets)` is a desktop without a keyring |
 | Location | A request waits until the test answers, as for a user who reads the question. `app.SetLocation(desktop.Location{Latitude: 4.711, Longitude: -74.0721, Accuracy: 20})` allows it and puts the device there; again, it moves. `app.FailLocation(desktop.ErrLocationDenied)` is the user saying no (nil: waiting again). `app.LocationRequests()` lists the accuracy of what goes on: empty before the user acts and after the component is gone. `app.Unsupported(telatest.Location)` is a system without it |
+| Cameras | `app.Camera()` shows them a picture, refuses the permission and unplugs them ([Camera](Camera#testing)) |
 | Trash | `desktop.MoveToTrash` moves the file into a temporary folder of the test, so it leaves its place; `app.Trashed()` lists the paths. `app.FailTrash(err)` makes every call fail (nil stops it); `app.Unsupported(telatest.Trash)` is a desktop without a trash, where the file stays |
 | Links and file types | `app.Registrations()` lists what the app registered (`Association` as `"notes:"` or `".note"`, the `App` and `Default`). `app.HoldAssociation(desktop.URLScheme("notes"), "Other App")` makes another application own it, so `Register` fails with `ErrAssociationTaken`; `app.SetDefaultHandler(assoc, "Other App")` sets the default. `app.RegisteredApps()` lists what `desktop.RegisterApp` registered, and `app.HoldAppEntry(id, path)` plays a package's desktop entry of the app |
 | Native menus | `telatest.PreferNativeMenus()` is `App.NativeMenus`. `app.PopupMenus()` lists the open native context menus; `app.ChoosePopupItem("Delete")` (labels from the submenus down) and `app.DismissPopupMenu()` answer one. `app.MenuBar()` reads a native menu bar and `app.ChooseMenuItem("File", "New")` chooses in it. `app.AppMenuBar()` and `app.AppMenuItems()` read the app's bar (`desktop.AppMenuBar`) and macOS's app menu items, and `app.ChooseAppMenuItem("File", "New Note")` chooses in them; role items are reported like any item, so the app performs them |
 | Sound | The app has a speaker and a microphone of its own, on its clock, and nothing is heard outside (see [Audio](Audio)). `app.Audio().Sounds()` lists what it played, a `Sound` for each stream (`Name`, `Device`, `Format`, `Playing`, `Samples`, with `Duration()` and `Peak()`), and `app.Advance(d)` makes the time pass. `app.Audio().Speak(samples)` is the microphone hearing them, `DenyMicrophone(true)` is the system refusing it (`audio.ErrPermission`) |
 | Audio devices | `app.Audio().Devices()` lists them; `AddDevice(telatest.AudioDevice{ID: "usb", Name: "USB headset", Default: true})`, `RemoveDevice(id)` and `SetDefaultDevice(id)` are the user plugging, unplugging and choosing in the system's settings. `telatest.WithAudioDevices(...)` mounts the app in a computer with those devices, or with none |
-| Media session | `app.MediaSession()` is what the system's media controls show (`Title`, `Artist`, `Album`, `Artwork`, `State`, `Position`, `Duration`, `Actions`, `Volume`, and `Updates`, how many times it changed), nil when there is none. `app.SendMediaAction("toggle")` is a media key (`play`, `pause`, `toggle`, `stop`, `nexttrack`, `previoustrack`, `seekforward`, `seekbackward`, `raise`), `app.SeekMedia(d)` a drag in the controls' bar and `app.SetMediaVolume(v)` their volume; each fails the test when the app does not offer it. `app.Unsupported(telatest.MediaSessions)` is a desktop without sessions |
+| Media session | `app.MediaSession()` is what the system's media controls show (`Title`, `Artist`, `Album`, `Artwork`, `State`, `Position`, `Duration`, `Actions`, `Volume`, `Shuffle`, `Repeat`, and `Updates`, how many times it changed), nil when there is none. `app.SendMediaAction("toggle")` is a media key (`play`, `pause`, `toggle`, `stop`, `nexttrack`, `previoustrack`, `seekforward`, `seekbackward`, `raise`), `app.SeekMedia(d)` a drag in the controls' bar, `app.SetMediaVolume(v)` their volume, and `app.SetMediaShuffle(true)` and `app.SetMediaRepeat("one")` (`off`, `one`, `all`) their modes; each fails the test when the app does not offer it. `app.Unsupported(telatest.MediaSessions)` is a desktop without sessions |
 | Share sheet | `app.ShareSheets()` lists what the open ones have (`desktop.ShareData`); `app.AnswerShare(true)` is the user sharing it, and `false` canceling. `app.Unsupported(telatest.Sharing)` is a system without one |
 | The screen kept on | `app.KeepsAwake()` says whether the app asks for it (`desktop.UseKeepAwake`, a video that plays). `app.Unsupported(telatest.WakeLocks)` is a system that cannot |
 | The network | `app.SetOnline(false)` takes it away and `true` brings it back (`desktop.UseOnline`, the queries of package `web`) |
@@ -570,7 +581,7 @@ func TestVaultAndLinks(t *testing.T) {
 ### System settings
 
 The options set what the system says when the app mounts:
-`telatest.Dark()`, `ReducedMotion()`, `HighContrast()`, `TextScale(1.25)` and
+`telatest.Dark()`, `ReducedMotion()`, `HighContrast()`, `CoarsePointer()`, `TextScale(1.25)` and
 `AccentColor(c)`. The methods change it while the app runs, as the user does in the
 system's settings: the tree restyles and the components that read the setting
 rebuild.
@@ -580,13 +591,14 @@ func TestReadout(t *testing.T) {
 	app := telatest.Mount(t, Readout{}, telatest.TextScale(1.5), telatest.HighContrast())
 	app.ExpectText("Text scale 1.50")
 
-	app.SetTextScale(2) // also SetDarkMode, SetReducedMotion, SetHighContrast, SetAccentColor
+	app.SetTextScale(2) // also SetDarkMode, SetReducedMotion, SetHighContrast, SetCoarsePointer, SetAccessKeyCues, SetAccentColor
 	app.ExpectText("Text scale 2.00")
 	app.Golden("readout_big.png") // rem values doubled; px values did not move
 }
 ```
 
-A test that checks the `contrast-more:` classes mounts with `telatest.HighContrast()`
+A test that checks the `contrast-more:` classes mounts with `telatest.HighContrast()`,
+one of the `pointer-coarse:` classes with `telatest.CoarsePointer()`,
 and compares a golden or reads the layout (`app.Bounds`). The scale is 1 by
 default, so goldens do not depend on the machine that renders them.
 

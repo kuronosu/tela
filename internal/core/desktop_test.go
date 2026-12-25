@@ -90,18 +90,19 @@ func TestAppEventsBeforeFirstCommit(t *testing.T) {
 			t.Cleanup(b.ReleaseInstances)
 			b.InjectApp(platform.LaunchEvent{Launch: platform.Launch{Args: []string{"one"}}})
 			b.InjectApp(platform.LaunchEvent{Launch: platform.Launch{Args: []string{"two"}}, Source: platform.LaunchOpened})
+			b.InjectApp(platform.LaunchEvent{Launch: platform.Launch{Args: []string{"n1:3"}}, Source: platform.LaunchNotification})
 			x := &winHarness{t: t, b: b, h: h}
 			x.drain()
-			// The OS's early launch came with the start (ADR-262); the
+			// The OS's early launches came with the start (ADR-262, ADR-400); the
 			// forwarded one is another process's. A hidden main window
 			// commits without a frame, at once: nothing is held, so
 			// nothing is marked.
-			want := "one two@start"
+			want := "one two@start n1:3@start"
 			if hidden {
-				want = "one two"
+				want = "one two n1:3"
 			}
 			if strings.Join(got, " ") != want {
-				t.Fatalf("listeners got %q, want %q (the two early launches in order)", got, want)
+				t.Fatalf("listeners got %q, want %q (the early launches in order)", got, want)
 			}
 			b.InjectApp(platform.LaunchEvent{Launch: platform.Launch{Args: []string{"three"}}})
 			b.InjectApp(platform.LaunchEvent{Launch: platform.Launch{Args: []string{"four"}}, Source: platform.LaunchOpened})
@@ -188,6 +189,14 @@ func TestOpenWindowByCode(t *testing.T) {
 	x.drain()
 	if c.Title() != "Box 2" || !strings.Contains(x.snapshot(c), "new content") {
 		t.Errorf("after Update: title %q, content %q", c.Title(), x.snapshot(c))
+	}
+	cw.Update(ChildWindowSpec{
+		WindowSpec: WindowSpec{Title: "caf\xe9\x00.txt", Width: 300, Height: 160},
+		Modal:      true, OnClose: func() {}, Root: div(Text("new content")),
+	})
+	x.drain()
+	if c.Title() != "caf\ufffd\ufffd.txt" {
+		t.Errorf("a title that is not text: %q", c.Title())
 	}
 	cw.Close()
 	x.drain()

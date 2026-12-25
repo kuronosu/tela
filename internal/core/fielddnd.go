@@ -35,9 +35,8 @@ import (
 // HandleMouseReleaseEvent).
 //
 // Touch presses do not drag a selection: a long press selects a word there
-// too (touchsel.go), where Chromium for Android starts the drag (ADR-265).
-// Win32 and X11 deliver touches as an emulated mouse, which drags as a
-// mouse does.
+// too (touchsel.go), as in Chromium on Linux and Windows, where dragging with a
+// finger is off (ui::IsTouchDragDropEnabled).
 //
 // # Where the text goes
 //
@@ -74,7 +73,9 @@ import (
 // pointer toward the edge into view (LayoutBox::Autoscroll: a 1 px
 // square, to the edge if needed), so a pointer d px inside the edge
 // scrolls 20 - d px a frame toward the start, 21 - d toward the end. An
-// Input scrolls horizontally, a Textarea on both axes as far as its
+// Input scrolls horizontally (Chromium's, whose inner editor the user
+// cannot scroll, does not), and the containers around it scroll as if its
+// text fitted; a Textarea scrolls on both axes as far as its
 // extents go (vertically when its lines wrap). The drop caret follows the
 // text that comes under the pointer. Frames run only while a step moves
 // the field: the delay is a deadline (NextDeadline), not frames. Over a
@@ -202,26 +203,12 @@ func (t *Tree) textDragStart(d *fieldSelPress, u gesture.DragUpdate) {
 		// move's fieldPointerMove, then the next ones).
 		t.flushDiscrete()
 		if f.alive() && t.foc.el == f.el && ps.pressing && !f.ed.Composing() {
-			t.fieldClickAt(f, press, false)
+			t.fieldDoAt(f, edit.Command{Kind: edit.ClickAt}, press)
 			t.in.fdrag = &fieldDrag{f: f, ps: ps}
 		}
 		return
 	}
 	t.flushDiscrete()
-}
-
-// fieldClickAt puts the caret of f under the window point p (ClickAt,
-// with Shift: extend).
-func (t *Tree) fieldClickAt(f *field, p gfx.Point, extend bool) {
-	lay := f.layout()
-	if lay == nil {
-		return
-	}
-	pt := t.fieldPoint(f, p)
-	r := f.ed.Do(edit.Command{Kind: edit.ClickAt, X: pt.X, Y: pt.Y, Extend: extend}, lay)
-	t.caretReset(f)
-	t.fieldChangedBy(f, r, false) // the caret is under the pointer
-	t.fieldSelect(f, true)
 }
 
 // dragImageAlpha is the opacity of the drag image of a selection
@@ -282,14 +269,18 @@ func (t *Tree) textDragImage(d *textDrag, s float64, hot image.Point) (*image.RG
 // window coordinates as it is painted: the text's origin and scroll, then
 // the transforms of its box and of its ancestors (fieldToWindow's, as one
 // matrix, so that a rotation or a skew is kept; transformMatrix).
-func (t *Tree) fieldTextMatrix(f *field) gfx.Affine {
+func (t *Tree) fieldTextMatrix(f *field) gfx.Affine { return t.fieldTextMatrixIn(f, nil) }
+
+// fieldTextMatrixIn is fieldTextMatrix to coordinates measured from the content
+// of s, the scroller of f's box, or from the window's when s is nil.
+func (t *Tree) fieldTextMatrixIn(f *field, s *Box) gfx.Affine {
 	bx := f.bx
 	x, y := f.textOrigin()
-	o := t.semOrigin(bx).Add(gfx.Point{X: x, Y: y})
-	if s := bx.scr; s != nil && f.multi {
-		o = o.Sub(s.soff)
+	o := t.semOriginIn(bx, s).Add(gfx.Point{X: x, Y: y})
+	if bx.scr != nil && f.multi {
+		o = o.Sub(bx.scr.soff)
 	}
-	return t.transformMatrix(bx, o)
+	return t.transformMatrixIn(bx, s, o)
 }
 
 // transformMatrix returns the map from coordinates whose origin is the
@@ -298,13 +289,19 @@ func (t *Tree) fieldTextMatrix(f *field) gfx.Affine {
 // its ancestors, innermost first. It is transformUp as one matrix: a
 // rotation or a skew is kept, where transformUp keeps a bounding box.
 func (t *Tree) transformMatrix(bx *Box, o gfx.Point) gfx.Affine {
+	return t.transformMatrixIn(bx, nil, o)
+}
+
+// transformMatrixIn is transformMatrix for a point o measured from the content
+// of s, or from the window's when s is nil (transformUpIn as one matrix).
+func (t *Tree) transformMatrixIn(bx, s *Box, o gfx.Point) gfx.Affine {
 	m := gfx.Translate(o.X, o.Y)
+	in := true
 	for b := bx; b != nil && b != t.rootBox; b = b.parent {
-		cs := paintStyle(b)
-		if cs == nil || cs.Transform.IsIdentity() {
-			continue
+		in = in && b != s
+		if cs := paintStyle(b); cs != nil && !cs.Transform.IsIdentity() {
+			m = t.transformIn(b, s, in).Mul(m)
 		}
-		m = cs.Transform.Matrix(gfx.RectFromOriginSize(t.semOrigin(b), b.ld.Layout().Size)).Mul(m)
 	}
 	return m
 }

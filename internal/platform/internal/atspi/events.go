@@ -27,16 +27,25 @@ import (
 //   - object:state-changed:<state> for each AT-SPI state that changed
 //     (checked, expanded, selected, pressed, busy, enabled, invalid-entry,
 //     showing...), focused last: off on the old focus, then on on the
-//     new one;
+//     new one; showing also for the nodes that a scroll or a resize brings
+//     into view or takes out of it, which the update does not hold
+//     (placeEvents);
 //   - object:text-changed:delete and insert for a text that changed (the
 //     smallest replaced span), object:text-caret-moved and
 //     object:text-selection-changed for a field's caret and selection;
-//   - object:attributes-changed for the nodes whose relations changed
-//     (relations.go), and object:text-selection-changed for the texts
-//     whose part of the static text selection did;
+//   - object:attributes-changed, before the rest, for the nodes whose
+//     attributes or relations changed (attributes.go, relations.go), and
+//     object:text-selection-changed for the texts whose part of the static
+//     text selection did;
+//   - object:row-reordered on the table of a column header whose sort
+//     changed, column-reordered for a row header's, as Chromium;
+//   - object:selection-changed on the container of the items whose
+//     selected state changed, after the focus: Orca has nothing to add then
+//     about the item that has it;
 //   - object:active-descendant-changed when aria-activedescendant moves;
 //   - object:bounds-changed, only when an AT registered for it (it would
-//     follow every scroll);
+//     follow every scroll), and of what a scroll moves only for the nodes
+//     that show;
 //   - window:activate and deactivate, and the frame's active state, from
 //     the window's focus; window:create and destroy and the
 //     application's children-changed when windows come and go.
@@ -112,8 +121,9 @@ func boolInt(v bool) int32 {
 
 // treeEvents reports the changes from old to cur of window w's tree:
 // those of the exposed nodes that ch names (touched in that order, parents
-// first), or of every node when full is set (a view built in full).
-func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, ch viewChanges, full bool) {
+// first), or of every node when full is set (a view built in full). changed are
+// the nodes of the update.
+func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, changed []platform.AccessID, ch viewChanges, full bool) {
 	ov, nv := old.view, cur.view
 	bounds := b.boundsListened()
 	visit := func(x *vnode) {
@@ -130,7 +140,6 @@ func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, ch viewChanges, full 
 		// children.
 		var walk func(x *vnode)
 		walk = func(x *vnode) {
-			visit(x)
 			ch.touched = append(ch.touched, x.n.ID)
 			for _, id := range x.children {
 				if c := nv.get(id); c != nil {
@@ -140,26 +149,75 @@ func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, ch viewChanges, full 
 		}
 		walk(nv.root)
 		ch.moved = true
-	} else {
-		for _, id := range ch.touched {
-			if x := cur.node(id); x != nil {
-				visit(x)
-			}
-		}
 	}
 	if b.wk.listeners.wants("object:attributeschanged") {
-		for _, id := range nv.relationsChanged(ov, ch) {
-			// Without a name: all of them. libatspi reads the data as a
-			// string.
+		// Before the other events of a node: Orca reads valuetext when the
+		// value changes.
+		for _, id := range nv.attributesChanged(ov, ch) {
+			// Once for a node, without a name: libatspi forgets them all. It
+			// reads the data as a string.
 			b.emit(w.objectPath(nv.get(id)), eventObjectIface, "AttributesChanged", "", 0, 0, dbus.MakeVariant(""))
 		}
+	}
+	for _, id := range ch.touched {
+		if x := cur.node(id); x != nil {
+			visit(x)
+		}
+	}
+	if !full {
+		b.placeEvents(w, old, cur, changed, bounds)
 	}
 	if b.wk.listeners.wants("object:textselectionchanged") {
 		for _, id := range nv.selectionChanged(ov, ch) {
 			b.emit(w.objectPath(nv.get(id)), eventObjectIface, "TextSelectionChanged", "", 0, 0, noData)
 		}
 	}
+	b.sortEvents(w, ov, nv, ch)
 	b.focusEvents(w, old, cur)
+	b.selectionEvents(w, ov, nv, ch)
+}
+
+// sortEvents reports the tables that are sorted another way, once each.
+func (b *Bridge) sortEvents(w *Window, ov, nv *view, ch viewChanges) {
+	type sorted struct {
+		table  platform.AccessID
+		member string
+	}
+	var sent []sorted
+	for _, id := range ch.touched {
+		o, x := ov.get(id), nv.get(id)
+		if o == nil || x == nil || o.n.Sort == x.n.Sort || !isHeader(x.n.Role) {
+			continue
+		}
+		s := sorted{nv.tableOf(x.n), "RowReordered"}
+		if x.n.Role == "rowheader" {
+			s.member = "ColumnReordered"
+		}
+		if t := nv.get(s.table); t != nil && !slices.Contains(sent, s) {
+			sent = append(sent, s)
+			b.emit(w.objectPath(t), eventObjectIface, s.member, "", 0, 0, noData)
+		}
+	}
+}
+
+// selectionEvents reports the containers with items that are selected now, or
+// not anymore, once each.
+func (b *Bridge) selectionEvents(w *Window, ov, nv *view, ch viewChanges) {
+	var sent []platform.AccessID
+	for _, id := range ch.touched {
+		o, x := ov.get(id), nv.get(id)
+		if o == nil || x == nil || (o.n.Selected == platform.ToggleTrue) == (x.n.Selected == platform.ToggleTrue) {
+			continue
+		}
+		c := nv.get(x.parent)
+		for c != nil && !selectionContainer(c.n) {
+			c = nv.get(c.parent)
+		}
+		if c != nil && !slices.Contains(sent, c.n.ID) {
+			sent = append(sent, c.n.ID)
+			b.emit(w.objectPath(c), eventObjectIface, "SelectionChanged", "", 0, 0, noData)
+		}
+	}
 }
 
 // nodeEvents reports the changes of node o (old) into x (new).
@@ -197,10 +255,43 @@ func (b *Bridge) nodeEvents(w *Window, old, cur *snapshot, o, x *vnode, bounds b
 	if o.hasText && x.hasText {
 		b.textEvents(path, o, x)
 	}
-	if bounds && on.Bounds != nn.Bounds {
-		ex, ey, ew, eh := cur.extents(nn.Bounds, coordScreen, nil)
-		b.emit(path, eventObjectIface, "BoundsChanged", "", 0, 0, dbus.MakeVariant(extents{ex, ey, ew, eh}))
+	if bounds {
+		if now := cur.view.bounds(x); now != old.view.bounds(o) {
+			b.boundsEvent(path, cur, now)
+		}
 	}
+}
+
+func (b *Bridge) boundsEvent(path dbus.ObjectPath, cur *snapshot, r platform.Rect) {
+	ex, ey, ew, eh := cur.extents(r, coordScreen, nil)
+	b.emit(path, eventObjectIface, "BoundsChanged", "", 0, 0, dbus.MakeVariant(extents{ex, ey, ew, eh}))
+}
+
+// placeEvents reports the nodes that the update changed only by scrolling a
+// container that they are in, or by giving it or the window another size: those
+// that show now or no longer do, as libatspi keeps the states it read, and for
+// an AT that asked for the bounds, those that show or did. The others have moved
+// too, but libatspi asks for the extents each time.
+func (b *Bridge) placeEvents(w *Window, old, cur *snapshot, changed []platform.AccessID, bounds bool) {
+	if !bounds && !b.wk.listeners.wants("object:statechanged:showing") {
+		return
+	}
+	ov, nv := old.view, cur.view
+	nv.tree.Moved(ov.tree, changed, func(n *platform.AccessNode, was, now platform.AccessPlace) {
+		if !was.Shows && !now.Shows {
+			return
+		}
+		x := nv.get(n.ID)
+		if x == nil || ov.get(n.ID) == nil {
+			return // not exposed, or it was not
+		}
+		if was.Shows != now.Shows {
+			b.emit(w.objectPath(x), eventObjectIface, "StateChanged", stateNames[stateShowing], boolInt(now.Shows), 0, noData)
+		}
+		if bounds && was.Bounds != now.Bounds {
+			b.boundsEvent(w.objectPath(x), cur, now.Bounds)
+		}
+	})
 }
 
 // childrenEvents reports the change of x's exposed children (see the top

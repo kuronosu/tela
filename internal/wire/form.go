@@ -9,7 +9,7 @@ import (
 )
 
 // Form is a struct that the fields of an HTML form fill in, whose values are
-// texts: each of its fields is a string, a number or a bool.
+// texts: each of its fields is a string, a number, a pointer to a number or a bool.
 type Form struct{ fields []field }
 
 // FormOf returns the form of t, or an error that names what in it is none of
@@ -20,12 +20,16 @@ func FormOf(t reflect.Type) (*Form, error) {
 		return nil, fmt.Errorf("%s is not a struct with a field for each one of the form", typeName(t))
 	}
 	for _, f := range in.fields {
-		switch k := f.typ.Kind(); {
-		case f.info.json || f.info.text:
-		case k == reflect.String, k == reflect.Bool, k >= reflect.Int && k <= reflect.Uint64, k == reflect.Float32, k == reflect.Float64:
+		in, typ, optional := f.info, f.typ, f.typ.Kind() == reflect.Pointer
+		if optional {
+			in, typ = in.elem, typ.Elem()
+		}
+		switch k := typ.Kind(); {
+		case f.info.json || f.info.text || in.json || in.text:
+		case (k == reflect.String || k == reflect.Bool) && !optional, k >= reflect.Int && k <= reflect.Uint64, k == reflect.Float32, k == reflect.Float64:
 			continue
 		}
-		return nil, fmt.Errorf("%s.%s is a %s, and a form has only strings, numbers and bools", typeName(t), goPath(t, f.index), typeName(f.typ))
+		return nil, fmt.Errorf("%s.%s is a %s, and a form has only strings, numbers, pointers to numbers and bools", typeName(t), goPath(t, f.index), typeName(f.typ))
 	}
 	return &Form{in.fields}, nil
 }
@@ -51,7 +55,7 @@ func (f *Form) Has(name string) bool { return f.find(name) >= 0 }
 // Encode returns the struct as JSON from the names and the texts of a form,
 // and what is wrong with the texts that are no value of their field, by name.
 // The first of a name counts. A field without a text, and a number whose text
-// is empty, is the zero value.
+// is empty, is the zero value: nil for a pointer.
 func (f *Form) Encode(each iter.Seq2[string, string]) (json []byte, wrong map[string]string) {
 	has := make([]bool, len(f.fields))
 	b := []byte{'{'}
@@ -61,7 +65,11 @@ func (f *Form) Encode(each iter.Seq2[string, string]) (json []byte, wrong map[st
 			continue
 		}
 		has[i] = true
-		v, not := encodeText(f.fields[i].typ, text)
+		t := f.fields[i].typ
+		if t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+		v, not := encodeText(t, text)
 		if not != "" {
 			if wrong == nil {
 				wrong = map[string]string{}

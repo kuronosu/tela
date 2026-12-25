@@ -52,7 +52,8 @@ func (w *Window) overlayMessage(msg uint32, wparam, lparam uintptr) (uintptr, bo
 	}
 	switch msg {
 	case wmNCLButtonDown, wmNCLButtonUp, wmNCLButtonDblClk, wmNCRButtonDown, wmNCRButtonUp, wmNCRButtonDblClk,
-		wmNCMButtonDown, wmNCMButtonUp, wmNCMButtonDblClk, wmNCXButtonDown, wmNCXButtonUp, wmNCXButtonDblClk:
+		wmNCMButtonDown, wmNCMButtonUp, wmNCMButtonDblClk, wmNCXButtonDown, wmNCXButtonUp, wmNCXButtonDblClk,
+		wmNCPointerDown, wmNCPointerUp:
 		return r, true
 	}
 	return 0, false

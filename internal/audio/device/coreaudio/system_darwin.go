@@ -4,6 +4,7 @@ package coreaudio
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"sync"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/audio/device"
 	"github.com/kuronosu/tela/internal/darwin"
+	"github.com/kuronosu/tela/internal/darwin/privacy"
 )
 
 // The functions of CoreAudio.framework (AudioHardware.h), which only a Mac has.
@@ -26,18 +28,13 @@ var (
 
 func loadSystem() {
 	hal := open("/System/Library/Frameworks/CoreAudio.framework/CoreAudio")
-	system := open("/usr/lib/libSystem.B.dylib")
 	bind([]function{
 		{hal, &audioObjectGetPropertyDataSize, "AudioObjectGetPropertyDataSize"},
 		{hal, &audioObjectGetPropertyData, "AudioObjectGetPropertyData"},
 		{hal, &audioObjectSetPropertyData, "AudioObjectSetPropertyData"},
 		{hal, &audioObjectAddPropertyListener, "AudioObjectAddPropertyListener"},
 		{hal, &audioObjectRemovePropertyListener, "AudioObjectRemovePropertyListener"},
-		{system, &procPidPath, "proc_pidpath"},
 	})
-	if p, err := purego.Dlsym(system, "responsibility_get_pid_responsible_for_pid"); err == nil && p != 0 {
-		purego.RegisterFunc(&responsiblePid, p)
-	}
 	// Since 10.6 the HAL tells of the changes on the main run loop, which a
 	// program may not run; with NULL it has a thread for it
 	// (AudioHardwareDeprecated.h). cubeb does the same.
@@ -156,6 +153,14 @@ func (mac) open(cfg unitConfig) (unit, error) {
 		return nil, err
 	}
 	return u, nil
+}
+
+func (mac) askMicrophone() error {
+	err := privacy.Microphone.Ask()
+	if r, ok := errors.AsType[*privacy.Refusal](err); ok {
+		return fmt.Errorf("%w: %w", device.ErrPermission, r)
+	}
+	return err
 }
 
 func (mac) devices() ([]uint32, error) {

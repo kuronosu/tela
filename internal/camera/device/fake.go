@@ -17,15 +17,14 @@ type Fake struct {
 	refuse   error
 	granted  bool
 	streams  []*fakeStream
-	watchers map[*byte]func()
+	watchers Watchers
 }
 
 // NewFake returns fake cameras: a front one and a back one.
 func NewFake() *Fake {
 	return &Fake{
-		devices:  []Info{{ID: "front", Name: "Front camera", Side: Front}, {ID: "back", Name: "Back camera", Side: Back}},
-		picture:  gray(),
-		watchers: map[*byte]func(){},
+		devices: []Info{{ID: "front", Name: "Front camera", Side: Front}, {ID: "back", Name: "Back camera", Side: Back}},
+		picture: gray(),
 	}
 }
 
@@ -55,7 +54,7 @@ func (f *Fake) SetDevices(d []Info) {
 	for _, s := range gone {
 		s.fail(fmt.Errorf("%w: %q was unplugged", ErrNoCamera, s.info.Name))
 	}
-	f.changed()
+	f.watchers.Changed()
 }
 
 // List returns the cameras, with the names.
@@ -78,7 +77,7 @@ func (f *Fake) Refuse(err error) {
 	for _, s := range on {
 		s.fail(err)
 	}
-	f.changed()
+	f.watchers.Changed()
 }
 
 // Show gives the cameras a picture to see, which is not changed after it.
@@ -103,18 +102,6 @@ func (f *Fake) On() []Info {
 	return out
 }
 
-func (f *Fake) changed() {
-	f.mu.Lock()
-	var all []func()
-	for _, w := range f.watchers {
-		all = append(all, w)
-	}
-	f.mu.Unlock()
-	for _, w := range all {
-		w()
-	}
-}
-
 // Devices implements Driver.
 func (f *Fake) Devices() ([]Info, error) {
 	f.mu.Lock()
@@ -130,15 +117,7 @@ func (f *Fake) Devices() ([]Info, error) {
 
 // Watch implements Driver.
 func (f *Fake) Watch(changed func()) (stop func()) {
-	k := new(byte)
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.watchers[k] = changed
-	return func() {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		delete(f.watchers, k)
-	}
+	return f.watchers.Watch(changed, func() func() { return nil })
 }
 
 // Open implements Driver.
@@ -170,7 +149,7 @@ func (f *Fake) Open(ctx context.Context, cfg Config) (Stream, error) {
 	img := f.picture
 	f.mu.Unlock()
 	if first {
-		f.changed() // the cameras have names now
+		f.watchers.Changed() // the cameras have names now
 	}
 	cfg.Frame(Frame{RGBA: img})
 	return s, nil

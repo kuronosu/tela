@@ -54,7 +54,7 @@ Tools:
 	            dx, dy
 	drag        drag from an element or point to another, or by dx, dy
 	resize      change the window's size or scale, keeping the state
-	open        mount another preview, scheme or size afresh; without
+	open        mount another preview, size or scale afresh; without
 	            arguments, list the previews
 	wait        advance the app's clock (ms), or wait for a text
 	inspect     the layout tree (JSON), whole or one element
@@ -64,8 +64,9 @@ Tools:
 	            call, with levels
 	perf        the last frames' time per phase and counts, or the frames the
 	            last action caused
-	prefer      reduced motion, high contrast, text scale, locale, direction
-	            and dark mode, live where the app can take them
+	prefer      reduced motion, high contrast, a finger for a mouse, text
+	            scale, locale, direction and dark mode, live where the app
+	            can take them
 	lint        tela lint -json on the package
 	check       look for cut-off or overlapping text, low contrast, small
 	            targets and focus problems on the screen, in light and dark
@@ -109,9 +110,9 @@ snapshot; screenshot is the frame the window presents, in real pixels at the
 display's scale. tela dev rebuilds on save: the next result says so and refs
 are matched again by role and name. resize, open and prefer are not
 available (the window and the system's preferences are the person's), film
-and test are not either yet (they need the headless app's clock and mount),
-and wait waits real time. Run it in the directory tela dev runs in, so the
-source lines and lint find the package.
+takes the real window's frames, test writes the session's actions as a test
+that mounts the screen headlessly, and wait waits real time. Run it in the
+directory tela dev runs in, so the source lines and lint find the package.
 
 Flags:
 
@@ -1257,16 +1258,17 @@ func mcpToolDefs(previews []string) []mcpToolDef {
 				{"frames", "integer", "The last N frames (1 to 200, default 10)", nil},
 				{"action", "boolean", "Only the frames the last acting call caused", nil},
 			}, (*mcpSession).toolPerf),
-		def("prefer", `Set what the user of the app prefers and show the result: reduced motion, high contrast, the text scale, the locale (with tela/i18n), the writing direction and dark mode. Reduced motion, high contrast, the text scale, dark mode and the locale change while the app runs, as in the system's settings (state kept; the answer says "live"); the direction is part of the tree, so it mounts the screen afresh (state reset; the answer says so). Without arguments, show the current preferences. Returns the new snapshot. Example: {"reducedMotion": true} or {"locale": "ar", "direction": "rtl"}`,
+		def("prefer", `Set what the user of the app prefers and show the result: reduced motion, high contrast, a finger in place of a mouse, the text scale, the locale (with tela/i18n), the writing direction and dark mode. Reduced motion, high contrast, the pointer, the text scale, dark mode and the locale change while the app runs, as in the system's settings (state kept; the answer says "live"); the direction is part of the tree, so it mounts the screen afresh (state reset; the answer says so). Without arguments, show the current preferences. Returns the new snapshot. Example: {"reducedMotion": true} or {"locale": "ar", "direction": "rtl"}`,
 			act("Set preferences"), []schemaProp{
 				{"dark", "boolean", "The system prefers dark mode (App.ColorScheme or the preview's scheme still wins)", nil},
 				{"reducedMotion", "boolean", "The system asks for reduced motion (motion-reduce: variants, tela.UseReducedMotion)", nil},
 				{"highContrast", "boolean", "The system asks for high contrast (contrast-more: variants)", nil},
+				{"coarsePointer", "boolean", "The user points with a finger, on a touch screen without a mouse (pointer-coarse: variants, tela.UseCoarsePointer)", nil},
 				{"textScale", "number", "The system's text scale, above 0 and at most 4; 1 is the default (rem and type follow)", nil},
 				{"locale", "string", `A BCP 47 tag for tela/i18n, such as "es" or "ar"; "" follows the system's`, nil},
 				{"direction", "string", `"rtl" or "ltr" for the whole screen (an h.Dir around it), or "default" for the screen's own`, []string{"ltr", "rtl", "default"}},
 			}, (*mcpSession).toolPrefer),
-		def("lint", `Check the package's Go source for what dev mode reports at run time, without running it: unknown Tailwind classes (with a suggestion), ARIA roles and tokens, duplicate or missing keys, misused hooks. Prints tela lint -json. Example: {}`,
+		def("lint", `Check the package's Go source for what dev mode reports at run time, without running it: unknown Tailwind classes (with a suggestion), ARIA roles and tokens, duplicate or missing keys, misused hooks; and for two bugs that dev mode does not report: a Set that overwrites an earlier one, an If argument that panics when its condition is false. Prints tela lint -json. Example: {}`,
 			ro("Lint"), nil, (*mcpSession).toolLint),
 	}, append(mcpFilmDefs(), mcpCheckDefs()...)...)
 }

@@ -335,7 +335,8 @@ func (b *Backend) Trays() []TrayRecord {
 // existing action; an existing tray and an enabled item without a
 // submenu; a bound shortcut; a status for a registered shortcut (which it
 // records); a forwarded launch for a backend that claimed an instance (a
-// LaunchOpened needs none); an enabled
+// LaunchOpened and a LaunchNotification, whose argument is a link, need
+// none); an enabled
 // item without a submenu of the app's menu bar or app items. A
 // NotificationClosed marks the notification closed. Safe from any
 // goroutine.
@@ -382,13 +383,15 @@ func (b *Backend) InjectApp(e platform.Event) {
 		problem = b.applyShortcutStatus(e)
 	case platform.LaunchEvent:
 		switch {
-		case e.Source > platform.LaunchOpened:
+		case e.Source > platform.LaunchNotification:
 			problem = fmt.Sprintf("invalid Source %d", e.Source)
-		case e.AtStart && e.Source != platform.LaunchOpened:
-			problem = "AtStart is set on a forwarded launch; only the OS opens links or files at the start (LaunchOpened)"
+		case e.AtStart && e.Source == platform.LaunchForwarded:
+			problem = "AtStart is set on a forwarded launch; only the OS opens links or files at the start (LaunchOpened, LaunchNotification)"
+		case e.Source == platform.LaunchNotification && (len(e.Launch.Args) != 1 || platform.CheckNotificationLink(e.Launch.Args[0]) != nil):
+			problem = fmt.Sprintf("the launch of a notification has one argument, a link Notify takes, not %q", e.Launch.Args)
 		case e.Source == platform.LaunchForwarded && len(b.desktop.instances) == 0:
 			// Links and files the OS opens with the app (LaunchOpened)
-			// need no claim.
+			// and an earlier process's notification need no claim.
 			problem = "the backend claimed no instance (ClaimInstance), which a forwarded launch needs"
 		default:
 			e.Launch = e.Launch.Clone()

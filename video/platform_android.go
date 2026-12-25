@@ -2,4 +2,9 @@
 
 package video
 
-import _ "github.com/kuronosu/tela/internal/video/mediacodec" // the codecs of an Android device
+import (
+	"github.com/kuronosu/tela/internal/video/media"
+	"github.com/kuronosu/tela/internal/video/mediacodec"
+)
+
+func init() { media.SetPlatform(mediacodec.Video()) }

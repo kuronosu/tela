@@ -13,7 +13,10 @@
 // S256, redirects to a loopback URI), the token endpoint (authorization
 // code, refresh token with rotation and reuse detection, device code), the
 // device authorization endpoint (RFC 8628), the revocation endpoint (RFC
-// 7009), and a protected resource that answers 200 to a valid access token.
+// 7009), and a protected resource that answers 200 to a valid access token. It
+// publishes its metadata (RFC 8414), so that an app can test a Config with an
+// Issuer: give it the server's URL as the Issuer, and Browser as Open. Its
+// redirects name it (RFC 9207).
 // Like a real server it is strict: a missing or wrong code verifier, a
 // code used twice, a redirect URI that is not loopback http, or a refresh
 // token used a second time are errors.
@@ -146,6 +149,8 @@ func NewServer(opts ...Option) *Server {
 		o(s)
 	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("/.well-known/oauth-authorization-server", s.handleMetadata)
+	mux.HandleFunc("/.well-known/openid-configuration", s.handleMetadata)
 	mux.HandleFunc("/authorize", s.handleAuthorize)
 	mux.HandleFunc("/token", s.handleToken)
 	mux.HandleFunc("/device", s.handleDevice)
@@ -326,6 +331,19 @@ func loopbackRedirect(raw string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"issuer":                                         s.URL,
+		"authorization_endpoint":                         s.URL + "/authorize",
+		"token_endpoint":                                 s.URL + "/token",
+		"device_authorization_endpoint":                  s.URL + "/device",
+		"revocation_endpoint":                            s.URL + "/revoke",
+		"response_types_supported":                       []string{"code"},
+		"code_challenge_methods_supported":               []string{"S256"},
+		"authorization_response_iss_parameter_supported": true,
+	})
+}
+
 func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	s.mu.Lock()
@@ -344,6 +362,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 			state = "tampered-" + state
 		}
 		vals.Set("state", state)
+		vals.Set("iss", s.URL)
 		u, _ := url.Parse(redirect)
 		rq := u.Query()
 		for k, v := range vals {

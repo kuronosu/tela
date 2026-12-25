@@ -1,6 +1,7 @@
 // Package video plays video files: VP8, VP9 and AV1 in WebM,
-// Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. In a
-// browser and on a phone also what the system decodes: H.264, HEVC and AAC.
+// Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. On Windows,
+// on macOS, on Linux with the ffmpeg program, in a browser and on a phone also what
+// the system decodes: H.264, HEVC and AAC.
 //
 // # Playing
 //
@@ -25,20 +26,17 @@
 //
 //	import _ "github.com/kuronosu/tela/video/codecs"
 //
-// A file of a codec that is not imported, or of one Tela does not decode
-// (H.264, HEVC), sets Err with an error that says so and wraps
-// [ErrUnsupported]. A sound that is not decoded (AAC, on a desktop) is left
-// out, with a dev warning, and the picture plays alone. Of several tracks of a
-// kind, the default one plays, else the first.
+// H.264, HEVC and AAC need no import: they play with the decoders of the system, on
+// Windows, on Linux, on macOS, in a browser and on a phone. Windows has those of H.264, of 8
+// bits, and AAC, an N edition with its Media Feature Pack, and that of HEVC with
+// "HEVC Video Extensions" from the Microsoft Store. On Linux the ffmpeg program
+// decodes, 4.4 or later, if it is installed: each video is a process of it, and an app
+// that opens no such file runs none.
 //
-// What plays where:
-//
-//	             VP8, VP9, AV1                H.264, HEVC      AAC
-//	a desktop    the imported decoders        no               no
-//	a browser    its own, then the imported   where it has it  where it has it
-//	an iPhone    VP9 and AV1 of the chip,     yes              yes
-//	             then the imported
-//	Android      the same                     yes              yes
+// A file of a codec that is not imported, or that the system does not decode, sets
+// Err with an error that says what is missing and wraps [ErrUnsupported]. A sound
+// that is not decoded is left out, with a dev warning, and the picture plays alone.
+// Of several tracks of a kind, the default one plays, else the first.
 //
 // # In a browser
 //
@@ -72,7 +70,7 @@
 //
 // # Sources
 //
-// [Path], [FS], [File], [Bytes] and [Stream] are those of package audio, and
+// [Path], [FS], [File], [Bytes], [Stream] and [Live] are those of package audio, and
 // follow its rules. The format is recognized by the content. A [Stream] plays
 // what the file allows without going back (WebM as a live encoder writes it,
 // IVF, an MP4 whose index comes first), and does not seek.
@@ -91,11 +89,19 @@
 // starts with it. A loop shows the first frame of the next time around without
 // a gap: it is decoded before the end.
 //
+// # Media keys
+//
+// [UseMediaSession] shows what a player plays in the system's "now playing" and
+// makes the media keys work, as audio.UseMediaSession does for a sound.
+//
+//	video.UseMediaSession(v, video.MediaSession{Title: "Trailer"})
+//
 // # What it costs
 //
-// A paused player runs nothing: no goroutine, no timer, no frame. One that
-// plays decodes up to 200 ms of frames ahead (8 at most, about 25 MB at 1080p)
-// on one goroutine, which the decoders of VP9 and AV1 spread over half of
+// A paused player runs nothing: no goroutine, no timer, no frame, but one that has
+// no picture of its place yet asks for it now and then while the system has no
+// decoder. One that plays decodes up to 200 ms of frames ahead (8 at most, about
+// 25 MB at 1080p) on one goroutine, which the decoders of VP9 and AV1 spread over half of
 // GOMAXPROCS (at most 4 and 8), so that a key frame that takes longer than an
 // interval to decode does not make the next ones late; a timer submits each to
 // the texture when its time comes, with no copy: the planes go to the GPU, or

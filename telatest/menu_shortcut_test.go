@@ -34,7 +34,7 @@ func TestMenuShortcutsFollowTheFlavor(t *testing.T) {
 	} {
 		t.Run(c.goos, func(t *testing.T) {
 			a := MountFunc(t, func() tela.Node {
-				return h.Div(h.Class("p-6"), kit.DropdownMenu[string]{Trigger: kit.Button{Children: h.Text("Open")}, Items: items})
+				return h.Div(h.Class("p-6"), kit.DropdownMenu[string]{Trigger: kit.Button{Text: "Open"}, Items: items})
 			}, Size(480, 400), Theme(kit.Theme()), PlatformKeys(c.goos))
 			a.Click(ByRole("button", "Open"))
 			root := a.tree.Semantics()

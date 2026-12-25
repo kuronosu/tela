@@ -2,10 +2,8 @@ package main
 
 import (
 	"errors"
-	"slices"
 
 	"github.com/kuronosu/tela"
-	"github.com/kuronosu/tela/desktop"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/router"
@@ -46,10 +44,10 @@ func start() tela.Node {
 	}
 	return page("Whiteboard", "A board to draw and write on with others, at the same time. Everyone who has its link can use it.",
 		web.Head{Title: "Whiteboard"},
-		If(add.Err != nil, kit.Alert{Variant: kit.Destructive, Title: Text(errorText(add.Err))}),
+		If(add.Err != nil, kit.Alert{Variant: kit.Destructive, Title: errorText(add.Err)}),
 		Div(Class("flex flex-wrap gap-3"),
-			kit.Button{Loading: add.IsPending, OnClick: open(false), Children: Text("New board")},
-			kit.Button{Variant: kit.Outline, Class: "bg-transparent dark:bg-transparent", Disabled: add.IsPending, OnClick: open(true), Children: Text("Open the sample")},
+			kit.Button{Loading: add.IsPending, OnClick: open(false), Text: "New board"},
+			kit.Button{Variant: kit.Outline, Class: "bg-transparent dark:bg-transparent", Disabled: add.IsPending, OnClick: open(true), Text: "Open the sample"},
 		),
 		hereOnly{Child: tela.C(latelyList)},
 	)
@@ -64,7 +62,7 @@ func latelyList() tela.Node {
 		H2(Class("text-sm font-semibold"), Text("Opened lately on this device")),
 		Div(Role("list"), Class("-mx-3 flex flex-col"), Map(lately, func(l opened) tela.Node {
 			return Div(Key(l.ID), Role("listitem"), Class("flex"),
-				router.Link{To: "/b/" + l.ID, Class: "min-w-0 grow truncate px-3 py-2.5 text-sm hover:bg-accent " + focus, Children: Text(l.Title)})
+				router.Link{To: "/b/" + l.ID, Class: "min-w-0 grow truncate px-3 py-2.5 text-sm hover:bg-accent " + focus, Text: l.Title})
 		})),
 	)
 }
@@ -74,7 +72,7 @@ func nowhere() tela.Node { return missing("Page not found", "There is nothing at
 func missing(title, text string) tela.Node {
 	return page(title, text,
 		web.Head{Title: title + " · Whiteboard", NoIndex: true},
-		Div(router.Link{To: "/", Class: linkClass, Children: Text("Go to the start")}),
+		Div(router.Link{To: "/", Class: linkClass, Text: "Go to the start"}),
 	)
 }
 
@@ -101,57 +99,6 @@ func (h hereOnly) Build() tela.Node {
 	return IfElse(here, h.Child, h.Before)
 }
 
-// opened is a board that was, on this device.
-type opened struct{ ID, Title string }
-
-// device is what is kept here, and not on the server. A preview gives one, so
-// that it neither shows nor changes what is kept here.
-type device struct {
-	Name   string
-	Boards []opened // the last one first
-	Server string   // where its boards are
-}
-
-var (
-	thisDevice    = new(device) // stands for the real one
-	previewDevice = tela.CreateContext(thisDevice)
-)
-
-// useLately returns the boards opened here, and what to call when one opens.
-func useLately() ([]opened, func(opened)) {
-	preview := tela.UseContext(previewDevice)
-	lately, set := desktop.UseSetting("whiteboard.boards", []opened(nil))
-	if preview != thisDevice {
-		return preview.Boards, func(opened) {}
-	}
-	return lately, func(o opened) {
-		const most = 8
-		set.Update(func(all []opened) []opened {
-			all = slices.DeleteFunc(slices.Clone(all), func(a opened) bool { return a.ID == o.ID })
-			all = append([]opened{o}, all...)
-			return all[:min(len(all), most)]
-		})
-	}
-}
-
-// useName returns the name of the person, "" before they gave one.
-func useName() (string, func(string)) {
-	preview := tela.UseContext(previewDevice)
-	name, set := desktop.UseSetting("whiteboard.name", "")
-	if preview != thisDevice {
-		return preview.Name, func(string) {}
-	}
-	return name, set.Set
-}
-
-// useLink returns the link of a board, "" when it has none.
-func useLink(id string) string {
-	if preview := tela.UseContext(previewDevice); preview != thisDevice {
-		return preview.Server + "/b/" + id
-	}
-	return boardLink(id)
-}
-
 // boardPage is /b/:id.
 func boardPage() tela.Node {
 	id := router.UseParams()["id"]
@@ -170,18 +117,19 @@ func (b boardRoom) Build() tela.Node {
 		web.Head{Title: board.Data.Title + " · Whiteboard", NoIndex: true})}
 }
 
-// visitor is the person who opened the link. Without a name they see the board,
-// and are asked for one before they draw.
+// visitor is the person who opened the link, on its board. Without a name they
+// see the board, and are asked for one before they draw.
 type visitor struct{ ID string }
 
 func (v visitor) Build() tela.Node {
-	s := useStage()
 	name, setName := useName()
 	asking, setAsking := tela.UseState(false)
-	screen := boardScreen{Stage: s, ID: v.ID, Name: name, Rename: func() { setAsking.Set(true) }}
+	shown := name // to the others
 	if name == "" {
-		screen.Name = "Guest"
+		shown = "Guest"
 	}
+	s := useStage(v.ID, shown)
+	screen := boardScreen{Stage: s, ID: v.ID, Rename: func() { setAsking.Set(true) }}
 	if name == "" || asking {
 		screen.Ask = nameCard{Name: name, Save: func(n string) {
 			setAsking.Set(false)
@@ -214,7 +162,7 @@ func (n nameCard) Build() tela.Node {
 			}),
 			kit.Field{Label: "Your name", Description: "The others on the board see it.", Error: wrong,
 				Children: kit.Input{Value: &typed, OnValueChange: setTyped.Set, AutoFocus: true}},
-			kit.Button{Type: "submit", Children: Text("Join")},
+			kit.Button{Type: "submit", Text: "Join"},
 		),
 	)
 }

@@ -28,8 +28,9 @@ func TestSynthesisRule(t *testing.T) {
 		{"Inter", Query{Weight: 700, Style: StyleItalic}, false, false},
 		// Noto Sans Arabic has no italic: slanted.
 		{"Noto Sans Arabic", Query{Style: StyleItalic, Weight: 700}, false, true},
-		// Color fonts are never synthesized.
-		{"Noto Color Emoji", Query{Weight: 700, Style: StyleItalic}, false, false},
+		// Color fonts are slanted, never emboldened.
+		{"Noto Color Emoji", Query{Weight: 700, Style: StyleItalic}, false, true},
+		{"Noto Color Emoji", Query{Weight: 700}, false, false},
 	} {
 		tc.q.Families = []string{tc.fam}
 		f := c.Face(tc.q, 20)
@@ -68,6 +69,44 @@ func TestSynthesisKeepsLayout(t *testing.T) {
 	q := Query{Families: []string{"Noto Sans JP"}, Weight: 700}
 	if c.Face(q, 40) != c.Face(q, 72) || c.Face(q, 6) != c.Face(q, 8) || c.Face(q, 12) == c.Face(q, 20) {
 		t.Error("synthetic faces not shared by the sizes of one stroke width")
+	}
+}
+
+// The color glyphs of an italic are those of the face slanted (COLR and
+// bitmaps), as in Chromium.
+func TestSyntheticColorGlyphs(t *testing.T) {
+	c := bitmapCollection(t)
+	for fam, r := range map[string]rune{"Noto Color Emoji": '😀', familyCBDT: '😀', familySbix: '😀'} {
+		f := c.Face(Query{Families: []string{fam}, Style: StyleItalic}, 64)
+		if f.base == nil {
+			t.Fatalf("%s: no synthetic face", fam)
+		}
+		g, ok := f.GlyphIndex(r)
+		if !ok || f.Advance(g) != f.base.Advance(g) {
+			t.Fatalf("%s: no glyph of %c, or another advance", fam, r)
+		}
+		up, l := f.base.ColorGlyphAt(g, gfx.Black, 64), f.ColorGlyphAt(g, gfx.Black, 64)
+		if l == nil || l.Len() != up.Len()+2 {
+			t.Fatalf("%s: the slanted glyph is not the glyph in a transform", fam)
+		}
+		want := gfx.Affine{1, 0, -0.25, 1, 0, 0}
+		for _, cmd := range l.All() {
+			if p, ok := cmd.(gfx.PushTransform); !ok || p.Affine != want {
+				t.Errorf("%s: the list starts with %v", fam, cmd)
+			}
+			break
+		}
+		if b := want.TransformRect(f.base.GlyphBounds(g)); f.GlyphBounds(g) != b || !b.Outset(1e-6).ContainsRect(l.Bounds()) {
+			t.Errorf("%s: bounds %v, list %v, want %v", fam, f.GlyphBounds(g), l.Bounds(), b)
+		}
+		if f.ColorGlyphUsesForeground(g) {
+			t.Errorf("%s: the slanted glyph uses the foreground", fam)
+		}
+	}
+	// The outline glyphs of a face without color ones are not color glyphs.
+	f := c.Face(Query{Families: []string{"Noto Sans Arabic"}, Style: StyleItalic}, 64)
+	if g, _ := f.GlyphIndex('ب'); f.ColorGlyph(g, gfx.Black) != nil {
+		t.Error("a slanted outline is a color glyph")
 	}
 }
 
@@ -171,6 +210,7 @@ func TestGoldenSynthetic(t *testing.T) {
 		{"Noto Sans JP", 28, "Synthetic 日本語"},
 		{"Noto Sans JP", 14, "Bold and oblique at 14 px: 漢字とかな"},
 		{"Noto Sans Arabic", 24, "مرحبا بالعالم"},
+		{"Noto Color Emoji", 28, "😀🍉"},
 	} {
 		x := float32(12)
 		for _, s := range []struct {
@@ -185,7 +225,7 @@ func TestGoldenSynthetic(t *testing.T) {
 		}
 		y += row.size*1.5 + 8
 	}
-	const w, h = 1240, 140
+	const w, h = 1240, 190
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	raster.Clear(img, image.Rectangle{}, gfx.RGB8(0xf9, 0xfa, 0xfb))
 	raster.Render(img, b.Finish(), raster.Options{Scale: 1})

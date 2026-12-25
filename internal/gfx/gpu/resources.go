@@ -29,8 +29,9 @@ type Limits struct {
 	ImageBytes int64
 	// MaxTextureSize is the largest width and height of a texture of the
 	// device (default 4096, which every Vulkan device has). An image larger
-	// than that is not drawn, and reported; so is a layer whose surface,
-	// grown for its filters, is larger.
+	// than that is drawn in tiles. One in a pattern is not drawn, and
+	// reported; so is a layer whose surface, grown for its filters, is
+	// larger.
 	MaxTextureSize int
 	// TargetBytes is the memory of the offscreen targets kept between
 	// frames, those of layers and filters (default 256 MiB). A frame that
@@ -89,7 +90,7 @@ type resources struct {
 	atlas  [NumAtlases]atlas
 	images map[uint64]*imageTex
 	// levels holds, by the ID of an image, the IDs of its mip levels in
-	// images that patterns drew.
+	// images that patterns drew, and of its tiles.
 	levels map[uint64][]uint64
 	// opaque remembers, by ID, whether the images seen are opaque
 	// (cull.go).
@@ -132,8 +133,8 @@ type resources struct {
 func (r *resources) init(l Limits) {
 	l = l.withDefaults()
 	*r = resources{limits: l, id: nextResourceID.Add(1)}
-	r.atlas[AtlasCoverage].init(1, l.CoveragePage, l.CoveragePages)
-	r.atlas[AtlasColor].init(4, l.ColorPage, l.ColorPages)
+	r.atlas[AtlasCoverage].init(bytesPerPixel(AtlasCoverage), l.CoveragePage, l.CoveragePages)
+	r.atlas[AtlasColor].init(bytesPerPixel(AtlasColor), l.ColorPage, l.ColorPages)
 	r.images = map[uint64]*imageTex{}
 	r.levels = map[uint64][]uint64{}
 	r.styles = map[uint64][]*styleRec{}
@@ -161,7 +162,7 @@ func (r *resources) endFrame() {
 		r.atlas[i].endFrame(r.mark)
 	}
 	for id, im := range r.images {
-		if im.used > r.mark {
+		if max(im.used, im.shown) > r.mark {
 			im.idle = 0
 		} else if im.idle++; im.idle > idleFrames {
 			r.releaseImage(id, im)
@@ -227,8 +228,13 @@ type imageTex struct {
 	// stream is the stream the image is a frame of (gfx.Image.Stream), or 0.
 	stream uint64
 	// base is the ID of the image of which it is the mip level a pattern
-	// chose, or 0.
+	// chose, or a tile, or 0.
 	base uint64
+	// tile: it is a tile of an image larger than the device's textures, and
+	// shown is the last frame whose list drew that image: such a tile is
+	// kept, but goes when there is no room, as one out of view.
+	tile  bool
+	shown uint64
 }
 
 // markImages marks the images that dl draws, those of its patterns and the
@@ -280,10 +286,15 @@ func patternImage(c gfx.Command) *gfx.Image {
 }
 
 // markImage marks an image, if the device holds it, as used by the frame
-// being encoded.
+// being encoded, and its tiles as shown.
 func (r *resources) markImage(id uint64) {
 	if im := r.images[id]; im != nil {
 		im.used = r.frame
+	}
+	for _, l := range r.levels[id] {
+		if im := r.images[l]; im != nil && im.tile {
+			im.shown = r.frame
+		}
 	}
 }
 
@@ -298,7 +309,7 @@ func (r *resources) markPattern(id uint64) {
 }
 
 // setBase notes that the image id, im, is a mip level of base that a pattern
-// draws.
+// draws, or a tile of base.
 func (r *resources) setBase(id uint64, im *imageTex, base uint64) {
 	im.base = base
 	r.levels[base] = append(r.levels[base], id)

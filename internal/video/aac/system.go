@@ -3,6 +3,7 @@
 package aac
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -12,8 +13,8 @@ import (
 // system makes the decoders of the system, nil where Tela uses none.
 var system func(Params) (Codec, error)
 
-// SetSystem gives the decoders of the system, from an init. Their errors say
-// what is missing.
+// SetSystem gives the decoders of the system, from an init. An error of f is why
+// there is none: a media.ErrPlatform as it is, which may say what to do about it.
 func SetSystem(f func(Params) (Codec, error)) { system = f }
 
 // openCodec makes the Codec of a track.
@@ -25,13 +26,17 @@ func openCodec(t media.Track) (Codec, config, error) {
 	if err != nil {
 		return nil, c, err
 	}
-	p := Params{Config: t.CodecPrivate, Object: c.object, Rate: c.rate, Channels: c.channels}
+	p := Params{Config: t.CodecPrivate, Object: c.object, Rate: c.rate, Channels: c.channels, CoreRate: c.coreRate}
 	if p.Channels == 0 {
 		p.Channels = max(t.Channels, 1)
 	}
 	d, err := system(p)
 	if err != nil {
-		return nil, c, media.ErrPlatform{Why: fmt.Sprintf("this device has no decoder for %s (%v)", name(c.object), err)}
+		var no media.ErrPlatform
+		if !errors.As(err, &no) {
+			no.Why = fmt.Sprintf("%s has no decoder for %s of %d channels at %d Hz (%v)", media.Here(), name(c.object), p.Channels, p.Rate, err)
+		}
+		return nil, c, no
 	}
 	return d, c, nil
 }
@@ -115,7 +120,7 @@ func (d *decoder) failed(err error) ([]Block, error) {
 	}
 	d.times, d.given = d.times[:0], 0
 	if d.lost++; d.lost > failures {
-		return nil, fmt.Errorf("%w: the AAC decoder of this device: %w", media.ErrFormat, err)
+		return nil, fmt.Errorf("%w: the AAC decoder of %s: %w", media.ErrFormat, media.Here(), err)
 	}
 	return nil, nil
 }

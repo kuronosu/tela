@@ -140,6 +140,19 @@ func TestOpenURIAndPath(t *testing.T) {
 	}
 }
 
+// The click on an earlier process's notification needs no claim, and only a
+// link Notify would take.
+func TestNotificationLaunch(t *testing.T) {
+	b := New(Options{})
+	b.InjectApp(platform.LaunchEvent{Launch: platform.Launch{Args: []string{"notes:open?id=3"}}, Source: platform.LaunchNotification, AtStart: true})
+	for _, args := range [][]string{nil, {"notes:a", "notes:b"}, {"-x"}, {"notes:a\nb"}} {
+		expectPanic(t, "one argument, a link", func() {
+			b.InjectApp(platform.LaunchEvent{Launch: platform.Launch{Args: args}, Source: platform.LaunchNotification})
+		})
+	}
+	expectPanic(t, "invalid Source", func() { b.InjectApp(platform.LaunchEvent{Source: platform.LaunchNotification + 1}) })
+}
+
 func TestNotifications(t *testing.T) {
 	b := New(Options{})
 	d := b.Desktop()

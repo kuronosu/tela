@@ -74,6 +74,7 @@ func (t *Tree) SetPick(on bool, picked func(ElementID)) {
 	}
 	p := &ins.pick
 	if on && !p.on {
+		t.endLock(true)
 		// The presses the app holds keep their releases (the app's view of
 		// its pointers: what pick mode swallowed never reached it).
 		clear(p.pass)

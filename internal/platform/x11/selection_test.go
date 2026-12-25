@@ -137,8 +137,16 @@ func TestClipboardServe(t *testing.T) {
 		t.Errorf("old request: %s", got)
 	}
 
+	// The end of an older ownership, still queued when the selection was taken
+	// again.
+	g.feed(xproto.SelectionClearEvent{Time: 4, Owner: fakeSelWin, Selection: g.b.atoms.clipboard})
+	g.feed(g.request(g.x.id("UTF8_STRING"), p))
+	if got, want := g.x.take(), `prop P win=500 UTF8_STRING = "hé"; notify win=500 CLIPBOARD UTF8_STRING prop=P`; got != want {
+		t.Errorf("after an older SelectionClear: %s", got)
+	}
+
 	// Losing the selection: reads go through the server again.
-	g.feed(xproto.SelectionClearEvent{Owner: fakeSelWin, Selection: g.b.atoms.clipboard})
+	g.feed(xproto.SelectionClearEvent{Time: 6, Owner: fakeSelWin, Selection: g.b.atoms.clipboard})
 	g.feed(g.request(g.x.id("UTF8_STRING"), p))
 	if got, want := g.x.take(), "notify win=500 CLIPBOARD UTF8_STRING prop=None"; got != want {
 		t.Errorf("after SelectionClear: %s", got)
@@ -356,5 +364,58 @@ func TestClipboardLocal(t *testing.T) {
 	g.x.setOwnerHook = func(sel xproto.Atom) { g.x.owners[sel] = 1234 }
 	if err := cb.WriteText("x"); err == nil {
 		t.Errorf("Write succeeded without the ownership")
+	}
+}
+
+// PRIMARY is read and served as CLIPBOARD, apart from it.
+func TestPrimarySelection(t *testing.T) {
+	g := newDataRig()
+	cb := g.b.Clipboard()
+	ps := cb.(platform.PrimarySelection)
+	var got string
+	read := func() {
+		got = ""
+		ps.ReadPrimary(func(s string, err error) {
+			if err != nil {
+				t.Error(err)
+			}
+			got = s
+		})
+	}
+	read()
+	if s := g.x.take(); !strings.HasSuffix(s, "convert PRIMARY TARGETS to TELA_SELECTION t=0") {
+		t.Errorf("ReadPrimary sent %q", s)
+	}
+	g.answer(xproto.AtomPrimary, g.b.atoms.targets, xproto.AtomAtom, 32, atomList(g.x.id("UTF8_STRING")))
+	g.answer(xproto.AtomPrimary, g.x.id("UTF8_STRING"), g.x.id("UTF8_STRING"), 8, []byte("theirs"))
+	g.pass()
+	if got != "theirs" {
+		t.Errorf("ReadPrimary = %q", got)
+	}
+	g.x.take()
+	if err := ps.WritePrimary("mine"); err != nil {
+		t.Fatal(err)
+	}
+	if s := g.x.take(); s != "own PRIMARY win=900" {
+		t.Errorf("WritePrimary sent %q", s)
+	}
+	if err := cb.WriteText("copied"); err != nil {
+		t.Fatal(err)
+	}
+	g.x.take()
+	req := g.request(g.x.id("UTF8_STRING"), g.x.id("P"))
+	req.Selection = xproto.AtomPrimary
+	g.feed(req)
+	if s := g.x.take(); !strings.Contains(s, `UTF8_STRING = "mine"`) {
+		t.Errorf("served %q", s)
+	}
+	read()
+	g.pass()
+	if got != "mine" {
+		t.Errorf("our own: ReadPrimary = %q", got)
+	}
+	g.feed(xproto.SelectionClearEvent{Owner: fakeSelWin, Selection: xproto.AtomPrimary})
+	if g.b.integ.owned[xproto.AtomPrimary] != nil || g.b.integ.owned[g.b.atoms.clipboard] == nil {
+		t.Error("SelectionClear of PRIMARY did not end it alone")
 	}
 }

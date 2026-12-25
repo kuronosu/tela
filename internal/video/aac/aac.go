@@ -1,11 +1,11 @@
-// Package aac plays AAC with the decoder of a browser (ADR-369) or of a phone
-// (ADR-398): the sound of a video's track (New, Open) and that of an audio file
-// (OpenFile), MP4 or ADTS. Tela has no decoder of AAC, so in a program for the
-// desktop Check says that it is not decoded, and nothing else here is reached.
+// Package aac plays AAC with the decoder of a browser (ADR-369) or of the system
+// (ADR-398, ADR-415): the sound of a video's track (New, Open) and that of an audio file
+// (OpenFile), MP4 or ADTS. Tela has no decoder of AAC, so where nobody called
+// SetSystem Check says that it is not decoded, and nothing else here is reached.
 // It is with the containers, and not with the codecs of internal/audio, because
 // it reads theirs.
 //
-// A phone decodes packet by packet (SetSystem), and so does a page from https
+// A system decodes packet by packet (SetSystem), and so does a page from https
 // or localhost, with WebCodecs' AudioDecoder. On another page, or in a browser
 // without it, a file is decoded whole by AudioContext.decodeAudioData, up to
 // [MaxWhole].
@@ -51,8 +51,8 @@ type Decoder interface {
 	Close() error
 }
 
-// Codec is a decoder of the system for a track of AAC (audiotoolbox,
-// mediacodec). It is used by one goroutine at a time.
+// Codec is a decoder of the system for a track of AAC. It is used by one
+// goroutine at a time.
 //
 // It gives the samples of every packet, in order: it may keep some for later,
 // but it does not leave out those of its first packets, which come before the
@@ -76,6 +76,7 @@ type Params struct {
 	// Object is the audio object type: 2 is AAC-LC, 5 and 29 are HE-AAC.
 	Object         int
 	Rate, Channels int // of the sound, as far as the file says
+	CoreRate       int // of what the packets have, 1024 samples each: Rate, or its half
 }
 
 // config is what an AudioSpecificConfig (ISO/IEC 14496-3, 1.6.2.1) says.

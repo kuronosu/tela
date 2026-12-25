@@ -330,6 +330,12 @@ func ResizeEdge(p Point, size Size) Edge {
 // [CaptionClickEvent].
 const CaptionDragThreshold = 8
 
+// CaptionDragged reports whether a press at from is a drag once it is at to.
+func CaptionDragged(from, to Point) bool {
+	dx, dy := to.X-from.X, to.Y-from.Y
+	return dx*dx+dy*dy >= CaptionDragThreshold*CaptionDragThreshold
+}
+
 // CaptionClicks detects the double clicks of primary presses in a
 // HitCaption region, for the backends that toggle maximize themselves
 // (Wayland, X11, headless), with the double-click rule of content clicks
@@ -346,8 +352,17 @@ type CaptionClicks struct {
 // pixels away. A press that completes a double click is not recorded, so a
 // third press starts over.
 func (c *CaptionClicks) Press(t time.Duration, pos Point, s SystemSettings) bool {
+	return c.press(t, pos, s.DoubleClickTime(), DoubleClickSlop)
+}
+
+// Tap is Press for a finger, with the limits of a double tap.
+func (c *CaptionClicks) Tap(t time.Duration, pos Point) bool {
+	return c.press(t, pos, DoubleTapTime, DoubleTapSlop)
+}
+
+func (c *CaptionClicks) press(t time.Duration, pos Point, within time.Duration, slop float64) bool {
 	dx, dy := float64(pos.X-c.pos.X), float64(pos.Y-c.pos.Y)
-	if c.has && t >= c.last && t-c.last <= s.DoubleClickTime() && float64(dx*dx)+float64(dy*dy) <= DoubleClickSlop*DoubleClickSlop {
+	if c.has && t >= c.last && t-c.last <= within && float64(dx*dx)+float64(dy*dy) <= slop*slop {
 		c.has = false
 		return true
 	}

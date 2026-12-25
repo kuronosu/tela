@@ -27,7 +27,7 @@ func Example() {
 
 // The recipes of a look define two extra kit.Toggle variants.
 func ExampleSidebar() {
-	toggle := kit.Toggle{Variant: looks.Sidebar, Size: looks.SidebarSize, Children: Text("Inbox")}
+	toggle := kit.Toggle{Variant: looks.Sidebar, Size: looks.SidebarSize, Text: "Inbox"}
 	_ = toggle
 	fmt.Println(looks.Sidebar, looks.Toolbar)
 	// Output: sidebar toolbar

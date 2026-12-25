@@ -31,7 +31,7 @@
   - button "Weekend in the mountains": "Weekend in the mountains Leave on Friday after lunch, back on Sunday night. A cabin with a stove, a thermos, and no signal. #travel #ideas Ideas Mon"
 - 'button "Folder: Getting started"': Getting started
 - text: "#welcome"
-- radiogroup:
+- radiogroup "View":
   - radio "Edit" [checked]
   - radio "Preview"
 - button "Lock note"

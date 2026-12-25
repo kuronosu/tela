@@ -341,6 +341,44 @@ func (d *Device) DestroyPipelineLayout(l PipelineLayout) {
 	call3(d.fn.DestroyPipelineLayout, uintptr(d.h), uintptr(l), 0)
 }
 
+// CreatePipelineCache is vkCreatePipelineCache, with data, which may be
+// empty, as the content of the cache: what [Device.GetPipelineCacheData]
+// returned in a process before. A driver ignores the data of another device
+// or driver, by its header, but trusts the rest.
+func (d *Device) CreatePipelineCache(data []byte) (PipelineCache, error) {
+	info := &PipelineCacheCreateInfo{SType: StructureTypePipelineCacheCreateInfo, InitialDataSize: uintptr(len(data))}
+	if len(data) > 0 {
+		info.PInitialData = unsafe.Pointer(&data[0])
+	}
+	var h PipelineCache
+	r := call4(d.fn.CreatePipelineCache, uintptr(d.h), uintptr(unsafe.Pointer(info)), 0, uintptr(unsafe.Pointer(&h)))
+	return h, result(r)
+}
+
+// DestroyPipelineCache is vkDestroyPipelineCache.
+func (d *Device) DestroyPipelineCache(c PipelineCache) {
+	call3(d.fn.DestroyPipelineCache, uintptr(d.h), uintptr(c), 0)
+}
+
+// GetPipelineCacheData is vkGetPipelineCacheData: what the cache holds, for
+// CreatePipelineCache.
+func (d *Device) GetPipelineCacheData(c PipelineCache) ([]byte, error) {
+	for {
+		var n uintptr
+		if err := result(call4(d.fn.GetPipelineCacheData, uintptr(d.h), uintptr(c), uintptr(unsafe.Pointer(&n)), 0)); err != nil || n == 0 {
+			return nil, err
+		}
+		data := make([]byte, n)
+		err := result(call4(d.fn.GetPipelineCacheData, uintptr(d.h), uintptr(c), uintptr(unsafe.Pointer(&n)), uintptr(unsafe.Pointer(&data[0]))))
+		if err == Incomplete {
+			continue // it grew between the two calls
+		} else if err != nil {
+			return nil, err
+		}
+		return data[:n], nil
+	}
+}
+
 // CreateGraphicsPipelines is vkCreateGraphicsPipelines: one pipeline per
 // info. cache may be zero. On an error the pipelines that were created
 // are destroyed and the result is nil.

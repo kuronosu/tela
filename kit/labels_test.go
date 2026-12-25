@@ -32,7 +32,10 @@ func pseudo(t *testing.T, node tela.Component) *telatest.App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := i18n.Load(fstest.MapFS{"l/qaa.json": {Data: data}}, "l/*.json"); err != nil {
+	// With no English one, the first catalog is every app's fallback, also in
+	// the tests that come after.
+	files := fstest.MapFS{"l/qaa.json": {Data: data}, "l/en.json": {Data: []byte("{}")}}
+	if err := i18n.Load(files, "l/*.json"); err != nil {
 		t.Fatal(err)
 	}
 	return telatest.Mount(t, i18n.Provider("qaa", node), telatest.Size(640, 560), telatest.Theme(kit.Theme()))
@@ -88,6 +91,13 @@ func TestCalendarDialogAndPickerLabelsFromTheCatalogs(t *testing.T) {
 	expectAll(t, app, `button "«Close»"`)
 	app = pseudo(t, kit.AlertDialog{DefaultOpen: true})
 	expectAll(t, app, `button "«Cancel»"`, `button "«Continue»"`)
+}
+
+func TestNumberInputLabelsFromTheCatalogs(t *testing.T) {
+	app := pseudo(t, kit.NumberInput[int]{})
+	expectAll(t, app, `button "«Increase»"`, `button "«Decrease»"`)
+	app = pseudo(t, kit.Field{Label: "Qty", Children: kit.NumberInput[int]{}})
+	expectAll(t, app, `button "«Increase Qty»"`, `button "«Decrease Qty»"`)
 }
 
 func TestVideoLabelsFromTheCatalogs(t *testing.T) {

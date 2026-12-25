@@ -22,8 +22,8 @@ import (
 // frames follow.
 //
 // The output of each packet is placed at the packet's time, so the pre-skip of
-// Opus and the delay of AAC's encoder (whose first packets have negative times) and the gaps of the file come
-// out as the container says: what is before the start is dropped, and a hole is
+// Opus and the delay of AAC's encoder (whose first packets have negative times)
+// and the gaps of the file come out as the container says: what is before the start is dropped, and a hole is
 // silence. A file without sound, or whose sound is not decoded, gives
 // silence for as long as the video lasts, which the player plays on no device
 // (Nowhere): the frames then follow the clock of the computer.
@@ -89,6 +89,9 @@ type sound struct {
 // packets, unless they go to video.
 func newSound(ctx context.Context, dmx media.Demuxer, a *media.Track, video sink, g *gate) (*sound, error) {
 	s := &sound{dmx: dmx, track: -1, video: video, gate: g, ctx: ctx, next: -1, last: -1}
+	if a != nil && video == nil && dmx.Duration() > 0 {
+		media.Select(dmx, a.ID) // else the end of the other tracks is that of the file
+	}
 	switch {
 	case a != nil && a.Codec == media.AAC:
 		var err error

@@ -28,7 +28,7 @@ func inspect(t *testing.T, root tela.Node, w, h float32) box {
 	tr.SetViewport(gfx.Size{W: w, H: h})
 	tr.Mount(root)
 	tr.Frame()
-	js, err := json.Marshal(tr.Inspect())
+	js, err := json.Marshal(tr.Inspect().JSON())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,15 +186,15 @@ func TestProgrammerErrors(t *testing.T) {
 // with a user's names.
 func TestExportedNames(t *testing.T) {
 	want := []string{
-		"A", "Alt", "AnimateLayout", "AriaBusy", "AriaChecked", "AriaDescription", "AriaDisabled", "AriaExpanded", "AriaHidden", "AriaLabel",
-		"AriaLabelledBy", "AriaLevel", "AriaPressed", "AriaReadOnly", "AriaRequired", "AriaRowCount", "AriaRowIndex", "AriaSelected", "AriaValueMax", "AriaValueMin",
+		"A", "Alt", "AnimateLayout", "AriaBusy", "AriaChecked", "AriaColCount", "AriaColIndex", "AriaColSpan", "AriaDescription", "AriaDisabled", "AriaExpanded", "AriaHidden", "AriaLabel",
+		"AriaLabelledBy", "AriaLevel", "AriaPressed", "AriaReadOnly", "AriaRequired", "AriaRowCount", "AriaRowIndex", "AriaRowSpan", "AriaSelected", "AriaValueMax", "AriaValueMin",
 		"AriaValueNow", "AriaValueText", "AutoComplete", "AutoFocus", "Bind", "BindValue", "Button", "Canvas", "Class",
 		"Code", "DefaultValue", "Dir", "Disabled", "Div", "Em", "Exit", "For", "Form", "Fragment", "H1", "H2", "H3", "H4", "H5",
 		"H6", "Href", "ID", "Icon", "If", "IfElse", "Img", "Input", "ItemHeight", "ItemKey", "Key", "Label", "Lang", "LayoutID", "Map", "MapIndex", "MapKeyed", "MaxLength", "Name", "Nodes",
 		"OnBeforeInput", "OnBlur", "OnChange", "OnClick", "OnCompositionEnd", "OnCompositionStart",
 		"OnCompositionUpdate", "OnContextMenu", "OnDoubleClick", "OnDrag", "OnDragEnd", "OnDragStart", "OnFocus",
 		"OnKeyDown", "OnKeyUp", "OnLongPress", "OnMouseDown", "OnMouseEnter", "OnMouseLeave", "OnMouseMove",
-		"OnMouseUp", "OnPointerCancel", "OnPointerDown", "OnPointerEnter", "OnPointerLeave", "OnPointerMove",
+		"OnMouseUp", "OnPointerCancel", "OnPointerDown", "OnPointerEnter", "OnPointerLeave", "OnPointerLockChange", "OnPointerMove",
 		"OnPointerUp", "OnScroll", "OnSelect", "OnSubmit", "OnWheel", "Overscan", "P", "Placeholder", "Portal", "Presence", "Range", "ReadOnly",
 		"Ref", "Role", "Rows", "Scale", "Scheme", "Span", "SpellCheck", "Src", "SrcBytes", "SrcFS", "SrcPath", "Strong", "Style", "TabIndex", "TestID", "Text", "TextFn",
 		"Textarea", "Textf", "Texture", "Tint", "Type", "Value",

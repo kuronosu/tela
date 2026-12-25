@@ -19,14 +19,19 @@ import (
 // whole tree) and after its first ConfigureEvent when the bridge was
 // already active; pending children are never told, so they build no
 // tree. AccessActionEvents go to the active child window once it sent an
-// update since its activation, and are dropped while input is frozen.
+// update since its activation.
 //
 // Node IDs are per child: a reload's tree restarts from 1, and its IDs
 // would name the outgoing build's nodes in the bridge. The host puts the
 // child's serial number (its connection order, from 1) in the high bits
-// of every ID it gives the real window (accessShift), so the bridge sees
-// the new build's nodes as new ones and drops the old build's as
-// unreachable, and an action on a node of another build is dropped.
+// of the IDs it gives the real window (accessShift), so a node of the new
+// build is another one for the bridge, unless it is found in the tree of
+// the old one (accessreload.go): then it keeps its ID, and the bridge, which
+// gets only what changed, sees the reload as any other update. An action on a
+// node of another build is dropped.
+//
+// While input is frozen AccessActionEvents wait with it, and at a swap until
+// the new build sent its tree: they are performed if their node is in it.
 
 // accessShift is where the child's serial starts in the IDs of the real
 // windows' trees. Core numbers nodes from 1 per tree; 2^40 of them is out
@@ -65,9 +70,7 @@ func (c *Child) setAccessibility(d *dec) error {
 		if !active || !rw.access || !cw.access || rw.closed {
 			return // the bridge is not active, or not for this build: dropped
 		}
-		cw.accessSynced = true
-		c.mapAccess(&u)
-		rw.w.SetAccessibility(u)
+		c.h.updateAccess(rw, cw, u)
 	})
 }
 
@@ -75,56 +78,40 @@ func (c *Child) setAccessibility(d *dec) error {
 // accessShift, which the host's mapping needs.
 func checkAccessIDs(u *platform.AccessUpdate) error {
 	const limit = platform.AccessID(1) << accessShift
-	bad := u.Root >= limit || u.Focus >= limit || u.Selection.Anchor.Node >= limit || u.Selection.Focus.Node >= limit
-	for i := range u.Nodes {
-		n := &u.Nodes[i]
-		bad = bad || n.ID >= limit || n.LiveRoot >= limit || n.Controls >= limit || n.ActiveDescendant >= limit || n.DescribedBy >= limit || n.ErrorMessage >= limit
-		for _, l := range n.LabelledBy {
-			bad = bad || l >= limit
-		}
-		for _, ch := range n.Children {
-			bad = bad || ch >= limit
-		}
-	}
+	bad := false
+	mapAccess(u, func(id platform.AccessID) platform.AccessID {
+		bad = bad || id >= limit
+		return id
+	})
 	if bad {
 		return fmt.Errorf("remote: an accessibility node ID of 2^%d or more", accessShift)
 	}
 	return nil
 }
 
-// mapAccess puts c's serial into every ID of u (see the top of
-// access.go); 0 stays 0.
-func (c *Child) mapAccess(u *platform.AccessUpdate) {
-	m := func(id platform.AccessID) platform.AccessID {
-		if id == 0 {
-			return 0
+// mapAccess replaces every ID of u with what m gives it; 0 stays 0.
+func mapAccess(u *platform.AccessUpdate, m func(platform.AccessID) platform.AccessID) {
+	at := func(id *platform.AccessID) {
+		if *id != 0 {
+			*id = m(*id)
 		}
-		return platform.AccessID(c.serial<<accessShift) | id
 	}
-	u.Root, u.Focus = m(u.Root), m(u.Focus)
-	u.Selection.Anchor.Node, u.Selection.Focus.Node = m(u.Selection.Anchor.Node), m(u.Selection.Focus.Node)
+	at(&u.Root)
+	at(&u.Focus)
+	at(&u.Selection.Anchor.Node)
+	at(&u.Selection.Focus.Node)
 	for i := range u.Nodes {
 		n := &u.Nodes[i]
-		n.ID, n.LiveRoot, n.Controls, n.ActiveDescendant = m(n.ID), m(n.LiveRoot), m(n.Controls), m(n.ActiveDescendant)
-		n.DescribedBy, n.ErrorMessage = m(n.DescribedBy), m(n.ErrorMessage)
-		for j, l := range n.LabelledBy {
-			n.LabelledBy[j] = m(l)
+		for _, id := range [...]*platform.AccessID{&n.ID, &n.LiveRoot, &n.Controls, &n.ActiveDescendant, &n.DescribedBy, &n.ErrorMessage, &n.Scroller} {
+			at(id)
 		}
-		for j, ch := range n.Children {
-			n.Children[j] = m(ch)
+		for j := range n.LabelledBy {
+			at(&n.LabelledBy[j])
+		}
+		for j := range n.Children {
+			at(&n.Children[j])
 		}
 	}
-}
-
-// childAction maps an action of the real window's bridge back to cw's
-// node IDs; false drops it: a node of another build, or a child that has
-// not sent its tree since it was told the bridge is active.
-func (c *Child) childAction(cw *childWin, e platform.AccessActionEvent) (platform.Event, bool) {
-	if !cw.access || !cw.accessSynced || uint64(e.Node)>>accessShift != c.serial {
-		return nil, false
-	}
-	e.Node &= 1<<accessShift - 1
-	return e, true
 }
 
 // accessEvent routes an AccessibilityEvent or AccessActionEvent of the
@@ -132,16 +119,18 @@ func (c *Child) childAction(cw *childWin, e platform.AccessActionEvent) (platfor
 func (h *Host) accessEvent(rw *realWin, e platform.Event) {
 	switch ev := e.(type) {
 	case platform.AccessibilityEvent:
-		rw.access = ev.Active
+		rw.access, rw.acc = ev.Active, accessHost{}
 		if rw.active != nil {
 			h.syncAccess(rw, rw.active)
 		}
 	case platform.AccessActionEvent:
-		// While input is frozen a swap may be under way: the AT's node is
-		// of the shown build, which may be detached before the action
-		// would be delivered. The AT gets no outcome and may ask again.
-		if !h.frozen && rw.active != nil {
-			h.deliver(rw.active, ev)
+		it, ok := rw.acc.hold(ev)
+		switch {
+		case !ok: // a node of a build that is gone
+		case h.frozen:
+			h.queue = append(h.queue, queuedEvent{rw: rw, action: &it})
+		default:
+			h.accessAction(rw, it)
 		}
 	}
 }
@@ -178,9 +167,8 @@ func (e *enc) accessUpdate(u *platform.AccessUpdate) {
 func (e *enc) accessNode(n *platform.AccessNode) {
 	e.u64(uint64(n.ID))
 	e.u8(uint8(n.Kind))
-	for _, s := range [...]string{n.Role, n.Name, n.Description, n.Value, n.Text, n.URL, n.Placeholder, n.KeyShortcuts,
-		n.Sort, n.Current, n.HasPopup, n.Orientation, n.AutoComplete, n.Live, n.Language} {
-		e.str(s)
+	for _, s := range n.Strings() {
+		e.str(*s)
 	}
 	r := n.Range
 	e.f64(r.Now)
@@ -193,12 +181,10 @@ func (e *enc) accessNode(n *platform.AccessNode) {
 	for _, t := range [...]platform.AccessToggle{n.Checked, n.Pressed, n.Selected, n.Expanded} {
 		e.u8(uint8(t))
 	}
-	e.u16(uint16(n.Actions))
-	for _, v := range [...]int{n.Level, n.PosInSet, n.SetSize, n.RowCount, n.RowIndex, n.Selection.Anchor, n.Selection.Focus} {
+	e.u32(uint32(n.Actions))
+	for _, v := range [...]int{n.Level, n.PosInSet, n.SetSize, n.RowCount, n.RowIndex,
+		n.ColCount, n.ColIndex, n.RowSpan, n.ColSpan, n.Selection.Anchor, n.Selection.Focus} {
 		e.i64(int64(v))
-	}
-	for _, v := range [...]float32{n.Scroll.X, n.Scroll.Y, n.Scroll.MaxX, n.Scroll.MaxY} {
-		e.f32(v)
 	}
 	e.boolean(n.HasSelection)
 	for _, id := range [...]platform.AccessID{n.LiveRoot, n.Controls, n.ActiveDescendant, n.DescribedBy, n.ErrorMessage} {
@@ -217,7 +203,12 @@ func (e *enc) accessNode(n *platform.AccessNode) {
 		e.nrgba(s.Color)
 		e.nrgba(s.Background)
 	}
+	for _, v := range [...]float32{n.Scroll.X, n.Scroll.Y, n.Scroll.ViewW, n.Scroll.ViewH, n.Scroll.ContentW, n.Scroll.ContentH} {
+		e.f32(v)
+	}
 	e.rect(n.Bounds)
+	e.u64(uint64(n.Scroller))
+	e.point(n.Origin)
 	e.accessIDs(n.Children)
 }
 
@@ -277,8 +268,7 @@ func (d *dec) accessUpdate() platform.AccessUpdate {
 func (d *dec) accessNode(n *platform.AccessNode) {
 	n.ID = platform.AccessID(d.u64())
 	n.Kind = platform.AccessKind(d.u8())
-	for _, s := range [...]*string{&n.Role, &n.Name, &n.Description, &n.Value, &n.Text, &n.URL, &n.Placeholder, &n.KeyShortcuts,
-		&n.Sort, &n.Current, &n.HasPopup, &n.Orientation, &n.AutoComplete, &n.Live, &n.Language} {
+	for _, s := range n.Strings() {
 		*s = d.str()
 	}
 	n.Range = platform.AccessRange{Now: d.f64(), Min: d.f64(), Max: d.f64(), HasNow: d.boolean(), HasMin: d.boolean(), HasMax: d.boolean()}
@@ -286,11 +276,11 @@ func (d *dec) accessNode(n *platform.AccessNode) {
 	for _, t := range [...]*platform.AccessToggle{&n.Checked, &n.Pressed, &n.Selected, &n.Expanded} {
 		*t = platform.AccessToggle(d.u8())
 	}
-	n.Actions = platform.AccessActions(d.u16())
-	for _, v := range [...]*int{&n.Level, &n.PosInSet, &n.SetSize, &n.RowCount, &n.RowIndex, &n.Selection.Anchor, &n.Selection.Focus} {
+	n.Actions = platform.AccessActions(d.u32())
+	for _, v := range [...]*int{&n.Level, &n.PosInSet, &n.SetSize, &n.RowCount, &n.RowIndex,
+		&n.ColCount, &n.ColIndex, &n.RowSpan, &n.ColSpan, &n.Selection.Anchor, &n.Selection.Focus} {
 		*v = int(d.i64())
 	}
-	n.Scroll = platform.AccessScroll{X: d.f32(), Y: d.f32(), MaxX: d.f32(), MaxY: d.f32()}
 	n.HasSelection = d.boolean()
 	for _, id := range [...]*platform.AccessID{&n.LiveRoot, &n.Controls, &n.ActiveDescendant, &n.DescribedBy, &n.ErrorMessage} {
 		*id = platform.AccessID(d.u64())
@@ -305,7 +295,12 @@ func (d *dec) accessNode(n *platform.AccessNode) {
 		n.Style = &platform.AccessTextStyle{Family: d.str(), Size: d.f32(), Weight: int(d.i64()),
 			Italic: d.boolean(), Underline: d.boolean(), Strikethrough: d.boolean(), Color: d.nrgba(), Background: d.nrgba()}
 	}
+	for _, v := range [...]*float32{&n.Scroll.X, &n.Scroll.Y, &n.Scroll.ViewW, &n.Scroll.ViewH, &n.Scroll.ContentW, &n.Scroll.ContentH} {
+		*v = d.f32()
+	}
 	n.Bounds = d.rect()
+	n.Scroller = platform.AccessID(d.u64())
+	n.Origin = d.point()
 	n.Children = d.accessIDs("accessibility children")
 }
 

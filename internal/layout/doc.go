@@ -46,7 +46,9 @@
 // constraints than Flutter's min/max box, so layout uses Taffy's: a request
 // (input) carries known dimensions (sizes the node must take), available
 // space per axis (a definite amount, or a min-content or max-content
-// constraint), the parent size (the percentage basis) and whether the
+// constraint), always for the node's border box: whoever asks takes the
+// node's margins out of it (Taffy's containers differ in who does), the
+// parent size (the percentage basis) and whether the
 // node's own size styles apply; it either computes only a size (an
 // intrinsic or hypothetical size query, which section 9 calls an intrinsic
 // size) or lays the subtree out fully (which positions the children). The
@@ -79,8 +81,15 @@
 // results change, through ancestors cheap to check (ADR-280). A request's
 // parent height resolves only the node's own percentage heights, so it is
 // not part of the request of a node without them: a column whose height
-// changes keeps its items' layouts. CheckFull compares the layouts with a
-// fresh layout (core's TELA_CHECK_LAYOUT).
+// changes keeps its items' layouts. A flex row with room for its items keeps
+// theirs when its width changes (fits.go). CheckFull compares the layouts with
+// a fresh layout (core's TELA_CHECK_LAYOUT).
+//
+// A grid of many items also keeps what it worked out from them: where each
+// is placed, what it asks of its tracks and the sizes these got. When some
+// items change, only those are measured again. The tracks are sized again if
+// one asks for something else, and then only the items of the tracks that
+// moved are laid out (grid_state.go).
 //
 // A relayout boundary is a node whose size cannot depend on its content: a
 // fixed width and height in px and overflow other than visible or clip in
@@ -107,7 +116,8 @@
 // its own children. A fixed box (Style.Fixed) skips the positioned
 // ancestors: its containing block is the nearest ancestor with
 // ContainingBlock, or the root (the viewport), and fixed.go lays it out
-// for any container algorithm. A box of a paragraph's inline content
+// for any container algorithm, also from inside an absolute box that is
+// hoisted itself. A box of a paragraph's inline content
 // (InlineAnchored) is laid out by the block that holds the paragraph: its
 // static position is its place on its line, and a positioned inline
 // element of the paragraph can be its containing block (InlinePlacer,
@@ -116,7 +126,11 @@
 // 10.6.4): the available space and auto margins come from the insets that
 // are set, percentages from the containing block's padding box; an auto
 // width is fit-content, and an auto height is not definite for the box's
-// content.
+// content. Between two insets the box's own justify-self or align-self aligns
+// it, and any other than normal and stretch makes its size fit-content; with
+// none, they align it at its static position (css-position-3 section 4). One
+// that does not fit is moved into the containing block, and safe alignment
+// starts it there.
 //
 // # Rounding
 //
@@ -152,8 +166,11 @@
 //
 //   - A flex container sized under definite available space is
 //     fit-content sized (Taffy sums the flex bases).
-//   - The flex base size alone clamps the intrinsic contributions of items
-//     that do not grow or shrink (Taffy also takes the preferred size).
+//   - Intrinsic main sizes are Blink's: an item of a row counts with its
+//     content contribution within its min and max widths, or with its
+//     hypothetical width when it cannot grow or shrink to it, a scroll
+//     container too (Taffy counts one with its flex base size), and an item
+//     of a column with its hypothetical height.
 //   - An item with an aspect ratio and a definite cross size has the
 //     transferred size as its content size suggestion, which the min and
 //     max cross sizes transferred through the ratio clamp.
@@ -169,9 +186,8 @@
 //     w-full aspect-square items shrinks to fit), a stretched cross size
 //     is used to measure it only when definite, and its hypothetical cross
 //     size follows its used main size. A replaced item without a natural
-//     size (Style.NoNaturalSize) has Chromium's content size suggestion:
-//     the container's inner width in a row, the default object size
-//     fitted to the ratio in a column (ADR-157).
+//     size (Style.NoNaturalSize) has the width there is as its flex base
+//     size and content size suggestion.
 //   - A column item with an aspect ratio, no definite height and an auto
 //     (not definitely stretched) or keyword width is measured at its
 //     fit-content width, which the ratio turns into its flex base size;
@@ -243,9 +259,14 @@
 //     aspect ratio into its minimum contribution. A percentage min size
 //     of an indefinite grid area counts as 0 (its length part for a
 //     calc()) in the minimum contribution, not as auto, as for flex items
-//     (ADR-268).
-//   - Items whose width depends on their height (an aspect ratio and an
-//     auto width) are measured with an estimate of the rows, sized first.
+//     (ADR-268). That contribution is never less than the item's padding
+//     and border, a definite size is within its min and max sizes in it, and
+//     a min-content or max-content one counts whole (Blink).
+//   - An item with an aspect ratio, no size and justify-self other than
+//     stretch has the width that its row's height gives, and its column that
+//     width in the second pass. The container's height is that of its rows
+//     after that pass (Chromium keeps the one of the first, and an item of
+//     an auto column that stretches overflows it).
 //   - Named lines follow CSS Grid 1 section 8.3 (see grid_tracks.go).
 //   - Absolutely positioned children use Tela's containing blocks: a
 //     positioned grid lays them out in their grid area with CSS 2's rules;

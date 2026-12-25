@@ -16,14 +16,14 @@ import (
 
 // film and test over the real windows of tela mcp --attach. film takes the
 // frames the window presents in real time, after an action or not; test
-// writes the acting calls of the session on the app's first window as a
+// writes the acting calls of the session on the app's windows as a
 // telatest test of the package tela dev runs, which mounts the screen
 // headlessly. The attached server lists them after its own tools, in the
 // order of the headless list.
 
 const (
 	attachFilmDesc = `See motion on the real window: take the frame the window presents every few milliseconds of real time over a span, as a contact sheet (a grid of the frames, each captioned with the time it was taken), so a transition, a spring, a Presence exit or a spinner can be judged. With action, the film starts at that action ({"click": "e5"}, {"hover": "e3"}, {"press": "Escape"}, {"fill": {"ref": "e7", "text": "ana"}}, scroll, drag: the arguments of those tools); without it, the window as it is. The clock is the wall's: a frame is taken when its time comes and the window answers, so the times are close to, not exactly, the ones asked, and the motion depends on this machine's speed (the headless server films on the app's own clock). Returns the sheet as an image and, after an action, its result; apng also writes every frame as an animated PNG to that path, in the module of tela dev's package. At most 60 frames (span / every) and 30000 ms. Example: {"span": 600, "every": 50, "action": {"click": "e5"}}`
-	attachTestDesc = `Write the acting calls of this session on the app's first window (click, fill, press, hover, scroll, drag, wait, film actions) as a Go telatest test in the package tela dev runs, then run go vet and the test and report the result. The test mounts the screen headlessly (the package's App, or its Preview or preview), at the window's size and scale, as the person's app was when the recording started: the recording starts when tela dev builds the app, so act from the state of a fresh start for a test that passes. Refs become role and name (with Nth when several elements look alike), waits become app.Advance, and each action is followed by checks of what changed in the snapshot. A file this tool wrote is replaced; any other is refused. Example: {"name": "checkout flow"}`
+	attachTestDesc = `Write the acting calls of this session on the app's windows (click, fill, press, hover, scroll, drag, wait, film actions) as a Go telatest test in the package tela dev runs, then run go vet and the test and report the result. The test mounts the screen headlessly (the package's App, or its Preview or preview), at the window's size and scale, as the person's app was when the recording started: the recording starts when tela dev builds the app, so act from the state of a fresh start for a test that passes. Refs become role and name (with Nth when several elements look alike), another window is app.Window(its title), a window resized or a system gone dark between two actions is replayed, waits become app.Advance, and each action is followed by checks of what changed in the snapshot. A file this tool wrote is replaced; any other is refused. Example: {"name": "checkout flow"}`
 )
 
 func init() {
@@ -266,10 +266,6 @@ func (s *attachSession) toolTest(ctx context.Context, args json.RawMessage) mcpR
 		o.fail("tela dev does not say where its package is (a tela dev of an older Tela): update tela, or use the headless server (tela mcp ./pkg)")
 		return o.result()
 	}
-	if s.rec.interrupted() {
-		o.fail("nothing to write: an action failed part-way, or acted on another window than the app's first, so a test of the app's screen cannot follow the recording. Save a source file (tela dev builds the app again and the recording starts over) and act again, then call test")
-		return o.result()
-	}
 	goBin, err := exec.LookPath("go")
 	if err != nil {
 		o.fail("the go command is not on the PATH: " + err.Error())
@@ -304,7 +300,7 @@ func (s *attachSession) toolTest(ctx context.Context, args json.RawMessage) mcpR
 	if rel, err := filepath.Rel(mod, pkg.Dir); err == nil && rel != "." {
 		arg = "./" + filepath.ToSlash(rel)
 	}
-	st := sessionTest{goBin: goBin, modDir: mod, pkgDir: pkg.Dir, pkgName: pkg.Name, arg: arg, rec: &s.rec, contract: c, hasApp: det.hasApp}
+	st := sessionTest{goBin: goBin, modDir: mod, pkgDir: pkg.Dir, pkgName: pkg.Name, arg: arg, rec: &s.rec, contract: c, hasApp: det.hasApp, partial: true}
 	return writeSessionTest(ctx, &o, st, fn, a.Path)
 }
 

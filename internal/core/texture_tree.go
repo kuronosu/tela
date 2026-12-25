@@ -501,6 +501,7 @@ func (t *Tree) paceTextures() {
 			x.asked = false
 			if !hold && x.mb.pending() == 0 { // hold: a test's frame that does not pace the producers
 				for _, w := range x.waiters {
+					w.unpark()
 					w.ch <- t.tex.paceAt // buffered: each one gets one frame
 				}
 				clear(x.waiters)

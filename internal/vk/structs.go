@@ -677,6 +677,16 @@ type ShaderModuleCreateInfo struct {
 	PCode    *uint32
 }
 
+// PipelineCacheCreateInfo is VkPipelineCacheCreateInfo.
+type PipelineCacheCreateInfo struct {
+	_               structs.HostLayout
+	SType           StructureType
+	PNext           unsafe.Pointer
+	Flags           uint32
+	InitialDataSize uintptr
+	PInitialData    unsafe.Pointer
+}
+
 // DescriptorSetLayoutBinding is VkDescriptorSetLayoutBinding.
 type DescriptorSetLayoutBinding struct {
 	_                  structs.HostLayout

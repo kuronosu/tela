@@ -99,9 +99,9 @@ var ariaRoles = map[string]uint32{
 
 // atspiRole returns the AT-SPI role of n: the frame for the root, a label
 // for a text, else the role of its ARIA role, with Core-AAM's
-// exceptions: a protected text field is a password text, a button with
-// aria-pressed a toggle button and one that opens a menu a push button
-// menu. An unknown role is ROLE_UNKNOWN.
+// exceptions: a form with a name is a landmark, a protected text field a
+// password text, a button with aria-pressed a toggle button and one that
+// opens a menu a push button menu. An unknown role is ROLE_UNKNOWN.
 func atspiRole(n *platform.AccessNode) uint32 {
 	switch n.Kind {
 	case platform.AccessRoot:
@@ -110,6 +110,10 @@ func atspiRole(n *platform.AccessNode) uint32 {
 		return roleLabel
 	}
 	switch n.Role {
+	case "form":
+		if n.Name != "" {
+			return roleLandmark
+		}
 	case "textbox", "searchbox":
 		if n.Has(platform.AccessProtected) {
 			return rolePasswordText
@@ -168,8 +172,8 @@ func rangeWidget(n *platform.AccessNode) bool {
 		return false
 	}
 	switch n.Role {
-	case "slider", "spinbutton", "progressbar", "scrollbar", "meter":
-		return true
+	case "slider", "progressbar", "scrollbar", "meter":
+		return true // a spinbutton may be empty, and CurrentValue has no way to say it
 	}
 	return n.Range.HasNow
 }
@@ -232,10 +236,10 @@ func nodeStates(w *snapshot, v *vnode) stateSet {
 		s.set(stateEnabled)
 		s.set(stateSensitive)
 	}
-	// Hidden nodes are not sent: every node is visible; showing when it
-	// is on the window's content area.
+	// Hidden nodes are not sent: every node is visible; showing when no
+	// scroll container hides it, nor the edge of the window.
 	s.set(stateVisible)
-	if root := w.root(); root != nil && intersects(n.Bounds, root.n.Bounds) {
+	if w.view.tree.Place(n.ID).Shows {
 		s.set(stateShowing)
 	}
 	if n.Has(platform.AccessFocusable) {
@@ -297,6 +301,12 @@ func nodeStates(w *snapshot, v *vnode) stateSet {
 	if n.Has(platform.AccessMultiSelectable) {
 		s.set(stateMultiselectable)
 	}
+	if n.Current != "" && n.Current != "false" {
+		s.set(stateActive)
+	}
+	if n.Role == "progressbar" && !n.Range.HasNow {
+		s.set(stateIndeterminate)
+	}
 	switch n.Orientation {
 	case "horizontal":
 		s.set(stateHorizontal)
@@ -323,18 +333,9 @@ func nodeStates(w *snapshot, v *vnode) stateSet {
 	return s
 }
 
-// intersects reports whether a and b overlap, or a is an empty rectangle
-// inside b.
-func intersects(a, b platform.Rect) bool {
-	if a.W == 0 || a.H == 0 {
-		return a.X >= b.X && a.Y >= b.Y && a.X <= b.X+b.W && a.Y <= b.Y+b.H
-	}
-	return a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H
-}
-
-// nodeAttributes returns the object attributes of n (GetAttributes):
-// what Chromium and Firefox report for the same ARIA data, which Orca
-// reads (xml-roles for landmarks, the container-live family for live
+// nodeAttributes returns the object attributes of n but its place in a table
+// (view.attributes): what Chromium and Firefox report for the same ARIA data,
+// which Orca reads (xml-roles for landmarks, the container-live family for live
 // regions, level, posinset and setsize for items).
 func nodeAttributes(t *platform.AccessTree, n *platform.AccessNode) map[string]string {
 	a := map[string]string{"toolkit": "Tela"}
@@ -342,6 +343,9 @@ func nodeAttributes(t *platform.AccessTree, n *platform.AccessNode) map[string]s
 		return a
 	}
 	a["xml-roles"] = n.Role
+	if n.AutomationID != "" {
+		a["id"] = n.AutomationID
+	}
 	if n.Level > 0 {
 		a["level"] = strconv.Itoa(n.Level)
 	}
@@ -350,12 +354,6 @@ func nodeAttributes(t *platform.AccessTree, n *platform.AccessNode) map[string]s
 	}
 	if n.SetSize > 0 {
 		a["setsize"] = strconv.Itoa(n.SetSize)
-	}
-	if n.RowCount != 0 {
-		a["rowcount"] = strconv.Itoa(n.RowCount)
-	}
-	if n.RowIndex > 0 {
-		a["rowindex"] = strconv.Itoa(n.RowIndex)
 	}
 	if n.Placeholder != "" {
 		a["placeholder-text"] = n.Placeholder

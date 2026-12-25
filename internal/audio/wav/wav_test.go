@@ -482,7 +482,7 @@ func TestRoundTripIntegers(t *testing.T) {
 			if seeker {
 				w = &mf
 			}
-			e, err := NewEncoder(w, d.Format(), tc.bits)
+			e, err := NewEncoder(w, d.Format(), tc.bits, pcm.Tags{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -539,7 +539,7 @@ func TestRoundTripIntegers(t *testing.T) {
 func TestEncoderRounding(t *testing.T) {
 	f := pcm.Format{Rate: 44100, Channels: 1}
 	var mf memFile
-	e, _ := NewEncoder(&mf, f, 16)
+	e, _ := NewEncoder(&mf, f, 16, pcm.Tags{})
 	// beyond full scale clips; NaN is 0; halves round away from zero
 	in := []float32{2, -2, 1, -1, float32(math.NaN()), 0.5 / 32768, -0.5 / 32768, 1.5 / 32768}
 	e.Write(in)
@@ -554,7 +554,7 @@ func TestEncoderRounding(t *testing.T) {
 	}
 	// float passes samples as they are
 	mf = memFile{}
-	e, _ = NewEncoder(&mf, f, 32)
+	e, _ = NewEncoder(&mf, f, 32, pcm.Tags{})
 	e.Write(in[:4])
 	e.Close()
 	d, _ = NewDecoder(bytes.NewReader(mf.b))
@@ -567,13 +567,13 @@ func TestEncoderRounding(t *testing.T) {
 }
 
 func TestEncoderErrors(t *testing.T) {
-	if _, err := NewEncoder(io.Discard, pcm.Format{Rate: 44100, Channels: 2}, 12); err == nil {
+	if _, err := NewEncoder(io.Discard, pcm.Format{Rate: 44100, Channels: 2}, 12, pcm.Tags{}); err == nil {
 		t.Fatal("12 bits accepted")
 	}
-	if _, err := NewEncoder(io.Discard, pcm.Format{Rate: 44100, Channels: 0}, 16); !errors.Is(err, pcm.ErrUnsupported) {
+	if _, err := NewEncoder(io.Discard, pcm.Format{Rate: 44100, Channels: 0}, 16, pcm.Tags{}); !errors.Is(err, pcm.ErrUnsupported) {
 		t.Fatalf("0 channels: %v", err)
 	}
-	e, _ := NewEncoder(io.Discard, pcm.Format{Rate: 44100, Channels: 2}, 16)
+	e, _ := NewEncoder(io.Discard, pcm.Format{Rate: 44100, Channels: 2}, 16, pcm.Tags{})
 	if err := e.Write(make([]float32, 3)); err == nil {
 		t.Fatal("3 samples of 2 channels accepted")
 	}
@@ -612,7 +612,7 @@ func (s *sparse) Seek(off int64, w int) (int64, error) {
 func TestEncoderRF64(t *testing.T) {
 	f := pcm.Format{Rate: 48000, Channels: 2}
 	var s sparse
-	e, err := NewEncoder(&s, f, 32)
+	e, err := NewEncoder(&s, f, 32, pcm.Tags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -750,7 +750,7 @@ func TestEncoderWriters(t *testing.T) {
 	f := pcm.Format{Rate: 8000, Channels: 1}
 	samples := []float32{0, 0.25, -0.5, 0.75}
 	encode := func(w io.Writer) {
-		e, err := NewEncoder(w, f, 16)
+		e, err := NewEncoder(w, f, 16, pcm.Tags{})
 		if err != nil {
 			t.Fatal(err)
 		}

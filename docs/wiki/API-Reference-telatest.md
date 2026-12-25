@@ -6,16 +6,16 @@
 import "github.com/kuronosu/tela/telatest"
 ```
 
-This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela/telatest). For guides and examples, start at the [wiki home](Home).
+This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela/telatest). For guides and examples, start at the [guides](Home).
 
 ## Index
 
 - [Overview](#overview)
 - [Constants](#constants)
 - [Variables](#variables)
-- [Functions](#functions): [`AccentColor`](#func-accentcolor) · [`Active`](#func-active) · [`ActiveDescendant`](#func-activedescendant) · [`AllowDev`](#func-allowdev) · [`Allowed`](#func-allowed) · [`AlwaysOnTop`](#func-alwaysontop) · [`AppID`](#func-appid) · [`AriaSnapshot`](#func-ariasnapshot) · [`Backdrop`](#func-backdrop) · [`ByClass`](#func-byclass) · [`ByRole`](#func-byrole) · [`ByTestID`](#func-bytestid) · [`ByText`](#func-bytext) · [`Carrying`](#func-carrying) · [`CheckDamage`](#func-checkdamage) · [`Checked`](#func-checked) · [`ClassAliases`](#func-classaliases) · [`ClassicScrollbars`](#func-classicscrollbars) · [`ClientDecorations`](#func-clientdecorations) · [`ColorScheme`](#func-colorscheme) · [`Controls`](#func-controls) · [`Current`](#func-current) · [`Dark`](#func-dark) · [`Debug`](#func-debug) · [`DebugClock`](#func-debugclock) · [`Delay`](#func-delay) · [`Dev`](#func-dev) · [`DisableRules`](#func-disablerules) · [`Disabled`](#func-disabled) · [`DragFiles`](#func-dragfiles) · [`DragHTML`](#func-draghtml) · [`DragPNG`](#func-dragpng) · [`DragText`](#func-dragtext) · [`DragType`](#func-dragtype) · [`EdgeToEdge`](#func-edgetoedge) · [`Exact`](#func-exact) · [`Exclude`](#func-exclude) · [`Expanded`](#func-expanded) · [`FixedSize`](#func-fixedsize) · [`Focused`](#func-focused) · [`Fonts`](#func-fonts) · [`Frameless`](#func-frameless) · [`FromApp`](#func-fromapp) · [`Fullscreen`](#func-fullscreen) · [`HasClass`](#func-hasclass) · [`HasName`](#func-hasname) · [`HasPopup`](#func-haspopup) · [`HasRange`](#func-hasrange) · [`HasText`](#func-hastext) · [`HasValue`](#func-hasvalue) · [`Hidden`](#func-hidden) · [`HighContrast`](#func-highcontrast) · [`Hyphenation`](#func-hyphenation) · [`Icon`](#func-icon) · [`InstantScroll`](#func-instantscroll) · [`Instrument`](#func-instrument) · [`Invalid`](#func-invalid) · [`LayoutJSON`](#func-layoutjson) · [`MaxSize`](#func-maxsize) · [`Maximized`](#func-maximized) · [`MinSize`](#func-minsize) · [`Minimized`](#func-minimized) · [`Modifiers`](#func-modifiers) · [`Monitors`](#func-monitors) · [`Mount`](#func-mount) · [`MountApp`](#func-mountapp) · [`MountFunc`](#func-mountfunc) · [`MouseBack`](#func-mouseback) · [`MouseForward`](#func-mouseforward) · [`NewFakeFence`](#func-newfakefence) · [`NewFakeTextureDevice`](#func-newfaketexturedevice) · [`NoActiveDescendant`](#func-noactivedescendant) · [`NoCompositing`](#func-nocompositing) · [`NoDev`](#func-nodev) · [`NoServerDecorations`](#func-noserverdecorations) · [`NoSettle`](#func-nosettle) · [`OnClose`](#func-onclose) · [`OnQuit`](#func-onquit) · [`OpenPage`](#func-openpage) · [`Placement`](#func-placement) · [`PlatformKeys`](#func-platformkeys) · [`PreferNativeMenus`](#func-prefernativemenus) · [`Pressed`](#func-pressed) · [`ReducedMotion`](#func-reducedmotion) · [`Render`](#func-render) · [`Right`](#func-right) · [`RootClass`](#func-rootclass) · [`Rules`](#func-rules) · [`Scale`](#func-scale) · [`Screen`](#func-screen) · [`Selected`](#func-selected) · [`SiteJSON`](#func-sitejson) · [`Size`](#func-size) · [`Sort`](#func-sort) · [`StartHidden`](#func-starthidden) · [`StartLaunch`](#func-startlaunch) · [`Steps`](#func-steps) · [`TempDesktopDirs`](#func-tempdesktopdirs) · [`TextScale`](#func-textscale) · [`Theme`](#func-theme) · [`ThemeTransitions`](#func-themetransitions) · [`Timeout`](#func-timeout) · [`Title`](#func-title) · [`TitleBar`](#func-titlebar) · [`TitleBarControls`](#func-titlebarcontrols) · [`TitleBarOverlay`](#func-titlebaroverlay) · [`Tolerance`](#func-tolerance) · [`Transparent`](#func-transparent) · [`URL`](#func-url) · [`WithAudioDevices`](#func-withaudiodevices) · [`WithCameras`](#func-withcameras) · [`WithInsets`](#func-withinsets) · [`WithRules`](#func-withrules) · [`WithTags`](#func-withtags) · [`WithTextureDevice`](#func-withtexturedevice) · [`WithUnsupported`](#func-withunsupported)
+- [Functions](#functions): [`AccentColor`](#func-accentcolor) · [`Active`](#func-active) · [`ActiveDescendant`](#func-activedescendant) · [`AllowDev`](#func-allowdev) · [`Allowed`](#func-allowed) · [`AlwaysOnTop`](#func-alwaysontop) · [`AppID`](#func-appid) · [`AriaSnapshot`](#func-ariasnapshot) · [`Backdrop`](#func-backdrop) · [`ByClass`](#func-byclass) · [`ByRole`](#func-byrole) · [`ByTestID`](#func-bytestid) · [`ByText`](#func-bytext) · [`Carrying`](#func-carrying) · [`CheckDamage`](#func-checkdamage) · [`Checked`](#func-checked) · [`ClassAliases`](#func-classaliases) · [`ClassicScrollbars`](#func-classicscrollbars) · [`ClientDecorations`](#func-clientdecorations) · [`CoarsePointer`](#func-coarsepointer) · [`ColorScheme`](#func-colorscheme) · [`Controls`](#func-controls) · [`Current`](#func-current) · [`Dark`](#func-dark) · [`Debug`](#func-debug) · [`DebugClock`](#func-debugclock) · [`Delay`](#func-delay) · [`Dev`](#func-dev) · [`DisableRules`](#func-disablerules) · [`Disabled`](#func-disabled) · [`DragFiles`](#func-dragfiles) · [`DragHTML`](#func-draghtml) · [`DragPNG`](#func-dragpng) · [`DragText`](#func-dragtext) · [`DragType`](#func-dragtype) · [`EdgeToEdge`](#func-edgetoedge) · [`Exact`](#func-exact) · [`Exclude`](#func-exclude) · [`Expanded`](#func-expanded) · [`FixedSize`](#func-fixedsize) · [`Focused`](#func-focused) · [`Fonts`](#func-fonts) · [`Frameless`](#func-frameless) · [`FromApp`](#func-fromapp) · [`Fullscreen`](#func-fullscreen) · [`HasClass`](#func-hasclass) · [`HasName`](#func-hasname) · [`HasPopup`](#func-haspopup) · [`HasRange`](#func-hasrange) · [`HasText`](#func-hastext) · [`HasValue`](#func-hasvalue) · [`Hidden`](#func-hidden) · [`HighContrast`](#func-highcontrast) · [`Hyphenation`](#func-hyphenation) · [`Icon`](#func-icon) · [`InstantScroll`](#func-instantscroll) · [`Instrument`](#func-instrument) · [`Invalid`](#func-invalid) · [`LayoutJSON`](#func-layoutjson) · [`MaxSize`](#func-maxsize) · [`Maximized`](#func-maximized) · [`MinSize`](#func-minsize) · [`Minimized`](#func-minimized) · [`Modifiers`](#func-modifiers) · [`Monitors`](#func-monitors) · [`Mount`](#func-mount) · [`MountApp`](#func-mountapp) · [`MountFunc`](#func-mountfunc) · [`MouseBack`](#func-mouseback) · [`MouseForward`](#func-mouseforward) · [`NewFakeFence`](#func-newfakefence) · [`NewFakeTextureDevice`](#func-newfaketexturedevice) · [`NoActiveDescendant`](#func-noactivedescendant) · [`NoCompositing`](#func-nocompositing) · [`NoDev`](#func-nodev) · [`NoServerDecorations`](#func-noserverdecorations) · [`NoSettle`](#func-nosettle) · [`OnClose`](#func-onclose) · [`OnQuit`](#func-onquit) · [`OpenPage`](#func-openpage) · [`Placement`](#func-placement) · [`PlatformKeys`](#func-platformkeys) · [`PreferNativeMenus`](#func-prefernativemenus) · [`Pressed`](#func-pressed) · [`ReducedMotion`](#func-reducedmotion) · [`Render`](#func-render) · [`Right`](#func-right) · [`RootClass`](#func-rootclass) · [`Rules`](#func-rules) · [`Scale`](#func-scale) · [`Screen`](#func-screen) · [`Selected`](#func-selected) · [`SiteJSON`](#func-sitejson) · [`Size`](#func-size) · [`Sort`](#func-sort) · [`StartHidden`](#func-starthidden) · [`StartLaunch`](#func-startlaunch) · [`Steps`](#func-steps) · [`TempDesktopDirs`](#func-tempdesktopdirs) · [`TextScale`](#func-textscale) · [`Theme`](#func-theme) · [`ThemeTransitions`](#func-themetransitions) · [`Timeout`](#func-timeout) · [`Title`](#func-title) · [`TitleBar`](#func-titlebar) · [`TitleBarControls`](#func-titlebarcontrols) · [`TitleBarOverlay`](#func-titlebaroverlay) · [`Tolerance`](#func-tolerance) · [`Transparent`](#func-transparent) · [`URL`](#func-url) · [`WithAudioDevices`](#func-withaudiodevices) · [`WithCameras`](#func-withcameras) · [`WithInsets`](#func-withinsets) · [`WithRules`](#func-withrules) · [`WithTags`](#func-withtags) · [`WithTextureDevice`](#func-withtexturedevice) · [`WithUnsupported`](#func-withunsupported)
 - [Types](#types)
-  - [`type App`](#type-app): [`Mount`](#func-mount) · [`MountApp`](#func-mountapp) · [`MountFunc`](#func-mountfunc) · [`ActiveDrag`](#func-app-activedrag) · [`Advance`](#func-app-advance) · [`AnswerFileDialog`](#func-app-answerfiledialog) · [`AnswerMessage`](#func-app-answermessage) · [`AnswerPrintDialog`](#func-app-answerprintdialog) · [`AnswerShare`](#func-app-answershare) · [`AppMenuBar`](#func-app-appmenubar) · [`AppMenuItems`](#func-app-appmenuitems) · [`AriaGolden`](#func-app-ariagolden) · [`AriaSnapshot`](#func-app-ariasnapshot) · [`AriaSnapshotNodes`](#func-app-ariasnapshotnodes) · [`AriaSnapshotSources`](#func-app-ariasnapshotsources) · [`AskForFileDefaults`](#func-app-askforfiledefaults) · [`Audio`](#func-app-audio) · [`Audit`](#func-app-audit) · [`Backdrop`](#func-app-backdrop) · [`BackendStrings`](#func-app-backendstrings) · [`Badge`](#func-app-badge) · [`Blocked`](#func-app-blocked) · [`BlockedBy`](#func-app-blockedby) · [`Blocks`](#func-app-blocks) · [`Bounds`](#func-app-bounds) · [`BringToFront`](#func-app-bringtofront) · [`BrowserBack`](#func-app-browserback) · [`BrowserForward`](#func-app-browserforward) · [`Camera`](#func-app-camera) · [`CancelDrag`](#func-app-canceldrag) · [`CaptionDrags`](#func-app-captiondrags) · [`ChooseAppMenuItem`](#func-app-chooseappmenuitem) · [`ChooseMenuItem`](#func-app-choosemenuitem) · [`ChoosePopupItem`](#func-app-choosepopupitem) · [`ClearAccentColor`](#func-app-clearaccentcolor) · [`Click`](#func-app-click) · [`ClickAt`](#func-app-clickat) · [`ClickNotification`](#func-app-clicknotification) · [`ClickNotificationAction`](#func-app-clicknotificationaction) · [`ClickTray`](#func-app-clicktray) · [`ClickTrayItem`](#func-app-clicktrayitem) · [`Clipboard`](#func-app-clipboard) · [`Close`](#func-app-close) · [`Closed`](#func-app-closed) · [`ComponentOf`](#func-app-componentof) · [`Components`](#func-app-components) · [`Count`](#func-app-count) · [`Cursor`](#func-app-cursor) · [`DefaultsAsked`](#func-app-defaultsasked) · [`DismissNotification`](#func-app-dismissnotification) · [`DismissPopupMenu`](#func-app-dismisspopupmenu) · [`Document`](#func-app-document) · [`DoubleClick`](#func-app-doubleclick) · [`Drag`](#func-app-drag) · [`DragBy`](#func-app-dragby) · [`DragFromTo`](#func-app-dragfromto) · [`DragTo`](#func-app-dragto) · [`DragToWindow`](#func-app-dragtowindow) · [`DropData`](#func-app-dropdata) · [`DropFiles`](#func-app-dropfiles) · [`DropOn`](#func-app-dropon) · [`DropOutside`](#func-app-dropoutside) · [`Expect`](#func-app-expect) · [`ExpectAccessible`](#func-app-expectaccessible) · [`ExpectAria`](#func-app-expectaria) · [`ExpectClosed`](#func-app-expectclosed) · [`ExpectCount`](#func-app-expectcount) · [`ExpectFocused`](#func-app-expectfocused) · [`ExpectIdle`](#func-app-expectidle) · [`ExpectNoText`](#func-app-expectnotext) · [`ExpectNoWindow`](#func-app-expectnowindow) · [`ExpectQuit`](#func-app-expectquit) · [`ExpectReleases`](#func-app-expectreleases) · [`ExpectRole`](#func-app-expectrole) · [`ExpectRunning`](#func-app-expectrunning) · [`ExpectText`](#func-app-expecttext) · [`ExpectTitle`](#func-app-expecttitle) · [`ExpectValue`](#func-app-expectvalue) · [`ExpectWindowCount`](#func-app-expectwindowcount) · [`ExpectWindowState`](#func-app-expectwindowstate) · [`FailLocation`](#func-app-faillocation) · [`FailSecrets`](#func-app-failsecrets) · [`FailShortcuts`](#func-app-failshortcuts) · [`FailSurfaces`](#func-app-failsurfaces) · [`FailTrash`](#func-app-failtrash) · [`FileDialogs`](#func-app-filedialogs) · [`Fill`](#func-app-fill) · [`Film`](#func-app-film) · [`Finger`](#func-app-finger) · [`Focus`](#func-app-focus) · [`Frames`](#func-app-frames) · [`GlobalShortcuts`](#func-app-globalshortcuts) · [`Golden`](#func-app-golden) · [`GoldenPages`](#func-app-goldenpages) · [`GoldenScales`](#func-app-goldenscales) · [`HasQuit`](#func-app-hasquit) · [`HitAt`](#func-app-hitat) · [`HitRegions`](#func-app-hitregions) · [`HoldAppEntry`](#func-app-holdappentry) · [`HoldAssociation`](#func-app-holdassociation) · [`Hover`](#func-app-hover) · [`HoverDrag`](#func-app-hoverdrag) · [`InjectLaunch`](#func-app-injectlaunch) · [`KeepsAwake`](#func-app-keepsawake) · [`LastWindow`](#func-app-lastwindow) · [`LayoutJSON`](#func-app-layoutjson) · [`LayoutJSONOf`](#func-app-layoutjsonof) · [`LeaveDrag`](#func-app-leavedrag) · [`LocationRequests`](#func-app-locationrequests) · [`LongPress`](#func-app-longpress) · [`MainWindow`](#func-app-mainwindow) · [`Maximize`](#func-app-maximize) · [`Measure`](#func-app-measure) · [`MediaSession`](#func-app-mediasession) · [`MenuBar`](#func-app-menubar) · [`MessageBoxes`](#func-app-messageboxes) · [`Minimize`](#func-app-minimize) · [`Modal`](#func-app-modal) · [`MouseDown`](#func-app-mousedown) · [`MouseMove`](#func-app-mousemove) · [`MouseUp`](#func-app-mouseup) · [`MoveWindow`](#func-app-movewindow) · [`NodeLocator`](#func-app-nodelocator) · [`NodeOf`](#func-app-nodeof) · [`Notifications`](#func-app-notifications) · [`Now`](#func-app-now) · [`OpenedURLs`](#func-app-openedurls) · [`PDF`](#func-app-pdf) · [`Pages`](#func-app-pages) · [`Parent`](#func-app-parent) · [`Pending`](#func-app-pending) · [`PinchAt`](#func-app-pinchat) · [`PixelAt`](#func-app-pixelat) · [`Placement`](#func-app-placement) · [`PopupMenus`](#func-app-popupmenus) · [`Press`](#func-app-press) · [`PressShortcut`](#func-app-pressshortcut) · [`PrintDialogPage`](#func-app-printdialogpage) · [`PrintDialogs`](#func-app-printdialogs) · [`RecentDocuments`](#func-app-recentdocuments) · [`RegisteredApps`](#func-app-registeredapps) · [`Registrations`](#func-app-registrations) · [`ReleaseShortcut`](#func-app-releaseshortcut) · [`RequestClose`](#func-app-requestclose) · [`RequestQuit`](#func-app-requestquit) · [`Resize`](#func-app-resize) · [`ResizeStarts`](#func-app-resizestarts) · [`Restore`](#func-app-restore) · [`RunTask`](#func-app-runtask) · [`Screenshot`](#func-app-screenshot) · [`Scroll`](#func-app-scroll) · [`ScrollAt`](#func-app-scrollat) · [`Scrollables`](#func-app-scrollables) · [`SeekMedia`](#func-app-seekmedia) · [`SelectedText`](#func-app-selectedtext) · [`SendMediaAction`](#func-app-sendmediaaction) · [`SetAccentColor`](#func-app-setaccentcolor) · [`SetClipboard`](#func-app-setclipboard) · [`SetCompositing`](#func-app-setcompositing) · [`SetDarkMode`](#func-app-setdarkmode) · [`SetDefaultHandler`](#func-app-setdefaulthandler) · [`SetFullscreen`](#func-app-setfullscreen) · [`SetHighContrast`](#func-app-sethighcontrast) · [`SetInsets`](#func-app-setinsets) · [`SetLocation`](#func-app-setlocation) · [`SetMediaVolume`](#func-app-setmediavolume) · [`SetOnline`](#func-app-setonline) · [`SetReducedMotion`](#func-app-setreducedmotion) · [`SetScale`](#func-app-setscale) · [`SetShortcutStatus`](#func-app-setshortcutstatus) · [`SetShortcutUnassigned`](#func-app-setshortcutunassigned) · [`SetStartsAtLogin`](#func-app-setstartsatlogin) · [`SetStoredSecret`](#func-app-setstoredsecret) · [`SetTextScale`](#func-app-settextscale) · [`SetTitleBarControls`](#func-app-settitlebarcontrols) · [`ShareSheets`](#func-app-sharesheets) · [`StartDrag`](#func-app-startdrag) · [`StartsAtLogin`](#func-app-startsatlogin) · [`Stats`](#func-app-stats) · [`StepTexture`](#func-app-steptexture) · [`StoredSecret`](#func-app-storedsecret) · [`SubmitTexture`](#func-app-submittexture) · [`SubmitTextureYUV`](#func-app-submittextureyuv) · [`TakesInput`](#func-app-takesinput) · [`Tap`](#func-app-tap) · [`Tasks`](#func-app-tasks) · [`TestIDOf`](#func-app-testidof) · [`Texture`](#func-app-texture) · [`TextureSize`](#func-app-texturesize) · [`TextureStats`](#func-app-texturestats) · [`Title`](#func-app-title) · [`TitleBar`](#func-app-titlebar) · [`TouchpadPinchAt`](#func-app-touchpadpinchat) · [`Trashed`](#func-app-trashed) · [`Tray`](#func-app-tray) · [`Trays`](#func-app-trays) · [`Type`](#func-app-type) · [`URL`](#func-app-url) · [`Unmaximize`](#func-app-unmaximize) · [`UnsavedChanges`](#func-app-unsavedchanges) · [`Unsupported`](#func-app-unsupported) · [`WaitFor`](#func-app-waitfor) · [`WaitForWindow`](#func-app-waitforwindow) · [`Window`](#func-app-window) · [`WindowAt`](#func-app-windowat) · [`WindowMenus`](#func-app-windowmenus) · [`WindowSize`](#func-app-windowsize) · [`WindowState`](#func-app-windowstate) · [`Windows`](#func-app-windows)
+  - [`type App`](#type-app): [`Mount`](#func-mount) · [`MountApp`](#func-mountapp) · [`MountFunc`](#func-mountfunc) · [`ActiveDrag`](#func-app-activedrag) · [`Advance`](#func-app-advance) · [`AnswerFileDialog`](#func-app-answerfiledialog) · [`AnswerMessage`](#func-app-answermessage) · [`AnswerPrintDialog`](#func-app-answerprintdialog) · [`AnswerShare`](#func-app-answershare) · [`AppMenuBar`](#func-app-appmenubar) · [`AppMenuItems`](#func-app-appmenuitems) · [`AriaGolden`](#func-app-ariagolden) · [`AriaSnapshot`](#func-app-ariasnapshot) · [`AriaSnapshotNodes`](#func-app-ariasnapshotnodes) · [`AriaSnapshotSources`](#func-app-ariasnapshotsources) · [`AskForFileDefaults`](#func-app-askforfiledefaults) · [`Audio`](#func-app-audio) · [`Audit`](#func-app-audit) · [`Backdrop`](#func-app-backdrop) · [`BackendStrings`](#func-app-backendstrings) · [`Badge`](#func-app-badge) · [`Blocked`](#func-app-blocked) · [`BlockedBy`](#func-app-blockedby) · [`Blocks`](#func-app-blocks) · [`Bounds`](#func-app-bounds) · [`BringToFront`](#func-app-bringtofront) · [`BrowserBack`](#func-app-browserback) · [`BrowserForward`](#func-app-browserforward) · [`Camera`](#func-app-camera) · [`CancelDrag`](#func-app-canceldrag) · [`CaptionDrags`](#func-app-captiondrags) · [`ChooseAppMenuItem`](#func-app-chooseappmenuitem) · [`ChooseMenuItem`](#func-app-choosemenuitem) · [`ChoosePopupItem`](#func-app-choosepopupitem) · [`ClearAccentColor`](#func-app-clearaccentcolor) · [`Click`](#func-app-click) · [`ClickAt`](#func-app-clickat) · [`ClickNotification`](#func-app-clicknotification) · [`ClickNotificationAction`](#func-app-clicknotificationaction) · [`ClickTray`](#func-app-clicktray) · [`ClickTrayItem`](#func-app-clicktrayitem) · [`Clipboard`](#func-app-clipboard) · [`Close`](#func-app-close) · [`Closed`](#func-app-closed) · [`ComponentOf`](#func-app-componentof) · [`Components`](#func-app-components) · [`ConnectGamepad`](#func-app-connectgamepad) · [`Count`](#func-app-count) · [`Cursor`](#func-app-cursor) · [`DefaultsAsked`](#func-app-defaultsasked) · [`DismissNotification`](#func-app-dismissnotification) · [`DismissPopupMenu`](#func-app-dismisspopupmenu) · [`Document`](#func-app-document) · [`DoubleClick`](#func-app-doubleclick) · [`Drag`](#func-app-drag) · [`DragBy`](#func-app-dragby) · [`DragFromTo`](#func-app-dragfromto) · [`DragTo`](#func-app-dragto) · [`DragToWindow`](#func-app-dragtowindow) · [`DropData`](#func-app-dropdata) · [`DropFiles`](#func-app-dropfiles) · [`DropOn`](#func-app-dropon) · [`DropOutside`](#func-app-dropoutside) · [`Expect`](#func-app-expect) · [`ExpectAccessible`](#func-app-expectaccessible) · [`ExpectAria`](#func-app-expectaria) · [`ExpectClosed`](#func-app-expectclosed) · [`ExpectCount`](#func-app-expectcount) · [`ExpectFocused`](#func-app-expectfocused) · [`ExpectIdle`](#func-app-expectidle) · [`ExpectNoText`](#func-app-expectnotext) · [`ExpectNoWindow`](#func-app-expectnowindow) · [`ExpectQuit`](#func-app-expectquit) · [`ExpectReleases`](#func-app-expectreleases) · [`ExpectRole`](#func-app-expectrole) · [`ExpectRunning`](#func-app-expectrunning) · [`ExpectText`](#func-app-expecttext) · [`ExpectTitle`](#func-app-expecttitle) · [`ExpectValue`](#func-app-expectvalue) · [`ExpectWindowCount`](#func-app-expectwindowcount) · [`ExpectWindowState`](#func-app-expectwindowstate) · [`FailLocation`](#func-app-faillocation) · [`FailSecrets`](#func-app-failsecrets) · [`FailShortcuts`](#func-app-failshortcuts) · [`FailSurfaces`](#func-app-failsurfaces) · [`FailTrash`](#func-app-failtrash) · [`FileDialogs`](#func-app-filedialogs) · [`Fill`](#func-app-fill) · [`Film`](#func-app-film) · [`Finger`](#func-app-finger) · [`Focus`](#func-app-focus) · [`Frames`](#func-app-frames) · [`GlobalShortcuts`](#func-app-globalshortcuts) · [`Golden`](#func-app-golden) · [`GoldenPages`](#func-app-goldenpages) · [`GoldenScales`](#func-app-goldenscales) · [`HasQuit`](#func-app-hasquit) · [`HitAt`](#func-app-hitat) · [`HitRegions`](#func-app-hitregions) · [`HoldAppEntry`](#func-app-holdappentry) · [`HoldAssociation`](#func-app-holdassociation) · [`Hover`](#func-app-hover) · [`HoverDrag`](#func-app-hoverdrag) · [`InjectLaunch`](#func-app-injectlaunch) · [`KeepsAwake`](#func-app-keepsawake) · [`KeyDown`](#func-app-keydown) · [`KeyUp`](#func-app-keyup) · [`LastWindow`](#func-app-lastwindow) · [`LayoutJSON`](#func-app-layoutjson) · [`LayoutJSONOf`](#func-app-layoutjsonof) · [`LeaveDrag`](#func-app-leavedrag) · [`LocationRequests`](#func-app-locationrequests) · [`LongPress`](#func-app-longpress) · [`MainWindow`](#func-app-mainwindow) · [`Maximize`](#func-app-maximize) · [`Measure`](#func-app-measure) · [`MediaSession`](#func-app-mediasession) · [`MenuBar`](#func-app-menubar) · [`MessageBoxes`](#func-app-messageboxes) · [`Minimize`](#func-app-minimize) · [`Modal`](#func-app-modal) · [`MouseDown`](#func-app-mousedown) · [`MouseMove`](#func-app-mousemove) · [`MouseMoveBy`](#func-app-mousemoveby) · [`MouseUp`](#func-app-mouseup) · [`MoveWindow`](#func-app-movewindow) · [`NodeLocator`](#func-app-nodelocator) · [`NodeOf`](#func-app-nodeof) · [`Notifications`](#func-app-notifications) · [`Now`](#func-app-now) · [`OpenedURLs`](#func-app-openedurls) · [`PDF`](#func-app-pdf) · [`Pages`](#func-app-pages) · [`Parent`](#func-app-parent) · [`Pending`](#func-app-pending) · [`PinchAt`](#func-app-pinchat) · [`PixelAt`](#func-app-pixelat) · [`Placement`](#func-app-placement) · [`PopupMenus`](#func-app-popupmenus) · [`Press`](#func-app-press) · [`PressShortcut`](#func-app-pressshortcut) · [`PrimarySelection`](#func-app-primaryselection) · [`PrintDialogPage`](#func-app-printdialogpage) · [`PrintDialogs`](#func-app-printdialogs) · [`RecentDocuments`](#func-app-recentdocuments) · [`RefusePointerLock`](#func-app-refusepointerlock) · [`RegisteredApps`](#func-app-registeredapps) · [`Registrations`](#func-app-registrations) · [`ReleaseShortcut`](#func-app-releaseshortcut) · [`RequestClose`](#func-app-requestclose) · [`RequestQuit`](#func-app-requestquit) · [`Resize`](#func-app-resize) · [`ResizeStarts`](#func-app-resizestarts) · [`Restore`](#func-app-restore) · [`RunTask`](#func-app-runtask) · [`Screenshot`](#func-app-screenshot) · [`Scroll`](#func-app-scroll) · [`ScrollAt`](#func-app-scrollat) · [`Scrollables`](#func-app-scrollables) · [`SeekMedia`](#func-app-seekmedia) · [`SelectedText`](#func-app-selectedtext) · [`SendMediaAction`](#func-app-sendmediaaction) · [`SetAccentColor`](#func-app-setaccentcolor) · [`SetAccessKeyCues`](#func-app-setaccesskeycues) · [`SetClipboard`](#func-app-setclipboard) · [`SetCoarsePointer`](#func-app-setcoarsepointer) · [`SetCompositing`](#func-app-setcompositing) · [`SetDarkMode`](#func-app-setdarkmode) · [`SetDefaultHandler`](#func-app-setdefaulthandler) · [`SetFullscreen`](#func-app-setfullscreen) · [`SetHighContrast`](#func-app-sethighcontrast) · [`SetInsets`](#func-app-setinsets) · [`SetLocation`](#func-app-setlocation) · [`SetMediaRepeat`](#func-app-setmediarepeat) · [`SetMediaShuffle`](#func-app-setmediashuffle) · [`SetMediaVolume`](#func-app-setmediavolume) · [`SetOnline`](#func-app-setonline) · [`SetReducedMotion`](#func-app-setreducedmotion) · [`SetScale`](#func-app-setscale) · [`SetShortcutStatus`](#func-app-setshortcutstatus) · [`SetShortcutUnassigned`](#func-app-setshortcutunassigned) · [`SetStartsAtLogin`](#func-app-setstartsatlogin) · [`SetStoredSecret`](#func-app-setstoredsecret) · [`SetTextScale`](#func-app-settextscale) · [`SetTitleBarControls`](#func-app-settitlebarcontrols) · [`ShareSheets`](#func-app-sharesheets) · [`StartDrag`](#func-app-startdrag) · [`StartsAtLogin`](#func-app-startsatlogin) · [`Stats`](#func-app-stats) · [`StepTexture`](#func-app-steptexture) · [`StoredSecret`](#func-app-storedsecret) · [`SubmitTexture`](#func-app-submittexture) · [`SubmitTextureYUV`](#func-app-submittextureyuv) · [`TakesInput`](#func-app-takesinput) · [`Tap`](#func-app-tap) · [`Tasks`](#func-app-tasks) · [`TestIDOf`](#func-app-testidof) · [`Texture`](#func-app-texture) · [`TextureSize`](#func-app-texturesize) · [`TextureStats`](#func-app-texturestats) · [`Title`](#func-app-title) · [`TitleBar`](#func-app-titlebar) · [`TouchpadPinchAt`](#func-app-touchpadpinchat) · [`Trashed`](#func-app-trashed) · [`Tray`](#func-app-tray) · [`Trays`](#func-app-trays) · [`Type`](#func-app-type) · [`URL`](#func-app-url) · [`Unmaximize`](#func-app-unmaximize) · [`UnsavedChanges`](#func-app-unsavedchanges) · [`Unsupported`](#func-app-unsupported) · [`WaitFor`](#func-app-waitfor) · [`WaitForWindow`](#func-app-waitforwindow) · [`Window`](#func-app-window) · [`WindowAt`](#func-app-windowat) · [`WindowMenus`](#func-app-windowmenus) · [`WindowSize`](#func-app-windowsize) · [`WindowState`](#func-app-windowstate) · [`Windows`](#func-app-windows)
   - [`type Audio`](#type-audio): [`AddDevice`](#func-audio-adddevice) · [`DenyMicrophone`](#func-audio-denymicrophone) · [`Devices`](#func-audio-devices) · [`RemoveDevice`](#func-audio-removedevice) · [`SetDefaultDevice`](#func-audio-setdefaultdevice) · [`Sounds`](#func-audio-sounds) · [`Speak`](#func-audio-speak)
   - [`type AudioDevice`](#type-audiodevice)
   - [`type AudioFormat`](#type-audioformat): [`Check`](#func-format-check) · [`Duration`](#func-format-duration) · [`Frames`](#func-format-frames)
@@ -37,6 +37,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type FilterOption`](#type-filteroption): [`HasClass`](#func-hasclass) · [`HasText`](#func-hastext)
   - [`type Finger`](#type-finger): [`Cancel`](#func-finger-cancel) · [`Down`](#func-finger-down) · [`Move`](#func-finger-move) · [`Up`](#func-finger-up)
   - [`type Frame`](#type-frame)
+  - [`type Gamepad`](#type-gamepad): [`Disconnect`](#func-gamepad-disconnect) · [`Down`](#func-gamepad-down) · [`LeftStick`](#func-gamepad-leftstick) · [`Press`](#func-gamepad-press) · [`RightStick`](#func-gamepad-rightstick) · [`Rumbling`](#func-gamepad-rumbling) · [`Triggers`](#func-gamepad-triggers) · [`Up`](#func-gamepad-up)
   - [`type GlobalShortcut`](#type-globalshortcut)
   - [`type GoldenOption`](#type-goldenoption): [`Tolerance`](#func-tolerance)
   - [`type HitKind`](#type-hitkind): [`String`](#func-hitkind-string)
@@ -49,7 +50,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type MessageBox`](#type-messagebox)
   - [`type ModifiersOption`](#type-modifiersoption): [`Modifiers`](#func-modifiers)
   - [`type Notification`](#type-notification)
-  - [`type Option`](#type-option): [`AccentColor`](#func-accentcolor) · [`AllowDev`](#func-allowdev) · [`AlwaysOnTop`](#func-alwaysontop) · [`AppID`](#func-appid) · [`Backdrop`](#func-backdrop) · [`CheckDamage`](#func-checkdamage) · [`ClassAliases`](#func-classaliases) · [`ClassicScrollbars`](#func-classicscrollbars) · [`ColorScheme`](#func-colorscheme) · [`Dark`](#func-dark) · [`Debug`](#func-debug) · [`DebugClock`](#func-debugclock) · [`Dev`](#func-dev) · [`EdgeToEdge`](#func-edgetoedge) · [`FixedSize`](#func-fixedsize) · [`Fonts`](#func-fonts) · [`Frameless`](#func-frameless) · [`FromApp`](#func-fromapp) · [`HighContrast`](#func-highcontrast) · [`Hyphenation`](#func-hyphenation) · [`Icon`](#func-icon) · [`InstantScroll`](#func-instantscroll) · [`Instrument`](#func-instrument) · [`MaxSize`](#func-maxsize) · [`MinSize`](#func-minsize) · [`Monitors`](#func-monitors) · [`NoCompositing`](#func-nocompositing) · [`NoDev`](#func-nodev) · [`NoServerDecorations`](#func-noserverdecorations) · [`NoSettle`](#func-nosettle) · [`OnClose`](#func-onclose) · [`OnQuit`](#func-onquit) · [`Placement`](#func-placement) · [`PlatformKeys`](#func-platformkeys) · [`PreferNativeMenus`](#func-prefernativemenus) · [`ReducedMotion`](#func-reducedmotion) · [`RootClass`](#func-rootclass) · [`Scale`](#func-scale) · [`Screen`](#func-screen) · [`Size`](#func-size) · [`StartHidden`](#func-starthidden) · [`StartLaunch`](#func-startlaunch) · [`TextScale`](#func-textscale) · [`Theme`](#func-theme) · [`ThemeTransitions`](#func-themetransitions) · [`Timeout`](#func-timeout) · [`Title`](#func-title) · [`TitleBar`](#func-titlebar) · [`TitleBarControls`](#func-titlebarcontrols) · [`TitleBarOverlay`](#func-titlebaroverlay) · [`Transparent`](#func-transparent) · [`URL`](#func-url) · [`WithAudioDevices`](#func-withaudiodevices) · [`WithCameras`](#func-withcameras) · [`WithInsets`](#func-withinsets) · [`WithTextureDevice`](#func-withtexturedevice) · [`WithUnsupported`](#func-withunsupported)
+  - [`type Option`](#type-option): [`AccentColor`](#func-accentcolor) · [`AllowDev`](#func-allowdev) · [`AlwaysOnTop`](#func-alwaysontop) · [`AppID`](#func-appid) · [`Backdrop`](#func-backdrop) · [`CheckDamage`](#func-checkdamage) · [`ClassAliases`](#func-classaliases) · [`ClassicScrollbars`](#func-classicscrollbars) · [`CoarsePointer`](#func-coarsepointer) · [`ColorScheme`](#func-colorscheme) · [`Dark`](#func-dark) · [`Debug`](#func-debug) · [`DebugClock`](#func-debugclock) · [`Dev`](#func-dev) · [`EdgeToEdge`](#func-edgetoedge) · [`FixedSize`](#func-fixedsize) · [`Fonts`](#func-fonts) · [`Frameless`](#func-frameless) · [`FromApp`](#func-fromapp) · [`HighContrast`](#func-highcontrast) · [`Hyphenation`](#func-hyphenation) · [`Icon`](#func-icon) · [`InstantScroll`](#func-instantscroll) · [`Instrument`](#func-instrument) · [`MaxSize`](#func-maxsize) · [`MinSize`](#func-minsize) · [`Monitors`](#func-monitors) · [`NoCompositing`](#func-nocompositing) · [`NoDev`](#func-nodev) · [`NoServerDecorations`](#func-noserverdecorations) · [`NoSettle`](#func-nosettle) · [`OnClose`](#func-onclose) · [`OnQuit`](#func-onquit) · [`Placement`](#func-placement) · [`PlatformKeys`](#func-platformkeys) · [`PreferNativeMenus`](#func-prefernativemenus) · [`ReducedMotion`](#func-reducedmotion) · [`RootClass`](#func-rootclass) · [`Scale`](#func-scale) · [`Screen`](#func-screen) · [`Size`](#func-size) · [`StartHidden`](#func-starthidden) · [`StartLaunch`](#func-startlaunch) · [`TextScale`](#func-textscale) · [`Theme`](#func-theme) · [`ThemeTransitions`](#func-themetransitions) · [`Timeout`](#func-timeout) · [`Title`](#func-title) · [`TitleBar`](#func-titlebar) · [`TitleBarControls`](#func-titlebarcontrols) · [`TitleBarOverlay`](#func-titlebaroverlay) · [`Transparent`](#func-transparent) · [`URL`](#func-url) · [`WithAudioDevices`](#func-withaudiodevices) · [`WithCameras`](#func-withcameras) · [`WithInsets`](#func-withinsets) · [`WithTextureDevice`](#func-withtexturedevice) · [`WithUnsupported`](#func-withunsupported)
   - [`type Page`](#type-page): [`OpenPage`](#func-openpage) · [`Cookie`](#func-page-cookie) · [`ExpectNoProgram`](#func-page-expectnoprogram) · [`ExpectNoText`](#func-page-expectnotext) · [`ExpectText`](#func-page-expecttext) · [`Meta`](#func-page-meta) · [`Start`](#func-page-start) · [`Text`](#func-page-text)
   - [`type Pending`](#type-pending): [`String`](#func-pending-string)
   - [`type PendingKind`](#type-pendingkind): [`String`](#func-pendingkind-string)
@@ -138,7 +139,7 @@ app.DropOn(telatest.ByTestID("column-done"))
 
 ### System settings
 
-[`App.SetDarkMode`](#func-app-setdarkmode), [`App.SetReducedMotion`](#func-app-setreducedmotion), [`App.SetHighContrast`](#func-app-sethighcontrast), [`App.SetTextScale`](#func-app-settextscale), [`App.SetAccentColor`](#func-app-setaccentcolor) and [`App.ClearAccentColor`](#func-app-clearaccentcolor) change what the system says while the app is mounted, as the user does in the system's settings; the components that read the setting rebuild. The options [`Dark`](#func-dark), [`ReducedMotion`](#func-reducedmotion), [`HighContrast`](#func-highcontrast), [`TextScale`](#func-textscale) and [`AccentColor`](#func-accentcolor) set it at Mount.
+[`App.SetDarkMode`](#func-app-setdarkmode), [`App.SetReducedMotion`](#func-app-setreducedmotion), [`App.SetHighContrast`](#func-app-sethighcontrast), [`App.SetCoarsePointer`](#func-app-setcoarsepointer), [`App.SetAccessKeyCues`](#func-app-setaccesskeycues), [`App.SetTextScale`](#func-app-settextscale), [`App.SetAccentColor`](#func-app-setaccentcolor) and [`App.ClearAccentColor`](#func-app-clearaccentcolor) change what the system says while the app is mounted, as the user does in the system's settings; the components that read the setting rebuild. The options [`Dark`](#func-dark), [`ReducedMotion`](#func-reducedmotion), [`HighContrast`](#func-highcontrast), [`CoarsePointer`](#func-coarsepointer), [`TextScale`](#func-textscale) and [`AccentColor`](#func-accentcolor) set it at Mount.
 
 [`PlatformKeys`](#func-platformkeys) gives the app another platform's key conventions (the text fields' bindings, the events' CmdOrCtrl, what "ControlOrMeta" presses), so a test of Command shortcuts runs on any OS.
 
@@ -818,7 +819,7 @@ func (a *App) ChoosePopupItem(path ...string)
 ChoosePopupItem chooses an item of the open native context menu (the oldest, if several), named by its label, and for an item in a submenu by the labels of the submenus first, as ClickTrayItem does: its OnSelect runs, then the menu's done, and the app settles. It fails the test when no menu is open, or the item is missing, disabled, or opens a submenu.
 
 ```go
-app.RightClick(telatest.ByText("groceries.md"))
+app.Click(telatest.ByText("groceries.md"), telatest.Right())
 app.ChoosePopupItem("Rename…")
 ```
 
@@ -949,6 +950,23 @@ func (a *App) Components() []Component
 ```
 
 Components returns the components of the app in tree order, each with its props, hooks and last builds. It returns nil unless the app was mounted with [`Instrument`](#func-instrument). Hook values are formatted for every component: for a large tree ask [`App.ComponentOf`](#func-app-componentof) for the one that matters.
+
+#### func (*App) ConnectGamepad
+
+```go
+func (a *App) ConnectGamepad(name string) *Gamepad
+```
+
+ConnectGamepad connects a gamepad, at rest. The first one is Pad(0) of the \[tela.GameFrame\]s; the app has none until then, and no test opens a real one.
+
+```go
+pad := app.ConnectGamepad("Test pad")
+pad.RightStick(1, 0) // turns the camera
+app.Advance(time.Second)
+pad.Press("South") // jumps
+```
+
+As on a desktop, the app gets it while its window has the focus.
 
 #### func (*App) Count
 
@@ -1662,7 +1680,7 @@ app.ExpectNoText("Drop to upload")
 func (a *App) InjectLaunch(l desktop.Launch)
 ```
 
-InjectLaunch plays the user starting the app again while it runs, as a single-instance app sees it (desktop.SingleInstance): the new process forwards l (its Args and Dir) and exits, the main window comes to the front (shown if hidden), and every desktop.UseLaunch handler gets the launch, with Source LaunchForwarded. With l.Source LaunchOpened it plays the OS opening links or files with the running app instead (macOS Launch Services: a link clicked, a file opened from the Finder), which needs no SingleInstance; with l.AtStart too, the file that started the app, as macOS hands it just after the start. The app settles.
+InjectLaunch plays the user starting the app again while it runs, as a single-instance app sees it (desktop.SingleInstance): the new process forwards l (its Args and Dir) and exits, the main window comes to the front (shown if hidden), and every desktop.UseLaunch handler gets the launch, with Source LaunchForwarded. With l.Source LaunchOpened it plays the OS opening links or files with the running app instead (macOS Launch Services: a link clicked, a file opened from the Finder), which needs no SingleInstance; with l.AtStart too, the file that started the app, as macOS hands it just after the start. With l.Source LaunchNotification it plays a click on a notification that an earlier process of the app left (desktop.Notification.Open), whose link is the one argument, with l.AtStart when the click started the app; one this app shows is clicked with ClickNotification. The app settles.
 
 ```go
 app := telatest.MountApp(t, desktop.SingleInstance(App))
@@ -1677,6 +1695,38 @@ func (a *App) KeepsAwake() bool
 ```
 
 KeepsAwake reports whether the app keeps the screen on (desktop.UseKeepAwake, and package video while a video plays), after settling the app.
+
+#### func (*App) KeyDown
+
+```go
+func (a *App) KeyDown(combo string)
+```
+
+KeyDown holds what [`App.Press`](#func-app-press) presses, until [`App.KeyUp`](#func-app-keyup): a key that a game or a camera reads while it is down.
+
+```go
+app.KeyDown("w")
+app.Advance(time.Second)
+app.KeyUp("w")
+```
+
+Several keys may be held at once, each with its KeyDown. A modifier counts for the clicks, the moves, the turns of the wheel and the keys that follow, as in Playwright, but not for [`App.Type`](#func-app-type):
+
+```go
+app.KeyDown("Shift")
+app.Click(telatest.ByRole("option", "Banana")) // extends the selection
+app.KeyUp("Shift")
+```
+
+A key that is held does not repeat.
+
+#### func (*App) KeyUp
+
+```go
+func (a *App) KeyUp(combo string)
+```
+
+KeyUp lets go what [`App.KeyDown`](#func-app-keydown) holds. The app hears nothing of it when the window lost the focus meanwhile, as on a desktop: its keys went up then.
 
 #### func (*App) LastWindow
 
@@ -1819,10 +1869,10 @@ Modal reports whether the window is modal to the window it was declared in (tela
 #### func (*App) MouseDown
 
 ```go
-func (a *App) MouseDown()
+func (a *App) MouseDown(button ...tela.MouseButton)
 ```
 
-MouseDown presses the primary button at the pointer's position (move it first with MouseMove, Hover or Click).
+MouseDown presses a button, the primary one by default, at the pointer's position (move it first with MouseMove, Hover or Click), and holds it until MouseUp. Several may be held at once.
 
 #### func (*App) MouseMove
 
@@ -1832,13 +1882,27 @@ func (a *App) MouseMove(x, y float32)
 
 MouseMove moves the pointer to (x, y), in logical pixels from the window's top-left corner.
 
+#### func (*App) MouseMoveBy
+
+```go
+func (a *App) MouseMoveBy(dx, dy float32)
+```
+
+MouseMoveBy moves the mouse by (dx, dy) logical pixels. While an element has it locked (RequestPointerLock) that is the motion the element gets, in MovementX and MovementY and in tela.GameInput, and the pointer stays; else the pointer moves that far from where it is.
+
+```go
+app.Click(telatest.ByRole("img", "Level 1")) // its OnClick locks the mouse
+app.MouseMoveBy(40, 0)                       // turns the camera
+app.Press("Escape")                          // releases it, as the user does
+```
+
 #### func (*App) MouseUp
 
 ```go
-func (a *App) MouseUp()
+func (a *App) MouseUp(button ...tela.MouseButton)
 ```
 
-MouseUp releases the primary button.
+MouseUp releases a button, the primary one by default.
 
 #### func (*App) MoveWindow
 
@@ -2025,7 +2089,7 @@ app.Press("ArrowDown")
 app.Press("a")              // the character "a"
 ```
 
-Each key is a press and a release with the physical Code, the logical Key, the Text it produces (none for Enter, arrows...), its Location and the modifier state, in the US layout; modifiers are pressed first, as left keys, and released last.
+Each key is a press and a release with the physical Code, the logical Key, the Text it produces (none for Enter, arrows...), its Location and the modifier state, in the US layout; modifiers are pressed first, as left keys, and released last. When a press closes or hides the window, the releases go to nobody, as on a desktop.
 
 **Example**
 
@@ -2059,6 +2123,22 @@ PressShortcut presses the global shortcut id as the user does, from any applicat
 ```go
 app.PressShortcut("new-note")
 app.ExpectText("Untitled note")
+```
+
+#### func (*App) PrimarySelection
+
+```go
+func (a *App) PrimarySelection() string
+```
+
+PrimarySelection returns the text of Linux's primary selection, after settling the app: the text last selected, which a middle click pastes. It is "" when nothing was selected, and with the keys of a system that has none ([`PlatformKeys`](#func-platformkeys)).
+
+```go
+app := telatest.Mount(t, Article(), telatest.PlatformKeys("linux"))
+app.DoubleClick(telatest.ByText("Hello"))
+if got := app.PrimarySelection(); got != "Hello" {
+    t.Errorf("the primary selection is %q", got)
+}
 ```
 
 #### func (*App) PrintDialogPage
@@ -2125,6 +2205,14 @@ fmt.Println(len(app.RecentDocuments()))
 // a.md
 // 0
 ```
+
+#### func (*App) RefusePointerLock
+
+```go
+func (a *App) RefusePointerLock(refuse bool)
+```
+
+RefusePointerLock makes the system refuse the lock of the mouse to the elements that ask for it from now on, as a browser or a Wayland compositor may (their h.OnPointerLockChange gets false), or grant it again.
 
 #### func (*App) RegisteredApps
 
@@ -2336,6 +2424,14 @@ func (a *App) SetAccentColor(color tela.Color)
 
 SetAccentColor changes the system's accent color (tela.UseAccentColor returns it). Use [`App.ClearAccentColor`](#func-app-clearaccentcolor) for a system without one.
 
+#### func (*App) SetAccessKeyCues
+
+```go
+func (a *App) SetAccessKeyCues(on bool)
+```
+
+SetAccessKeyCues changes whether the system asks to underline the access keys of the menus always (Windows' "Underline access keys when available"), not only once the menu bar has the keyboard: kit's menus do.
+
 #### func (*App) SetClipboard
 
 ```go
@@ -2350,6 +2446,14 @@ dt.SetFiles("/home/ana/photo.png")
 app.SetClipboard(&dt)
 app.Press("Control+V")
 ```
+
+#### func (*App) SetCoarsePointer
+
+```go
+func (a *App) SetCoarsePointer(coarse bool)
+```
+
+SetCoarsePointer changes whether the user points with a finger, on a touch screen without a mouse, or with a mouse alone: the pointer-coarse: and pointer-fine: variants apply and tela.UseCoarsePointer reports it.
 
 #### func (*App) SetCompositing
 
@@ -2420,6 +2524,22 @@ app.ExpectText("Bogotá")
 ```
 
 Until SetLocation or [`App.FailLocation`](#func-app-faillocation) the app's requests wait, as while the user reads the question. A zero Time stays zero. It fails the test if a value of l is out of its range.
+
+#### func (*App) SetMediaRepeat
+
+```go
+func (a *App) SetMediaRepeat(mode string)
+```
+
+SetMediaRepeat asks the app to repeat nothing, the track or the list ("off", "one", "all"), as the user does with the OS's media controls, and settles the app. It fails the test when the app has no session or its session has no repeat.
+
+#### func (*App) SetMediaShuffle
+
+```go
+func (a *App) SetMediaShuffle(shuffle bool)
+```
+
+SetMediaShuffle asks the app to turn shuffle on or off, as the user does with the OS's media controls, and settles the app. It fails the test when the app has no session or its session has no shuffle.
 
 #### func (*App) SetMediaVolume
 
@@ -2899,7 +3019,7 @@ func (a *App) UnsavedChanges() bool
 UnsavedChanges reports whether the app says that one of its windows has changes the user did not save (tela.UseUnsavedChanges), after settling the app: a browser asks then before the user leaves the page.
 
 ```go
-app.Type(telatest.ByRole("textbox", "Text"), "a line")
+app.Fill(telatest.ByRole("textbox", "Text"), "a line")
 if !app.UnsavedChanges() {
     t.Error("the page can be closed without a question")
 }
@@ -3908,6 +4028,80 @@ type Frame struct {
 
 Frame is the profile of a frame of an app mounted with [`Instrument`](#func-instrument): the time of each phase of the pipeline and what it did.
 
+### type Gamepad
+
+```go
+type Gamepad struct {
+    // contains filtered or unexported fields
+}
+```
+
+Gamepad is a gamepad in the user's hands, which [`App.ConnectGamepad`](#func-app-connectgamepad) connects.
+
+#### func (*Gamepad) Disconnect
+
+```go
+func (p *Gamepad) Disconnect()
+```
+
+Disconnect unplugs it.
+
+#### func (*Gamepad) Down
+
+```go
+func (p *Gamepad) Down(b tela.GamepadButton)
+```
+
+Down holds a button until Up. The sticks and the triggers have methods of their own, which move their buttons ("LeftStickUp") too.
+
+#### func (*Gamepad) LeftStick
+
+```go
+func (p *Gamepad) LeftStick(x, y float32)
+```
+
+LeftStick moves the left stick and leaves it there: x to the right and y down, from -1 to 1, as the app reads them. A stick goes round, so a corner is cut to the circle.
+
+#### func (*Gamepad) Press
+
+```go
+func (p *Gamepad) Press(b tela.GamepadButton)
+```
+
+Press presses a button and lets it go before the app's next frame, which has it Down, Pressed and Released.
+
+#### func (*Gamepad) RightStick
+
+```go
+func (p *Gamepad) RightStick(x, y float32)
+```
+
+RightStick moves the right stick, as LeftStick the left one.
+
+#### func (*Gamepad) Rumbling
+
+```go
+func (p *Gamepad) Rumbling() (low, high float32)
+```
+
+Rumbling returns the speed of the motors now, as [`tela.Gamepad`](API-Reference-tela#type-gamepad) Rumble set them: 0 once its time has passed on the app's clock.
+
+#### func (*Gamepad) Triggers
+
+```go
+func (p *Gamepad) Triggers(left, right float32)
+```
+
+Triggers pulls the triggers and leaves them there, from 0 to 1.
+
+#### func (*Gamepad) Up
+
+```go
+func (p *Gamepad) Up(b tela.GamepadButton)
+```
+
+Up lets a button go.
+
 ### type GlobalShortcut
 
 ```go
@@ -4220,6 +4414,10 @@ type MediaSession struct {
     // Volume is the app's volume, from 0 to 1, when HasVolume.
     HasVolume bool
     Volume    float64
+    // Shuffle and Repeat ("off", "one" or "all") are the modes the app tells.
+    // The OS shows them when Actions has "setshuffle" and "setrepeat".
+    Shuffle bool
+    Repeat  string
     // Updates counts the changes the app sent to the OS since the session
     // began. Playing on is none.
     Updates int
@@ -4274,7 +4472,7 @@ ModifiersOption is what [`Modifiers`](#func-modifiers) returns: an option of the
 func Modifiers(keys ...string) ModifiersOption
 ```
 
-Modifiers holds keys during a click or a drag, with Playwright's names ("Shift", "Control", "Alt", "Meta", "ControlOrMeta"; the last follows [`PlatformKeys`](#func-platformkeys)), like the modifiers option of its click: every pointer event of the action carries them (Shift, Ctrl, Alt and Meta of the event, CmdOrCtrl) and they are released with it. No key events are sent for them. For a drag and drop step the platform's convention picks the default DropEffect from them: Control copies, Shift moves, Control+Shift links.
+Modifiers holds keys during a click or a drag, with Playwright's names ("Shift", "Control", "Alt", "Meta", "ControlOrMeta"; the last follows [`PlatformKeys`](#func-platformkeys)), like the modifiers option of its click: every pointer event of the action carries them (Shift, Ctrl, Alt and Meta of the event, CmdOrCtrl) and they are released with it. No key events are sent for them, and those that [`App.KeyDown`](#func-app-keydown) holds do not count meanwhile. For a drag and drop step the platform's convention picks the default DropEffect from them: Control copies, Shift moves, Control+Shift links.
 
 ```go
 app.Click(telatest.ByRole("option", "Banana"), telatest.Modifiers("Shift"))
@@ -4366,6 +4564,14 @@ func ClassicScrollbars() Option
 ```
 
 ClassicScrollbars draws always-visible classic scrollbars that take space (tela.App.ClassicScrollbars).
+
+#### func CoarsePointer
+
+```go
+func CoarsePointer() Option
+```
+
+CoarsePointer makes the user point with a finger, on a touch screen without a mouse: the pointer-coarse: variants apply and tela.UseCoarsePointer reports true. What the test does with [`App.Click`](#func-app-click) or [`App.Tap`](#func-app-tap) does not depend on it.
 
 #### func ColorScheme
 
@@ -5078,7 +5284,8 @@ const (
     // PendingGo: a UseGo goroutine whose function has not returned. A
     // goroutine that waits (for a channel, the network) costs nothing, so
     // [App.ExpectIdle] does not count it; a result it posts can still
-    // change the screen.
+    // change the screen. One that waits in Texture.NextFrame is named as
+    // [PendingNextFrame] instead: it posts nothing before a frame lets it go.
     PendingGo
     // PendingNextFrame: goroutines waiting in Texture.NextFrame for the
     // next frame of the window, of a texture on screen: a producer that

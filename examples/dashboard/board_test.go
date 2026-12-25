@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -49,8 +50,37 @@ func TestMove(t *testing.T) {
 	if got := full.Move(1, Target{Col: 1, Valid: true}); got != full {
 		t.Error("a full column accepted another card")
 	}
-	if got := initialTasks.nextKey(); got != "TEL-137" {
-		t.Errorf("the next key is %s, want TEL-137", got)
+	s, err := initialSprint.Add(Task{Title: "New"}, todo)
+	if got := s.Tasks[s.Board[todo][4]].Key; err != nil || got != "TEL-137" {
+		t.Errorf("the next key is %q (%v), want TEL-137", got, err)
+	}
+}
+
+// TestRemoveFreesTheSlot: a removed task leaves the board and the tasks, so
+// writing and deleting tasks never fills the sprint up, and its key is not
+// given again. A full column takes no task.
+func TestRemoveFreesTheSlot(t *testing.T) {
+	t.Parallel()
+	s := initialSprint
+	for i := range 2 * len(s.Tasks) {
+		next, err := s.Add(Task{Title: "New"}, todo)
+		if err != nil {
+			t.Fatalf("task %d: %v", i, err)
+		}
+		id := next.Board[todo][4]
+		if got, want := next.Tasks[id].Key, fmt.Sprintf("TEL-%d", 137+i); got != want {
+			t.Fatalf("task %d has the key %q, want %s", i, got, want)
+		}
+		if s = next.Remove(id); s.Tasks[id] != (Task{}) || s.Board != initialBoard {
+			t.Fatalf("task %d is still there after Remove", i)
+		}
+	}
+	for range maxCards - s.Board[todo].Len() {
+		s, _ = s.Add(Task{Title: "New"}, todo)
+	}
+	after, err := s.Add(Task{Title: "One too many"}, todo)
+	if err == nil || after != s {
+		t.Errorf("a full column accepted a task (%v)", err)
 	}
 }
 

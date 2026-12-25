@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"slices"
 	"testing"
+	"time"
 	"unsafe"
 
 	"github.com/kuronosu/tela/internal/platform"
@@ -221,7 +222,7 @@ func TestUIAProvidersThroughVtables(t *testing.T) {
 	// C caller passes doubles.
 	fr := uiaQI(t, root, iidRawElementProviderFragmentRoot)
 	var hit uintptr
-	hr := uiaCall(fr, 3, uintptr(math.Float64bits(30)), uintptr(math.Float64bits(80)), uintptr(unsafe.Pointer(&hit)))
+	hr := uiaCall(fr, 3, append(doubles(30, 80), uintptr(unsafe.Pointer(&hit)))...)
 	if hr != sOK || hit == 0 {
 		t.Errorf("ElementProviderFromPoint = %#x, %#x", hr, hit)
 	} else {
@@ -393,11 +394,43 @@ func intOf(t *testing.T, p uintptr, i int) int32 {
 	return *v
 }
 
+// doubles are double arguments as uiaCall takes them: two words each on
+// 32-bit Windows.
+func doubles(v ...float64) []uintptr {
+	var out []uintptr
+	for _, f := range v {
+		b := math.Float64bits(f)
+		if runtime.GOARCH == "386" {
+			out = append(out, uintptr(uint32(b)), uintptr(b>>32))
+		} else {
+			out = append(out, uintptr(b))
+		}
+	}
+	return out
+}
+
+// waitDisconnected waits for the objects given to uiaDisconnect.
+func waitDisconnected(t *testing.T) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		uiaGone.Lock()
+		busy := uiaGone.running
+		uiaGone.Unlock()
+		if !busy {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("UiaDisconnectProvider did not return")
+		}
+	}
+}
+
 // newTestBridge returns a bridge at scale 1.5 with the tree of u. At the
 // end, every object it made must be released but by the bridge itself.
 func newTestBridge(t *testing.T, u platform.AccessUpdate) *uiaBridge {
 	t.Helper()
 	needUIA(t)
+	waitDisconnected(t)
 	before := objects()
 	b := newUIABridge(0, 1.5, 0)
 	b.apply(&u)
@@ -408,6 +441,7 @@ func newTestBridge(t *testing.T, u platform.AccessUpdate) *uiaBridge {
 			}
 		}
 		b.close()
+		waitDisconnected(t)
 		if n := objects(); n != before {
 			t.Errorf("%d COM objects left", n-before)
 		}
@@ -615,7 +649,9 @@ func TestUIATextThroughVtables(t *testing.T) {
 }
 
 func TestUIAGridThroughVtables(t *testing.T) {
-	b := newTestBridge(t, gridTree())
+	u := gridTree()
+	u.Nodes[len(u.Nodes)-6].RowSpan, u.Nodes[len(u.Nodes)-6].ColSpan = 3, 1 // cell 15
+	b := newTestBridge(t, u)
 	table := element(t, b, 2)
 	defer comObject(table).release()
 	grid := pattern(t, table, uiaGridPatternID)
@@ -640,7 +676,7 @@ func TestUIAGridThroughVtables(t *testing.T) {
 	}
 	gi := pattern(t, cell, uiaGridItemPatternID)
 	defer comObject(gi).release()
-	for i, want := range []int32{41, 1, 1, 1} {
+	for i, want := range []int32{41, 1, 3, 1} {
 		if got := intOf(t, gi, 3+i); got != want {
 			t.Errorf("GridItem method %d = %d, want %d", 3+i, got, want)
 		}
@@ -669,6 +705,208 @@ func TestUIAGridThroughVtables(t *testing.T) {
 	if got := arrayOf(t, ti, 4); !slices.Equal(got, []platform.AccessID{11}) {
 		t.Errorf("the cell's column headers %v", got)
 	}
+}
+
+func TestUIAScrollThroughVtables(t *testing.T) {
+	u := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+		{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2}},
+		{ID: 2, Kind: platform.AccessElement, Role: "list", States: platform.AccessScrollable, Actions: platform.AccessActionsOf(platform.AccessActionScrollBy),
+			Scroll: platform.AccessScroll{Y: 75, ViewW: 200, ViewH: 100, ContentW: 200, ContentH: 400}, Origin: platform.Point{X: 10, Y: -55}, Children: []platform.AccessID{3}},
+		{ID: 3, Kind: platform.AccessElement, Role: "listitem", Name: "Song", Scroller: 2, Bounds: platform.Rect{Y: 80, W: 200, H: 20}},
+	}}
+	b := newTestBridge(t, u)
+	list := element(t, b, 2)
+	defer comObject(list).release()
+	sp := pattern(t, list, uiaScrollPatternID)
+	defer comObject(sp).release()
+	for i, want := range []float64{-1, 25, 100, 25} {
+		v := new(float64)
+		if hr := uiaCall(sp, 5+i, uintptr(unsafe.Pointer(v))); hr != sOK || *v != want {
+			t.Errorf("Scroll method %d = %v (%#x), want %v", 5+i, *v, hr, want)
+		}
+	}
+	if h, v := intOf(t, sp, 9), intOf(t, sp, 10); h != 0 || v != 1 {
+		t.Errorf("scrollable %d, %d", h, v)
+	}
+	expect := func(what string, hr, want uint32, dy float32) {
+		t.Helper()
+		var acts []platform.AccessActionEvent
+		if dy != 0 {
+			acts = []platform.AccessActionEvent{{Node: 2, Action: platform.AccessActionScrollBy, DY: dy}}
+		}
+		if got := b.takeActions(); hr != want || !slices.Equal(got, acts) {
+			t.Errorf("%s = %#x with %+v, want %#x with %+v", what, hr, got, want, acts)
+		}
+	}
+	const none = uiaScrollNoAmount
+	expect("Scroll(a page)", uiaCall(sp, 3, none, uiaScrollLargeIncrement), sOK, 87.5)
+	expect("Scroll(nothing)", uiaCall(sp, 3, none, none), sOK, 0)
+	expect("Scroll(aside)", uiaCall(sp, 3, uiaScrollSmallIncrement, none), uiaEInvalidOperation, 0)
+	expect("Scroll(9)", uiaCall(sp, 3, none, 9), eInvalidArg, 0)
+	set := func(x, y float64) uint32 { // through the double-argument thunk
+		return uiaCall(sp, 4, doubles(x, y)...)
+	}
+	expect("SetScrollPercent(-, 50)", set(-1, 50), sOK, 75)
+	expect("SetScrollPercent(-, 25)", set(-1, 25), sOK, 0) // where it is
+	expect("SetScrollPercent(50, -)", set(50, -1), uiaEInvalidOperation, 0)
+	expect("SetScrollPercent(-, 101)", set(-1, 101), eInvalidArg, 0)
+
+	// The container alone moves what a client has of its content (at 150%).
+	song := element(t, b, 3)
+	defer comObject(song).release()
+	f := uiaQI(t, song, iidRawElementProviderFragment)
+	defer comObject(f).release()
+	at := func(want uiaRect) {
+		t.Helper()
+		r := new(uiaRect)
+		if hr := uiaCall(f, 5, uintptr(unsafe.Pointer(r))); hr != sOK || *r != want {
+			t.Errorf("BoundingRectangle = %#x, %v, want %v", hr, *r, want)
+		}
+	}
+	at(uiaRect{15, 37.5, 300, 30})
+	u.Nodes = u.Nodes[1:2]
+	u.Nodes[0].Scroll.Y, u.Nodes[0].Origin.Y = 65, -45
+	b.apply(&u)
+	at(uiaRect{15, 52.5, 300, 30})
+}
+
+func TestUIASelectionThroughVtables(t *testing.T) {
+	const sel, add, remove = platform.AccessActionSelect, platform.AccessActionAddToSelection, platform.AccessActionRemoveFromSelection
+	item := func(id platform.AccessID, on platform.AccessToggle, as ...platform.AccessAction) platform.AccessNode {
+		return platform.AccessNode{ID: id, Kind: platform.AccessElement, Role: "option", Selected: on, Actions: platform.AccessActionsOf(as...)}
+	}
+	off, on := platform.ToggleFalse, platform.ToggleTrue
+	disabled := item(6, off)
+	disabled.States = platform.AccessDisabled
+	b := newTestBridge(t, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+		{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2}},
+		{ID: 2, Kind: platform.AccessElement, Role: "listbox", Children: []platform.AccessID{3, 4, 5, 6}},
+		item(3, on, platform.AccessActionDefault, sel, add, remove), item(4, off, platform.AccessActionDefault, sel, add), item(5, off, platform.AccessActionDefault), disabled,
+	}})
+	list := element(t, b, 2)
+	defer comObject(list).release()
+	sp := pattern(t, list, uiaSelectionPatternID)
+	defer comObject(sp).release()
+	if multi, required := intOf(t, sp, 4), intOf(t, sp, 5); multi != 1 || required != 1 {
+		t.Errorf("CanSelectMultiple %d, IsSelectionRequired %d", multi, required)
+	}
+	if got := arrayOf(t, sp, 3); !slices.Equal(got, []platform.AccessID{3}) {
+		t.Errorf("selected %v", got)
+	}
+	for _, c := range []struct {
+		node   platform.AccessID
+		method int // 3 Select, 4 AddToSelection, 5 RemoveFromSelection
+		want   platform.AccessAction
+		hr     uint32
+	}{{4, 3, sel, sOK}, {4, 4, add, sOK}, {3, 5, remove, sOK}, {3, 3, 0, sOK}, {4, 5, 0, sOK},
+		{5, 3, platform.AccessActionDefault, sOK}, {6, 3, 0, uiaEElementNotEnabled}} {
+		el := element(t, b, c.node)
+		p := pattern(t, el, uiaSelectionItemPatternID)
+		hr := uiaCall(p, c.method)
+		var want []platform.AccessActionEvent
+		if c.want != 0 {
+			want = []platform.AccessActionEvent{{Node: c.node, Action: c.want}}
+		}
+		if got := b.takeActions(); hr != c.hr || !slices.Equal(got, want) {
+			t.Errorf("method %d of %d = %#x with %+v, want %#x with %+v", c.method, c.node, hr, got, c.hr, want)
+		}
+		comObject(p).release()
+		comObject(el).release()
+	}
+}
+
+func TestUIAWindowTextThroughVtables(t *testing.T) {
+	u := loginTree()
+	u.Selection = platform.AccessTextRange{Anchor: platform.AccessTextPosition{Node: 4, Offset: 6}, Focus: platform.AccessTextPosition{Node: 9, Offset: 4}}
+	b := newTestBridge(t, u)
+	root := b.root.srv.iface(uiaIfSimple)
+	text := pattern(t, root, uiaTextPatternID)
+	if text == 0 {
+		t.Fatal("the window has no Text pattern")
+	}
+	defer comObject(text).release()
+	selected := func() (string, *uiaUnitText) {
+		sa, r := new(uintptr), new(uintptr)
+		uiaCall(text, 3, uintptr(unsafe.Pointer(sa)))
+		if safeArrayLen(*sa) != 1 {
+			t.Fatalf("%d ranges selected", safeArrayLen(*sa))
+		}
+		safeArrayAt(*sa, 0, unsafe.Pointer(r))
+		destroySafeArray(*sa)
+		defer comObject(*r).release()
+		return rangeText(*r), uiaRangeOf(*r).t
+	}
+	s, made := selected()
+	if s != "in\nana@example.com\nRemember me\nSign" {
+		t.Errorf("selected %q", s)
+	}
+	// A selection that is dragged does not make the text again, nor does a
+	// scroll; a change of a node does.
+	u.Selection.Focus.Offset = 1
+	b.apply(&platform.AccessUpdate{Root: 1, Focus: 1, Selection: u.Selection})
+	if s, again := selected(); s != "in\nana@example.com\nRemember me\nS" || again != made {
+		t.Errorf("selected %q, the same text: %v", s, again == made)
+	}
+	scrolled := u.Nodes[0]
+	scrolled.Scroll.Y, scrolled.Origin.Y = 20, -20
+	b.apply(&platform.AccessUpdate{Root: 1, Focus: 1, Selection: u.Selection, Nodes: []platform.AccessNode{scrolled}})
+	if _, again := selected(); again != made {
+		t.Error("a scroll made the text again")
+	}
+	n := u.Nodes[6]
+	n.Text = "Remember"
+	b.apply(&platform.AccessUpdate{Root: 1, Focus: 1, Selection: u.Selection, Nodes: []platform.AccessNode{n}})
+	if b.doc.Load() != nil {
+		t.Error("the bridge keeps the text of an old tree")
+	}
+	if s, _ := selected(); s != "in\nana@example.com\nRemember\nS" {
+		t.Errorf("selected %q", s)
+	}
+	// The button's text, in the window's.
+	button := element(t, b, 8)
+	defer comObject(button).release()
+	child := pattern(t, button, uiaTextChildPatternID)
+	defer comObject(child).release()
+	if p := uiaQI(t, button, iidTextChildProvider); p != child {
+		t.Errorf("ITextChildProvider at %#x, want %#x", p, child)
+	} else {
+		comObject(p).release()
+	}
+	out := new(uintptr)
+	if hr := uiaCall(child, 3, uintptr(unsafe.Pointer(out))); hr != sOK || *out != root {
+		t.Errorf("TextContainer = %#x, %#x, want the root", hr, *out)
+	}
+	comObject(*out).release()
+	if hr := uiaCall(child, 4, uintptr(unsafe.Pointer(out))); hr != sOK || rangeText(*out) != "Sign in" {
+		t.Errorf("TextRange = %#x, %q", hr, rangeText(*out))
+	}
+	enc := new(uintptr)
+	uiaCall(*out, 11, uintptr(unsafe.Pointer(enc)))
+	if id := uiaNodeOf(*enc).id; id != 8 {
+		t.Errorf("the button's text is in %d", id)
+	}
+	comObject(*enc).release()
+	comObject(*out).release()
+}
+
+// TestUIADisconnect: an object that somebody holds after its node is gone
+// answers that it is not available, and the bridge gives its reference up.
+func TestUIADisconnect(t *testing.T) {
+	b := newTestBridge(t, loginTree())
+	button := b.provider(8)
+	u := loginTree()
+	u.Nodes = u.Nodes[1:2]
+	u.Nodes[0].Children = []platform.AccessID{3, 5, 6}
+	b.apply(&u)
+	waitDisconnected(t)
+	if r := button.srv.refs.Load(); r != 1 {
+		t.Errorf("%d references, want the client's", r)
+	}
+	v := new(variant)
+	if hr := uiaCall(button.srv.iface(uiaIfSimple), 5, uiaNamePropertyID, uintptr(unsafe.Pointer(v))); hr != uiaEElementNotAvailable {
+		t.Errorf("GetPropertyValue = %#x", hr)
+	}
+	button.srv.release()
 }
 
 func TestUIARelationsThroughVtables(t *testing.T) {
@@ -710,13 +948,11 @@ func TestUIARelationsThroughVtables(t *testing.T) {
 	// SetValue through the double-argument thunk.
 	rv := pattern(t, slider, uiaRangeValuePatternID)
 	defer comObject(rv).release()
-	if runtime.GOARCH != "386" {
-		if hr := uiaCall(rv, 3, uintptr(math.Float64bits(72.5))); hr != sOK {
-			t.Errorf("SetValue = %#x", hr)
-		}
-		if got := b.takeActions(); !slices.Equal(got, []platform.AccessActionEvent{{Node: 6, Action: platform.AccessActionSetNumber, Number: 72.5}}) {
-			t.Errorf("SetValue queued %+v", got)
-		}
+	if hr := uiaCall(rv, 3, doubles(72.5)...); hr != sOK {
+		t.Errorf("SetValue = %#x", hr)
+	}
+	if got := b.takeActions(); !slices.Equal(got, []platform.AccessActionEvent{{Node: 6, Action: platform.AccessActionSetNumber, Number: 72.5}}) {
+		t.Errorf("SetValue queued %+v", got)
 	}
 	// The dialog is a window of its own.
 	w := pattern(t, dialog, uiaWindowPatternID)

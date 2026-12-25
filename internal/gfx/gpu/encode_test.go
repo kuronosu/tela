@@ -543,17 +543,21 @@ func copyFrame(f *Frame) frameCopy {
 // of a frame's ramps are in the order the frame meets its gradients, and
 // a region meets fewer (the rows hold the same colors). So is the place of
 // the edges of an instance whose coverage is computed from them
-// (FlagCoverEdges), for the same reason: the edges must be the same.
+// (FlagCoverEdges), and of a shadow's table (FlagShadowTable), for the same
+// reason: the edges and the table must be the same.
 func subsequence(t *testing.T, what string, part *Frame, all frameCopy) {
 	t.Helper()
 	const row = 16*SlotHead + 4
 	const tex = 16 * SlotTex
 	edgesOf := func(in []byte, edges []float32) ([]float32, bool) {
 		flags := binary.LittleEndian.Uint32(in[16*SlotHead:])
-		if flags&FlagKindMask != FlagCoverAtlas || flags&FlagShapeLocal == 0 {
+		first, n := int(binary.LittleEndian.Uint32(in[tex:])), int(binary.LittleEndian.Uint32(in[tex+4:]))
+		switch {
+		case flags&FlagKindMask == FlagOuterShadow && flags&FlagShadowTable != 0:
+			n = (n & 0xffff) * (n >> 16)
+		case flags&FlagKindMask != FlagCoverAtlas || flags&FlagShapeLocal == 0:
 			return nil, false
 		}
-		first, n := int(binary.LittleEndian.Uint32(in[tex:])), int(binary.LittleEndian.Uint32(in[tex+4:]))
 		return edges[EdgeSize*first : EdgeSize*(first+n)], true
 	}
 	same := func(a, b []byte) bool {
@@ -852,7 +856,7 @@ func checkFrameKept(t *testing.T, what string, f *Frame, kept []int) {
 			if b.Count <= 0 || b.First < 0 || b.First+b.Count > len(seen) || b.Scissor.Empty() || !b.Scissor.In(rect) {
 				t.Fatalf("%s: pass %d into %v: batch %+v", what, pi, rect, b)
 			}
-			if (b.Pipeline != PipelineFilter && format != FormatRGBA8) || b.Pipeline > PipelineOpaque {
+			if (b.Pipeline != PipelineFilter && format != FormatRGBA8) || b.Pipeline > PipelineShadowTurned {
 				t.Fatalf("%s: pass %d: pipeline %d in a target of the format %d", what, pi, b.Pipeline, format)
 			}
 			if b.Image != 0 && b.Sources[0] != 0 {
@@ -963,7 +967,9 @@ func TestOpenWithoutBackend(t *testing.T) {
 // insides of solid fills (PipelineOpaque for an opaque color), of layers
 // composited source-over without a mask, and the copies between targets
 // (PipelineOpaque, marked as copies); not edges, gradients, images, clips
-// or blend modes.
+// or blend modes. And those with a pipeline of their own: the insides of
+// images (PipelineImage), and soft shadows without clips (PipelineShadow,
+// PipelineShadowTurned).
 func TestEncodePlain(t *testing.T) {
 	var e Encoder
 	pipelines := func(f *Frame) map[Pipeline]int {
@@ -1018,6 +1024,42 @@ func TestEncodePlain(t *testing.T) {
 		// blend mode reads is a copy: its composite is not.)
 		if n := pipelines(&Frame{Passes: f.Passes[len(f.Passes)-1:]}); n[PipelinePlain] != 0 || n[PipelineOpaque] != 0 {
 			t.Errorf("%s: %v, want no plain instance", c.name, n)
+		}
+	}
+	soft := func(b *gfx.Builder) {
+		b.DrawShadow(gfx.DrawShadow{RRect: gfx.NewRRect(gfx.RectXYWH(60, 50, 160, 90), 12), Blur: 20, Color: gfx.Black})
+	}
+	for _, c := range []struct {
+		name  string
+		draw  func(b *gfx.Builder)
+		pl    Pipeline
+		quads bool
+	}{
+		{"an image on whole pixels", func(b *gfx.Builder) {
+			b.DrawImage(gfxtest.TestImage, gfx.Rect{}, gfx.RectXYWH(0, 0, 300, 200), gfx.SampleLinear)
+		}, PipelineImage, false},
+		{"an image between pixels", func(b *gfx.Builder) {
+			b.DrawImage(gfxtest.TestImage, gfx.Rect{}, gfx.RectXYWH(10.5, 10.5, 200, 150), gfx.SampleLinear)
+		}, PipelineImage, true},
+		{"an image without a filter", func(b *gfx.Builder) {
+			b.DrawImage(gfxtest.TestImage, gfx.Rect{}, gfx.RectXYWH(0, 0, 300, 200), gfx.SampleNearest)
+		}, PipelineQuad, true},
+		{"a soft shadow", soft, PipelineShadow, false},
+		{"a turned soft shadow", func(b *gfx.Builder) {
+			b.PushTransform(gfx.Rotate(0.1))
+			soft(b)
+			b.PopTransform()
+		}, PipelineShadowTurned, false},
+		{"a soft shadow in a rounded clip", func(b *gfx.Builder) {
+			b.PushClipRRect(gfx.NewRRect(gfx.RectXYWH(20, 20, 200, 150), 20))
+			soft(b)
+			b.PopClip()
+		}, PipelineQuad, true},
+	} {
+		f := e.Encode(gfxtest.Build(c.draw), size, Options{})
+		checkFrame(t, c.name, f)
+		if n := pipelines(f); n[c.pl] == 0 || (n[PipelineQuad] > 0) != c.quads {
+			t.Errorf("%s: %v, want the pipeline %d", c.name, n, c.pl)
 		}
 	}
 	// A layer that fades two shapes is composited plain inside.

@@ -7,9 +7,9 @@ import (
 	"github.com/kuronosu/tela/internal/video/media"
 )
 
-// Raw is a 4:2:0 picture in the memory of a system's decoder, as phones give
-// it: the luma, and the chroma in one plane of pairs (NV12, P010) or in two
-// (I420). A Stride is the distance between rows in bytes.
+// Raw is a 4:2:0 picture in the memory of a system, that of a decoder or a camera: the
+// luma, and the chroma in one plane of pairs (NV12, P010) or in two (I420). A Stride
+// is the distance between rows in bytes.
 type Raw struct {
 	// Depth is 8, or 10 for samples of 16 bits, little-endian, whose value is
 	// in the 10 high bits.
@@ -69,7 +69,7 @@ func (r Raw) Copy(m *media.Frame, pool *Pool) bool {
 			copy(du, src)
 			copy(dv, v[i*r.VStride:])
 		case size == 1:
-			split(du, dv, src)
+			Split(du, dv, src)
 		default:
 			split10(du, dv, src)
 		}
@@ -96,7 +96,7 @@ func shift10(dst, src []byte) {
 	}
 }
 
-// split10 is split and shift10.
+// split10 is Split and shift10.
 func split10(u, v, uv []byte) {
 	i := 0
 	for ; i+4 <= len(u); i += 4 {

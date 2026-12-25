@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math"
 	"math/rand/v2"
@@ -961,4 +962,82 @@ func TestRecordWhileAsked(t *testing.T) {
 func goroutines(f string) int {
 	b := make([]byte, 1<<20)
 	return strings.Count(string(b[:runtime.Stack(b, true)]), f)
+}
+
+// TestUseDevicesAwaits lists the devices when the sound server starts after the
+// component mounted.
+func TestUseDevicesAwaits(t *testing.T) {
+	f := device.NewFake()
+	var there, waiting atomic.Bool
+	var changed func()
+	sys := system.New(func(string, string) (device.Driver, error) {
+		if !there.Load() {
+			return nil, device.ErrNoDevice
+		}
+		return f, nil
+	})
+	sys.Await = func(c func()) func() {
+		changed = c
+		waiting.Store(true)
+		return func() { waiting.Store(false) }
+	}
+	var list []Device
+	r := &rig{t: t, f: f, sys: sys, b: headless.New(headless.Options{})}
+	host, err := core.NewHost(r.b, core.Options{
+		Services: map[any]any{system.Key: sys},
+		Root:     tela.C(func() tela.Node { list = UseDevices(); return nil }),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.host = host
+	r.settle()
+	if len(list) != 0 || !waiting.Load() {
+		t.Fatalf("without a server: %v, waiting %v", list, waiting.Load())
+	}
+	changed() // but it does not answer yet
+	r.settle()
+	if len(list) != 0 || !waiting.Load() {
+		t.Fatalf("with one that does not answer: %v, waiting %v", list, waiting.Load())
+	}
+	there.Store(true)
+	changed()
+	r.settle()
+	if len(list) != 2 || waiting.Load() {
+		t.Errorf("with a server: %v, waiting %v", list, waiting.Load())
+	}
+}
+
+// A context that ends while a stream opens closes the reader once, without
+// touching what open is still setting (go test -race).
+func TestStreamEndsAsItOpens(t *testing.T) {
+	for range 200 {
+		var closed atomic.Int32
+		ctx, cancel := context.WithCancel(t.Context())
+		src := Stream(t.Name(), func(context.Context) (io.ReadCloser, error) {
+			cancel()
+			return closing{strings.NewReader(""), &closed}, nil
+		})
+		r, err := src.open(ctx, system.None)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Close(); !errors.Is(err, fs.ErrClosed) {
+			t.Fatalf("Close = %v, want the reader's error", err)
+		}
+		if n := closed.Load(); n != 1 {
+			t.Fatalf("the reader closed %d times", n)
+		}
+	}
+}
+
+// closing counts its closes, whose error is fs.ErrClosed.
+type closing struct {
+	io.Reader
+	n *atomic.Int32
+}
+
+func (c closing) Close() error {
+	c.n.Add(1)
+	return fs.ErrClosed
 }

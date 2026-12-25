@@ -22,7 +22,6 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 
 	// Percentage padding and borders resolve against the containing
 	// block's width on all four sides (CSS).
-	margin := st.Margin.resolveOrZero(parent.w)
 	padding := st.Padding.resolveOrZero(parent.w)
 	border := st.Border.resolveOrZero(parent.w)
 	pb := padding.add(border)
@@ -62,16 +61,16 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 
 	// Return early if both dimensions are known.
 	if in.run == computeSize && nodeSize.bothSet() {
-		s := size{nodeSize.w.v, nodeSize.h.v}.maybeClamp(nodeMin, nodeMax).maybeMax(pbSum.opts())
+		s := known.unwrapOr(size{nodeSize.w.v, nodeSize.h.v}.maybeClamp(nodeMin, nodeMax)).maybeMax(pbSum.opts())
 		return outerSize(s)
 	}
 
 	// The space available to the content box.
-	aw := avail.w.maybeSet(known.w).subF(margin.hsum()).maybeSet(known.w).maybeSet(nodeSize.w)
+	aw := avail.w.maybeSet(known.w).maybeSet(nodeSize.w)
 	if aw.Kind == Definite {
 		aw.Value = fclampOpt(aw.Value, nodeMin.w, nodeMax.w) - cbi.hsum()
 	}
-	ah := avail.h.maybeSet(known.h).subF(margin.vsum()).maybeSet(known.h).maybeSet(nodeSize.h)
+	ah := avail.h.maybeSet(known.h).maybeSet(nodeSize.h)
 	if ah.Kind == Definite {
 		ah.Value = fclampOpt(ah.Value, nodeMin.h, nodeMax.h) - cbi.vsum()
 	}
@@ -140,6 +139,9 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 		shift = blockContentOffset(sz.h-cbi.vsum()-h, st.AlignContent)
 		of.b += shift
 	}
+	if m.clipped {
+		of = rect{}
+	}
 
 	var baseline opt
 	if m.hasBaseline {
@@ -165,6 +167,7 @@ type measured struct {
 	hasLast     bool
 	content     float32 // what align-content moves, when hasContent
 	hasContent  bool
+	clipped     bool
 }
 
 // measure asks a leaf for its content size. Known dimensions are passed
@@ -191,7 +194,7 @@ func (e *Engine) measure(n Node, known optSize, avail availSize, final bool) mea
 	}
 	e.measureCalls++
 	r := m.Measure(in)
-	out := measured{w: r.Width, h: r.Height, base: r.Baseline, hasBaseline: r.HasBaseline, last: r.LastBaseline, hasLast: r.HasLastBaseline, content: r.ContentHeight, hasContent: r.HasContentHeight}
+	out := measured{w: r.Width, h: r.Height, base: r.Baseline, hasBaseline: r.HasBaseline, last: r.LastBaseline, hasLast: r.HasLastBaseline, content: r.ContentHeight, hasContent: r.HasContentHeight, clipped: r.Clipped}
 	if known.w.ok {
 		out.w = known.w.v
 	}

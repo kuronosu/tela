@@ -143,18 +143,21 @@ func (m ModifiersOption) applyDrag(c *dragConfig)   { c.dnd.modifiers = append(c
 // [PlatformKeys]), like the modifiers option of its click: every pointer
 // event of the action carries them (Shift, Ctrl, Alt and Meta of the
 // event, CmdOrCtrl) and they are released with it. No key events are sent
-// for them. For a drag and drop step the platform's convention picks the
-// default DropEffect from them: Control copies, Shift moves,
-// Control+Shift links.
+// for them, and those that [App.KeyDown] holds do not count meanwhile. For a
+// drag and drop step the platform's convention picks the default DropEffect
+// from them: Control copies, Shift moves, Control+Shift links.
 //
 //	app.Click(telatest.ByRole("option", "Banana"), telatest.Modifiers("Shift"))
 //	app.Click(row, telatest.Modifiers("ControlOrMeta")) // Cmd+click under PlatformKeys("darwin")
 func Modifiers(keys ...string) ModifiersOption { return ModifiersOption(keys) }
 
-// modifierMask resolves the names of Modifiers; it fails the test for a
-// name that is not a modifier.
+// modifierMask resolves the names of Modifiers, with none the modifiers that
+// KeyDown holds; it fails the test for a name that is not a modifier.
 func (a *App) modifierMask(names []string) platform.Modifiers {
 	a.tb.Helper()
+	if len(names) == 0 {
+		return a.mods
+	}
 	var mods platform.Modifiers
 	for _, name := range names {
 		m, ok := modifierNamed(name, a.cfg.flavor)

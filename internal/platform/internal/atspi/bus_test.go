@@ -269,6 +269,24 @@ func (h *harness) next(what string) delivered {
 	return d
 }
 
+// expect waits for the next delivered event, which must be e.
+func (h *harness) expect(e platform.AccessActionEvent) {
+	h.t.Helper()
+	if d := h.next(e.Action.String()); d.e != e {
+		h.t.Errorf("got %+v, want %+v", d.e, e)
+	}
+}
+
+// expectNone checks that every event was taken (the AT has its answers, and an
+// action is queued before the answer).
+func (h *harness) expectNone() {
+	h.t.Helper()
+	h.b.Dispatch()
+	if len(h.events) != 0 {
+		h.t.Errorf("more events: %+v", h.events)
+	}
+}
+
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)

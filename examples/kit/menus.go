@@ -76,7 +76,7 @@ func (ExportMenu) Build() tela.Node {
 	return Div(Class("flex flex-col items-start gap-4"),
 		kit.DropdownMenu[string]{
 			Trigger: kit.LoadingTrigger(kit.TriggerFunc(func(p tela.Prop) tela.Node {
-				return kit.Button{Variant: kit.Outline, Icon: icons.Download, Loading: saving, Props: p, Children: Text(tr("menu.export", "Export"))}
+				return kit.Button{Variant: kit.Outline, Icon: icons.Download, Loading: saving, Props: p, Text: tr("menu.export", "Export")}
 			}), saving),
 			Align: "start",
 			Items: []kit.MenuItem[string]{
@@ -97,7 +97,7 @@ func dropdownMenuPage() tela.Node {
 	tr := trFor(f)
 	last, setLast := tela.UseState("")
 	invited, setInvited := tela.UseState("")
-	cols, setCols := tela.UseState(true)
+	cols := tela.UseValue(true)
 	simple := []kit.MenuItem[string]{
 		{Key: "one", Label: tr("menu.first", "First item")}, {Key: "two", Label: tr("menu.second", "Second item")}, {Key: "three", Label: tr("menu.third", "Third item")}}
 	account := []kit.MenuItem[string]{
@@ -124,7 +124,7 @@ func dropdownMenuPage() tela.Node {
 	return grid(
 		demo(tr("menu.myAccountDemo", "My account"), tr("menu.myAccountNote", "Enter, Space or the arrow keys open it on an item; Home, End and typing jump; Escape closes and the focus goes back to the trigger."), colStart,
 			kit.DropdownMenu[string]{
-				Trigger:  kit.Button{Variant: kit.Outline, Children: Text(tr("menu.open", "Open"))},
+				Trigger:  kit.Button{Variant: kit.Outline, Text: tr("menu.open", "Open")},
 				Align:    "start",
 				Items:    account,
 				OnSelect: func(key string) { setLast.Set(key) },
@@ -132,7 +132,7 @@ func dropdownMenuPage() tela.Node {
 			chose(tr, itemName(f, account, last), tr("menu.choose", "Choose an item."))),
 		demo(tr("menu.submenusDemo", "Submenus"), tr("menu.submenusNote", "A MenuSub opens a submenu beside it: ArrowRight (ArrowLeft under right-to-left), Enter or Space open it, and so does the pointer resting on it; ArrowLeft and Escape close one level. Submenus nest."), colStart,
 			kit.DropdownMenu[string]{
-				Trigger:  kit.Button{Variant: kit.Outline, Icon: icons.UserPlus, Children: Text(tr("menu.team", "Team"))},
+				Trigger:  kit.Button{Variant: kit.Outline, Icon: icons.UserPlus, Text: tr("menu.team", "Team")},
 				Align:    "start",
 				Items:    team,
 				OnSelect: func(key string) { setInvited.Set(key) },
@@ -140,11 +140,11 @@ func dropdownMenuPage() tela.Node {
 			chose(tr, itemName(f, team, invited), tr("menu.pickInvite", "Open Invite users."))),
 		demo(tr("menu.checkboxesAndRadiosDemo", "Checkboxes and radios"), tr("menu.checkboxesAndRadiosNote", "A checkbox item toggles and a radio group chooses; both follow the value rule and keep their state while the menu is closed."), colStart,
 			kit.DropdownMenu[string]{
-				Trigger: kit.Button{Variant: kit.Outline, Children: Text(tr("menu.view", "View"))},
+				Trigger: kit.Button{Variant: kit.Outline, Text: tr("menu.view", "View")},
 				Align:   "start",
 				Items: []kit.MenuItem[string]{
 					{Kind: kit.MenuLabel, Label: tr("menu.appearance", "Appearance")},
-					{Kind: kit.MenuCheckbox, Key: "bars", Label: tr("menu.statusBar", "Status bar"), Checked: &cols, OnCheckedChange: setCols.Set, KeepOpen: true},
+					{Kind: kit.MenuCheckbox, Key: "bars", Label: tr("menu.statusBar", "Status bar"), BindChecked: cols, KeepOpen: true},
 					{Kind: kit.MenuCheckbox, Key: "activity", Label: tr("menu.activityBar", "Activity bar"), DefaultChecked: false, KeepOpen: true},
 					{Kind: kit.MenuCheckbox, Key: "panel", Label: tr("menu.panel", "Panel"), Disabled: true},
 					{Kind: kit.MenuSeparator},
@@ -153,7 +153,7 @@ func dropdownMenuPage() tela.Node {
 						{Key: "top", Label: tr("menu.top", "Top")}, {Key: "bottom", Label: tr("menu.bottom", "Bottom")}, {Key: "right", Label: tr("menu.right", "Right")}}},
 				},
 			},
-			readout(map[bool]string{true: tr("menu.barShown", "Status bar: shown"), false: tr("menu.barHidden", "Status bar: hidden")}[cols])),
+			readout(map[bool]string{true: tr("menu.barShown", "Status bar: shown"), false: tr("menu.barHidden", "Status bar: hidden")}[cols.Get()])),
 		demo(tr("menu.rowActionsDemo", "Row actions"), tr("menu.rowActionsNote", "An icon button as the trigger; Align end opens the menu under its right edge."), "",
 			Div(Class("flex w-full items-center justify-between gap-4 text-sm"),
 				Div(Class("flex flex-col"), Span(Class("font-medium"), Text("quarterly-report.pdf")), muted(tr("menu.fileInfo", "2.4 MB, edited today"))),
@@ -171,9 +171,9 @@ func dropdownMenuPage() tela.Node {
 		demo(tr("menu.aBusyTriggerDemo", "A busy trigger"), tr("menu.aBusyTriggerNote", "A trigger drawn by a kit.TriggerFunc has its own Button, whose Loading the menu cannot see: kit.LoadingTrigger(trigger, loading) tells it. Choose a format: the button works for two seconds, opens nothing meanwhile (pressed or from the keyboard), and keeps its place in the tab order."), colStart,
 			ExportMenu{}),
 		demo(tr("menu.placementDemo", "Placement"), tr("menu.placementNote", "Placement and Align choose the side and the position along it."), "",
-			kit.DropdownMenu[string]{Trigger: kit.Button{Variant: kit.Outline, Size: kit.Sm, Children: Text(tr("menu.below", "Below, centered"))}, Items: simple},
-			kit.DropdownMenu[string]{Trigger: kit.Button{Variant: kit.Outline, Size: kit.Sm, Children: Text(tr("menu.rightSide", "Right"))}, Placement: "right", Align: "start", Items: simple},
-			kit.DropdownMenu[string]{Trigger: kit.Button{Variant: kit.Outline, Size: kit.Sm, Children: Text(tr("menu.aboveEnd", "Above, at the end"))}, Placement: "top", Align: "end", Items: simple}),
+			kit.DropdownMenu[string]{Trigger: kit.Button{Variant: kit.Outline, Size: kit.Sm, Text: tr("menu.below", "Below, centered")}, Items: simple},
+			kit.DropdownMenu[string]{Trigger: kit.Button{Variant: kit.Outline, Size: kit.Sm, Text: tr("menu.rightSide", "Right")}, Placement: "right", Align: "start", Items: simple},
+			kit.DropdownMenu[string]{Trigger: kit.Button{Variant: kit.Outline, Size: kit.Sm, Text: tr("menu.aboveEnd", "Above, at the end")}, Placement: "top", Align: "end", Items: simple}),
 	)
 }
 

@@ -1,4 +1,4 @@
-//go:build !js && !ios && !(android && cgobindings)
+//go:build !js && !windows && (!darwin || (ios && !cgobindings)) && (!linux || (android && !cgobindings))
 
 package audio
 
@@ -8,5 +8,5 @@ import (
 	"github.com/kuronosu/tela/internal/audio/pcm"
 )
 
-// openAAC is nil: only a browser and a phone decode AAC (ADR-369, ADR-398).
+// openAAC is nil: Tela has no decoder of AAC, and uses none of this system (ADR-415).
 var openAAC func(io.Reader) (pcm.Decoder, error)

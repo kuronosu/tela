@@ -132,6 +132,9 @@ type Window struct {
 	// dmabuf is the window's side of presenting dmabufs (dmabuf.go).
 	dmabuf dmabufState
 
+	// lock is the lock of the pointer, nil without one (pointerlock.go).
+	lock *pointerLock
+
 	// saved ends its unsaved changes, nil while it has none (unsaved.go).
 	saved func()
 }
@@ -276,6 +279,7 @@ func (w *Window) destroyRole() {
 	w.releaseCtl()
 	w.toplevel.Destroy()
 	w.toplevel = nil
+	w.sizes.floor = image.Point{} // a resize ends with its toplevel
 	w.xdgSurface.Destroy()
 	w.xdgSurface = nil
 }
@@ -314,7 +318,7 @@ func (w *Window) onConfigure(e protocols.XdgSurfaceConfigureEvent) {
 	// work without frames (ADR-185, ADR-233). Resumed, a frame requested
 	// meanwhile is due at once, without waiting for a callback asked for
 	// before.
-	was := w.suspended()
+	was, resized := w.suspended(), w.states.resizing && !st.resizing
 	w.states = st
 	if w.suspended() != was {
 		w.voidCallback()
@@ -358,6 +362,9 @@ func (w *Window) onConfigure(e protocols.XdgSurfaceConfigureEvent) {
 	if first {
 		w.b.loop.UpdateState(w, w.osState())
 	}
+	if resized {
+		w.endResize()
+	}
 	w.activated = st.activated
 	w.updateFocus()
 }
@@ -378,6 +385,9 @@ func (w *Window) updateFocus() {
 	f := w.activated || w.kbdFocus > 0
 	if f == w.focused {
 		return
+	}
+	if !f {
+		w.endLock()
 	}
 	w.focused = f
 	w.b.enqueue(w, platform.FocusEvent{Focused: f})
@@ -701,6 +711,7 @@ func (w *Window) SetSize(size platform.Size) {
 	if w.Closed() {
 		return
 	}
+	w.endResize() // the app's size, not the user's
 	p := w.sizes.limit(logicalPoint(size))
 	if p.X == 0 || p.Y == 0 {
 		return
@@ -743,7 +754,8 @@ func (w *Window) Close() {
 	}
 	b := w.b
 	w.closeChildren()
-	b.loop.Remove(w) // marks it closed and drops its queued events
+	w.UnlockPointer() // the lock goes before its surface
+	b.loop.Remove(w)  // marks it closed and drops its queued events
 	if w.saved != nil {
 		w.saved()
 	}
@@ -754,6 +766,7 @@ func (w *Window) Close() {
 		if s.ptr.focus == w {
 			s.ptr = pointerState{mods: s.ptr.mods}
 		}
+		s.cancelTouch(w) // nothing is delivered: w is closed
 		if s.kbd != nil {
 			s.kbd.dropWindow(w)
 		}

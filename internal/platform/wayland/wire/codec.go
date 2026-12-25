@@ -160,7 +160,7 @@ func (r *Reader) NewObject(obj Object, version uint32) {
 		return
 	}
 	if id < ServerIDStart {
-		r.fail(fmt.Errorf("wayland: server created object with id %d, below the server range %#x", id, ServerIDStart))
+		r.fail(fmt.Errorf("wayland: server created object with id %d, below the server range %#x", id, uint32(ServerIDStart)))
 		return
 	}
 	if s := r.c.objects[id]; s != nil && s.obj != nil {

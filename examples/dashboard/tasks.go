@@ -7,27 +7,45 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-// Sprint is the strip above the tasks: how many are done, as a kit.Progress
-// whose ValueFn reads a spring (the bar moves and its value follows without
-// building the strip), the team and the New task button.
-type Sprint struct {
-	Done, Total int
-	Compose     tela.Setter[int]
-	Full        bool // To do cannot take another card
+// TasksView is the tasks page: the sprint strip and the table or the board.
+type TasksView struct {
+	Mode    string // "table" or "board"
+	Sprint  sprintState
+	Compose composer
+	Compact bool // a phone's table
 }
 
-func (p Sprint) Build() tela.Node {
+func (p TasksView) Build() tela.Node {
+	s := p.Sprint.Get()
+	return Fragment(
+		SprintStrip{Done: s.Board[done].Len(), Total: s.Board.Count(), Full: s.Board.Full()[todo], Compose: p.Compose},
+		IfElse(p.Mode == "board",
+			BoardView{Sprint: s, Actions: p.Sprint, Compose: p.Compose},
+			TasksTable{Sprint: s, Actions: p.Sprint, Compact: p.Compact}),
+	)
+}
+
+// SprintStrip is the strip above the tasks: how many are done, as a
+// kit.Progress whose ValueFn reads a spring (the bar moves and its value
+// follows without building the strip), the team and the New task button.
+type SprintStrip struct {
+	Done, Total int
+	Full        bool // To do cannot take another card
+	Compose     composer
+}
+
+func (p SprintStrip) Build() tela.Node {
 	pct := float32(0)
 	if p.Total > 0 {
 		pct = float32(p.Done) / float32(p.Total)
 	}
 	w := tela.UseSpring(pct, tela.Stiffness(120), tela.Damping(20))
 	// On a phone: the dates and the button, then the bar, then the team.
-	return Div(Class("flex items-center gap-8 rounded-xl border border-border bg-card px-5 py-4 max-sm:flex-wrap max-sm:gap-3 max-sm:px-4"),
+	return Div(Class("flex items-center gap-8 rounded-xl border border-border bg-card px-5 py-4 max-md:flex-wrap max-md:gap-4 max-sm:gap-3 max-sm:px-4"),
 		Div(
 			H2(Class(eyebrow), Text("Sprint 24")),
 			Div(Class("mt-1 text-lg font-light tracking-tight"), Text("Oct 28 - Nov 8"))),
-		Div(Class("flex-1 max-sm:order-1 max-sm:basis-full"),
+		Div(Class("flex-1 max-md:min-w-48 max-sm:order-1 max-sm:basis-full"),
 			Div(Class("mb-2 flex justify-between text-xs text-muted-foreground"),
 				Span(Textf("%d of %d done", p.Done, p.Total)),
 				Span(Class("tabular-nums"), Textf("%.0f%%", pct*100))),
@@ -37,7 +55,7 @@ func (p Sprint) Build() tela.Node {
 			Map([]string{"AL", "MK", "JS", "OM", "WK"}, func(i string) tela.Node {
 				return Div(Key(i), Class("rounded-full ring-2 ring-background"), kit.Avatar{Fallback: i, Class: "size-8"})
 			})),
-		kit.Button{Icon: icons.Plus, Class: "max-sm:ml-auto", Disabled: p.Full, OnClick: func() { p.Compose.Set(todo) }, Children: Text("New task")})
+		kit.Button{Icon: icons.Plus, Class: "max-sm:ml-auto", Disabled: p.Full, OnClick: func() { p.Compose.Open(todo) }, Text: "New task"})
 }
 
 // TasksTable is the tasks as a kit.Table: a checkbox that finishes a task
@@ -48,9 +66,8 @@ func (p Sprint) Build() tela.Node {
 // once and each cell slides to its new place, a transform that only
 // composites.
 type TasksTable struct {
-	Board Board
-	Tasks Tasks
-	Set   tela.Setter[Board]
+	Sprint  Sprint      // what it shows
+	Actions sprintState // what its checkboxes call
 	// Compact is the table of a phone: the other columns are under each
 	// task, and buttons over the table sort by them.
 	Compact bool
@@ -59,21 +76,13 @@ type TasksTable struct {
 func (p TasksTable) Build() tela.Node {
 	sort, setSort := tela.UseState(kit.SortState{Column: "priority", Direction: kit.Ascending})
 	slide := func(Row) tela.Child { return AnimateLayout() }
-	finish := func(r Row) {
-		p.Set.Update(func(b Board) Board {
-			if r.Done {
-				return b.Move(r.ID, Target{Col: todo, Valid: true})
-			}
-			return b.Move(r.ID, Target{Col: done, Valid: true})
-		})
-	}
 	doneColumn := kit.Column[Row]{ID: "done", Header: "Done", HeaderContent: Span(Class("sr-only"), Text("Done")), Width: "2.75rem", CellProps: slide,
 		Cell: func(r Row) tela.Node {
 			d := r.Done
-			return kit.Checkbox{Checked: &d, OnCheckedChange: func(bool) { finish(r) }, AriaLabel: r.Task.Title}
+			return kit.Checkbox{Checked: &d, OnCheckedChange: func(on bool) { p.Actions.SetDone(r.ID, on) }, AriaLabel: r.Task.Title}
 		}}
 	table := kit.Table[Row]{
-		Rows: rows(p.Board, p.Tasks, sort), RowKey: func(r Row) any { return r.ID }, AriaLabel: "Tasks",
+		Rows: rows(p.Sprint, sort), RowKey: func(r Row) any { return r.ID }, AriaLabel: "Tasks",
 		Sort: &sort, OnSortChange: setSort.Set,
 		Columns: []kit.Column[Row]{
 			doneColumn,
@@ -81,18 +90,18 @@ func (p TasksTable) Build() tela.Node {
 				return Span(Class("font-mono text-xs text-muted-foreground max-[900px]:text-sm"), Text(r.Task.Key))
 			}},
 			{ID: "title", Header: "Task", Width: "minmax(16rem,1fr)", Sortable: true, CellProps: slide, Cell: func(r Row) tela.Node {
-				return Span(Class("text-[13px] font-medium transition-colors max-[900px]:text-sm", when(r.Done, "text-muted-foreground line-through")), Text(r.Task.Title))
+				return Span(Class("text-[0.8125rem] font-medium transition-colors max-[900px]:text-sm", when(r.Done, "text-muted-foreground line-through")), Text(r.Task.Title))
 			}},
 			{ID: "tag", Header: "Team", Width: "8rem", Sortable: true, CellProps: slide, Cell: func(r Row) tela.Node {
-				return Span(Class("text-[13px] text-muted-foreground max-[900px]:text-sm"), Text(r.Task.Tag))
+				return Span(Class("text-[0.8125rem] text-muted-foreground max-[900px]:text-sm"), Text(r.Task.Tag))
 			}},
 			{ID: "priority", Header: "Priority", Width: "8.5rem", Sortable: true, CellProps: slide, Cell: func(r Row) tela.Node {
 				t := r.Task
-				return Span(Class("inline-flex items-center gap-2 text-[13px] max-[900px]:text-sm"),
+				return Span(Class("inline-flex items-center gap-2 text-[0.8125rem] max-[900px]:text-sm"),
 					Icon(priorityIcon[t.Priority], Class("size-3.5", when(t.Priority == 1, "text-primary"))), Text(priorityNames[t.Priority]))
 			}},
 			{ID: "due", Header: "Due", Width: "6.5rem", Align: kit.AlignRight, Sortable: true, CellProps: slide, Cell: func(r Row) tela.Node {
-				return Span(Class("text-[13px] text-muted-foreground max-[900px]:text-sm"), Text(r.Task.Due))
+				return Span(Class("text-[0.8125rem] text-muted-foreground max-[900px]:text-sm"), Text(r.Task.Due))
 			}},
 		},
 	}
@@ -139,28 +148,6 @@ func sortButtons(sort kit.SortState, set tela.Setter[kit.SortState]) tela.Node {
 				icon, next = icons.ArrowDown, kit.SortState{}
 			}
 			return Div(Key(c[0]), Class("contents"), kit.Button{Variant: kit.Ghost, Size: kit.Sm, Icon: icon, Class: when(on, "text-foreground"),
-				Props: AriaPressed(on), OnClick: func() { set.Set(next) }, Children: Text(c[1])})
+				Props: AriaPressed(on), OnClick: func() { set.Set(next) }, Text: c[1]})
 		}))
-}
-
-// TasksView is the tasks page: the sprint strip and the table or the
-// board. The board and the tasks are the page's state (Dashboard), so both
-// layouts and the palette see the same tasks.
-type TasksView struct {
-	Mode     string
-	Board    Board
-	Tasks    Tasks
-	Set      tela.Setter[Board]
-	SetTasks tela.Setter[Tasks]
-	Compose  tela.Setter[int]
-	Compact  bool // a phone's table
-}
-
-func (p TasksView) Build() tela.Node {
-	return Fragment(
-		Sprint{Done: p.Board[done].Len(), Total: p.Board.Count(), Compose: p.Compose, Full: p.Board.Full()[todo]},
-		IfElse(p.Mode == "board",
-			BoardView{Board: p.Board, Tasks: p.Tasks, Set: p.Set, SetTasks: p.SetTasks, Compose: p.Compose},
-			TasksTable{Board: p.Board, Tasks: p.Tasks, Set: p.Set, Compact: p.Compact}),
-	)
 }

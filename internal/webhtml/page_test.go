@@ -64,6 +64,10 @@ func TestRules(t *testing.T) {
 		{"group-hover:underline", "@media (hover:hover){&:where(.group:hover *){text-decoration-line:underline;text-decoration-color:currentcolor}}"},
 		{"peer-focus:p-1", "&:where(.peer:focus~*){padding:0.25rem}"},
 		{"motion-reduce:hidden", "@media (prefers-reduced-motion:reduce){display:none}"},
+		{"h-9 pointer-coarse:h-11", "height:2.25rem;@media (pointer:coarse){height:2.75rem}"},
+		{"md:pointer-fine:hidden", "@media (width>=48rem) and (pointer:fine){display:none}"},
+		{"any-pointer-coarse:hidden", "@media (any-pointer:coarse){display:none}"},
+		{"any-pointer-fine:hidden", "@media (any-pointer:fine){display:none}"},
 		{"print:hidden", "@media print{display:none}"},
 		{"starting:opacity-0", "@starting-style{opacity:0}"},
 		{"space-y-4", ":where(&>:not(:last-child)){margin-block-end:1rem}"},
@@ -146,6 +150,8 @@ func TestElements(t *testing.T) {
 		{"block in a button", Button(Div(Role("group"), Text("a"))), `<button type="button"><span class="tela-block" role="group">a</span></button>`},
 		{"disabled", Button(Disabled(true), Text("a")), `<button type="button" disabled>a</button>`},
 		{"field", Input(Type("email"), Value("a@b"), Placeholder("P"), AriaRequired(true)), `<input aria-required="true" type="email" value="a@b" placeholder="P">`},
+		{"number", Input(Type("number"), Value("12.5")), `<input type="number" value="12.5">`},
+		{"number of a language", Input(Type("number"), Value("1,250")), `<input inputmode="decimal" value="1,250">`},
 		{"password", Input(Type("password"), Value("secret")), `<input type="password">`},
 		{"textarea", Textarea(DefaultValue("\nx</textarea>"), Rows(3)), "<textarea rows=\"3\">\n\nx&lt;/textarea&gt;</textarea>"},
 		{"label", Div(Label(For("n"), Text("N")), Input(ID("n"))), `<div><label for="n">N</label><input id="n"></div>`},
@@ -279,11 +285,11 @@ func TestStatic(t *testing.T) {
 		want string // in Page.Needs, "" for a page that needs none
 	}{
 		{"text", tela.C(func() tela.Node { n, _ := tela.UseState(1); return P(Text(fmt.Sprint(n))) }), ""},
-		{"kit", tela.C(func() tela.Node { return kit.Card{Title: Text("T"), Children: kit.Badge{Children: Text("b")}} }), ""},
+		{"kit", tela.C(func() tela.Node { return kit.Card{Title: "T", Children: kit.Badge{Text: "b"}} }), ""},
 		{"markdown", kit.Markdown{Source: "# T\n\n[a](https://e.x)"}, ""},
 		{"disabled", tela.C(func() tela.Node { return Button(Disabled(true), OnClick(func() {})) }), ""},
 		{"button", tela.C(func() tela.Node { return Button(Text("Go"), OnClick(func() {})) }), `a handler of click (<button> "Go" in webhtml_test.TestStatic.`},
-		{"kit button", tela.C(func() tela.Node { return kit.Button{Children: Text("Go"), OnClick: func() {}} }), `<button> "Go" in kit.Button)`},
+		{"kit button", tela.C(func() tela.Node { return kit.Button{Text: "Go", OnClick: func() {}} }), `<button> "Go" in kit.Button)`},
 		{"own link", tela.C(func() tela.Node { return A(Href("/x"), OnClick(func() {}), Text("Go")) }), "a handler of click"},
 		{"effect", tela.C(clock), "UseEffect in webhtml_test.clock"},
 		{"form", tela.C(func() tela.Node { return Form(core.SubmitTo(&core.FormAction{}), Text("f")) }), `a form of web.SubmitTo, which only the server of the app takes without it (<form> "f"`},
@@ -303,7 +309,7 @@ func TestStatic(t *testing.T) {
 // TestRouter renders a page for each path of the table.
 func TestRouter(t *testing.T) {
 	page := func(name string) tela.Node {
-		return tela.C(func() tela.Node { return Fragment(P(Text(name)), router.Link{To: "/about", Children: Text("About")}) })
+		return tela.C(func() tela.Node { return Fragment(P(Text(name)), router.Link{To: "/about", Text: "About"}) })
 	}
 	root := router.Router{Children: router.Routes(
 		router.Route{Path: "/", Element: page("home")},

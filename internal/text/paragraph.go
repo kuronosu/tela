@@ -274,6 +274,9 @@ type TextDecoration struct {
 	// Thickness is the line thickness in logical pixels; zero or negative
 	// means auto: the font's underline (or strikeout) thickness.
 	Thickness float32
+	// FromFont takes the thickness from the font's underline, for every line
+	// (CSS text-decoration-thickness: from-font), in place of Thickness.
+	FromFont bool
 	// Offset is the distance from the baseline down to the top of the
 	// underline in logical pixels, when OffsetSet is true (CSS
 	// text-underline-offset); otherwise it depends on the thickness.
@@ -343,7 +346,10 @@ type TextStyle struct {
 	// Paint is the text color or gradient; nil means opaque black.
 	Paint      gfx.Paint
 	Decoration TextDecoration
-	Transform  TextTransform
+	// Invisible is CSS visibility: hidden: the text has its place on the
+	// lines and is not painted.
+	Invisible bool
+	Transform TextTransform
 	// Features are applied after the ones Numeric implies.
 	Features []Feature
 	Numeric  NumericVariant

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/platformtest"
 )
 
 // textLayout returns the layout of lines of text from (x, y): 10 px for each
@@ -126,8 +127,43 @@ func TestUIADocumentUnits(t *testing.T) {
 	}
 }
 
+// TestUIASameText: which updates leave the text of a document as it was.
+func TestUIASameText(t *testing.T) {
+	u := docTree()
+	s := newUIASnapshot(applyTree(t, nil, u))
+	for i, c := range []struct {
+		change func(n *platform.AccessNode)
+		want   bool
+	}{
+		{func(n *platform.AccessNode) { n.Origin.Y, n.Scroll.Y = -30, 30 }, true},
+		{func(n *platform.AccessNode) { n.Scroll.ContentH = 900 }, false},
+		{func(n *platform.AccessNode) { n.Language = "ja" }, false},
+		{func(n *platform.AccessNode) { n.ID = 99 }, false},
+	} {
+		n := u.Nodes[1]
+		c.change(&n)
+		if got := s.sameText(&platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{n}}); got != c.want {
+			t.Errorf("update %d: %v", i, got)
+		}
+	}
+	if !s.sameText(&platform.AccessUpdate{Root: 1, Focus: 3}) {
+		t.Error("the focus changes the text")
+	}
+}
+
 func TestUIATextGeometry(t *testing.T) {
-	s := newUIASnapshot(applyTree(t, nil, docTree()))
+	t.Run("window", func(t *testing.T) {
+		testUIATextGeometry(t, func(u platform.AccessUpdate) platform.AccessUpdate { return u })
+	})
+	t.Run("scrolled", func(t *testing.T) {
+		testUIATextGeometry(t, func(u platform.AccessUpdate) platform.AccessUpdate {
+			return platformtest.AccessScrolled(u, platform.Point{X: 4, Y: 64})
+		})
+	})
+}
+
+func testUIATextGeometry(t *testing.T, scrolled func(platform.AccessUpdate) platform.AccessUpdate) {
+	s := newUIASnapshot(applyTree(t, nil, scrolled(docTree())))
 	d := viewOf(t, s, 2)
 	at := func(sub string) uiaTextRange {
 		i := strings.Index(docText, sub)
@@ -149,7 +185,7 @@ func TestUIATextGeometry(t *testing.T) {
 		x, y float32
 		want int
 	}{{75, 15, 6}, {15, 35, strings.Index(docText, "text")}, {25, 70, strings.Index(docText, "Save")}, {390, 5, strings.Index(docText, "text") - 1}, {155, 31, strings.Index(docText, " end") + 3}} {
-		if got := d.offsetAt(c.x, c.y); got != c.want {
+		if got := d.offsetAt(s, c.x, c.y); got != c.want {
 			t.Errorf("offsetAt(%v, %v) = %d, want %d", c.x, c.y, got, c.want)
 		}
 	}
@@ -165,13 +201,29 @@ func TestUIATextGeometry(t *testing.T) {
 	u := docTree()
 	u.Nodes[1].States = platform.AccessScrollable
 	u.Nodes[1].Bounds = platform.Rect{X: 0, Y: 25, W: 400, H: 60}
+	u = scrolled(u)
+	around := u.Nodes[2].Scroller
+	for i := 2; i < len(u.Nodes); i++ {
+		u.Nodes[i].Scroller = 2
+	}
 	s = newUIASnapshot(applyTree(t, nil, u))
 	d = viewOf(t, s, 2)
 	if got, want := d.rects(s, uiaTextRange{0, len(d.text)}), []platform.Rect{{X: 10, Y: 25, W: 150, H: 5}, {X: 10, Y: 30, W: 80, H: 20}, {X: 20, Y: 65, W: 40, H: 20}}; !slices.Equal(got, want) {
 		t.Errorf("scrolled: %v, want %v", got, want)
 	}
+	// A button that escapes the container (position: fixed) is not cut by it.
+	u.Nodes[1].Bounds.Y, u.Nodes[1].Bounds.H = u.Nodes[1].Bounds.Y+125, 50
+	u.Nodes[7].Scroller, u.Nodes[8].Scroller = around, around
+	s = newUIASnapshot(applyTree(t, nil, u))
+	d = viewOf(t, s, 2)
+	if got, want := d.rects(s, uiaTextRange{0, len(d.text)}), []platform.Rect{{X: 20, Y: 65, W: 40, H: 20}}; !slices.Equal(got, want) {
+		t.Errorf("a fixed button: %v, want %v", got, want)
+	}
+	if got := d.visible(s); !slices.Equal(got, []uiaTextRange{at("Save")}) {
+		t.Errorf("visible lines with a fixed button: %v", got)
+	}
 	// Without a layout: the node's box, and the caret's share of its width.
-	plain := newUIASnapshot(applyTree(t, nil, loginTree()))
+	plain := newUIASnapshot(applyTree(t, nil, scrolled(loginTree())))
 	e := viewOf(t, plain, 5)
 	if got := e.rects(plain, uiaTextRange{0, 3}); !slices.Equal(got, []platform.Rect{{X: 10, Y: 50, W: 300, H: 30}}) {
 		t.Errorf("no layout: %v", got)
@@ -179,7 +231,7 @@ func TestUIATextGeometry(t *testing.T) {
 	if got := e.rects(plain, uiaTextRange{3, 3}); !slices.Equal(got, []platform.Rect{{X: 70, Y: 50, W: 0, H: 30}}) {
 		t.Errorf("no layout, caret: %v", got)
 	}
-	if got := e.offsetAt(100, 60); got != 0 {
+	if got := e.offsetAt(plain, 100, 60); got != 0 {
 		t.Errorf("no layout, point: %d", got)
 	}
 }
@@ -346,20 +398,20 @@ func TestUIASelectionEvents(t *testing.T) {
 		next.Root, next.Focus = 1, 1
 		nt := applyTree(t, tree, next)
 		ns := newUIASnapshot(nt)
-		if got := eventString(uiaEvents(snap, ns, &next)); got != want {
+		if got := eventString(uiaEvents(snap, ns, &next, allKnown)); got != want {
 			t.Errorf("%s:\n%swant:\n%s", name, got, want)
 		}
 		tree, snap = nt, ns
 	}
 	sel := platform.AccessTextRange{Anchor: at(4, 2), Focus: at(4, 5)}
-	step("select", "event 20014 on 4\nevent 20014 on 2\n", platform.AccessUpdate{Selection: sel})
+	step("select", "event 20014 on 4\nevent 20014 on 2\nevent 20014 on 1\n", platform.AccessUpdate{Selection: sel})
 	step("the same", "", platform.AccessUpdate{Selection: sel})
 	sel.Focus = at(7, 1)
-	step("extend", "event 20014 on 7\nevent 20014 on 2\nevent 20014 on 4\n", platform.AccessUpdate{Selection: sel})
-	step("clear", "event 20014 on 7\nevent 20014 on 2\nevent 20014 on 4\n", platform.AccessUpdate{})
+	step("extend", "event 20014 on 7\nevent 20014 on 2\nevent 20014 on 1\nevent 20014 on 4\n", platform.AccessUpdate{Selection: sel})
+	step("clear", "event 20014 on 7\nevent 20014 on 2\nevent 20014 on 1\nevent 20014 on 4\n", platform.AccessUpdate{})
 	label := u.Nodes[8]
 	label.Text = "Saved"
-	step("a button's text", "event 20015 on 2\n", platform.AccessUpdate{Nodes: []platform.AccessNode{label}})
+	step("a button's text", "event 20015 on 2\nevent 20015 on 1\n", platform.AccessUpdate{Nodes: []platform.AccessNode{label}})
 }
 
 func TestUIARelations(t *testing.T) {
@@ -444,39 +496,42 @@ func gridTree() platform.AccessUpdate {
 
 func TestUIAGrid(t *testing.T) {
 	s := newUIASnapshot(applyTree(t, nil, gridTree()))
-	n, _ := s.node(2)
-	g := s.gridView(n)
-	if g.nRows != 100 || g.nCols != 3 {
-		t.Errorf("%d rows, %d columns", g.nRows, g.nCols)
-	}
-	for id, want := range map[platform.AccessID]uiaCell{10: {0, 0}, 11: {0, 1}, 13: {40, 1}, 16: {41, 2}} {
-		if got, ok := g.cells[id]; !ok || got != want {
-			t.Errorf("cell %d at %v, want %v", id, got, want)
-		}
+	g := s.tree.Table(2)
+	if r, c := uiaRowCount(g), uiaColCount(g); r != 100 || c != 3 {
+		t.Errorf("%d rows, %d columns", r, c)
 	}
 	for _, c := range []struct {
 		row, col int
 		want     platform.AccessID
 		ok       bool
 	}{{0, 1, 11, true}, {41, 2, 16, true}, {0, 2, 0, true}, {20, 0, 0, true}, {100, 0, 0, false}, {-1, 0, 0, false}, {0, 3, 0, false}} {
-		if got, ok := g.item(c.row, c.col); got != c.want || ok != c.ok {
+		if got, ok := uiaGridItem(g, c.row, c.col); got != c.want || ok != c.ok {
 			t.Errorf("item(%d, %d) = %d, %v", c.row, c.col, got, ok)
 		}
 	}
-	if got := g.headers(15, true); !slices.Equal(got, []platform.AccessID{11}) {
+	if got := g.AllHeaders(true); !slices.Equal(got, []platform.AccessID{10, 11}) {
 		t.Errorf("column headers %v", got)
 	}
-	if got := g.headers(15, false); !slices.Equal(got, []platform.AccessID{14}) {
+	if got := g.AllHeaders(false); !slices.Equal(got, []platform.AccessID{12, 14}) {
 		t.Errorf("row headers %v", got)
-	}
-	if got := g.headers(11, true); got != nil {
-		t.Errorf("a header's own headers %v", got)
 	}
 	for id, want := range map[platform.AccessID]platform.AccessID{13: 2, 22: 20, 40: 0, 5: 0} {
 		c, _ := s.node(id)
 		if got := s.gridOf(c); got != want {
 			t.Errorf("table of %d = %d, want %d", id, got, want)
 		}
+	}
+	// The app does not know how many there are: those up to the last one.
+	u := gridTree()
+	u.Nodes[1].RowCount, u.Nodes[1].ColCount = -1, -1
+	last := &u.Nodes[len(u.Nodes)-5] // cell 16
+	last.ColIndex, last.ColSpan = 7, 2
+	g = applyTree(t, nil, u).Table(2)
+	if r, c := uiaRowCount(g), uiaColCount(g); r != 42 || c != 8 {
+		t.Errorf("unknown counts: %d rows, %d columns, want 42 and 8", r, c)
+	}
+	if got, ok := uiaGridItem(g, 41, 7); got != 16 || !ok {
+		t.Errorf("the second column of a span = %d, %v", got, ok)
 	}
 }
 
@@ -486,7 +541,108 @@ func TestUIADialogClosed(t *testing.T) {
 		{ID: 2, Kind: platform.AccessElement, Role: "dialog"}}}
 	t0 := applyTree(t, nil, u)
 	u = platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{{ID: 1, Kind: platform.AccessRoot}}}
-	if got := eventString(uiaEvents(newUIASnapshot(t0), newUIASnapshot(applyTree(t, t0, u)), &u)); got != "structure on 1\nevent 20017 on 2\n" {
+	if got := eventString(uiaEvents(newUIASnapshot(t0), newUIASnapshot(applyTree(t, t0, u)), &u, allKnown)); got != "structure on 1\nevent 20017 on 2\nevent 20015 on 1\n" {
 		t.Errorf("events:\n%s", got)
+	}
+}
+
+// TestUIAWindowText: the window has the text of everything in it, and a
+// selection over several texts whole; its elements say where theirs is.
+func TestUIAWindowText(t *testing.T) {
+	u := loginTree()
+	u.Nodes[3].Layout = textLayout(10, 10, false, "Sign  in")
+	u.Selection = platform.AccessTextRange{Anchor: platform.AccessTextPosition{Node: 9, Offset: 4}, Focus: platform.AccessTextPosition{Node: 4, Offset: 6}}
+	s := newUIASnapshot(applyTree(t, nil, u))
+	w := viewOf(t, s, 1)
+	const all = "Sign  in\nana@example.com\nRemember me\nSign in"
+	if got := string(utf16Decode(w.text)); got != all {
+		t.Fatalf("text %q", got)
+	}
+	if r, ok := s.selection(w); !ok || all[r.start:r.end] != "in\nana@example.com\nRemember me\nSign" {
+		t.Errorf("selection %v, %v", r, ok)
+	}
+	for id, want := range map[platform.AccessID]string{3: "Sign  in", 4: "Sign  in", 5: "ana@example.com", 6: "Remember me", 8: "Sign in"} {
+		if got := s.textContainer(id); got != 1 {
+			t.Errorf("the text of %d is in %d", id, got)
+		}
+		if r := w.elems[id]; all[r.start:r.end] != want {
+			t.Errorf("the text of %d is %q", id, all[r.start:r.end])
+		}
+		n, _ := s.node(id)
+		if !s.supports(n, uiaTextChildPatternID) {
+			t.Errorf("%d has no TextChild pattern", id)
+		}
+	}
+	root, _ := s.node(1)
+	if s.supports(root, uiaTextChildPatternID) {
+		t.Error("the root has a TextChild pattern")
+	}
+	// Inside a document, the document.
+	d := newUIASnapshot(applyTree(t, nil, docTree()))
+	if got := d.textContainer(4); got != 2 {
+		t.Errorf("a text in the document is in %d", got)
+	}
+	if got := d.textContainer(2); got != 1 {
+		t.Errorf("the document is in %d", got)
+	}
+}
+
+// countText is a layout that counts how often it is computed.
+type countText struct {
+	platform.AccessTextSource
+	n *int
+}
+
+func (c countText) Lines() []platform.AccessLine {
+	*c.n++
+	return []platform.AccessLine{{End: 4, Rect: platform.Rect{W: 40, H: 20}}}
+}
+
+func (c countText) Chars(int) []platform.AccessChar {
+	return []platform.AccessChar{{End: 4, Rect: platform.Rect{W: 40, H: 20}}}
+}
+
+// TestUIAWindowTextLazy: what shows and what is at a point lay out only the
+// texts there, not those of the whole window.
+func TestUIAWindowTextLazy(t *testing.T) {
+	const texts = 1000
+	made := 0
+	u := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{{ID: 1, Kind: platform.AccessRoot, Bounds: platform.Rect{W: 400, H: 100}}}}
+	for i := range texts {
+		id := platform.AccessID(i + 2)
+		u.Nodes[0].Children = append(u.Nodes[0].Children, id)
+		u.Nodes = append(u.Nodes, platform.AccessNode{ID: id, Kind: platform.AccessText, Text: "text",
+			Bounds: platform.Rect{Y: float32(20 * i), W: 40, H: 20}, Layout: platform.NewAccessTextLayout(countText{n: &made})})
+	}
+	s := newUIASnapshot(applyTree(t, nil, u))
+	w := viewOf(t, s, 1)
+	if made != 0 {
+		t.Errorf("the text alone laid out %d", made)
+	}
+	w.rects(s, uiaTextRange{0, len(w.text)})
+	w.visible(s)
+	if made > 6 {
+		t.Errorf("the five texts that show laid out %d", made)
+	}
+	made = 0
+	if got := w.offsetAt(s, 5, 20*700+5); got != 700*4 {
+		t.Errorf("offset %d", got)
+	}
+	if made > 3 {
+		t.Errorf("a point laid out %d texts", made)
+	}
+}
+
+// TestUIAPointOverText: the text at a point is that of the element on top.
+func TestUIAPointOverText(t *testing.T) {
+	u := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+		{ID: 1, Kind: platform.AccessRoot, Bounds: platform.Rect{W: 400, H: 100}, Children: []platform.AccessID{2, 3}},
+		{ID: 2, Kind: platform.AccessText, Text: "below", Bounds: platform.Rect{W: 50, H: 20}, Layout: textLayout(0, 0, false, "below")},
+		{ID: 3, Kind: platform.AccessElement, Role: "dialog", Bounds: platform.Rect{W: 200, H: 80}, Children: []platform.AccessID{4}},
+		{ID: 4, Kind: platform.AccessText, Text: "over", Bounds: platform.Rect{X: 10, Y: 30, W: 40, H: 20}, Layout: textLayout(10, 30, false, "over")},
+	}}
+	s := newUIASnapshot(applyTree(t, nil, u))
+	if got := viewOf(t, s, 1).offsetAt(s, 25, 5); got != 7 { // "below" is there, under the dialog
+		t.Errorf("offset %d, want 7, in the dialog's text", got)
 	}
 }

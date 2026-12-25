@@ -312,14 +312,15 @@ type Style struct {
 	// Textarea without field-sizing: content), which compresses when its
 	// width is a percentage (compress.go).
 	Field bool
-	// NoNaturalSize marks a replaced element with an aspect ratio
-	// (AspectRatio, the natural one if the property is not set) but
+	// Anonymous marks an anonymous block box whose inline content can have
+	// heights or insets in percent: they are of the height of its
+	// containing block, as if the box were not there (CSS 2.1 section
+	// 9.2.1.1).
+	Anonymous bool
+	// NoNaturalSize marks a replaced element with a natural ratio but
 	// neither a natural width nor a natural height (an SVG with only a
-	// viewBox), whose measured size is a fallback, not content. As a flex
-	// item its content size suggestion is then Chromium's: the
-	// container's inner width in a row (the stretch-fit inline size), the
-	// default object size (300 x 150) fitted to the ratio in a column
-	// (ADR-157).
+	// viewBox): the size it measures says only the ratio. An auto width is
+	// that of the space there is (replacedSize).
 	NoNaturalSize bool
 
 	// Fixed makes a PositionAbsolute node CSS's position: fixed: its
@@ -401,6 +402,7 @@ func (s *Style) ratioLimits(basis optSize, sizing sizingMode) (minSize, maxSize 
 		maxSize.w = some(fminOpt(float32(h.v*ratio.v), ownMax))
 	}
 	if h := minSize.h; h.ok {
+		h.v = fmax(h.v, s.Padding.resolveOrZero(basis.w).vsum()+s.Border.resolveOrZero(basis.w).vsum())
 		minSize.w = some(fmaxOpt(fminOpt(float32(h.v*ratio.v), ownMax), minSize.w))
 	}
 	return minSize, maxSize
@@ -422,6 +424,16 @@ func (s *Style) scrollbarGutter() point {
 		g.y = s.ScrollbarWidth
 	}
 	return g
+}
+
+// gutterEdges returns scrollbarGutter as edges: a vertical scrollbar is on the
+// inline-end side.
+func (s *Style) gutterEdges() rect {
+	g := s.scrollbarGutter()
+	if s.Direction == RTL {
+		return rect{l: g.x, b: g.y}
+	}
+	return rect{r: g.x, b: g.y}
 }
 
 func (s *Style) size() dimSize    { return dimSize{s.Width, s.Height} }
@@ -466,7 +478,7 @@ func (d Dim) hasPercent() bool {
 // and borders resolve against the width; the children get the node's
 // own size).
 func (s *Style) usesParentHeight() bool {
-	return s.Height.hasPercent() || s.MinHeight.hasPercent() || s.MaxHeight.hasPercent()
+	return s.Height.hasPercent() || s.MinHeight.hasPercent() || s.MaxHeight.hasPercent() || s.Anonymous
 }
 
 // isSizingKeyword reports whether d is one of the intrinsic or stretch

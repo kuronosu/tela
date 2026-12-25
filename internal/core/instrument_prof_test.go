@@ -2,7 +2,6 @@ package core
 
 import (
 	"fmt"
-	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -185,7 +184,7 @@ func TestInstrumentLogs(t *testing.T) {
 	tr.warnOnce("k", func() string { return "once" })
 	tr.logf("broken %s", "x")
 	es := tr.Logs(0)
-	if len(es) != 3 || es[0].Msg != "careful 1" || es[0].Level != slog.LevelWarn || es[1].Msg != "once" || es[2].Level != slog.LevelError || es[2].Seq != 3 {
+	if len(es) != 3 || es[0].Msg != "careful 1" || es[0].Level != LogWarn || es[1].Msg != "once" || es[2].Level != LogError || es[2].Seq != 3 {
 		t.Fatalf("log %+v", es)
 	}
 	if es[0].At.IsZero() || es[2].At.Before(es[0].At) {

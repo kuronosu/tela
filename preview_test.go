@@ -8,6 +8,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/telatest"
 )
 
@@ -162,4 +163,33 @@ func TestPreviewNeedsRoot(t *testing.T) {
 		}
 	}()
 	tela.Preview{}.Build()
+}
+
+// Only the root's Theme and ColorScheme count: a Preview below it that has
+// one warns, once, in dev mode.
+func TestPreviewBelowTheRootWarns(t *testing.T) {
+	below := func(p tela.Preview) tela.Component { return tela.C(func() tela.Node { return Div(p, p) }) }
+	for _, c := range []struct {
+		name string
+		root tela.Component
+		dev  bool
+		want int
+	}{
+		{"root", tela.Preview{Root: swatches{}, ColorScheme: tela.Dark, Theme: &tela.Theme{}}, true, 0},
+		{"below", below(tela.Preview{Root: swatches{}}), true, 0},
+		{"below, scheme", below(tela.Preview{Root: swatches{}, ColorScheme: tela.Dark}), true, 1},
+		{"below, theme", below(tela.Preview{Root: swatches{}, Theme: &tela.Theme{}}), true, 1},
+		{"below, not in dev", below(tela.Preview{Root: swatches{}, Theme: &tela.Theme{}}), false, 0},
+	} {
+		var warns []string
+		cfg := core.Config{Dev: c.dev, Log: func(m string) { // where the warnings of dev mode go
+			if strings.Contains(m, "Preview below the root") {
+				warns = append(warns, m)
+			}
+		}}
+		core.NewTree(cfg).Mount(core.NodeOf(c.root))
+		if len(warns) != c.want {
+			t.Errorf("%s: %d warnings, want %d: %q", c.name, len(warns), c.want, warns)
+		}
+	}
 }

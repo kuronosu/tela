@@ -38,7 +38,7 @@ import (
 // floating element is painted in a scroll space of its own, like a
 // sticky box (sticky.go): the space's offset is the negated distance from
 // its laid-out position to the result, snapped to whole device pixels
-// (ADR-075), so the box, its descendants and the positioned boxes it
+// (ADR-075; within its clip when it fits there, floatOffset), so the box, its descendants and the positioned boxes it
 // contains move together, and hit-testing, ElementRef.Bounds, UseBounds,
 // the semantics bounds and the compositor see the new position through
 // the scroll offsets (shiftOf, floatShift), in the same frame. Moving a
@@ -289,7 +289,7 @@ func (t *Tree) updateFloat(el *Element, old *desc) {
 	bx := el.box
 	switch {
 	case d.float == nil && bx.flt != nil:
-		t.placeAll() // the floating elements are listed again (place.go)
+		t.markPlace(bx)
 		f := bx.flt
 		dropObserver(f.obs)
 		dropObserver(f.aobs)
@@ -299,7 +299,7 @@ func (t *Tree) updateFloat(el *Element, old *desc) {
 		}
 		t.dirty()
 	case d.float != nil && bx.flt == nil:
-		t.placeAll()
+		t.markPlace(bx)
 		bx.flt = &floatState{opts: d.float, forced: true}
 		t.dirty()
 	case d.float != nil && (old == nil || old.float != d.float):
@@ -366,6 +366,7 @@ func (t *Tree) floatPhase(p *painter) (replaced bool) {
 		p.full = true
 		p.place(t.rootBox, nil)
 		replaced = true
+		t.tsel.stale = true // the marks of the relayout are taken (checkSel)
 	}
 	t.floatRetries(first)
 	if F.moved && len(t.stickies) > 0 {
@@ -530,7 +531,11 @@ func (t *Tree) floatOne(p *painter, bx *Box, relayout bool) (laid bool) {
 	}
 	var off gfx.Point
 	if f.placed {
-		off = gfx.Point{X: p.snap(f.target.X - key.base.X), Y: p.snap(f.target.Y - key.base.Y)}
+		end := key.base.Add(gfx.Point{X: l.Size.W, Y: l.Size.H})
+		off = gfx.Point{
+			X: p.floatOffset(f.target.X-key.base.X, end.X, in.Clip.Right()),
+			Y: p.floatOffset(f.target.Y-key.base.Y, end.Y, in.Clip.Bottom()),
+		}
 	}
 	if soff := off.Neg(); soff != f.space.soff {
 		f.space.soff = soff
@@ -539,6 +544,20 @@ func (t *Tree) floatOne(p *painter, bx *Box, relayout bool) (laid bool) {
 		t.scr.moved = true // hover follows (scrollAfterFrame)
 	}
 	return laid
+}
+
+// floatOffset returns offset d of a floating box along an axis on the device
+// pixel grid, for a box that ends at end without it: the nearest one, but
+// for a box that ends within clip and would be painted past it. That is one
+// limited to the room from its place to the end of the window: when both
+// are on half a device pixel, both round up.
+func (p *painter) floatOffset(d, end, clip float32) float32 {
+	const eps = 1.0 / 64
+	off := p.snap(d)
+	if end+d <= clip+eps && p.snap(end)+off > p.snap(clip)+eps {
+		off = p.snap(off - float32(1/p.scale))
+	}
+	return off
 }
 
 // callPlace calls the Place function of floating box bx, tracking the

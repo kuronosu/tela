@@ -56,7 +56,7 @@ var goldenPreviews = map[string]bool{"1 Overview": true, "2 Board": true, "4 Com
 // at the bottom.
 func TestPhoneGolden(t *testing.T) {
 	t.Parallel()
-	a := mount(t, 412, 842)
+	a := mount(t, 412, 842, telatest.CoarsePointer())
 	a.ExpectAccessible()
 	a.Golden("overview_phone_x1")
 }
@@ -68,7 +68,7 @@ func TestPhoneBar(t *testing.T) {
 	t.Parallel()
 	const h, bottom, x = 874, 34, 6
 	for _, sc := range schemes {
-		a := mount(t, 402, h, append(scheme(sc), telatest.WithInsets(telatest.Insets{Top: 62, Bottom: bottom}))...)
+		a := mount(t, 402, h, append(scheme(sc), telatest.CoarsePointer(), telatest.WithInsets(telatest.Insets{Top: 62, Bottom: bottom}))...)
 		img := a.Screenshot()
 		in, out, end := img.RGBAAt(x, h-bottom-1), img.RGBAAt(x, h-bottom), img.RGBAAt(x, h-1)
 		near := func(a, b color.RGBA) bool {
@@ -103,6 +103,19 @@ func TestNoDevMessages(t *testing.T) {
 		for _, sc := range schemes {
 			mountPreview(t, name, scheme(sc)...)
 		}
+	}
+}
+
+// TestFits is every preview on windows of the widths of a phone and a tablet
+// and with the text at twice its size, where the panes are one over the other:
+// no text is cut or lies over another, as `tela verify` asks.
+func TestFits(t *testing.T) {
+	t.Parallel()
+	layout := telatest.WithRules("text-clipped", "text-overlap")
+	for _, name := range Previews.Names() {
+		mountPreview(t, name, telatest.Size(360, windowH)).ExpectAccessible(layout)
+		mountPreview(t, name, telatest.Size(768, windowH)).ExpectAccessible(layout)
+		mountPreview(t, name, telatest.TextScale(2)).ExpectAccessible(layout)
 	}
 }
 
@@ -321,6 +334,27 @@ func TestNewTask(t *testing.T) {
 	a.ExpectValue(telatest.ByRole("textbox", "Title"), "")
 	a.ExpectText("It goes to the end of Done.")
 	a.Press("Escape")
+}
+
+// TestNewTaskInAFullColumn: the palette's command opens the dialog even
+// when To do is full. Creating then says so and adds nothing.
+func TestNewTaskInAFullColumn(t *testing.T) {
+	t.Parallel()
+	a := mountPreview(t, "2 Board")
+	create := func() {
+		a.Fill(telatest.ByRole("textbox", "Title"), "Draft the Q4 plan")
+		a.Click(telatest.ByRole("button", "Create task"))
+	}
+	for range 4 {
+		a.Click(telatest.ByRole("button", "New task"))
+		create()
+	}
+	a.ExpectText("16 tasks")
+	a.Press("ControlOrMeta+k")
+	a.Click(telatest.ByRole("option", "New task"))
+	create()
+	a.ExpectText("To do is full")
+	a.ExpectText("16 tasks")
 }
 
 // TestReportDialog opens the report dialog from the palette and from the

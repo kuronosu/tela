@@ -17,6 +17,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 )
 
 // The Lucide icons the sorting headers draw (ISC, THIRD_PARTY.md), copied
@@ -477,7 +478,7 @@ func (t Table[T]) Build() tela.Node {
 		nrows = 1
 		body = h.Div(cls(s.Body), h.Role("rowgroup"),
 			h.Div(cls(s.Row, rowGrid), h.Role("row"), when2(virtual, func() tela.Child { return h.AriaRowIndex(2) }),
-				h.Div(cls(joinClass(s.Cell, t.CellClass, s.Empty)), h.Role("cell"), t.Empty)))
+				h.Div(cls(joinClass(s.Cell, t.CellClass, s.Empty)), h.Role("cell"), core.AriaColSpan(len(t.Columns)), t.Empty)))
 	case virtual && nrows > 0:
 		props := []tela.Prop{h.Role("rowgroup"), h.ItemHeight(t.RowHeight), h.Class("min-h-0 flex-1")}
 		if t.RowKey != nil {
@@ -641,7 +642,7 @@ func (t Table[T]) footer(s *TableStyle, offsets []float32, rowGrid string, index
 		span = min(span, len(t.Columns)-i)
 		classes := joinClass(s.Cell, s.Aligns[c.Align], t.CellClass, s.FooterCell, when(span > 1, "col-span-"+strconv.Itoa(span)),
 			when(c.Sticky && t.RowHeight <= 0, t.stickyClass(s, offsets[i], true)), c.FooterClass, "border-b-0")
-		cells = append(cells, h.Div(cls(classes), h.Role("cell"), c.FooterProps, c.Footer))
+		cells = append(cells, h.Div(cls(classes), h.Role("cell"), when2(span > 1, func() tela.Child { return core.AriaColSpan(span) }), c.FooterProps, c.Footer))
 		i += span - 1
 	}
 	return h.Div(cls(s.Footer), h.Role("rowgroup"),

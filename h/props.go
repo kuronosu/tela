@@ -226,7 +226,9 @@ func OnDoubleClick[F ~func() | ~func(tela.MouseEvent)](handler F) tela.Prop {
 
 // OnContextMenu calls handler when the secondary (right) button is
 // released over the element, and on a Mac (the Mac flavor) when the
-// primary button of a Control+click is, which then makes no click.
+// primary button of a Control+click is, which then makes no click. A finger or
+// a pen that stays down on the element for 500 ms calls it too, unless
+// [OnLongPress] is on its path, and makes no click.
 //
 //	Div(OnContextMenu(func(e tela.MouseEvent) { openMenu(e.X, e.Y) }))
 func OnContextMenu[F ~func() | ~func(tela.MouseEvent)](handler F) tela.Prop {
@@ -330,6 +332,26 @@ func OnPointerEnter[F ~func() | ~func(tela.PointerEvent)](handler F) tela.Prop {
 //	Div(OnPointerLeave(func() { setHovered.Set(false) }))
 func OnPointerLeave[F ~func() | ~func(tela.PointerEvent)](handler F) tela.Prop {
 	return onEvent[tela.PointerEvent]("pointerleave", "OnPointerLeave", handler)
+}
+
+// OnPointerLockChange calls handler when the element gets the lock of the mouse
+// that ref.RequestPointerLock asked for (true), and when the lock ends or is
+// refused (false): the user pressed Escape, the window or the element lost the
+// focus, the element was hidden, disabled or unmounted, the system said no. Each
+// request is answered with one false, after its true if it got one. It does not
+// bubble.
+//
+// Ask again from what the user does next, such as a click: a request from inside
+// this handler does nothing while it is told false.
+//
+//	Canvas(draw, Ref(view), TabIndex(0),
+//	    OnClick(func() { view.RequestPointerLock() }),
+//	    OnPointerLockChange(func(locked bool) { setPaused.Set(!locked) }))
+func OnPointerLockChange(handler func(locked bool)) tela.Prop {
+	if handler == nil {
+		panic("h: OnPointerLockChange(nil): pass a handler, for example OnPointerLockChange(func(locked bool) { ... })")
+	}
+	return core.On("pointerlockchange", handler)
 }
 
 // OnLongPress calls handler when the primary button (or a touch) stays

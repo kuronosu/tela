@@ -7,7 +7,7 @@ import "github.com/kuronosu/tela/internal/core"
 //
 //go:generate go run ./internal/gen/keys
 
-// The API reference pages of the wiki (docs/wiki/API-Reference-*.md) are
+// The API reference pages of the documentation (docs/wiki/API-Reference-*.md) are
 // generated from the doc comments of tela, h and telatest.
 //
 //go:generate go run ./internal/gen/wikidoc
@@ -266,7 +266,7 @@ type KeyName = core.KeyValue
 // (Ctrl+Z):
 //
 //	if e.Code == tela.CodeKeyW || e.Code == "ArrowUp" { moveUp() }
-type KeyCode = core.CodeValue
+type KeyCode = core.KeyCode
 
 // KeyLocation tells apart keys with the same meaning: the left and right
 // Shift, Control, Alt and Meta keys, and the numeric keypad.

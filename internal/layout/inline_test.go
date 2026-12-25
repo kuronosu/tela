@@ -187,3 +187,67 @@ func TestInlineCompressible(t *testing.T) {
 		}
 	}
 }
+
+// TestInlineMargins: an atomic inline whose content wraps fills its line
+// with its margins, once (CSS 2.1 section 10.3.9), whatever its display, as
+// in Chromium.
+func TestInlineMargins(t *testing.T) {
+	const words = "HH" + zwsp + "HHH" + zwsp + "HH" + zwsp + "HHHH" + zwsp + "HH" + zwsp + "HHH"
+	for _, c := range []struct {
+		name string
+		set  func(*Style)
+		x, w float32
+	}{
+		{"positive", func(s *Style) { s.Margin.Left, s.Margin.Right = Px(7), Px(9) }, 7, 84},
+		{"negative", func(s *Style) { s.Margin.Left, s.Margin.Right = Px(-5), Px(-6) }, -5, 111},
+		{"max width", func(s *Style) { s.Margin.Left, s.Margin.Right, s.MaxWidth = Px(7), Px(9), Px(65) }, 7, 65},
+		{"percent", func(s *Style) { s.Margin.Left = Percent(0.1) }, 10, 90},
+	} {
+		for _, d := range []Display{DisplayBlock, DisplayFlex, DisplayGrid} {
+			leaf := text(words)
+			c.set(&leaf.style)
+			leaf.style.Display = d
+			outer := box(styleOf(func(s *Style) { s.Display = d; c.set(s) }), text(words))
+			for name, n := range map[string]*testNode{"text": leaf, "box": outer} {
+				row := &rowNode{testNode: testNode{style: DefaultStyle(), children: []*testNode{n}}}
+				var e Engine
+				e.Compute(&wrapper{style: styleOf(func(s *Style) { s.Width = Px(100) }), kid: row}, DefiniteSpace(200), DefiniteSpace(200))
+				if r := rectOf(n); r[0] != c.x || r[2] != c.w {
+					t.Errorf("%s margins, %s, display %d: at %g, %g wide; want %g, %g", c.name, name, d, r[0], r[2], c.x, c.w)
+				}
+			}
+		}
+	}
+}
+
+// An absolutely positioned box in a child of an inline container that is its
+// containing block.
+func TestInlineEscapedAbsolute(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		set  func(*Style)
+		x, y float32
+	}{
+		{"relative", func(s *Style) { s.Position = PositionRelative }, 2 + 80, 2 + 40},
+		{"transform", func(s *Style) { s.ContainingBlock = true }, 2 + 80, 2 + 40},
+		{"rtl", func(s *Style) { s.Position, s.Direction = PositionRelative, RTL }, 2 + 80, 2 + 40},
+		{"static", func(*Style) {}, 150, 100}, // the root's
+	} {
+		abs := box(styleOf(func(s *Style) {
+			s.Position, s.Width, s.Height = PositionAbsolute, Px(10), Px(10)
+			s.Inset = Edges{Left: Percent(0.5), Top: Percent(0.5), Right: Auto, Bottom: Auto}
+		}))
+		atom := box(styleOf(func(s *Style) { s.Width, s.Height = Px(40), Px(20) }), abs)
+		row := &rowNode{testNode: testNode{children: []*testNode{atom}, style: styleOf(func(s *Style) {
+			s.Width, s.Height, s.Border = Px(164), Px(84), EdgesAll(Px(2))
+			s.Padding = EdgesAll(Px(5))
+			c.set(s)
+		})}}
+		var e Engine
+		e.Compute(&wrapper{style: styleOf(func(s *Style) { s.Width, s.Height = Px(300), Px(200) }), kid: row}, DefiniteSpace(300), DefiniteSpace(200))
+		a, r := rectOf(atom), rectOf(abs)
+		if x, y := a[0]+r[0], a[1]+r[1]; x != c.x || y != c.y || r[2] != 10 || r[3] != 10 {
+			t.Errorf("%s: the box is at %g, %g, %g x %g; want %g, %g, 10 x 10", c.name, x, y, r[2], r[3], c.x, c.y)
+		}
+	}
+}

@@ -30,7 +30,8 @@ import (
 //     about 14 degrees; Blink's SkFont::setSkewX(-SK_Scalar1/4)), after
 //     the emboldening.
 //
-// Color glyphs (COLR, CBDT, sbix) are never synthesized. A synthetic face
+// Color glyphs (COLR, CBDT, sbix, SVG) are slanted as the outlines, and never
+// emboldened, as in Chromium; no font with color glyphs is. A synthetic face
 // is another Face (another FontKey, so the rasterizers cache its glyphs
 // apart) over the same typeface and coordinates: it shapes, measures and
 // reports metrics as its base face.
@@ -70,14 +71,24 @@ func fakeBoldWidth(size float32) float32 {
 // stroke width of synthetic bold in em (0 for none) and whether it slants
 // the outlines. inst is the instance the face has.
 func synthesis(tf *Typeface, q Query, inst Instance, size float32) (bold float32, oblique bool) {
-	if tf.IsColor() {
-		return 0, false
-	}
-	if _, hi := tf.WeightRange(); q.weight() >= syntheticBoldMin && hi < syntheticBoldMin {
+	if _, hi := tf.WeightRange(); !tf.IsColor() && q.weight() >= syntheticBoldMin && hi < syntheticBoldMin {
 		bold = fakeBoldWidth(size)
 	}
 	oblique = q.Style != StyleNormal && tf.style == StyleNormal && !inst.Italic && !inst.Oblique
 	return bold, oblique
+}
+
+// obliqueTransform is the skew of a synthetic oblique in em space.
+var obliqueTransform = gfx.Affine{1, 0, obliqueSkew, 1, 0, 0}
+
+// slantedList returns the list of a color glyph slanted.
+// perf: built on each call; rasterizers keep the glyphs they draw.
+func slantedList(l *gfx.DisplayList) *gfx.DisplayList {
+	b := gfx.NewBuilder()
+	b.PushTransform(obliqueTransform)
+	b.AppendList(l, nil)
+	b.PopTransform()
+	return b.Finish()
 }
 
 // syntheticPath returns the outline p (em space, NonZero) emboldened by a
@@ -91,7 +102,7 @@ func syntheticPath(p gfx.Path, bold float32, oblique bool) gfx.Path {
 		out = embolden(p, float64(bold)/2)
 	}
 	if oblique {
-		out = out.Transform(gfx.Affine{1, 0, obliqueSkew, 1, 0, 0})
+		out = out.Transform(obliqueTransform)
 	}
 	return out
 }

@@ -76,7 +76,8 @@ func TabIndex(i int) tela.Prop { return core.TabIndex(i) }
 // AutoFocus focuses the element when it first appears, in the frame that
 // shows it (React's autoFocus), unless another element took the focus
 // since it was mounted. When several AutoFocus elements appear at once,
-// the first in tree order wins.
+// the first in tree order wins. The caret of an Input that already has text goes
+// to its end, and that of a Textarea to its start, as in a browser with React.
 //
 //	Button(AutoFocus(true), OnClick(confirm), Text("OK"))
 func AutoFocus(on bool) tela.Prop { return core.AutoFocus(on) }

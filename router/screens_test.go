@@ -45,7 +45,7 @@ func noteScreen() tela.Node {
 		}
 	}
 	return Div(Class(screenClass), Exit("opacity-0"), TestID("detail"),
-		router.Link{To: "/", Class: "text-sm text-muted-foreground underline underline-offset-4", Children: Text("All notes")},
+		router.Link{To: "/", Class: "text-sm text-muted-foreground underline underline-offset-4", Text: "All notes"},
 		Div(Class("flex items-center gap-4"),
 			Div(LayoutID("avatar-"+n.ID), TestID("hero"), Class("size-24 shrink-0 rounded-xl "+n.Color)),
 			H1(Class("text-2xl font-semibold"), Text(n.Title))),

@@ -24,6 +24,12 @@ func TestBidiSpans(t *testing.T) {
 	all := func(s string, dir Direction, ub UnicodeBidi) BidiSpan {
 		return BidiSpan{End: len(s), Direction: dir, UnicodeBidi: ub}
 	}
+	iso := func(s string, parts ...any) (out []BidiSpan) {
+		for i := 0; i < len(parts); i += 2 {
+			out = append(out, bidiSpanOf(s, parts[i].(string), parts[i+1].(Direction), BidiIsolate))
+		}
+		return out
+	}
 	type tc struct {
 		name string
 		dir  Direction
@@ -58,6 +64,16 @@ func TestBidiSpans(t *testing.T) {
 		{"no plaintext", DirectionLTR, "abc مرحبا! def", nil, "abc ابحرم! def"},
 		{"plaintext", DirectionLTR, "abc مرحبا! def",
 			[]BidiSpan{bidiSpanOf("abc مرحبا! def", "مرحبا!", DirectionLTR, BidiPlaintext)}, "abc !ابحرم def"},
+		// Isolates with nothing between them are ordered by what is around
+		// them, not as one text of their level.
+		{"rtl isolates side by side", DirectionLTR, "אבגדהו", iso("אבגדהו", "אבג", DirectionRTL, "דהו", DirectionRTL), "גבאוהד"},
+		{"ltr isolates in rtl", DirectionRTL, "abcdef", iso("abcdef", "abc", DirectionLTR, "def", DirectionLTR), "defabc"},
+		{"isolates of both directions in rtl", DirectionRTL, "abcdefghi",
+			iso("abcdefghi", "abc", DirectionRTL, "def", DirectionLTR, "ghi", DirectionRTL), "ghidefabc"},
+		{"isolates in an isolate", DirectionLTR, "abcdefghi",
+			iso("abcdefghi", "abcdef", DirectionRTL, "abc", DirectionLTR, "def", DirectionLTR, "ghi", DirectionRTL), "defabcghi"},
+		{"a number in an isolate between rtl ones", DirectionLTR, "12אבג34דהו",
+			iso("12אבג34דהו", "אבג", DirectionRTL, "34", DirectionLTR, "דהו", DirectionRTL), "12גבא34והד"},
 		// A left-to-right override shows Arabic letters in logical order.
 		{"override ltr on Arabic", DirectionLTR, "مرحبا abc", []BidiSpan{all("مرحبا abc", DirectionLTR, BidiOverride)}, "مرحبا abc"},
 		{"normal span", DirectionLTR, "abc def", []BidiSpan{all("abc def", DirectionRTL, BidiNormal)}, "abc def"},

@@ -79,7 +79,28 @@ import (
 //
 // Recorded again for images with a ratio and no natural size: only their new
 // cases (viewbox_*).
-const wantLayoutDigest uint64 = 0x952c510984db51e2
+//
+// Recorded again for fixed boxes in absolute ones that another box lays out:
+// only its new case (fixed_in_absolute).
+//
+// Recorded again for the contributions of the items of grids and flex rows:
+// their new cases (grid_item_minimum, flex_row_contributions) and 43 of the
+// 200 random trees; every Taffy fixture and earlier case hashes as before.
+//
+// Recorded again for boxes with an aspect ratio in grids, and grids with one:
+// their new case (ratio_grid_passes) and 30 of the 200 random trees; every
+// Taffy fixture and earlier case hashes as before.
+//
+// Recorded again for the self alignment of absolutely positioned boxes and
+// for images with a ratio and no natural size in flex containers: their new
+// cases (abs_self_alignment, viewbox_flex) and 24 of the 200 random trees;
+// every Taffy fixture and earlier case hashes as before.
+//
+// Recorded again for the margins of boxes sized by their content, columns
+// that wrap at an auto height and the space items wrap in: their new cases
+// (margins_*) and 65 of the 200 random trees; every Taffy fixture and
+// earlier case hashes as before.
+const wantLayoutDigest uint64 = 0x45c965bcbb89ea1d
 
 // layoutDigest hashes the layouts of the Taffy
 // fixtures, Tela's cases and random trees with fractional sizes.

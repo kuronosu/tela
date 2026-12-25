@@ -99,7 +99,8 @@ type MenuBarResult[K comparable] struct {
 	// the triggers and in the open menu: while Alt is held, and while the
 	// keyboard is in the bar since ActivationKeys or an access key brought
 	// it there (Windows' keyboard cues; GTK shows them while Alt is
-	// held). Always false under the Mac flavor and without
+	// held); always with Windows' "Underline access keys when available".
+	// Always false under the Mac flavor and without
 	// ActivationKeys.
 	ShowAccessKeys bool
 
@@ -209,6 +210,7 @@ func UseMenuBar[K comparable](o MenuBarOptions[K]) MenuBarResult[K] {
 	r := useRover(o.Keys, o.DisabledKeys, o.Disabled)
 	_, setPressed := tela.UseState(false)
 	_, setCues := tela.UseState(false)
+	cues := core.UseAccessKeyCues()
 	searchT := core.UseTimeout()
 	b := tela.UseOnce(func() *menuBar[K] {
 		return &menuBar[K]{r: r, menuRefs: map[K]tela.ElementRef{}, press: map[K]*pressState{}}
@@ -288,7 +290,7 @@ func UseMenuBar[K comparable](o MenuBarOptions[K]) MenuBarResult[K] {
 		FocusStrategy:  b.strategy,
 		Close:          b.close,
 		Ref:            ref,
-		ShowAccessKeys: keys && (b.altHeld || b.keyMode),
+		ShowAccessKeys: keys && (b.altHeld || b.keyMode || cues),
 		b:              b,
 	}
 }
@@ -660,10 +662,21 @@ func (b *menuBar[K]) close() {
 // a menu that was replaced by another one closes late, and must not close
 // the new one.
 func (b *menuBar[K]) closeIf(k K) {
-	if b.switching || !b.has || b.cur != k {
+	if b.switching || !b.has || b.cur != k || b.touched() {
 		return
 	}
 	b.close()
+}
+
+// touched reports whether the focus is on the trigger of another menu for a
+// touch that is about to open it: the focus comes just before the release.
+func (b *menuBar[K]) touched() bool {
+	for k, st := range b.press {
+		if k != b.cur && st.pressed && st.overTarget && st.kind == PointerTouch && b.r.refFor(k).Focused() {
+			return true
+		}
+	}
+	return false
 }
 
 // toggle opens the menu with key k, or closes it when it is open.

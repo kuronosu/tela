@@ -512,6 +512,27 @@ func TestAnimationOptions(t *testing.T) {
 		{"negative stiffness", animSpring, []AnimOption{Stiffness(-1)}, anim.MotionSpec{Spring: true, Physics: anim.DefaultSpring()}, "must be a positive number"},
 		{"negative duration", animTween, []AnimOption{Duration(-time.Second)}, anim.MotionSpec{Curve: anim.Ease}, "is negative"},
 		{"zero option", animAuto, []AnimOption{{}}, anim.MotionSpec{Spring: true, Physics: anim.DefaultSpring()}, ""},
+		{"zero option in Spring", animAuto, []AnimOption{Spring(AnimOption{}, Damping(20))}, anim.MotionSpec{Spring: true, Physics: anim.Spring{Stiffness: 100, Damping: 20, Mass: 1}}, ""},
+		// The last option of a kind wins, wherever it is.
+		{"last wins", animSpring, []AnimOption{Stiffness(10), Damping(5), Spring(Stiffness(20)), Damping(30)}, anim.MotionSpec{Spring: true, Physics: anim.Spring{Stiffness: 20, Damping: 30, Mass: 1}}, ""},
+		{"last wins on a tween", animTween, []AnimOption{Duration(time.Second), Ease("linear"), Ease("ease-in"), Duration(200 * time.Millisecond)}, anim.MotionSpec{Duration: 200 * time.Millisecond, Curve: anim.EaseIn}, ""},
+		{"Duration next to Spring", animAuto, []AnimOption{Spring(), Duration(400 * time.Millisecond)},
+			anim.MotionSpec{Spring: true, Physics: anim.SpringForDuration(400*time.Millisecond, 0.3), MinDuration: 400 * time.Millisecond}, ""},
+		{"Duration in Spring first", animAuto, []AnimOption{Spring(Duration(400 * time.Millisecond)), Duration(time.Second)},
+			anim.MotionSpec{Spring: true, Physics: anim.SpringForDuration(400*time.Millisecond, 0.3), MinDuration: 400 * time.Millisecond}, ""},
+		{"negative duration of a spring", animSpring, []AnimOption{Duration(-time.Second)},
+			anim.MotionSpec{Spring: true, Physics: anim.SpringForDuration(800*time.Millisecond, 0.3), MinDuration: 800 * time.Millisecond}, "is negative"},
+		{"NaN bounce", animSpring, []AnimOption{Bounce(math.NaN())},
+			anim.MotionSpec{Spring: true, Physics: anim.SpringForDuration(800*time.Millisecond, 0.3), MinDuration: 800 * time.Millisecond}, "the bounce must be a number"},
+		{"infinite damping", animSpring, []AnimOption{Stiffness(50), Damping(math.Inf(1))}, anim.MotionSpec{Spring: true, Physics: anim.Spring{Stiffness: 50, Damping: 10, Mass: 1}}, "the damping must be 0 or more"},
+		{"Spring in Spring", animAuto, []AnimOption{Spring(Spring(Stiffness(50)))}, anim.MotionSpec{Spring: true, Physics: anim.DefaultSpring()}, "Spring inside Spring"},
+		{"OnDone in Spring", animAuto, []AnimOption{Spring(OnDone(func() {}))}, anim.MotionSpec{Spring: true, Physics: anim.DefaultSpring()}, "OnDone inside Spring"},
+		{"Initial in Spring", animSpring, []AnimOption{Spring(Initial(float32(1)))}, anim.MotionSpec{Spring: true, Physics: anim.DefaultSpring()}, "Initial inside Spring"},
+		{"Initial on Animate", animAuto, []AnimOption{Initial(float32(1))}, anim.MotionSpec{Spring: true, Physics: anim.DefaultSpring()}, "Initial applies to UseSpring and UseTween"},
+		{"Initial of another type", animSpring, []AnimOption{Initial(Point{1, 2})}, anim.MotionSpec{Spring: true, Physics: anim.DefaultSpring()}, "Initial(core.Point) for a Value of float32"},
+		// Of several mistakes, an option's own is told before what the
+		// motion makes of them.
+		{"two mistakes", animTween, []AnimOption{Stiffness(-1), Ease("nope")}, anim.MotionSpec{Duration: 300 * time.Millisecond, Curve: anim.Ease}, `Ease("nope")`},
 	}
 	for _, c := range cases {
 		got := prod.resolveMotion("Animate", c.mode, "float32", c.opts).spec

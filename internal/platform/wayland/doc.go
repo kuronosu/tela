@@ -8,6 +8,8 @@
 //     preferred_buffer_scale), wl_shm (memfd buffers), xdg_wm_base and
 //     xdg_toplevel: required.
 //   - wl_seat + wl_pointer: pointer input, grouped by wl_pointer.frame.
+//   - wl_seat + wl_touch: the fingers on a touch screen (touch.go), grouped
+//     by wl_touch.frame, as the contract's "Touch screens" says.
 //   - wl_seat + wl_keyboard: key input. The compositor's XKB keymap is
 //     parsed by internal/xkb (pure Go, no libxkbcommon); dead keys and
 //     the Compose key use the user's or locale's Compose file; key repeat
@@ -25,6 +27,10 @@
 //   - zwp_pointer_gestures_v1 (optional, version up to 2): the pinch of a
 //     touchpad, delivered as the wheel with Ctrl (pinch.go). Without it a
 //     pinch does not reach the app.
+//   - zwp_pointer_constraints_v1 and zwp_relative_pointer_manager_v1
+//     (optional, version 1, used only together): the lock of the pointer
+//     (pointerlock.go). Without them LockPointer is refused. Without
+//     wp_cursor_shape_manager_v1 the cursor stays visible.
 //   - zxdg_decoration_manager_v1 (optional): server-side decorations are
 //     requested for decorated windows, client-side ones for frameless
 //     windows. Without it, or when the compositor picks client-side,
@@ -33,6 +39,8 @@
 //     (clipboard.go) and drag and drop (dnd.go; StartDrag needs version
 //     3). Without it Clipboard reports an error wrapping ErrUnsupported
 //     and no drag reaches the windows.
+//   - zwp_primary_selection_device_manager_v1 (optional): the primary
+//     selection (primary.go).
 //   - zwp_text_input_manager_v3 (optional, version 1): the IME
 //     (textinput.go). Without it SetTextInput only records the state and
 //     no IME events arrive (an IME is then reachable only through the
@@ -216,9 +224,10 @@
 // the window holds after handling it (none: destroyed without finish).
 // The leave compositors send after a drop is not reported. StartDrag
 // offers the data like Write, with set_actions(Allowed), and calls
-// start_drag with the serial of the seat's held press (else ErrNoGrab)
-// and an icon surface (ARGB8888 at the window's scale, offset by
-// -Hotspot); the window gets PointerCancel and PointerLeave at once, and
+// start_drag with the serial of the seat's held press or finger (else
+// ErrNoGrab) and an icon surface (ARGB8888 at the window's scale, offset by
+// -Hotspot); the window gets PointerCancel, and PointerLeave for a mouse,
+// at once, and
 // DragDoneEvent when the source gets dnd_finished (the last action) or
 // cancelled (DropNone). Drags of our own are FromApp on the target side,
 // and their drops read the data from memory.
@@ -268,6 +277,8 @@
 //     minimum is sent as the minimum (xdg_toplevel rejects the opposite).
 //     A floating window outside new limits picks the clamped size, like
 //     SetSize; imposed (maximized, fullscreen, tiled) sizes are kept.
+//     During a resize that started on the window's own edges or handles,
+//     the minimum is platform.ResizeMinSize.
 //   - SetVisible(false) commits a null buffer, which unmaps the toplevel,
 //     then destroys the role objects (decoration, dialog, toplevel
 //     session, xdg_toplevel, xdg_surface), as GTK 4 and Qt do; the
@@ -330,7 +341,9 @@
 // same), so a click that does not move never starts a compositor grab;
 // such a click (no other button pressed with it) is delivered at its
 // release as a CaptionClickEvent (ADR-252).
-// Secondary: show_window_menu at the pointer. HitResize… regions (the
+// Secondary: show_window_menu at the pointer. A finger does what the primary
+// button does, with the serial of its down and the limits of a double tap.
+// HitResize… regions (the
 // app's resize handles, ADR-257) act as the band does, after it and on any
 // mapped window that can be resized (not maximized, fullscreen or
 // FixedSize), tiled sides included. Other regions, the window button

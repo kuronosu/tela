@@ -16,6 +16,10 @@ package layout
 // any other node reports them upwards. A container algorithm only records
 // a fixed child's static position and skips it (block, flex and grid do);
 // the rest is here, the same for every kind of container.
+//
+// An absolute box is laid out by its containing block, after the static
+// ancestors between the two had their fixedPass: walkEscaped tells them of
+// the fixed boxes in it (holdsFixed).
 
 // fixedContainer reports whether a node with style st is the containing
 // block of its fixed descendants; root reports the layout root.
@@ -25,7 +29,11 @@ func fixedContainer(st *Style, root bool) bool { return st.ContainingBlock || ro
 // containing block, or reports them in out.escapesFixed.
 func (e *Engine) fixedPass(n Node, st *Style, in input, out output) output {
 	found := false
-	for i, count := 0, n.LayoutChildCount(); i < count && !found; i++ {
+	count := n.LayoutChildCount()
+	if m := n.LayoutData().grid; m != nil {
+		found, count = m.hasFixed(n), 0
+	}
+	for i := 0; i < count && !found; i++ {
 		ch := n.LayoutChild(i)
 		cst := ch.LayoutStyle()
 		if cst.Display == DisplayNone {
@@ -48,14 +56,7 @@ func (e *Engine) fixedPass(n Node, st *Style, in input, out output) output {
 	// The containing block is n's padding box (without the scrollbar
 	// gutters), as for absolutely positioned children.
 	pw := in.parent.w.unwrapOr(out.size.w)
-	inset := st.Border.resolveOrZero(some(pw))
-	g := st.scrollbarGutter()
-	inset.b += g.y
-	if st.Direction == RTL {
-		inset.l += g.x
-	} else {
-		inset.r += g.x
-	}
+	inset := st.Border.resolveOrZero(some(pw)).add(st.gutterEdges())
 	area := out.size.sub(inset.sum())
 	areaOffset := point{inset.l, inset.t}
 	var of rect
@@ -67,6 +68,18 @@ func (e *Engine) fixedPass(n Node, st *Style, in input, out output) output {
 		out.overflow = out.overflow.union(of)
 	}
 	return out
+}
+
+// holdsFixed records that the subtree of c, a child of the node of d that was
+// laid out before, has fixed nodes that escape it.
+func (d *Data) holdsFixed(c *Data) {
+	c.lastOut.escapesFixed, c.cache.final.escapesFixed = true, true
+	if m := d.grid; m != nil {
+		if i := int(c.gridItem) - 1; i >= 0 && i < len(m.items) {
+			m.items[i].flags |= itemEscapesFixed
+			m.escapesFixed = true
+		}
+	}
 }
 
 // walkFixed lays out the fixed nodes below x whose containing block is the

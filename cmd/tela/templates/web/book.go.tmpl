@@ -1,0 +1,62 @@
+package main
+
+import (
+	"github.com/kuronosu/tela"
+	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/kit"
+	"github.com/kuronosu/tela/web"
+)
+
+// Book is the first page: a form to sign, and who signed.
+type Book struct{}
+
+func (Book) Build() tela.Node {
+	return Div(Class("flex flex-col gap-6"), signForm{}, entries{})
+}
+
+type signForm struct{}
+
+func (signForm) Build() tela.Node {
+	entry := kit.UseForm(NewEntry{}, (*NewEntry).Check)
+	name := entry.Field(func(n *NewEntry) *string { return &n.Name })
+	text := entry.Field(func(n *NewEntry) *string { return &n.Text })
+	sign := web.UseMutation(Sign, web.Invalidates(ListEntries))
+	send := func(n NewEntry) {
+		sign.Mutate(n, func(_ Entry, err error) {
+			if err == nil {
+				entry.Reset(NewEntry{Name: n.Name})
+			}
+		})
+	}
+	problem := ""
+	if sign.Err != nil {
+		problem = sign.Err.Error()
+	}
+	return Form(Class("flex flex-col gap-4"), entry.OnSubmit(send),
+		kit.Field{Label: "Name", Error: name.Error(), Children: kit.Input{Bind: name}},
+		kit.Field{Label: "Message", Error: text.Error(), Children: kit.Textarea{Bind: text}},
+		If(problem != "", P(Role("alert"), Class("text-sm text-destructive"), Text(problem))),
+		kit.Button{Type: "submit", Loading: sign.IsPending, Text: "Sign"},
+	)
+}
+
+// entries shows the signatures, which are the server's: the app has no copy.
+type entries struct{}
+
+func (entries) Build() tela.Node {
+	all := web.UseQuery(ListEntries, web.None{})
+	switch {
+	case all.IsPending:
+		return P(Class("text-muted-foreground"), Text("Loading..."))
+	case all.Err != nil && all.Data == nil:
+		return Div(Class("flex flex-col items-start gap-3"),
+			P(Role("alert"), Text(all.Err.Error())),
+			kit.Button{Variant: kit.Outline, OnClick: all.Refetch, Text: "Try again"})
+	}
+	return Div(Class("flex flex-col gap-6"), Map(all.Data, func(e Entry) tela.Node {
+		return Div(Key(e.ID), Class("rounded-lg border border-border p-4"),
+			P(Text(e.Text)),
+			P(Class("mt-1 text-sm text-muted-foreground"), Text(e.Name+", "+e.At.Format("2 January 2006"))),
+		)
+	}))
+}

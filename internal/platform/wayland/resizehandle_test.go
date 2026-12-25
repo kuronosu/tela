@@ -111,3 +111,62 @@ func TestTransparentHandlesInputRegion(t *testing.T) {
 		t.Errorf("equal handles sent %v", names(reqs))
 	}
 }
+
+// The compositor runs the resize and knows only the size limits: during one
+// from the handles of a card, the minimum is the margin around the card and
+// two corners (platform.ResizeFloor), and the app's again once it ends.
+func TestResizeFloorInMinSize(t *testing.T) {
+	h := newHarness(t, standardGlobals(1))
+	rect := image.Rect(20, 10, 80, 50)
+	h.onFrame = func(w platform.Window, _ platform.FrameEvent) { w.Present(card(w, rect), nil) }
+	w, _ := openCtl(t, h, platform.WindowOptions{Frameless: true, Transparent: true, Size: platform.Size{W: 100, H: 60}}, 100, 60, 1, protocols.XdgToplevelStateActivated)
+	expect[platform.ConfigureEvent](h)
+	expectState(t, h, platform.WindowState{ClientSideDecorations: true, Transparent: true})
+	expect[platform.FocusEvent](h)
+	expect[platform.FrameEvent](h)
+	h.fc.until("wl_surface.commit")
+	h.ui(func() {
+		w.SetHitRegions([]platform.HitRegion{
+			{Kind: platform.HitResizeTopLeft, Rect: platform.Rect{X: 20, Y: 10, W: 16, H: 5}},
+			{Kind: platform.HitResizeBottomRight, Rect: platform.Rect{X: 64, Y: 45, W: 16, H: 5}},
+		})
+	})
+	ptr, surface := h.fc.id("wl_pointer"), h.fc.id("wl_surface")
+	minSize := func(what string, reqs []freq, want image.Point) {
+		t.Helper()
+		if r, i := last(reqs, "xdg_toplevel.set_min_size"); i < 0 || image.Pt(int(r.i(0)), int(r.i(1))) != want {
+			t.Errorf("%s: minimum %v in %v, want %v", what, r, names(reqs), want)
+		}
+	}
+	press := func(serial uint32, floor image.Point) {
+		h.fc.send(ptr, 0, serial, surface, 70.0, 47.0) // enter on the corner handle
+		h.fc.send(ptr, 3, serial+1, uint32(0), uint32(btnLeft), uint32(1))
+		h.fc.send(ptr, 5)
+		minSize("press", h.fc.until("xdg_toplevel.resize"), floor)
+		h.fc.send(ptr, 1, serial+2, surface) // the compositor takes the pointer
+		h.fc.send(ptr, 5)
+	}
+	press(10, image.Pt(100-60+32, 60-40+32))
+
+	// A compositor that goes below it is not followed.
+	h.configure(40, 30, 2, protocols.XdgToplevelStateActivated, protocols.XdgToplevelStateResizing)
+	for {
+		e, ok := h.event().ev.(platform.ConfigureEvent)
+		if !ok {
+			continue // the pointer's
+		}
+		if want := (platform.Size{W: 72, H: 52}); e.Metrics.Size != want {
+			t.Errorf("a configure of 40x30 gave %v, want %v", e.Metrics.Size, want)
+		}
+		break
+	}
+	h.configure(72, 52, 3, protocols.XdgToplevelStateActivated)
+	minSize("the end of the resize", h.fc.until("xdg_toplevel.set_max_size"), image.Point{})
+
+	// The pointer back is the end too, for a compositor that never says
+	// that the window is resizing.
+	press(20, image.Pt(72-60+32, 52-40+32))
+	h.fc.send(ptr, 0, uint32(30), surface, 30.0, 30.0)
+	h.fc.send(ptr, 5)
+	minSize("the pointer back", h.fc.until("xdg_toplevel.set_max_size"), image.Point{})
+}

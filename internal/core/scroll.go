@@ -11,7 +11,6 @@ import (
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/layout"
 	"github.com/kuronosu/tela/internal/platform"
-	"github.com/kuronosu/tela/internal/semantics"
 	"github.com/kuronosu/tela/internal/style"
 	"github.com/kuronosu/tela/internal/text"
 )
@@ -213,9 +212,8 @@ type scroller struct {
 	fling [2]axisFling
 	// soff is the offset of the last paint, snapped to device pixels.
 	soff gfx.Point
-	// semScroll is how far it goes, as the semantics tree was told
-	// (semScrollable).
-	semScroll semantics.Scroll
+	// semExt is what the semantics tree was told of (semScrollable).
+	semExt semExtents
 	// Layers (layer.go). chunked reports a content layer: the content can
 	// move (it overflows, or the offset is not zero). interest is the
 	// part of the content recorded in it (u coordinates), recGen the
@@ -354,13 +352,14 @@ type scrollState struct {
 }
 
 // scrollReq is a programmatic scroll waiting for the extents: el's
-// ScrollIntoView, or a ScrollTo of s to p (flipped offsets) or, with by,
-// a ScrollBy of s by p (a flipped delta).
+// ScrollIntoView (with start, [ScrollIntoViewStart]), or a ScrollTo of s to
+// p (flipped offsets) or, with by, a ScrollBy of s by p (a flipped delta).
 type scrollReq struct {
-	el *Element
-	s  *scroller
-	p  gfx.Point
-	by bool
+	el    *Element
+	start bool
+	s     *scroller
+	p     gfx.Point
+	by    bool
 }
 
 // wheelLatch is the container a wheel or touchpad gesture scrolls.
@@ -807,7 +806,7 @@ func (t *Tree) updateScroller(bx *Box) {
 		if bx.scr != nil {
 			t.dropScroller(bx)
 			t.semMark(bx.el, semSelf) // no longer scrollable
-			t.semGeomBox(bx)          // its content is not scrolled any more
+			t.semGeomBox(bx)          // its content is not scrolled any more, nor placed by it
 		}
 		return
 	}
@@ -816,6 +815,7 @@ func (t *Tree) updateScroller(bx *Box) {
 		s = &scroller{box: bx}
 		bx.scr = s
 		t.scr.addScroller(s)
+		t.semScrollerSet(bx)
 	}
 	x, y := overflowAxes(cs)
 	s.userX, s.userY = userAxis(x), userAxis(y)
@@ -1098,10 +1098,14 @@ func (t *Tree) HandleScroll(e platform.ScrollEvent) {
 		// activation is cancelled by a WM_MOUSEWHEEL too.
 		t.loneAlt = false
 		pos := gfx.Point{X: e.Pos.X, Y: e.Pos.Y}
-		target, _ := t.hitTest(pos)
+		target := t.locked(e.Kind)
+		if target == nil {
+			target, _ = t.hitTest(pos)
+		}
 		if target == nil {
 			return
 		}
+		t.gameWheel(target, d)
 		we := WheelEvent{X: pos.X, Y: pos.Y, DeltaX: d.X, DeltaY: d.Y}
 		we.Shift, we.Ctrl, we.Alt, we.Meta = modifiers(e.Mods)
 		st := fire(t, evWheel, target, we, true)
@@ -1557,7 +1561,7 @@ func (t *Tree) runScrollRequests() bool {
 	if el := t.scr.reveal; el != nil {
 		t.scr.reveal = nil
 		if el.mounted && t.foc.el == el {
-			t.scrollIntoView(el)
+			t.scrollIntoView(el, false)
 			revealed = true
 		}
 	}
@@ -1712,6 +1716,7 @@ func (t *Tree) scrollAfterFrame() {
 	if t.scr.moved {
 		t.scr.moved = false
 		t.rehover()
+		t.redrag()
 	}
 	pending := false
 	for i := len(t.scr.sets[setEvent]) - 1; i >= 0; i-- {
@@ -1736,7 +1741,7 @@ func (t *Tree) scrollAfterFrame() {
 // (Rehovered). Pressed and captured pointers keep their target.
 func (t *Tree) rehover() {
 	for _, ps := range t.in.ptrs {
-		if !ps.inside || ps.key.kind == platform.PointerTouch || ps.buttons != 0 || ps.capture != nil {
+		if !ps.inside || ps.key.kind == platform.PointerTouch || ps.buttons != 0 || ps.capture != nil || t.locked(ps.key.kind) != nil {
 			continue
 		}
 		target, _ := t.hitPointer(ps)
@@ -1766,7 +1771,7 @@ func scrollerOf(el *Element) *scroller {
 // chain so that el's border box is visible, with CSS's "nearest"
 // alignment, each container as its scroll-behavior says. Transforms are
 // ignored. It reports whether the target of a container changed.
-func (t *Tree) scrollIntoView(el *Element) (moved bool) {
+func (t *Tree) scrollIntoView(el *Element, start bool) (moved bool) {
 	bx := t.chainBox(el)
 	if bx == nil {
 		return false
@@ -1781,6 +1786,9 @@ func (t *Tree) scrollIntoView(el *Element) (moved bool) {
 			c := t.clientRect(cb)
 			tgt := s.target()
 			d := gfx.Point{X: nearest(r.X0, r.X1, c.X0, c.X1), Y: nearest(r.Y0, r.Y1, c.Y0, c.Y1)}
+			if start {
+				d.Y = r.Y0 - c.Y0
+			}
 			to := s.clamp(tgt.Add(s.flip(d)))
 			moved = moved || to != tgt
 			t.scrollScripted(s, to)
@@ -1891,7 +1899,7 @@ func (t *Tree) runRequest(q scrollReq) bool {
 		if !q.el.mounted {
 			return false
 		}
-		t.scrollIntoView(q.el)
+		t.scrollIntoView(q.el, q.start)
 		return true
 	}
 	s := q.s
@@ -1933,17 +1941,29 @@ func (r ElementRef) ScrollIntoView() {
 	if el == nil {
 		return
 	}
-	el.tree.intoView(el)
+	el.tree.intoView(el, false)
+}
+
+// ScrollIntoViewStart is [ElementRef.ScrollIntoView] with block "start": each
+// scroll container around the element moves so that its top edge is at the
+// container's, as far as the container scrolls, as a browser shows the target
+// of a fragment link. It reports whether the element is mounted.
+func ScrollIntoViewStart(r ElementRef) bool {
+	el := r.element()
+	if el != nil {
+		el.tree.intoView(el, true)
+	}
+	return el != nil
 }
 
 // intoView scrolls el into view now when the extents are current, else
 // after the next layout's (the scroll phase).
-func (t *Tree) intoView(el *Element) {
+func (t *Tree) intoView(el *Element, start bool) {
 	if t.extentsCurrent() {
-		t.scrollIntoView(el)
+		t.scrollIntoView(el, start)
 		return
 	}
-	t.scr.requests = append(t.scr.requests, scrollReq{el: el})
+	t.scr.requests = append(t.scr.requests, scrollReq{el: el, start: start})
 	t.requestRepaint()
 }
 

@@ -111,14 +111,20 @@ type semState struct {
 	checking bool
 	last     *semantics.Node
 	// volatile holds the elements whose semantics read elements outside
-	// their subtree; labels reports a change of the IDs or of a Label's
-	// For since the last build.
-	volatile map[*Element]semVolatile
-	labels   bool
-	// texts reports that the nodes of texts have a Layout and a Style
-	// (semTexts); txts are the values of semInherit.txt.
-	texts bool
-	txts  map[semTextInherit]*semTextInherit
+	// their subtree, and what they read; moved reports that children of an
+	// element changed places since the last build.
+	volatile map[*Element][]semDep
+	moved    bool
+	// access reports that the tree is for the accessibility bridge
+	// (semAccess): the nodes of texts have a Layout and a Style, and the
+	// bounds are measured from what scrolls the nodes (accessplace.go);
+	// loose are the elements that a scroll places again, and window is the
+	// tree with the bounds in the window, made of windowOf for the consumers
+	// that are not the bridge. txts are the values of semInherit.txt.
+	access           bool
+	loose            map[*Element]struct{}
+	window, windowOf *semantics.Node
+	txts             map[semTextInherit]*semTextInherit
 	// byID maps node IDs to the mounted elements that have them.
 	byID map[semantics.NodeID]*Element
 	next uint64
@@ -237,10 +243,21 @@ func (t *Tree) semFns(el *Element, a *ariaProps) semFnVals {
 // nothing is dirty, the same tree is returned again. Call it on the UI
 // thread. Built for a consumer (a tool, a test), it is not charged to the
 // frame profile (instrument_prof.go).
-func (t *Tree) Semantics() *semantics.Node { return t.semanticsTree(false) }
+func (t *Tree) Semantics() *semantics.Node {
+	root := t.semanticsTree(false)
+	s := &t.sem
+	if !s.access {
+		return root
+	}
+	if s.windowOf != root {
+		s.window, s.windowOf = placedSemantics(root), root
+	}
+	return s.window
+}
 
 // accessSemantics is Semantics for the accessibility bridge (access.go),
-// the app's own work, which the frame profile charges.
+// the app's own work, which the frame profile charges, with the bounds as the
+// bridge gets them (accessplace.go).
 func (t *Tree) accessSemantics() *semantics.Node { return t.semanticsTree(true) }
 
 func (t *Tree) semanticsTree(charged bool) *semantics.Node {
@@ -288,6 +305,9 @@ type semInherit struct {
 	// unnumbered: an ancestor's node is hidden, so the sets below are not
 	// numbered (semantics.FillSetPositions skips hidden subtrees).
 	unnumbered bool
+	// unfocusable: the element around the portal this is in is disabled or
+	// not displayed (unfocusableIn).
+	unfocusable bool
 	// liveRoot is the node ID of the live region around (0 for none).
 	liveRoot semantics.NodeID
 	// txt is the rest (accesstext.go), the same pointer for equal ones: every
@@ -306,15 +326,14 @@ func blockifies(cs *style.ComputedStyle) bool {
 }
 
 // semElement appends the nodes of el (components: of their children) to
-// parent. force builds the whole subtree again (its bounds may have
-// moved); otherwise an element that can keep its last node keeps it with
-// its subtree (semincr.go).
-func (t *Tree) semElement(el *Element, parent *semantics.Node, inh semInherit, force bool) {
+// parent: those of the last build where they are still right, as far as
+// force allows (semincr.go).
+func (t *Tree) semElement(el *Element, parent *semantics.Node, inh semInherit, force semForce) {
 	if el.exiting() {
 		return // an exiting Presence child is gone for semantics (presence.go)
 	}
 	if el.sem.flags&semGeom != 0 {
-		force = true
+		force = max(force, semMoved)
 	}
 	switch el.kind {
 	case elemComponent:
@@ -340,10 +359,7 @@ func (t *Tree) semElement(el *Element, parent *semantics.Node, inh semInherit, f
 			if inh.hidden || inh.invisible || el.inert || el.outside == outsideYes {
 				n.States |= semantics.StateHidden
 			} else {
-				n.Bounds = t.textBounds(el, inh.transformed)
-				if n.Layout = t.semTextLayout(el); n.Layout != nil {
-					n.Style = &inh.txt.style
-				}
+				t.semTextGeometry(el, n, inh)
 			}
 		}
 		if n = t.semKeep(el, old, oldGen, n, inh, false); n != nil {
@@ -362,7 +378,7 @@ func (t *Tree) semElement(el *Element, parent *semantics.Node, inh semInherit, f
 
 // semPrimitive appends the node of primitive el and its subtree to
 // parent.
-func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit, force bool) {
+func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit, force semForce) {
 	s := &t.sem
 	bx := el.box
 	cs := bx.cs
@@ -376,8 +392,15 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 	if role == "" {
 		n.Role = "generic"
 	}
-	if old != nil && d.virt != nil && d.virt.role == virtList && old.Role != n.Role {
-		force = true // the implicit roles of its items follow its role (implicitRole)
+	if old != nil {
+		n.Key = old.Key // it is the element's for its life
+	} else {
+		n.Key = semKey(el) // devstate_ident.go
+	}
+	if old != nil && old.Role != n.Role {
+		// The items of a set lose their positions with it, and the implicit
+		// roles of a VirtualList's items follow the list's (implicitRole).
+		force = semAll
 	}
 	n.Inline = cs.Display == style.DisplayInline && !inh.blockify
 	cinh := t.semStates(el, n, inh)
@@ -388,6 +411,9 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 	}
 	if bx.kind == style.KindA {
 		n.URL = d.href
+	}
+	if !t.madeID(d.id) {
+		n.AutomationID = d.id
 	}
 	if !cinh.disabled && (d.evMask&clickMask != 0 || clickRole(role)) {
 		n.Actions |= semantics.ActionClick
@@ -410,16 +436,24 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 	if l := cinh.txt.lang; l != inh.txt.lang {
 		n.Language = l
 	}
-	sticky := false
-	for _, c := range el.children {
-		t.semElement(c, n, cinh, force)
-		sticky = sticky || c.sem.flags != 0
+	sticky, done := false, false
+	if s.reuse && !s.checking && old != nil && force == semUnforced && el.sem.flags&semSelf == 0 && el.sem.in == inh {
+		sticky, done = t.semReplaceKids(el, old, n, cinh)
 	}
-	if !cinh.unnumbered && !s.checking {
-		// The node is the element's while its items are numbered
-		// (semWritable); semKeep decides which one stays.
-		el.sem.node, el.sem.gen = n, s.gen
-		t.semNumber(n)
+	if !done {
+		if len(el.children) > 0 {
+			n.Children = make([]*semantics.Node, 0, len(el.children))
+		}
+		for _, c := range el.children {
+			t.semElement(c, n, cinh, force)
+			sticky = sticky || c.sem.flags != 0
+		}
+		if !cinh.unnumbered && !s.checking {
+			// The node is the element's while its items are numbered
+			// (semWritable); semKeep decides which one stays.
+			el.sem.node, el.sem.gen = n, s.gen
+			t.semNumber(n)
+		}
 	}
 
 	n.Name = semantics.NormalizeWhiteSpace(t.accName(el, role, n.Has(semantics.StateHidden)))
@@ -437,7 +471,7 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 		t.semBounds(el, n, cinh.none, cinh.transformed)
 	}
 	parent.Children[idx] = t.semKeep(el, old, oldGen, n, inh, sticky)
-	t.semTrackVolatile(el, inh)
+	t.semTrackVolatile(el)
 }
 
 // decorativeIcon reports whether primitive el, hidden for accessibility,
@@ -456,7 +490,7 @@ func decorativeIcon(el *Element, inh semInherit) bool {
 func childInherit(el *Element, inh semInherit) semInherit {
 	a := el.node.d.aria
 	none := inh.none || el.box.cs.Display == style.DisplayNone
-	ci := semInherit{none: none, ariaDis: inh.ariaDis}
+	ci := semInherit{none: none, ariaDis: inh.ariaDis, unfocusable: inh.unfocusable}
 	// Inert (Inert, overlay.go) and outside the active modal overlay:
 	// hidden, as React Aria's ariaHideOutside does.
 	ci.hidden = inh.hidden || none || a != nil && a.hidden || el.inert || el.outside == outsideYes
@@ -486,12 +520,21 @@ func (t *Tree) semStates(el *Element, n *semantics.Node, inh semInherit) semInhe
 		n.States |= semantics.StateFocusable
 		n.Actions |= semantics.ActionFocus
 	}
-	if s := el.box.scr; s != nil && !ci.none && (s.userX && s.max.X > 0 || s.userY && s.max.Y > 0) {
-		n.States |= semantics.StateScrollable
-		n.Actions |= semantics.ActionScroll
-		n.Scroll = s.semScrollOf()
+	if s := el.box.scr; !ci.none {
+		semScroll(s, n)
 	}
 	return ci
+}
+
+// semScroll sets the scrollable state of node n, whose scroll container is s
+// (nil for none), and where it is scrolled to.
+func semScroll(s *scroller, n *semantics.Node) {
+	if !s.scrolls() {
+		return
+	}
+	n.States |= semantics.StateScrollable
+	n.Actions |= semantics.ActionScroll
+	n.Scroll = s.access()
 }
 
 // semAriaFields sets the fields of node n that come from the ARIA props of
@@ -528,6 +571,8 @@ func (t *Tree) semAriaFields(el *Element, n *semantics.Node) {
 	}
 	if a != nil {
 		n.RowCount, n.RowIndex = int(a.rowCount), int(a.rowIndex)
+		n.ColCount, n.ColIndex = int(a.colCount), int(a.colIndex)
+		n.RowSpan, n.ColSpan = int(a.rowSpan), int(a.colSpan)
 	}
 }
 
@@ -537,19 +582,23 @@ func (t *Tree) semAriaFields(el *Element, n *semantics.Node) {
 // spinbutton, scrollbar) that is neither disabled nor read-only, set number
 // for one that takes a value at once (takesNumber), expand or
 // collapse for an element with AriaExpanded, show menu for one with a
-// context-menu handler; none on a disabled element.
+// context-menu handler, and those of OnSelectItems; none on a disabled
+// element.
 func semWidgetActions(el *Element, n *semantics.Node) {
 	if n.Has(semantics.StateDisabled) {
 		return
 	}
 	switch n.Role {
 	case "slider", "spinbutton", "scrollbar":
-		if n.Has(semantics.StateFocusable) && !n.Has(semantics.StateReadOnly) {
+		if !n.Has(semantics.StateReadOnly) {
 			n.Actions |= semantics.ActionIncrement | semantics.ActionDecrement
 		}
 	}
 	if takesNumber(el, n.Role) && !n.Has(semantics.StateReadOnly) {
 		n.Actions |= semantics.ActionSetNumber
+	}
+	if a := el.node.d.aria; a != nil && a.w != nil {
+		n.Actions |= a.w.selCan
 	}
 	switch n.Expanded {
 	case semantics.ToggleFalse:
@@ -651,7 +700,7 @@ func semFieldText(el *Element, n *semantics.Node, role string) {
 		Anchor: runeOffset(disp, sel.Anchor.Offset),
 		Focus:  runeOffset(disp, sel.Focus.Offset),
 	}
-	n.Actions |= semantics.ActionSetSelection
+	n.Actions |= semantics.ActionSetSelection | semClipboardActions(f, n.Has(semantics.StateDisabled))
 	if !n.Has(semantics.StateHidden) {
 		n.Layout = el.tree.semFieldLayout(f)
 	}
@@ -760,23 +809,32 @@ func (t *Tree) rangeValue(el *Element, a *ariaProps) string {
 
 // semBounds sets the bounds of node n of primitive el, which is not
 // hidden, after its children's (see the comment at the top of
-// semantics.go); none and transformed are as in semInherit, el included.
+// semantics.go), and what they are measured from (accessplace.go); none and
+// transformed are as in semInherit, el included.
 func (t *Tree) semBounds(el *Element, n *semantics.Node, none, transformed bool) {
 	bx := el.box
 	if t.ownBox(el, none) {
-		n.Bounds = gfx.RectFromOriginSize(t.semOrigin(bx), bx.ld.Layout().Size)
+		s := t.semScroller(bx)
+		n.Bounds, n.Scroller = gfx.RectFromOriginSize(t.semOriginIn(bx, s), bx.ld.Layout().Size), t.semScrollerID(s)
 		if transformed {
-			n.Bounds = t.transformUp(bx, n.Bounds)
+			n.Bounds = t.transformUpIn(bx, s, n.Bounds)
 		}
+		t.semOriginAt(bx, n)
+		t.semNote(el, transformed && t.semLoose(bx, s))
 		return
 	}
+	n.Bounds, n.Scroller = gfx.Rect{}, 0
+	loose := false
 	for _, c := range n.Children {
-		n.Bounds = n.Bounds.Union(c.Bounds)
+		loose = t.semUnion(n, c.Bounds, t.semScrollerOf(c)) || loose
 	}
 	if !none && bx.inPara != nil {
 		// An inline element: its fragments (padding included).
-		n.Bounds = n.Bounds.Union(t.inlineBounds(el, transformed))
+		s := t.semTextScroller(bx.inPara)
+		loose = t.semUnion(n, t.inlineBounds(el, s, transformed), s) || loose ||
+			transformed && t.semLoose(bx.inPara, s)
 	}
+	t.semNote(el, loose)
 }
 
 // semRole returns the role of el and whether it is explicit (see the
@@ -1264,18 +1322,19 @@ func (t *Tree) ownBox(el *Element, none bool) bool {
 // offsets painted last of the scroll containers on its containing-block
 // chain (fixed boxes do not move with the viewport), as paint.go's place
 // computes it.
-func (t *Tree) semOrigin(bx *Box) gfx.Point {
+func (t *Tree) semOrigin(bx *Box) gfx.Point { return t.semOriginIn(bx, nil) }
+
+// semOriginIn is semOrigin measured from the content of s, the scroller of bx
+// (semScroller), or from the window's when s is nil.
+func (t *Tree) semOriginIn(bx, s *Box) gfx.Point {
 	var o gfx.Point
-	for b := bx; b != nil; b = b.parent {
+	for b := bx; b != s; b = b.parent {
 		o = o.Add(b.ld.Layout().Location)
 	}
 	for b := bx; ; {
 		o = o.Add(ownShift(b)) // a stuck box (sticky.go), a floating one (floating.go)
 		cb := containingBlock(b)
-		if cb == nil {
-			break
-		}
-		if cs := paintStyle(b); cs != nil && cs.Position == style.PositionFixed && cb == t.rootBox {
+		if cb == s || cb == nil || fixedToWindow(b, cb) {
 			break
 		}
 		if cb.scr != nil {
@@ -1305,42 +1364,69 @@ func (t *Tree) boxWindowRect(bx *Box) gfx.Rect {
 // transformUp maps r, in the untransformed window coordinates of bx's
 // subtree, through the transforms of bx and its ancestors (innermost
 // first, as paint nests them; the root's is not painted).
-func (t *Tree) transformUp(bx *Box, r gfx.Rect) gfx.Rect {
+func (t *Tree) transformUp(bx *Box, r gfx.Rect) gfx.Rect { return t.transformUpIn(bx, nil, r) }
+
+// transformUpIn is transformUp for r measured from the content of s, or from the
+// window's when s is nil.
+func (t *Tree) transformUpIn(bx, s *Box, r gfx.Rect) gfx.Rect {
+	in := true
 	for b := bx; b != nil && b != t.rootBox; b = b.parent {
-		cs := paintStyle(b)
-		if cs == nil || cs.Transform.IsIdentity() {
-			continue
+		in = in && b != s
+		if cs := paintStyle(b); cs != nil && !cs.Transform.IsIdentity() {
+			r = t.transformIn(b, s, in).TransformRect(r)
 		}
-		box := gfx.RectFromOriginSize(t.semOrigin(b), b.ld.Layout().Size)
-		r = cs.Transform.Matrix(box).TransformRect(r)
 	}
 	return r
 }
 
+// transformIn returns the matrix of the transform of b, a box inside what s
+// contains (in), measured from the content of s, or from the window's when s is
+// nil. For s and what is around it, it is the matrix without its translation,
+// which moves the origin of the content (semContentOrigin).
+func (t *Tree) transformIn(b, s *Box, in bool) gfx.Affine {
+	var o gfx.Point
+	switch {
+	case !in:
+	case s != nil && t.semScroller(b) != s:
+		o = t.semOrigin(b).Sub(t.semOrigin(s)).Add(s.scr.soff) // it stays when s scrolls (semLoose)
+	default:
+		o = t.semOriginIn(b, s)
+	}
+	m := paintStyle(b).Transform.Matrix(gfx.RectFromOriginSize(o, b.ld.Layout().Size))
+	if !in {
+		m[4], m[5] = 0, 0
+	}
+	return m
+}
+
 // textBounds returns the bounds of text element el: the union of the
-// selection rectangles of its text in the paragraph that lays it out, in
-// window coordinates; zero when it is not laid out. transformed reports
-// that a box around it may have a transform.
-func (t *Tree) textBounds(el *Element, transformed bool) gfx.Rect {
+// selection rectangles of its text in the paragraph that lays it out, measured
+// from the content of s (nil: in window coordinates); zero when it is not laid
+// out. transformed reports that a box around it may have a transform.
+func (t *Tree) textBounds(el *Element, s *Box, transformed bool) gfx.Rect {
 	p := el.paraBox
-	if !semLaidOut(p) {
+	if !t.semLaidOut(p) {
 		return gfx.Rect{}
 	}
 	off, end := int(el.paraOff), int(el.paraOff)+len(el.text)
 	if end > len(p.para.text) || p.para.text[off:end] != el.text {
 		return gfx.Rect{} // a stale location: the text moved
 	}
-	return t.paraBounds(p, p.para.lay.SelectionRects(text.NewSelection(text.Cursor{Offset: off}, text.Cursor{Offset: end}), t.sem.rects[:0]), transformed)
+	return t.paraBounds(p, p.para.lay.SelectionRects(text.NewSelection(text.Cursor{Offset: off}, text.Cursor{Offset: end}), t.sem.rects[:0]), s, transformed)
 }
 
-// elemBounds returns the bounds of el as the semantics tree gives them.
+// elemBounds returns the bounds of el as the semantics tree gives them, zero
+// when it is not displayed.
 func (t *Tree) elemBounds(el *Element) gfx.Rect {
 	switch el.kind {
 	case elemText:
-		return t.textBounds(el, true)
+		return t.textBounds(el, nil, true)
 	case elemPrimitive:
 		if t.ownBox(el, false) && t.inTree(el.box) {
 			return t.boxWindowRect(el.box)
+		}
+		if !t.rendered(el) {
+			return gfx.Rect{} // its texts keep the place they had
 		}
 	}
 	var u gfx.Rect
@@ -1351,33 +1437,41 @@ func (t *Tree) elemBounds(el *Element) gfx.Rect {
 		u = u.Union(t.elemBounds(c))
 	}
 	if el.kind == elemPrimitive && el.box.inPara != nil {
-		u = u.Union(t.inlineBounds(el, true))
+		u = u.Union(t.inlineBounds(el, nil, true))
 	}
 	return u
 }
 
 // inlineBounds returns the union of the border boxes of the fragments of
-// inline element el (inline.go) in window coordinates, zero when it has
-// none; transformed reports that a box around it may have a transform.
-func (t *Tree) inlineBounds(el *Element, transformed bool) gfx.Rect {
+// inline element el (inline.go) measured from the content of s (nil: in window
+// coordinates), zero when it has none; transformed reports that a box around it
+// may have a transform.
+func (t *Tree) inlineBounds(el *Element, s *Box, transformed bool) gfx.Rect {
 	p := el.box.inPara
-	if !semLaidOut(p) {
+	if !t.semLaidOut(p) {
 		return gfx.Rect{}
 	}
-	return t.paraBounds(p, p.para.inlineRects(el, t.sem.rects[:0]), transformed)
+	return t.paraBounds(p, p.para.inlineRects(el, t.sem.rects[:0]), s, transformed)
 }
 
 // semLaidOut reports whether paragraph box p (nil for none) is laid out
-// for the semantics tree: its owner is mounted and its text has a layout.
-func semLaidOut(p *Box) bool {
-	return p != nil && p.owner != nil && p.owner.mounted && p.para != nil && p.para.lay != nil
+// for the semantics tree: its owner is mounted and its text has a layout. It
+// gives the lines the width of the box, as painting does: those of a text that
+// was not painted yet, out of view, may still be the ones of a measurement.
+func (t *Tree) semLaidOut(p *Box) bool {
+	if p == nil || p.owner == nil || !p.owner.mounted || p.para == nil || p.para.lay == nil {
+		return false
+	}
+	l := p.ld.Layout()
+	p.para.prepare(t, max(l.Size.W-l.Border.Left-l.Border.Right-l.Padding.Left-l.Padding.Right, 0))
+	return true
 }
 
 // paraBounds returns the union of rects (in the content box of paragraph
-// box p, in t.sem.rects, which it gets back emptied for reuse) in window
-// coordinates, zero when it is empty; transformed reports that a box
-// around p may have a transform.
-func (t *Tree) paraBounds(p *Box, rects []gfx.Rect, transformed bool) gfx.Rect {
+// box p, in t.sem.rects, which it gets back emptied for reuse) measured from the
+// content of s (nil: in window coordinates), zero when it is empty; transformed
+// reports that a box around p may have a transform.
+func (t *Tree) paraBounds(p *Box, rects []gfx.Rect, s *Box, transformed bool) gfx.Rect {
 	var u gfx.Rect
 	for _, r := range rects {
 		u = u.Union(r)
@@ -1387,10 +1481,10 @@ func (t *Tree) paraBounds(p *Box, rects []gfx.Rect, transformed bool) gfx.Rect {
 	if u.Empty() {
 		return gfx.Rect{}
 	}
-	o := t.paraContentOrigin(p, false)
+	o := t.paraOriginIn(p, s)
 	u = u.Translate(o.X, o.Y)
 	if transformed {
-		u = t.transformUp(p, u)
+		u = t.transformUpIn(p, s, u)
 	}
 	return u
 }
@@ -1401,21 +1495,14 @@ func (t *Tree) paraBounds(p *Box, rects []gfx.Rect, transformed bool) gfx.Rect {
 // or, target, where it will be when the scroll containers reach their
 // targets (targetRect).
 func (t *Tree) paraContentOrigin(p *Box, target bool) gfx.Point {
-	l := p.ld.Layout()
-	var o gfx.Point
-	if target {
-		r := t.targetRect(p)
-		o = gfx.Point{X: r.X0, Y: r.Y0}
-	} else {
-		o = t.semOrigin(p)
+	if !target {
+		return t.paraOrigin(p)
 	}
-	o = o.Add(gfx.Point{X: l.Border.Left + l.Padding.Left, Y: l.Border.Top + l.Padding.Top})
+	l := p.ld.Layout()
+	r := t.targetRect(p)
+	o := gfx.Point{X: r.X0, Y: r.Y0}.Add(gfx.Point{X: l.Border.Left + l.Padding.Left, Y: l.Border.Top + l.Padding.Top})
 	if s := p.scr; s != nil { // a paragraph that scrolls its own text
-		if target {
-			o = o.Sub(s.flip(s.target()))
-		} else {
-			o = o.Sub(s.soff)
-		}
+		o = o.Sub(s.flip(s.target()))
 	}
 	return o
 }
@@ -1444,10 +1531,24 @@ var (
 // unmounted element keeps its parent, so a lookup must check this before
 // climbing from it.
 func (t *Tree) liveElement(id semantics.NodeID) *Element {
-	if el := t.sem.byID[id]; el != nil && el.mounted {
+	if el := t.sem.byID[id]; el != nil && el.mounted && !el.leaving() {
 		return el
 	}
 	return nil
+}
+
+// leaving reports whether el is, or is inside, a child of a Presence that
+// exits: it is still on screen, inert, and out of the semantics tree.
+func (el *Element) leaving() bool {
+	if !el.inert {
+		return false // as what exits is (refreshInert)
+	}
+	for ; el != nil; el = el.parent {
+		if el.exiting() {
+			return true
+		}
+	}
+	return false
 }
 
 // actionElement returns the primitive that acts for node id: its element,
@@ -1514,22 +1615,22 @@ func (t *Tree) ScrollNodeIntoView(id semantics.NodeID) error {
 	if err != nil {
 		return err
 	}
-	t.intoView(el)
+	t.intoView(el, false)
 	return nil
 }
 
 // IncrementNode and DecrementNode step the range widget of node id (a
 // slider, spinbutton or scrollbar) the way Chromium does for ARIA range
-// widgets: they focus it (ElementRef.Focus) and press and release an arrow
-// key through the normal key path (HandleKey), so its key handlers move it
-// as for a user. The arrow is ArrowUp or ArrowDown for a vertical widget
+// widgets (AXNodeObject::OnNativeIncrementAction): a keydown and a keyup of
+// an arrow key go to it and bubble, so its key handlers move it as for a
+// user; the focus stays where it is, and the widget need not be focusable.
+// The arrow is ArrowUp or ArrowDown for a vertical widget
 // (AriaOrientation("vertical"), a spinbutton, a scrollbar without
 // orientation) and ArrowRight or ArrowLeft for a horizontal one (a slider
 // without orientation), mirrored in a right-to-left element, where package
 // aria's sliders decrease with ArrowRight. Another role gives ErrNoAction,
 // as does AriaReadOnly(true); a disabled element (natively or with
-// AriaDisabled, semDisabled) ErrNodeDisabled; one that cannot take the
-// focus ErrNotFocusable.
+// AriaDisabled, semDisabled) ErrNodeDisabled.
 func (t *Tree) IncrementNode(id semantics.NodeID) error { return t.stepNode(id, true) }
 
 // DecrementNode: see IncrementNode.
@@ -1549,8 +1650,6 @@ func (t *Tree) stepNode(id semantics.NodeID, up bool) error {
 		return fmt.Errorf("%w: %s is read-only (AriaReadOnly)", ErrNoAction, t.describe(el))
 	case semDisabled(el):
 		return fmt.Errorf("%w: %s", ErrNodeDisabled, t.describe(el))
-	case !t.focusable(el):
-		return fmt.Errorf("%w: %s", ErrNotFocusable, t.describe(el))
 	}
 	vertical := role != "slider"
 	if a != nil && a.w != nil && a.w.orientation != "" {
@@ -1570,16 +1669,17 @@ func (t *Tree) stepNode(id semantics.NodeID, up bool) error {
 			key, code = platform.KeyArrowRight, platform.CodeArrowRight
 		}
 	}
-	t.pressKey(el, key, code)
+	t.sendKey(el, key, code)
 	return nil
 }
 
 // SetNumberNode sets the range widget of node id to v, kept between its
 // AriaValueMin and AriaValueMax: a widget with OnSetNumber gets v there,
 // without taking the focus, as Chromium sets an <input type="range">; a text
-// field with the role spinbutton is filled with it (FillNode). A widget that
-// takes steps alone gives ErrNoAction, as does AriaReadOnly(true) and a v
-// that is not finite; a disabled one ErrNodeDisabled.
+// field with the role spinbutton and no OnSetNumber is filled with it
+// (FillNode). A widget that takes steps alone gives ErrNoAction, as does
+// AriaReadOnly(true) and a v that is not finite; a disabled one
+// ErrNodeDisabled.
 func (t *Tree) SetNumberNode(id semantics.NodeID, v float64) error {
 	el, err := t.actionElement(id)
 	if err != nil {
@@ -1603,7 +1703,7 @@ func (t *Tree) SetNumberNode(id semantics.NodeID, v float64) error {
 	if a != nil && a.rng.HasMin {
 		v = max(v, a.rng.Min)
 	}
-	if el.box.fld != nil {
+	if a == nil || a.w == nil || a.w.setNumber == nil {
 		return t.fillElement(el, jsNumberString(v))
 	}
 	a.w.setNumber(v)
@@ -1611,15 +1711,19 @@ func (t *Tree) SetNumberNode(id semantics.NodeID, v float64) error {
 	return nil
 }
 
-// pressKey focuses el, unless it has the focus, and presses and releases
-// a key through HandleKey, as a synthesized key press of an accessibility
-// action.
-func (t *Tree) pressKey(el *Element, key platform.Key, code platform.KeyCode) {
-	if t.foc.el != el {
-		t.focusElement(el)
+// sendKey dispatches a keydown and a keyup to el, as the key press of an
+// accessibility action; it reports whether a handler prevented the keydown's
+// default. No default action runs.
+func (t *Tree) sendKey(el *Element, key platform.Key, code platform.KeyCode) (prevented bool) {
+	ke := KeyboardEvent{Key: KeyValue(key), Code: KeyCode(code.String())}
+	st := fire(t, evKeyDown, el, ke, true)
+	t.flushDiscrete()
+	prevented = st.defaultPrevented()
+	if el.mounted {
+		fire(t, evKeyUp, el, ke, true)
+		t.flushDiscrete()
 	}
-	t.HandleKey(platform.KeyEvent{Action: platform.KeyPress, Key: key, Code: code, Time: t.scr.now})
-	t.HandleKey(platform.KeyEvent{Action: platform.KeyRelease, Key: key, Code: code, Time: t.scr.now})
+	return prevented
 }
 
 // ExpandNode and CollapseNode expand or collapse the element of node id,
@@ -1673,14 +1777,7 @@ func (t *Tree) ShowMenuNode(id semantics.NodeID) error {
 	if t.foc.el != el && t.focusable(el) {
 		t.focusElement(el)
 	}
-	ke := KeyboardEvent{Key: KeyValue(platform.KeyContextMenu), Code: CodeValue(platform.CodeContextMenu.String())}
-	st := fire(t, evKeyDown, el, ke, true)
-	t.flushDiscrete()
-	prevented := st.defaultPrevented()
-	if el.mounted {
-		fire(t, evKeyUp, el, ke, true)
-		t.flushDiscrete()
-	}
+	prevented := t.sendKey(el, platform.KeyContextMenu, platform.CodeContextMenu)
 	if prevented || !el.mounted {
 		return nil
 	}
@@ -1746,7 +1843,7 @@ func (t *Tree) ScrollNodeBy(id semantics.NodeID, dx, dy float32) error {
 	} else if el.kind == elemPrimitive {
 		s = el.box.scr
 	}
-	if s == nil || !(s.userX && s.max.X > 0 || s.userY && s.max.Y > 0) {
+	if !s.scrolls() {
 		return fmt.Errorf("%w: %s does not scroll", ErrNoAction, t.describe(el))
 	}
 	t.scriptedRequest(scrollReq{s: s, p: s.flip(gfx.Point{X: dx, Y: dy}), by: true})

@@ -15,37 +15,18 @@ import (
 // note (see screen), so each note gets fields of its own, with their own
 // caret and undo history.
 type Editor struct {
+	Book    notebook
+	Files   files
+	Locks   locks
 	Note    Note
 	Prefs   Prefs
 	Folders []string
-	// OnTitle and OnText report an edit of the title and of the text.
-	OnTitle, OnText func(string)
-	// OnFolder moves the note to a folder ("" for none); OnPin pins and
-	// unpins it.
-	OnFolder func(string)
-	OnPin    func()
-	// OnDelete asks to delete the note.
-	OnDelete func()
-	// OnPrint and OnExport are the items of the Print menu: the system's
-	// print dialog, and a PDF file (print.go).
-	OnPrint, OnExport func()
-	// OnLock is the lock button: it locks the note, or locks it again
-	// while it is unlocked, or unlocks it while it is locked (the Unlock
-	// button of the placeholder is the same). LockHint, when it is not
-	// empty, is why locking is not possible and the controls are disabled
-	// (no keyring); Busy is true while the keyring is being asked.
-	OnLock   func()
-	LockHint string
-	Busy     bool
-	// KeyGone is true when the keyring has no key for the locked notes.
-	KeyGone bool
+	Keys    keyring
 	// View is how the note is shown: viewEdit, viewSplit (the text beside
 	// its Markdown preview, when the editor is wide enough) or viewPreview;
-	// OnView changes it. OnLink is called with the destination of a link
-	// of the preview.
+	// OnView changes it.
 	View   string
 	OnView func(string)
-	OnLink func(string)
 }
 
 // The views of the editor.
@@ -60,16 +41,93 @@ const splitWidth = 720
 
 func (e Editor) Build() tela.Node {
 	n := e.Note
-	body := tela.UseElementRef()
 	pane := tela.UseElementRef()
 	wide := tela.UseSize(pane).Get().Width >= splitWidth
 	// A new note has the cursor in its title; the others, in their text.
 	titleFirst := tela.UseOnce(func() bool { return n.Title == "" && n.Text == "" })
+	view := e.View
+	if view == viewSplit && !wide {
+		view = viewEdit // the window got narrower
+	}
+	// The fields are the title and the text; the preview is the same note as
+	// Markdown.
+	fields := noteFields{Book: e.Book, Note: n, Prefs: e.Prefs, TitleFirst: titleFirst, Class: "px-8 pt-7"}
+	var content tela.Child
+	switch {
+	case n.Hidden():
+		content = lockedPane(e.Keys.Hint(), e.Keys.Busy, e.Keys.KeyGone, func() { e.Locks.toggleLock(n.ID) })
+	case view == viewPreview:
+		content = Div(Class("flex min-h-0 flex-1"), preview(n, e, "px-8"))
+	case view == viewSplit:
+		fields.Class = "ps-8 pe-6 pt-7"
+		content = Div(Class("flex min-h-0 flex-1"), fields, preview(n, e, "border-s border-border ps-6 pe-8"))
+	default:
+		content = fields
+	}
+	return Div(Ref(pane), Class("flex min-w-0 flex-1 flex-col max-[45rem]:h-[32rem] max-[45rem]:flex-none"), e.bar(view, wide), content, noteFooter(n))
+}
 
+// bar is the row over the note: its folder and tags, and what can be done
+// with it.
+func (e Editor) bar(view string, wide bool) tela.Node {
+	book, n := e.Book, e.Note
+	// With large text it takes the rows it needs.
+	return Div(Class("flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 text-xs text-muted-foreground"),
+		FolderMenu{Folder: n.Folder, Folders: e.Folders, OnFolder: func(name string) { book.setFolder(n.ID, name) }},
+		Map(n.Tags(), func(t string) tela.Node {
+			return Span(Key(t), Class("rounded-md bg-gold/10 px-1.5 py-0.5 font-medium text-gold"), Text("#"+t))
+		}),
+		Span(Class("ms-auto flex flex-wrap items-center justify-end gap-2"),
+			If(n.Dirty(), Span(Class("flex items-center gap-1.5"),
+				Span(Role("img"), AriaLabel("Unsaved changes"), Class("size-1.5 rounded-full bg-gold")), Text("Unsaved"))),
+			If(!n.Hidden(), viewToggle(view, wide, e.OnView)),
+			lockButton(n, e.Keys.Hint(), e.Keys.Busy, func() { e.Locks.toggleLock(n.ID) }),
+			pinButton(n.Pinned, func() { book.togglePin(n.ID) }),
+			If(!n.Hidden(), outputMenu{Locked: n.Locked, OnPrint: func() { e.Files.print(n.ID) }, OnExport: func() { e.Files.export(n.ID) }}),
+			kit.Tooltip{
+				Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.Trash, AriaLabel: "Delete note",
+					OnClick: book.deleteOpen, Class: "size-7 text-muted-foreground"},
+				Text: "Delete note", Placement: "bottom",
+			},
+		),
+	)
+}
+
+// noteFields is the title and the text of a note, to write in.
+type noteFields struct {
+	Book       notebook
+	Note       Note
+	Prefs      Prefs
+	TitleFirst bool // the title gets the focus, not the text
+	Class      string
+}
+
+func (f noteFields) Build() tela.Node {
+	n, body := f.Note, tela.UseElementRef()
 	wrap := ""
-	if !e.Prefs.WordWrap {
+	if !f.Prefs.WordWrap {
 		wrap = "text-nowrap overflow-x-auto"
 	}
+	return Div(Class("flex min-h-0 min-w-0 flex-1 flex-col", f.Class),
+		Input(AriaLabel("Title"), Placeholder("Untitled"), AutoFocus(f.TitleFirst),
+			Bind(n.Title, func(title string) { f.Book.setTitle(n.ID, title) }),
+			OnKeyDown(func(k tela.KeyboardEvent) {
+				if k.Key == "Enter" {
+					k.PreventDefault()
+					body.Focus()
+				}
+			}),
+			Class("w-full bg-transparent text-[1.75rem] leading-9 font-semibold tracking-tight caret-gold outline-none placeholder:text-muted-foreground/50")),
+		Textarea(Ref(body), AriaLabel("Note text"), Placeholder("Start typing…"), AutoFocus(!f.TitleFirst),
+			Bind(n.Text, func(text string) { f.Book.setText(n.ID, text) }),
+			Class("mt-4 min-h-0 w-full flex-1 resize-none bg-transparent pb-6 text-foreground/90 caret-gold outline-none",
+				"selection:bg-gold/30 placeholder:text-muted-foreground/50",
+				fontClass(f.Prefs.FontSize), spacingClass(f.Prefs.LineSpacing), wrap)),
+	)
+}
+
+// noteFooter is where the note is kept, and how long it is.
+func noteFooter(n Note) tela.Node {
 	where := "In your library"
 	switch {
 	case n.Hidden():
@@ -77,64 +135,9 @@ func (e Editor) Build() tela.Node {
 	case n.Path != "":
 		where = n.Path
 	}
-	view := e.View
-	if view == viewSplit && !wide {
-		view = viewEdit // the window got narrower
-	}
-	// fields are the title and the text; the preview is the same note as
-	// Markdown.
-	fields := func(class string) tela.Node {
-		return Div(Class("flex min-h-0 min-w-0 flex-1 flex-col", class),
-			Input(AriaLabel("Title"), Placeholder("Untitled"), Bind(n.Title, e.OnTitle), AutoFocus(titleFirst),
-				OnKeyDown(func(k tela.KeyboardEvent) {
-					if k.Key == "Enter" {
-						k.PreventDefault()
-						body.Focus()
-					}
-				}),
-				Class("w-full bg-transparent text-[28px] leading-9 font-semibold tracking-tight caret-gold outline-none placeholder:text-muted-foreground/50")),
-			Textarea(Ref(body), AriaLabel("Note text"), Placeholder("Start typing…"), AutoFocus(!titleFirst), Bind(n.Text, e.OnText),
-				Class("mt-4 min-h-0 w-full flex-1 resize-none bg-transparent pb-6 text-foreground/90 caret-gold outline-none",
-					"selection:bg-gold/30 placeholder:text-muted-foreground/50",
-					fontClass(e.Prefs.FontSize), spacingClass(e.Prefs.LineSpacing), wrap)),
-		)
-	}
-	var content tela.Child
-	switch {
-	case n.Hidden():
-		content = lockedPane(e.LockHint, e.Busy, e.KeyGone, e.OnLock)
-	case view == viewPreview:
-		content = Div(Class("flex min-h-0 flex-1"), preview(n, e, "px-8"))
-	case view == viewSplit:
-		content = Div(Class("flex min-h-0 flex-1"), fields("ps-8 pe-6 pt-7"), preview(n, e, "border-s border-border ps-6 pe-8"))
-	default:
-		content = fields("px-8 pt-7")
-	}
-	return Div(Ref(pane), Class("flex min-w-0 flex-1 flex-col"),
-		Div(Class("flex h-11 shrink-0 items-center gap-2 border-b border-border px-4 text-xs text-muted-foreground"),
-			FolderMenu{Folder: n.Folder, Folders: e.Folders, OnFolder: e.OnFolder},
-			Map(n.Tags(), func(t string) tela.Node {
-				return Span(Key(t), Class("rounded-md bg-gold/10 px-1.5 py-0.5 font-medium text-gold"), Text("#"+t))
-			}),
-			Span(Class("ms-auto flex items-center gap-2"),
-				If(n.Dirty(), Span(Class("flex items-center gap-1.5"),
-					Span(Role("img"), AriaLabel("Unsaved changes"), Class("size-1.5 rounded-full bg-gold")), Text("Unsaved"))),
-				If(!n.Hidden(), viewToggle(view, wide, e.OnView)),
-				lockButton(n, e.LockHint, e.Busy, e.OnLock),
-				pinButton(n.Pinned, e.OnPin),
-				If(!n.Hidden(), outputMenu{Locked: n.Locked, OnPrint: e.OnPrint, OnExport: e.OnExport}),
-				kit.Tooltip{
-					Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.Trash, AriaLabel: "Delete note",
-						OnClick: e.OnDelete, Class: "size-7 text-muted-foreground"},
-					Content: Text("Delete note"), Placement: "bottom",
-				},
-			),
-		),
-		content,
-		Div(Class("flex h-9 shrink-0 items-center justify-between gap-4 border-t border-border px-6 text-[11px] text-muted-foreground"),
-			Span(Class("min-w-0 truncate"), Text(where)),
-			If(!n.Hidden(), Span(Class("shrink-0 tabular-nums"), Textf("%d words · %d characters", n.Words(), n.Characters()))),
-		),
+	return Div(Class("flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-x-4 border-t border-border px-6 text-[0.6875rem] text-muted-foreground"),
+		Span(Class("min-w-24 flex-1 truncate"), Text(where)),
+		If(!n.Hidden(), Span(Class("shrink-0 tabular-nums"), Textf("%d words · %d characters", n.Words(), n.Characters()))),
 	)
 }
 
@@ -143,13 +146,13 @@ func (e Editor) Build() tela.Node {
 // (OnLink).
 func preview(n Note, e Editor, class string) tela.Node {
 	title := strings.TrimSpace(n.Title)
-	var body tela.Node = kit.Markdown{Source: n.Text, OnLink: e.OnLink, Class: fontClass(e.Prefs.FontSize),
-		OnToggleTask: func(i int, checked bool) { e.OnText(toggleTask(n.Text, i, checked)) }}
+	var body tela.Node = kit.Markdown{Source: n.Text, OnLink: e.Book.openLink, Class: fontClass(e.Prefs.FontSize),
+		OnToggleTask: func(i int, checked bool) { e.Book.setText(n.ID, toggleTask(n.Text, i, checked)) }}
 	if strings.TrimSpace(n.Text) == "" {
 		body = P(Class("text-muted-foreground/70"), Text("Nothing to preview yet."))
 	}
 	return Div(Role("region"), AriaLabel("Preview"), Class("min-h-0 min-w-0 flex-1 overflow-y-auto pt-7 pb-6", class),
-		If(title != "", H1(Class("mb-4 text-[28px] leading-9 font-semibold tracking-tight"), Text(title))),
+		If(title != "", H1(Class("mb-4 text-[1.75rem] leading-9 font-semibold tracking-tight"), Text(title))),
 		body,
 	)
 }
@@ -162,7 +165,7 @@ func viewToggle(view string, split bool, onView func(string)) tela.Node {
 		items = append(items, kit.ToggleGroupItem[string]{Value: viewSplit, Icon: icons.Columns2, AriaLabel: "Side by side"})
 	}
 	items = append(items, kit.ToggleGroupItem[string]{Value: viewPreview, Icon: icons.Eye, AriaLabel: "Preview"})
-	return kit.ToggleGroup[string]{Items: items, Size: kit.Sm, Value: &view, OnValueChange: onView, Class: "me-1",
+	return kit.ToggleGroup[string]{AriaLabel: "View", Items: items, Size: kit.Sm, Value: &view, OnValueChange: onView, Class: "me-1",
 		ItemClass: "h-7 min-w-7 px-1.5 text-muted-foreground aria-pressed:text-foreground checked:text-foreground"}
 }
 
@@ -187,7 +190,7 @@ func lockButton(n Note, hint string, busy bool, onClick func()) tela.Node {
 		button.Class += " opacity-50"
 		label = hint
 	}
-	return kit.Tooltip{Trigger: button, Content: Text(label), Placement: "bottom"}
+	return kit.Tooltip{Trigger: button, Text: label, Placement: "bottom"}
 }
 
 // lockedPane takes the place of the fields of a locked note that is not
@@ -211,9 +214,9 @@ func lockedPane(hint string, busy, keyGone bool, onUnlock func()) tela.Node {
 			Icon(icons.Lock, Class("size-5"), AriaHidden(true))),
 		Div(Class("flex flex-col items-center gap-1.5"),
 			H2(Class("text-lg font-semibold tracking-tight"), Text("This note is locked")),
-			P(Class("max-w-sm text-[13px] leading-5 text-muted-foreground"), Text(desc)),
+			P(Class("max-w-sm text-[0.8125rem] leading-5 text-muted-foreground"), Text(desc)),
 		),
-		kit.Button{Icon: icons.LockOpen, Disabled: hint != "" || busy, OnClick: onUnlock, Children: Text(button)},
+		kit.Button{Icon: icons.LockOpen, Disabled: hint != "" || busy, OnClick: onUnlock, Text: button},
 	)
 }
 
@@ -228,7 +231,7 @@ func pinButton(pinned bool, onClick func()) tela.Node {
 	return kit.Tooltip{
 		Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.Pin, AriaLabel: "Pin note",
 			OnClick: onClick, Class: "size-7 " + class, Props: AriaPressed(pinned)},
-		Content: Text(label), Placement: "bottom",
+		Text: label, Placement: "bottom",
 	}
 }
 
@@ -255,7 +258,7 @@ type FolderMenu struct {
 }
 
 func (m FolderMenu) Build() tela.Node {
-	creating, setCreating := tela.UseState(false)
+	creating := tela.UseValue(false)
 	chosen := folderKey{Kind: keyFolder, Name: m.Folder}
 	radios := []kit.MenuItem[folderKey]{{Key: folderKey{Kind: keyFolder}, Label: "No folder"}}
 	for _, f := range m.Folders {
@@ -269,27 +272,27 @@ func (m FolderMenu) Build() tela.Node {
 		kit.DropdownMenu[folderKey]{
 			Trigger: kit.Button{Variant: kit.Ghost, Size: kit.Sm, Icon: icons.Folder, IconEnd: icons.ChevronDown,
 				AriaLabel: "Folder: " + label, Class: "h-7 gap-1.5 px-2 text-xs font-normal text-muted-foreground",
-				Children: Text(label)},
+				Text: label},
 			Align: "start",
 			Items: []kit.MenuItem[folderKey]{
 				{Kind: kit.MenuRadioGroup, Key: folderKey{Kind: keyFolderGroup}, Label: "Folder", Items: radios,
 					Value: &chosen, OnValueChange: func(k folderKey) { m.OnFolder(k.Name) }},
 				{Kind: kit.MenuSeparator},
 				{Key: folderKey{Kind: keyNewFolder}, Label: "New folder…", Icon: icons.FolderPlus,
-					OnSelect: func() { setCreating.Set(true) }},
+					OnSelect: func() { creating.Set(true) }},
 			},
 		},
 		kit.Dialog{
-			Open: &creating, OnOpenChange: setCreating.Set,
-			Title:       Text("New folder"),
-			Description: Text("The note moves into it."),
+			BindOpen:    creating,
+			Title:       "New folder",
+			Description: "The note moves into it.",
 			Class:       "sm:max-w-sm",
 			Children: newFolderForm{
 				OnCreate: func(name string) {
-					setCreating.Set(false)
+					creating.Set(false)
 					m.OnFolder(name)
 				},
-				OnCancel: func() { setCreating.Set(false) },
+				OnCancel: func() { creating.Set(false) },
 			},
 		},
 	)
@@ -313,8 +316,8 @@ func (f newFolderForm) Build() tela.Node {
 		}),
 		kit.Input{AriaLabel: "Folder name", Placeholder: "Folder name", AutoFocus: true, Value: &name, OnValueChange: setName.Set},
 		Div(Class("flex justify-end gap-2"),
-			kit.Button{Variant: kit.Outline, Type: "button", OnClick: f.OnCancel, Children: Text("Cancel")},
-			kit.Button{Type: "submit", Disabled: !valid, Children: Text("Create")},
+			kit.Button{Variant: kit.Outline, Type: "button", OnClick: f.OnCancel, Text: "Cancel"},
+			kit.Button{Type: "submit", Disabled: !valid, Text: "Create"},
 		),
 	)
 }
@@ -340,6 +343,6 @@ func (m outputMenu) Build() tela.Node {
 				{Key: "export", Label: "Export as PDF…", Icon: icons.FileDown, Shortcut: mod + "+Shift+E", Disabled: m.Locked, OnSelect: m.OnExport},
 			},
 		},
-		Content: Text("Print or export"), Placement: "bottom",
+		Text: "Print or export", Placement: "bottom",
 	}
 }

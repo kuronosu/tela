@@ -11,6 +11,12 @@ import (
 // This file is the part of a Decoder that needs a source that can seek: the
 // table of the links of a chain, and seeking.
 
+// mark is a place where a link starts, with a page of the link before it.
+type mark struct {
+	before page
+	limit  int64
+}
+
 // scan finds the links of the chain, and leaves the decoder at the start
 // of the first, which is open.
 func (d *Decoder) scan() error {
@@ -20,16 +26,38 @@ func (d *Decoder) scan() error {
 	}
 	d.tailErr = io.EOF
 	var length, off int64
+	ahead := []mark{{lastPage, d.p.size}} // the nearest one last
 	for openErr := error(nil); ; {
-		limit := d.p.size
-		if !d.inGroup(&lastPage) {
-			if limit, err = d.groupEnd(off, lastPage.off); err != nil {
+		next := ahead[len(ahead)-1]
+		limit := next.limit
+		if !d.inGroup(&next.before) {
+			if limit, err = d.groupEnd(off, next.before.off); err != nil {
 				return err
 			}
 		}
 		if openErr == nil {
-			l := link{off: off, data: d.data, limit: limit, first: length}
-			if err := d.bounds(&l); err != nil {
+			l := link{off: off, data: d.data, first: length}
+			var last page
+			for {
+				var ok bool
+				if last, ok, err = d.p.last(l.data, limit, d.isOurs); err != nil {
+					return err
+				}
+				if !ok {
+					break
+				}
+				m, ok, err := d.repeated(off, &last)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					break
+				}
+				ahead = append(ahead, m)
+				limit = m.limit
+			}
+			l.limit = limit
+			if err := d.bounds(&l, &last); err != nil {
 				return err
 			}
 			length += l.end - l.zero
@@ -37,6 +65,9 @@ func (d *Decoder) scan() error {
 		}
 		if limit == d.p.size {
 			break
+		}
+		if limit == ahead[len(ahead)-1].limit {
+			ahead = ahead[:len(ahead)-1]
 		}
 		off = limit
 		if err := d.p.to(off); err != nil {
@@ -60,12 +91,61 @@ func (d *Decoder) scan() error {
 	return d.rewind(d.data)
 }
 
-// bounds finds where a link that was just opened starts and ends.
-func (d *Decoder) bounds(l *link) error {
-	last, ok, err := d.p.last(l.data, l.limit, d.isOurs)
-	if err != nil || !ok {
-		return err
+// repeated looks for a link that starts between the one that was just opened,
+// at off, and a page of the same serial. RFC 3533 does not allow it, and
+// files that were joined have it. Reading all of the file would tell; the
+// numbers of the pages tell it from a few: they start over in each link, so
+// a part of the file with one inside seems to have too few pages. A link that
+// is short beside those after it (less than about an eighth) is not noticed.
+func (d *Decoder) repeated(off int64, last *page) (m mark, ok bool, err error) {
+	m.before = page{off: off, serial: d.serial}
+	lo, loSeq := d.data, int64(d.seq)
+	hi, hiSeq := last.off, int64(last.seq)
+	sure := hiSeq < loSeq
+	for hi-lo > chunk {
+		mid := lo + (hi-lo)/2
+		pg, err := d.p.find(mid, hi, func(pg *page) bool {
+			return pg.serial == d.serial || pg.flags&flagBOS != 0 || !d.inGroup(pg)
+		})
+		if err != nil {
+			return m, false, err
+		}
+		if pg == nil {
+			hi = mid
+			continue
+		}
+		if pg.serial != d.serial || pg.flags&flagBOS != 0 {
+			hi, hiSeq, sure = pg.off, 0, true
+			continue
+		}
+		seq := int64(pg.seq)
+		left := float64(seq-loSeq) / float64(pg.off-lo)
+		right := float64(hiSeq-seq) / float64(hi-pg.off)
+		if sure = sure || left < 0 || right < 0; !sure && min(left, right) > 0.75*max(left, right) {
+			return m, false, nil
+		}
+		if left < right {
+			hi, hiSeq = pg.off, seq
+		} else {
+			lo, loSeq = pg.off+pg.size, seq
+			m.before = page{off: pg.off, serial: pg.serial}
+		}
 	}
+	pg, err := d.p.find(lo, last.off, func(pg *page) bool { return pg.flags&flagBOS != 0 })
+	if err != nil || pg == nil {
+		return m, false, err
+	}
+	m.limit = pg.off
+	return m, true, nil
+}
+
+// bounds finds where a link that was just opened starts and ends. last is its
+// last page, the zero one if it has none.
+func (d *Decoder) bounds(l *link, last *page) error {
+	if last.size == 0 {
+		return nil
+	}
+	var err error
 	if _, err = d.p.find(l.data, l.limit, func(pg *page) bool {
 		if pg.serial != d.serial {
 			return false

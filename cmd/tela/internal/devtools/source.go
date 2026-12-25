@@ -70,6 +70,8 @@ type Window struct {
 	Visible bool    `json:"visible"`
 	// Active: the running app shows it.
 	Active bool `json:"active"`
+	// Dark: the app is told that the system prefers the dark scheme.
+	Dark bool `json:"dark,omitempty"`
 }
 
 // Semantics is the aria snapshot of a window with, per line, its node and

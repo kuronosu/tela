@@ -229,6 +229,13 @@ func TestStepTextureLoop(t *testing.T) {
 		if len(found) != 1 || !strings.Contains(found[0], "Texture.NextFrame") {
 			t.Errorf("Pending = %q, want one NextFrame item", found)
 		}
+		// A UseGo goroutine that waits there is named once: nothing it
+		// posts can change the screen before a frame lets it go.
+		for _, p := range app.Pending() {
+			if p.Kind == telatest.PendingGo {
+				t.Errorf("the producer waiting in NextFrame is also pending as %q", p.String())
+			}
+		}
 	})
 	for _, l := range f.logs {
 		if strings.Contains(l, "requesting frames") || strings.Contains(l, "kept handling work") {

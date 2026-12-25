@@ -1,5 +1,7 @@
 package semantics
 
+import "slices"
+
 // Positions in sets (aria-posinset and aria-setsize), computed as
 // Chromium's accessibility tree does (ui/accessibility/ax_node.cc,
 // GetPosInSet and GetSetSize over the ordered set items), simplified.
@@ -135,15 +137,14 @@ func collectItems(n *Node, items []*Node) []*Node {
 // NumberSet computes the PosInSet and SetSize of the items of n, if n is a
 // set container, as FillSetPositions does for every set of a tree: the
 // incremental form, for a builder that shares unchanged subtrees between
-// trees (package core, ADR-277). The explicit values of an item
-// (AriaPosInSet, AriaSetSize; 0 for none) come from explicit, not from the
-// node, whose fields may hold values computed for an earlier tree; n's own
-// SetSize is its explicit AriaSetSize. An item whose values differ is
+// trees (package core, ADR-277). The explicit values are the nodes'
+// AriaPosInSet and AriaSetSize, since PosInSet and SetSize may hold values
+// computed for an earlier tree. An item whose values differ is
 // changed through writable, which returns a node the call may modify: the
 // node itself when it was made for this tree, else a copy that takes its
 // place; the nodes between n and the item are replaced the same way, so
 // that no shared node is modified. writable(n) must return n.
-func NumberSet(n *Node, explicit func(item *Node) (pos, size int), writable func(*Node) *Node) {
+func NumberSet(n *Node, writable func(*Node) *Node) {
 	if c, _ := setContainer(n.Role, setNone); !c || n.Kind != KindElement {
 		return
 	}
@@ -153,11 +154,38 @@ func NumberSet(n *Node, explicit func(item *Node) (pos, size int), writable func
 	}
 	vals := make([]setVals, len(items))
 	for i, it := range items {
-		vals[i].pos, vals[i].size = explicit(it)
+		vals[i] = setVals{it.AriaPosInSet, it.AriaSetSize}
 	}
 	numberItems(n, items, vals)
 	i := 0
 	applySet(n, vals, &i, writable)
+}
+
+// SameItems reports whether the items of a set stay as they are numbered when b
+// takes the place of a below its container: b holds the same items, with the
+// numbers they have in a.
+func SameItems(a, b *Node) bool {
+	if a == b {
+		return true
+	}
+	none := func(n *Node) bool { return n.Kind != KindElement || n.Has(StateHidden) }
+	if none(a) || none(b) {
+		return none(a) && none(b)
+	}
+	c := itemClass(a.Role)
+	if c != itemClass(b.Role) {
+		return false
+	}
+	if c != setNone {
+		return a.Level == b.Level && a.AriaPosInSet == b.AriaPosInSet && a.AriaSetSize == b.AriaSetSize &&
+			a.PosInSet == b.PosInSet && a.SetSize == b.SetSize
+	}
+	ca, _ := setContainer(a.Role, setNone)
+	cb, _ := setContainer(b.Role, setNone)
+	if ca || cb {
+		return ca == cb
+	}
+	return slices.EqualFunc(a.Children, b.Children, SameItems)
 }
 
 // setVals are the position and set size of an item.

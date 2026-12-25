@@ -81,11 +81,12 @@ func CheckFlatpakID(id string) error {
 // Network --share=network, Notifications the
 // org.freedesktop.Notifications bus name, Secrets org.freedesktop.secrets,
 // Files --filesystem=home, Microphone --socket=pulseaudio, Bluetooth
-// --allow=bluetooth. The rest needs no permission (the camera, the
-// location and global shortcuts go through portals, which ask the user;
-// dialogs, settings, the trash and opening URLs too; accessibility goes
-// through the bus flatpak proxies by itself), or has no flatpak mapping
-// (contacts, calendars, photos), which notes returns.
+// --allow=bluetooth. The rest needs no permission (the location and global
+// shortcuts go through portals, which ask the user; dialogs, settings, the
+// trash and opening URLs too; accessibility goes through the bus flatpak
+// proxies by itself), or has no flatpak mapping (contacts, calendars, photos),
+// or one that is for the developer to give, as it opens every device (the
+// camera, ADR-409): notes says so.
 func FinishArgs(app App) (args, notes []string) {
 	args = []string{"--socket=wayland", "--socket=fallback-x11", "--share=ipc", "--device=dri",
 		"--talk-name=org.kde.StatusNotifierWatcher", "--own-name=org.kde.*"}
@@ -109,7 +110,7 @@ func FinishArgs(app App) (args, notes []string) {
 		args = append(args, "--allow=bluetooth")
 	}
 	for _, n := range []struct{ name, use, note string }{
-		{"Camera", s.Camera, "through the Camera portal, which asks the user: no permission"},
+		{"Camera", s.Camera, "package camera needs --device=all, which gives the app every device: add it to finish-args if you accept that"},
 		{"Location", s.Location, "through the Location portal, which asks the user: no permission"},
 		{"Contacts", s.Contacts, "flatpak has no permission for it: not mapped"},
 		{"Calendars", s.Calendars, "flatpak has no permission for it: not mapped"},

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/telatest"
 )
@@ -32,4 +33,25 @@ func ExampleMarkdown() {
 	fmt.Println(app.Count(telatest.ByRole("heading", "Groceries")), opened)
 	app.Expect(telatest.ByRole("checkbox", "Bread"), telatest.Checked(true))
 	// Output: 1 https://example.org/list
+}
+
+func ExampleUseMarkdown() {
+	t := &exampleT{}
+	defer t.close()
+	// A document with a table of contents.
+	app := telatest.MountFunc(t, func() tela.Node {
+		doc := kit.UseMarkdown("# Tela\n\n## Install\n\nRun `go get`.\n")
+		return h.Div(h.Class("flex"),
+			h.Div(h.Role("navigation"), h.AriaLabel("Contents"), h.MapKeyed(doc.Headings(),
+				func(m kit.MarkdownHeading) string { return m.Anchor },
+				func(m kit.MarkdownHeading) tela.Node {
+					return kit.Button{Variant: kit.Link, OnClick: func() { doc.ScrollTo(m.Anchor) }, Text: m.Text}
+				})),
+			kit.Markdown{Doc: doc},
+		)
+	})
+	app.Click(telatest.ByRole("button", "Install"))
+	app.ExpectFocused(telatest.ByRole("heading", "Install"))
+	fmt.Println("at Install")
+	// Output: at Install
 }

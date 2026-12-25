@@ -301,6 +301,90 @@ func TestUseLaunchStart(t *testing.T) {
 	}
 }
 
+// The link of a notification reaches UseLaunch: from an earlier process's
+// notification, at the start or later, and from one of this process that has
+// no handler; a handler takes its click alone. Each such launch raises the
+// window of a single-instance app.
+func TestNotificationOpen(t *testing.T) {
+	var got []string
+	app := telatest.MountApp(t, desktop.SingleInstance(tela.App{Root: tela.C(func() tela.Node {
+		win := tela.UseWindow()
+		desktop.UseLaunch(func(l desktop.Launch) {
+			s := l.Source.String() + ":" + strings.Join(l.URLs(), ",")
+			if l.AtStart {
+				s += "@start"
+			}
+			got = append(got, s)
+		})
+		return Div(Button(OnClick(func() {
+			_, err := desktop.Notify(desktop.Notification{
+				Title: "Reminder", Open: "notes:open?id=3",
+				Actions: []desktop.NotificationAction{
+					{Label: "Later", Open: `notes:later?of="é & <b>"&by=10%25`},
+					{Label: "Done", Open: "notes:done", OnClick: func() { got = append(got, "done") }},
+					{Label: "Nothing"},
+				},
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		}), Text("Remind")), Button(OnClick(func() { win.Hide() }), Text("Hide")))
+	})}))
+	expect := func(what string, want ...string) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", what, got, want)
+		}
+		got = nil
+	}
+	app.InjectLaunch(desktop.Launch{Args: []string{"notes:open?id=1"}, Source: desktop.LaunchNotification, AtStart: true})
+	expect("an earlier process's, at the start", "notification:notes:open?id=1@start")
+	app.InjectLaunch(desktop.Launch{Args: []string{"notes:open?id=2"}, Source: desktop.LaunchNotification})
+	expect("an earlier process's", "notification:notes:open?id=2")
+
+	remind := func() { t.Helper(); app.Click(telatest.ByRole("button", "Remind")) }
+	remind()
+	app.Click(telatest.ByRole("button", "Hide"))
+	app.ExpectWindowState(telatest.Hidden(true))
+	app.ClickNotification("Reminder")
+	app.ExpectWindowState(telatest.Hidden(false))
+	expect("a click without a handler", "notification:notes:open?id=3")
+	for label, want := range map[string][]string{
+		"Later":   {`notification:notes:later?of="é & <b>"&by=10%25`},
+		"Done":    {"done"},
+		"Nothing": nil, // not the notification's link
+	} {
+		remind()
+		app.ClickNotificationAction("Reminder", label)
+		expect(label, want...)
+	}
+	remind()
+	app.DismissNotification("Reminder")
+	expect("dismissed")
+}
+
+// Notify returns an error for a link that cannot be one, and shows nothing.
+func TestNotificationOpenInvalid(t *testing.T) {
+	var links []string
+	app := telatest.MountFunc(t, func() tela.Node {
+		return Div(Button(OnClick(func() {
+			for _, l := range links {
+				if _, err := desktop.Notify(desktop.Notification{Title: "x", Open: l}); err == nil {
+					t.Errorf("Notify took the link %q", l)
+				}
+				if _, err := desktop.Notify(desktop.Notification{Title: "x", Actions: []desktop.NotificationAction{{Label: "a", Open: l}}}); err == nil {
+					t.Errorf("Notify took the action's link %q", l)
+				}
+			}
+		}), Text("Go")))
+	})
+	links = []string{"open", "-x", ":a", "a:b", `C:\x`, "1a:b", "file:///etc/passwd", "FILE:x", "n1:a\nb", "n1:a\x00", "n1:\u0085", "n1:\xff", "n1:" + strings.Repeat("x", 510)}
+	app.Click(telatest.ByRole("button", "Go"))
+	if ns := app.Notifications(); len(ns) != 0 {
+		t.Errorf("shown %+v", ns)
+	}
+}
+
 // The secret functions keep, read and delete secrets from a goroutine;
 // a missing one, a canceled prompt and a desktop without a keyring are
 // told apart with errors.Is.

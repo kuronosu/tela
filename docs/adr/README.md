@@ -4,7 +4,7 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 
 **Adding one:** append `NNN-short-title.md` with the next number, and a row of one line below: what it decides, with the names one would search for. Keep the file short: the decision, why, and what it changes (about 1 KB; details belong in doc comments and tests). A changed decision gets a new ADR that says "Supersedes ADR-NNN" or "Amends ADR-NNN"; ADRs are never deleted, and a superseded one's status line says by which.
 
-**Status:** empty means accepted. "amends 031" names the ADRs that this one changes, extends or completes, so searching for `031` finds everything that changed it. "proposed" waits for the owner's review. Numbers 083, 331 and 361 were never used.
+**Status:** empty means accepted. "amends 031" names the ADRs that this one changes, extends or completes, so searching for `031` finds everything that changed it. "proposed" waits for the owner's review. Numbers 083, 331, 361 and 390 to 399 were never used.
 
 | ADR | Date | Decision | Status |
 |---|---|---|---|
@@ -382,6 +382,18 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [375](375-browser-services-on-desktops.md) | 2026-12-24 | The browser services and location on desktops | proposed; amends 370, 371 |
 | [376](376-access-tree-for-bridges.md) | 2026-12-24 | What the accessibility tree gives the bridges: settable numbers, relations, text geometry (contract v23) | proposed; amends 246, 277 |
 | [377](377-web-functions-are-funcs.md) | 2026-12-24 | A function that `web.Query` declares is called as a function: `ListNotes(ctx, req)` | amends 351 |
+| [378](378-kit-texts-are-strings.md) | 2026-12-24 | The texts of `kit` are strings: `Title: "Settings"`, `Text: "Save"`; `TitleContent` takes a component | amends 129 |
+| [379](379-bind-and-value-field.md) | 2026-12-24 | `Bind` on the controls of `kit`; `Value.Field` binds one field of a struct; a value that nothing stores warns | amends 130, 136 |
+| [380](380-forms-that-check-themselves.md) | 2026-12-24 | `kit.UseForm`: when an error shows, and the rules of a type in package `form`, for the screen and the server | amends 379 |
+| [381](381-a-structure-for-apps.md) | 2026-12-24 | The structure that the guide recommends: by who owns the data |  |
+| [382](382-kit-app.md) | 2026-12-24 | `kit.App`: the theme and the base colors of a window that uses `kit` | amends 130 |
+| [383](383-bind-open.md) | 2026-12-24 | `BindOpen` on what opens in `kit`; `BindChecked` and `Bind` on the items of a menu | amends 379 |
+| [384](384-web-usestream.md) | 2026-12-24 | `web.UseStream`: a component listens to a stream while it is mounted | amends 351 |
+| [385](385-form-lists.md) | 2026-12-24 | `Form.List`: the rows of a slice, at any depth, are fields of a form, with their errors and keys; `form.Errors` takes the address of an element | amends 380 |
+| [386](386-github-wiki-retires.md) | 2026-12-24 | The GitHub wiki retires; CI runs the browser tests, the codec vectors and the site on branches | amends 206 |
+| [387](387-access-bridge-inputs.md) | 2026-12-24 | The rest of what the accessibility bridges need: scroll offsets, the cells of a table, the clipboard, selecting in lists; `tela dev` keeps a screen reader's place | proposed; extends 376 |
+| [388](388-number-input.md) | 2026-12-24 | `kit.NumberInput`: a field for a number, pointers for its limits, three places for its buttons |  |
+| [389](389-positioned-spans-in-the-stacking-context.md) | 2026-12-24 | Positioned spans are painted and hit among the boxes of their stacking context | amends 268 |
 | [390](390-files-notifications-secrets-on-phones.md) | 2026-12-24 | Files, notifications and secrets on phones: copies to open, documents that get what the app writes, permission at the first notification, Keychain and AndroidKeyStore | proposed; extends 353, 393 |
 | [391](391-camera-and-location-on-phones.md) | 2026-12-25 | The camera and the location on phones: pictures upright, off in the background and back with the app, the location only on the screen, the texts of the questions in the build | proposed; extends 371, 375, 393 |
 | [392](392-each-finger-clicks.md) | 2026-12-25 | Each finger clicks what it taps while others are down, one finger at a time for an element; mouse events stay with the first one | proposed |
@@ -391,5 +403,25 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [396](396-safe-area.md) | 2026-12-24 | The window of a phone is the whole screen: `Metrics.Safe` and `Keyboard`, content in the safe area, backgrounds under the bars, `App.EdgeToEdge`, `pt-safe` | proposed; amends 393, extends 238 |
 | [397](397-audio-on-phones.md) | 2026-12-24 | Audio on iOS (RemoteIO) and Android (AAudio): the Mac's engine, and who has the phone's sound | proposed; extends 338, 393 |
 | [398](398-system-codecs-on-phones.md) | 2026-12-24 | H.264, HEVC and AAC on iOS (VideoToolbox, AudioConverter) and Android (AMediaCodec), VP9 and AV1 of the chip | proposed; extends 367, 369, 393 |
-| [399](399-screen-readers-on-phones.md) | 2026-12-24 | VoiceOver and TalkBack: the stops of a phone's reader (`internal/platform/internal/reader`), `AccessNode.Scroll`, the labels `tela.access.*` (contract v26) | proposed; extends 246, 393 |
+| [399](399-screen-readers-on-phones.md) | 2026-12-24 | VoiceOver and TalkBack: the stops of a phone's reader (`internal/platform/internal/reader`), the labels `tela.access.*` (contract v34) | proposed; extends 246, 393 |
+| [400](400-notification-links.md) | 2026-12-24 | `Notification.Open`: a link that `UseLaunch` gets when a notification is clicked after its process ended, or without an `OnClick` | extends 297 |
+| [401](401-app-building-blocks-rest.md) | 2026-12-24 | The router's history keeps 50 entries; `kit.Markdown` has footnotes, heading anchors and in-document links; `oauth` checks `iss`, retries a 401 and tells of a token not stored | amends 298 |
+| [402](402-mcp-attach-test-and-pending.md) | 2026-12-24 | `tela mcp --attach` tests replay other windows, resizes and dark mode; a `UseGo` goroutine parked in `NextFrame` is pending once | amends 308 |
+| [403](403-drags-svg-print-and-menu-cues.md) | 2026-12-24 | A resting drag follows what scrolls under it; CSS geometry and `calc()` in SVG; ink crosses pages; drawn menus follow Windows' access key setting | amends 260, 272, 329, 330, 334 |
+| [404](404-pointer-lock-and-game-input.md) | 2026-12-24 | Pointer lock with the web's names, and `tela.UseGameInput`: the mouse and the keys of a view, read once a frame | extends 315 |
+| [405](405-only-the-tests-a-change-needs.md) | 2026-12-24 | Agents run only the tests a change needs; the full suite only when a phase or a version closes | amends 290 |
+| [406](406-text-selection-and-fonts-as-chromium.md) | 2026-12-24 | Selection by span and the Linux primary selection; `space-x-*` as margins; hyphens by parts; variable and regional installed fonts; CFF without a copy | amends 70, 269, 270, 271, 279 |
+| [407](407-gamepads-and-mouse-buttons.md) | 2026-12-24 | Gamepads (`f.Pad(0)`: sticks, buttons by place, rumble) and the mouse's buttons in `tela.UseGameInput`, a frame by device; `internal/gamepad` with a driver per system | extends 404 |
+| [408](408-media-sessions-live-sources-and-tags.md) | 2026-12-25 | A media session for videos, with the player as an argument; shuffle and repeat; `audio.Live` and `video.Live`; tags in encoders | amends 340, 344; extends 339 |
+| [409](409-camera-on-linux.md) | 2026-12-25 | `camera` on Linux with V4L2, without the portal and PipeWire; `device/convert`, from a system's picture to a frame | extends 372 |
+| [410](410-touch-on-the-desktop.md) | 2026-12-25 | Fingers on Wayland, X11 and Windows as pointers of their own; text selected with a finger; a long press opens the context menu; proposed | extends 265, 267, 358 |
+| [411](411-camera-on-windows.md) | 2026-12-25 | `camera` on Windows with Media Foundation: an asynchronous source reader, its MJPEG decoder; `internal/mfapi`, for the decoders too | extends 372, 409 |
+| [412](412-small-apis.md) | 2026-12-25 | `NumberInput.BindOptional`, `Form.Validate` of some fields, `kit.UseMarkdown`, `oauth.Config.Issuer`, the ARIA props of columns and spans, `h.ID` in the accessibility trees, `telatest` additions, the caret of a prefilled `Input` at its end, `hyphen/de` | amends 270, 380, 387 |
+| [413](413-camera-on-macos.md) | 2026-12-25 | `camera` on macOS with AVFoundation, never run on a Mac; `internal/darwin/privacy`, the question for the microphone and the camera | extends 372, 409, 411 |
+| [414](414-coarse-pointer.md) | 2026-12-25 | `pointer-coarse:` and its family, `tela.UseCoarsePointer`, `SystemSettings.Pointers` by Chromium's rules (contract v30); the larger buttons of `NumberInput` go by it | amends 388, extends 209, 410 |
+| [415](415-the-system-decoders.md) | 2026-12-25 | H.264, HEVC and AAC with the system's decoders: Media Foundation on Windows, VideoToolbox and AudioToolbox on macOS, ffmpeg on Linux (416); `internal/video/sysdec`, what their drivers share | proposed; amends 338, 341; extends 367, 369 |
+| [416](416-ffmpeg-on-linux.md) | 2026-12-25 | H.264, HEVC and AAC on Linux with the `ffmpeg` program that is installed, a process over pipes for each track; `internal/video/ffmpeg` | proposed; amends 338, 341, 415 |
+| [417](417-places-of-accessibility-nodes.md) | 2026-12-25 | `AccessNode.Bounds` measured from the content of a scroll container (`Scroller`, `Origin`), so that a scroll sends the container alone; `AccessTree.Bounds`, `Layout` and `Moved`; contract v31, protocol 33 | amends 246, 277 |
+| [418](418-gpu-opens-in-the-background.md) | 2026-12-25 | The GPU opens beside the first frame, keeps its compiled shaders on disk and is tried again after a failure; tables for wide shadows, tiles for large images | amends 281, 284, 287 |
+| [419](419-smaller-programs.md) | 2026-12-25 | The index of the installed fonts is Tela's own, and `internal/core` imports neither `encoding/json` nor `log/slog`; SVG and `kit.Markdown` stay in every app that has them today | extends 35, 244 |
 | [420](420-tela-build-for-phones.md) | 2026-12-25 | `-android` and `-ios` of `tela build`, `run` and `dev`: Tela writes and signs the packages, never handles an Apple account, and `dev` reinstalls | accepted; extends 227, 295, 393 |

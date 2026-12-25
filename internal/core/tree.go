@@ -2,7 +2,6 @@ package core
 
 import (
 	"fmt"
-	"log/slog"
 	"math"
 	"os"
 	"strconv"
@@ -71,6 +70,10 @@ type Config struct {
 	TextScale      float64
 	AccentColor    gfx.Color
 	HasAccentColor bool
+	// Pointers is what the user points with (the pointer-coarse: variants).
+	Pointers platform.PointerDevices
+	// accessKeyCues is the system's platform.SystemSettings.AccessKeyCues.
+	accessKeyCues bool
 	// IgnoreTextScale keeps 1rem at the theme's size whatever the
 	// system's text scale (tela.App.IgnoreTextScale).
 	IgnoreTextScale bool
@@ -134,7 +137,8 @@ type Config struct {
 	Debug DebugFlags
 	// DebugClock is the clock the fps overlay times frames with (the
 	// work of a frame is the difference of two readings). Nil means a
-	// monotonic wall clock; tests pass a deterministic one.
+	// monotonic wall clock (QueryPerformanceCounter on Windows); tests pass a
+	// deterministic one.
 	DebugClock func() time.Duration
 }
 
@@ -228,6 +232,10 @@ type Tree struct {
 	// dirRebuild: the style phase marked its readers to build again;
 	// inStyle: the style phase runs.
 	dirHooks, dirRebuild, inStyle bool
+	// lock is the pointer lock (pointerlock.go), and games are the mounted
+	// UseGameInput slots (gameinput.go).
+	lock  lockState
+	games []*GameInput
 	// flavor is Config.Flavor resolved: never platform.FlavorHost.
 	flavor platform.Flavor
 
@@ -506,13 +514,13 @@ func NewTree(cfg Config) *Tree {
 		t.idPrefix = "t" + strconv.FormatUint(treeSerial.Add(1)-1, 36) + "-"
 	}
 	checkScheme(cfg.ColorScheme)
-	t.env = envState{sysDark: cfg.Dark, sysLight: cfg.Light, noPref: noPreferenceScheme(), sysReduced: cfg.ReducedMotion, sysContrast: cfg.HighContrast, scheme: cfg.ColorScheme,
+	t.env = envState{sysDark: cfg.Dark, sysLight: cfg.Light, noPref: noPreferenceScheme(), sysReduced: cfg.ReducedMotion, sysContrast: cfg.HighContrast, sysCues: cfg.accessKeyCues, sysPointers: cfg.Pointers, scheme: cfg.ColorScheme,
 		sysTextScale: textScaleFactor(cfg.TextScale), ignoreText: cfg.IgnoreTextScale,
 		accent: accentOf(cfg.HasAccentColor, cfg.AccentColor)}
 	t.textScale = t.env.effectiveTextScale()
 	t.parser = scaledParser(t.parserBase, t.textScale)
 	t.cx = style.Context{Theme: t.parser.Theme(), Viewport: t.viewport, Dark: t.env.effectiveDark(),
-		ReducedMotion: cfg.ReducedMotion, HighContrast: cfg.HighContrast, Lang: DefaultLang()}
+		ReducedMotion: cfg.ReducedMotion, HighContrast: cfg.HighContrast, Pointers: cfg.Pointers, Lang: DefaultLang()}
 	return t
 }
 
@@ -567,8 +575,8 @@ func (t *Tree) logf(format string, args ...any) {
 		if t.log != nil {
 			t.log(msg)
 		}
-		tee(slog.LevelError, msg)
-		t.noteLog(slog.LevelError, msg)
+		tee(LogError, msg)
+		t.noteLog(LogError, msg)
 	}
 }
 
@@ -1011,6 +1019,7 @@ func (t *Tree) buildQueued() {
 			t.applyTouch()
 		}
 	}
+	t.gameFocus() // a view mounted or unmounted
 }
 
 // layoutPhase maps the changed layout styles and lays the tree out into
@@ -1022,6 +1031,7 @@ func (t *Tree) layoutPhase() {
 	t.remapPhase()
 	t.stats.Layouts++
 	runs := t.engine.Runs()
+	t.engine.KeepGrids = checkLayout // so the check covers small grids too
 	t.engine.Compute(t.rootBox, layout.DefiniteSpace(t.viewport.W), layout.DefiniteSpace(t.viewport.H))
 	t.stats.LaidOut += t.engine.Runs() - runs
 	if checkLayout {

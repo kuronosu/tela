@@ -34,6 +34,52 @@ type rawSettings struct {
 	// HKCU\Software\Microsoft\Accessibility ("Text size" in the Settings
 	// app): 100 to 225; 0 when the value does not exist (100).
 	TextScalePercent uint32
+	// KeyboardCues is SPI_GETKEYBOARDCUES: "Underline access keys when
+	// available".
+	KeyboardCues bool
+	Pointers     rawPointers
+}
+
+// rawPointers are the system's metrics (SM_) of what the user points with.
+type rawPointers struct {
+	// Digitizer is SM_DIGITIZER, MaximumTouches SM_MAXIMUMTOUCHES.
+	Digitizer      uint32
+	MaximumTouches int
+	// MousePresent is SM_MOUSEPRESENT, Docked SM_SYSTEMDOCKED, and
+	// SlateMode an SM_CONVERTIBLESLATEMODE of 0.
+	MousePresent, Docked, SlateMode bool
+	// Rotation is GetAutoRotationState, when RotationKnown is set (Windows 8).
+	Rotation      uint32
+	RotationKnown bool
+}
+
+const (
+	nidIntegratedTouch = 0x01
+	nidExternalTouch   = 0x02
+	nidReady           = 0x80
+
+	arNoSensor     = 0x10
+	arNotSupported = 0x20
+	arLaptop       = 0x80
+)
+
+// pointersFrom is Chromium's rule (GetAvailablePointerAndHoverTypesImpl in
+// ui/base/pointer/pointer_device_win.cc): a tablet in use as one has the finger
+// alone, because SM_MOUSEPRESENT is rarely false; otherwise the touch screen and
+// the mouse that the system reports.
+//
+// A tablet is one by IsDeviceUsedAsATablet (base/win/win_util.cc), but for its
+// last condition: that PowerDeterminePlatformRoleEx says mobile or slate, which is
+// of powrprof.dll, not one of the DLLs that Tela uses. SM_CONVERTIBLESLATEMODE is 0
+// on many desktops, which have no rotation sensor. Without one known it is no
+// tablet here.
+func pointersFrom(r rawPointers) platform.PointerDevices {
+	if r.MaximumTouches > 0 && !r.Docked && r.SlateMode &&
+		r.RotationKnown && r.Rotation&(arNotSupported|arLaptop|arNoSensor) == 0 {
+		return platform.PointersCoarse
+	}
+	touchscreen := r.Digitizer&nidReady != 0 && r.Digitizer&(nidIntegratedTouch|nidExternalTouch) != 0
+	return platform.PointerDevicesOf(r.MousePresent, touchscreen)
 }
 
 // settingsFrom builds the platform settings from the values Windows keeps
@@ -48,6 +94,8 @@ func settingsFrom(r rawSettings) platform.SystemSettings {
 		HasAccentColor:      r.HasAccent,
 		HighContrast:        r.HighContrast,
 		TextScale:           textScaleFrom(r.TextScalePercent),
+		AccessKeyCues:       r.KeyboardCues,
+		Pointers:            pointersFrom(r.Pointers),
 	}
 }
 

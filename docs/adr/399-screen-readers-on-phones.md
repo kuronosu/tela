@@ -20,7 +20,8 @@ scroll, and what changed.
 
 **Why.** Without it a blind person cannot use a Tela app on a phone.
 
-**What it changes.** No new function in the public API. Contract v26:
-`AccessNode.Scroll`, and the labels `tela.access.*` (mixed, expanded, collapsed,
-busy, required, invalid, menu), which an app translates like the others where
-the system has no words of its own. The wire format of `tela dev` is 26.
+**What it changes.** No new function in the public API. Contract v34:
+the labels `tela.access.*` (mixed, expanded, collapsed, busy, required, invalid,
+menu), which an app translates like the others where the system has no words of
+its own. Scrolling uses `AccessNode.Scroll` (ADR-387), and the places on the
+screen `AccessTree.Bounds` (ADR-417).

@@ -2,7 +2,7 @@
 // statically for the mistakes that dev mode reports at run time, so that
 // they fail in CI with dev mode off.
 //
-// Every rule calls the runtime's own check: the class parser and its
+// The rules of values call the runtime's own check: the class parser and its
 // suggestions (internal/style), the role list (internal/semantics) and the
 // token checks of the props (internal/core), so the messages are the ones
 // dev mode prints and there is one source of truth for what is valid.
@@ -23,6 +23,8 @@
 //	hooks  React's rules of hooks, as dev mode applies them
 //	fragment   a Fragment of a single child, redundant since ADR-205 (has a fix)
 //	prop-node  a Prop where a tela.Node is expected (compiles, panics at run time)
+//	stale-set  a second Setter.Set computed from the state of the same build (has a fix)
+//	if-eager   an argument of h.If or h.IfElse that panics when its condition is false
 //	migrate    an API spelling that a release removed or renamed (has a fix, ADR-305)
 //
 // This package is used only by cmd/tela and by the test that checks
@@ -53,17 +55,25 @@ const (
 	RuleFragment = "fragment"
 	// RulePropNode is a Prop where a tela.Node is expected (ADR-205).
 	RulePropNode = "prop-node"
+	// RuleStaleSet is a Setter.Set computed from the state variable after
+	// another Set or Update of the same run; it has a fix when the argument
+	// can be moved into an Update.
+	RuleStaleSet = "stale-set"
+	// RuleIfEager is an argument of h.If or h.IfElse that dereferences or
+	// indexes what the condition checks: Go evaluates it anyway.
+	RuleIfEager = "if-eager"
 	// RuleMigrate is a use of an API a release removed or renamed; it has
 	// a fix (ADR-305).
 	RuleMigrate = "migrate"
 )
 
 // Rules lists the rule names.
-var Rules = []string{RuleClass, RuleRole, RuleAria, RuleProp, RuleKey, RuleHooks, RuleFragment, RulePropNode, RuleMigrate}
+var Rules = []string{RuleClass, RuleRole, RuleAria, RuleProp, RuleKey, RuleHooks, RuleFragment, RulePropNode, RuleStaleSet, RuleIfEager, RuleMigrate}
 
 // Severities of a Diagnostic.
 const (
-	// SeverityError is a mistake dev mode reports as an error or a panic.
+	// SeverityError is a mistake dev mode reports as an error or a panic,
+	// or a bug that no message tells at run time (stale-set).
 	SeverityError = "error"
 	// SeverityWarning is a likely mistake that dev mode only warns about.
 	SeverityWarning = "warning"

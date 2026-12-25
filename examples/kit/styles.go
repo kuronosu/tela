@@ -57,6 +57,13 @@ func roundedStyle() *kit.Style {
 	// Fields: pills with a little more room.
 	swap(&s.Input.Root, "rounded-md", "rounded-full")
 	swap(&s.Input.Root, "px-3", "px-4")
+	swap(&s.NumberInput.Root, "rounded-md", "rounded-full")
+	swapIn(s.NumberInput.Inputs, "", "px-3", "ps-4 pe-2")
+	swapIn(s.NumberInput.Inputs, kit.NumberEnd, "ps-3", "ps-4")
+	for _, m := range []map[kit.NumberButtons]string{s.NumberInput.Increase, s.NumberInput.Decrease} {
+		m[""] = strings.ReplaceAll(m[""], "calc(var(--radius-md)-1px)", "17px")
+		swapIn(m, kit.NumberEnd, "rounded-sm", "rounded-full")
+	}
 	swap(&s.Textarea.Root, "rounded-md", "rounded-2xl")
 	swap(&s.Select.Root, "rounded-md", "rounded-full")
 	swap(&s.Select.Root, "px-3", "px-4")

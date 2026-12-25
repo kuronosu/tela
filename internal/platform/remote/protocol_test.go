@@ -35,7 +35,7 @@ var eventSamples = []platform.Event{
 	platform.WakeEvent{},
 	platform.SettingsEvent{Settings: platform.SystemSettings{DarkMode: true, ReducedMotion: true, DoubleClickInterval: 400 * time.Millisecond,
 		AccentColor: color.NRGBA{R: 53, G: 132, B: 228, A: 255}, HasAccentColor: true, HighContrast: true, TextScale: 1.25, TitleBarButtons: "close:",
-		UIFontFamily: "Noto Sans", MonoFontFamily: "Noto Sans Mono"}},
+		UIFontFamily: "Noto Sans", MonoFontFamily: "Noto Sans Mono", AccessKeyCues: true, Pointers: platform.PointersCoarseAndFine}},
 	platform.PointerEvent{Action: platform.PointerDown, Kind: platform.PointerPen, ID: 7, Pos: platform.Point{X: 1.5, Y: -2.25},
 		Button: platform.ButtonSecondary, Buttons: 3, Mods: platform.ModCtrl | platform.ModShift, Time: time.Second},
 	platform.ScrollEvent{Kind: platform.PointerMouse, Pos: platform.Point{X: 3, Y: 4}, Delta: platform.Point{X: -1, Y: 2.5},
@@ -59,12 +59,16 @@ var eventSamples = []platform.Event{
 	platform.LaunchEvent{Launch: platform.Launch{Args: []string{"notes:open?id=3", "/tmp/x y"}, Dir: "/home/u", Token: "tok_TIME42"}},
 	platform.LaunchEvent{Launch: platform.Launch{Args: []string{"/Users/u/a.note"}, Dir: "/"}, Source: platform.LaunchOpened},                // version 13
 	platform.LaunchEvent{Launch: platform.Launch{Args: []string{"/Users/u/b.note"}, Dir: "/"}, Source: platform.LaunchOpened, AtStart: true}, // version 15
+	platform.LaunchEvent{Launch: platform.Launch{Args: []string{"notes:open?id=3"}}, Source: platform.LaunchNotification, AtStart: true},     // version 26
 	platform.QuitRequestedEvent{},
 	platform.AppMenuEvent{Item: 78},
 	platform.AccessibilityEvent{Active: true},
 	platform.AccessActionEvent{Node: 1<<41 | 9, Action: platform.AccessActionSetSelection, Value: "ana@example.com", DX: -2.5, DY: 40,
-		Selection: platform.AccessSelection{Anchor: 7, Focus: 3}, Number: 37.5},
+		Selection: platform.AccessSelection{Anchor: 7, Focus: 3}, HasSelection: true, Number: 37.5},
 	platform.MediaSessionEvent{Action: platform.MediaSeekTo, Position: 83 * time.Second, Offset: time.Second, Volume: 0.5}, // version 22
+	platform.MediaSessionEvent{Action: platform.MediaSetRepeat, Shuffle: true, Repeat: platform.MediaRepeatAll},            // version 30
+	platform.PointerEvent{Action: platform.PointerMove, Pos: platform.Point{X: 5, Y: 6}, Motion: platform.Point{X: -1.5, Y: 2}, Time: time.Second},
+	platform.PointerLockEvent{Locked: true, Time: time.Second}, // version 28
 	platform.CaptionClickEvent{Pos: platform.Point{X: 120.5, Y: 14}, Time: 42 * time.Millisecond},
 }
 
@@ -281,7 +285,7 @@ func TestDesktopEncodings(t *testing.T) {
 	mb := platform.MessageBoxOptions{Kind: platform.MessageQuestion, Title: "Quit?", Text: "Unsaved", Buttons: platform.ButtonsYesNoCancel}
 	e.messageBox(mb, 2)
 	n := platform.Notification{Title: "Saved", Body: "notes.txt", Icon: []image.Image{small},
-		Actions: []platform.NotificationAction{{ID: "open", Label: "Open"}}}
+		Actions: []platform.NotificationAction{{ID: "open", Label: "Open", Open: "notes:open?id=3"}}, Open: "notes:open"}
 	e.notification(n)
 	tray := platform.TrayOptions{Icon: []image.Image{icon}, Tooltip: "Notes", Template: true, Menu: []platform.MenuItem{
 		{ID: 1, Label: "Show"}, {Separator: true},

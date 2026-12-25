@@ -43,7 +43,8 @@ func wantRect(t *testing.T, name string, n *testNode, want [4]float32) {
 }
 
 func compute(e *Engine, root *testNode, w, h float32) {
-	e.Compute(root, DefiniteSpace(w), DefiniteSpace(h))
+	root.space = availSize{DefiniteSpace(w), DefiniteSpace(h)}
+	e.Compute(root, root.space.w, root.space.h)
 }
 
 // TestMeasureContract checks what a text-like leaf is asked: known
@@ -501,13 +502,13 @@ func TestHoistedAbsoluteInsideBoundary(t *testing.T) {
 	checkIncremental(t, root)
 }
 
-// checkIncremental lays out a copy of the tree from scratch and compares
-// every layout with the incremental result.
+// checkIncremental lays out a copy of the tree from scratch, in the space of
+// the last compute, and compares every layout with the incremental result.
 func checkIncremental(t *testing.T, root *testNode) {
 	t.Helper()
 	fresh := cloneTree(root)
-	var e Engine
-	e.Compute(fresh, root.data.last.avail.w, root.data.last.avail.h)
+	e := Engine{fresh: true}
+	e.Compute(fresh, root.space.w, root.space.h)
 	if msg := compareTrees(root, fresh, "root"); msg != "" {
 		t.Errorf("incremental layout differs from a fresh one: %s", msg)
 	}
@@ -682,25 +683,31 @@ func nodes(n *testNode) []*testNode {
 	return out
 }
 
-// TestIncrementalRandom mutates random trees and checks that incremental
-// layout always equals layout from scratch.
-func TestIncrementalRandom(t *testing.T) {
-	seed := uint64(1)
+// stress returns the random source of a test and how many iterations to run:
+// full, or short with -short. TELA_LAYOUT_SEED and TELA_LAYOUT_STRESS set the
+// seed and the iterations.
+func stress(t *testing.T, stream uint64, full, short int) (*rand.Rand, int) {
+	seed, iters := uint64(1), full
+	if testing.Short() {
+		iters = short
+	}
 	if s := os.Getenv("TELA_LAYOUT_SEED"); s != "" {
 		seed, _ = strconv.ParseUint(s, 10, 64)
-	}
-	rng := rand.New(rand.NewPCG(seed, 2))
-	iters := 300
-	if testing.Short() {
-		iters = 60
 	}
 	if s := os.Getenv("TELA_LAYOUT_STRESS"); s != "" {
 		iters, _ = strconv.Atoi(s)
 	}
+	return rand.New(rand.NewPCG(seed, stream)), iters
+}
+
+// TestIncrementalRandom mutates random trees and checks that incremental
+// layout always equals layout from scratch.
+func TestIncrementalRandom(t *testing.T) {
+	rng, iters := stress(t, 2, 300, 60)
 	for iter := 0; iter < iters; iter++ {
 		root := randomTree(rng, 4)
 		root.style.Position = PositionRelative
-		var e Engine
+		e := Engine{KeepGrids: iter%2 == 0}
 		w, h := float32(200+rng.IntN(400)), float32(300)
 		compute(&e, root, w, h)
 		checkIncremental(t, root)
@@ -791,4 +798,44 @@ func dumpStyles(n *testNode, indent string) string {
 		s += dumpStyles(c, indent+"  ")
 	}
 	return s
+}
+
+// TestWrapInItsOwnSize: a wrapping container sized by its content has its
+// items in one line when it is laid out at that size, whatever the rounding
+// of the sums.
+func TestWrapInItsOwnSize(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 11))
+	f := func(max float64) Dim { return Px(float32(rng.Float64() * max)) }
+	for i := range 2000 {
+		col := i%2 == 0
+		wrap := box(styleOf(func(s *Style) {
+			s.Display, s.FlexWrap = DisplayFlex, Wrap
+			s.Padding = EdgesAll(f(9))
+			s.ColumnGap, s.RowGap = f(5), f(5)
+			if col {
+				s.FlexDirection = Column
+			}
+		}))
+		for range 2 + rng.IntN(5) {
+			wrap.children = append(wrap.children, box(styleOf(func(s *Style) {
+				s.Width, s.Height, s.FlexShrink = f(40), f(40), 0
+			})))
+		}
+		// An item of a row, or of a column, with room for it.
+		root := box(styleOf(func(s *Style) {
+			s.Display, s.AlignItems = DisplayFlex, AlignStart
+			s.Width, s.Height = Px(500), Px(500)
+			if i%4 < 2 {
+				s.FlexDirection = Column
+			}
+		}), wrap)
+		compute(new(Engine), root, 500, 500)
+		first := layoutOf(wrap.children[0])
+		for k, c := range wrap.children {
+			l := layoutOf(c)
+			if col && l.Location.X != first.Location.X || !col && l.Location.Y != first.Location.Y {
+				t.Fatalf("tree %d (column %v): item %d wrapped in a container as long as its items\n%s", i, col, k, dumpStyles(root, ""))
+			}
+		}
+	}
 }

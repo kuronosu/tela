@@ -4,6 +4,7 @@ package freedesktop
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -202,4 +203,43 @@ func TestClaimInstanceErrors(t *testing.T) {
 		}
 	}()
 	h.d.ClaimInstance("bad id", platform.Launch{})
+}
+
+// The Open that started the app through D-Bus activation is marked AtStart
+// however late the app gets it, a hidden one too (ADR-262); those that come
+// once the app runs are not.
+func TestActivationIsAtStart(t *testing.T) {
+	const id = "dev.telaui.TestActivationIsAtStart"
+	// The service that the bus starts does nothing: the test claims the
+	// name in its place, once the bus holds the call.
+	addr := privateBusWith(t, map[string]string{id: "/bin/true"})
+	client := connect(t, addr)
+	obj := client.Object(id, busNamePath(id))
+	open := func(uri string) *dbus.Call {
+		return obj.Go(ifaceApplication+".Open", 0, make(chan *dbus.Call, 1), []string{uri}, map[string]dbus.Variant{})
+	}
+	first := open("notes:first")
+	if err := client.BusObject().Call(busIface+".GetId", 0).Err; err != nil {
+		t.Fatal(err)
+	}
+
+	app := newHarness(t, addr)
+	if primary, err := app.d.ClaimInstance(id, platform.Launch{}); err != nil || !primary {
+		t.Fatalf("ClaimInstance = %v, %v; want true", primary, err)
+	}
+	if err := (<-first.Done).Err; err != nil {
+		t.Fatalf("the Open that starts the app: %v", err)
+	}
+	later := open("notes:later")
+	if err := (<-later.Done).Err; err != nil {
+		t.Fatalf("a later Open: %v", err)
+	}
+	for _, want := range []platform.LaunchEvent{
+		{Launch: platform.Launch{Args: []string{"notes:first"}}, Source: platform.LaunchOpened, AtStart: true},
+		{Launch: platform.Launch{Args: []string{"notes:later"}}, Source: platform.LaunchOpened},
+	} {
+		if e := app.event("an Open").(platform.LaunchEvent); !reflect.DeepEqual(e, want) {
+			t.Errorf("event = %+v, want %+v", e, want)
+		}
+	}
 }

@@ -86,13 +86,13 @@ type glyphEntry struct {
 
 // Face returns the instance of tf selected by inst. The same coordinates
 // (and synthesis) always return the same Face. A color font is never
-// synthesized: SyntheticBold and SyntheticOblique are ignored for it.
+// emboldened: SyntheticBold is ignored for it.
 func (tf *Typeface) Face(inst Instance) *Face {
 	bold, oblique := inst.SyntheticBold, inst.SyntheticOblique
-	if !(bold > 0) || math.IsInf(float64(bold), 0) {
+	if !(bold > 0) || math.IsInf(float64(bold), 0) || tf.IsColor() {
 		bold = 0
 	}
-	if (bold > 0 || oblique) && !tf.IsColor() {
+	if bold > 0 || oblique {
 		inst.SyntheticBold, inst.SyntheticOblique = 0, false
 		return tf.syntheticFace(tf.Face(inst), bold, oblique)
 	}
@@ -296,6 +296,9 @@ func (f *Face) GlyphOutline(g gfx.GlyphID) (gfx.Path, bool) {
 // has no clip box for it); for a bitmap glyph the union of its images'
 // rectangles in every strike.
 func (f *Face) GlyphBounds(g gfx.GlyphID) gfx.Rect {
+	if f.base != nil && f.tf.IsColor() && f.base.isColorGlyph(g) {
+		return obliqueTransform.TransformRect(f.base.GlyphBounds(g))
+	}
 	if c := f.color(g); c != nil {
 		return c.bounds
 	}
@@ -323,6 +326,13 @@ func (f *Face) ColorGlyph(g gfx.GlyphID, fg gfx.Color) *gfx.DisplayList {
 // least as large, else the largest), at the mip level of the image that
 // suits the size drawn, scaled to the glyph's em rectangle; it ignores fg.
 func (f *Face) ColorGlyphAt(g gfx.GlyphID, fg gfx.Color, ppem float32) *gfx.DisplayList {
+	if f.base != nil {
+		l := f.base.ColorGlyphAt(g, fg, ppem)
+		if l == nil || !f.oblique {
+			return l
+		}
+		return slantedList(l)
+	}
 	if c := f.color(g); c != nil {
 		return c.list(f, g, fg)
 	}
@@ -335,12 +345,20 @@ func (f *Face) ColorGlyphAt(g gfx.GlyphID, fg gfx.Color, ppem float32) *gfx.Disp
 	return nil
 }
 
+// isColorGlyph reports whether g is a color glyph of the face.
+func (f *Face) isColorGlyph(g gfx.GlyphID) bool {
+	return f.color(g) != nil || f.tf.bitmapGlyph(g) != nil || f.svgGlyph(g) != nil
+}
+
 // ColorGlyphUsesForeground implements gfx.ForegroundColorFont: a COLR glyph
 // uses the foreground if its paint graph refers to palette index 0xFFFF
 // (COLRv0 layers and COLRv1 solids and color stops alike); a bitmap glyph
 // never does. Rasterizers ask once per glyph and size, after ColorGlyphAt,
 // so the graph has been walked already.
 func (f *Face) ColorGlyphUsesForeground(g gfx.GlyphID) bool {
+	if f.base != nil {
+		return f.base.ColorGlyphUsesForeground(g)
+	}
 	c := f.color(g)
 	if c == nil {
 		if s := f.svgGlyph(g); s != nil {
@@ -412,7 +430,7 @@ func (f *Face) loadGlyph(gid tables.GlyphID) *glyphEntry {
 	return e
 }
 
-// cffPath extracts a CFF or CFF2 outline through go-text.
+// cffPath extracts a CFF or CFF2 outline with go-text's parsers.
 //
 // CFF charstrings only add and subtract, so CFF outlines are the same on
 // every architecture; CFF2 blending (variable CFF2 fonts) multiplies and
@@ -420,19 +438,28 @@ func (f *Face) loadGlyph(gid tables.GlyphID) *glyphEntry {
 // architectures. No embedded font uses CFF2.
 func (f *Face) cffPath(gid tables.GlyphID) gfx.Path {
 	tf := f.tf
-	tf.cffMu.Lock()
-	tf.cff.SetCoords(f.coords)
-	out, ok := tf.cff.GlyphDataOutline(font.GID(gid))
-	tf.cffMu.Unlock()
-	if !ok {
-		return gfx.Path{}
+	var segments []ot.Segment
+	if tf.cff != nil {
+		var err error
+		if segments, _, err = tf.cff.LoadGlyph(gid); err != nil {
+			return gfx.Path{}
+		}
+	} else {
+		tf.outlinesMu.Lock()
+		tf.outlines.SetCoords(f.coords)
+		out, ok := tf.outlines.GlyphDataOutline(font.GID(gid))
+		tf.outlinesMu.Unlock()
+		if !ok {
+			return gfx.Path{}
+		}
+		segments = out.Segments
 	}
 	var p gfx.Path
 	em := func(q ot.SegmentPoint) gfx.Point {
 		return gfx.Point{X: float32(float64(q.X) / f.upem), Y: float32(-float64(q.Y) / f.upem)}
 	}
 	open := false
-	for _, s := range out.Segments {
+	for _, s := range segments {
 		switch s.Op {
 		case ot.SegmentOpMoveTo:
 			if open {

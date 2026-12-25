@@ -28,7 +28,8 @@ func TestMobileLinksNoDesktopBackend(t *testing.T) {
 		module + "/internal/platform/wayland", module + "/internal/platform/x11",
 		module + "/internal/platform/cocoa", module + "/internal/platform/internal/freedesktop",
 		module + "/internal/audio/device/pulse", module + "/internal/audio/device/coreaudio",
-		module + "/internal/darwin", "github.com/godbus/dbus", "github.com/ebitengine/purego",
+		module + "/internal/darwin", module + "/internal/gamepad/evdev", module + "/internal/camera/device/v4l2", module + "/internal/video/ffmpeg",
+		"github.com/godbus/dbus", "github.com/ebitengine/purego",
 	}
 	for _, goos := range []string{"android", "ios"} {
 		t.Run(goos, func(t *testing.T) {

@@ -167,7 +167,7 @@ func TestMenuOwnAccessKeys(t *testing.T) {
 		{Key: "duplicate", Label: "Duplicate"},
 	}
 	app := telatest.MountFunc(t, func() tela.Node {
-		return h.Div(h.Class("p-6"), kit.DropdownMenu[string]{Trigger: kit.Button{Children: h.Text("Open")}, Items: items,
+		return h.Div(h.Class("p-6"), kit.DropdownMenu[string]{Trigger: kit.Button{Text: "Open"}, Items: items,
 			OnSelect: func(k string) { log = append(log, k) }})
 	}, telatest.Theme(kit.Theme()), telatest.PlatformKeys("windows"))
 	app.Click(telatest.ByRole("button", "Open"))
@@ -197,7 +197,7 @@ func TestLoadingButtonInTriggerFunc(t *testing.T) {
 	items := []kit.MenuItem[string]{{Key: "a", Label: "Item A"}}
 	trigger := func(loading bool) kit.Trigger {
 		return kit.TriggerFunc(func(p tela.Prop) tela.Node {
-			return kit.Button{Loading: loading, Variant: kit.Outline, Props: p, Children: h.Text("Open")}
+			return kit.Button{Loading: loading, Variant: kit.Outline, Props: p, Text: "Open"}
 		})
 	}
 	for _, name := range []string{"dropdown", "popover", "dialog", "tooltip over a menu"} {
@@ -213,9 +213,9 @@ func TestLoadingButtonInTriggerFunc(t *testing.T) {
 				case "popover":
 					ov = kit.Popover{Trigger: trigger(l), Children: h.Text("Body")}
 				case "dialog":
-					ov = kit.Dialog{Trigger: trigger(l), Title: h.Text("Body")}
+					ov = kit.Dialog{Trigger: trigger(l), Title: "Body"}
 				default:
-					ov = kit.Tooltip{Content: h.Text("Tip"), Trigger: kit.DropdownMenu[string]{Trigger: trigger(l), Items: items}}
+					ov = kit.Tooltip{Text: "Tip", Trigger: kit.DropdownMenu[string]{Trigger: trigger(l), Items: items}}
 				}
 				return h.Div(h.Class("p-6"), ov)
 			}, telatest.Theme(kit.Theme()))
@@ -239,8 +239,8 @@ func TestLoadingButtonInTriggerFunc(t *testing.T) {
 	}
 	// A loading Button in a popover's content leaves its trigger alone.
 	app := telatest.MountFunc(t, func() tela.Node {
-		return h.Div(h.Class("p-6"), kit.Popover{Trigger: kit.Button{Children: h.Text("Open")},
-			Children: kit.Button{Loading: true, Children: h.Text("Saving")}})
+		return h.Div(h.Class("p-6"), kit.Popover{Trigger: kit.Button{Text: "Open"},
+			Children: kit.Button{Loading: true, Text: "Saving"}})
 	}, telatest.Theme(kit.Theme()))
 	open := telatest.ByRole("button", "Open")
 	app.Click(open)
@@ -261,7 +261,7 @@ func TestSubmenuShiftedIntoTheWindow(t *testing.T) {
 			{Key: "email", Label: "Email"}, {Key: "message", Label: "Message"}}},
 	}
 	app := telatest.MountFunc(t, func() tela.Node {
-		return h.Div(h.Class("flex justify-center p-6"), kit.DropdownMenu[string]{Trigger: kit.Button{Children: h.Text("Open")}, Items: items})
+		return h.Div(h.Class("flex justify-center p-6"), kit.DropdownMenu[string]{Trigger: kit.Button{Text: "Open"}, Items: items})
 	}, telatest.Size(420, 300), telatest.Theme(kit.Theme()))
 	app.Click(telatest.ByRole("button", "Open"))
 	app.Click(cmItem("Invite users"))
@@ -312,8 +312,8 @@ func TestLoadingButtonBesideAnother(t *testing.T) {
 		setOther, setLoading = so, sl
 		return h.Div(h.Class("p-6"), kit.DropdownMenu[string]{Items: items, Trigger: kit.TriggerFunc(func(p tela.Prop) tela.Node {
 			return h.Div(h.Class("flex gap-2"),
-				kit.Button{Loading: loading, Props: p, Children: h.Text("Open")},
-				h.If(other, kit.Button{Children: h.Text("Other")}))
+				kit.Button{Loading: loading, Props: p, Text: "Open"},
+				h.If(other, kit.Button{Text: "Other"}))
 		})})
 	}, telatest.Theme(kit.Theme()))
 	open := telatest.ByRole("button", "Open")

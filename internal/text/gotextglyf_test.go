@@ -15,6 +15,7 @@ import (
 	"github.com/kuronosu/tela/internal/assets/fonts/notocoloremoji"
 	"github.com/kuronosu/tela/internal/assets/fonts/notosansarabic"
 	"github.com/kuronosu/tela/internal/assets/fonts/sourceserif4"
+	"github.com/kuronosu/tela/internal/gfx"
 )
 
 // systemGlyfFonts are TrueType fonts some machines have (TELA_SYSTEM_FONTS=1).
@@ -133,6 +134,67 @@ func TestGoTextOutlineStubs(t *testing.T) {
 			}
 			compareShaping(t, tc.name, want, wf, gf)
 		}
+	}
+}
+
+// go-text does not get the CFF table of a font whose marks GPOS positions: the
+// outlines are read from the file's bytes, as go-text reads them, and the
+// shaping is the same, also of the Hebrew run that needs the extents.
+func TestGoTextNoCFF(t *testing.T) {
+	data := cjkFontData(t)
+	parse := func(data []byte) (*Typeface, *font.Face) {
+		lds, err := ot.NewLoaders(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tf, err := newTypeface(newTableSource(lds[0], data, 0), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		full, err := font.NewFont(lds[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tf, font.NewFace(full)
+	}
+	tf, full := parse(data)
+	if !tf.goTextNoCFF {
+		t.Fatal("go-text got the CFF table")
+	}
+	f, stub, drawn := tf.Face(Instance{}), font.NewFace(tf.ft), 0
+	for g := range tf.nGlyphs {
+		want, _ := full.GlyphDataOutline(font.GID(g))
+		if _, ok := stub.GlyphDataOutline(font.GID(g)); ok {
+			t.Fatalf("glyph %d: go-text has its outline", g)
+		}
+		got, ok := f.GlyphOutline(gfx.GlyphID(g))
+		if want := goTextPath(want, f.upem); ok == want.IsEmpty() || got.ControlBounds() != want.ControlBounds() || countMoves(got) != countMoves(want) {
+			t.Fatalf("glyph %d: not go-text's outline", g)
+		}
+		if ok {
+			drawn++
+		}
+		if a, w := stub.HorizontalAdvance(font.GID(g)), full.HorizontalAdvance(font.GID(g)); a != w {
+			t.Fatalf("glyph %d: advance %v, want %v", g, a, w)
+		}
+	}
+	if drawn == 0 {
+		t.Fatal("no outlines")
+	}
+	compareShaping(t, "Noto Sans JP", tf.ft, full, stub)
+	shapeMu.Lock()
+	defer shapeMu.Unlock()
+	if f.hbFontFor(language.Hebrew) == f.hbFont() || f.hbFontFor(language.Han) != f.hbFont() {
+		t.Error("the full font is for the Hebrew runs, and only for them")
+	}
+	sun, _ := f.GlyphIndex('日')
+	if e, ok := f.hbFontFor(language.Hebrew).GlyphExtents(font.GID(sun)); !ok || e.Width == 0 {
+		t.Errorf("the full font has no extents: %+v", e)
+	}
+	// Without GPOS the marks are positioned from extents: go-text keeps CFF.
+	tf, _ = parse(renameTable(data, "GPOS"))
+	if e, ok := font.NewFace(tf.ft).GlyphExtents(font.GID(sun)); !ok || e.Width == 0 || tf.goTextNoCFF {
+		t.Error("a font without GPOS has no extents")
 	}
 }
 

@@ -75,10 +75,10 @@ const (
 // and 14 px.
 //
 //	theme := kit.Theme()
-//	tela.Main(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme,
-//	    RootClass: "bg-background text-foreground"})
+//	theme.Colors["primary"] = tela.SchemeColor{Light: tela.Hex("#4f46e5"), Dark: tela.Hex("#818cf8")}
+//	tela.Main(kit.App(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme}))
 //
-// Change the tokens on the returned value (theme.Colors["primary"] = ...)
+// [App] uses it for an app that has no theme of its own. Change the tokens on the returned value (theme.Colors["primary"] = ...)
 // to restyle every component at once; see [DefaultStyle] to restyle one.
 func Theme() tela.Theme {
 	t := tela.DefaultTheme()
@@ -132,6 +132,7 @@ type Style struct {
 	Label          LabelStyle
 	Markdown       MarkdownStyle
 	Menubar        MenubarStyle
+	NumberInput    NumberInputStyle
 	Popover        PopoverStyle
 	Progress       ProgressStyle
 	RadioGroup     RadioGroupStyle
@@ -265,7 +266,7 @@ func pick[K ~string](component, field string, recipe map[K]string, k K) string {
 		if c := closest(string(k), names); c != "" {
 			msg += fmt.Sprintf("; did you mean %q?", c)
 		} else {
-			msg += fmt.Sprintf("; add it to Style.%s.%ss (see kit.DefaultStyle) or use one of them", component, field)
+			msg += fmt.Sprintf("; add it to Style.%s.%ss (see kit.DefaultStyle) or use one of them", component, strings.TrimSuffix(field, "s"))
 		}
 		panic(msg)
 	}
@@ -335,6 +336,15 @@ func orientationOr(o, def Orientation) Orientation {
 		return def
 	}
 	return o
+}
+
+// textOr returns what a part with a text field and a content field draws:
+// the content, else the text, else nothing (nil).
+func textOr(content tela.Component, text string) tela.Component {
+	if content != nil || text == "" {
+		return content
+	}
+	return h.Text(text)
 }
 
 // when returns class if cond is true, else no class.

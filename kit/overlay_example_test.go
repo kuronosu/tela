@@ -15,11 +15,11 @@ func ExampleDialog() {
 	defer t.close()
 	page := func() tela.Node {
 		return h.Div(h.Class("p-6"), kit.Dialog{
-			Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Edit profile")},
-			Title:       h.Text("Edit profile"),
-			Description: h.Text("Make changes to your profile here."),
+			Trigger:     kit.Button{Variant: kit.Outline, Text: "Edit profile"},
+			Title:       "Edit profile",
+			Description: "Make changes to your profile here.",
 			Children:    kit.Input{Placeholder: "Name"},
-			Footer:      kit.Button{Children: h.Text("Save changes")},
+			Footer:      kit.Button{Text: "Save changes"},
 		})
 	}
 	app := telatest.MountFunc(t, page)
@@ -42,8 +42,8 @@ func ExampleDialog_controlled() {
 		return kit.Dialog{
 			Open:         &open,
 			OnOpenChange: func(next bool) { fmt.Println("asked to open:", next) },
-			Title:        h.Text("Welcome"),
-			Description:  h.Text("Controlled by the app's own state."),
+			Title:        "Welcome",
+			Description:  "Controlled by the app's own state.",
 		}
 	})
 	app.Press("Escape")
@@ -59,10 +59,10 @@ func ExampleAlertDialog() {
 	deleted := false
 	page := func() tela.Node {
 		return h.Div(h.Class("p-6"), kit.AlertDialog{
-			Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Delete project")},
-			Title:       h.Text("Are you absolutely sure?"),
-			Description: h.Text("This action cannot be undone."),
-			Action:      h.Text("Delete"),
+			Trigger:     kit.Button{Variant: kit.Outline, Text: "Delete project"},
+			Title:       "Are you absolutely sure?",
+			Description: "This action cannot be undone.",
+			Action:      "Delete",
 			Destructive: true,
 			OnAction:    func() { deleted = true },
 		})
@@ -79,7 +79,7 @@ func ExamplePopover() {
 	defer t.close()
 	page := func() tela.Node {
 		return h.Div(h.Class("p-6"), kit.Popover{
-			Trigger:   kit.Button{Variant: kit.Outline, Children: h.Text("Dimensions")},
+			Trigger:   kit.Button{Variant: kit.Outline, Text: "Dimensions"},
 			Placement: "bottom", Align: "start",
 			AriaLabel: "Dimensions",
 			Children:  h.P(h.Text("Set the dimensions for the layer.")),
@@ -101,8 +101,8 @@ func ExampleTooltip() {
 	defer t.close()
 	page := func() tela.Node {
 		return h.Div(h.Class("p-6"), kit.Tooltip{
-			Trigger: kit.Button{Variant: kit.Outline, Size: kit.Icon, AriaLabel: "Add", Children: h.Text("+")},
-			Content: h.Text("Add to library"),
+			Trigger: kit.Button{Variant: kit.Outline, Size: kit.Icon, AriaLabel: "Add", Text: "+"},
+			Text:    "Add to library",
 		})
 	}
 	app := telatest.MountFunc(t, page, telatest.NoSettle())

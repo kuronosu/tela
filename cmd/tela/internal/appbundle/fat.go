@@ -63,7 +63,7 @@ func Universal(thin ...[]byte) ([]byte, error) {
 	for i, s := range ss {
 		offsets[i] = up(end)
 		end = offsets[i] + len(s.data)
-		if end > 1<<32-1 {
+		if uint64(end) > 1<<32-1 {
 			return nil, errors.New("appbundle: the universal executable would be larger than 4 GiB")
 		}
 	}

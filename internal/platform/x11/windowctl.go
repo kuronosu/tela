@@ -112,6 +112,8 @@ type wmServer interface {
 	// ungrabPointer releases the implicit grab of a press, so that the
 	// window manager can grab the pointer for a move or a menu.
 	ungrabPointer(device uint16)
+	// allowTouch accepts or rejects (mode) a touch of win.
+	allowTouch(win xproto.Window, device uint16, touch uint32, mode byte)
 	setCursor(win xproto.Window, c platform.Cursor)
 	// property32 reads a format-32 property (a round trip); ok is false
 	// if it does not exist.
@@ -440,8 +442,14 @@ func (w *Window) reportPosition(p image.Point) {
 
 // endBatch runs after a batch of events is translated: the positions of
 // reparented windows that moved are read with one TranslateCoordinates
-// each, instead of one per ConfigureNotify of a drag.
+// each, instead of one per ConfigureNotify of a drag, and a finger moves or
+// resizes its window.
 func (b *Backend) endBatch() {
+	for _, f := range b.touch.fingers {
+		if f.moved {
+			f.dragWindow()
+		}
+	}
 	for _, w := range b.loop.Windows() {
 		if !w.posDirty {
 			continue
@@ -554,7 +562,13 @@ func (w *Window) SetVisible(visible bool) {
 	if w.Closed() || w.visible == visible {
 		return
 	}
+	if !visible {
+		w.b.endLock(w)
+	}
 	w.visible = visible
+	if !visible {
+		w.b.cancelTouch(w)
+	}
 	switch {
 	case !visible && w.mapped:
 		w.startIconic = w.osState.Minimized
@@ -639,6 +653,10 @@ func (w *Window) SetPosition(pos image.Point) {
 	if !w.mapped {
 		w.updateNormalHints()
 	}
+	w.configurePosition(pos)
+}
+
+func (w *Window) configurePosition(pos image.Point) {
 	w.b.srv.configure(w.id, xproto.ConfigWindowX|xproto.ConfigWindowY, []uint32{uint32(int32(pos.X)), uint32(int32(pos.Y))})
 }
 
@@ -751,7 +769,7 @@ func (b *Backend) osPress(p ptr, btn platform.PointerButton, pos platform.Point)
 	if e := w.edgeAt(pos); e != 0 {
 		w.osHeld = btn.Mask()
 		if btn == platform.ButtonPrimary {
-			b.moveResize(p, moveResizeDir(e))
+			b.startResize(p, e)
 		}
 		return true
 	}
@@ -780,16 +798,38 @@ func (b *Backend) osPress(p ptr, btn platform.PointerButton, pos platform.Point)
 	return true
 }
 
+// startResize asks the window manager for the interactive resize of a press
+// on e. The window manager runs it and knows only WM_NORMAL_HINTS, so for
+// as long as it lasts their minimum is platform.ResizeMinSize: without it a
+// card in a wide transparent margin shrinks past its own handles.
+func (b *Backend) startResize(p ptr, e platform.Edge) {
+	if !b.supported[b.atoms.netWMMoveResize] {
+		return
+	}
+	w := p.w
+	w.setResizeMin(platform.ResizeMinSize(w.opts.MinSize, w.osMetrics().Size, w.regions))
+	b.moveResize(p, moveResizeDir(e))
+}
+
+// endResize gives the app's limits back once the resize ended: the primary
+// button is no longer held in an event of the pointer, which the window
+// manager had meanwhile.
+func (w *Window) endResize() { w.setResizeMin(platform.Size{}) }
+
+func (w *Window) setResizeMin(size platform.Size) {
+	if size == w.resizeMin {
+		return
+	}
+	w.resizeMin = size
+	w.updateNormalHints()
+}
+
 // captionMoved starts the window manager's move of a pending caption press
 // once the pointer at pos (logical) is past the drag threshold, with the
 // press's root position: the window manager moves the window by the
 // pointer's motion from there, so the point pressed stays under it.
 func (b *Backend) captionMoved(w *Window, pos platform.Point) {
-	if !w.captionPending {
-		return
-	}
-	dx, dy := pos.X-w.captionAt.X, pos.Y-w.captionAt.Y
-	if dx*dx+dy*dy < platform.CaptionDragThreshold*platform.CaptionDragThreshold {
+	if !w.captionPending || !platform.CaptionDragged(w.captionAt, pos) {
 		return
 	}
 	w.captionPending, w.captionClick = false, false
@@ -821,6 +861,9 @@ func (b *Backend) captionReleased(w *Window, p ptr, btn platform.PointerButton, 
 // to another client after the window manager grabbed the pointer) are
 // forgotten.
 func (w *Window) osPointer(p ptr, release platform.PointerButton) bool {
+	if !p.held.Has(platform.ButtonPrimary) || release == platform.ButtonPrimary {
+		w.endResize()
+	}
 	w.osHeld &= p.held
 	if w.osHeld == 0 {
 		return false

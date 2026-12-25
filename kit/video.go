@@ -813,7 +813,7 @@ func (e videoError) Build() tela.Node {
 		h.Icon(iconOr(e.ic.Error, videoAlert), cls(s.ErrorIcon), h.AriaHidden(true)),
 		h.P(cls(s.ErrorText), h.Text(e.lb.Error+": "+videoReason(e.err))),
 		Button{Variant: Outline, Size: Sm, Icon: iconOr(e.ic.Replay, videoReplay), OnClick: e.p.Play, Class: s.ErrorButton,
-			Children: h.Text(e.lb.Retry)})
+			Text: e.lb.Retry})
 }
 
 // videoReason is an error as one line for the message.

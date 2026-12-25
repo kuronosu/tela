@@ -351,14 +351,7 @@ func visibleFrame(outer, client image.Rectangle) image.Rectangle {
 // window with WS_THICKFRAME.) A window with a frame keeps the default, or
 // its MinSize.
 func ownMinSize(minSize, size platform.Size, regions []platform.HitRegion) platform.Size {
-	f := platform.ResizeFloor(size, regions)
-	if minSize.W > 0 {
-		f.W = minSize.W
-	}
-	if minSize.H > 0 {
-		f.H = minSize.H
-	}
-	return f
+	return platform.ResizeMinSize(minSize, size, regions)
 }
 
 // fitVisible returns how far a window must move for its visible frame to

@@ -1,6 +1,7 @@
 package router_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/kuronosu/tela"
@@ -23,13 +24,13 @@ func notesLayout() tela.Node {
 
 func notesList() tela.Node {
 	return Div(Text("Notes list"),
-		router.Link{To: "3", Children: Text("open three")})
+		router.Link{To: "3", Text: "open three"})
 }
 
 func note() tela.Node {
 	id := router.UseParams()["id"]
-	return Div(Text("Note "+id), router.Link{To: "..", Children: Text("all notes")},
-		router.Link{To: "../4", Children: Text("note four")})
+	return Div(Text("Note "+id), router.Link{To: "..", Text: "all notes"},
+		router.Link{To: "../4", Text: "note four"})
 }
 
 func notFound() tela.Node {
@@ -53,8 +54,8 @@ func bar() tela.Node {
 	nav := router.UseNavigate()
 	loc := router.UseLocation()
 	return Div(Class("flex items-center gap-3 p-2"),
-		router.Link{To: "/", Children: Text("Home")},
-		router.Link{To: "/notes", Children: Text("Notes")},
+		router.Link{To: "/", Text: "Home"},
+		router.Link{To: "/notes", Text: "Notes"},
 		Button(Disabled(!nav.CanGoBack()), OnClick(nav.Back), Text("Back")),
 		Button(Disabled(!nav.CanGoForward()), OnClick(nav.Forward), Text("Forward")),
 		Span(TestID("location"), Text(loc.String())))
@@ -510,4 +511,48 @@ func TestWithoutASchemeLinksAreTheAppsOwn(t *testing.T) {
 	if len(got) != 1 || got[0] != "notes://notes/3" {
 		t.Errorf("the app's UseLaunch got %q", got)
 	}
+}
+
+// The history keeps 50 entries, as Chromium does: the oldest goes, and back
+// and forward move among those that stay.
+func TestHistoryIsBounded(t *testing.T) {
+	var nav router.Navigator
+	app := mountShell(t, &nav, nil)
+	for i := 1; i <= 60; i++ {
+		nav.To(fmt.Sprintf("/notes/%d", i))
+		app.Screenshot() // a build, after which nav is the current one
+	}
+	expectLocation(t, app, "/notes/60")
+	back := 0
+	for ; nav.CanGoBack() && back < 100; back++ {
+		nav.Back()
+		app.Screenshot()
+	}
+	if back != 49 {
+		t.Errorf("went back %d times, want 49", back)
+	}
+	expectLocation(t, app, "/notes/11")
+	for i := 0; i < 49; i++ {
+		nav.Forward()
+		app.Screenshot()
+	}
+	expectLocation(t, app, "/notes/60")
+	if nav.CanGoForward() {
+		t.Error("there is something after the last entry")
+	}
+
+	// A navigation from the middle drops what was after it, and nothing more.
+	nav.Back()
+	nav.Back()
+	nav.To("/notes/x")
+	app.Screenshot()
+	n := 0
+	for ; nav.CanGoBack() && n < 100; n++ {
+		nav.Back()
+		app.Screenshot()
+	}
+	if n != 48 {
+		t.Errorf("after a navigation from the middle it went back %d times, want 48", n)
+	}
+	expectLocation(t, app, "/notes/11")
 }

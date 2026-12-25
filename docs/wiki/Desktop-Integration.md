@@ -182,7 +182,8 @@ drag gesture, so one element can be draggable in two ways.
 
 The clipboard carries the same `tela.DataTransfer` as a drag: text, HTML, PNG
 images, file lists and custom MIME types. Text fields keep their own text paste;
-this is for everything else (pasting an image into a canvas, copying a card).
+this is for everything else (pasting an image into a canvas, copying a card). What the
+user selects goes to Linux's primary selection by itself ([Forms and Text Input](Forms-and-Text-Input#selecting-static-text)).
 
 ```go
 // Copy: every representation at once; another application pastes the one it understands.
@@ -363,9 +364,11 @@ desktop.UseLaunch(func(l desktop.Launch) {
 
 The handler gets the process's *own* start once, and every forwarded start after
 that; `l.Source` tells them apart: `LaunchStart`, `LaunchForwarded` (another process
-of the app), or `LaunchOpened` (the OS opened a link or a file with the running app:
+of the app), `LaunchOpened` (the OS opened a link or a file with the running app:
 on macOS a link clicked or a file opened from the Finder, including the one that
-started the app, which comes just after the start). Launches that arrive before the
+started the app, which comes just after the start), or `LaunchNotification` (a
+click on a [notification](Windows-and-Desktop#notifications) with an `Open` link).
+Launches that arrive before the
 app's first frame wait for it. So the same code handles
 `notes todo.md` typed into a terminal whether or not the app is running. `Files()`
 and `URLs()` split the arguments: flags are neither, `file:` URIs (which Linux
@@ -537,7 +540,7 @@ later, where the user allows it in Settings, and on macOS for an app that says w
 in its `Services.Location` and was started from its bundle; elsewhere they give
 `ErrUnsupported`.
 
-The first time, the browser asks the user whether the app may know. **Ask in
+The first time, the browser or macOS asks the user whether the app may know. **Ask in
 answer to an action that needs it, and say why beside it**: a question that comes
 with the page is refused, and a browser does not ask a second time. On Linux the
 portal asks only for an app in a sandbox (Flatpak, Snap); any other gets the
@@ -748,6 +751,9 @@ system-wide text scale, so the scale there is always 1.
   (`border`, `text-[13px]`, `w-[320px]`) do not. It is on by default; a layout that
   cannot grow (a fixed-size tool window) sets `tela.App{IgnoreTextScale: true}`.
   `tela.UseTextScale()` returns it for sizes computed in code.
+- **A finger instead of a mouse** is the `pointer-coarse:` variant, for larger
+  targets: `size-6 pointer-coarse:size-10`. `tela.UseCoarsePointer()` reads it in
+  code.
 - **The accent color** is `tela.UseAccentColor()`, which returns the color and
   false when the system reports none.
 
@@ -763,8 +769,8 @@ func (Readout) Build() tela.Node {
 }
 ```
 
-Snapshots and tests use a scale of 1, no accent and no high contrast unless set
-(`telatest.TextScale`, `AccentColor`, `HighContrast`), so goldens are the same on
+Snapshots and tests use a scale of 1, a mouse, no accent and no high contrast unless set
+(`telatest.TextScale`, `AccentColor`, `HighContrast`, `CoarsePointer`), so goldens are the same on
 every machine. [Styling](Styling#high-contrast-and-the-text-scale) lists the
 variant and the units.
 
@@ -796,19 +802,20 @@ from that:
 - **`UseLaunch`** does not get the process's own start again on a reload, only the
   forwarded ones.
 - **Secrets, associations, the clipboard and menus** work, through the host.
-- **The location, the screen kept on, the network, the badge and unsaved changes**
-  are the host's too. What a build holds ends when the next one replaces it.
+- **The location, the share sheet, the screen kept on, the network, the badge and
+  unsaved changes** are the host's too. What a build holds ends when the next one
+  replaces it.
 
 ## Platform notes
 
 What each feature does on each system is in [Platform Support](Platform-Support);
 the sections above say what changes in your code.
 
-Linux runs two freedesktop helper programs when they are installed and works
-without them: `xdg-open` (`tela.OpenURL` and `OpenPath` without a portal) and
+Linux runs three helper programs when they are installed and works
+without them: `xdg-open` (`tela.OpenURL` and `OpenPath` without a portal),
 `update-mime-database` (a MIME type for a new file extension; without it, files of a
-new type are recognized later, once something else runs it). No other external
-program is run.
+new type are recognized later, once something else runs it) and `ffmpeg` (H.264, HEVC
+and AAC, which [do not play](Video#on-linux) without it).
 
 ## Testing
 

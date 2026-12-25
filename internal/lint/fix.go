@@ -11,6 +11,7 @@ import (
 	"path"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // Fixes (tela lint -fix). A rule that knows a safe rewrite attaches it to
@@ -235,7 +236,8 @@ func lineSpan(src []byte, fset *token.FileSet, from, to token.Pos) [2]int {
 
 // addImport adds the import of path to src, which already parses, unless it
 // has it. The import goes into the first import declaration that has
-// parentheses, as a new line (format.Source sorts the block), or after the
+// parentheses, as a new line (format.Source sorts the block; one of the
+// standard library gets a group of its own before others), or after the
 // last import (the package clause when there is none) as a declaration of
 // its own.
 func addImport(src []byte, importPath string) []byte {
@@ -257,7 +259,14 @@ func addImport(src []byte, importPath string) []byte {
 	}
 	for _, d := range f.Decls {
 		if gen, ok := d.(*ast.GenDecl); ok && gen.Tok == token.IMPORT && gen.Lparen.IsValid() {
-			return insert(fset.Position(gen.Lparen).Offset+1, "\n\t"+quoted)
+			line := "\n\t" + quoted
+			if len(gen.Specs) > 0 {
+				first, _ := strconv.Unquote(gen.Specs[0].(*ast.ImportSpec).Path.Value)
+				if std(importPath) && !std(first) {
+					line += "\n"
+				}
+			}
+			return insert(fset.Position(gen.Lparen).Offset+1, line)
 		}
 	}
 	end := fset.Position(f.Name.End()).Offset
@@ -267,4 +276,11 @@ func addImport(src []byte, importPath string) []byte {
 		}
 	}
 	return insert(end, "\n\nimport "+quoted)
+}
+
+// std reports whether the import path is of the standard library: the first
+// element of any other has a dot.
+func std(importPath string) bool {
+	first, _, _ := strings.Cut(importPath, "/")
+	return !strings.Contains(first, ".")
 }

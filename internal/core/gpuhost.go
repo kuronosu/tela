@@ -12,7 +12,7 @@ package core
 //
 // # Choosing
 //
-// Run opens the GPU after the main window exists: the device
+// Run opens the GPU once the main window exists: the device
 // TELA_GPU_DEVICE names, else the one the main window's display server
 // composites with, when the window says (its dmabuf feedback names a DRM
 // node, and a Vulkan device has it), else the first discrete one, else
@@ -30,6 +30,13 @@ package core
 // tests, telatest, the headless backend) never opens one by itself, so
 // headless rendering, goldens, telatest and the tela commands always
 // rasterize on the CPU.
+//
+// Nothing waits for the device (gpuopen.go). The driver is loaded beside the
+// start of the app, and the device opened beside its first frame, which the
+// CPU rasterizer draws; the GPU takes the windows over with a full frame.
+// Opening took 95 to 140 ms of every start, and 1.6 s of the first one of a
+// new application, whose shaders the driver compiles; the ones compiled are
+// kept in the user's cache folder (gpu.Config.CacheDir).
 //
 // A browser gives its device later (gpuwin_js.go). The page asks for it
 // beside the download of the program and the program when it starts, so it
@@ -101,15 +108,15 @@ package core
 // windows as its loop ends; the frames until then are read back); a
 // window destroyed otherwise calls the surface's closer first
 // (SetSurfaceCloser). A GPU error closes the swapchain, minimized or not,
-// before the CPU rasterizer's frames are presented. A window that loses what it showed (WM_PAINT, a reconnect) asks
-// for a whole present (Win32Surface().Full), which the next frame makes
-// although nothing changed. Transparent windows, ones with a client-area
-// backdrop and title bar overlays report no surface and are read back,
-// without a line of the log; the swapchain goes before every
-// Window.Present of the window (a debug overlay, a fallback), whose pixels
-// would not show under it. Frames stay paced by the backend (DwmFlush), so
-// FIFO never queues more than one present and the UI thread never waits
-// in the presentation engine.
+// before the CPU rasterizer's frames are presented. A window that loses what
+// it showed (WM_PAINT, a reconnect) asks for a whole present
+// (Win32Surface().Full), which the next frame makes although nothing
+// changed. Transparent windows, ones with a client-area backdrop and title
+// bar overlays report no surface and are read back, without a line of the
+// log; the swapchain goes before every Window.Present of the window (a debug
+// overlay, a fallback), whose pixels would not show under it. Frames stay
+// paced by the backend (DwmFlush), so FIFO never queues more than one
+// present and the UI thread never waits in the presentation engine.
 //
 // On Android (gpuwin_android.go, ADR-394) the same swapchain is on the
 // surface of the Activity, which the system takes away and gives again
@@ -142,11 +149,12 @@ package core
 //
 // The readers of the framebuffer. Presented without a copy, a frame never
 // reaches the framebuffer, which is left behind (GPUSurface.Behind). A
-// drag image and Host.FramePixels read the whole target back when they
-// are asked (winView.syncPixels). The debug overlays turn the window to
-// the first way while they are on: the first frame read back after
-// direct ones is drawn and read in full. A transparent window reports no
-// feedback (its input mask needs the pixels) and is always read back.
+// drag image reads its own pixels back when it is made, and
+// Host.FramePixels the whole target (winView.syncPixels). The debug
+// overlays turn the window to the first way while they are on: the first
+// frame read back after direct ones is drawn and read in full. A
+// transparent window reports no feedback (its input mask needs the pixels)
+// and is always read back.
 //
 // The frame runs on the UI thread and waits for the GPU: for each render,
 // each shift, and the read or the copy; the devices of a page and of a phone
@@ -162,24 +170,31 @@ package core
 // larger than the device's textures: gpu.Result.Unsupported) never costs a
 // frame: RasterizeFrameGPU draws that frame in full with the CPU
 // rasterizer and returns the error. The Host then draws that window with
-// the CPU rasterizer for good, or every window when the device is lost,
-// which it closes, and writes one line to the error log. What becomes of the
+// the CPU rasterizer, or every window when the device is lost, which it
+// closes, and writes one line to the error log. What becomes of the
 // imported memory of textures is in gputexture.go.
 //
-// In a page an error comes after the frame it spoiled, and the next frame,
-// asked for at once, is the CPU rasterizer's. A page stays open for days
-// and loses its device when the browser's GPU process restarts, so another
-// one is opened a second later, three times at most; not when the canvas
-// was found to show nothing (gpu.ErrUnavailable). A phone's device says what
-// went wrong when a submission ends, and is opened again the same way.
+// Errors pass: another program filled the GPU's memory, the driver was
+// reset, the system slept. So a window goes back to the GPU 1 s later, at a
+// frame it draws anyway, and after each failure in a row four times as long
+// later, six times at most (gpuRetry). A frame that fails again is the CPU
+// rasterizer's, so nothing flickers. A lost device is replaced by another
+// one 1, 4 and 16 s later (goneGPU). What worked for ten minutes starts
+// counting again.
 //
-// Presenting without a copy falls back to reading back, for that window
-// and for good, with one line of the log: a buffer the display server
-// does not import (CreateDmabuf: a driver whose modifiers it lists but
-// whose memory it cannot use), an image the device cannot export, a copy
-// or a present that fails. The frame is read back whole and presented
-// with Window.Present at once, so it is not lost either; when the device
-// is gone the CPU rasterizer draws it.
+// In a page an error comes after the frame it spoiled, and the next frame,
+// asked for at once, is the CPU rasterizer's. No other device is opened when
+// the canvas was found to show nothing (gpu.ErrUnavailable). A phone's device
+// (Metal) says what went wrong when a submission ends, and is opened again the
+// same way.
+//
+// Presenting without a copy falls back to reading back, for that window,
+// until it is tried again in the same way, with one line of the log: a
+// buffer the display server does not import (CreateDmabuf: a driver whose
+// modifiers it lists but whose memory it cannot use), an image the device
+// cannot export, a copy or a present that fails. The frame is read back
+// whole and presented with Window.Present at once, so it is not lost
+// either; when the device is gone the CPU rasterizer draws it.
 //
 // # Memory at rest
 //
@@ -188,7 +203,9 @@ package core
 // after the last frame of a window drawn by the GPU, when all of them
 // rest, by the Host's timer like the rasterizer's scratch memory
 // (ADR-241), and the swapchains give up the buffers beyond two. The
-// windows' targets keep their pixels: the trim asks for no frame.
+// windows' targets keep their pixels: the trim asks for no frame. The
+// framebuffer of a window presented without a copy goes too (needPixels),
+// and, once, what the CPU rasterizer drew the frames before the GPU's with.
 
 // EnvRenderer is the environment variable that chooses the renderer of
 // the windows' frames in a build with the tag telagpu: "cpu" or "gpu"

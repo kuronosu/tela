@@ -66,22 +66,21 @@ func TestLostDecoder(t *testing.T) {
 	}
 }
 
-// background is a platform that gives no frames while it is away, as that of a
-// phone whose app is in the background.
-type background struct {
+// absent is a platform that gives no frames while it is away.
+type absent struct {
 	away  atomic.Bool
 	tries atomic.Int64
 }
 
-func (b *background) Supports(media.Track) error { return nil }
-func (b *background) New(t media.Track) (media.Decoder, error) {
+func (b *absent) Supports(media.Track) error { return nil }
+func (b *absent) New(t media.Track) (media.Decoder, error) {
 	d, err := vp9.New(t)
 	return &awayDecoder{Decoder: d, b: b}, err
 }
 
 type awayDecoder struct {
 	media.Decoder
-	b *background
+	b *absent
 }
 
 func (d *awayDecoder) Decode(p media.Packet) ([]media.Frame, error) {
@@ -98,7 +97,7 @@ func (d *awayDecoder) Decode(p media.Packet) ([]media.Frame, error) {
 func TestDecoderAway(t *testing.T) {
 	defer media.SetPlatform(nil)
 	for _, paused := range []bool{false, true} {
-		b := &background{}
+		b := &absent{}
 		media.SetPlatform(b)
 		var p *Player
 		app := telatest.MountFunc(t, func() tela.Node {
@@ -128,5 +127,59 @@ func TestDecoderAway(t *testing.T) {
 		if late := p.Time() - at; late > 110*time.Millisecond || late < -lead {
 			t.Errorf("paused %v: the frame of %v at %v", paused, at, p.Time())
 		}
+	}
+}
+
+// taken is a platform whose decoder is lost at the packet of a time, every time.
+type taken struct {
+	at    time.Duration
+	tries atomic.Int64
+}
+
+func (b *taken) Supports(media.Track) error { return nil }
+func (b *taken) New(t media.Track) (media.Decoder, error) {
+	d, err := vp9.New(t)
+	return &takenDecoder{Decoder: d, b: b}, err
+}
+
+type takenDecoder struct {
+	media.Decoder
+	b *taken
+}
+
+func (d *takenDecoder) Decode(p media.Packet) ([]media.Frame, error) {
+	if p.PTS == d.b.at && d.b.tries.Add(1) < 1000 { // no test goes on for ever
+		return nil, media.ErrLost
+	}
+	return d.Decoder.Decode(p)
+}
+
+// A decoder that gives frames and is lost at the same packet every time is tried now
+// and then, and the player pauses and ends meanwhile.
+func TestLostAtTheSamePacket(t *testing.T) {
+	defer media.SetPlatform(nil)
+	b := &taken{at: 200 * time.Millisecond}
+	media.SetPlatform(b)
+	var p *Player
+	app := telatest.MountFunc(t, func() tela.Node {
+		p = UsePlayer(File(ramp))
+		return p.View()
+	})
+	p.Play()
+	for range 10 {
+		app.Advance(100 * time.Millisecond)
+	}
+	n := b.tries.Load()
+	if n < 3 || n > 10 {
+		t.Errorf("%d tries in a second", n)
+	}
+	if at := reelOf(p, func(r *reel) time.Duration { return r.showing }); at < 100*time.Millisecond || at >= b.at {
+		t.Errorf("the frame of %v is on screen, want the last one before it", at)
+	}
+	p.Pause()
+	app.Advance(time.Second)
+	app.ExpectIdle()
+	if more := b.tries.Load() - n; more > 3 {
+		t.Errorf("%d tries of a paused player that shows a frame", more)
 	}
 }

@@ -159,7 +159,9 @@ func TestEntries(t *testing.T) {
 func scrolled() *tree {
 	var rows []any
 	rows = append(rows, platform.AccessScrollable, platform.Rect{Y: 100, W: 400, H: 400},
-		opt(func(n *platform.AccessNode, _ *tree) { n.Scroll = platform.AccessScroll{Y: 200, MaxY: 600} }))
+		opt(func(n *platform.AccessNode, _ *tree) {
+			n.Scroll = platform.AccessScroll{Y: 200, ViewW: 400, ViewH: 400, ContentW: 400, ContentH: 1000}
+		}))
 	for i := range 10 {
 		r := platform.Rect{Y: float32(100 + i*100 - 200), W: 400, H: 100}
 		rows = append(rows, el("listitem", "", r, text(fmt.Sprint("row ", i), r)))

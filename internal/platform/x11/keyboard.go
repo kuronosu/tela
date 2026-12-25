@@ -362,6 +362,7 @@ func (k *kbd) dropWindow(w *Window) {
 // blur reports that w lost the keyboard focus: synthetic releases, then
 // FocusEvent{false}.
 func (b *Backend) blur(w *Window) {
+	b.endLock(w)
 	b.kbd.focusOut(w)
 	if w.focused {
 		w.focused = false

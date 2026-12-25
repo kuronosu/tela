@@ -30,7 +30,8 @@ import (
 //     one and then dragleave at the old one (an unmounted old one: its
 //     nearest mounted ancestor, so a counter of enters and leaves on an
 //     ancestor stays balanced); every move fires dragover at the current
-//     one; leaving the window fires dragleave; a drop fires drop. All four
+//     one, and so does content that a scroll moved under a drag that rests
+//     (redrag); leaving the window fires dragleave; a drop fires drop. All four
 //     bubble and stop with StopPropagation; disabled elements and their
 //     descendants run none (as for pointers).
 //   - Before the drop only the types are known: DataTransfer is in HTML's
@@ -151,12 +152,14 @@ func (t *Tree) HandleDrag(e platform.DragEvent) (effect DropEffect, types []stri
 			t.endDragSession() // a session whose end never came
 		}
 		t.beginDragSession(e)
-		return t.dragOver(e), t.dropTypes()
+		t.noteDrag(e)
+		return t.dragOver(e.Time), t.dropTypes()
 	case platform.DragOver:
 		if !d.active {
 			t.beginDragSession(e) // the enter never came
 		}
-		return t.dragOver(e), t.dropTypes()
+		t.noteDrag(e)
+		return t.dragOver(e.Time), t.dropTypes()
 	case platform.DragLeave:
 		if d.active {
 			t.endDragSession()
@@ -165,7 +168,8 @@ func (t *Tree) HandleDrag(e platform.DragEvent) (effect DropEffect, types []stri
 	case platform.DragDrop:
 		if !d.active {
 			t.beginDragSession(e)
-			t.dragOver(e)
+			t.noteDrag(e)
+			t.dragOver(e.Time)
 		}
 		return t.drop(e)
 	}
@@ -191,11 +195,25 @@ func (t *Tree) noteDrag(e platform.DragEvent) {
 	d.mods, d.allowed, d.fromApp = e.Mods, e.Allowed&DropAll, e.FromApp
 }
 
-// dragOver moves the drag to e's position: dragenter and dragleave when
-// the element under it changed, then dragover, whose PreventDefault
-// accepts the drop. It returns the accepted effect.
-func (t *Tree) dragOver(e platform.DragEvent) DropEffect {
-	t.noteDrag(e)
+// redrag is dragOver at the drag's position after scrolled content moved
+// under it (rehover's twin): the drop target, the drop caret and what
+// autoscrolls follow the content without waiting for the drag to move, and
+// the window gets the new answer. Browsers get there with the dragover that
+// HTML fires every 350 ms of a resting drag.
+func (t *Tree) redrag() {
+	if !t.dnd.active {
+		return
+	}
+	effect := t.dragOver(t.scr.now)
+	if v := t.wv; v != nil && v.alive() {
+		v.win.SetDropEffect(effect, t.dropTypes()...)
+	}
+}
+
+// dragOver dispatches the drag at its position (noteDrag) at now: dragenter
+// and dragleave when the element under it changed, then dragover, whose
+// PreventDefault accepts the drop. It returns the accepted effect.
+func (t *Tree) dragOver(now time.Duration) DropEffect {
 	d := &t.dnd
 	target, _ := t.hitTest(d.pos)
 	if target != d.target {
@@ -232,7 +250,7 @@ func (t *Tree) dragOver(e platform.DragEvent) DropEffect {
 		f = nil
 	}
 	t.setDropCaret(f, c)
-	t.dragAutoscrollTo(e.Time)
+	t.dragAutoscrollTo(now)
 	return d.effect
 }
 
@@ -267,12 +285,8 @@ func (t *Tree) fieldDrop(f *field, p gfx.Point, s string, move *textDrag) {
 	if !f.alive() || t.foc.el != f.el {
 		return
 	}
-	if f.ed.Composing() {
-		t.finishComposition(f)
-		t.ime.reset = true
-		if !f.alive() {
-			return
-		}
+	if !t.endComposition(f) {
+		return
 	}
 	if lay := f.layout(); lay != nil {
 		pt := t.fieldPoint(f, p)
@@ -517,12 +531,12 @@ func (t *Tree) dragImage(src *dragSource, press gfx.Point) (*image.RGBA, image.P
 	if src.sel != nil {
 		return t.selDragImage(src.sel, s, hot)
 	}
-	// gpuhost.go: a frame presented from the GPU's images is read back.
-	if !v.syncPixels() || v.fb == nil {
+	if v.fb == nil {
 		return nil, image.Point{}
 	}
-	pr := dragPixels(t.elemBounds(src.el), s).Intersect(v.fb.Rect)
-	if pr.Empty() {
+	pr := dragImageRect(dragPixels(t.elemBounds(src.el), s).Intersect(v.fb.Rect), hot)
+	// gpuhost.go: a frame presented from the GPU's images is read back.
+	if pr.Empty() || !v.syncPixels(pr) {
 		return nil, image.Point{}
 	}
 	return cutDragImage(v.fb, pr, hot)

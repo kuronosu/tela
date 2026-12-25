@@ -375,7 +375,7 @@ func TestRTLFollowsDirChange(t *testing.T) {
 	app := telatest.MountFunc(t, func() tela.Node {
 		dir, setDir := tela.UseState("ltr")
 		return h.Div(h.Class("w-[300px] p-4"),
-			kit.Button{Children: h.Text("Flip"), Props: h.OnClick(func(tela.MouseEvent) { setDir.Set("rtl") })},
+			kit.Button{Text: "Flip", Props: h.OnClick(func(tela.MouseEvent) { setDir.Set("rtl") })},
 			h.Div(h.Dir(dir), kit.ToggleGroup[string]{Items: tgViews, AriaLabel: "View", DefaultValue: new("list")}))
 	}, telatest.Theme(kit.Theme()))
 	app.Focus(tgRadio("List"))

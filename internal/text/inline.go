@@ -655,6 +655,12 @@ func (l *Layout) InlineFragments(dst []InlineFragment) []InlineFragment {
 			fr := &l.frags[f]
 			si := &l.sinfo[l.inlines[fr.inline].style]
 			dx, dy := l.inlineOff(fr.inline)
+			if l.anchors && l.afterLastBreak(l.inlines[fr.inline].c0) {
+				// An empty inline around an anchor (AnchorPosition).
+				x, y := l.emptyLineX()+dx, ln.top+ln.height+dy
+				dst = append(dst, InlineFragment{Inline: int(fr.inline), Line: li, X0: x, X1: x, Left: fr.left, Right: fr.right, Baseline: y})
+				continue
+			}
 			dst = append(dst, InlineFragment{
 				Inline: int(fr.inline), Line: li, X0: fr.x0 + dx, X1: fr.x1 + dx, Left: fr.left, Right: fr.right,
 				Baseline: ln.baseline + dy, Ascent: si.ascent, Descent: si.descent,

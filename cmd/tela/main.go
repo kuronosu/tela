@@ -57,9 +57,11 @@
 //
 // lint checks the Go source of the packages (default ./...) for the mistakes
 // that dev mode reports at run time: unknown classes, roles and aria tokens,
-// duplicate or missing keys, misused hooks. It type-checks the source with
-// the standard library and reuses the runtime's own checks (ADR-173); it
-// does not run the code, and needs the go command in PATH. It prints
+// duplicate or missing keys, misused hooks; and for two bugs that nothing
+// reports: a Setter.Set that overwrites an earlier one, and an argument of
+// h.If that panics when its condition is false. It type-checks the source
+// with the standard library and reuses the runtime's own checks (ADR-173);
+// it does not run the code, and needs the go command in PATH. It prints
 // file:line:col: rule: message and exits 1 when it reports something.
 //
 // dev runs a package's app as a child process under a window it owns,
@@ -141,7 +143,7 @@ Commands:
 	lsp         serve class diagnostics, completion and hover to editors (Language Server Protocol)
 	build       build a program; on macOS, as an application bundle; with -web, as a web app; with -android or -ios, for a phone
 	run         build a program and run it; on macOS, as a bundle; with -web, in the browser; with -android or -ios, on a phone
-	package     build and package a program for each target (AppImage, deb, flatpak)
+	package     build and package a program for each target (AppImage, deb, flatpak, zip, MSIX, app, dmg, web)
 	new         create a new Tela app in a directory
 	icons       generate a Go package of tela.Icon variables from SVG files
 	update      make signing keys, update manifests and their signatures

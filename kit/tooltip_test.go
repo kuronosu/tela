@@ -63,7 +63,7 @@ func TestChromiumTooltip(t *testing.T) {
 // (136, 100), and an empty area below.
 func tipPage(a, b kit.Tooltip) func() tela.Node {
 	button := func(id, label string) kit.Button {
-		return kit.Button{Variant: kit.Outline, Class: "w-24", Props: h.TestID(id), Children: h.Text(label)}
+		return kit.Button{Variant: kit.Outline, Class: "w-24", Props: h.TestID(id), Text: label}
 	}
 	return func() tela.Node {
 		a.Trigger, a.Props, a.Content = button("save", "Save"), h.TestID("tip-save"), h.Text("Saves the file")
@@ -253,7 +253,7 @@ func TestTooltipWithTriggerFuncAndStyle(t *testing.T) {
 			Trigger: kit.TriggerFunc(func(p tela.Prop) tela.Node {
 				return h.Button(p, h.Text("Help"))
 			}),
-			Content: h.Text("Opens the manual"), DefaultOpen: true}}
+			Text: "Opens the manual", DefaultOpen: true}}
 	}, telatest.Theme(kit.Theme()))
 	app.ExpectCount(telatest.ByRole("tooltip", "Opens the manual"), 1)
 	if n := app.Count(telatest.ByClass("ring-2")); n != 1 {
@@ -276,12 +276,12 @@ func TestTooltipOpenGolden(t *testing.T) {
 		name string
 		tip  kit.Tooltip
 	}{
-		{"tooltip", kit.Tooltip{Content: h.Text("Add to library")}},
-		{"tooltip_bottom", kit.Tooltip{Content: h.Text("Shows under the button"), Placement: "bottom", Offset: 4}},
+		{"tooltip", kit.Tooltip{Text: "Add to library"}},
+		{"tooltip_bottom", kit.Tooltip{Text: "Shows under the button", Placement: "bottom", Offset: 4}},
 	} {
 		page := func() tela.Node {
 			tip := tc.tip
-			tip.Trigger, tip.DefaultOpen = kit.Button{Variant: kit.Outline, Children: h.Text("Hover me")}, true
+			tip.Trigger, tip.DefaultOpen = kit.Button{Variant: kit.Outline, Text: "Hover me"}, true
 			return h.Div(h.Class("flex flex-col items-start gap-4 p-6 pt-16"), tip)
 		}
 		openGolden(t, tc.name, 360, 160, page, nil)
@@ -291,6 +291,6 @@ func TestTooltipOpenGolden(t *testing.T) {
 func TestTooltipIdle(t *testing.T) {
 	t.Parallel()
 	expectIdle(t, func() tela.Node {
-		return h.Div(h.Class("p-16"), kit.Tooltip{Trigger: kit.Button{Children: h.Text("Hover me")}, Content: h.Text("Add to library"), DefaultOpen: true})
+		return h.Div(h.Class("p-16"), kit.Tooltip{Trigger: kit.Button{Text: "Hover me"}, Text: "Add to library", DefaultOpen: true})
 	}, nil)
 }

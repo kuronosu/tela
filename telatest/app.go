@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/kuronosu/tela/internal/audio/system"
 	camera "github.com/kuronosu/tela/internal/camera/device"
 	"github.com/kuronosu/tela/internal/core"
+	"github.com/kuronosu/tela/internal/gamepad"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/headless"
 	"github.com/kuronosu/tela/internal/semantics"
@@ -64,7 +66,11 @@ type App struct {
 	pos    platform.Point
 	hasPos bool
 	held   platform.Buttons
-	mods   platform.Modifiers // held by Modifiers during a click or a drag
+	// keys are those that KeyDown holds.
+	keys map[platform.KeyCode]bool
+	// mods are the modifiers among them, or those of Modifiers during a click or a
+	// drag.
+	mods platform.Modifiers
 
 	fingers int // handed out by Finger
 
@@ -112,6 +118,10 @@ type appShared struct {
 
 	// cams is the cameras of the computer (camera.go).
 	cams *camera.Fake
+
+	// pads are the gamepads (gamepad.go), and padID the last one connected.
+	pads  *gamepad.Pads
+	padID gamepad.ID
 }
 
 // Mount shows root in a headless window and returns the running app. The
@@ -169,12 +179,23 @@ func Mount(tb testing.TB, root tela.Component, opts ...Option) *App {
 		a.backend.SetUnsupported(hs...)
 	}
 	// The headless trash moves what the app trashes into a temporary
-	// folder (App.Trashed), never the user's trash. It is made here rather
-	// than with tb.TempDir, which a testing.TB of the caller's may lack.
-	if dir, err := os.MkdirTemp("", "telatest-trash-"); err == nil {
-		a.backend.SetTrashDir(dir)
-		tb.Cleanup(func() { os.RemoveAll(dir) })
-	}
+	// folder (App.Trashed), never the user's trash. It is made with the first
+	// file rather than with tb.TempDir, which a testing.TB of the caller's may
+	// lack, and beside its folders, as a file is not moved to another file system.
+	var trash atomic.Pointer[string]
+	a.backend.SetTrashDir(sync.OnceValues(func() (string, error) {
+		dir, err := os.MkdirTemp(os.Getenv("GOTMPDIR"), "telatest-trash-")
+		if err == nil {
+			trash.Store(&dir)
+		}
+		return dir, err
+	}))
+	tb.Cleanup(func() {
+		if dir := trash.Load(); dir != nil {
+			os.RemoveAll(*dir)
+		}
+	})
+	a.sh.pads = gamepad.NewFake(func() time.Time { return time.Unix(0, int64(a.backend.Now())) })
 	cc := cfg.coreConfig()
 	cc.IDPrefix = idPrefix
 	cc.Log = a.log
@@ -186,6 +207,7 @@ func Mount(tb testing.TB, root tela.Component, opts ...Option) *App {
 	copts.Instrument = cfg.instrument
 	copts.StartLaunch, copts.StartAtLogin = cfg.start, cfg.startAtLogin
 	copts.Services = map[any]any{system.Key: a.sh.audio.sys, camera.Key: a.sh.cams}
+	copts.Gamepads = a.sh.pads
 	copts.ErrorLog = testWriter{tb}
 	if copts.Window.Title == "" {
 		copts.Window.Title = "telatest"

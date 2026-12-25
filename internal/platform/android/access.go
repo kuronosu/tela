@@ -127,9 +127,9 @@ func accessClass(e *reader.Entry) string {
 	if e.Stop {
 		return classView
 	}
-	if at := n.Scroll; at.MaxX > at.MaxY {
+	if x, y := n.Scroll.Max(); x > y {
 		return classScrollSide
-	} else if at.MaxY > 0 {
+	} else if y > 0 {
 		return classScroll
 	}
 	return classGroup
@@ -617,7 +617,8 @@ func (s *accessState) scrollEvents(event func(int32, *reader.Entry) *record, old
 			a, b := was.Node.Scroll, e.Node.Scroll
 			if dx, dy := px(b.X)-px(a.X), px(b.Y)-px(a.Y); dx != 0 || dy != 0 {
 				r := event(accessEventScroll, e)
-				for _, v := range []int32{px(b.X), px(b.Y), px(b.MaxX), px(b.MaxY), dx, dy} {
+				maxX, maxY := b.Max()
+				for _, v := range []int32{px(b.X), px(b.Y), px(maxX), px(maxY), dx, dy} {
 					r.num(v)
 				}
 			}

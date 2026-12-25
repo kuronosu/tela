@@ -399,6 +399,9 @@ const (
 	hookAccentColor   // UseAccentColor (env.go)
 	hookAsync         // UseAsync (async.go)
 	hookTexture       // UseTexture (texture.go)
+	hookGameInput     // UseGameInput (gameinput.go)
+	hookCoarsePointer // UseCoarsePointer (env.go)
+	hookAccessKeyCues // core.UseAccessKeyCues, for aria and kit (env.go)
 )
 
 // hookNames name the kinds in dev messages and in the hook signatures of
@@ -443,6 +446,9 @@ var hookNames = [...]string{
 	hookAccentColor:   "UseAccentColor",
 	hookAsync:         "UseAsync",
 	hookTexture:       "UseTexture",
+	hookGameInput:     "UseGameInput",
+	hookCoarsePointer: "UseCoarsePointer",
+	hookAccessKeyCues: "aria's UseAccessKeyCues",
 }
 
 func (k hookKind) String() string { return hookNames[k] }

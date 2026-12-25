@@ -99,8 +99,8 @@ type Box struct {
 	// styledFrame is Tree.frame when the box was styled for the first
 	// time; one at or after Tree.frameStart was styled in the current
 	// Frame, whose rerun starts its animations again (Tree.restyle).
-	// shownFrame is Tree.frame when its own display: none last ended, for
-	// the rerun likewise (ADR-272).
+	// shownFrame is Tree.frame when its display: none, or an ancestor's,
+	// last ended (showInside), for the rerun likewise (ADR-272).
 	styledFrame, shownFrame uint64
 
 	// built reports that the box's own structure (kids or paragraph) is
@@ -121,6 +121,8 @@ type Box struct {
 	// hiddenAtom reports an atomic inline that its paragraph's
 	// text-overflow or line-clamp hides: it is not painted nor hit.
 	hiddenAtom bool
+	// selTint reports an image that the static selection covers (textsel.go).
+	selTint bool
 
 	// Paint pass scratch state (painter.place): the paint-phase style and
 	// the unsnapped border box where it is painted (u: its layout
@@ -150,6 +152,9 @@ type Box struct {
 	// (painter.collect skips subtrees without them).
 	ink     gfx.Rect
 	hasPart bool
+	// ilay reports a paragraph whose positioned inline elements are
+	// painted by its stacking context (inline.go, "Painting").
+	ilay bool
 	// Outlines (paint.go, "Outlines"): oitem reports that the box paints
 	// an outline, which its outline root paints after its in-flow
 	// content when the box is painted in flow, ioutl that its inline
@@ -476,6 +481,14 @@ type paragraph struct {
 	// ones (relative or sticky), painted after the rest (inline.go).
 	relOff float32
 	posInl []int
+	// layers are those of posInl at the last place with their z-indexes,
+	// and zver counts the changes of their order among the boxes of the
+	// stacking context (noteLayers).
+	layers []inlineLayer
+	zver   uint32
+	// height is the height that insets of its inline elements in percent
+	// refer to, NaN if it is not definite (layout.InlineHeight).
+	height float32
 	// positions are the positions and insets of its inline elements at
 	// the last commit (samePositions).
 	positions []inlinePosition
@@ -512,7 +525,7 @@ type paragraph struct {
 	atomMax []float32
 	// frags caches the inline fragments for the lines of fragAt.
 	frags  []text.InlineFragment
-	fragAt [2]float32
+	fragAt [3]float32
 	// ver counts the changes of what painting the paragraph reads beyond
 	// its layout object and width: a commit, new paints, a new scale, a
 	// new style of an inline element, its part of the static selection
@@ -567,7 +580,7 @@ func (p *paragraph) rescale(t *Tree, b *Box) {
 	p.lay.SetScale(t.scale)
 	p.ver++
 	t.markPlace(b)
-	p.inkAt, p.fragAt = [3]float32{}, [2]float32{}
+	p.inkAt, p.fragAt = [3]float32{}, [3]float32{}
 	p.brokeAt = float32(math.NaN())
 	t.markContent(b)
 	t.dirty()
@@ -587,6 +600,7 @@ func (p *paragraph) breakAt(t *Tree, w float32) {
 // painting. When the lines cannot change (both widths fit the whole
 // content), only the alignment is redone.
 func (p *paragraph) prepare(t *Tree, w float32) {
+	defer p.offsetInlines(w)
 	if p.lay == nil {
 		return
 	}
@@ -596,10 +610,9 @@ func (p *paragraph) prepare(t *Tree, w float32) {
 		for i, bi := range p.atomBox {
 			p.setAtom(bi, p.final[i])
 		}
-		p.sized, p.fragAt = true, [2]float32{}
+		p.sized, p.fragAt = true, [3]float32{}
 		p.brokeAt = float32(math.NaN())
 	}
-	defer p.offsetInlines(w)
 	if p.brokeAt == w && p.alignedAt == w {
 		return
 	}
@@ -621,11 +634,11 @@ func (p *paragraph) prepare(t *Tree, w float32) {
 // section 9.4.3, as Chromium moves a relative span with its content):
 // left wins over right in a left-to-right paragraph, right in a
 // right-to-left one, top over bottom. Percentages of left and right are of
-// w; those of top and bottom count as 0 (the containing block's height,
-// which the paragraph does not know, is mostly auto). It forgets the
-// fragments and the ink when an offset changes.
+// w, those of top and bottom of p.height, and auto without one. It forgets
+// the fragments and the ink when an offset changes.
 func (p *paragraph) offsetInlines(w float32) {
 	if p.lay == nil || len(p.inl) == 0 {
+		p.posInl, p.relOff = p.posInl[:0], 0
 		return
 	}
 	var maxOff float32
@@ -638,7 +651,7 @@ func (p *paragraph) offsetInlines(w float32) {
 		if pos {
 			p.posInl = append(p.posInl, k)
 			if cs.Position == style.PositionRelative {
-				dx, dy = inlineRelative(cs, w, p.lay.RTL())
+				dx, dy = inlineRelative(cs, w, p.height, p.lay.RTL())
 			}
 		}
 		maxOff = max(maxOff, float32(math.Abs(float64(dx))), float32(math.Abs(float64(dy))))
@@ -654,15 +667,33 @@ func (p *paragraph) offsetInlines(w float32) {
 		p.inkAt = [3]float32{}
 	}
 	if changed {
-		p.fragAt = [2]float32{}
+		p.fragAt = [3]float32{}
 		p.ver++ // what painting reads (record.go)
 	}
 }
 
+// setHeight sets p.height, from layout.InlineHeight.
+func (p *paragraph) setHeight(h float32, ok bool) {
+	if !ok {
+		h = float32(math.NaN())
+	}
+	p.height = h
+}
+
+// percentHeights reports whether the heights or vertical insets of the
+// inline content of p can be in percent (layout.Style.Anonymous): it has
+// atomic inlines, or a relative inline element with such an inset.
+func (p *paragraph) percentHeights() bool {
+	return len(p.atoms) > 0 || slices.ContainsFunc(p.positions, func(ip inlinePosition) bool {
+		return ip.pos == style.PositionRelative && (ip.inset.Top.LP.Pct != 0 || ip.inset.Bottom.LP.Pct != 0)
+	})
+}
+
 // inlineRelative returns the relative offset of an inline element with
-// style cs in a containing block of width w (offsetInlines).
-func inlineRelative(cs *style.ComputedStyle, w float32, rtl bool) (dx, dy float32) {
+// style cs in a containing block of width w and height h (offsetInlines).
+func inlineRelative(cs *style.ComputedStyle, w, h float32, rtl bool) (dx, dy float32) {
 	set := func(d style.Dim) bool { return d.Kind == style.DimLength }
+	setY := func(d style.Dim) bool { return set(d) && (d.LP.Pct == 0 || h == h) }
 	in := &cs.Inset
 	l, r := set(in.Left), set(in.Right)
 	switch {
@@ -672,10 +703,16 @@ func inlineRelative(cs *style.ComputedStyle, w float32, rtl bool) (dx, dy float3
 		dx = -in.Right.LP.Resolve(w)
 	}
 	switch {
-	case set(in.Top):
+	case setY(in.Top):
 		dy = in.Top.LP.Px
-	case set(in.Bottom):
+		if in.Top.LP.Pct != 0 {
+			dy = in.Top.LP.Resolve(h)
+		}
+	case setY(in.Bottom):
 		dy = -in.Bottom.LP.Px
+		if in.Bottom.LP.Pct != 0 {
+			dy = -in.Bottom.LP.Resolve(h)
+		}
 	}
 	if !finite32(dx) {
 		dx = 0
@@ -778,10 +815,7 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 	default:
 		w = min(maxW, max(minW, in.AvailableWidth.Value))
 	}
-	full := a.Full()
-	if full {
-		p.final = p.final[:0]
-	}
+	full, moved := a.Full(), false
 	// perf: every request breaks the lines again (the boxes' sizes depend
 	// on the width).
 	oneLine := w >= maxW
@@ -791,11 +825,24 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 		// A width in percent, which its contribution does not know, can
 		// make a box wider here (a w-full field in text).
 		oneLine = oneLine && s.Width <= p.atomMax[i]
-		if full {
-			p.final = append(p.final, s)
+		switch {
+		case !full:
+		case i >= len(p.final):
+			p.final, moved = append(p.final, s), true
+		case p.final[i] != s:
+			p.final[i], moved = s, true
 		}
 	}
-	p.sized, p.fragAt = full, [2]float32{}
+	if moved {
+		// What is on its lines moves, though the sizes of the paragraph and
+		// its boxes may be the same (a new baseline).
+		b := p.atoms[0].parent
+		t.semGeomBox(b)
+		p.ver++
+		t.markPlace(b)
+		p.inkAt = [3]float32{}
+	}
+	p.sized, p.fragAt = full, [3]float32{}
 	p.brokeAt = float32(math.NaN())
 	if oneLine && !full {
 		p.breakAt(t, float32(math.Inf(1)))
@@ -805,6 +852,7 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 	if full {
 		l.AlignTo(w)
 		p.alignedAt = w
+		p.setHeight(a.Height())
 		p.offsetInlines(w)
 		for i, bi := range p.atomBox {
 			r, ok := l.BoxRect(bi)
@@ -890,7 +938,7 @@ func (a *paraAssembler) reset() {
 // returns its index; closeInline ends it.
 func (a *paraAssembler) openInline(el *Element) int {
 	cs := el.box.cs
-	left, right := inlineEdges(cs, el.box.tree.scale)
+	left, right := inlineEdges(cs, spaceStyle(el.box), el.box.tree.scale)
 	in := text.Inline{
 		ID: len(a.inlines), Start: a.n, End: a.n, BoxStart: len(a.boxes), BoxEnd: len(a.boxes),
 		Depth: a.open, Style: cs.TextStyle(), Left: left, Right: right,
@@ -935,9 +983,9 @@ func (a *paraAssembler) addOutOfFlow(el *Element, para *Box) {
 // inlineEdges returns the widths that the left and right edges of an
 // inline element with style cs take on its lines: margin, border and
 // padding (CSS inline boxes; percentages and auto margins count as 0), at
-// display scale k.
-func inlineEdges(cs *style.ComputedStyle, k float32) (left, right float32) {
-	e := edgeWidths(cs, k)
+// display scale k. space is as in edgeWidths.
+func inlineEdges(cs, space *style.ComputedStyle, k float32) (left, right float32) {
+	e := edgeWidths(cs, space, k)
 	return e.margin.Left + e.border.Left + e.padding.Left, e.margin.Right + e.border.Right + e.padding.Right
 }
 
@@ -962,8 +1010,9 @@ func (a *paraAssembler) addText(s string, cs *style.ComputedStyle, el, src *Elem
 func (a *paraAssembler) setSources(b *Box) {
 	off := 0
 	for _, part := range a.parts {
-		if part.src != nil {
-			part.src.paraBox, part.src.paraOff = b, int32(off)
+		if e := part.src; e != nil && (e.paraBox != b || e.paraOff != int32(off)) {
+			e.paraBox, e.paraOff = b, int32(off)
+			b.tree.semMark(e, semGeom)
 		}
 		off += len(part.text)
 	}
@@ -983,12 +1032,6 @@ func (a *paraAssembler) setTargets(p *paragraph) {
 		}
 		p.targets = append(p.targets, paraTarget{end: off, el: part.el})
 	}
-}
-
-// addSpace adds an empty inline box of width w: the margins of
-// space-x-* between inline elements.
-func (a *paraAssembler) addSpace(w float32) {
-	a.boxes = append(a.boxes, text.InlineBox{ID: len(a.boxes), At: a.n, Width: w})
 }
 
 // build returns the text and its spans (text without a span takes the
@@ -1050,9 +1093,7 @@ func (t *Tree) commitParagraph(b *Box, a *paraAssembler) bool {
 	}
 	if p != nil && p.text == s && p.pstyle == pstyle && sameTextStyle(&p.def, &def) &&
 		sameSpans(p.spans, spans) && slices.Equal(p.boxes, a.boxes) && sameInlines(p.inlines, a.inlines) {
-		a.setTargets(p)
-		a.setSources(b)
-		p.setElements(a)
+		p.setElements(a, b)
 		p.rescale(t, b)
 		return !p.empty
 	}
@@ -1063,21 +1104,18 @@ func (t *Tree) commitParagraph(b *Box, a *paraAssembler) bool {
 		// layout takes the new paints and nothing is laid out again
 		// (ADR-161).
 		p.recolor(&def, spans, a.inlines)
-		a.setTargets(p)
-		a.setSources(b)
-		p.setElements(a)
+		p.setElements(a, b)
 		p.rescale(t, b)
 		t.dirty()
 		return !p.empty
 	}
 	if p == nil {
-		p = &paragraph{edgeK: t.scale}
+		p = &paragraph{edgeK: t.scale, height: float32(math.NaN())}
 		b.para = p
 		p.samePositions(a)
 	}
-	a.setTargets(p)
-	a.setSources(b)
-	p.setElements(a)
+	p.setElements(a, b)
+	p.zver++ // the order of its inline elements and boxes (collectInlines)
 	p.inlines = slices.Clone(a.inlines)
 	p.text, p.pstyle, p.def, p.empty = s, pstyle, def, empty
 	p.em = def.Size
@@ -1094,7 +1132,7 @@ func (t *Tree) commitParagraph(b *Box, a *paraAssembler) bool {
 // and forgets what depends on its layout: the lines are broken again and
 // b is laid out again.
 func (t *Tree) shapeParagraph(b *Box, p *paragraph) {
-	p.final, p.sized, p.fragAt = nil, false, [2]float32{}
+	p.final, p.sized, p.fragAt = nil, false, [3]float32{}
 	t.semGeomBox(b) // the bounds of its texts and inline elements
 	t.markPlace(b)
 	p.inkAt = [3]float32{}
@@ -1189,12 +1227,13 @@ func sameInlinesBy(a, b []text.Inline, same func(a, b *text.TextStyle) bool) boo
 // since a NewLayout of the new styles would lay the text out the same.
 func (p *paragraph) recolor(def *text.TextStyle, spans []text.Span, inlines []text.Inline) {
 	set := func(i int, cur, next *text.TextStyle) {
-		if samePaint(cur.Paint, next.Paint) && samePaint(cur.Decoration.Paint, next.Decoration.Paint) {
+		if sameTextPaint(cur, next) {
 			return
 		}
-		cur.Paint, cur.Decoration.Paint = next.Paint, next.Decoration.Paint
+		cur.Paint, cur.Decoration.Paint, cur.Invisible = next.Paint, next.Decoration.Paint, next.Invisible
 		if p.lay != nil {
 			p.lay.SetPaint(i, next.Paint, next.Decoration.Paint)
+			p.lay.SetInvisible(i, next.Invisible)
 		}
 	}
 	set(0, &p.def, def)
@@ -1206,8 +1245,11 @@ func (p *paragraph) recolor(def *text.TextStyle, spans []text.Span, inlines []te
 	}
 }
 
-// setElements records the elements of the assembled inlines and atoms.
-func (p *paragraph) setElements(a *paraAssembler) {
+// setElements records the elements of the content assembled for p, the
+// paragraph of box b, whose layout style depends on them (Anonymous).
+func (p *paragraph) setElements(a *paraAssembler, b *Box) {
+	a.setTargets(p)
+	a.setSources(b)
 	clear(p.inl)
 	p.inl = append(p.inl[:0], a.inl...)
 	clear(p.spanEls)
@@ -1217,6 +1259,9 @@ func (p *paragraph) setElements(a *paraAssembler) {
 	p.atomBox = append(p.atomBox[:0], a.atomBox...)
 	if len(p.atoms) == 0 {
 		p.atoms = nil
+	}
+	if b.el == nil && p.percentHeights() != b.ls.Anonymous {
+		b.queueRemap()
 	}
 }
 
@@ -1251,17 +1296,24 @@ func sameSpansBy(a, b []text.Span, same func(a, b *text.TextStyle) bool) bool {
 // sameTextStyle reports whether two text styles certainly lay out and
 // paint the same. Paints other than solid colors compare as different.
 func sameTextStyle(a, b *text.TextStyle) bool {
-	return sameTextShape(a, b) && samePaint(a.Paint, b.Paint) && samePaint(a.Decoration.Paint, b.Decoration.Paint)
+	return sameTextShape(a, b) && sameTextPaint(a, b)
+}
+
+// sameTextPaint reports whether two text styles certainly paint the same: their
+// paints and whether they are visible.
+func sameTextPaint(a, b *text.TextStyle) bool {
+	return samePaint(a.Paint, b.Paint) && samePaint(a.Decoration.Paint, b.Decoration.Paint) && a.Invisible == b.Invisible
 }
 
 // sameTextShape reports whether two text styles certainly lay out the
-// same: they are equal but for their paints (the text's and the
-// decorations'), which a text layout only paints with.
+// same: they are equal but for what a text layout only paints with
+// (sameTextPaint).
 func sameTextShape(a, b *text.TextStyle) bool {
 	return slices.Equal(a.Families, b.Families) && a.Size == b.Size && a.Weight == b.Weight &&
 		a.Style == b.Style && a.Stretch == b.Stretch && a.LetterSpacing == b.LetterSpacing &&
 		a.WordSpacing == b.WordSpacing && a.LineHeight == b.LineHeight &&
 		a.Decoration.Lines == b.Decoration.Lines && a.Decoration.Thickness == b.Decoration.Thickness &&
+		a.Decoration.FromFont == b.Decoration.FromFont &&
 		a.Decoration.Offset == b.Decoration.Offset && a.Decoration.OffsetSet == b.Decoration.OffsetSet &&
 		a.Transform == b.Transform && slices.Equal(a.Features, b.Features) && a.Numeric == b.Numeric && a.Language == b.Language &&
 		a.Hyphens == b.Hyphens

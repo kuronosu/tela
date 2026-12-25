@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf16"
+
+	"github.com/kuronosu/tela/form"
 )
 
 // demoPassword is the only password the fake sign-in accepts, with any
@@ -68,52 +70,42 @@ var emailPattern = regexp.MustCompile("^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@" +
 	"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?" +
 	"(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$")
 
-// EmailError is the message under the e-mail field, "" when it is fine.
-func (v Values) EmailError() string {
+// CheckSignIn says what is wrong with the sign-in form. The two forms share the
+// Values and not the rules: here a password only has to be typed.
+func (v *Values) CheckSignIn(e *form.Errors) {
+	v.checkEmail(e)
+	if v.Password == "" {
+		e.Add(&v.Password, "Enter your password.")
+	}
+}
+
+// CheckCreate says what is wrong with the Create account form.
+func (v *Values) CheckCreate(e *form.Errors) {
+	if strings.TrimSpace(v.Name) == "" {
+		e.Add(&v.Name, "Enter your name.")
+	}
+	v.checkEmail(e)
+	if len(v.Password) < minPassword {
+		e.Add(&v.Password, "Use at least 8 characters.")
+	}
+	if !v.Terms {
+		e.Add(&v.Terms, "Accept the terms to continue.")
+	}
+}
+
+func (v *Values) checkEmail(e *form.Errors) {
 	switch {
 	case strings.TrimSpace(v.Email) == "":
-		return "Enter your e-mail address."
+		e.Add(&v.Email, "Enter your e-mail address.")
 	case !emailPattern.MatchString(v.Email):
-		return "Enter a valid e-mail address, like you@telaui.dev."
+		e.Add(&v.Email, "Enter a valid e-mail address, like you@telaui.dev.")
 	}
-	return ""
 }
 
-// PasswordError is the message under the password field, "" when it is fine.
-func (v Values) PasswordError() string {
-	if v.Password == "" {
-		return "Enter your password."
-	}
-	return ""
-}
-
-// Valid reports whether the sign-in form can be sent.
-func (v Values) Valid() bool { return v.EmailError() == "" && v.PasswordError() == "" }
-
-// Accepts is the fake server: it knows one password.
-func (v Values) Accepts() bool { return v.Valid() && v.Password == demoPassword }
-
-// NameError is the message under the display name, "" when it is fine.
-func (v Values) NameError() string {
-	if strings.TrimSpace(v.Name) == "" {
-		return "Enter your name."
-	}
-	return ""
-}
-
-// NewPasswordError is the message for the password of a new account, "" when
-// it is fine. Sign in only needs a password to be typed.
-func (v Values) NewPasswordError() string {
-	if len(v.Password) < minPassword {
-		return "Use at least 8 characters."
-	}
-	return ""
-}
-
-// CanCreate reports whether the Create account form can be sent: it keeps
-// its button disabled until it can, so it has no errors to show on submit.
-func (v Values) CanCreate() bool {
-	return v.NameError() == "" && v.EmailError() == "" && v.NewPasswordError() == "" && v.Terms
+// Accepts is the fake server: it checks what it got with the rules of the
+// screen, and knows one password.
+func (v Values) Accepts() bool {
+	return form.Check(&v, (*Values).CheckSignIn).Len() == 0 && v.Password == demoPassword
 }
 
 // Strength rates a password from 0 (empty) to 4: one point each for the

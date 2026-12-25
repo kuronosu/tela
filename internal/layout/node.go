@@ -104,6 +104,10 @@ type Measurement struct {
 	// content (a textarea, as high as its rows); else it is Height.
 	ContentHeight    float32
 	HasContentHeight bool
+	// Clipped is set for a node that never shows more than its box (an
+	// input, whose text and default width may be larger): it has no
+	// scrollable overflow.
+	Clipped bool
 }
 
 // Layout is the computed layout of one node. Coordinates are logical
@@ -160,6 +164,8 @@ func insets(r rect) Insets { return Insets{Top: r.t, Right: r.r, Bottom: r.b, Le
 // Box and returns it from LayoutData. The zero Data is ready to use.
 type Data struct {
 	parent Node // the parent that last laid this node out
+	// grid is what a grid container keeps between layouts (grid_state.go).
+	grid *gridState
 
 	unrounded Layout
 
@@ -174,6 +180,9 @@ type Data struct {
 	needLayout bool // the node is a dirty relayout boundary
 	// contentDirty: the node is in Engine.content (MarkContent).
 	contentDirty bool
+	// gridItem is 1 + the node's index among the items of the grid that
+	// last laid it out (gridState.items), 0 for no item.
+	gridItem int32
 
 	// static is the static position of an absolutely positioned node,
 	// relative to its parent's border box, recorded by the parent.
@@ -187,8 +196,9 @@ func (d *Data) Layout() *Layout { return &d.unrounded }
 // ChangeObserver is implemented by nodes that want to know when their
 // layout result changes: Compute calls LayoutChanged after it records a
 // layout (or the zero layout of a hidden node) that differs from the
-// node's previous one, for any field. core marks the semantics bounds of
-// the box's subtree stale (ADR-277). It must not change the tree.
+// node's previous one, for any field, and when the InlineHeight of a node
+// with inline content changes. core marks the semantics bounds of the box's
+// subtree stale (ADR-277). It must not change the tree.
 type ChangeObserver interface {
 	LayoutChanged()
 }

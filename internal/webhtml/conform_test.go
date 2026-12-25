@@ -35,8 +35,8 @@ func TestTelaConform(t *testing.T) {
 `
 
 var conformScreens = []struct{ dir, code string }{
-	{"hello", `webhtmltest.Compare(t, webhtmltest.Screen{Name: "hello", App: tela.App{Root: Hello()}})`},
-	{"counter", `webhtmltest.Compare(t, webhtmltest.Screen{Name: "counter", App: tela.App{Root: Counter()}})`},
+	{"hello", `webhtmltest.Compare(t, webhtmltest.Screen{Name: "hello", App: tela.App{Root: Hello{}}})`},
+	{"counter", `webhtmltest.Compare(t, webhtmltest.Screen{Name: "counter", App: tela.App{Root: Counter{}}})`},
 	{"canvas", `webhtmltest.Compare(t, webhtmltest.Screen{Name: "canvas", App: App, Height: 1400})`},
 	{"login", `webhtmltest.Compare(t, webhtmltest.Screen{Name: "login", App: App})`},
 	{"settings", `webhtmltest.Compare(t, webhtmltest.Screen{Name: "settings", App: App})`},

@@ -18,9 +18,10 @@ order panics with both call sites, and so does a hook called from a function
 that is neither the component being built (its `Build`, its function, or a
 function literal inside them) nor a custom hook named `UseXxx` or `useXxx`.
 
-Everything runs on the UI thread except the methods of [`tela.Setter`](https://pkg.go.dev/github.com/kuronosu/tela#Setter),
-[`tela.Dispatcher`](https://pkg.go.dev/github.com/kuronosu/tela#Dispatcher) and [`tela.Value`](https://pkg.go.dev/github.com/kuronosu/tela#Value), and [`tela.Post`](https://pkg.go.dev/github.com/kuronosu/tela#Post), which are safe from any
-goroutine.
+Handlers, effects and builds run on the UI thread, and so must most calls. From another
+goroutine use the methods of [`tela.Setter`](https://pkg.go.dev/github.com/kuronosu/tela#Setter),
+[`tela.Dispatcher`](https://pkg.go.dev/github.com/kuronosu/tela#Dispatcher) and [`tela.Value`](https://pkg.go.dev/github.com/kuronosu/tela#Value), and [`tela.Post`](https://pkg.go.dev/github.com/kuronosu/tela#Post); whatever
+else is safe there says so in its documentation.
 
 ## Components
 
@@ -501,7 +502,8 @@ activation behavior too, so a `Button` in a `Form` submits it), [`ElementRef.Bou
 [`ElementRef.ScrollOffset`](API-Reference-tela#func-elementref-scrolloffset), [`ElementRef.ScrollIntoView`](API-Reference-tela#func-elementref-scrollintoview) and
 [`ElementRef.ScrollToIndex`](API-Reference-tela#func-elementref-scrolltoindex), and, for text fields, [`ElementRef.Value`](API-Reference-tela#func-elementref-value),
 [`ElementRef.Select`](API-Reference-tela#func-elementref-select), [`ElementRef.SetSelectionRange`](API-Reference-tela#func-elementref-setselectionrange) and
-[`ElementRef.SelectionRange`](API-Reference-tela#func-elementref-selectionrange). The scroll methods are explained in
+[`ElementRef.SelectionRange`](API-Reference-tela#func-elementref-selectionrange). [`ElementRef.RequestPointerLock`](API-Reference-tela#func-elementref-requestpointerlock)
+locks the mouse for a [game or a camera](Events#games-and-cameras). The scroll methods are explained in
 [Scrolling and VirtualList](Scrolling-and-VirtualList) and the text ones in
 [Forms and Text Input](Forms-and-Text-Input).
 
@@ -555,7 +557,8 @@ deferred closure that misses queued changes. A [`tela.Value`](https://pkg.go.dev
 go in the props of a [`tela.CP`](https://pkg.go.dev/github.com/kuronosu/tela#CP) component or through a context.
 
 Text can be deferred the same way with [`TextFn`](https://pkg.go.dev/github.com/kuronosu/tela/h#TextFn), and a field can be bound to a
-`Value[string]` with [`BindValue`](https://pkg.go.dev/github.com/kuronosu/tela/h#BindValue).
+`Value[string]` with [`BindValue`](https://pkg.go.dev/github.com/kuronosu/tela/h#BindValue). The controls of `kit` take
+a Value, or [one field of the struct in it](Kit#bind), in `Bind`.
 
 ### Scroll offsets and bounds
 
@@ -603,11 +606,13 @@ classes cannot do, such as picking an image.
 
 The other system settings have hooks of the same kind:
 [`tela.UseHighContrast`](https://pkg.go.dev/github.com/kuronosu/tela#UseHighContrast)
-(the `contrast-more:` variant), [`tela.UseTextScale`](https://pkg.go.dev/github.com/kuronosu/tela#UseTextScale)
+(the `contrast-more:` variant),
+[`tela.UseCoarsePointer`](https://pkg.go.dev/github.com/kuronosu/tela#UseCoarsePointer)
+(the user points with a finger, the `pointer-coarse:` variant), [`tela.UseTextScale`](https://pkg.go.dev/github.com/kuronosu/tela#UseTextScale)
 (how much the system scales text, 1 by default) and
 [`tela.UseAccentColor`](https://pkg.go.dev/github.com/kuronosu/tela#UseAccentColor)
 (the user's accent color, and whether there is one). See
-[Styling](Styling#high-contrast-and-the-text-scale).
+[Styling](Styling#fingers-and-mice) and the section after it.
 
 [`tela.UseDirection`](https://pkg.go.dev/github.com/kuronosu/tela#UseDirection) returns the writing direction at the component's position,
 `"ltr"` or `"rtl"`: the `Dir` of the nearest element above it that has one
@@ -658,7 +663,12 @@ Functions posted before [`tela.Run`](https://pkg.go.dev/github.com/kuronosu/tela
 - Frames are pushed from any goroutine: `SubmitImage` (pixels, with a `release`), `SubmitYUV` (a video decoder's planes), or `Import` a buffer of your own GPU once and `Submit` it with a `Fence` and a `Release`. `Release` runs exactly once, when Tela no longer uses the buffer.
 - The latest finished frame wins; older ones are dropped and counted in `Stats`. A loop of `NextFrame` drops nothing.
 - `OnResize` tells the size in device pixels; `Device` names the GPU to render on and the formats it imports.
+- `Device` and `Import` wait for Tela's GPU to open: call them in a `UseGo`, not in a build or an effect. If you use Vulkan yourself, call `Device` before anything of Vulkan: while Tela loads NVIDIA's driver for Linux, another thread that asks for Vulkan's extensions crashes the app.
 - Shapes that code can describe (charts, gauges, a sketch pad) are better an [`h.Canvas`](Canvas): vectors, themed, with no frames to push.
+
+## Input for a loop: UseGameInput
+
+[`tela.UseGameInput`](https://pkg.go.dev/github.com/kuronosu/tela#UseGameInput) returns the mouse, the keys and the gamepads of an element as state, for a loop that draws frames in an [`h.Canvas`](Canvas) or for an external texture: `Read`, once a frame and from any goroutine, says what happened since the last one, and `Wait` blocks until there is something new. See [Games and cameras](Events#games-and-cameras).
 
 ## See also
 

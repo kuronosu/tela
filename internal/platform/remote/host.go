@@ -162,6 +162,9 @@ type Host struct {
 type queuedEvent struct {
 	rw *realWin
 	e  platform.Event
+	// action is an AccessActionEvent with its node, in place of e
+	// (accessreload.go).
+	action *heldAction
 }
 
 var _ platform.Handler = (*Host)(nil)
@@ -227,6 +230,14 @@ func (h *Host) Addr() string { return h.addr }
 
 // Backend returns the backend of the real windows.
 func (h *Host) Backend() platform.Backend { return h.b }
+
+// Settings returns the system settings the children last saw, after
+// HostOptions.Settings. Safe from any goroutine.
+func (h *Host) Settings() platform.SystemSettings {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.settings
+}
 
 // Run runs the backend's event loop with the host as its handler.
 func (h *Host) Run() error { return h.b.Run(h) }
@@ -359,9 +370,12 @@ func (h *Host) Unfreeze() {
 	q := h.queue
 	h.queue = nil
 	for _, it := range q {
-		if it.rw == nil {
+		switch {
+		case it.action != nil:
+			h.accessAction(it.rw, *it.action)
+		case it.rw == nil:
 			h.routeApp(it.e)
-		} else {
+		default:
 			h.route(it.rw, it.e)
 		}
 	}
@@ -453,6 +467,7 @@ func (h *Host) detachKeeping(c *Child, keep map[*realWin]*childWin) {
 			continue
 		}
 		if rw.active == cw {
+			h.lockPointer(rw, false)
 			rw.active = nil
 			if _, taken := keep[rw]; !taken {
 				h.setTextInput(rw, nil)
@@ -632,6 +647,12 @@ func (h *Host) windowEvent(rw *realWin, e platform.Event) {
 		if changed {
 			h.windowsChanged()
 		}
+	case platform.PointerLockEvent:
+		if ev.Locked && !rw.locked {
+			return // the child that asked is gone, or gave up
+		}
+		rw.locked = ev.Locked
+		h.forward(rw, e)
 	case platform.AccessibilityEvent, platform.AccessActionEvent:
 		h.accessEvent(rw, e) // access.go
 	case platform.DragEvent, platform.DragDoneEvent, platform.MenuEvent:
@@ -691,7 +712,7 @@ func (h *Host) input(rw *realWin, e platform.Event) {
 // input is frozen.
 func (h *Host) forward(rw *realWin, e platform.Event) {
 	if h.frozen {
-		h.queue = append(h.queue, queuedEvent{rw, e})
+		h.queue = append(h.queue, queuedEvent{rw: rw, e: e})
 		return
 	}
 	h.route(rw, e)
@@ -740,7 +761,7 @@ func (h *Host) appEvent(e platform.Event) {
 		h.noteClosed(ne.ID)
 	}
 	if h.frozen {
-		h.queue = append(h.queue, queuedEvent{nil, e})
+		h.queue = append(h.queue, queuedEvent{e: e})
 		return
 	}
 	h.routeApp(e)
@@ -753,6 +774,9 @@ func (h *Host) routeApp(e platform.Event) {
 		}
 		if me, ok := e.(platform.MediaSessionEvent); ok && !h.holdsMedia(c, me.Action) {
 			return
+		}
+		if ne, ok := e.(platform.NotificationEvent); ok {
+			e = h.noteEvent(c, ne) // services.go
 		}
 		c.sendEvent(0, e)
 	} else if fn := h.opts.OnUnhandled; fn != nil {
@@ -895,9 +919,8 @@ func (h *Host) deliver(cw *childWin, e platform.Event) {
 			return
 		}
 		cw.access, cw.accessSynced = ev.Active, false
-	case platform.AccessActionEvent:
-		var ok bool
-		if e, ok = cw.c.childAction(cw, ev); !ok {
+	case platform.AccessActionEvent: // with cw's node ID (accessAction)
+		if !cw.access || !cw.accessSynced {
 			return
 		}
 	}
@@ -1123,6 +1146,7 @@ func (h *Host) activate(rw *realWin, cw *childWin) { h.activateAfter(rw, cw, nil
 // activateAfter is activate for cw taking rw over from prev, the child
 // window that was active on it (nil for none).
 func (h *Host) activateAfter(rw *realWin, cw *childWin, prev *childWin) {
+	h.lockPointer(rw, false) // the lock was another child's
 	rw.active = cw
 	rw.src = cw
 	rw.wasActive = true
@@ -1274,8 +1298,15 @@ func (h *Host) presented(cw *childWin) {
 	}
 }
 
-func (h *Host) clipRead(c *Child, id uint32) {
-	h.b.Clipboard().ReadText(func(text string, err error) {
+func (h *Host) clipRead(c *Child, id uint32, primary bool) {
+	read := h.b.Clipboard().ReadText
+	if primary {
+		read = func(done func(string, error)) { done("", nil) }
+		if p, ok := h.b.Clipboard().(platform.PrimarySelection); ok {
+			read = p.ReadPrimary
+		}
+	}
+	read(func(text string, err error) {
 		e := newMsg(msgClipReply)
 		e.u32(id)
 		e.str(text)
@@ -1289,8 +1320,14 @@ func (h *Host) clipRead(c *Child, id uint32) {
 	})
 }
 
-func (h *Host) clipWrite(c *Child, text string) {
+func (h *Host) clipWrite(c *Child, text string, primary bool) {
 	if c.state == stateDetached {
+		return
+	}
+	if primary {
+		if p, ok := h.b.Clipboard().(platform.PrimarySelection); ok {
+			_ = p.WritePrimary(text) // a display server without one
+		}
 		return
 	}
 	if err := h.b.Clipboard().WriteText(text); err != nil {
@@ -1611,17 +1648,17 @@ func (c *Child) dispatch(t msgType, d *dec) error {
 	case msgPresent:
 		return c.present(d)
 	case msgClipRead:
-		id := d.u32()
+		id, primary := d.u32(), d.boolean()
 		if err := d.end(); err != nil {
 			return err
 		}
-		h.post(func() { h.clipRead(c, id) })
+		h.post(func() { h.clipRead(c, id, primary) })
 	case msgClipWrite:
-		text := d.str()
+		text, primary := d.str(), d.boolean()
 		if err := d.end(); err != nil {
 			return err
 		}
-		h.post(func() { h.clipWrite(c, text) })
+		h.post(func() { h.clipWrite(c, text, primary) })
 	case msgCtlRequest, msgCtlNotify:
 		var in incoming
 		var err error

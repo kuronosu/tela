@@ -123,6 +123,8 @@ type formProps struct {
 	forID       string
 	name        string
 	action      *FormAction
+	sent        func() string // OwnValue
+	reset       func()
 	// set records which props were given, for the checks of Primitive.
 	set uint32
 }
@@ -266,6 +268,27 @@ func SpellCheck(on bool) Prop {
 // Name names a text field or a button in its form (HTML's name).
 func Name(s string) Prop {
 	return formProp("Name", fpName, func(fp *formProps) { fp.name = s })
+}
+
+// OwnValue is for a component with a text field that shows its value as people
+// read it, such as a number in a language: a form sends what sent returns in place
+// of the text, and when it is reset the component does it, unless reset is nil. It
+// is not exposed by tela or h.
+func OwnValue(sent func() string, reset func()) Prop {
+	return Prop{name: "OwnValue", apply: func(d *desc) {
+		if d.fp == nil {
+			d.fp = &formProps{}
+		}
+		d.fp.sent, d.fp.reset = sent, reset
+	}}
+}
+
+// sentValue is what a form sends for f.
+func (f *field) sentValue() string {
+	if fp := f.props(); fp.sent != nil {
+		return fp.sent()
+	}
+	return f.ed.RawValue()
 }
 
 // FormAction is what a Form does when it is submitted and no OnSubmit handler
@@ -552,12 +575,23 @@ func (t *Tree) mountField(el *Element) {
 		initial = *fp.bind.cur.Load()
 	}
 	f.ed = edit.New(initial, f.options())
-	// Chromium puts the caret at the start of an initial value.
-	f.ed.Select(0, 0)
+	at := f.firstCaret()
+	f.ed.Select(at, at)
 	f.raw = f.ed.RawValue()
-	f.selStart, f.selEnd = 0, 0
+	f.selStart, f.selEnd = at, at
 	f.bindTo(fp.bind)
 	t.fieldStates(f)
+}
+
+// firstCaret returns where the caret of a field is before anything moves it: at
+// the end of an Input's text and at the start of a Textarea's, as Chromium does
+// with what React does: it sets the property value of an input, which moves the
+// caret, and writes a textarea's text as its content, which does not.
+func (f *field) firstCaret() int {
+	if f.multi {
+		return 0
+	}
+	return len(f.ed.Value())
 }
 
 // updateField brings the field of el up to date with its new node.
@@ -590,6 +624,10 @@ func (t *Tree) updateField(el *Element, old *desc) {
 		f.ph = nil
 		t.fieldResized(f)
 		f.markPaint()
+	}
+	if ofp.rows != fp.rows {
+		t.markContent(f.bx) // its height, when its class gives none
+		t.dirty()
 	}
 	f.bindTo(fp.bind)
 	if fp.hasValue {
@@ -673,7 +711,7 @@ func (t *Tree) setFieldValue(f *field, s string) {
 	f.edited = false
 	f.raw = f.ed.RawValue()
 	t.fieldChanged(f, r)
-	f.checkSelect(false)
+	f.noteSelect()
 }
 
 // restoreControlled shows the Value prop again after an event (React's
@@ -694,7 +732,8 @@ func (t *Tree) fieldChanged(f *field, r edit.Result) { t.fieldChangedBy(f, r, tr
 
 // fieldChangedBy is fieldChanged; pad false reveals the caret without the
 // padding at the ends of a Textarea's horizontal overflow (revealNowBy):
-// a caret the pointer placed, which is under it.
+// a caret the pointer placed, which is under it. A field without the focus
+// stays where it is, as in Chromium, until it gets it (fieldFocused).
 func (t *Tree) fieldChangedBy(f *field, r edit.Result, pad bool) {
 	if !r.ValueChanged && !r.SelectionChanged && !r.DisplayChanged {
 		return
@@ -707,7 +746,9 @@ func (t *Tree) fieldChangedBy(f *field, r edit.Result, pad bool) {
 	if r.ValueChanged {
 		t.autoDirChanged(f.el) // Dir("auto") follows the value
 	}
-	f.revealBy(pad)
+	if t.foc.el == f.el {
+		f.revealBy(pad)
+	}
 	f.markPaint()
 }
 
@@ -894,6 +935,7 @@ func (f *field) paraStyle(cs *style.ComputedStyle) text.ParagraphStyle {
 // text-sm). Measured against Chromium 154 (ADR-159).
 func (f *field) textStyle(cs *style.ComputedStyle) text.TextStyle {
 	ts := cs.TextStyle()
+	ts.Invisible = false // an invisible field is not painted at all
 	if f.multi {
 		return ts
 	}
@@ -1173,6 +1215,7 @@ func (f *field) measure(in layout.MeasureInput) layout.Measurement {
 		m.ContentHeight, m.HasContentHeight = f.textHeight(cs, w), true
 	}
 	if !f.multi {
+		m.Clipped = true
 		// The line is centered in the content box: in a full layout the
 		// available height is the final content box.
 		h := m.Height

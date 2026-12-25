@@ -75,6 +75,14 @@ var intlEdges = []struct {
 	// amounts with "."), bidi marks, spacing next to letters.
 	{"en", "currency=XYZ", 1234.56, "XYZ\u00a01,234.56"},
 	{"en", "currency=XYZ display=name", 1234.56, "1,234.56 XYZ"},
+	// Currencies that ended since 2020 (Chromium 159), and one before.
+	{"bg", "currency=BGN", 1234.25, "1234,25\u00a0лв."},
+	{"bg", "currency=BGN display=name", 1234.25, "1234,25 български лева"},
+	{"en", "currency=BGN display=name", 1234.25, "1,234.25 Bulgarian leva"},
+	{"hr", "currency=HRK", 1234.25, "1.234,25\u00a0kn"},
+	{"hr", "currency=HRK display=name", 1234.25, "1.234,25 hrvatskih kuna"},
+	{"es", "currency=ANG display=name", 1234.25, "1234,25 florines antillanos"},
+	{"en", "currency=ITL display=name", 1234.25, "1,234 ITL"},
 	{"en", "currency=BHD", 1234.56, "BHD\u00a01,234.560"},
 	{"en", "currency=CAD", 1234.56, "CA$1,234.56"},
 	{"en-CA", "currency=CAD", 1234.56, "$1,234.56"},

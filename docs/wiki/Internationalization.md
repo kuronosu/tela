@@ -126,10 +126,14 @@ goroutine use `i18n.T`, which does not subscribe anything.
 
 Until you call `SetLocale`, the locale is the system's when a loaded catalog
 covers its language, else the fallback: `LC_ALL`, `LC_MESSAGES` or `LANG` on
-Linux, the user's default locale on Windows, the browser's languages in a
-browser. On macOS it is read from the environment too, which an app opened from
-Finder usually lacks: such an app shows the fallback until it calls
-`SetLocale`. `i18n.Locale()` returns the locale as a BCP 47 string ("es-MX").
+Linux, the user's default locale on Windows, the preferred languages of the
+system settings on macOS, the browser's languages in a browser. Of a list of
+languages, the first that a catalog covers wins. `i18n.Locale()` returns the
+locale as a BCP 47 string ("es-MX").
+
+On macOS `LC_ALL` and `LC_MESSAGES` override the system settings, but `LANG`
+does not, because Terminal sets it by itself. To try an app in another language
+from a terminal, run it with `LC_ALL=es_ES.UTF-8`.
 
 ```go
 Button(OnClick(func(tela.MouseEvent) { i18n.SetLocale("es") }), Text("Español"))
@@ -148,7 +152,7 @@ lists the loaded catalogs, for a language picker.
 ```go
 f := i18n.UseFormatter() // rebuilds the component when the locale changes
 
-f.Number(1234.5)                       // "1,234.5", "1.234,5" (es), "١٬٢٣٤٫٥" (ar)
+f.Number(1234.5)                       // "1,234.5", "1.234,5" (de), "١٬٢٣٤٫٥" (ar-EG)
 f.Number(0.12, i18n.Percent())         // "12%"
 f.Number(2, i18n.MinFractionDigits(2)) // "2.00"
 f.Date(t, i18n.Long)                   // "January 5, 2026", "5 de enero de 2026"
@@ -212,9 +216,9 @@ f.Number(1999, i18n.Notation(i18n.NotationCompact), i18n.RoundingMode(i18n.Round
 
 Currency symbols and patterns come from every CLDR locale ("S/" for PEN in
 es-PE, "$" for CAD in en-CA); currency names and compact patterns from the
-113 generated locales, so other locales use the closest one's. Only the
-currencies some region uses today have data; others are written with their
-code ("XYZ 1,234.50").
+113 generated locales, so other locales use the closest one's. The
+currencies in use, and those that ended since 2020, have data; others are
+written with their code ("XYZ 1,234.50").
 
 For calendars and date pickers, a Formatter also has the names of months and
 weekdays on their own (CLDR's stand-alone form, which differs from the one in
@@ -257,8 +261,8 @@ locale's Latin ones, as ICU does; an unknown or algorithmic system
 
 Tela says a few texts by itself: the names of the window buttons, the color
 picker and its value texts, "Choose date" and "Pick a date", a dialog's close
-button, an alert dialog's Cancel and Continue, the video player's controls,
-the toasts, message boxes and the standard menu items. Each is a built-in
+button, an alert dialog's Cancel and Continue, the buttons of a number field, the video player's controls,
+the footnotes of `kit.Markdown`, the toasts, message boxes and the standard menu items. Each is a built-in
 label with an ID and an English text ([`tela.Labels`](https://pkg.go.dev/github.com/kuronosu/tela#Labels)
 lists them). A catalog message with the ID as its key translates it, and no
 component needs to be told:

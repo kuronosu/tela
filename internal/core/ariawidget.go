@@ -30,6 +30,8 @@ type ariaWidget struct {
 	autoComplete string // "" unset or none
 	setNumber    func(v float64)
 	errorMsg     *elemRef
+	selCan       semantics.Action // OnSelectItems
+	selDo        func(semantics.Action)
 }
 
 func ariaWidgetProp(name string, f func(w *ariaWidget)) Prop {

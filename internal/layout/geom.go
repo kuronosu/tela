@@ -69,13 +69,6 @@ func (o opt) or0() float32 { return o.unwrapOr(0) }
 // Option<f32> operand: an unset operand leaves o unchanged, an unset o
 // stays unset.
 
-func (o opt) maybeMin(b opt) opt {
-	if o.ok && b.ok {
-		return some(fmin(o.v, b.v))
-	}
-	return o
-}
-
 func (o opt) maybeMax(b opt) opt {
 	if o.ok && b.ok {
 		return some(fmax(o.v, b.v))
@@ -426,6 +419,9 @@ func (s availSize) withCross(dir FlexDirection, v AvailableSpace) availSize {
 	}
 	return s
 }
+
+// sub subtracts v from the definite axes.
+func (s availSize) sub(v size) availSize { return availSize{s.w.subF(v.w), s.h.subF(v.h)} }
 
 func (s availSize) opts() optSize { return optSize{s.w.opt(), s.h.opt()} }
 

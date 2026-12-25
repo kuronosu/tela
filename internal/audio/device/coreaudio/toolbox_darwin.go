@@ -48,17 +48,13 @@ var (
 	// The addresses that the procs call.
 	audioUnitRenderAddr, signalAddr uintptr
 
-	// On a Mac: the path of a process (libproc.h), and the process that TCC
-	// holds responsible for another one. The second is private, of
-	// libquarantine in libSystem: nil where it is not.
-	procPidPath    func(pid int32, buf *byte, size uint32) int32
-	responsiblePid func(pid int32) int32
-
 	ticks [2]uint32 // numer and denom of mach_timebase_info
 )
 
-// load loads the frameworks and the functions of the system, once (see
-// privacy_darwin.go for why it is not a sync.OnceValue variable).
+// load loads the frameworks and the functions of the system, once. What is made once in
+// this package is not a package-level sync.OnceValue variable, whose closure an init
+// makes: that would link the driver into every app that imports package audio, through
+// kit, also one that plays nothing.
 func load() error {
 	loaded.once.Do(func() { loaded.err = loadFrameworks() })
 	return loaded.err
@@ -147,6 +143,10 @@ func loadToolbox() {
 // toolbox is the part of the system that a Mac and a phone share.
 type toolbox struct{}
 
+// onPhone tells iOS, whose output unit (RemoteIO) is an AUHAL without a choice
+// of the device.
+const onPhone = runtime.GOOS == "ios"
+
 // osStatus is an OSStatus that is not 0: a number or four characters.
 type osStatus struct {
 	call string
@@ -173,18 +173,8 @@ func status(call string, code int32) error {
 
 // goString reads a string in a pool of its own: these threads have none.
 func goString(s darwin.ID) string {
-	defer pool()()
+	defer darwin.Pool()()
 	return darwin.GoString(s)
-}
-
-// pool opens an autorelease pool and returns what ends it, on the same thread.
-func pool() func() {
-	runtime.LockOSThread()
-	p := darwin.PoolPush()
-	return func() {
-		darwin.PoolPop(p)
-		runtime.UnlockOSThread()
-	}
 }
 
 func (toolbox) timeOf(host uint64) time.Time {

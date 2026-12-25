@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"os"
 	"strings"
 	"time"
 
@@ -28,8 +27,8 @@ import (
 // that draws into its targets. It belongs to the UI thread.
 type GPU struct {
 	dev gpu.Device
-	// own: Close closes the device (OpenGPU); otherwise it is the
-	// caller's (NewGPU).
+	// own: Close closes the device (the ones a Host opens); otherwise it
+	// is the caller's (NewGPU).
 	own bool
 	r   gpu.Renderer
 	// used: a frame was drawn since the last Trim, so the Renderer may
@@ -41,29 +40,6 @@ type GPU struct {
 	// tex imports the memory of the app's textures (gputexture.go), nil
 	// until it is asked for.
 	tex *gpuTextures
-}
-
-// OpenGPU opens the device ADR-281 chooses (the environment variable
-// TELA_GPU_DEVICE, else the first discrete device, else the first
-// integrated one). With TELA_VK_VALIDATE=1
-// the device runs under the API's validation layer, whose messages go to
-// log. It returns an error when the build has no GPU backend
-// (gpu.ErrUnavailable) or no device initializes: the caller then draws
-// with the CPU rasterizer.
-func OpenGPU(log func(msg string)) (*GPU, error) { return OpenGPUWith(gpu.Config{}, log) }
-
-// OpenGPUWith is OpenGPU with a choice of the device: the display server's
-// (cfg.DRM), and only a hardware one (cfg.HardwareOnly, which fails with
-// gpu.ErrSoftwareDevice).
-func OpenGPUWith(cfg gpu.Config, log func(msg string)) (*GPU, error) {
-	if os.Getenv("TELA_VK_VALIDATE") == "1" {
-		cfg.Validate, cfg.Log = true, log
-	}
-	dev, err := gpu.Open(cfg)
-	if err != nil {
-		return nil, err
-	}
-	return &GPU{dev: dev, own: true}, nil
 }
 
 // NewGPU returns the GPU renderer of a device the caller opened and
@@ -128,7 +104,7 @@ func (g *GPU) Trim(lists ...*gfx.DisplayList) {
 // Memory returns what the Renderer holds on the device (gpu.Memory).
 func (g *GPU) Memory() gpu.Memory { return g.r.Memory() }
 
-// Close releases the Renderer's memory and closes the device OpenGPU
+// Close releases the Renderer's memory and closes the device a Host
 // opened, with the targets of the surfaces that were not released.
 func (g *GPU) Close() {
 	if g.dev == nil {
@@ -242,23 +218,33 @@ func (s *GPUSurface) Direct() bool { return s.direct }
 // back.
 func (s *GPUSurface) Behind() bool { return s.behind }
 
-// Sync brings fb, the framebuffer of the surface's frames, to the frame
-// the target holds, when direct frames left it behind: the whole target is
+// Sync brings the pixels r of fb, the framebuffer of the surface's frames,
+// to the frame the target holds, when direct frames left it behind: they are
 // read back. For what reads a window's pixels once in a while (a drag
-// image). It does nothing when fb is current, and cannot do anything once
-// the target was released (Behind still reports true).
-func (s *GPUSurface) Sync(fb *image.RGBA) error {
+// image). The rest of fb stays behind, unless r is all of it. It does nothing
+// when fb is current, and cannot do anything once the target was released
+// (Behind still reports true).
+func (s *GPUSurface) Sync(fb *image.RGBA, r image.Rectangle) error {
 	if !s.behind || s.target == nil {
 		return nil
 	}
 	if fb.Rect != (image.Rectangle{Max: s.target.Size()}) {
 		return fmt.Errorf("gpu: a framebuffer of %v beside a target of %v", fb.Rect, s.target.Size())
 	}
-	if err := s.target.ReadPixels(fb, fb.Rect); err != nil {
+	needPixels(fb)
+	if err := s.target.ReadPixels(fb, r); err != nil {
 		return s.g.note(err)
 	}
-	s.behind = false
+	s.behind = !fb.Rect.In(r)
 	return nil
+}
+
+// needPixels gives fb its pixels when a window at rest gave them back
+// (Host.gpuTick), before they are written.
+func needPixels(fb *image.RGBA) {
+	if fb.Pix == nil {
+		fb.Pix = make([]byte, fb.Stride*fb.Rect.Dy())
+	}
 }
 
 // fit gives the surface a target of the given size: a new one, which
@@ -333,6 +319,10 @@ func (t *Tree) RasterizeFrameGPU(fb *image.RGBA, s *GPUSurface, r *raster.Render
 	}
 	var err error
 	s.Stats = GPUFrameStats{}
+	debug := hasDebug && t.dbg.flags != 0
+	if !s.direct || debug {
+		needPixels(fb)
+	}
 	draw := func(dst *image.RGBA, full bool) Damage {
 		d, e := t.rasterizeAppGPU(dst, s, full)
 		if e == nil {
@@ -343,10 +333,11 @@ func (t *Tree) RasterizeFrameGPU(fb *image.RGBA, s *GPUSurface, r *raster.Render
 		s.Release()
 		s.Stats.Fallback = true
 		s.behind = false // the CPU rasterizer draws the whole of dst
+		needPixels(dst)
 		return t.rasterizeApp(dst, r, true)
 	}
 	var d Damage
-	if !hasDebug || t.dbg.flags == 0 {
+	if !debug {
 		d = draw(fb, full)
 	} else {
 		// The overlays are drawn over the frame read back.

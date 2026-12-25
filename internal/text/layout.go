@@ -94,12 +94,16 @@ type Layout struct {
 
 	levels []uint8 // scratch of buildItems: the levels of one line's items
 
-	// Hyphenation (breaking.go): the x of each cluster on the line being
-	// broken, scratch hyphenation points, a scratch word without its
-	// placeholders and the rune of each of its runes, and the first and
-	// last rune of content plus one (zero until computed).
+	// Hyphenation (breaking.go): whether a style has a dictionary, the x of
+	// each cluster on the line being broken, scratch hyphenation points as
+	// clusters and as runes, a scratch word without its placeholders and the
+	// rune of each of its runes, and the first and last rune of content plus
+	// one (zero until computed).
+	hyphenates bool
+
 	scanX []float32
 	hpts  []int32
+	hlocs []int32
 	hword []rune
 	hat   []int32
 	cends [2]int32
@@ -149,13 +153,16 @@ const (
 // run is a shaping item: text of one face, direction, script and shaping
 // style, or a special item (inline box, tab, forced break).
 type run struct {
-	kind   runKind
-	level  uint8
-	face   *Face
-	size   float32
-	r0, r1 int32 // processed runes
-	c0, c1 int32 // clusters
-	box    int32 // inline box index for runBox
+	kind  runKind
+	level uint8
+	// isolate is one more than the lowest level of the isolate controls
+	// before the run (dropControls), or 0.
+	isolate uint8
+	face    *Face
+	size    float32
+	r0, r1  int32 // processed runes
+	c0, c1  int32 // clusters
+	box     int32 // inline box index for runBox
 	// lang is the language of the run's style (TextStyle.Language), the
 	// one shaping used; hyphenation and other language rules read it.
 	lang language.Language
@@ -245,6 +252,7 @@ const (
 	itemText itemKind = iota
 	itemBox
 	itemEllipsis
+	itemIsolate // the controls between two isolates, while the line is reordered
 )
 
 // itemData is a piece of a line at one bidi level: the visible clusters
@@ -344,6 +352,9 @@ func (l *Layout) resolveStyles() {
 		}
 		m := faceMetrics(si.face)
 		l.resolveMetrics(i)
+		if st.Decoration.FromFont {
+			st.Decoration.Thickness = float32(m.UnderlineThickness * si.size)
+		}
 		si.underline = float32(m.UnderlineOffset * si.size)
 		si.underlineThick = float32(m.UnderlineThickness * si.size)
 		si.strike = float32(m.StrikeoutOffset * si.size)
@@ -360,6 +371,7 @@ func (l *Layout) resolveStyles() {
 			si.lang = language.NewLanguage(st.Language)
 			if st.Hyphens == HyphensAuto {
 				si.hyph = l.coll.hyphenator(st.Language)
+				l.hyphenates = l.hyphenates || si.hyph != nil
 			}
 		}
 	}
@@ -436,11 +448,12 @@ func (l *Layout) SetScale(s float32) {
 // px, rounded to whole device pixels at the layout's scale: Blink scales
 // the font by the device scale factor and rounds its ascent, descent and
 // line gap to whole pixels (SkScalarRoundToScalar), and so does Parley at
-// scale 1.
+// scale 1. The product is Skia's, in single precision: 1.02 em of 75 px is
+// 76.5, which rounds up.
 func (l *Layout) qround(em, size float32) float32 {
-	k := float64(l.scale)
-	d := math.Round(float64(float64(em)*float64(size)) * k)
-	return float32(d / k)
+	px := float32(size * l.scale)
+	d := math.Round(float64(float32(em * px)))
+	return float32(d / float64(l.scale))
 }
 
 // lineSum returns the line height of line-height: normal from quantized

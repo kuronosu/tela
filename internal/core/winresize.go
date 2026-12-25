@@ -22,8 +22,9 @@ import (
 // (platform.InputMask) keeps it clickable, and the backends take input
 // over the handles' transparent pixels too (the outside of a rounded
 // corner, ADR-261). Content of the portal layers painted over the band (a
-// popover, a menu, a dialog) takes the press there instead: hitRegions
-// punches HitClient holes for it (portalHoles).
+// popover, a menu, a dialog) takes the press there instead, and so does
+// what takes the pointer in the root's content outside the element:
+// hitRegions punches HitClient holes for them (portalHoles, contentHoles).
 
 // Edge is a set of an element's sides, for ResizeEdges.
 type Edge uint8

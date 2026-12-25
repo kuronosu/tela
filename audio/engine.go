@@ -1,6 +1,7 @@
 package audio
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -27,6 +28,10 @@ import (
 // What the application asks for only changes what the track should do and
 // wakes them, so nothing of it waits. Both goroutines end when the track is
 // paused, or ended: nothing is left that runs.
+//
+// A Live source is open only while it plays: what stops it hangs up its
+// connection, whose reads end then, and what they gave last is dropped. Play
+// loads it again, as the first time.
 //
 // # Cuts
 //
@@ -61,14 +66,20 @@ type track struct {
 	helm   *system.Worker
 
 	// Of fill only.
-	dec *Decoder
-	at  int64 // the decoder's frame
-	buf []float32
+	dec  *Decoder
+	conn context.Context // what dec was opened with: ctx, or a part of it that hangup ends
+	at   int64           // the decoder's frame
+	// said are its tags, one value while they are the same, and told is its
+	// length.
+	said *Tags
+	told int64
+	buf  []float32
 
 	mu sync.Mutex
 
 	// What it should do.
 	play   bool
+	hangup func() // ends the connection of a Live, nil if there is none
 	loop   bool
 	closed bool // end, with the tail of what plays
 	killed bool // end now
@@ -87,7 +98,7 @@ type track struct {
 	format    pcm.Format
 	nowhere   bool  // it has no sound: it plays on no device (a silent video)
 	length    int64 // -1 if unknown
-	tags      Tags
+	tags      *Tags // those of what is heard, nil if unknown
 	ended     bool
 	err       error // it stopped for it
 	reload    bool  // and the source has to be opened again
@@ -126,14 +137,42 @@ type track struct {
 func newTrack(p *Player, sys *system.System, src Source) *track {
 	t := &track{p: p, sys: sys, src: src, seekTo: -1, length: -1}
 	t.ctx, t.cancel = context.WithCancel(context.Background())
+	t.conn = t.ctx
 	t.filler = sys.Worker(t.fill)
 	t.helm = sys.Worker(t.steer)
 	return t
 }
 
-func (t *track) streamed() bool { return t.src.kind == sourceStream }
+func (t *track) streamed() bool { return t.src.streamed() }
+
+func (t *track) live() bool { return t.src.kind == sourceLive }
+
+// dial makes the context of the next connection of a Live. t.mu is held.
+func (t *track) dial() {
+	if t.live() {
+		t.conn, t.hangup = context.WithCancel(t.ctx)
+	}
+}
+
+// halt stops the play, and ends the connection of a Live: a poke of fill closes
+// it. t.mu is held.
+func (t *track) halt() {
+	t.play = false
+	if t.hangup != nil {
+		t.hangup()
+		t.hangup = nil
+	}
+}
 
 // ---- What the player asks for ----
+
+// hungUp is after a halt that did not wake fill, which closes the connection of
+// a Live.
+func (t *track) hungUp() {
+	if t.live() {
+		t.filler.Poke()
+	}
+}
 
 // ask changes what the track should do, and wakes it.
 func (t *track) ask(change func()) {
@@ -156,13 +195,16 @@ func (t *track) setPlay(play bool) {
 		if t.play == play || t.closed {
 			return
 		}
-		t.play = play
 		if !play {
+			t.halt()
 			return
 		}
+		t.play = true
 		again := t.ended || t.atEnd()
 		t.ended = false
 		switch {
+		case t.live():
+			t.err, t.goal, t.reload = nil, 0, true
 		case t.err != nil:
 			t.err = nil
 			if !t.reload {
@@ -301,13 +343,14 @@ type status struct {
 	time, duration         float64
 	paused, ended, waiting bool
 	err                    error
+	tags                   *Tags
 }
 
 func (t *track) status() status {
 	s := status{time: t.seconds()}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	s.paused, s.ended, s.waiting, s.err = !t.play, t.ended, t.waiting(), t.err
+	s.paused, s.ended, s.waiting, s.err, s.tags = !t.play, t.ended, t.waiting(), t.err, t.tags
 	switch {
 	case !t.loaded:
 	case t.length < 0:
@@ -338,6 +381,9 @@ func (t *track) position() (frame int64, rate int, goal float64) {
 		case t.seekTo >= 0:
 			return t.seekTo, t.format.Rate, 0
 		case !t.running:
+			if t.cur != nil {
+				t.follow(t.cur.rd)
+			}
 			return t.hold, t.format.Rate, 0
 		}
 		out, cuts := t.out, t.cuts
@@ -350,7 +396,17 @@ func (t *track) position() (frame int64, rate int, goal float64) {
 		if !ok || pos < t.contentAt {
 			return t.hold, t.format.Rate, 0
 		}
-		return t.cur.media(t.heard(pos)), t.format.Rate, 0
+		f := t.heard(pos)
+		t.follow(f)
+		return t.cur.media(f), t.format.Rate, 0
+	}
+}
+
+// follow takes the tags of the frame of the ring that is heard, which a
+// chained stream changes as it goes. t.mu is held.
+func (t *track) follow(frame int64) {
+	if tags := t.cur.tagsAt(frame); tags != nil {
+		t.tags = tags
 	}
 }
 
@@ -372,10 +428,15 @@ func (t *track) fill() (stay bool) {
 			t.closeSource()
 			t.tellLoaded()
 			return false
+		case t.dec != nil && t.conn.Err() != nil: // hung up
+			t.mu.Unlock()
+			t.closeSource()
+			continue
 		case t.err != nil, t.src.IsZero():
 			t.mu.Unlock()
 			return false
 		case !t.loaded && (t.play || !t.streamed()):
+			t.dial()
 			t.mu.Unlock()
 			t.load()
 			continue
@@ -433,19 +494,28 @@ func (t *track) pastTime() time.Duration {
 // load opens the source.
 func (t *track) load() {
 	t.closeSource()
-	d, err := openSource(t.ctx, t.sys, t.src)
+	d, err := openSource(t.conn, t.sys, t.src)
 	defer t.tellLoaded()
 	if err != nil {
-		t.fail(err, true)
+		if t.conn.Err() == nil {
+			t.fail(err, true)
+		}
 		return
 	}
 	t.dec, t.at = d, 0
 	f := d.Format()
 	t.buf = make([]float32, chunk*f.Channels)
 	t.mu.Lock()
+	if t.conn.Err() != nil { // and Play may have asked for another since
+		t.mu.Unlock()
+		return
+	}
 	t.loaded = true
 	t.decodeErr = nil
-	t.format, t.length, t.tags = f, d.d.Length(), d.Tags()
+	tags := d.Tags()
+	t.said = &tags
+	t.told = d.d.Length()
+	t.format, t.length, t.tags = f, t.told, t.said
 	if n, ok := d.d.(interface{ Nowhere() bool }); ok {
 		t.nowhere = n.Nowhere()
 	}
@@ -453,9 +523,7 @@ func (t *track) load() {
 		t.goal = 0
 	}
 	t.seekGoal()
-	tags := t.tags
 	t.mu.Unlock()
-	t.p.publishTags(t, tags)
 	t.p.publish(t)
 	t.helm.Poke()
 }
@@ -495,6 +563,16 @@ func (t *track) seekSource(to int64) bool {
 func (t *track) decode(r *ring, n int) {
 	at := t.at
 	got, err := t.dec.read(t.buf[:n*t.format.Channels])
+	if t.conn.Err() != nil {
+		return
+	}
+	if n := t.dec.d.Length(); n != t.told { // a damaged file is not as long as it said
+		t.told = n
+		t.mu.Lock()
+		t.length = n
+		t.mu.Unlock()
+		t.p.publish(t)
+	}
 	if err == io.EOF && t.around(r) {
 		return
 	}
@@ -505,6 +583,9 @@ func (t *track) decode(r *ring, n int) {
 		return
 	}
 	before := r.ready()
+	if got > 0 {
+		r.tag(t.saying())
+	}
 	r.write(t.buf[:got*t.format.Channels])
 	if err != nil {
 		r.eof = true
@@ -519,6 +600,16 @@ func (t *track) decode(r *ring, n int) {
 	}
 }
 
+// saying returns the tags of what the decoder gave last.
+func (t *track) saying() *Tags {
+	tags := t.dec.Tags()
+	if s := t.said; s.Title != tags.Title || s.Artist != tags.Artist || s.Album != tags.Album || s.Track != tags.Track ||
+		!bytes.Equal(s.Cover, tags.Cover) {
+		t.said = &Tags{Title: tags.Title, Artist: tags.Artist, Album: tags.Album, Track: tags.Track, Cover: tags.Cover}
+	}
+	return t.said
+}
+
 // around goes on with the start of the sound after its end, if it loops.
 func (t *track) around(r *ring) bool {
 	t.mu.Lock()
@@ -531,7 +622,7 @@ func (t *track) around(r *ring) bool {
 		return loop // and fill seeks
 	}
 	t.closeSource()
-	d, err := openSource(t.ctx, t.sys, t.src)
+	d, err := openSource(t.conn, t.sys, t.src)
 	if err == nil && d.Format() != t.format {
 		d.Close()
 		err = fmt.Errorf("audio: %v came back in another format: play it again", t.src)
@@ -555,8 +646,10 @@ func (t *track) fail(err error, reload bool) {
 		t.mu.Unlock()
 		return
 	}
-	t.err, t.reload, t.play = err, reload, false
+	t.err, t.reload = err, reload
+	t.halt()
 	t.mu.Unlock()
+	t.hungUp()
 	t.helm.Poke()
 	t.p.publish(t)
 	t.p.tell(t, func(o *playerOptions) {
@@ -585,6 +678,7 @@ func (t *track) steer() (stay bool) {
 		sound := t.sounding()
 		ready := t.sought()
 		resume := ready || t.buffered()
+		stale := t.live() && !t.loaded // it plays what was before the pause
 		switch {
 		case out != nil && (t.outErr != nil || t.killed):
 			err := t.outErr
@@ -603,7 +697,7 @@ func (t *track) steer() (stay bool) {
 			t.mu.Unlock()
 			return true
 
-		case t.running && (t.on && (!sound || ready) || !t.on && sound && resume):
+		case t.running && (t.on && (!sound || ready || stale) || !t.on && sound && resume):
 			t.mu.Unlock()
 			t.cut()
 			continue
@@ -764,7 +858,7 @@ func (t *track) openDevice(cfg device.Config) (device.Stream, error) {
 func (t *track) title() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.tags.Title != "" {
+	if t.tags != nil && t.tags.Title != "" {
 		return t.tags.Title
 	}
 	name, _ := t.p.owner.App()
@@ -911,7 +1005,7 @@ func (t *track) begin(after int64) {
 	t.cuts++
 	t.gain = t.level()
 	t.fade = 0
-	if t.hold == 0 {
+	if t.hold == 0 && !t.live() { // which is joined in its middle
 		t.fade = 1 // the sound starts as it does
 	}
 }
@@ -929,11 +1023,13 @@ func (t *track) finish() {
 		t.helm.Poke()
 		return
 	}
-	t.play, t.ended = false, true
+	t.halt()
+	t.ended = true
 	if t.length != t.hold {
 		t.length = t.hold // known now, or not what its header said
 	}
 	t.mu.Unlock()
+	t.hungUp()
 	t.p.publish(t)
 	t.p.tell(t, func(o *playerOptions) {
 		if o.onEnded != nil {

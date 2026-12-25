@@ -14,7 +14,7 @@ import (
 func TestHeadInTheApp(t *testing.T) {
 	app := telatest.MountApp(t, tela.App{Title: "Shop", Root: router.Router{Children: Div(
 		web.Head{Description: "All of it"},
-		router.Link{To: "/tea", Children: Text("Tea")}, router.Link{To: "/", Children: Text("Home")},
+		router.Link{To: "/tea", Text: "Tea"}, router.Link{To: "/", Text: "Home"},
 		router.Routes(
 			router.Route{Path: "/"},
 			router.Route{Path: "/tea", Element: tela.C(func() tela.Node {

@@ -6,9 +6,11 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/assoc"
@@ -69,60 +71,105 @@ func TestToastAUMID(t *testing.T) {
 	}
 }
 
+// awkwardLinks are links Notify takes whose characters the arguments, the XML
+// or a command line could trip over.
+var awkwardLinks = []string{
+	"notes:open?id=3",
+	`notes:open?title="a & b" <c>'d'&x=1;y=2`,
+	"notes:open?id=1&action=other&tela-notification=9&run=x",
+	"notes:añadir/日本語/🙂 -flag --x",
+	"notes:open?q=100%25%zz%00+1+%20#frag",
+	`notes:C:\Users\a b\"x" ^%PATH%^`,
+	"notes:" + strings.Repeat("é", 253), // the longest
+}
+
 func TestToastArguments(t *testing.T) {
 	run := toastRun(time.Unix(1763337600, 5))
-	for _, tc := range []struct {
-		id          platform.NotificationID
-		run, action string
-		want        string
-	}{
-		{3, "", "", "tela-notification=3"},
-		{3, "", "save", "tela-notification=3&action=save"},
-		{3, run, "", "tela-notification=3&run=" + run},
-		{3, run, "save", "tela-notification=3&run=" + run + "&action=save"},
-		{4294967295, "a b", "a&b=c d", "tela-notification=4294967295&run=a+b&action=a%26b%3Dc+d"},
-	} {
-		got := toastArguments(tc.id, tc.run, tc.action)
-		if got != tc.want {
-			t.Errorf("toastArguments(%d, %q, %q) = %q, want %q", tc.id, tc.run, tc.action, got, tc.want)
+	type tcase struct {
+		toastArgs
+		want string // "" to check only the way back
+	}
+	tests := []tcase{
+		{toastArgs{3, "", "", ""}, "tela-notification=3"},
+		{toastArgs{3, "", "save", ""}, "tela-notification=3&action=save"},
+		{toastArgs{3, run, "", ""}, "tela-notification=3&run=" + run},
+		{toastArgs{3, run, "save", ""}, "tela-notification=3&run=" + run + "&action=save"},
+		{toastArgs{3, run, "", "notes:open?id=3"}, "tela-notification=3&run=" + run + "&open=notes%3Aopen%3Fid%3D3"},
+		{toastArgs{4294967295, "a b", "a&b=c d", ""}, "tela-notification=4294967295&run=a+b&action=a%26b%3Dc+d"},
+	}
+	for _, l := range awkwardLinks {
+		tests = append(tests, tcase{toastArgs{3, run, "", l}, ""}, tcase{toastArgs{3, run, "save", l}, ""})
+	}
+	for _, tc := range tests {
+		got := toastArguments(tc.id, tc.run, tc.action, tc.open)
+		if tc.want != "" && got != tc.want {
+			t.Errorf("toastArguments(%+v) = %q, want %q", tc.toastArgs, got, tc.want)
 		}
-		id, r, action, ok := parseToastArguments(got)
-		if !ok || id != tc.id || r != tc.run || action != tc.action {
-			t.Errorf("parseToastArguments(%q) = %d, %q, %q, %v", got, id, r, action, ok)
+		if strings.ContainsFunc(got, func(r rune) bool { return r <= ' ' || r >= 0x7F || strings.ContainsRune(`"'<>\`, r) }) {
+			t.Errorf("toastArguments(%+v) = %q is not plain ASCII", tc.toastArgs, got)
+		}
+		if a, ok := parseToastArguments(got); !ok || a != tc.toastArgs {
+			t.Errorf("parseToastArguments(%q) = %+v, %v; want %+v", got, a, ok, tc.toastArgs)
 		}
 	}
 	for _, s := range []string{"", "default", "action=x", "run=x", "tela-notification=0", "tela-notification=x", "tela-notification=1;%zz"} {
-		if _, _, _, ok := parseToastArguments(s); ok {
+		if _, ok := parseToastArguments(s); ok {
 			t.Errorf("parseToastArguments(%q) ok, want refused", s)
 		}
 	}
 }
 
 // TestActivationEvent maps the arguments a COM activation brings: a toast
-// of this run is reported as its delegate would (not Earlier, thisRun so
-// the caller reports it once), any other run's, or arguments without a
-// run (an earlier Tela), as Earlier.
+// of this run is reported as its delegate would (its ID back, so the caller
+// reports it once), any other run's, or arguments without a run (an earlier
+// Tela), as the launch of its link, or as Earlier without a link Notify
+// would take or while the process that showed it runs.
 func TestActivationEvent(t *testing.T) {
 	now, before := toastRun(time.Unix(1763337600, 0)), toastRun(time.Unix(1763337000, 0))
-	type out struct {
-		ev          platform.NotificationEvent
-		thisRun, ok bool
+	const alive = "alive"
+	click := func(id platform.NotificationID, action string, earlier bool) platform.NotificationEvent {
+		ev := platform.NotificationEvent{ID: id, Action: action, Earlier: earlier}
+		if action != "" {
+			ev.Kind = platform.NotificationActionInvoked
+		}
+		return ev
 	}
-	for _, tc := range []struct {
+	dir, _ := os.Getwd()
+	launch := func(link string, start bool) platform.LaunchEvent {
+		return platform.LaunchEvent{Launch: platform.Launch{Args: []string{link}, Dir: dir}, Source: platform.LaunchNotification, AtStart: start}
+	}
+	type tcase struct {
 		name, args string
-		want       out
-	}{
-		{"this run's body", toastArguments(2, now, ""), out{platform.NotificationEvent{ID: 2, Kind: platform.NotificationActivated}, true, true}},
-		{"this run's button", toastArguments(2, now, "1"), out{platform.NotificationEvent{ID: 2, Kind: platform.NotificationActionInvoked, Action: "1"}, true, true}},
-		{"earlier body", toastArguments(2, before, ""), out{platform.NotificationEvent{ID: 2, Kind: platform.NotificationActivated, Earlier: true}, false, true}},
-		{"earlier button", toastArguments(5, before, "save"), out{platform.NotificationEvent{ID: 5, Kind: platform.NotificationActionInvoked, Action: "save", Earlier: true}, false, true}},
-		{"no run", toastArguments(2, "", ""), out{platform.NotificationEvent{ID: 2, Kind: platform.NotificationActivated, Earlier: true}, false, true}},
-		{"foreign", "something", out{}},
-		{"empty", "", out{}},
-	} {
-		ev, thisRun, ok := activationEvent(tc.args, now)
-		if got := (out{ev, thisRun, ok}); got != tc.want {
-			t.Errorf("%s: activationEvent(%q) = %+v, want %+v", tc.name, tc.args, got, tc.want)
+		started    bool
+		want       platform.Event
+		note       platform.NotificationID
+	}
+	tests := []tcase{
+		{"this run's body", toastArguments(2, now, "", "n1:x"), false, click(2, "", false), 2},
+		{"this run's button", toastArguments(2, now, "1", "n1:x"), true, click(2, "1", false), 2},
+		{"earlier body", toastArguments(2, before, "", ""), false, click(2, "", true), 0},
+		{"earlier button", toastArguments(5, before, "save", ""), true, click(5, "save", true), 0},
+		{"no run", toastArguments(2, "", "", ""), false, click(2, "", true), 0},
+		{"another process's that runs", toastArguments(2, alive, "", "n1:x"), false, click(2, "", true), 0},
+		{"a link too long", toastArguments(2, before, "", "n1:"+strings.Repeat("x", 510)), false, click(2, "", true), 0},
+		{"a control character", toastArguments(2, before, "", "n1:a\nb"), false, click(2, "", true), 0},
+		{"a NUL", toastArguments(2, before, "", "n1:a\x00b"), false, click(2, "", true), 0},
+		{"not UTF-8", toastArguments(2, before, "", "n1:\xff"), false, click(2, "", true), 0},
+		{"a flag", toastArguments(2, before, "", "--delete-all"), false, click(2, "", true), 0},
+		{"a path", toastArguments(2, before, "", `C:\x.exe`), false, click(2, "", true), 0},
+		{"a file", toastArguments(2, before, "", "file:///C:/x.exe"), false, click(2, "", true), 0},
+		{"foreign", "something", false, nil, 0},
+		{"empty", "", false, nil, 0},
+	}
+	for _, l := range awkwardLinks {
+		tests = append(tests,
+			tcase{"link of the body", toastArguments(2, before, "", l), false, launch(l, false), 0},
+			tcase{"link of a button, at the start", toastArguments(2, before, "1", l), true, launch(l, true), 0})
+	}
+	for _, tc := range tests {
+		ev, note := activationEvent(tc.args, now, tc.started, func(run string) bool { return run == alive })
+		if !reflect.DeepEqual(ev, tc.want) || note != tc.note {
+			t.Errorf("%s: activationEvent(%q) = %+v, %d; want %+v, %d", tc.name, tc.args, ev, note, tc.want, tc.note)
 		}
 	}
 }
@@ -234,7 +281,7 @@ func TestToastXML(t *testing.T) {
 		t.Errorf("images = %+v", d.Binding.Images)
 	}
 	if len(d.Actions) != 2 || d.Actions[0].Content != "Open & see" || d.Actions[0].Arguments != "tela-notification=7&run=kx3j9a&action=open" ||
-		d.Actions[1].Content != "x&y" || d.Actions[1].Arguments != toastArguments(7, "kx3j9a", "x&y") {
+		d.Actions[1].Content != "x&y" || d.Actions[1].Arguments != toastArguments(7, "kx3j9a", "x&y", "") {
 		t.Errorf("actions = %+v", d.Actions)
 	}
 
@@ -252,12 +299,67 @@ func TestToastXML(t *testing.T) {
 		}
 	}
 
+	// The links survive the attributes of the XML.
+	for _, l := range awkwardLinks {
+		d := parseToast(t, toastContent{ID: 7, Run: "r", Title: "t", Open: l, Actions: []platform.NotificationAction{{ID: "a", Label: "A", Open: l}}}.xml())
+		if len(d.Actions) != 1 {
+			t.Fatalf("link %q: actions %+v", l, d.Actions)
+		}
+		body, ok1 := parseToastArguments(d.Launch)
+		button, ok2 := parseToastArguments(d.Actions[0].Arguments)
+		if !ok1 || !ok2 || body != (toastArgs{7, "r", "", l}) || button != (toastArgs{7, "r", "a", l}) {
+			t.Errorf("link %q came back as %+v and %+v", l, body, button)
+		}
+	}
+
 	var many []platform.NotificationAction
 	for _, id := range []string{"a", "b", "c", "d", "e", "f", "g"} {
 		many = append(many, platform.NotificationAction{ID: id, Label: id})
 	}
 	if d := parseToast(t, toastContent{ID: 1, Title: "t", Actions: many}.xml()); len(d.Actions) != maxToastActions {
 		t.Errorf("%d actions in the XML, want %d", len(d.Actions), maxToastActions)
+	}
+}
+
+// TestToastLongText: a long text does not make a toast that Windows refuses, for
+// its buttons and links would go with it, and is cut between characters.
+func TestToastLongText(t *testing.T) {
+	for _, tc := range []struct {
+		s, want string
+	}{
+		{"", ""}, {"abcd", "abcd"}, {"abcde", "abc…"}, {"🎉🎉🎉🎉", "🎉🎉🎉🎉"}, {"🎉🎉🎉🎉🎉", "🎉🎉🎉…"},
+		{`"&<>"`, `"&<…`}, {"a\xffbcde", "a\xffb…"},
+	} {
+		if got := toastText(tc.s, 4); got != tc.want {
+			t.Errorf("toastText(%q, 4) = %q, want %q", tc.s, got, tc.want)
+		}
+	}
+	// The most that a notification can carry besides its texts: a link of the
+	// longest for the toast and each button, percent-encoded.
+	link := "notes:" + strings.Repeat("é", 253)
+	if err := platform.CheckNotificationLink(link); err != nil {
+		t.Fatal(err)
+	}
+	full := toastContent{ID: 4_000_000_000, Run: toastRun(time.Now()), Open: link}
+	for i := range maxToastActions {
+		full.Actions = append(full.Actions, platform.NotificationAction{ID: string(rune('1' + i)), Label: "A button", Open: link})
+	}
+	for _, r := range []string{"a", "あ", "🎉", `"`, "\n", "\x00"} {
+		c := toastContent{ID: 1, Title: strings.Repeat(r, 50_000), Body: strings.Repeat(r, 50_000), Open: "notes:open?id=1",
+			Actions: []platform.NotificationAction{{ID: "1", Label: "Open", Open: "notes:open?id=1"}, {ID: "2", Label: "Later"}}}
+		s := c.xml()
+		d := parseToast(t, s)
+		if len(s) > 5000 { // what Microsoft documents
+			t.Errorf("a toast full of %q takes %d bytes", r, len(s))
+		}
+		if a, ok := parseToastArguments(d.Launch); !ok || a.open != c.Open || len(d.Actions) != 2 || len(d.Binding.Texts) != 2 ||
+			utf8.RuneCountInString(d.Binding.Texts[0]) != maxToastTitle || utf8.RuneCountInString(d.Binding.Texts[1]) != maxToastBody {
+			t.Errorf("a toast full of %q lost something: %s", r, s)
+		}
+		c.Open, c.Actions = full.Open, full.Actions
+		if s := c.xml(); r != `"` && r != "\n" && len(s) > 12_000 { // what Windows 11 shows
+			t.Errorf("a toast full of %q with the longest links takes %d bytes", r, len(s))
+		}
 	}
 }
 

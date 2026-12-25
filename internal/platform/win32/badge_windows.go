@@ -18,6 +18,8 @@ import (
 //     when its window shows, and again when Explorer restarts: the task bar says
 //     so with TaskbarButtonCreated, and until then has nowhere to put it. That
 //     covers the windows opened later too.
+//   - Size. The picture is as large as a small icon at the DPI of the primary
+//     monitor, as the tray's are, and is drawn again when that changes.
 //   - Threads. The call goes to Explorer, which may be slow to take it, so a
 //     goroutine makes it in an apartment of its own, as Chromium does
 //     (taskbar_decorator_win.cc). It ends when nothing is left to send.
@@ -41,7 +43,8 @@ const (
 
 // badge is the app's number.
 type badge struct {
-	n int // UI thread
+	n    int // UI thread, side too
+	side int // of the pictures last asked for
 
 	mu      sync.Mutex
 	waiting map[uintptr]int // the number to send, by window
@@ -66,6 +69,7 @@ func (d desktop) SetBadge(app platform.HandlerApp, n int) error {
 		}
 		g = &badge{waiting: map[uintptr]int{}}
 		desk.badge, desk.badgeButton = g, g.button
+		desk.badgeDisplay = func() { g.display(d.b, smallIconSide()) }
 		m, _, _ := procRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(utf16("TaskbarButtonCreated"))))
 		desk.badgeMessage = uint32(m)
 		// To an elevated process Explorer's message comes only if it lets it in.
@@ -75,12 +79,25 @@ func (d desktop) SetBadge(app platform.HandlerApp, n int) error {
 		}
 	}
 	if g.n != n {
-		g.n = n
+		g.n, g.side = n, smallIconSide()
 		for _, w := range d.b.loop.Windows() {
 			g.send(w)
 		}
 	}
 	return nil
+}
+
+// display handles a change of the monitors or of the settings, of which every
+// window hears: the first one that finds another size of the small icons has
+// the pictures drawn again.
+func (g *badge) display(b *Backend, side int) {
+	if g.n == 0 || side == g.side {
+		return
+	}
+	g.side = side
+	for _, w := range b.loop.Windows() {
+		g.send(w)
+	}
 }
 
 // button handles TaskbarButtonCreated: w has a new button, with nothing on it.
@@ -129,12 +146,12 @@ func (g *badge) sendAll() error {
 			err = hresultError("ITaskbarList.HrInit", hr)
 		}
 	}
-	side := smallIconSide()
 	for {
 		windows := g.take(err)
 		if windows == nil {
 			return err
 		}
+		side := smallIconSide()
 		for hwnd, n := range windows {
 			// Errors are for a window that closed, or has no button yet.
 			if n == 0 {

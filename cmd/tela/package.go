@@ -136,9 +136,10 @@ remove the versions no running instance uses. It takes the options
 --appimage-extract, --appimage-offset, --appimage-help and the like.
 
 The same inputs give the same bytes (the flatpak bundle and the dmg excepted,
-which flatpak and hdiutil write): every time in the packages is SOURCE_DATE_EPOCH when it is
-set, else the time of the commit the go command stamped into the program,
-else 1980-01-01; entries are sorted, owned by root, with fixed modes.
+which flatpak and hdiutil write): every time in the packages is
+SOURCE_DATE_EPOCH when it is set, else the time of the commit the go command
+stamped into the program, else 1980-01-01; entries are sorted, owned by root,
+with fixed modes.
 
 Signing: Linux packages have no signing tool to run, so -sign does nothing
 there and says so. For Windows targets on Windows, -sign runs signtool (from
@@ -147,9 +148,10 @@ MSIX: "signtool sign /fd SHA256 /tr <-timestamp-url> /td SHA256" with the
 certificate of -cert-file (a .pfx; its password in -cert-password-file) or
 -cert-sha1 (a thumbprint in the certificate store), else the best one in the
 store (/a). Elsewhere signtool is not available, which tela says: sign with
--sign-cmd and a signer that runs there, such as jsign. -sign-cmd runs a command on each package file (and on
-Windows on each program before it is packaged): every argument {} is replaced
-by the file's path, else the path is added at the end:
+-sign-cmd and a signer that runs there, such as jsign. -sign-cmd runs a
+command on each package file (and on Windows on each program before it is
+packaged): every argument {} is replaced by the file's path, else the path is
+added at the end:
 
 	tela package -sign-cmd "gpg --detach-sign --armor" .
 

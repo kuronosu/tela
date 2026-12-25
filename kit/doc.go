@@ -9,7 +9,7 @@
 // Every component is a struct component: its props
 // are the fields of the struct, and Build returns its element.
 //
-//	kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Children: h.Text("Save")}
+//	kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Text: "Save"}
 //
 // Every component has the same few fields, with the same meaning:
 //
@@ -20,13 +20,15 @@
 //   - Props is a tela.Child with more props for the root element, such as
 //     h.Key, h.TestID or h.OnMouseEnter(...). It takes one value: merge
 //     several with tela.MergeProps(h.TestID("save"), h.OnMouseEnter(warm)).
-//   - Children is a tela.Component, the content of the component. A
-//     component with several parts has a slot for each as a tela.Component
-//     field (kit.Card has Title, Description, Action, Children and Footer);
-//     nil leaves a slot out. A slot that is only text for assistive
-//     technologies, such as a Field's Label, Description and Error, is a
-//     string. The Class of a part is named after it: HeaderClass,
-//     FooterClass.
+//   - Text is the label of a Button, Badge, Toggle, Label or Tooltip, and
+//     Children (Content in a Tooltip) is the content as a tela.Component; in
+//     those it is drawn in place of Text.
+//   - A component with several parts has a tela.Component field for each
+//     (kit.Card has Action, Children and Footer); nil leaves it out. A part
+//     that is nearly always text is a string (Title, Description, a Field's
+//     Label and Error), with a second field for a component in its place:
+//     TitleContent, DescriptionContent. The Class of a part is named after
+//     it: HeaderClass, FooterClass.
 //   - Behavior fields are named after the HTML or React prop they stand for:
 //     Disabled, OnClick, Type, Placeholder, Name, ID, ReadOnly, AutoFocus,
 //     MaxLength. Variant and Size choose among the looks of the recipe.
@@ -55,13 +57,21 @@
 // holds a choice among keys takes Value *K, DefaultValue *K and OnValueChange
 // func(K).
 //
+// Bind is the value and its change in one field, a [tela.Binding]: a
+// *tela.Value, or one field of the struct in a Value ([tela.Value.Field]).
+// What opens and closes has BindOpen, and the checkbox item of a menu
+// BindChecked:
+//
+//	open := tela.UseValue(false)
+//	kit.Dialog{BindOpen: open, Title: "Welcome"}
+//
 // A DefaultValue is a pointer when the zero value of its type is a valid
 // value, so that "no default" and "the zero value" differ: a choice among
 // keys (the int 0 can be a tab), a slider (0 can be where it starts) and a
 // color (the zero Color is transparent black) take new(...) of the value
 // (kit.Tabs[int]{DefaultValue: new(0)}), and nil leaves the choice to the
 // component. Where the zero value means "none" it stays a value: a string,
-// an aria.Date, an aria.DateRange.
+// an aria.Date, an aria.DateRange. So it does in a [NumberInput].
 //
 // # Customization, in three levels
 //
@@ -71,8 +81,10 @@
 //
 //	theme := kit.Theme()
 //	theme.Colors["primary"] = tela.SchemeColor{Light: tela.Hex("#4f46e5"), Dark: tela.Hex("#818cf8")}
-//	tela.Main(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme,
-//	    RootClass: "bg-background text-foreground"})
+//	tela.Main(kit.App(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme}))
+//
+// [App] gives a window the theme, when it has none, and its background and
+// text color.
 //
 // 2. Recipes. The whole look of a component is data: a [Style] has one
 // struct of class strings per component (ButtonStyle, CardStyle...), with a
@@ -96,20 +108,20 @@
 // 3. Per instance. Class, the Class of a part, Props and the icon slots
 // change one component:
 //
-//	kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, Title: h.Text("Billing")}
+//	kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, Title: "Billing"}
 //
 // # What is there
 //
 // Button, Badge, Alert, Card, Avatar, AvatarGroup, Label, Input, Textarea,
-// Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and Toaster; the overlays Dialog, AlertDialog,
-// Popover and Tooltip; the menus DropdownMenu, Menubar and ContextMenu; and
-// the controls that choose: Checkbox, Switch,
-// RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and
-// Progress; and the dates: Calendar, RangeCalendar, DatePicker and
+// NumberInput, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and
+// Toaster; the overlays Dialog, AlertDialog, Popover and Tooltip; the menus
+// DropdownMenu, Menubar and ContextMenu; the controls that choose: Checkbox,
+// Switch, RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and
+// Progress; the dates: Calendar, RangeCalendar, DatePicker and
 // DateRangePicker; [Markdown] and [Video]; and the [TitleBar] and
-// [WindowControls] of a frameless
-// window (below). A [ColorPicker] chooses a [tela.Color] with an area for the
-// saturation and brightness, a hue slider, an optional alpha slider, a hex
+// [WindowControls] of a frameless window (below). [UseForm] checks what the
+// user writes in them. A [ColorPicker] chooses a [tela.Color] with an area for
+// the saturation and brightness, a hue slider, an optional alpha slider, a hex
 // field and optional swatches; a [ColorInput] is the same behind a button
 // that shows the color (the look of both is the kit's own, shadcn/ui has
 // no color picker):
@@ -125,9 +137,9 @@
 // Caption; an [Avatar] a Name and a Color (AvatarAuto picks one from the
 // name), and an [AvatarGroup] overlaps a row of them with a "+N":
 //
-//	kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: h.Text("Payment failed"),
-//	    Description: h.Text("Your card was declined.")}
-//	kit.Button{Type: "submit", Loading: saving, Children: h.Text("Save")}
+//	kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: "Payment failed",
+//	    Description: "Your card was declined."}
+//	kit.Button{Type: "submit", Loading: saving, Text: "Save"}
 //	kit.Input{Icon: lucide.Search, Placeholder: "Search...", Class: "max-w-sm"}
 //	kit.AvatarGroup{Max: 3, Avatars: []kit.Avatar{{Name: "Mei Tanaka", Color: kit.AvatarAuto}, {Name: "Ada Lovelace", Color: kit.AvatarAuto}}}
 //
@@ -156,8 +168,8 @@
 // A [Field] is the usual way to put a label, a control, help text
 // and an error together: it ties them with an id, so the label names the
 // control and clicking it focuses the control, and the control is described
-// by the error or the help text. Input, Textarea, Select, DatePicker,
-// DateRangePicker, ColorInput, Checkbox and Switch take the field's id; a
+// by the error or the help text. Input, Textarea, NumberInput, Select,
+// DatePicker, DateRangePicker, ColorInput, Checkbox and Switch take the field's id; a
 // ColorPicker gives it to its hex field.
 //
 //	kit.Field{Label: "Email", Description: "We never share it.", Error: errs.Email,
@@ -187,7 +199,7 @@
 // outline while it is maximized.
 //
 //	kit.TitleBar{
-//	    Title:    h.Text("Notes"),
+//	    Title:    "Notes",
 //	    Leading:  kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Menu, AriaLabel: "Menu"},
 //	    Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Settings, AriaLabel: "Settings"},
 //	}
@@ -223,15 +235,15 @@
 // A [Dialog], [AlertDialog], [Popover] and [Tooltip] draw in a Portal over
 // the window, exist only while they are open (so what is inside them starts
 // afresh each time) and enter and leave with a transition. Each has a
-// Trigger slot, the element that opens it, and the Open (*bool),
+// Trigger slot, the element that opens it, BindOpen, and the Open (*bool),
 // DefaultOpen and OnOpenChange of the controlled and uncontrolled rule.
 //
 //	kit.Dialog{
-//	    Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Edit profile")},
-//	    Title:       h.Text("Edit profile"),
-//	    Description: h.Text("Make changes to your profile here."),
+//	    Trigger:     kit.Button{Variant: kit.Outline, Text: "Edit profile"},
+//	    Title:       "Edit profile",
+//	    Description: "Make changes to your profile here.",
 //	    Children:    form,
-//	    Footer:      kit.Button{Children: h.Text("Save changes")},
+//	    Footer:      kit.Button{Text: "Save changes"},
 //	}
 //
 // One rule makes every trigger slot of the kit work, Radix's asChild: the
@@ -249,7 +261,7 @@
 //	    Trigger: kit.TriggerFunc(func(p tela.Prop) tela.Node {
 //	        return h.Button(p, h.Class("rounded-full"), h.Text("Docs"))
 //	    }),
-//	    Content: h.Text("Open the manual"),
+//	    Text: "Open the manual",
 //	}
 //
 // A dialog is modal: the page is inert, Tab stays inside, Escape and a press
@@ -274,7 +286,7 @@
 // with it, from a handler or from any goroutine (the handle is comparable and
 // every method is safe to call from any goroutine; there is no global):
 //
-//	tela.Main(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}})
+//	tela.Main(kit.App(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}}))
 //
 //	toast := kit.UseToast()
 //	id := toast.Loading("Uploading…")
@@ -291,7 +303,7 @@
 // a Key, and the menu's OnSelect reports the key of a plain item:
 //
 //	kit.DropdownMenu[string]{
-//	    Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Account")},
+//	    Trigger: kit.Button{Variant: kit.Outline, Text: "Account"},
 //	    Align:   "start",
 //	    Items: []kit.MenuItem[string]{
 //	        {Kind: kit.MenuLabel, Label: "My account"},

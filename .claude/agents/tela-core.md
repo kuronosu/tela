@@ -29,14 +29,14 @@ You implement one well-scoped task in Tela, a pure-Go desktop UI framework.
 
 ## Before finishing
 
-Run the gate (ADR-290: fmt, vet for every system, the Linux build, staticcheck, `tela lint`, `go test -short`), then the full tests of the packages you changed:
+Run only what your change needs (ADR-405): the tests of the packages you changed and of those it can break, once, one command at a time, then the gate without its tests:
 
 ```bash
-CGO_ENABLED=0 go run ./internal/gate
-CGO_ENABLED=0 go test ./<package you changed>/...
+CGO_ENABLED=0 nice -n 19 go test -p 2 ./<package you changed>
+CGO_ENABLED=0 nice -n 19 go run ./internal/gate -skip test
 ```
 
-Both must pass. Look at every golden the gate lists as changed. If a fix fails three times, stop and report it (AGENTS.md, "Three attempts per failure").
+Both must pass. While you work, use `-run` with the names of the tests. Never run `./...`, nor the gate's `test` step. If your brief gives other limits, they win. Look at every golden the gate lists as changed. If a fix fails three times, stop and report it (AGENTS.md, "Three attempts per failure").
 
 If you touched rendering, render a snapshot/golden and look at the image. If you touched a windowed backend, say whether you could run it, and on which compositor/OS.
 

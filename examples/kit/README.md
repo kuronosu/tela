@@ -34,9 +34,9 @@ whole.
 
 | Topic | How the gallery does it | Where |
 |---|---|---|
-| Each component | A realistic composition for each variant and state | `pieces.go`, `basic.go`, `fields.go`, `forms.go`, `choice.go`, `toggles.go`, `controls.go`, `overlays.go`, `menus.go`, `dates.go`, `color.go`, `tables.go`, `tooltip.go`, `markdown.go`, `window.go` |
+| Each component | A realistic composition for each variant and state, built from the captioned stages of `demo.go` | a file for each component or group: `button.go`, `fields.go`, `menus.go`, `dates.go`... |
 | Restyling every component | `kit.StyleProvider` with `kit.DefaultStyle()` plus edits of class strings: the "Rounded" style, without copying any source | `styles.go` |
-| Navigation | A vertical `kit.Tabs` as the sidebar (one tab stop, arrows select) and package `router`: each page has a path, back works, and in a browser each has its address and title. Below 768 px the pages move to a menu | `gallery.go`, `pages.go` |
+| Navigation | A vertical `kit.Tabs` as the sidebar (one tab stop, arrows select) and package `router`: each page has a path, back works, and in a browser each has its address and title. Below 768 px the pages move to a menu | `gallery.go` (the window), `pages.go` (the list of pages and their paths) |
 | Dark mode | `tela.SetColorScheme`; with theme tokens no `dark:` class is needed | `gallery.go` |
 | Translation and right to left | `i18n.Provider` with embedded ICU catalogs (`locales/`), the root's direction from the locale, and kit's own English defaults replaced through its fields | `i18n.go`, `intl.go` |
 

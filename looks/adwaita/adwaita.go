@@ -31,7 +31,7 @@ func Look() looks.Look {
 		Style: &style,
 		Regions: looks.Regions{
 			Window:            "text-[15px] leading-5",
-			Toolbar:           "flex h-[47px] items-center gap-1.5 border-b border-border bg-toolbar pr-1.5",
+			Toolbar:           "flex h-[2.9375rem] items-center gap-1.5 border-b border-border bg-toolbar pr-1.5",
 			ToolbarLead:       "flex h-full w-[240px] shrink-0 items-center justify-between border-r border-border px-1.5",
 			ToolbarGroup:      "flex items-center gap-px overflow-hidden rounded-lg bg-foreground/7",
 			ToolbarEnd:        "flex shrink-0 items-center gap-0.5",
@@ -105,6 +105,10 @@ func Style() kit.Style {
 	s.Input.Root = "h-[34px] w-full min-w-0 rounded-lg bg-foreground/7 pr-3 pl-9 " + fs + " outline-none " +
 		"placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground " +
 		"focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
+
+	base.NumberInput(&s, "h-[34px] rounded-lg bg-foreground/7 "+fs+" focus-within:ring-2 focus-within:ring-primary",
+		"hover:bg-foreground/7 active:bg-foreground/14", "var(--radius-lg)")
+	s.NumberInput.Invalid = "ring-2 ring-destructive focus-within:ring-destructive" // no border, as the select
 
 	s.Select.Root = "flex w-full items-center justify-between gap-2 rounded-lg bg-foreground/7 px-3 " + fs + " whitespace-nowrap outline-none " +
 		"focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-2 aria-invalid:ring-destructive"

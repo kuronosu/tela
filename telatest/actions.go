@@ -182,9 +182,17 @@ func (a *App) pointer(act platform.PointerAction, p platform.Point, button platf
 	a.settleAfter()
 }
 
-// moveTo moves the pointer, unless it is already there.
+// moveTo moves the pointer, unless it is already there. A locked mouse stays
+// where it is, and its events go to the element that has it.
 func (a *App) moveTo(p platform.Point) {
 	a.tb.Helper()
+	if locked, in := a.tree.LockedAt(p.X, p.Y); locked {
+		if !in {
+			a.fatalf("the mouse cannot go to (%g, %g): another element has it locked (RequestPointerLock) and gets all its events. "+
+				"Release it as a user does, with app.Press(\"Escape\"), or move it with app.MouseMoveBy", p.X, p.Y)
+		}
+		return
+	}
 	if a.hasPos && a.pos == p {
 		return
 	}
@@ -222,6 +230,8 @@ func buttonName(b platform.PointerButton) string {
 	switch b {
 	case platform.ButtonSecondary:
 		return "secondary"
+	case platform.ButtonMiddle:
+		return "middle"
 	case platform.ButtonBack:
 		return "back"
 	case platform.ButtonForward:
@@ -458,7 +468,7 @@ func (a *App) Scroll(l Locator, dx, dy float32) {
 	a.tb.Helper()
 	_, p := a.target(l, "scroll", false)
 	a.moveTo(p)
-	a.win.Inject(platform.ScrollEvent{Pos: p, Delta: platform.Point{X: dx, Y: dy}})
+	a.win.Inject(platform.ScrollEvent{Pos: p, Delta: platform.Point{X: dx, Y: dy}, Mods: a.mods})
 	a.settleAfter()
 }
 
@@ -474,7 +484,7 @@ func (a *App) ScrollAt(x, y, dx, dy float32) {
 	a.tb.Helper()
 	p := a.windowPoint("ScrollAt", x, y)
 	a.moveTo(p)
-	a.win.Inject(platform.ScrollEvent{Pos: p, Delta: platform.Point{X: dx, Y: dy}})
+	a.win.Inject(platform.ScrollEvent{Pos: p, Delta: platform.Point{X: dx, Y: dy}, Mods: a.mods})
 	a.settleAfter()
 }
 
@@ -486,22 +496,69 @@ func (a *App) MouseMove(x, y float32) {
 	a.moveTo(platform.Point{X: x, Y: y})
 }
 
-// MouseDown presses the primary button at the pointer's position (move it
-// first with MouseMove, Hover or Click).
-func (a *App) MouseDown() {
+// MouseMoveBy moves the mouse by (dx, dy) logical pixels. While an element has
+// it locked (RequestPointerLock) that is the motion the element gets, in
+// MovementX and MovementY and in tela.GameInput, and the pointer stays; else the
+// pointer moves that far from where it is.
+//
+//	app.Click(telatest.ByRole("img", "Level 1")) // its OnClick locks the mouse
+//	app.MouseMoveBy(40, 0)                       // turns the camera
+//	app.Press("Escape")                          // releases it, as the user does
+func (a *App) MouseMoveBy(dx, dy float32) {
 	a.tb.Helper()
 	a.mustBeOpen()
+	if a.win.PointerLocked() {
+		a.win.Inject(platform.PointerEvent{Action: platform.PointerMove, Motion: platform.Point{X: dx, Y: dy}, Buttons: a.held, Mods: a.mods})
+		a.settleAfter()
+		return
+	}
+	a.moveTo(platform.Point{X: a.pos.X + dx, Y: a.pos.Y + dy})
+}
+
+// RefusePointerLock makes the system refuse the lock of the mouse to the
+// elements that ask for it from now on, as a browser or a Wayland compositor may
+// (their h.OnPointerLockChange gets false), or grant it again.
+func (a *App) RefusePointerLock(refuse bool) {
+	a.tb.Helper()
+	a.mustBeOpen()
+	a.win.RefusePointerLock(refuse)
+}
+
+// MouseDown presses a button, the primary one by default, at the pointer's
+// position (move it first with MouseMove, Hover or Click), and holds it until
+// MouseUp. Several may be held at once.
+func (a *App) MouseDown(button ...tela.MouseButton) {
+	a.tb.Helper()
+	a.mustBeOpen()
+	b := a.oneButton("MouseDown", button)
 	if !a.hasPos {
 		a.fatalf("MouseDown: the pointer is outside the window; move it first with MouseMove, Hover or Click")
 	}
-	a.down()
+	if a.held.Has(b) {
+		a.fatalf("the %s button is already pressed; release it with MouseUp first", buttonName(b))
+	}
+	a.held |= b.Mask()
+	a.pointer(platform.PointerDown, a.pos, b, a.held)
 }
 
-// MouseUp releases the primary button.
-func (a *App) MouseUp() {
+// MouseUp releases a button, the primary one by default.
+func (a *App) MouseUp(button ...tela.MouseButton) {
 	a.tb.Helper()
 	a.mustBeOpen()
-	a.up()
+	a.release(a.oneButton("MouseUp", button))
+}
+
+func (a *App) oneButton(method string, button []tela.MouseButton) platform.PointerButton {
+	a.tb.Helper()
+	switch {
+	case len(button) == 0:
+		return platform.ButtonPrimary
+	case len(button) > 1:
+		a.fatalf("%s takes one button; call it once for each", method)
+	case button[0] < tela.MouseButtonLeft || button[0] > tela.MouseButtonForward:
+		a.fatalf("%s(%d): no such button; use tela.MouseButtonLeft, tela.MouseButtonRight, tela.MouseButtonMiddle...", method, button[0])
+	}
+	return platform.PointerButton(button[0])
 }
 
 // DragOption configures [App.Drag], [App.DragBy] and [App.DragFromTo], and

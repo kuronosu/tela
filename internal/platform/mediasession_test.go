@@ -19,6 +19,7 @@ func TestCheckMediaSession(t *testing.T) {
 		s        MediaSession
 	}{
 		{"State", MediaSession{State: 3}},
+		{"Repeat", MediaSession{Repeat: 3}},
 		{"negative", MediaSession{Position: -1}},
 		{"Rate", MediaSession{Rate: math.NaN()}},
 		{"Volume", MediaSession{Volume: 1.5}},
@@ -31,7 +32,8 @@ func TestCheckMediaSession(t *testing.T) {
 	if s := (MediaPlay | MediaSetVolume).String(); s != "play|setvolume" {
 		t.Errorf("String() = %q", s)
 	}
-	for _, e := range []MediaSessionEvent{{}, {Action: MediaPlay | MediaPause}, {Action: MediaPlay, Offset: 1}, {Action: MediaSeekTo, Position: -1}, {Action: MediaSetVolume, Volume: 2}} {
+	for _, e := range []MediaSessionEvent{{}, {Action: MediaPlay | MediaPause}, {Action: MediaPlay, Offset: 1}, {Action: MediaSeekTo, Position: -1}, {Action: MediaSetVolume, Volume: 2},
+		{Action: MediaPlay, Shuffle: true}, {Action: MediaSetShuffle, Repeat: MediaRepeatAll}, {Action: MediaSetRepeat, Repeat: 3}} {
 		if CheckMediaSessionEvent(e) == "" {
 			t.Errorf("CheckMediaSessionEvent(%+v) found nothing", e)
 		}

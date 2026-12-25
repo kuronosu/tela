@@ -72,10 +72,25 @@ import (
 //     AccessActionEvent.Number and AccessNode's relations,
 //     Language, Layout (computed by the child) and Style, and
 //     AccessUpdate.Selection.
-//   - 25: platform contract v24 (ADR-396): the insets of Metrics and
+//   - 25: platform contract v24 (ADR-387; access.go): AccessNode.Scroll,
+//     ColCount, ColIndex, RowSpan, ColSpan and Key, the clipboard and list
+//     selection actions (AccessNode.Actions has 32 bits) and
+//     AccessActionEvent.HasSelection.
+//   - 26: platform contract v25 (ADR-400): Notification.Open,
+//     NotificationAction.Open and the launch source LaunchNotification.
+//   - 27: platform contract v26 (ADR-403): SystemSettings.AccessKeyCues.
+//   - 28: platform contract v27 (ADR-404): the lock of the pointer,
+//     PointerLockEvent and PointerEvent.Motion.
+//   - 29: the primary selection (platform.PrimarySelection): a flag in
+//     msgClipRead and msgClipWrite.
+//   - 30: platform contract v28 (ADR-408): the shuffle and repeat of
+//     MediaSession and MediaSessionEvent.
+//   - 31: platform contract v29 (ADR-412): AccessNode.AutomationID.
+//   - 32: platform contract v30 (ADR-414): SystemSettings.Pointers.
+//   - 33: platform contract v31 (ADR-417): AccessNode.Scroller and Origin.
+//   - 34: platform contract v32 (ADR-396): the insets of Metrics and
 //     InsetsEvent.
-//   - 26: platform contract v26 (ADR-399): AccessNode.Scroll.
-const ProtocolVersion = 26
+const ProtocolVersion = 34
 
 // magic opens the hello message.
 const magic = "TELA"
@@ -115,9 +130,9 @@ const (
 	msgBuffersAck // id, generation: the host mapped the buffers of that generation
 
 	// Clipboard.
-	msgClipRead  // child→host: request ID
+	msgClipRead  // child→host: request ID, primary selection
 	msgClipReply // host→child: request ID, text, error text
-	msgClipWrite // child→host: text
+	msgClipWrite // child→host: text, primary selection
 
 	// Control channel, both directions.
 	msgCtlRequest // request ID, kind, payload
@@ -156,6 +171,7 @@ const (
 	ctlBackdrop            // u8
 	ctlActivateToken       // token (version 5, ADR-214)
 	ctlUnsaved             // bool (version 23, ADR-375)
+	ctlPointerLock         // bool (version 28, ADR-404)
 )
 
 // Limits of decoded lists: a corrupt count fails the message instead of
@@ -255,7 +271,9 @@ func (e *enc) settings(s platform.SystemSettings) {
 	e.str(s.TitleBarButtons) // protocol 7 (ADR-238)
 	e.str(s.UIFontFamily)    // protocol 8 (ADR-244)
 	e.str(s.MonoFontFamily)
-	e.boolean(s.LightMode) // protocol 18 (ADR-304)
+	e.boolean(s.LightMode)     // protocol 18 (ADR-304)
+	e.boolean(s.AccessKeyCues) // protocol 27 (ADR-403)
+	e.u8(uint8(s.Pointers))    // protocol 32 (ADR-414)
 }
 func (e *enc) rects(rs []image.Rectangle) {
 	e.u32(uint32(len(rs)))
@@ -340,6 +358,8 @@ func (d *dec) settings() platform.SystemSettings {
 		UIFontFamily:        d.str(),
 		MonoFontFamily:      d.str(),
 		LightMode:           d.boolean(),
+		AccessKeyCues:       d.boolean(),
+		Pointers:            platform.PointerDevices(d.u8()),
 	}
 }
 func (d *dec) str() string {
@@ -425,7 +445,9 @@ const (
 	evCaptionClick
 	// Version 22 (ADR-340).
 	evMediaSession
-	// Version 25 (ADR-396).
+	// Version 28 (ADR-404).
+	evPointerLock
+	// Version 34 (ADR-396).
 	evInsets
 )
 
@@ -463,6 +485,11 @@ func (e *enc) event(ev platform.Event) {
 		e.u8(uint8(ev.Button))
 		e.u8(uint8(ev.Buttons))
 		e.u8(uint8(ev.Mods))
+		e.dur(ev.Time)
+		e.point(ev.Motion) // version 28
+	case platform.PointerLockEvent:
+		e.u8(evPointerLock)
+		e.boolean(ev.Locked)
 		e.dur(ev.Time)
 	case platform.ScrollEvent:
 		e.u8(evScroll)
@@ -568,7 +595,8 @@ func (e *enc) event(ev platform.Event) {
 		e.f32(ev.DY)
 		e.i64(int64(ev.Selection.Anchor))
 		e.i64(int64(ev.Selection.Focus))
-		e.f64(ev.Number) // version 24
+		e.f64(ev.Number)           // version 24
+		e.boolean(ev.HasSelection) // version 25
 	case platform.CaptionClickEvent:
 		e.u8(evCaptionClick)
 		e.point(ev.Pos)
@@ -579,6 +607,8 @@ func (e *enc) event(ev platform.Event) {
 		e.dur(ev.Position)
 		e.dur(ev.Offset)
 		e.f64(ev.Volume)
+		e.boolean(ev.Shuffle)
+		e.u8(uint8(ev.Repeat))
 	default:
 		panic(fmt.Sprintf("remote: no wire encoding for event %T; add one to protocol.go", ev))
 	}
@@ -611,7 +641,10 @@ func (d *dec) event() platform.Event {
 			Buttons: platform.Buttons(d.u8()),
 			Mods:    platform.Modifiers(d.u8()),
 			Time:    d.dur(),
+			Motion:  d.point(),
 		}
+	case evPointerLock:
+		return platform.PointerLockEvent{Locked: d.boolean(), Time: d.dur()}
 	case evScroll:
 		return platform.ScrollEvent{
 			Kind:  platform.PointerKind(d.u8()),
@@ -706,11 +739,14 @@ func (d *dec) event() platform.Event {
 			DY:        d.f32(),
 			Selection: platform.AccessSelection{Anchor: int(d.i64()), Focus: int(d.i64())},
 			Number:    d.f64(),
+
+			HasSelection: d.boolean(),
 		}
 	case evCaptionClick:
 		return platform.CaptionClickEvent{Pos: d.point(), Time: d.dur()}
 	case evMediaSession:
-		return platform.MediaSessionEvent{Action: platform.MediaAction(d.u16()), Position: d.dur(), Offset: d.dur(), Volume: d.f64()}
+		return platform.MediaSessionEvent{Action: platform.MediaAction(d.u16()), Position: d.dur(), Offset: d.dur(), Volume: d.f64(),
+			Shuffle: d.boolean(), Repeat: platform.MediaRepeat(d.u8())}
 	default:
 		if d.err == nil {
 			d.err = fmt.Errorf("remote: unknown event tag %d", tag)
@@ -988,15 +1024,18 @@ func (e *enc) notification(n platform.Notification) {
 	for _, a := range n.Actions {
 		e.str(a.ID)
 		e.str(a.Label)
+		e.str(a.Open) // version 26
 	}
+	e.str(n.Open) // version 26
 }
 
 func (d *dec) notification() platform.Notification {
 	n := platform.Notification{Title: d.str(), Body: d.str(), Icon: d.images()}
 	c := d.count(maxItems, "notification actions")
 	for range c {
-		n.Actions = append(n.Actions, platform.NotificationAction{ID: d.str(), Label: d.str()})
+		n.Actions = append(n.Actions, platform.NotificationAction{ID: d.str(), Label: d.str(), Open: d.str()})
 	}
+	n.Open = d.str()
 	return n
 }
 

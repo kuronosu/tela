@@ -133,10 +133,15 @@ func copyText(k string, el core.ElementInfo, box *core.InspectNode, aria string)
 	case "aria":
 		return aria
 	}
+	var layout *core.InspectJSON
+	if box != nil {
+		j := box.JSON()
+		layout = &j
+	}
 	b, err := json.MarshalIndent(struct {
 		core.ElementInfo
-		Layout *core.InspectNode `json:"layout,omitempty"`
-	}{el, box}, "", "  ")
+		Layout *core.InspectJSON `json:"layout,omitempty"`
+	}{el, layout}, "", "  ")
 	if err != nil {
 		return ""
 	}
@@ -175,7 +180,7 @@ func (e ElementHeader) Build() tela.Node {
 	return Div(Class("border-b border-border px-3 py-3"),
 		Div(Class("flex items-center gap-2"),
 			Div(Class("min-w-0 flex-1 truncate font-mono text-[14px]"), title),
-			kit.Badge{Variant: kit.Secondary, Class: "shrink-0 text-[10px] uppercase tracking-wide", Children: Text(kind)},
+			kit.Badge{Variant: kit.Secondary, Class: "shrink-0 text-[10px] uppercase tracking-wide", Text: kind},
 			e.Copy,
 		),
 		Div(Class("mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"),

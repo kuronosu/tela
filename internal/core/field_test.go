@@ -76,8 +76,8 @@ func TestFieldTypingUncontrolled(t *testing.T) {
 	if v := x.value("in"); v != "ab" {
 		t.Fatalf("initial value %q", v)
 	}
-	if s, e := x.selection("in"); s != 0 || e != 0 {
-		t.Errorf("initial selection %d %d, want the caret at the start (Chromium)", s, e)
+	if s, e := x.selection("in"); s != 2 || e != 2 {
+		t.Errorf("initial selection %d %d, want the caret at the end", s, e)
 	}
 	x.tree().FocusNode(0) // no-op on an unknown node
 	x.tab()
@@ -550,7 +550,7 @@ func TestFieldBindings(t *testing.T) {
 		e := KeyboardEvent{Key: KeyValue(key)}
 		e.Shift, e.Ctrl, e.Alt, e.Meta = modifiers(mods)
 		if c, ok := platform.ParseKeyCode("Key" + strings.ToUpper(string(key))); ok {
-			e.Code = CodeValue(c.String())
+			e.Code = KeyCode(c.String())
 		}
 		return e
 	}
@@ -591,16 +591,90 @@ func TestFieldBindings(t *testing.T) {
 		{platform.FlavorMac, false, k(platform.KeyArrowLeft, platform.ModAlt), "", edit.MoveWordLeft, actCommand},
 		{platform.FlavorMac, false, k("c", platform.ModSuper), "c", edit.Copy, actCommand},
 		{platform.FlavorMac, false, k(platform.KeyBackspace, platform.ModSuper), "", edit.DeleteToLineStart, actCommand},
+
+		// What Shift changes besides extending, and the chords with Shift
+		// that are not the field's.
+		{platform.FlavorLinux, false, k(platform.KeyBackspace, platform.ModCtrl|platform.ModShift), "", edit.DeleteWordBackward, actCommand},
+		{platform.FlavorLinux, false, k(platform.KeyDelete, platform.ModCtrl|platform.ModShift), "", 0, actNone},
+		{platform.FlavorLinux, false, k(platform.KeyInsert, platform.ModCtrl|platform.ModShift), "", 0, actNone},
+		{platform.FlavorLinux, false, k(platform.KeyInsert, 0), "", 0, actNone},
+		{platform.FlavorLinux, false, k("V", platform.ModCtrl|platform.ModShift), "V", 0, actPaste},
+		{platform.FlavorLinux, false, k("A", platform.ModCtrl|platform.ModShift), "A", 0, actNone},
+		{platform.FlavorLinux, false, k("C", platform.ModCtrl|platform.ModShift), "C", 0, actNone},
+		{platform.FlavorLinux, false, k("X", platform.ModCtrl|platform.ModShift), "X", 0, actNone},
+		{platform.FlavorLinux, false, k("Y", platform.ModCtrl|platform.ModShift), "Y", 0, actNone},
+		// No key is bound with Alt or Meta on Linux and Windows.
+		{platform.FlavorWindows, false, k(platform.KeyArrowLeft, platform.ModAlt), "", 0, actNone},
+		{platform.FlavorWindows, false, k(platform.KeyArrowUp, platform.ModAlt), "", 0, actNone},
+		{platform.FlavorWindows, false, k(platform.KeyHome, platform.ModAlt), "", 0, actNone},
+		{platform.FlavorLinux, false, k(platform.KeyBackspace, platform.ModCtrl|platform.ModAlt), "", 0, actNone},
+		{platform.FlavorLinux, false, k(platform.KeyEnter, platform.ModSuper), "", 0, actNone},
+		{platform.FlavorLinux, true, k(platform.KeyEnter, platform.ModCtrl), "", 0, actNone},
+		// The keys of several lines, with Ctrl and in a single-line field.
+		{platform.FlavorLinux, true, k(platform.KeyArrowUp, platform.ModCtrl), "", edit.MoveUp, actCommand},
+		{platform.FlavorWindows, true, k(platform.KeyArrowDown, 0), "", edit.MoveDown, actCommand},
+		{platform.FlavorLinux, false, k(platform.KeyPageDown, platform.ModShift), "", edit.MoveDocumentEnd, actCommand},
+		{platform.FlavorWindows, false, k(platform.KeyPageUp, platform.ModCtrl), "", 0, actConsume},
+		{platform.FlavorMac, false, k(platform.KeyArrowUp, platform.ModAlt), "", edit.MoveDocumentStart, actCommand},
+		{platform.FlavorMac, false, k(platform.KeyArrowDown, 0), "", edit.MoveDocumentEnd, actCommand},
+		{platform.FlavorMac, true, k(platform.KeyArrowDown, 0), "", edit.MoveDown, actCommand},
+		{platform.FlavorMac, true, k(platform.KeyArrowUp, platform.ModSuper), "", edit.MoveDocumentStart, actCommand},
+		{platform.FlavorMac, false, k(platform.KeyEnter, platform.ModSuper), "", 0, actSubmit},
+		{platform.FlavorMac, true, k(platform.KeyEnter, platform.ModCtrl), "", edit.InsertLineBreak, actCommand},
+		// On a Mac Command goes before Option, and Control and what a named
+		// key does not use change nothing.
+		{platform.FlavorMac, false, k(platform.KeyArrowLeft, platform.ModSuper|platform.ModAlt|platform.ModShift), "", edit.MoveLineStart, actCommand},
+		{platform.FlavorMac, false, k(platform.KeyArrowRight, platform.ModCtrl), "", edit.MoveRight, actCommand},
+		{platform.FlavorMac, false, k(platform.KeyArrowRight, platform.ModCtrl|platform.ModSuper), "", edit.MoveLineEnd, actCommand},
+		{platform.FlavorMac, false, k(platform.KeyBackspace, platform.ModAlt), "", edit.DeleteWordBackward, actCommand},
+		{platform.FlavorMac, false, k(platform.KeyDelete, platform.ModSuper), "", edit.DeleteForward, actCommand},
+		{platform.FlavorMac, false, k(platform.KeyDelete, platform.ModSuper|platform.ModAlt), "", edit.DeleteWordForward, actCommand},
+		{platform.FlavorMac, false, k(platform.KeyHome, 0), "", 0, actNone},
+		{platform.FlavorMac, true, k(platform.KeyPageDown, 0), "", 0, actNone},
+		{platform.FlavorMac, false, k(platform.KeyInsert, platform.ModShift), "", 0, actNone},
+		// A Mac's letters: with Command, or with Control, not with both.
+		{platform.FlavorMac, false, k("Z", platform.ModSuper|platform.ModShift), "Z", edit.Redo, actCommand},
+		{platform.FlavorMac, false, k("A", platform.ModSuper|platform.ModShift), "A", edit.SelectAll, actCommand},
+		{platform.FlavorMac, false, k("x", platform.ModSuper), "x", edit.Cut, actCommand},
+		{platform.FlavorMac, false, k("v", platform.ModSuper|platform.ModAlt), "v", 0, actPaste},
+		{platform.FlavorMac, false, k("e", platform.ModCtrl), "e", edit.MoveLineEnd, actCommand},
+		{platform.FlavorMac, false, k("k", platform.ModCtrl), "k", edit.DeleteToLineEnd, actCommand},
+		{platform.FlavorMac, false, k("e", platform.ModSuper), "e", 0, actNone},
+		{platform.FlavorMac, false, k("c", platform.ModCtrl), "c", 0, actNone},
+		{platform.FlavorMac, false, k("a", platform.ModCtrl|platform.ModSuper), "a", 0, actNone},
+		// A key may bring the accent of a dead key before it (Windows, a
+		// Mac): the field's keys do not type it, the others do.
+		{platform.FlavorWindows, false, k(platform.KeyEnter, 0), "´", 0, actSubmit},
+		{platform.FlavorWindows, false, k(platform.KeyTab, 0), "´", 0, actNone},
+		{platform.FlavorWindows, false, k(platform.KeyInsert, 0), "´", 0, actNone},
+		{platform.FlavorWindows, false, k(platform.KeyF5, 0), "´", edit.InsertText, actCommand},
+		{platform.FlavorMac, false, k(platform.KeyEscape, 0), "´", 0, actNone},
+		{platform.FlavorMac, false, k(platform.KeyHome, 0), "´", edit.InsertText, actCommand},
 	} {
 		cmd, act := fieldBinding(c.fl, c.multi, c.e, c.txt)
 		if act != c.act || act == actCommand && cmd.Kind != c.kind {
 			t.Errorf("%v %+v: got %v %v, want %v %v", c.fl, c.e, cmd.Kind, act, c.kind, c.act)
 		}
+		if moves := cmd.Kind >= edit.MoveLeft && cmd.Kind <= edit.MoveDocumentEnd; moves && cmd.Extend != c.e.Shift {
+			t.Errorf("%v %+v: extends %v, want %v", c.fl, c.e, cmd.Extend, c.e.Shift)
+		}
 	}
-	// A shortcut on a non-Latin layout uses the physical key.
+	// A shortcut on a non-Latin layout uses the physical key, and on another
+	// Latin one the letter.
 	e := KeyboardEvent{Key: "я", Code: "KeyZ", Ctrl: true}
 	if cmd, _ := fieldBinding(platform.FlavorLinux, false, e, "я"); cmd.Kind != edit.Undo {
 		t.Errorf("Ctrl+я (KeyZ) = %v, want undo", cmd.Kind)
+	}
+	e = KeyboardEvent{Key: "y", Code: "KeyZ", Ctrl: true}
+	if cmd, _ := fieldBinding(platform.FlavorLinux, false, e, "y"); cmd.Kind != edit.Redo {
+		t.Errorf("Ctrl+y (KeyZ) = %v, want redo", cmd.Kind)
+	}
+	// A named key on a letter's place is not that letter; a character is.
+	for key, want := range map[KeyValue]edit.CommandKind{"Home": 0, "F1": 0, "Dead": edit.SelectAll, "لا": edit.SelectAll, "ф": edit.SelectAll} {
+		e = KeyboardEvent{Key: key, Code: "KeyA", Meta: true}
+		if cmd, _ := fieldBinding(platform.FlavorMac, false, e, ""); cmd.Kind != want {
+			t.Errorf("Command+%s (KeyA) = %v, want %v", key, cmd.Kind, want)
+		}
 	}
 }
 
@@ -798,6 +872,18 @@ func TestFieldTypingPaintsOnly(t *testing.T) {
 	if s1.Shapes-s0.Shapes != 1 {
 		t.Errorf("a keystroke shaped %d paragraphs, want 1 (the field's)", s1.Shapes-s0.Shapes)
 	}
+}
+
+// The height of a Textarea follows its Rows.
+func TestTextareaRowsChange(t *testing.T) {
+	step := func(rows int, class string) func() Node {
+		return func() Node {
+			return div(textarea(Class("block w-20 "+class), Rows(rows)), div(Class("h-6 bg-green-500")))
+		}
+	}
+	likeMounted(t, 200, 300, step(2, ""), step(6, ""))
+	likeMounted(t, 200, 300, step(6, ""), step(2, ""))
+	likeMounted(t, 200, 300, step(2, "h-20"), step(6, "h-20"))
 }
 
 func TestFieldDefaultSizes(t *testing.T) {

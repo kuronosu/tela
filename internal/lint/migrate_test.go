@@ -4,6 +4,7 @@ import (
 	"go/format"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -52,7 +53,7 @@ func checkMigration(t *testing.T, m Migration, opts Options) {
 		t.Fatalf("the old code of the example reports nothing (load errors %v)", res.LoadErrors)
 	}
 	for _, d := range res.Diagnostics {
-		if d.Rule != RuleMigrate || !d.Fixable || !strings.Contains(d.Message, "migrate: "+m.ID) {
+		if d.Rule != RuleMigrate || !d.Fixable || !strings.Contains(d.Message, "-fix rewrites it (migrate: "+m.ID+")") {
 			t.Errorf("finding %s: want a fixable migrate finding that names %q", d, m.ID)
 		}
 	}
@@ -238,6 +239,178 @@ func f(t thing) {
 	want := strings.Replace(old, "_ = Make()", "_ = Build()", 1)
 	if string(got) != want || len(res.Fixed) != 1 {
 		t.Errorf("-fix gives (%d fixed)\n%s\nwant\n%s", len(res.Fixed), got, want)
+	}
+}
+
+// What the example of a migration does not show: other spellings, and names that
+// are something else where the rewrite is.
+func TestMigrationSpellings(t *testing.T) {
+	for name, c := range map[string]struct {
+		old, new string
+		left     []int // the lines of the findings without a fix
+	}{
+		"media session": {old: `package example
+
+import . "github.com/kuronosu/tela/audio"
+
+type session = MediaSession
+
+type box[T any] struct{ v T }
+
+func (b box[T]) get() T { return b.v }
+
+func f(p *Player, b box[*Player], next func()) {
+	UseMediaSession(session{Title: "a", Player: p})
+	UseMediaSession(MediaSession{
+		Title: "a",
+		// The player.
+		Player: b.get(), OnNext: next})
+	UseMediaSession(MediaSession{Title: "a", OnNext: func() {
+		UseMediaSession(MediaSession{Player: b.v})
+	}, Player: b.v})
+	UseMediaSession(MediaSession{Player: p /* the music */, Title: "a"})
+}
+`, new: `package example
+
+import . "github.com/kuronosu/tela/audio"
+
+type session = MediaSession
+
+type box[T any] struct{ v T }
+
+func (b box[T]) get() T { return b.v }
+
+func f(p *Player, b box[*Player], next func()) {
+	UseMediaSession(p, session{Title: "a"})
+	UseMediaSession(b.get(), MediaSession{
+		Title: "a",
+		// The player.
+		OnNext: next})
+	UseMediaSession(b.v, MediaSession{Title: "a", OnNext: func() {
+		UseMediaSession(b.v, MediaSession{})
+	}})
+	UseMediaSession(MediaSession{Player: p /* the music */, Title: "a"})
+}
+`, left: []int{20}},
+		"web func": {old: `package example
+
+import (
+	"context"
+
+	"github.com/kuronosu/tela/web"
+)
+
+var List = web.Query[string, []string]("example.list")
+
+func get[R any](ctx context.Context, f *web.QueryFunc[string, R]) (R, error) { return f.Call(ctx, "") }
+
+func f(ctx context.Context) {
+	List := List
+	_, _ = List.Call(ctx, "a")
+	_, _ = get(ctx, List)
+	fs := []*web.QueryFunc[string, []string]{List}
+	_, _ = fs[0].Call(ctx, "")
+	_, _ = (*fs[0]).Call(ctx, "")
+}
+`, new: `package example
+
+import (
+	"context"
+
+	"github.com/kuronosu/tela/web"
+)
+
+var List = web.Query[string, []string]("example.list")
+
+func get[R any](ctx context.Context, f web.QueryFunc[string, R]) (R, error) { return f(ctx, "") }
+
+func f(ctx context.Context) {
+	List := List
+	_, _ = List(ctx, "a")
+	_, _ = get(ctx, List)
+	fs := []web.QueryFunc[string, []string]{List}
+	_, _ = fs[0](ctx, "")
+	_, _ = (fs[0])(ctx, "")
+}
+`},
+		"kit text": {old: `package example
+
+import (
+	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/kit"
+)
+
+func f(name string) kit.Card {
+	fmt := name
+	return kit.Card{Title: Textf("Hello %s", fmt), Description: Text(name)}
+}
+`, new: `package example
+
+import (
+	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/kit"
+)
+
+func f(name string) kit.Card {
+	fmt := name
+	return kit.Card{TitleContent: Textf("Hello %s", fmt), Description: name}
+}
+`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parallelLint(t)
+			needGo(t)
+			pattern, file := migrateDir(t, c.old)
+			res, err := Run(Options{Patterns: []string{pattern}, Fix: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var left []int
+			for _, d := range res.Diagnostics {
+				left = append(left, d.Line)
+			}
+			if !slices.Equal(left, c.left) || res.FixError != nil || len(c.left) == 0 && len(res.LoadErrors) > 0 {
+				t.Errorf("after -fix: findings %v, fix error %v, load errors %v; want findings in the lines %v", res.Diagnostics, res.FixError, res.LoadErrors, c.left)
+			}
+			if got, _ := os.ReadFile(file); string(got) != c.new {
+				t.Errorf("-fix gives\n%s\nwant\n%s", got, c.new)
+			}
+		})
+	}
+}
+
+// A media session that is made or changed away from the call is found, and left
+// to the author.
+func TestMigrationMediaSessionElsewhere(t *testing.T) {
+	parallelLint(t)
+	needGo(t)
+	src := `package example
+
+import "github.com/kuronosu/tela/audio"
+
+func f(p *audio.Player) {
+	s := audio.MediaSession{Player: p}
+	s.Player = p
+	audio.UseMediaSession(s)
+}
+`
+	pattern, file := migrateDir(t, src)
+	res, err := Run(Options{Patterns: []string{pattern}, Fix: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []int
+	for _, d := range res.Diagnostics {
+		if d.Fixable || strings.Contains(d.Message, "-fix") || !strings.Contains(d.Message, "migrate: media-session-player") {
+			t.Errorf("finding %s", d)
+		}
+		lines = append(lines, d.Line)
+	}
+	if !slices.Equal(lines, []int{6, 7, 8}) {
+		t.Errorf("findings in the lines %v, want 6, 7 and 8", lines)
+	}
+	if got, _ := os.ReadFile(file); string(got) != src {
+		t.Errorf("-fix changed it:\n%s", got)
 	}
 }
 

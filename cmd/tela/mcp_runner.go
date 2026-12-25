@@ -65,12 +65,13 @@ type mcpPoint struct{ X, Y float64 }
 
 // mcpPrefer are the preferences the user of the app is said to have, beyond
 // dark mode (mcpReq.Dark): what the tool prefer sets. Reduced motion, high
-// contrast and the text scale are the system's settings telatest changes
+// contrast, the pointer and the text scale are the system's settings telatest changes
 // while the app runs; the locale is tela/i18n's; the direction is an h.Dir
 // around the screen, so changing it mounts the screen afresh.
 type mcpPrefer struct {
 	ReducedMotion bool    `json:"reducedMotion,omitempty"`
 	HighContrast  bool    `json:"highContrast,omitempty"`
+	CoarsePointer bool    `json:"coarsePointer,omitempty"`
 	TextScale     float64 `json:"textScale,omitempty"` // 0: 1
 	Locale        string  `json:"locale,omitempty"`
 	LocaleSet     bool    `json:"localeSet,omitempty"` // Locale "" with it: the system's
@@ -253,7 +254,9 @@ func generateMCPSource(pkgName string, c contract, hasApp bool, feats ...genFeat
 		Film     bool
 		Kinds    bool
 		Scrolls  bool
-	}{Package: pkgName, Kind: c.String(), HasApp: hasApp, Prefix: string(prefix), DevTools: f.DevTools, I18N: f.DevTools && f.I18N, Film: f.Film, Kinds: f.PendingKinds, Scrolls: f.Scrollables})
+
+		CoarsePointer bool
+	}{Package: pkgName, Kind: c.String(), HasApp: hasApp, Prefix: string(prefix), DevTools: f.DevTools, I18N: f.DevTools && f.I18N, Film: f.Film, Kinds: f.PendingKinds, Scrolls: f.Scrollables, CoarsePointer: f.CoarsePointer})
 	if err != nil {
 		panic(err) // the template is a constant
 	}
@@ -532,6 +535,7 @@ type telaMCPReply struct {
 type telaMCPPrefer struct {
 	ReducedMotion bool    ` + "`json:\"reducedMotion\"`" + `
 	HighContrast  bool    ` + "`json:\"highContrast\"`" + `
+	CoarsePointer bool    ` + "`json:\"coarsePointer\"`" + `
 	TextScale     float64 ` + "`json:\"textScale\"`" + `
 	Locale        string  ` + "`json:\"locale\"`" + `
 	LocaleSet     bool    ` + "`json:\"localeSet\"`" + `
@@ -646,6 +650,11 @@ func (s *telaMCPSession) doMount(req telaMCPReq) (fail, panicked string) {
 		if pf.HighContrast {
 			opts = append(opts, telatest.HighContrast())
 		}
+{{- if .CoarsePointer}}
+		if pf.CoarsePointer {
+			opts = append(opts, telatest.CoarsePointer())
+		}
+{{- end}}
 		if pf.TextScale != 1 {
 			opts = append(opts, telatest.TextScale(pf.TextScale))
 		}
@@ -1234,7 +1243,7 @@ func (s *telaMCPSession) state(req telaMCPReq, rep *telaMCPReply) {
 }
 
 // preferOp puts the screen in the preferences req.Prefer and req.Dark
-// say: reduced motion, high contrast, the text scale, the locale and dark
+// say: reduced motion, high contrast, the pointer, the text scale, the locale and dark
 // mode as the system changes them while the app runs; the direction, which
 // is part of the tree, by mounting the screen afresh.
 func (s *telaMCPSession) preferOp(req telaMCPReq, rep *telaMCPReply) {
@@ -1269,6 +1278,14 @@ func (s *telaMCPSession) preferOp(req telaMCPReq, rep *telaMCPReply) {
 	}
 	live("reducedMotion", want.ReducedMotion != cur.ReducedMotion, func() { app.SetReducedMotion(want.ReducedMotion) })
 	live("highContrast", want.HighContrast != cur.HighContrast, func() { app.SetHighContrast(want.HighContrast) })
+{{- if .CoarsePointer}}
+	live("coarsePointer", want.CoarsePointer != cur.CoarsePointer, func() { app.SetCoarsePointer(want.CoarsePointer) })
+{{- else}}
+	if want.CoarsePointer {
+		rep.Applied = append(rep.Applied, "coarsePointer: no effect, the package's module requires an older tela")
+		want.CoarsePointer = false
+	}
+{{- end}}
 	live("textScale", want.TextScale != cur.TextScale, func() { app.SetTextScale(want.TextScale) })
 	if want.LocaleSet && (!cur.LocaleSet || want.Locale != cur.Locale) {
 {{- if .I18N}}

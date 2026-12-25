@@ -6,11 +6,11 @@
 package kit
 
 import (
-	"fmt"
 	"math"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 )
 
 // AlertStyle is the recipe of [Alert] (shadcn/ui's Alert, AlertTitle and
@@ -75,11 +75,11 @@ const (
 // Alert is a callout that tells the user something, shadcn/ui's Alert: a
 // bordered card with an optional icon, a title and a description.
 //
-//	kit.Alert{Icon: lucide.Terminal, Title: h.Text("Heads up!"),
-//	    Description: h.Text("You can add components to your app using the CLI.")}
+//	kit.Alert{Icon: lucide.Terminal, Title: "Heads up!",
+//	    Description: "You can add components to your app using the CLI."}
 //
-//	kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: h.Text("Payment failed"),
-//	    Description: h.Text("Your card was declined. Update it and try again.")}
+//	kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: "Payment failed",
+//	    Description: "Your card was declined. Update it and try again."}
 //
 // The variants are [Default] and [Destructive], as in shadcn, and the tones
 // [Success], [Warning] and [Info] that [Badge] has.
@@ -91,8 +91,8 @@ const (
 // with the corner's 12 px and 8 px between it and the text. Class can still
 // set the padding ("pe-32").
 //
-//	kit.Alert{Title: h.Text("Update available"), Description: h.Text("Restart to install it."),
-//	    Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Children: h.Text("Restart")}}
+//	kit.Alert{Title: "Update available", Description: "Restart to install it.",
+//	    Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Text: "Restart"}}
 //
 // An alert has the alert role, as shadcn's does: a live region that
 // assistive technologies announce at once when it appears in the page, which
@@ -106,8 +106,11 @@ type Alert struct {
 	// Icon is drawn in the first column, level with the title.
 	Icon tela.Icon
 	// Title is the first line, in medium weight; Description follows it
-	// in the muted color, and may be several lines or a few paragraphs.
-	Title, Description tela.Component
+	// in the muted color, and may be several lines. Empty draws nothing.
+	Title, Description string
+	// TitleContent and DescriptionContent are drawn in place of Title and
+	// Description, for text that is not plain: a link, a few paragraphs.
+	TitleContent, DescriptionContent tela.Component
 	// Action is drawn at the top end corner of the alert, over the room the
 	// alert keeps for it; see above.
 	Action tela.Component
@@ -127,7 +130,12 @@ func (a Alert) Build() tela.Node {
 	s := &UseStyle().Alert
 	// The same hooks with and without an Action.
 	actionRef := tela.UseElementRef()
-	actionSize := tela.UseSize(actionRef)
+	room := core.UseFittedSize(actionRef, func(s tela.Size) tela.Size {
+		if s.Width <= alertActionFree {
+			return tela.Size{}
+		}
+		return tela.Size{Width: float32(math.Ceil(float64(s.Width))) + alertActionInset + alertActionGap}
+	})
 	role := a.Role
 	if role == "" {
 		role = "alert"
@@ -137,20 +145,16 @@ func (a Alert) Build() tela.Node {
 	}
 	hasIcon := a.Icon != (tela.Icon{})
 	var title, desc tela.Child
-	if a.Title != nil {
-		title = h.Div(cls(s.Title, a.TitleClass), a.Title)
+	if t := textOr(a.TitleContent, a.Title); t != nil {
+		title = h.Div(cls(s.Title, a.TitleClass), t)
 	}
-	if a.Description != nil {
-		desc = h.Div(cls(s.Description, s.DescriptionVariants[a.Variant], a.DescriptionClass), a.Description)
+	if d := textOr(a.DescriptionContent, a.Description); d != nil {
+		desc = h.Div(cls(s.Description, s.DescriptionVariants[a.Variant], a.DescriptionClass), d)
 	}
 	var action tela.Child
 	if a.Action != nil {
 		action = h.Div(h.Ref(actionRef), cls(s.Action), a.Action)
 	}
-	room := ""
-	if w := actionSize.Get().Width; a.Action != nil && w > alertActionFree {
-		room = fmt.Sprintf("pe-[%gpx]", math.Ceil(float64(w))+alertActionInset+alertActionGap)
-	}
-	return h.Div(cls(s.Root, pick("Alert", "Variant", s.Variants, a.Variant), when(hasIcon, s.WithIcon), when(a.Action != nil, s.WithAction), room, a.Class),
+	return h.Div(cls(s.Root, pick("Alert", "Variant", s.Variants, a.Variant), when(hasIcon, s.WithIcon), when(a.Action != nil, s.WithAction), when(a.Action != nil, padClass(room.Get().Width)), a.Class),
 		h.Role(role), a.Props, icon(a.Icon, s.Icon), title, desc, action)
 }

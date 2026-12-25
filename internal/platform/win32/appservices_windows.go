@@ -80,6 +80,11 @@ func (b *Backend) appServicesMessage(hwnd uintptr, msg uint32, wparam, lparam ui
 			b.notify()
 			return 0, true
 		}
+	case wmDeviceChange:
+		if hwnd == b.desk.hwnd && hwnd != 0 && wparam == dbtDevNodesChanged {
+			b.settingsChanged()
+			b.notify()
+		}
 	}
 	return 0, false
 }

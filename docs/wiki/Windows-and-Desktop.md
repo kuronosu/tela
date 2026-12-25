@@ -47,7 +47,7 @@ of the new window.
 func Notes() tela.Node {
 	prefsOpen, setPrefsOpen := tela.UseState(false)
 	return Div(Class("p-4"),
-		kit.Button{Children: Text("Preferences"), OnClick: func() { setPrefsOpen.Set(true) }},
+		kit.Button{Text: "Preferences", OnClick: func() { setPrefsOpen.Set(true) }},
 		If(prefsOpen, tela.Window{
 			Title: "Preferences", Width: 420, Height: 320,
 			Modal:   true,
@@ -135,6 +135,8 @@ is a small comparable value, the same for the window's whole life.
 | `Hide`, `Show` | Hide the window (it stays open, with its state) and show it again, activated |
 | `Focus` | Raise the window and give it the keyboard focus, bringing it back from minimized |
 | `Close` | Ask to close it, as its close button does: `OnClose` runs |
+| `Destroy` | Close it without asking the `UseCloseRequest` handlers: what they call once the user has answered |
+| `ActiveElement()` | The element that has the focus, as an `ElementRef`, and whether there is one |
 | `State()` | `Maximized`, `Fullscreen`, `Minimized`, `Focused`, `Hidden`, `Suspended` (out of sight: a browser's tab in the background, a window that a Wayland compositor does not show), `ClientSideDecorations`, `TitleBarControls` and `Transparent`; reading it in a component rebuilds it when the state changes |
 | `Placement()` | Where the window is: size, position, maximized, fullscreen, a restore token |
 
@@ -263,7 +265,7 @@ the look of the OS:
 func Notes() tela.Node {
 	return Div(Class("flex h-screen flex-col"),
 		kit.TitleBar{
-			Title:    Text("Notes"),
+			Title:    "Notes",
 			Leading:  kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Menu, AriaLabel: "Menu"},
 			Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Settings, AriaLabel: "Settings"},
 		},
@@ -284,7 +286,7 @@ exactly this, so use them unless you want another design.
 | Prop | Does |
 |---|---|
 | `h.WindowDrag()` | Marks a drag area. Interactive descendants (buttons, links, fields, anything with a press handler) are holes in it by themselves |
-| `h.WindowNoDrag()` | Leaves a plain area out of the drag area around it |
+| `h.WindowNoDrag()` | Leaves a plain area out of the drag area around it, and takes the press from an `h.WindowResize` band that it is painted over |
 | `h.WindowControl(tela.WindowMinimize)` (also `WindowMaximize`, `WindowClose`) | Makes a button a window control: a click acts with no handler, and Windows 11 shows its snap layouts over the maximize button |
 
 ```go
@@ -529,12 +531,46 @@ The callbacks run on the UI thread. `Notify` returns the `ShownNotification`
 - Where the user turned the app's notifications off in Windows or macOS, `Notify`
   returns `ErrUnsupported`.
 
-The callbacks live as long as the process. On Windows a toast stays in the Action
-Center after the app exits, and clicking it there starts the app again (through a
-COM activator Tela registers for the current user with the app's ID; an MSIX
-package declares it instead). The app starts as it always does, and the earlier
-run's callbacks are not called. While the app runs, a click on an old toast
-reaches the running process and starts nothing.
+The callbacks live as long as the process, but the notification may stay longer. Give
+it a link of the app in `Open`, and the link says what a later click is about:
+
+```go
+desktop.Notify(desktop.Notification{
+	Title: "Call Ana",
+	Open:  "notes:open?id=" + url.QueryEscape(id),
+	Actions: []desktop.NotificationAction{
+		{Label: "Snooze", Open: "notes:snooze?id=" + url.QueryEscape(id)},
+	},
+})
+// ...
+desktop.UseLaunch(func(l desktop.Launch) {
+	for _, u := range l.URLs() {
+		openLink(u)
+	}
+})
+```
+
+The click starts the app, or reaches the one that runs, and the link arrives in
+[`UseLaunch`](Desktop-Integration#one-instance-and-launches) with the source
+`LaunchNotification`, and with `AtStart` when it started the app. With
+`desktop.SingleInstance` the main window comes to the front. While the process that
+showed the notification runs, `OnClick` runs as always; without an `OnClick` the
+link goes to `UseLaunch` then too, so an app can have one path for every click. An
+action uses its own `Open`, never the notification's. Without an `Open`, a click
+after the process ended starts the app on Windows and macOS, and says nothing to it.
+
+- The link is a URL with a scheme (not `file:`), at most 512 bytes and without
+  control characters; `Notify` returns an error for another. The scheme needs no
+  registration.
+- It comes back from outside the process: check what it names, as with any link, and
+  never do because of it what cannot be undone.
+- **Windows** keeps the toasts in the Action Center. Tela registers a COM activator
+  for the current user with the app's ID, so a plain executable works too; an MSIX
+  package declares it instead. A click in the moment when the app is starting, before
+  its window opens, only brings the window forward.
+- **macOS** keeps them in Notification Center.
+- On **Linux** and in the **browser** a click reaches only the process, or the page,
+  that showed the notification: `Open` works while it runs, and later nothing happens.
 
 ## Sharing
 
@@ -557,12 +593,13 @@ func share() {
 
 Call it in the handler of a click or a key: a browser refuses it elsewhere. When the
 user cancels, `shared` is false and `err` is nil. `Files` are paths; a browser takes
-text, pictures, sounds, videos and PDF. Desktop programs have it on macOS, and on
-Windows 10 (1809) and later for a text and a URL, but not files. Of the browsers, those
-of phones do, and Safari, Chrome and Edge on Windows and macOS. Linux, Firefox and the
-browsers of Linux answer `ErrUnsupported`, so keep the fallback. On macOS a program that
-the user picks may not say how it ended (Copy): `done` then runs, with true, when the
-next sheet is asked for.
+text, pictures, sounds, videos and PDF. Desktop programs have it on macOS and on
+Windows 10 (1809) and later, where a folder may be among the files. No sheet shows for
+a file that is not there: `Share` returns the error or, on Windows, `done` gets it. Of
+the browsers, those of phones do, and Safari, Chrome and Edge on Windows and macOS.
+Linux, Firefox and the browsers of Linux answer `ErrUnsupported`, so keep the fallback.
+On macOS a program that the user picks may not say how it ended (Copy): `done` then
+runs, with true, when the next sheet is asked for.
 
 ## Keeping the screen on
 

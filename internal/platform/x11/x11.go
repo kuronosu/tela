@@ -82,9 +82,13 @@ type Backend struct {
 	loop *loop.Loop[*Window]
 
 	// Input extensions and the keyboard (UI thread).
-	xi  xiState
-	xkb xkbExt
-	kbd kbd
+	xi xiState
+	// touch is the fingers on a touch screen (touch.go).
+	touch touchState
+	// pointers is what the user points with (pointers.go).
+	pointers platform.PointerDevices
+	xkb      xkbExt
+	kbd      kbd
 	// randr: the monitors of positions given at creation (screens.go), and
 	// the CRTCs of the refresh rate (refresh.go).
 	randr randrState
@@ -139,6 +143,8 @@ type Backend struct {
 	cm cmState
 	// ime is the XIM client (ime.go).
 	ime imeClient
+	// lock is the lock of the pointer (pointerlock.go).
+	lock pointerLock
 }
 
 // xevent is an event or an X error received by the pump.
@@ -357,9 +363,10 @@ func (b *Backend) signal() {
 // on the first call, or before it by auto.Prefetch; changes arrive as
 // SettingsEvents), shared with Wayland in
 // internal/platform/internal/freedesktop. Zero without a portal (XSETTINGS
-// is not read).
+// is not read), but for the pointers, which are the server's devices.
 func (b *Backend) Settings() platform.SystemSettings {
 	b.Desktop()
+	b.desktop.SetPointers(b.pointers)
 	return b.desktop.SystemSettings()
 }
 

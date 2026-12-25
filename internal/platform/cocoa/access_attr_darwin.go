@@ -50,6 +50,9 @@ func attrValue(self darwin.ID, c axCall, name string) darwin.ID {
 	switch a.kind {
 	case attrText:
 		return optString(axWebText(c.v, c.n, name))
+	case attrNumber:
+		i, _ := axWebNumber(c.v, c.n, name)
+		return darwin.NSNumberInt(i)
 	case attrNode:
 		return c.w.elementOrNil(axWebNodes(c.v, c.n, name)[0]) // it applies: there is one
 	case attrNodes:
@@ -91,8 +94,8 @@ func attrValue(self darwin.ID, c axCall, name string) darwin.ID {
 }
 
 // paramValue returns the value of the parameterized attribute name of
-// element self for param (an NSValue with a range or a point, or an
-// NSNumber).
+// element self for param (an NSValue with a range or a point, an NSNumber, or
+// an array of a column and a row).
 func paramValue(self darwin.ID, c axCall, name string, param darwin.ID) darwin.ID {
 	a, ok := axFindAttr(axParamAttrs, name)
 	if !ok || !axAttrApplies(c.v, c.n, a) {
@@ -107,6 +110,15 @@ func paramValue(self darwin.ID, c axCall, name string, param darwin.ID) darwin.I
 	}
 	s := axSelOf(a.sel)
 	switch name {
+	case "AXCellForColumnAndRow":
+		if !responds(param, "objectAtIndex:") {
+			return 0
+		}
+		at := darwin.ArrayItems(param)
+		if len(at) != 2 || !responds(at[0], "integerValue") || !responds(at[1], "integerValue") {
+			return 0
+		}
+		return darwin.Send(self, s, darwin.SendInt(at[0], axSelOf("integerValue")), darwin.SendInt(at[1], axSelOf("integerValue")))
 	case "AXRangeForPosition":
 		if !responds(param, "pointValue") {
 			return 0
@@ -211,7 +223,7 @@ func setAttr(self darwin.ID, c axCall, name string, value darwin.ID) {
 	a, _ := axFindAttr(axAttrs, name)
 	s := axSelOf(a.set)
 	switch a.set {
-	case axSelSetValue:
+	case axSelSetValue, axSelSetSelectedRows, axSelSetSelectedKids: // the last two check that it is an array
 		darwin.Send(self, s, value)
 	case axSelSetSelectedRange:
 		if responds(value, "rangeValue") {

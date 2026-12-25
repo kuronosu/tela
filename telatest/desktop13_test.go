@@ -50,3 +50,20 @@ func TestDesktop13Failures(t *testing.T) {
 		}
 	})
 }
+
+func TestPrimarySelection(t *testing.T) {
+	page := P(TestID("p"), Class("w-fit"), Text("Hello"))
+	for goos, want := range map[string]string{"linux": "Hello", "windows": "", "darwin": ""} {
+		app := telatest.Mount(t, page, telatest.PlatformKeys(goos))
+		if got := app.PrimarySelection(); got != "" {
+			t.Errorf("%s: %q before selecting", goos, got)
+		}
+		app.DoubleClick(telatest.ByTestID("p"))
+		if got := app.PrimarySelection(); got != want {
+			t.Errorf("%s: the primary selection is %q, want %q", goos, got, want)
+		}
+		if got := app.Clipboard().Text(); got != "" {
+			t.Errorf("%s: selecting put %q on the clipboard", goos, got)
+		}
+	}
+}

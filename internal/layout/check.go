@@ -26,9 +26,10 @@ func CheckFull(root Node, width, height AvailableSpace) (Node, error) {
 	for _, n := range nodes {
 		d := n.LayoutData()
 		d.cache = cache{}
+		d.grid = nil
 		d.hasLast, d.needLayout = false, false
 	}
-	var ref Engine
+	ref := Engine{fresh: true}
 	ref.Compute(root, width, height)
 	var bad Node
 	var err error

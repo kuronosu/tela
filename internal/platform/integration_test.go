@@ -282,10 +282,36 @@ func TestSystemSettingsV2(t *testing.T) {
 	expectPanic(t, "TextScale", func() { CheckSystemSettings(SystemSettings{TextScale: math.NaN()}) })
 	expectPanic(t, "TextScale", func() { CheckSystemSettings(SystemSettings{TextScale: 5}) })
 	expectPanic(t, "negative", func() { CheckSystemSettings(SystemSettings{DoubleClickInterval: -1}) })
+	expectPanic(t, "Pointers", func() { CheckSystemSettings(SystemSettings{Pointers: PointersCoarse + 1}) })
 	expectPanic(t, "both DarkMode and LightMode", func() { CheckSystemSettings(SystemSettings{DarkMode: true, LightMode: true}) })
 	// Settings stay comparable (SettingsEvent handling compares them).
 	if (SystemSettings{TextScale: 1}) == (SystemSettings{TextScale: 2}) {
 		t.Errorf("settings compare equal")
+	}
+}
+
+func TestPointerDevices(t *testing.T) {
+	for _, tc := range []struct {
+		mouse, touchscreen         bool
+		want                       PointerDevices
+		coarse, anyCoarse, anyFine bool
+	}{
+		{true, false, PointersFine, false, false, true},
+		{true, true, PointersFineAndCoarse, false, true, true},
+		{false, true, PointersCoarse, true, true, false},
+		{false, false, PointersFine, false, false, true}, // nothing to point with
+	} {
+		d := PointerDevicesOf(tc.mouse, tc.touchscreen)
+		if d != tc.want || d.Coarse() != tc.coarse || d.AnyCoarse() != tc.anyCoarse || d.AnyFine() != tc.anyFine {
+			t.Errorf("mouse %v, touch screen %v: %d (coarse %v, any coarse %v, any fine %v)",
+				tc.mouse, tc.touchscreen, d, d.Coarse(), d.AnyCoarse(), d.AnyFine())
+		}
+	}
+	if d := PointersCoarseAndFine; !d.Coarse() || !d.AnyCoarse() || !d.AnyFine() {
+		t.Error("a touch screen with a mouse beside it")
+	}
+	if (SystemSettings{}).Pointers != PointersFine {
+		t.Error("the zero value is not a mouse")
 	}
 }
 

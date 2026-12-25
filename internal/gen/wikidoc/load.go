@@ -33,6 +33,7 @@ func defaultSpecs(modPath string) []pkgSpec {
 		{Dir: "audio", ImportPath: modPath + "/audio", Out: "docs/wiki/API-Reference-audio.md", Page: "API-Reference-audio"},
 		{Dir: "video", ImportPath: modPath + "/video", Out: "docs/wiki/API-Reference-video.md", Page: "API-Reference-video"},
 		{Dir: "camera", ImportPath: modPath + "/camera", Out: "docs/wiki/API-Reference-camera.md", Page: "API-Reference-camera"},
+		{Dir: "form", ImportPath: modPath + "/form", Out: "docs/wiki/API-Reference-form.md", Page: "API-Reference-form"},
 		{Dir: "kit", ImportPath: modPath + "/kit", Out: "docs/wiki/API-Reference-kit.md", Page: "API-Reference-kit"},
 	}
 }

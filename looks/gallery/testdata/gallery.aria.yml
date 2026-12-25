@@ -36,6 +36,12 @@
   - button "Disabled" [disabled]
   - text: Fields
   - textbox "Name"
+  - spinbutton "Copies"
+  - button "Increase Copies"
+  - button "Decrease Copies"
+  - button "Decrease Pages"
+  - spinbutton "Pages"
+  - button "Increase Pages"
   - button "Apple Fruit": Apple
   - text: Choices
   - checkbox "Notifications" [checked]

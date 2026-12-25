@@ -1,4 +1,4 @@
-// Package corevideo copies the pictures that the systems of Apple give in a
-// CVPixelBuffer: those of the decoders (package videotoolbox) and of the cameras
-// (package avcapture). It is empty on other systems.
+// Package corevideo copies the pictures that an iPhone's cameras give in a
+// CVPixelBuffer (package avcapture). It is empty on other systems. The decoders
+// (package videotoolbox) and the cameras of a Mac use darwin.PixelBuffer.
 package corevideo

@@ -37,8 +37,8 @@ func openDesk(t *testing.T, items ...Item) *desk {
 	d.id = newBoard(t, d.hub, there...)
 	app := App
 	app.Root = router.Router{Children: router.Routes(router.Route{Path: "/", Element: tela.C(func() tela.Node {
-		d.s = useStage()
-		return boardScreen{Stage: d.s, ID: d.id, Name: "Ana", Rename: func() {}}
+		d.s = useStage(d.id, "Ana")
+		return boardScreen{Stage: d.s, ID: d.id, Rename: func() {}}
 	})})}
 	d.App = telatest.MountApp(t, app, telatest.Size(1000, 700))
 	d.WaitFor("the board is open", func() bool { return d.s.view.Latest().Zoom > 0 })
@@ -656,8 +656,8 @@ func TestZoomEarly(t *testing.T) {
 		boards = func() *hub { <-come; return h } // freshBoards puts the old one back
 		var s *stage
 		app := telatest.Mount(t, router.Router{Children: router.Routes(router.Route{Path: "/", Element: tela.C(func() tela.Node {
-			s = useStage()
-			return boardScreen{Stage: s, ID: id, Name: "Ana", Rename: func() {}}
+			s = useStage(id, "Ana")
+			return boardScreen{Stage: s, ID: id, Rename: func() {}}
 		})})}, telatest.FromApp(App), telatest.Size(1000, 700))
 		app.Press(key)
 		close(come)

@@ -19,4 +19,4 @@ iOS ends an app that asks without a text, and a permission that an app does not 
 
 ## Changes
 
-`internal/video/corevideo` has what the decoders and the camera of Apple share.
+`internal/video/corevideo` has the pictures of Apple's camera.

@@ -15,7 +15,7 @@ func TestGalleryOpensOnTheIntroduction(t *testing.T) {
 	a.ExpectRole("heading", "Hello, kit.")
 	a.ExpectText("TELA / KIT")
 	a.ExpectText("What it is")
-	a.ExpectText("kit.Theme()")
+	a.ExpectText("kit.App(")
 	// A name that is not a page falls back to it.
 	b := mount(t, Gallery{Page: "NoSuchPage"})
 	b.Expect(tabFor("Introduction"), telatest.Selected(true))

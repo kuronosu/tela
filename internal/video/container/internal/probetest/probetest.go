@@ -224,7 +224,7 @@ func Exercise(t *testing.T, data []byte, open func(media.Source) (media.Demuxer,
 	wd := time.AfterFunc(10*time.Second, func() { panic(fmt.Sprintf("probetest: an input takes more than 10 s: %x", data)) })
 	defer wd.Stop()
 	n := Allocated(func() {
-		for _, src := range []media.Source{bytes.NewReader(data), OneWay(bytes.NewReader(data))} {
+		for i, src := range []media.Source{bytes.NewReader(data), OneWay(bytes.NewReader(data)), bytes.NewReader(data)} {
 			d, err := open(src)
 			if err != nil {
 				if !errors.Is(err, media.ErrFormat) && !errors.Is(err, media.ErrNoSeek) && !errors.Is(err, media.ErrUnsupported) {
@@ -232,14 +232,16 @@ func Exercise(t *testing.T, data []byte, open func(media.Source) (media.Demuxer,
 				}
 				continue
 			}
-			_ = d.Tracks()
+			if tr := d.Tracks(); i == 2 && len(tr) > 0 {
+				media.Select(d, tr[len(tr)-1].ID)
+			}
 			_ = d.Tags()
 			_ = d.Duration()
 			read := func() {
 				for range 2000 {
 					p, err := d.ReadPacket()
 					if err != nil {
-						if err != io.EOF && !errors.Is(err, media.ErrFormat) && !errors.Is(err, media.ErrNoSeek) {
+						if err != io.EOF && !errors.Is(err, media.ErrFormat) && !errors.Is(err, media.ErrNoSeek) && !errors.Is(err, media.ErrUnsupported) {
 							t.Fatalf("read: %v", err)
 						}
 						return

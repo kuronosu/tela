@@ -201,7 +201,7 @@ func TestToolsLogTwins(t *testing.T) {
 	ts.build = 2
 	w := ts.log.stderr(2, nil)
 	app := func(msg string) {
-		raw, _ := json.Marshal(core.LogEntry{Seq: 1, At: time.Now(), Level: slog.LevelWarn, Msg: msg})
+		raw, _ := json.Marshal(core.LogEntry{Seq: 1, At: time.Now(), Level: core.LogWarn, Msg: msg})
 		ts.appLogs([]devloop.ToolsLogBatch{{Window: 1, Entries: []json.RawMessage{raw}}})
 	}
 	// Standard error first, then the tree's entry.

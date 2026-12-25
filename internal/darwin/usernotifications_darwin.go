@@ -35,6 +35,11 @@ const (
 	UNNotificationCategoryOptionCustomDismissAction = 1 << 0
 )
 
+// NSApplicationLaunchUserNotificationKey (NSApplication.h) is the key, in the
+// userInfo of NSApplicationDidFinishLaunchingNotification, of the notification
+// whose click started the app. Set by LoadUserNotifications, 0 if missing.
+var NSApplicationLaunchUserNotificationKey ID
+
 var (
 	unOnce sync.Once
 	unOK   bool
@@ -46,6 +51,9 @@ var (
 func LoadUserNotifications() bool {
 	unOnce.Do(func() {
 		err := loadOptional(frameworkUN, func(uintptr) {})
+		_ = loadOptional(frameworkAppKit, func(lib uintptr) {
+			NSApplicationLaunchUserNotificationKey = ID(symbolValue(lib, "NSApplicationLaunchUserNotificationKey"))
+		})
 		unOK = err == nil && objc.GetClass("UNUserNotificationCenter") != 0
 	})
 	return unOK

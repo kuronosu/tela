@@ -172,28 +172,6 @@ func clientCenter(w *Window) image.Point {
 	return image.Pt(o.X+int(c.width())/2, o.Y+int(c.height())/2)
 }
 
-// mouseInput and mouseInputRec are MOUSEINPUT and INPUT (the size of its
-// largest member, MOUSEINPUT).
-type mouseInput struct {
-	dx, dy          int32
-	data, flags, tm uint32
-	extra           uintptr
-}
-
-type mouseInputRec struct {
-	typ uint32
-	mi  mouseInput
-}
-
-const (
-	inputMouse            = 0
-	mouseeventfMove       = 0x0001
-	mouseeventfLeftDown   = 0x0002
-	mouseeventfLeftUp     = 0x0004
-	mouseeventfVirtualDsk = 0x4000
-	mouseeventfAbsolute   = 0x8000
-)
-
 // sendMouse moves the real mouse to p (screen pixels) and adds the button
 // flags.
 func sendMouse(p image.Point, buttons uint32) {

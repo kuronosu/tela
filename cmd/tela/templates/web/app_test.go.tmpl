@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/kuronosu/tela/telatest"
@@ -12,11 +13,21 @@ import (
 func TestSign(t *testing.T) {
 	app := telatest.MountApp(t, App, telatest.URL("/"))
 	app.Click(telatest.ByRole("button", "Sign"))
-	app.ExpectText("Write your name and a message.")
+	app.ExpectText("Write your name.")
+	app.ExpectText("Write a message.")
 	app.Fill(telatest.ByRole("textbox", "Name"), "Ana")
 	app.Fill(telatest.ByRole("textbox", "Message"), "Hello")
 	app.Click(telatest.ByRole("button", "Sign"))
 	app.ExpectText("Ana, ")
+}
+
+// The server has the same rules: a call need not come from the form.
+func TestServerChecks(t *testing.T) {
+	_, err := Sign(t.Context(), NewEntry{Name: "Ana", Text: " "})
+	var e *web.Error
+	if !errors.As(err, &e) || e.Fields["Text"] == "" || e.Fields["Name"] != "" {
+		t.Errorf("Sign without a message: %v", err)
+	}
 }
 
 func TestPages(t *testing.T) {

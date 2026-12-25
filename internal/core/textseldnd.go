@@ -59,7 +59,7 @@ func (t *Tree) selDragStart(ps *pointerState, u gesture.DragUpdate) {
 			pieces = append(pieces, selPiece{bx, pa.hl.sel})
 		}
 		return true
-	})
+	}, nil)
 	dt := &DataTransfer{EffectAllowed: DropCopy}
 	dt.SetText(txt)
 	ev := DragEvent{X: u.Pos.X, Y: u.Pos.Y, Button: MouseButtonLeft}
@@ -102,7 +102,8 @@ func (t *Tree) selDragImage(pieces []selPiece, s float64, hot image.Point) (*ima
 			continue
 		}
 		lay := bx.para.lay
-		rects := lay.HighlightLineRects(pc.sel, false, text.AllLayers, nil)
+		part, _ := t.selParts(bx)
+		rects := lay.HighlightLineRects(pc.sel, false, text.AllLayers, part, nil)
 		if len(rects) == 0 {
 			continue
 		}

@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/kuronosu/tela"
-	"github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/telatest"
 )
@@ -16,9 +15,9 @@ import (
 // statusBadge returns a kit component from a function that returns a Node.
 func statusBadge(s string) tela.Node {
 	if s == "Paid" {
-		return kit.Badge{Children: h.Text(s)}
+		return kit.Badge{Text: s}
 	}
-	return kit.Badge{Variant: kit.Outline, Children: h.Text(s)}
+	return kit.Badge{Variant: kit.Outline, Text: s}
 }
 
 func TestCellReturnsAStructComponent(t *testing.T) {
@@ -27,7 +26,7 @@ func TestCellReturnsAStructComponent(t *testing.T) {
 		tb.Columns = append(tb.Columns,
 			kit.Column[trow]{ID: "badge", Header: "Badge", Cell: func(r trow) tela.Node { return statusBadge(r.v[1]) }},
 			kit.Column[trow]{ID: "open", Header: "Open", Cell: func(r trow) tela.Node {
-				return kit.Button{Variant: kit.Outline, Size: kit.Sm, Children: h.Text("Open " + r.v[0])}
+				return kit.Button{Variant: kit.Outline, Size: kit.Sm, Text: "Open " + r.v[0]}
 			}})
 	})
 	app := mountTable(t, tbl)

@@ -115,7 +115,7 @@ func (w Window) Build() tela.Node {
 func iconButton(label string, ic tela.Icon, onClick func()) tela.Component {
 	return kit.Tooltip{
 		Trigger: kit.Button{Variant: kit.Ghost, Size: kit.Icon, AriaLabel: label, Icon: ic, OnClick: onClick},
-		Content: Text(label),
+		Text:    label,
 	}
 }
 
@@ -217,7 +217,7 @@ func (w Window) menu(details bool, setDetails tela.Setter[bool]) []kit.MenuItem[
 func (w Window) location() tela.Node {
 	r := w.Look.Regions
 	crumb := func(label string, home, last bool) tela.Component {
-		b := kit.Button{Variant: kit.Ghost, Size: kit.Sm, AriaLabel: "Go to " + label, Props: Key(label), Children: Text(label)}
+		b := kit.Button{Variant: kit.Ghost, Size: kit.Sm, AriaLabel: "Go to " + label, Props: Key(label), Text: label}
 		if home {
 			b.Icon = icons.House
 		}
@@ -237,13 +237,13 @@ func (w Window) location() tela.Node {
 func (w Window) commandBar() tela.Node {
 	r := w.Look.Regions
 	cmd := func(label string, ic tela.Icon) tela.Component {
-		return kit.Tooltip{Trigger: kit.Button{Variant: kit.Ghost, AriaLabel: label, Icon: ic}, Content: Text(label)}
+		return kit.Tooltip{Trigger: kit.Button{Variant: kit.Ghost, AriaLabel: label, Icon: ic}, Text: label}
 	}
 	sep := func(k string) tela.Child {
 		return kit.Separator{Orientation: kit.Vertical, Class: r.CommandSeparator, Props: Key(k)}
 	}
 	return Div(Class(r.CommandBar), Role("toolbar"), AriaLabel("Commands"),
-		kit.Button{Variant: kit.Ghost, Icon: icons.Plus, IconEnd: icons.ChevronDown, Children: Text("New")},
+		kit.Button{Variant: kit.Ghost, Icon: icons.Plus, IconEnd: icons.ChevronDown, Text: "New"},
 		sep("a"),
 		cmd("Cut", icons.Scissors),
 		cmd("Copy", icons.Copy),
@@ -252,7 +252,7 @@ func (w Window) commandBar() tela.Node {
 		cmd("Share", icons.Share2),
 		cmd("Delete", icons.Trash2),
 		sep("b"),
-		kit.Button{Variant: kit.Ghost, Icon: icons.ArrowUpDown, IconEnd: icons.ChevronDown, Children: Text("Sort")},
+		kit.Button{Variant: kit.Ghost, Icon: icons.ArrowUpDown, IconEnd: icons.ChevronDown, Text: "Sort"},
 	)
 }
 

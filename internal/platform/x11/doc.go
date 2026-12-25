@@ -21,6 +21,15 @@
 // the core pointer events otherwise. Both go through the same helpers
 // (events.go), including the implicit-grab rules for leave.
 //
+// Fingers (touch.go): the touch events of XInput2 2.2 or later, as the
+// contract's "Touch screens" says. Without them a finger is the mouse that
+// the server makes of it. SystemSettings.Pointers comes from the server's list of
+// devices (pointers.go).
+//
+// The lock of the pointer (pointerlock.go) is a grab with an invisible cursor
+// and a pointer kept near the middle of the window; its motion comes from
+// XInput2's raw events, or from the positions without XInput2.
+//
 // Keyboard (keyboard.go): core KeyPress/KeyRelease translated with a
 // keymap built from the core keyboard mapping (xkb.NewCoreKeymap) and the
 // same internal/xkb lookups, Compose and keyboard.Held as the Wayland
@@ -128,6 +137,11 @@
 //     not delivered. HitResize… regions (the app's resize handles,
 //     ADR-257) act as the band does, after it, on any window that can be
 //     resized: the resize cursor, _NET_WM_MOVERESIZE with their edge.
+//     During a resize the minimum of WM_NORMAL_HINTS is
+//     platform.ResizeMinSize; the first pointer event without the primary
+//     button brings MinSize back. A finger does what the primary button
+//     does, with the limits of a double tap, but moves and resizes the window
+//     with ConfigureWindow (touch.go).
 //   - Parents are WM_TRANSIENT_FOR; modal children also have
 //     _NET_WM_WINDOW_TYPE_DIALOG and _NET_WM_STATE_MODAL. Close closes the
 //     children first. RestoreToken is "": X11 restores by position.
@@ -147,6 +161,7 @@
 //     selection window, served with TARGETS, TIMESTAMP, MULTIPLE and INCR
 //     above 255 KiB; reads convert TARGETS, then the best target of the
 //     type, one conversion at a time with a 3 s timeout (INCR too).
+//     PRIMARY (platform.PrimarySelection) goes the same way.
 //   - Drag and drop, XDND version 5: target side in dnd.go (XdndAware on
 //     every window, XdndStatus sent after the handler saw each position),
 //     source side in dragsource.go (core pointer and keyboard grabs, a

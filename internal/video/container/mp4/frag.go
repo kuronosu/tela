@@ -1,11 +1,14 @@
 package mp4
 
 import (
+	"io"
 	"math"
 	"math/bits"
 	"slices"
 	"sort"
 	"time"
+
+	"github.com/kuronosu/tela/internal/video/container/internal/cio"
 )
 
 const (
@@ -79,7 +82,10 @@ func (d *demuxer) parseMoof(b []byte, pos int64, dts []int64, out []sample, room
 			return nil // a track the movie does not have
 		}
 		t := d.m.tracks[ti]
-		d.trafs = append(d.trafs, ti)
+		if !t.off {
+			d.trafs = append(d.trafs, ti)
+			d.untimed = d.untimed || tfdt == nil
+		}
 		base := pos
 		if !first && flags&tfDefaultBaseMoof == 0 {
 			base = prevEnd
@@ -88,10 +94,10 @@ func (d *demuxer) parseMoof(b []byte, pos int64, dts []int64, out []sample, room
 		if flags&tfBaseOffset != 0 {
 			base = int64(min(p.u64(), 1<<62))
 		}
-		if flags&tfDescription != 0 {
-			p.skip(4)
-		}
 		def := t.trex
+		if flags&tfDescription != 0 {
+			def.entry = p.u32()
+		}
 		if flags&tfDuration != 0 {
 			def.duration = p.u32()
 		}
@@ -146,7 +152,7 @@ func (d *demuxer) parseMoof(b []byte, pos int64, dts []int64, out []sample, room
 			}
 			out = slices.Grow(out, int(n)) // n is checked: once, not by steps
 			for i := uint32(0); i < n; i++ {
-				s := sample{t: t, off: at, size: def.size, dur: def.duration, dts: dts[ti]}
+				s := sample{t: t, off: at, size: def.size, dur: def.duration, dts: dts[ti], entry: def.entry}
 				fl := def.flags
 				if i == 0 && hasFirst {
 					fl = firstFlags
@@ -166,7 +172,9 @@ func (d *demuxer) parseMoof(b []byte, pos int64, dts []int64, out []sample, room
 				s.key = fl&nonSync == 0
 				at += int64(s.size)
 				dts[ti] = satAdd(dts[ti], int64(s.dur))
-				out = append(out, s)
+				if !t.off {
+					out = append(out, s)
+				}
 			}
 		}
 		prevEnd = at
@@ -200,6 +208,10 @@ type fragIndex struct {
 	// keys are the times of the key frames of the seek track, fragment
 	// after fragment.
 	keys []time.Duration
+
+	end     time.Duration // when the last of the samples ends
+	untimed bool          // a fragment does not say its time
+	whole   bool          // it goes to where it was asked to
 }
 
 // fragEntry is a fragment: where its movie fragment box starts, and its
@@ -235,8 +247,10 @@ func (x *fragIndex) keysOf(i int) []time.Duration {
 	return x.keys[x.frags[i].keys:end]
 }
 
-// buildIndex reads every movie fragment box once, skipping the media.
-func (d *demuxer) buildIndex() error {
+// readIndex reads the movie fragment boxes from pos on once, skipping the
+// media: those before to, or all if it is negative, and at most the limit.
+func (d *demuxer) readIndex(pos, to int64, limit int) (x fragIndex, err error) {
+	d.untimed = false
 	nt := len(d.m.tracks)
 	dts, prev := make([]int64, nt), make([]int64, nt)
 	for i, t := range d.m.tracks {
@@ -244,15 +258,21 @@ func (d *demuxer) buildIndex() error {
 	}
 	first := make([]time.Duration, nt)
 	seen := make([]int, nt) // the last fragment with the track, from 1
-	x := &d.index
-	pos := d.fragStart
 	var samples []sample
-	for moofs := 0; pos >= 0 && moofs < maxIndex; {
+	for moofs := 0; ; {
+		if pos < 0 || to >= 0 && pos >= to {
+			x.whole = true
+			break
+		}
+		if moofs == limit {
+			break
+		}
 		if err := d.r.SeekTo(pos); err != nil {
-			return err
+			return x, err
 		}
 		h, err := readHeader(d.r)
 		if err != nil {
+			x.whole = err == io.EOF
 			break
 		}
 		next := h.end()
@@ -282,6 +302,7 @@ func (d *demuxer) buildIndex() error {
 			for _, s := range samples {
 				pts := s.t.time(satAdd(s.dts, s.cto))
 				first[s.t.idx] = min(first[s.t.idx], pts)
+				x.end = max(x.end, time.Duration(satAdd(int64(pts), int64(cio.Time(int64(s.dur), 1, s.t.timescale)))))
 				if s.t.idx == d.video && s.key {
 					x.keys = append(x.keys, pts)
 				}
@@ -297,7 +318,8 @@ func (d *demuxer) buildIndex() error {
 		}
 		pos = next
 	}
-	return nil
+	x.untimed = d.untimed
+	return x, nil
 }
 
 // room is what the media box h, whose data the reader is at, holds for the

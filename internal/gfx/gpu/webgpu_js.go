@@ -813,7 +813,7 @@ func (d *webDevice) uploads(list []Upload, pixels int32) {
 }
 
 // pipelines are the pipelines of webgpu.js by Pipeline.
-var webPipelines = [...]int32{PipelineQuad: 0, PipelineBlend: 1, PipelineFilter: 2, PipelinePlain: 3, PipelineOpaque: 4}
+var webPipelines = [...]int32{PipelineQuad: 0, PipelineBlend: 1, PipelineFilter: 2, PipelinePlain: 3, PipelineOpaque: 4, PipelineImage: 0, PipelineShadow: 0, PipelineShadowTurned: 0}
 
 // pass writes the commands of pass i; clear is the instance that clears a
 // part of the target, when the pass has one.

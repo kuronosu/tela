@@ -194,7 +194,7 @@ func (w *Window) updateInputMask(fb *image.RGBA, rects []image.Rectangle) {
 // window outside its input mask with no button held, so that a press there
 // reaches what is below (see the top of this file).
 func (w *Window) passIfFaint() {
-	if !w.opts.Transparent || w.trans.passing || w.ptr.held != 0 || w.Closed() || !w.shown {
+	if !w.opts.Transparent || w.trans.passing || w.ptr.held != 0 || w.lock.on || w.Closed() || !w.shown {
 		return
 	}
 	p, in := w.cursorInView()

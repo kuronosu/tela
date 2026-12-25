@@ -1,7 +1,9 @@
 package core
 
 import (
+	"bytes"
 	"encoding/json"
+	"image"
 	"strings"
 	"testing"
 
@@ -66,7 +68,7 @@ func TestInlineHitTest(t *testing.T) {
 	if len(frags) != 2 {
 		t.Fatalf("%d fragments, want 2", len(frags))
 	}
-	a := fragBorderBox(keyed(tr, "a").box.cs, &frags[0], 1)
+	a := pb.para.fragBox(keyed(tr, "a").box.cs, &frags[0])
 	// The padding of the link: left of its text, and above the line box
 	// is outside the paragraph box (py-1 grows 4 px past the content area,
 	// which is 2 px inside the 24 px line).
@@ -83,7 +85,7 @@ func TestInlineHitTest(t *testing.T) {
 	if got := hitName(tr, bl.Location.X+3, bl.Location.Y+bl.Size.H/2); got != "b" {
 		t.Errorf("on the button's padding: %s, want b", got)
 	}
-	cb := fragBorderBox(keyed(tr, "c").box.cs, &frags[1], 1)
+	cb := pb.para.fragBox(keyed(tr, "c").box.cs, &frags[1])
 	if got := hitName(tr, cb.X0+1, 12); got != "c" {
 		t.Errorf("on the code's padding: %s, want c", got)
 	}
@@ -153,6 +155,58 @@ func TestInlineRelativeOffsetChange(t *testing.T) {
 	if f2 := frag(); !near(f2.X0, f0.X0, 0.01) || !near(f2.Y0, f0.Y0, 0.01) {
 		t.Errorf("span %v after leaving, want %v", f2, f0)
 	}
+}
+
+// An absolute box in a button of a relative box, whose content is a
+// paragraph: placed in the relative box, also when it starts or stops being
+// one (a badge in a Button).
+func TestAbsoluteInAtomicInline(t *testing.T) {
+	step := func(outer, inner string) func() Node {
+		return func() Node {
+			return div(Class("p-4"), div(Class("h-20 w-40 "+outer),
+				button(Class("h-6 w-20 bg-red-500"), div(Key("a"), Class("top-1/2 left-1/2 size-4 bg-blue-500 "+inner)))))
+		}
+	}
+	tr := newTestTree(t, 200, 200, step("relative", "absolute")(), nil)
+	tr.Frame()
+	wantRect(t, mustFind(t, tr, "a"), 16+80, 16+40, 16, 16)
+	likeMounted(t, 200, 200, step("", "absolute"), step("relative", "absolute"))
+	likeMounted(t, 200, 200, step("", "absolute"), step("translate-x-2", "absolute"))
+	likeMounted(t, 200, 200, step("relative", "absolute"), step("", "absolute"))
+	likeMounted(t, 200, 200, step("relative", ""), step("relative", "absolute"))
+}
+
+// An inline element that held a block, holds nothing, and is a block then:
+// it has the height of nothing.
+func TestInlineElementEmptied(t *testing.T) {
+	step := func(class string, kids ...Child) func() Node {
+		return func() Node {
+			return div(div(append(kids, Class(class))...), div(Class("h-6 bg-green-500")))
+		}
+	}
+	tall := div(Class("size-10 bg-red-500"))
+	for _, class := range []string{"block", "inline-block", "flex", "absolute"} {
+		t.Run(class, func(t *testing.T) {
+			likeMounted(t, 200, 100, step("inline", tall), step("inline"), step(class))
+			likeMounted(t, 200, 100, step("block", tall), step("contents"), step(class))
+		})
+	}
+}
+
+// The static position of an absolute box: where it would be with its
+// display, also when that changes, and between blocks beside an inline element
+// without content.
+func TestStaticPositionOfAbsolute(t *testing.T) {
+	abs := func(class string) Node { return div(Key("a"), Class("absolute size-4 bg-blue-500 "+class)) }
+	beside := func(class string) func() Node {
+		return func() Node { return div(button(Class("h-6 w-20 bg-red-500")), abs(class)) }
+	}
+	likeMounted(t, 200, 100, beside(""), beside("inline-block"))
+	likeMounted(t, 200, 100, beside("inline-block"), beside(""))
+
+	tr := newTestTree(t, 200, 100, div(span(), abs(""), div(Class("size-10")), Text("text")), nil)
+	tr.Frame()
+	wantRect(t, mustFind(t, tr, "a"), 0, 0, 16, 16)
 }
 
 func TestTruncatedAtomHidden(t *testing.T) {
@@ -225,7 +279,7 @@ func TestInspectInlineFragments(t *testing.T) {
 	if len(n.Children) != 1 || !n.Children[0].InlineBox || n.Children[0].Kind != "button" {
 		t.Fatalf("children %+v", n.Children)
 	}
-	b, err := json.Marshal(n)
+	b, err := json.Marshal(n.JSON())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,6 +328,110 @@ func TestTextWiderThanBox(t *testing.T) {
 		b.para.prepare(tr, b.ld.Layout().Size.W)
 		if n, h := b.para.lay.NumLines(), b.ld.Layout().Size.H; n != 3 || h != 60 {
 			t.Errorf("%s: %d lines, %g high, want 3 and 60", key, n, h)
+		}
+	}
+}
+
+// TestHitAreaOfInlineElements: where the elements of a paragraph are hit
+// follows its width, whatever the lines were broken at before.
+func TestHitAreaOfInlineElements(t *testing.T) {
+	var build func(int)
+	mount := func(in ...Child) *Tree {
+		tr := newTestTree(t, 300, 100, Component(func() Node {
+			n, set := UseStateSet(0)
+			build = set
+			return div(p(in...), p(Text([]string{"a", "b"}[n])))
+		}), nil)
+		tr.Frame()
+		return tr
+	}
+	t.Run("invisible", func(t *testing.T) {
+		tr := mount(Dir("rtl"), Class("invisible"), Text("some "), span(Text("words")))
+		tr.SetViewport(gfx.Size{W: 200, H: 100})
+		tr.Frame()
+		build(1)
+		tr.Frame() // TELA_CHECK_LAYOUT compares the areas
+	})
+	t.Run("after a size query", func(t *testing.T) {
+		ref := NewElementRef()
+		tr := mount(Class("w-56 text-center"), Text("some "), span(Class("relative left-30"), AttachRef(ref), Text("words")))
+		b := ref.Bounds()
+		pb := tr.rootBox.kids[0].kids[0]
+		pb.para.breakAt(tr, 40)
+		tr.markPlace(pb)
+		build(1)
+		tr.Frame()
+		if got := tr.HitTest(b.X+b.Width/2, b.Y+b.Height/2); got != ref.element() {
+			t.Errorf("a click at %v is on %v", b, got)
+		}
+	})
+}
+
+// TestInlineElementOfNoWidth: an inline element in a paragraph that is left 0
+// pixels wide does not keep the size it had.
+func TestInlineElementOfNoWidth(t *testing.T) {
+	likeMounted(t, 200, 100,
+		func() Node { return button(span(Key("s"), Class("bg-red-500"), input(Key("i")))) },
+		func() Node { return button(button(Key("b")), span(Key("s"), Class("bg-red-500"))) },
+	)
+}
+
+// TestVisibilityInParagraph checks that each inline element paints, is hit and
+// is selected by its own visibility, not by the paragraph's: what is invisible
+// paints as if it were transparent.
+func TestVisibilityInParagraph(t *testing.T) {
+	var ref ElementRef
+	content := func(own, inner string) func() Node {
+		return func() Node {
+			return div(Class("p-4"), p(Class(own), Text("MMM "), span(AttachRef(ref), Class(inner), Text("WWWW")), Text(" MM")))
+		}
+	}
+	show := func(own, inner string) (*Tree, *image.RGBA) {
+		ref = NewElementRef()
+		tr := newTestTree(t, 200, 60, content(own, inner)(), nil)
+		dl, _ := tr.Frame()
+		return tr, tr.Rasterize(dl, 1)
+	}
+	_, blank := show("invisible", "")
+	_, hidden := show("", "text-transparent")
+	for _, deco := range []string{"", "bg-sky-200 underline", "outline-2 outline-offset-4 outline-blue-500", "relative left-1", "bg-red-500 bg-clip-text text-transparent"} {
+		deco = "text-blue-500 " + deco
+		for _, c := range []struct {
+			own, inner string
+			want       *image.RGBA
+			text       string
+			hit        bool
+		}{
+			{own: "invisible", inner: "visible " + deco, text: "WWWW", hit: true},
+			{own: "", inner: "invisible " + deco, want: hidden, text: "MMM  MM"},
+			{own: "invisible", inner: deco, want: blank},
+		} {
+			want := c.want
+			if want == nil {
+				_, want = show("text-transparent", deco)
+				if bytes.Equal(want.Pix, blank.Pix) {
+					t.Fatalf("%q paints nothing", deco)
+				}
+			}
+			tr, got := show(c.own, c.inner)
+			if !bytes.Equal(got.Pix, want.Pix) {
+				t.Errorf("%q in %q: wrong pixels", c.inner, c.own)
+			}
+			b := ref.Bounds()
+			if hit := tr.HitTest(b.X+b.Width/2, b.Y+b.Height/2) == ref.element(); hit != c.hit {
+				t.Errorf("%q in %q: hit %v", c.inner, c.own, hit)
+			}
+			tr.selectAll()
+			if s := tr.SelectedText(); s != c.text {
+				t.Errorf("%q in %q: selected %q, want %q", c.inner, c.own, s, c.text)
+			}
+		}
+	}
+	states := []func() Node{content("", ""), content("invisible", "visible"), content("invisible", ""), content("", "invisible")}
+	for _, from := range states {
+		for _, to := range states {
+			ref = NewElementRef()
+			likeMounted(t, 200, 60, from, to)
 		}
 	}
 }

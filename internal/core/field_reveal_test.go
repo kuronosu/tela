@@ -69,25 +69,60 @@ func TestFieldAutoFocusRevealAfterLayout(t *testing.T) {
 			if a.tree().foc.el != fa.el {
 				t.Fatal("the AutoFocus field is not focused")
 			}
-			if fa.scrollX != 0 {
-				t.Errorf("AutoFocus: scrollX %v, want 0 (the caret is at the start)", fa.scrollX)
+			if over := c.name == "overflows"; fa.scrollX > 0 != over {
+				t.Errorf("AutoFocus: scrollX %v, want the end revealed", fa.scrollX)
 			}
-			// The same Input focused by a click at its left edge after its
-			// layout: the caret at the start, nothing scrolled.
+			// The same Input focused after its layout.
 			b := revealHarness(t, field(false), nil, 300, 100)
 			b.settle()
 			fb := fieldOf(t, b.tree(), "in")
-			r := windowRect(fb.bx)
-			b.click(r.X0+1, r.Center().Y)
+			if fb.scrollX != 0 {
+				t.Errorf("not focused: scrollX %v, want 0", fb.scrollX)
+			}
+			b.tree().focusElement(fb.el)
 			b.settle()
-			if b.tree().foc.el != fb.el || fb.ed.Selection().Focus.Offset != 0 {
-				t.Fatalf("click: focused %v, caret %d", b.tree().foc.el == fb.el, fb.ed.Selection().Focus.Offset)
+			if b.tree().foc.el != fb.el || fb.ed.Selection().Focus.Offset != len(c.value) {
+				t.Fatalf("focused %v, caret %d", b.tree().foc.el == fb.el, fb.ed.Selection().Focus.Offset)
 			}
 			if fb.scrollX != fa.scrollX {
-				t.Errorf("scrollX: AutoFocus %v, click %v", fa.scrollX, fb.scrollX)
+				t.Errorf("scrollX: AutoFocus %v, focused after layout %v", fa.scrollX, fb.scrollX)
 			}
 			samePixels(t, "AutoFocus", a, b)
 		})
+	}
+}
+
+// A field that does not have the focus does not scroll when the app gives it
+// another value or type, or selects in it: Chromium's scrollLeft and scrollTop.
+func TestFieldNotFocusedStays(t *testing.T) {
+	type state struct{ value, typ string }
+	var set Setter[state]
+	var ref ElementRef
+	one, many := strings.Repeat("word ", 30), strings.Repeat("line\n", 12)
+	x := newInput(t, Component(func() Node {
+		s, ss := UseState(state{one, "text"})
+		set = ss
+		ref = UseElementRef()
+		return div(input(Key("in"), Class("w-40"), AttachRef(ref), FieldType(s.typ), FieldValue(s.value)),
+			textarea(Key("area"), Class("w-40"), Rows(2), FieldValue(strings.ReplaceAll(s.value, " ", "\n"))))
+	}), 300, 200)
+	in := fieldOf(t, x.tree(), "in")
+	for _, do := range []func(){
+		func() { set.Set(state{one, "password"}) },
+		func() { set.Set(state{many + one, "text"}) },
+		func() { ref.SetSelectionRange(100, 110) },
+	} {
+		do()
+		x.b.Drain(x.h)
+		x.settle()
+		if at := scr(t, x.tree(), "area").pos.Y; in.scrollX != 0 || at != 0 {
+			t.Errorf("the input is at %v and the textarea at %v, want 0", in.scrollX, at)
+		}
+	}
+	ref.Focus()
+	x.settle()
+	if in.scrollX == 0 {
+		t.Error("the focus does not show the selection")
 	}
 }
 
@@ -708,6 +743,7 @@ func TestFieldRevealHandlerResizes(t *testing.T) {
 				f.ed.Select(len(long), len(long)) // the caret at the end, not focused
 				act = func() { x.click(x.center("go")) }
 			case "key":
+				f.ed.Select(0, 0)
 				x.tree().focusElement(f.el)
 				x.settle()
 				if f.ed.Selection().Focus.Offset != 0 || f.scrollX != 0 {
@@ -820,5 +856,65 @@ func TestIdleFrameLayoutEffect(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A focus from a script finds the caret at the end of the text an Input appears
+// with, and at the start of a Textarea's: Chromium 159 with input.value = "hello"
+// and with a textarea's content, which is what React does.
+func TestFirstFocusCaret(t *testing.T) {
+	const text = "hello there"
+	for _, c := range []struct {
+		name  string
+		field func(ps ...Child) Node
+		want  int
+	}{
+		{"input", func(ps ...Child) Node { return input(append(ps, DefaultValue(text))...) }, len(text)},
+		{"controlled input", func(ps ...Child) Node { return input(append(ps, FieldValue(text))...) }, len(text)},
+		{"password", func(ps ...Child) Node { return input(append(ps, FieldType("password"), DefaultValue(text))...) }, len(text)},
+		{"textarea", func(ps ...Child) Node { return textarea(append(ps, DefaultValue(text))...) }, 0},
+		{"controlled textarea", func(ps ...Child) Node { return textarea(append(ps, FieldValue(text))...) }, 0},
+	} {
+		mount := func(auto bool) *inputHarness {
+			x := revealHarness(t, div(Class("p-4"), c.field(Key("in"), Class("w-40"), AutoFocus(auto)), button(Key("b"), Text("Out"))), nil, 300, 160)
+			x.settle()
+			return x
+		}
+		check := func(how string, x *inputHarness, s, e int) {
+			t.Helper()
+			if x.tree().foc.el != fieldOf(t, x.tree(), "in").el {
+				t.Fatalf("%s, %s: not focused", c.name, how)
+			}
+			if a, b := x.selection("in"); a != s || b != e {
+				t.Errorf("%s, %s: the selection is %d to %d, want %d to %d", c.name, how, a, b, s, e)
+			}
+		}
+		x := mount(true)
+		check("AutoFocus", x, c.want, c.want)
+
+		x = mount(false)
+		in := fieldOf(t, x.tree(), "in")
+		x.tree().focusElement(in.el)
+		check("Focus", x, c.want, c.want)
+		x.key(platform.KeyHome, 0)
+		x.key(platform.KeyArrowRight, 0)
+		x.tree().focusElement(keyed(x.tree(), "b"))
+		x.tree().focusElement(in.el)
+		check("Focus again", x, 1, 1)
+
+		x = mount(false)
+		x.tab()
+		check("Tab", x, 0, len(text))
+
+		r := windowRect(fieldOf(t, mount(false).tree(), "in").bx)
+		x = mount(false)
+		x.click(r.X0+1, r.Y0+12)
+		check("a click at the start", x, 0, 0)
+
+		x = mount(false)
+		x.touch(platform.PointerDown, r.X0+1, r.Y0+12)
+		x.touch(platform.PointerUp, r.X0+1, r.Y0+12)
+		x.frame()
+		check("a tap at the start", x, 0, 0)
 	}
 }

@@ -66,8 +66,9 @@ import (
 //     covering R, the same in both frames (the backdrop is uniform);
 //
 // then the pixels of R are shifted by Δ instead of rasterized, and the
-// commands of the unit are matched by their values and their bounds in
-// their own lists (not on screen). The damage then also holds: the pixels
+// commands of the unit are matched by their values, their bounds in their
+// own lists and, where the shift keeps pixels, their bounds on screen moved
+// by Δ (moved). The damage then also holds: the pixels
 // of R whose source is outside R (the exposed strips); the unit's pixels
 // outside R (anti-aliased clip edges, rounded corners); the old commands
 // of the unit that are unmatched, moved by Δ; everything painted after the
@@ -275,8 +276,12 @@ func (d *damager) run() Damage {
 			kb++
 		}
 		if matchedA[k] {
-			pairB[seqB[kb]] = i
+			j := seqB[kb]
+			pairB[j] = i
 			kb++
+			if d.unitA[i] < 0 && A.LayerReach(i) > 0 && A.BoundsAt(i) != B.BoundsAt(j) {
+				d.recut(i, j)
+			}
 			continue
 		}
 		// An old command lies before every new command whose partner
@@ -326,6 +331,23 @@ func (d *damager) run() Damage {
 	return d.finish(shifts)
 }
 
+// recut damages what a layer with filters, matched old command i and new
+// command j, shows in one frame only: a clip around it came, went or moved.
+// The content of the layer matches, and what the filters paint around it is
+// no command.
+func (d *damager) recut(i, j int) {
+	pos, kind := d.pos, d.kind
+	d.pos, d.kind = 2*j, rectOther
+	a, b := d.devRect(d.a.dl.BoundsAt(i)), d.devRect(d.b.dl.BoundsAt(j))
+	for _, r := range subtract(a, b) {
+		d.add(grow(r, d.reachA[i]))
+	}
+	for _, r := range subtract(b, a) {
+		d.add(grow(r, d.reachB[j]))
+	}
+	d.pos, d.kind = pos, kind
+}
+
 // devRect returns the device pixels of root-space rectangle r.
 func (d *damager) devRect(r gfx.Rect) image.Rectangle {
 	if r.Empty() {
@@ -369,7 +391,7 @@ func (d *damager) add(r image.Rectangle) {
 const (
 	rectNew   = iota // the device bounds of an unmatched new command
 	rectOld          // the device bounds of an unmatched old command
-	rectOther        // a shift's damage, a backdrop filter's grown output
+	rectOther        // a shift's damage, a backdrop filter's grown output, a cut layer's
 )
 
 // reaches returns, for every command of dl, the device reach of the
@@ -552,7 +574,7 @@ func (d *damager) runs(f *frame, cand map[*scroller]bool) []unit {
 		if in.parent >= 0 {
 			top[k] = top[in.parent]
 		}
-		if top[k] < 0 && in.layer.kind == layerChunk && in.layer.band == 0 && cand[in.layer.space] {
+		if top[k] < 0 && in.layer.kind == layerChunk && in.layer.piece > pieceBand && cand[in.layer.space] {
 			top[k] = int32(k)
 		}
 	}
@@ -926,8 +948,8 @@ func (d *damager) eq(i, j int) bool {
 		return false
 	}
 	if si >= 0 && sj >= 0 {
-		la, lb := d.a.inst[A.Tag(i)].dl, d.b.inst[B.Tag(j)].dl
-		if la.BoundsAt(si) != lb.BoundsAt(sj) {
+		own := d.a.inst[A.Tag(i)].dl.BoundsAt(si)
+		if own != d.b.inst[B.Tag(j)].dl.BoundsAt(sj) || !d.moved(&d.ub[ui], own, A.BoundsAt(i), B.BoundsAt(j)) {
 			return false
 		}
 	} else {
@@ -941,6 +963,24 @@ func (d *damager) eq(i, j int) bool {
 		}
 	}
 	return same || gfx.Equal(ca, cb)
+}
+
+// moved reports whether what a command of unit u shows moved with the unit,
+// where the shift keeps pixels: a and b are its bounds on screen in the two
+// frames, own those in its own list. A list inside the unit may have a new
+// clip around it, or not scroll with the unit.
+func (d *damager) moved(u *unit, own, a, b gfx.Rect) bool {
+	r := u.r.Intersect(u.r.Add(image.Pt(u.dx, u.dy)))
+	s := float32(d.scale)
+	kept := gfx.Rect{X0: float32(r.Min.X) / s, Y0: float32(r.Min.Y) / s, X1: float32(r.Max.X) / s, Y1: float32(r.Max.Y) / s}
+	a, b = a.Translate(float32(u.dx)/s, float32(u.dy)/s).Intersect(kept), b.Intersect(kept)
+	if a.Empty() || b.Empty() {
+		return a.Empty() && b.Empty()
+	}
+	// The coordinates of a long content are rounded.
+	eps := 1.0/64 + max(-own.X0, -own.Y0, own.X1, own.Y1)/(1<<22)
+	near := func(x, y float32) bool { return x-y <= eps && y-x <= eps }
+	return near(a.X0, b.X0) && near(a.Y0, b.Y0) && near(a.X1, b.X1) && near(a.Y1, b.Y1)
 }
 
 // shiftExact reports whether a command paints the same pixels moved by a
@@ -1363,7 +1403,6 @@ func subtract(a, b image.Rectangle) []image.Rectangle {
 // it. Their filtered backdrop is the old one (raster.BackdropCache).
 func (d *damager) backdropClosure(shifts []Shift) {
 	A, B := d.a.dl, d.b.dl
-	scale := float32(d.scale)
 	s := d.scratch
 	n := B.NumBackdrops()
 	s.carryBuf = resized(s.carryBuf, n)
@@ -1381,11 +1420,10 @@ func (d *damager) backdropClosure(shifts []Shift) {
 				continue
 			}
 			changed = true
+			o = o.Union(d.refiltered(k, r))
 			if inFilter {
-				o = d.devB(i)
 				break
 			}
-			o = o.Union(raster.BackdropOutputRegion(B, scale, k, r))
 		}
 		for _, sh := range shifts {
 			if sh.Rect.Overlaps(rd) || sh.Rect.Sub(image.Pt(sh.DX, sh.DY)).Overlaps(rd) {
@@ -1411,6 +1449,15 @@ func (d *damager) backdropClosure(shifts []Shift) {
 			}
 		}
 	}
+}
+
+// refiltered returns the pixels of the k-th backdrop filter of the new frame
+// that change when those of r, which it reads, do.
+func (d *damager) refiltered(k int, r image.Rectangle) image.Rectangle {
+	if i, _, _, inFilter := d.b.dl.Backdrop(k); inFilter {
+		return d.devB(i)
+	}
+	return raster.BackdropOutputRegion(d.b.dl, float32(d.scale), k, r)
 }
 
 // mergeRects merges rectangles whose bounding box covers little more

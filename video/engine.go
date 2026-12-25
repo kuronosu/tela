@@ -32,7 +32,8 @@ import (
 // for the next one. The timer (tick) submits the frame that comes due while
 // the worker decodes, which a key frame may take longer than an interval to.
 // Paused, it shows the frame of the place where the player is and ends, with
-// no timer: nothing runs. The player's changes (a new source, play, pause, a
+// no timer: nothing runs, unless the system has no decoder for that frame now,
+// which it asks for until it has. The player's changes (a new source, play, pause, a
 // seek) wake it. While it is paused, its clock moves only for a seek: else the
 // frame on screen stays, which a pause leaves as it was (place).
 //
@@ -129,10 +130,14 @@ type reel struct {
 	none   bool // there is nothing to show: no video, or it failed
 	// lost is whether the decoder lost its references (media.ErrLost): place
 	// goes back to the key frame before the clock. losses is how many times
-	// in a row it did, without a frame since: a phone gives no decoder to an
-	// app in the background, however often it asks.
-	lost   bool
-	losses int
+	// in a row it did, without a frame since that is after lostAt, the last
+	// time that a packet had then: a system that took its decoder back may
+	// give none for a while, or fail at the same packet every time, and the
+	// timer asks again later and later. last is that time since the seek, the
+	// worker's alone.
+	lost         bool
+	losses       int
+	lostAt, last time.Duration
 
 	queue []media.Frame // decoded and not shown, in order
 	eof   bool          // the decoder gave its last frame
@@ -203,7 +208,7 @@ func (e *engine) setLoop(loop bool) {
 	e.gate.setLoop(loop)
 }
 
-// sought says that Player.Seek moved the clock, after it did.
+// sought says that a Seek moved the clock, after it did (link.Maker).
 func (e *engine) sought() {
 	e.mu.Lock()
 	e.seeks++
@@ -276,7 +281,7 @@ func (e *engine) step() (stay bool) {
 	}
 	r := e.r
 	if r != nil && (r.gen != gen || r.renew && r.session != sess) {
-		e.drop(true)
+		e.drop(r.gen != gen) // the frame of the same source stays until the next
 		r = nil
 	}
 	if src.IsZero() {
@@ -292,6 +297,7 @@ func (e *engine) step() (stay bool) {
 		e.gate.setOpen(r.none)
 	}
 	if r.none {
+		e.blank()
 		e.loaded(gen)
 		return false
 	}
@@ -313,8 +319,8 @@ func (e *engine) step() (stay bool) {
 		e.loaded(gen)
 	}
 	if !playing {
-		if r.lost {
-			e.scheduleNext(r)
+		if r.lost && !r.shown {
+			e.scheduleNext(r) // it has no picture yet
 		}
 		return false
 	}
@@ -431,7 +437,7 @@ func (e *engine) seek(r *reel, t time.Duration) {
 		return // a stream only goes on
 	}
 	r.release()
-	r.shown, r.eof, r.lost = false, false, false
+	r.shown, r.eof, r.lost, r.last = false, false, false, 0
 	if _, err := r.dmx.Seek(t); err != nil {
 		e.warn(r, "seeking", err)
 		r.eof = true
@@ -447,6 +453,7 @@ func (e *engine) prepareWrap(r *reel) {
 		e.warn(r, "looping", err)
 		return
 	}
+	r.last = 0
 	r.dec.Reset()
 	for !r.wrapEOF && !r.lost && len(r.wrap) < 2 {
 		e.decode(r, &r.wrap, &r.wrapEOF)
@@ -461,11 +468,11 @@ func (e *engine) decode(r *reel, dst *[]media.Frame, eof *bool) bool {
 	e.fm.Unlock()
 	frames, end, lost, ok := e.decodeNext(r)
 	e.fm.Lock()
-	if len(frames) > 0 {
-		r.losses = 0
+	if n := len(frames); n > 0 && frames[n-1].PTS > r.lostAt {
+		r.losses, r.lostAt = 0, 0
 	}
 	if lost {
-		r.lost = true
+		r.lost, r.lostAt = true, r.last
 		r.losses++
 	}
 	*dst = append(*dst, frames...)
@@ -490,8 +497,16 @@ func (e *engine) decodeNext(r *reel) (frames []media.Frame, end, lost, ok bool) 
 	case err != nil:
 		end = true
 	default:
+		r.last = max(r.last, p.PTS)
 		frames, err = r.dec.Decode(p)
 	}
+	frames = slices.DeleteFunc(frames, func(f media.Frame) bool {
+		if f.PTS > media.Hidden {
+			return false
+		}
+		f.Done()
+		return true
+	})
 	if errors.Is(err, media.ErrLost) && r.dmx != nil {
 		return frames, end, true, true
 	}
@@ -627,12 +642,18 @@ func (e *engine) open(gen int, src audio.Source, sess *session) (r *reel) {
 			return r
 		}
 		r.dmx, r.closer = dmx, closer
-		c, err := choose(dmx.Tracks())
+		var c contents
+		if sess != nil && sess.src == src {
+			c.video = sess.video // to choose makes decoders
+		} else {
+			c, err = choose(dmx.Tracks())
+		}
 		if err != nil || c.video == nil {
 			r.none = true
 			return r
 		}
 		r.track = *c.video
+		media.Select(dmx, r.track.ID)
 	}
 	dec, err := media.DecoderFor(r.track)
 	if err != nil {
@@ -658,12 +679,17 @@ func (e *engine) drop(clear bool) {
 		r.free()
 	}
 	if clear {
-		if e.showing {
-			e.showing = false
-			e.tex.SubmitImage(image.NewRGBA(image.Rect(0, 0, 1, 1)), nil)
-		}
+		e.blank()
 		e.width.Set(0)
 		e.height.Set(0)
+	}
+}
+
+// blank takes the frame off the texture.
+func (e *engine) blank() {
+	if e.showing {
+		e.showing = false
+		e.tex.SubmitImage(image.NewRGBA(image.Rect(0, 0, 1, 1)), nil)
 	}
 }
 

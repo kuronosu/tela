@@ -19,7 +19,7 @@ import (
 // snapshot` and `tela inspect` are built on them, so the CLI works on any
 // module that requires github.com/kuronosu/tela (amends ADR-047). They
 // accept the options [Size], [Scale], [Dark], [ColorScheme], [ReducedMotion],
-// [HighContrast], [TextScale], [AccentColor],
+// [HighContrast], [CoarsePointer], [TextScale], [AccentColor],
 // [ClassicScrollbars], [InstantScroll], [EdgeToEdge], [WithInsets],
 // [RootClass], [Theme], [ClassAliases], [NoDev] (they run in
 // dev mode by default, reporting dev errors and warnings on standard error)
@@ -127,14 +127,17 @@ func LayoutJSON(root tela.Component, opts ...Option) (js []byte, err error) {
 	defer recovered(&err)
 	t := framed(root, cfg, size)
 	defer t.Unmount()
+	return layoutJSON(t.Inspect())
+}
+
+// layoutJSON encodes a layout node.
+func layoutJSON(n core.InspectNode) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(t.Inspect()); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	err := enc.Encode(n.JSON())
+	return buf.Bytes(), err
 }
 
 // framed mounts root in a new tree of the given size and settles it.

@@ -37,7 +37,8 @@
 //
 // The streams are opened again on the next server for a few seconds, where
 // PipeWire or PulseAudio restart, and end with an error after them. What the
-// old server had not played is lost; the position goes on from after it.
+// old server had not played is lost; the position goes on from after it. Who
+// watches the devices waits for a server without a limit ([Await]).
 package pulse
 
 import (
@@ -77,8 +78,9 @@ type Driver struct {
 	lostAt     time.Time
 	closed     bool
 	watchers   []*watcher
-	checking   bool // a goroutine looks at the devices
-	again      bool // and must look once more
+	await      func() // ends an Await, nil without one
+	checking   bool   // a goroutine looks at the devices
+	again      bool   // and must look once more
 	known      []device.Info
 }
 
@@ -128,6 +130,7 @@ func (d *Driver) connect() (*conn, error) {
 		return nil, fmt.Errorf("%w: %w", device.ErrNoDevice, errLost)
 	}
 	d.conn = c
+	d.stopAwait()
 	if len(d.watchers) > 0 {
 		subscribe(c, true)
 		go d.look() // it may have other devices
@@ -179,7 +182,14 @@ func (d *Driver) recover() {
 		watching := len(d.watchers) > 0 && !d.conn.alive() && time.Since(d.lostAt) < d.patience
 		if d.closed || len(orphans) == 0 && !watching {
 			d.recovering = false
+			waits := !d.closed && len(d.watchers) > 0 && !d.conn.alive() && d.await == nil
+			if waits {
+				d.await = Await(d.returned)
+			}
 			d.mu.Unlock()
+			if waits {
+				d.returned() // it may have come back since the last attempt
+			}
 			return
 		}
 		d.mu.Unlock()
@@ -199,6 +209,17 @@ func (d *Driver) recover() {
 		case <-time.After(wait):
 		}
 		wait = min(wait*2, 500*time.Millisecond)
+	}
+}
+
+// returned connects to a server that may have started, for the watchers.
+func (d *Driver) returned() { _, _ = d.connect() }
+
+// stopAwait ends the wait for a server. d.mu is held.
+func (d *Driver) stopAwait() {
+	if d.await != nil {
+		d.await()
+		d.await = nil
 	}
 }
 
@@ -295,6 +316,7 @@ func (d *Driver) Close() error {
 		return nil
 	}
 	d.closed = true
+	d.stopAwait()
 	close(d.closing)
 	streams, c, watchers := slices.Clone(d.streams), d.conn, d.watchers
 	d.watchers = nil
@@ -419,6 +441,9 @@ func (d *Driver) unwatch(w *watcher) {
 	n := len(d.watchers)
 	d.watchers = slices.DeleteFunc(d.watchers, func(x *watcher) bool { return x == w })
 	last := n == 1 && len(d.watchers) == 0
+	if last {
+		d.stopAwait()
+	}
 	c := d.conn
 	d.mu.Unlock()
 	if last {

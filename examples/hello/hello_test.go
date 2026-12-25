@@ -10,7 +10,7 @@ import (
 func mount(t *testing.T, opts ...telatest.Option) *telatest.App {
 	t.Helper()
 	opts = append([]telatest.Option{telatest.Size(800, 450)}, opts...)
-	return telatest.Mount(t, Hello(), opts...)
+	return telatest.Mount(t, Hello{}, opts...)
 }
 
 func TestText(t *testing.T) {
@@ -19,6 +19,22 @@ func TestText(t *testing.T) {
 		if app.Count(telatest.ByText(s, telatest.Exact())) != 1 {
 			t.Errorf("text %q not found once", s)
 		}
+	}
+}
+
+// TestFits is what `tela verify` asks of the screen: the colors have enough
+// contrast and no text is cut off, at the App's size, narrow and with the
+// text at twice its size.
+func TestFits(t *testing.T) {
+	for name, opts := range map[string][]telatest.Option{
+		"window": nil,
+		"narrow": {telatest.Size(360, 450)},
+		"large":  {telatest.TextScale(2)},
+		"dark":   {telatest.Dark()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mount(t, opts...).ExpectAccessible(telatest.WithRules("color-contrast", "text-clipped", "text-overlap"))
+		})
 	}
 }
 

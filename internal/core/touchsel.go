@@ -32,11 +32,12 @@ import (
 //
 // The default action of a touch press, the focus and the caret, waits for the
 // release, as in browsers, where a touch has its mouse events after it lifts:
-// a finger that scrolls neither moves the focus nor drops a selection. A tap
-// puts the caret, a double tap selects a word, a triple one the paragraph, and
-// a long press selects a word (iOS moves the caret there, under a loupe: here
-// its handle does). A tap where the caret already is shows the menu, for a
-// paste.
+// a finger that scrolls neither moves the focus nor drops a selection. It comes
+// before pointerup, whose handlers may move the focus: a press of package
+// aria's that closes a dialog does. A tap puts the caret, a double tap selects a
+// word, a triple one the paragraph, and a long press selects a word (iOS moves
+// the caret there, under a loupe: here its handle does). A tap where the caret
+// already is shows the menu, for a paste.
 //
 // # Handles
 //
@@ -57,8 +58,8 @@ import (
 //
 // A tap on the selection hides or shows the menu; one elsewhere clears the
 // selection, but on a button, which acts on it. Typing, a press of a mouse or a
-// pen that is not on the menu, or the keyboard take the handles away and leave
-// the selection.
+// pen that is on neither the menu nor (a pen) a handle, or the keyboard take the
+// handles away, also from the finger that drags one, and leave the selection.
 //
 // # Painting
 //
@@ -111,6 +112,10 @@ type touchSel struct {
 	word *pointerState
 	// scrolled is the time of the last step of an autoscroll.
 	scrolled time.Duration
+	// all: there is nothing more to select in the root, as of allGen, the
+	// textSel.gen of a range and a tree.
+	all    bool
+	allGen uint64
 	// ui is what the tree shows of it, check that the build has to change it,
 	// and again that a frame has to look (afterFrame).
 	ui    touchUI
@@ -176,11 +181,31 @@ func (t *Tree) touchOff() {
 	if s.mode == touchNone {
 		return
 	}
-	s.mode, s.f, s.menu, s.caret, s.word = touchNone, nil, false, false, nil
-	if s.drag == nil {
-		s.again = t.inFrame // which ends without looking at what it asks for
-		t.requestRepaint()
+	if d := s.drag; d != nil {
+		t.touchLoses(d.ps)
 	}
+	if s.word != nil {
+		t.touchLoses(s.word)
+	}
+	s.mode, s.f, s.menu, s.caret, s.word = touchNone, nil, false, false, nil
+	s.again = t.inFrame // which ends without looking at what it asks for
+	t.requestRepaint()
+}
+
+// touchLoses ends what ps does to the selection, which something else took.
+func (t *Tree) touchLoses(ps *pointerState) {
+	if d := t.in.fdrag; d != nil && d.ps == ps {
+		t.in.fdrag = nil
+	}
+	if t.tsel.drag == ps {
+		t.tsel.drag = nil
+	}
+}
+
+// touchDrags reports whether ps drags a selection as this file does: a finger,
+// or a pen on a handle.
+func (t *Tree) touchDrags(ps *pointerState) bool {
+	return ps.key.kind == platform.PointerTouch || t.touch.drag != nil && t.touch.drag.ps == ps
 }
 
 // ---------------------------------------------------------------------
@@ -234,13 +259,14 @@ func (t *Tree) touchWant() touchUI {
 	return u
 }
 
-// touchValid reports whether what the touch selection is of is still there.
+// touchValid reports whether what the touch selection is of is still there: of
+// static text, some that can be selected, which that behind a modal dialog
+// cannot.
 func (t *Tree) touchValid() bool {
 	s := &t.touch
 	switch s.mode {
 	case touchStatic:
-		sel := &t.tsel
-		return sel.active() && sel.anchor != sel.focus
+		return len(t.tsel.hl) > 0
 	case touchField:
 		return s.f.alive() && t.foc.el == s.f.el && !s.f.ed.Composing()
 	}
@@ -272,16 +298,18 @@ func (t *Tree) touchItems() platform.EditItems {
 	if !s.menu || s.drag != nil || s.word != nil || t.scrollMoving() {
 		return 0
 	}
-	var items platform.EditItems
 	if s.mode == touchStatic {
-		items = platform.EditCopy
-		if a, b, ok := t.selBounds(t.tsel.root); ok {
-			if x, y := t.selOrdered(); t.cmpPos(a, x) != 0 || t.cmpPos(b, y) != 0 {
-				items |= platform.EditSelectAll
-			}
+		if sel := &t.tsel; s.allGen != sel.gen {
+			a, b, _ := t.selBounds(sel.root)
+			x, y := t.selOrdered()
+			s.all, s.allGen = t.cmpPos(a, x) == 0 && t.cmpPos(b, y) == 0, sel.gen
 		}
-		return items
+		if s.all {
+			return platform.EditCopy
+		}
+		return platform.EditCopy | platform.EditSelectAll
 	}
+	var items platform.EditItems
 	f := s.f
 	from, to, _ := f.ed.SelectionRange()
 	ro := f.readOnly()
@@ -511,7 +539,7 @@ func touchPortal(u touchUI) Node {
 		} {
 			if u.items&it.item != 0 {
 				kids = append(kids, Primitive(style.KindButton, Key(it.label), FieldType("button"), TabIndex(-1),
-					Class("h-11 px-3.5 text-sm font-medium whitespace-nowrap active:bg-accent active:text-accent-foreground"),
+					Class("h-11 px-3.5 text-sm font-medium whitespace-nowrap hover:bg-accent hover:text-accent-foreground active:bg-accent active:text-accent-foreground"),
 					On("click", func(MouseEvent) { t.touchDo(it.item, "", false) }), Text(lbl(it.label))))
 			}
 		}
@@ -532,12 +560,9 @@ func (t *Tree) touchDo(item platform.EditItems, text string, given bool) {
 	if s.mode == touchStatic {
 		switch item {
 		case platform.EditCopy:
-			t.writeClipboard(t.selectedText())
+			t.copySel()
 		case platform.EditSelectAll:
-			if a, b, ok := t.selBounds(t.tsel.root); ok {
-				t.tsel.unit = selChar
-				t.setSel(t.tsel.root, a, b)
-			}
+			t.selectAllIn(t.tsel.root)
 		}
 		return
 	}
@@ -602,7 +627,7 @@ func (t *Tree) touchWord(ps *pointerState, target *Element) (a, b selPos, ok boo
 	if !ok {
 		return a, b, false
 	}
-	for _, r := range lay.HighlightRects(w, false, nil) {
+	for _, r := range lay.SelectionRects(w, nil) {
 		if r.Outset(touchWordSlack).Contains(p) {
 			a, b = t.expandAll(selPos{pos.bx, w.Anchor}, selPos{pos.bx, w.Focus})
 			return a, b, true
@@ -618,7 +643,7 @@ func wordNear(lay *text.Layout, p gfx.Point) (text.Selection, bool) {
 	if !blank(w) {
 		return w, true
 	}
-	rs := lay.HighlightRects(w, false, nil)
+	rs := lay.SelectionRects(w, nil)
 	if len(rs) == 0 {
 		return w, false
 	}
@@ -657,40 +682,17 @@ func (t *Tree) touchStaticWord(ps *pointerState, target *Element) {
 
 func (t *Tree) touchFieldWord(ps *pointerState, f *field) {
 	t.touchTook(ps)
-	if !f.alive() {
+	if !f.alive() || !t.fieldTake(f) {
 		return
 	}
-	t.mouseFocus(f.el)
-	if !f.alive() || t.foc.el != f.el {
-		return
-	}
-	if f.ed.Composing() {
-		t.finishComposition(f)
-		t.ime.reset = true
-		if !f.alive() {
-			return
-		}
-	}
-	lay := f.layout()
-	if lay == nil {
-		return
-	}
-	pt := t.fieldPoint(f, ps.pos)
-	if w, ok := wordNear(lay, pt); ok {
+	if w, ok := wordNear(f.layout(), t.fieldPoint(f, ps.pos)); ok {
 		t.fieldSet(f, f.ed.Reselect(w))
 		t.in.fdrag = &fieldDrag{f: f, ps: ps}
 		t.touch.word = ps
 	} else {
-		t.fieldClickAt(f, ps.pos, false)
+		t.fieldDoAt(f, edit.Command{Kind: edit.ClickAt}, ps.pos)
 	}
 	t.touchShow(touchField, f, true)
-}
-
-// fieldSet follows a change of the selection of f.
-func (t *Tree) fieldSet(f *field, r edit.Result) {
-	t.caretReset(f)
-	t.fieldChangedBy(f, r, false)
-	t.fieldSelect(f, true)
 }
 
 // touchTap is the default action of a tap of ps on target: what a mouse does
@@ -745,10 +747,11 @@ func (t *Tree) toggleTouchMenu(ps *pointerState) {
 	t.requestRepaint()
 }
 
-// touchGrab starts the drag of the handle under ps, if there is one.
-func (t *Tree) touchGrab(ps *pointerState) bool {
+// touchGrab starts the drag of the handle under ps, which e pressed, if there is
+// one.
+func (t *Tree) touchGrab(ps *pointerState, e platform.PointerEvent) bool {
 	s := &t.touch
-	if s.ui.handles == 0 || s.mode == touchNone || s.drag != nil || s.word != nil || ps.key.kind != platform.PointerTouch || !t.touchValid() {
+	if s.ui.handles == 0 || s.mode == touchNone || s.drag != nil || s.word != nil || ps.key.kind == platform.PointerMouse || !t.touchValid() {
 		return false
 	}
 	a, b, ok := t.touchEnds()
@@ -775,8 +778,8 @@ func (t *Tree) touchGrab(ps *pointerState) bool {
 		return false
 	}
 	t.stopFlings()
-	t.in.clicks.Reset()
-	ps.pressing = true
+	ps.clickCount = t.in.clicks.Press(gesture.Kind(e.Kind), uint8(e.Button), gesture.Point(ps.pos), e.Time)
+	ps.pressing, ps.pressed = true, e.Time
 	s.drag = &handleDrag{ps: ps, press: ps.pos, end: hit, caret: s.ui.handles == 1}
 	at := ends[hit].at
 	off := gfx.Point{X: at.X0 - ps.pos.X, Y: (at.Y0+at.Y1)/2 - ps.pos.Y}
@@ -820,37 +823,37 @@ func (t *Tree) touchDragged(ps *pointerState, a platform.PointerAction) {
 		t.fieldPointerMove(ps)
 		t.selPointerMove(ps)
 		return
-	case platform.PointerUp, platform.PointerCancel:
+	case platform.PointerUp:
+		if ps.buttons&platform.ButtonPrimary.Mask() != 0 {
+			return // another button, of a pen
+		}
+	case platform.PointerCancel:
 	default:
 		return
 	}
 	ps.pressing = false
 	s.drag = nil
-	if t.in.fdrag != nil && t.in.fdrag.ps == ps {
-		t.in.fdrag = nil
+	t.fieldPointerUp(ps, true)
+	t.selPointerUp(ps, true)
+	if ps.key.kind == platform.PointerTouch {
+		delete(t.in.ptrs, ps.key)
 	}
-	if t.tsel.drag == ps {
-		t.tsel.drag = nil
-	}
-	delete(t.in.ptrs, ps.key)
 	t.requestRepaint()
 	if s.mode == touchNone {
 		return
 	}
 	s.caretUntil = t.scr.now + caretHandleTime
-	switch {
-	case d.moved:
+	tap := a == platform.PointerUp && !d.moved
+	if x, _, ok := t.touchEnds(); ok && tap && s.mode == touchField && (ps.clickCount > 1 || d.caret && ps.pos.Y < x.at.Y1) {
+		// On the text: the next one of a double tap, whose first one put the
+		// handle under it, or one on the line.
+		t.touchTap(ps, s.f.el)
+		return
+	}
+	t.in.clicks.Reset()
+	if d.moved {
 		s.menu = !d.caret
-	case a == platform.PointerUp:
-		// A tap: on the line, it is one of the text.
-		if x, _, ok := t.touchEnds(); ok && d.caret && ps.pos.Y < x.at.Y1 {
-			was := s.f.ed.Selection().Focus.Offset
-			t.fieldClickAt(s.f, ps.pos, false)
-			if s.mode == touchNone || s.f.ed.Selection().Focus.Offset != was {
-				s.menu = false
-				return
-			}
-		}
+	} else if tap {
 		t.toggleTouchMenu(ps)
 	}
 }

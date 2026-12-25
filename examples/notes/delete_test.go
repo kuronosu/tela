@@ -189,3 +189,14 @@ func TestDeleteIsPersisted(t *testing.T) {
 		t.Errorf("%d Untitled note cards, want 1 (a library with no notes starts with none)", got)
 	}
 }
+
+// With Caps Lock on, Ctrl+D is not Ctrl+Shift+D.
+func TestCapsLockDoesNotDelete(t *testing.T) {
+	sandbox(t)
+	a := mount(t)
+	a.Click(card("Groceries"))
+	a.Press("Control+D")
+	a.ExpectCount(card("Groceries"), 1)
+	a.Press("Control+Shift+D")
+	a.ExpectCount(card("Groceries"), 0)
+}

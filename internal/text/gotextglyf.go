@@ -4,6 +4,9 @@ import (
 	"encoding/binary"
 
 	"github.com/go-text/typesetting/font"
+	"github.com/go-text/typesetting/font/cff"
+	"github.com/go-text/typesetting/font/opentype/tables"
+	"github.com/go-text/typesetting/language"
 )
 
 // go-text's font.NewFont parses glyf whole (every point of every glyph,
@@ -36,20 +39,45 @@ import (
 // TestHebrewRunsShapeWithOutlines check the extents, advances and shaping.
 // A glyf table with a malformed glyph, which go-text would drop whole,
 // gets the stub's extents instead.
+//
+// A CFF table is its outlines and nothing else that go-text reads, and go-text
+// copies it whole: 16 MiB of the 20 that one Noto Sans CJK took. With GPOS
+// lookups and no kerx go-text does not get it, and Tela reads the outlines
+// from the file's bytes with go-text's own parser (package cff). All its
+// extents are then missing, so any Hebrew run of a font without the Hebrew
+// script in GPOS needs the full font. CFF2 stays with go-text.
 
 // goTextFont parses src with go-text (font.NewFont), with the outline
 // stubs when tf, whose glyf, axes and hvar are set, allows them.
 func goTextFont(src tableSource, tf *Typeface) (*font.Font, error) {
 	ft, out, err := goTextFontOutlines(src, tf)
-	if err == nil && out.hideGvar {
-		tf.goTextNoGvar, tf.goTextSrc = true, src
+	if err == nil && (out.hideGvar || out.hideCFF) {
+		tf.goTextNoGvar, tf.goTextNoCFF, tf.goTextSrc = out.hideGvar, out.hideCFF, src
 	}
 	return ft, err
 }
 
+// parseCFF returns the CFF outlines of src, over the bytes of its file, or nil
+// when go-text would not use the table either.
+func parseCFF(src tableSource, nGlyphs int) *cff.CFF {
+	c, err := cff.Parse(src.table(tagCFF))
+	if err != nil || len(c.Charstrings) != nGlyphs {
+		return nil
+	}
+	return c
+}
+
+// lacksExtents reports whether go-text has no extents, or wrong ones, for a run
+// of script at coords, which needs them: the Hebrew shaper disables a GPOS
+// without the Hebrew script, and HarfBuzz then positions marks from extents.
+func (tf *Typeface) lacksExtents(script language.Script, coords []tables.Coord) bool {
+	return script == language.Hebrew && (tf.goTextNoCFF || tf.goTextNoGvar && coords != nil) &&
+		tf.ft.GPOS.FindScript(tagHebr) < 0
+}
+
 // goTextFullFont returns go-text's parse of the font with its own outline
-// tables, made on first use, or nil if it fails; tf.goTextNoGvar must be
-// set.
+// tables, made on first use, or nil if it fails; tf.goTextNoGvar or
+// tf.goTextNoCFF must be set.
 func (tf *Typeface) goTextFullFont() *font.Font {
 	tf.goTextFullOnce.Do(func() {
 		tf.goTextFull, _ = font.NewFont(goTextLoader(tf.goTextSrc, goTextOutlines{}))
@@ -61,16 +89,21 @@ func (tf *Typeface) goTextFullFont() *font.Font {
 // given of the outlines.
 func goTextFontOutlines(src tableSource, tf *Typeface) (*font.Font, goTextOutlines, error) {
 	var out goTextOutlines
-	if tf.glyf != nil && src.data != nil && src.table(tagKerx) == nil &&
-		(len(tf.axes) == 0 || (tf.hvar != nil && src.table(tagGPOS) != nil)) {
-		if glyf, loca, ok := goTextGlyfStub(tf.glyf); ok {
-			out = goTextOutlines{glyf: glyf, loca: loca, hideGvar: len(tf.axes) > 0}
+	if src.data != nil && src.table(tagKerx) == nil {
+		gpos := src.table(tagGPOS) != nil
+		switch {
+		case tf.glyf != nil && (len(tf.axes) == 0 || tf.hvar != nil && gpos):
+			if glyf, loca, ok := goTextGlyfStub(tf.glyf); ok {
+				out = goTextOutlines{glyf: glyf, loca: loca, hideGvar: len(tf.axes) > 0}
+			}
+		case tf.cff != nil && gpos:
+			out.hideCFF = true
 		}
 	}
 	ft, err := font.NewFont(goTextLoader(src, out))
-	if err == nil && out.hideGvar && ft.GPOS.Lookups == nil {
-		// A second parse, for a variable font whose marks HarfBuzz may
-		// position from glyph extents at any instance.
+	if err == nil && (out.hideGvar || out.hideCFF) && ft.GPOS.Lookups == nil {
+		// A second parse, for a font whose marks HarfBuzz may position from
+		// glyph extents at any instance.
 		out = goTextOutlines{}
 		ft, err = font.NewFont(goTextLoader(src, out))
 	}

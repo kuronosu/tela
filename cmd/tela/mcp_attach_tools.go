@@ -10,12 +10,16 @@ import (
 	"image"
 	"image/png"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/lint"
+	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/keycombo"
+	"github.com/kuronosu/tela/internal/semantics"
 )
 
 // The tools of tela mcp --attach (mcp_attach.go).
@@ -84,7 +88,7 @@ var attachDefs = func() []attachToolDef {
 		}
 	}
 	const resizeWhy = "the window is the person's, on the real desktop, and tela dev does not resize it. Resize it by hand, or use the headless server (tela mcp ./pkg), which keeps a window of its own"
-	const openWhy = "there is one running app, not previews to mount. Use the headless server (tela mcp ./pkg) for another preview, scheme or size"
+	const openWhy = "there is one running app, not previews to mount. Use the headless server (tela mcp ./pkg) for another preview, size or scale"
 	const preferWhy = "the running app reads the system's own preferences (dark mode, reduced motion, text scale...); change them in the desktop's settings, or use the headless server (tela mcp ./pkg), which sets them live"
 	return []attachToolDef{
 		def("windows", `List the windows the running app shows: ID, title, logical size, display scale and which one has the keyboard focus. Every other tool takes one of these IDs as window; without it, the first window. Example: {}`,
@@ -156,11 +160,12 @@ var attachDefs = func() []attachToolDef {
 				{"dark", "boolean", "Dark mode", nil},
 				{"reducedMotion", "boolean", "Reduced motion", nil},
 				{"highContrast", "boolean", "High contrast", nil},
+				{"coarsePointer", "boolean", "A finger in place of a mouse", nil},
 				{"textScale", "number", "Text scale", nil},
 				{"locale", "string", "A BCP 47 tag", nil},
 				{"direction", "string", `"rtl", "ltr" or "default"`, []string{"ltr", "rtl", "default"}},
 			}, unavailable("prefer", preferWhy)),
-		def("lint", `Check the package's Go source for what dev mode reports at run time, without running it: unknown Tailwind classes (with a suggestion), ARIA roles and tokens, duplicate or missing keys, misused hooks. Prints tela lint -json. It lints the directory of the package tela dev runs. Example: {}`,
+		def("lint", `Check the package's Go source for what dev mode reports at run time, without running it: unknown Tailwind classes (with a suggestion), ARIA roles and tokens, duplicate or missing keys, misused hooks; and for two bugs that dev mode does not report: a Set that overwrites an earlier one, an If argument that panics when its condition is false. Prints tela lint -json. It lints the directory of the package tela dev runs. Example: {}`,
 			ro("Lint"), nil, (*attachSession).toolLint),
 	}
 }()
@@ -276,9 +281,34 @@ func (s *attachSession) resolve(ctx context.Context, winArg uint32, a elementArg
 		loc = mcpLoc{Text: a.Text, Exact: a.Exact, Nth: a.Nth}
 	}
 	if !line.ok {
+		if len(line.parts) > 0 && a.Role == "" {
+			part := *line
+			part.el = partElement(line, a.Text, a.Exact)
+			line = &part
+		}
 		return attachTarget{win: w, line: line, desc: "the text " + fmt.Sprintf("%q", unquoteValue(strings.TrimSpace(strings.TrimPrefix(line.parsed.Rest, ":")))), loc: loc}, nil
 	}
 	return attachTarget{win: w, line: line, desc: line.parsed.Describe(), disabled: line.parsed.Disabled, loc: loc}, nil
+}
+
+// partElement is the element of the text of a text line where needle
+// starts in it (the first text's when the line is the whole needle, or the
+// needle is not found in it).
+func partElement(l *attachLine, needle string, exact bool) core.ElementID {
+	value := strings.ToLower(unquoteValue(strings.TrimSpace(strings.TrimPrefix(l.parsed.Rest, ":"))))
+	at := strings.Index(value, strings.ToLower(needle))
+	if exact || at < 0 {
+		return l.el
+	}
+	at += len(needle) - len(strings.TrimLeft(needle, " ")) // a leading space is the text before's
+	var b strings.Builder
+	for _, p := range l.parts {
+		b.WriteString(p.Text)
+		if p.Element != 0 && len(strings.ToLower(semantics.NormalizeWhiteSpace(b.String()))) > at {
+			return core.ElementID(p.Element)
+		}
+	}
+	return l.el
 }
 
 // revealTries bounds the scrolls into view of one target: a scroll that
@@ -442,7 +472,7 @@ func atPoint(w toolsWindow, x, y float64) error {
 // snapshots before and after it.
 func (s *attachSession) act(ctx context.Context, o *mcpOut, w toolsWindow, done string, req mcpReq, do func() error) mcpResult {
 	from := s.frameCursor(ctx, w.ID)
-	before, recorded := s.recordBefore(ctx, w)
+	before, on, recorded := s.recordBefore(ctx, w)
 	start := time.Now()
 	o.screen = describeWindow(w)
 	if err := do(); err != nil {
@@ -465,7 +495,17 @@ func (s *attachSession) act(ctx context.Context, o *mcpOut, w toolsWindow, done 
 	o.frames = framesLine(profileFrames(aw.action))
 	snap, err := s.snapshot(ctx, w)
 	if err != nil {
-		o.fail(err.Error())
+		if on == "" || !s.closed(ctx, w.ID) {
+			o.fail(err.Error())
+			return o.result()
+		}
+		// The action closed its own window, another than the first.
+		if recorded {
+			s.record(mcpStep{req: req, before: before, after: before, post: []string{fmt.Sprintf("app.ExpectNoWindow(%s)", strconv.Quote(w.Title))}}, on, w)
+		}
+		o.screen = ""
+		o.head = done + " Its window closed."
+		s.collectLogs(ctx, o)
 		return o.result()
 	}
 	o.head = done
@@ -473,10 +513,10 @@ func (s *attachSession) act(ctx context.Context, o *mcpOut, w toolsWindow, done 
 		o.notes = append(o.notes, fmt.Sprintf("The app was still drawing frames after %v (an animation?): the snapshot is of that moment.", s.max))
 	}
 	if recorded {
-		s.rec.add(mcpStep{req: req, before: before, after: snap.plain, w: float64(w.Width), h: float64(w.Height)}, "")
+		s.record(mcpStep{req: req, before: before, after: snap.plain}, on, w)
 		if f := s.filming; f != nil && f.ran {
 			// The film ran the app's clock for its span after the action.
-			s.rec.add(mcpStep{req: mcpReq{Op: "wait", Ms: float64(f.span) / float64(time.Millisecond)}, before: snap.plain, after: snap.plain, w: float64(w.Width), h: float64(w.Height)}, "")
+			s.record(mcpStep{req: mcpReq{Op: "wait", Ms: float64(f.span) / float64(time.Millisecond)}, before: snap.plain, after: snap.plain}, on, w)
 		}
 	}
 	o.snapshot = &snap.yaml
@@ -485,32 +525,83 @@ func (s *attachSession) act(ctx context.Context, o *mcpOut, w toolsWindow, done 
 }
 
 // recordBefore returns the plain snapshot of window w before an acting
-// call, and whether the call is recorded for the test tool: only the
-// calls on the app's first window are (a test mounts its screen), and a
-// call on another one breaks the recording.
-func (s *attachSession) recordBefore(ctx context.Context, w toolsWindow) (string, bool) {
-	first, err := s.window(ctx, 0)
+// call, the expression the test names w by ("" for the app's first
+// window, which it mounts), and whether the call is recorded for the test
+// tool. A test finds another window by its title: a call on one whose
+// title several windows have breaks the recording.
+func (s *attachSession) recordBefore(ctx context.Context, w toolsWindow) (before, on string, ok bool) {
+	ws, err := s.conn.Windows(ctx)
 	if err != nil {
-		return "", false
+		return "", "", false
+	}
+	first, err := pickWindow(ws, 0)
+	if err != nil {
+		return "", "", false
+	}
+	mount := func() {
+		if len(s.rec.segs) == 0 {
+			m := mcpMount{W: round2(float64(first.Width)), H: round2(float64(first.Height)), SizeSet: true, Scale: first.Scale, Dark: first.Dark}
+			s.rec.reset(m)
+			s.rec.segs[0].sizes, s.rec.segs[0].dark = map[string][2]float64{"": {m.W, m.H}}, m.Dark
+		}
 	}
 	if first.ID != w.ID {
-		if len(s.rec.segs) == 0 {
-			s.rec.reset(mcpMount{}) // so that the interruption is kept
+		named := 0
+		for _, x := range ws {
+			if x.Active && x.Title == w.Title {
+				named++
+			}
 		}
-		s.rec.interrupt()
-		return "", false
+		if named != 1 {
+			mount() // so that the interruption is kept
+			s.rec.interrupt()
+			return "", "", false
+		}
+		on = fmt.Sprintf("app.Window(%s)", strconv.Quote(w.Title))
 	}
 	if s.rec.interrupted() {
-		return "", false
+		return "", "", false
 	}
 	snap, err := s.snapshot(ctx, w)
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
+	mount()
+	return snap.plain, on, true
+}
+
+// record adds a step on window w, as it was before the action, with the
+// lines that put the test's app where the person's was: the system gone
+// dark or light, and the window resized since the last step on it.
+func (s *attachSession) record(st mcpStep, on string, w toolsWindow) {
 	if len(s.rec.segs) == 0 {
-		s.rec.reset(mcpMount{W: round2(float64(w.Width)), H: round2(float64(w.Height)), SizeSet: true, Scale: w.Scale})
+		return
 	}
-	return snap.plain, true
+	seg := s.rec.segs[len(s.rec.segs)-1]
+	if seg.interrupted {
+		return
+	}
+	st.on, st.w, st.h = on, float64(w.Width), float64(w.Height)
+	if w.Dark != seg.dark {
+		seg.dark = w.Dark
+		st.pre = append(st.pre, fmt.Sprintf("app.SetDarkMode(%v)", w.Dark))
+	}
+	size := [2]float64{round2(st.w), round2(st.h)}
+	if size[0] > 0 && size[1] > 0 && seg.sizes[on] != size {
+		seg.sizes[on] = size
+		target := on
+		if target == "" {
+			target = "app"
+		}
+		st.pre = append(st.pre, fmt.Sprintf("%s.Resize(%s, %s)", target, fnum(size[0]), fnum(size[1])))
+	}
+	s.rec.add(st, "")
+}
+
+// closed reports whether window id is no longer open.
+func (s *attachSession) closed(ctx context.Context, id uint32) bool {
+	ws, err := s.conn.Windows(ctx)
+	return err == nil && !slices.ContainsFunc(ws, func(w toolsWindow) bool { return w.ID == id })
 }
 
 // ---------------------------------------------------------------------
@@ -834,6 +925,12 @@ func (s *attachSession) toolPress(ctx context.Context, args json.RawMessage) mcp
 		o.fail(`press needs a key: {"key": "Enter"}, {"key": "Shift+Tab"}`)
 		return o.result()
 	}
+	// Checked before anything is sent: a key that names nothing, after the
+	// click that focuses the field, would leave the action done in part.
+	if _, err := keycombo.Press(a.Key, platform.HostFlavor()); err != nil {
+		o.fail(fmt.Sprintf("key %q: %v", a.Key, err))
+		return o.result()
+	}
 	if !s.begin(ctx, &o) {
 		return o.result()
 	}
@@ -1083,7 +1180,7 @@ func (s *attachSession) toolWait(ctx context.Context, args json.RawMessage) mcpR
 		o.fail(err.Error())
 		return o.result()
 	}
-	before, recorded := s.recordBefore(ctx, w)
+	before, on, recorded := s.recordBefore(ctx, w)
 	var did []string
 	if a.Ms > 0 {
 		select {
@@ -1135,7 +1232,7 @@ func (s *attachSession) toolWait(ctx context.Context, args json.RawMessage) mcpR
 	o.head = "Waited: " + strings.Join(did, "; ") + "."
 	o.snapshot = &snap.yaml
 	if recorded {
-		s.rec.add(mcpStep{req: mcpReq{Op: "wait", Ms: a.Ms, Text: a.Text, Gone: a.Gone}, before: before, after: snap.plain, w: float64(w.Width), h: float64(w.Height)}, "")
+		s.record(mcpStep{req: mcpReq{Op: "wait", Ms: a.Ms, Text: a.Text, Gone: a.Gone}, before: before, after: snap.plain}, on, w)
 	}
 	s.collectLogs(ctx, &o)
 	return o.result()
@@ -1174,7 +1271,7 @@ func (s *attachSession) toolInspect(ctx context.Context, args json.RawMessage) m
 		o.fail(err.Error())
 		return o.result()
 	}
-	js, err := json.MarshalIndent(node, "", "  ")
+	js, err := json.MarshalIndent(node.JSON(), "", "  ")
 	if err != nil {
 		o.fail(err.Error())
 		return o.result()

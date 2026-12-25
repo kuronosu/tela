@@ -101,7 +101,11 @@ func (cs *candidates) registeredHas(r rune) bool {
 // group's, when every character is punctuation), by famRank for req (with
 // Japanese families first when need has kana, fbRequest.forScript); the
 // first whose font for q (CSS matching among the family's fonts) covers
-// all of need, else the first that covers most of it, else "".
+// all of need, else the first that covers most of it, else "". For the
+// ideographs of a language with a region (req.region), a family of that region
+// that covers at least half of need goes first unless its design or weight is
+// farther (famRank): a Japanese page with a Chinese name in it stays in its
+// Japanese font.
 func (s *systemFonts) pickFamily(need []rune, group language.Script, req fbRequest, q Query) string {
 	s.ensureIndex()
 	scripts := map[language.Script]bool{}
@@ -127,25 +131,45 @@ func (s *systemFonts) pickFamily(need []rune, group language.Script, req fbReque
 			}
 		}
 	}
-	best, bestN := "", 0
-	for _, name := range s.sortRanked(names, req) {
-		idxs := s.byFamily[name]
-		if len(idxs) == 0 {
-			continue
-		}
-		e := &s.entries[idxs[s.matchEntry(idxs, q)]]
-		n := 0
-		for _, r := range need {
-			if e.runes.Contains(r) {
-				n++
+	ranked := s.sortRanked(names, req)
+	// first returns the first family that ok accepts and covers all of need,
+	// else the first that covers most of it, and how much.
+	first := func(ok func(name string) bool) (best string, bestN int) {
+		for _, name := range ranked {
+			idxs := s.byFamily[name]
+			if len(idxs) == 0 || !ok(name) {
+				continue
+			}
+			e := &s.entries[idxs[s.matchEntry(idxs, q)]]
+			n := 0
+			for _, r := range need {
+				if e.runes.Contains(r) {
+					n++
+				}
+			}
+			if n > bestN {
+				best, bestN = name, n
+			}
+			if n == len(need) {
+				break
 			}
 		}
-		if n == len(need) {
-			return name
+		return best, bestN
+	}
+	best, _ := first(func(string) bool { return true })
+	if best == "" || group != language.Han || req.region == "" || regionOf(best) == req.region {
+		return best
+	}
+	rank := s.rankOf(best, req)
+	own, n := first(func(name string) bool {
+		if regionOf(name) != req.region {
+			return false
 		}
-		if n > bestN {
-			best, bestN = name, n
-		}
+		r := s.rankOf(name, req)
+		return r.tier <= rank.tier && r.weight <= rank.weight
+	})
+	if 2*n >= len(need) && n > 0 {
+		return own
 	}
 	return best
 }

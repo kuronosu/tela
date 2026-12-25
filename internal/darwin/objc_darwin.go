@@ -190,6 +190,19 @@ func PoolPush() uintptr { return poolPush() }
 // PoolPop releases the objects autoreleased since PoolPush returned pool.
 func PoolPop(pool uintptr) { poolPop(pool) }
 
+// Pool starts an autorelease pool and returns what ends it, for a goroutine: until then it
+// stays on its thread.
+//
+//	defer darwin.Pool()()
+func Pool() (end func()) {
+	runtime.LockOSThread()
+	p := PoolPush()
+	return func() {
+		PoolPop(p)
+		runtime.UnlockOSThread()
+	}
+}
+
 // IsMainThread reports whether the calling thread is the process's main
 // thread, the only one allowed to use AppKit.
 func IsMainThread() bool { return pthreadMainNP() != 0 }

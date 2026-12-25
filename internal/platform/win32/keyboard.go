@@ -245,14 +245,17 @@ func (m *menuKeys) up(vk uint32) bool {
 // reset disarms the bar (a mouse button, the focus lost).
 func (m *menuKeys) reset() { m.armed = 0 }
 
-// mouseDisarmsMenu reports whether a window message is a mouse button or a
-// wheel, in the client area or on the frame (the side buttons too), which
-// disarms the bar between Alt's press and release (menuKeys.reset).
+// mouseDisarmsMenu reports whether a window message is a mouse button, a
+// wheel or a finger, in the client area or on the frame (the side buttons
+// too), which disarms the bar between Alt's press and release
+// (menuKeys.reset).
 func mouseDisarmsMenu(msg uint32) bool {
 	switch {
 	case msg >= wmNCLButtonDown && msg <= wmNCXButtonDblClk: // WM_NCLBUTTONDOWN to WM_NCXBUTTONDBLCLK
 		return true
 	case msg >= wmLButtonDown && msg <= wmMouseHWheel: // WM_LBUTTONDOWN to WM_MOUSEHWHEEL
+		return true
+	case msg == wmPointerDown, msg == wmNCPointerDown:
 		return true
 	}
 	return false

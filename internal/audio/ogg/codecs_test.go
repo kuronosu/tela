@@ -548,6 +548,7 @@ func FuzzFile(f *testing.F) {
 	f.Add(silk, uint32(20000))
 	f.Add(bytes.Join(slices.Concat(serial(silk, 1), serial(silk, 2)), nil), uint32(100_000))
 	f.Add(bytes.Join(slices.Concat(serial(voice, 1), serial(silk, 2)), nil), uint32(3000))
+	f.Add(bytes.Join(slices.Concat(serial(silk, 1), serial(silk, 1), serial(silk, 2), serial(silk, 1)), nil), uint32(70_000))
 	f.Fuzz(func(t *testing.T, data []byte, at uint32) {
 		data = fix(bytes.Clone(data))
 		if _, err := ogg.Identify(bytes.NewReader(data)); err != nil && !errors.Is(err, pcm.ErrFormat) {

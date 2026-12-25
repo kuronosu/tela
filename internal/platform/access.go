@@ -185,11 +185,50 @@ const (
 	// toward the number.
 	AccessActionSetNumber
 
+	// AccessActionCut, AccessActionCopy, AccessActionPaste,
+	// AccessActionDelete and AccessActionSelectAll do in a text field what
+	// their keys do (contract v24, ADR-387), on
+	// AccessActionEvent.Selection when HasSelection is set, else on the
+	// field's own selection: AT-SPI's EditableText (CutText, CopyText and
+	// DeleteText of a range, PasteText at an offset, a collapsed Selection).
+	// A read-only field lists copy and select all alone, a password neither
+	// cut nor copy. The root lists AccessActionCopy, of the text selected
+	// outside fields (AccessUpdate.Selection). The clipboard is written, or
+	// read, later on the UI thread.
+	//
+	// AccessActionSelectAll is also on a container whose items can all be
+	// selected (AT-SPI's Selection.SelectAll).
+	AccessActionCut
+	AccessActionCopy
+	AccessActionPaste
+	AccessActionDelete
+	AccessActionSelectAll
+	// AccessActionSelect selects an item (Selected set) and no other,
+	// without opening it nor moving the focus (contract v24, ADR-387): UIA's
+	// SelectionItem.Select, AT-SPI's Selection.SelectChild where one item
+	// can be selected. AccessActionAddToSelection (listed where several can
+	// be, as AT-SPI's SelectChild there) and AccessActionRemoveFromSelection
+	// (AT-SPI's DeselectChild) leave the other items as they are. An item
+	// that lists none of them, such as a tab, a radio button, the option of
+	// a select or one of the app's own, is selected by
+	// AccessActionDefault; a client that asks to select the item that already
+	// is gets no action then, since a click may undo it.
+	AccessActionSelect
+	AccessActionAddToSelection
+	AccessActionRemoveFromSelection
+	// AccessActionClearSelection leaves no item of a container selected
+	// (AT-SPI's Selection.ClearSelection). A container of items with
+	// AccessActionSelect that does not list it needs one selected (UIA's
+	// IsSelectionRequired).
+	AccessActionClearSelection
+
 	accessActionEnd
 )
 
 var accessActionNames = [...]string{"", "default", "focus", "set-value", "increment", "decrement",
-	"expand", "collapse", "scroll-into-view", "scroll-by", "set-selection", "show-menu", "set-number"}
+	"expand", "collapse", "scroll-into-view", "scroll-by", "set-selection", "show-menu", "set-number",
+	"cut", "copy", "paste", "delete", "select-all",
+	"select", "add-to-selection", "remove-from-selection", "clear-selection"}
 
 // Valid reports whether a is one of the AccessAction constants.
 func (a AccessAction) Valid() bool { return a > 0 && a < accessActionEnd }
@@ -203,7 +242,7 @@ func (a AccessAction) String() string {
 
 // AccessActions is the set of actions a node supports: bit 1<<a for each
 // AccessAction a.
-type AccessActions uint16
+type AccessActions uint32
 
 // AccessActionsOf returns the set of actions as.
 func AccessActionsOf(as ...AccessAction) AccessActions {
@@ -238,14 +277,6 @@ type AccessRange struct {
 	HasNow, HasMin, HasMax bool
 }
 
-// AccessScroll is how far a container is scrolled, in logical pixels from the
-// left and the top of its content, and the farthest it goes, 0 on an axis that
-// the user cannot scroll: a page less than the end is what is left to scroll by
-// with AccessActionScrollBy.
-type AccessScroll struct {
-	X, Y, MaxX, MaxY float32
-}
-
 // AccessSelection is the caret and selection of a text field, as offsets
 // in Unicode code points into the node's Value (not bytes: bridges
 // convert to their platform's unit, UTF-16 for UI Automation and
@@ -254,6 +285,70 @@ type AccessScroll struct {
 // for a backward selection.
 type AccessSelection struct {
 	Anchor, Focus int
+}
+
+// AccessScroll is how far a scroll container is scrolled and how much there
+// is (contract v24, ADR-387), in logical pixels: the box the content shows
+// through, ViewW by ViewH, is at X, Y of the content, which is ContentW by
+// ContentH. X counts from the left edge of the content and Y from its top,
+// in a right-to-left container too. In an axis the user cannot scroll the
+// content is as large as the view and the offset 0.
+//
+//   - UIA's ScrollPattern: HorizontallyScrollable and VerticallyScrollable
+//     (Scrolls), the scroll percents (Percent) and the view sizes
+//     (ViewPercent). SetScrollPercent is an AccessActionScrollBy of the
+//     difference (By).
+//   - AT-SPI and NSAccessibility have no offset of a container: a scroll
+//     bar's value is Percent()/100, and AXVisibleChildren are the children
+//     that show ([AccessTree.Place]).
+type AccessScroll struct {
+	X, Y               float32
+	ViewW, ViewH       float32
+	ContentW, ContentH float32
+}
+
+// Scrolls reports whether the content is larger than the view in each axis.
+func (s AccessScroll) Scrolls() (x, y bool) { return s.ContentW > s.ViewW, s.ContentH > s.ViewH }
+
+// Percent returns the offsets from 0 to 100, -1 in an axis that does not
+// scroll (UIA_ScrollPatternNoScroll).
+func (s AccessScroll) Percent() (x, y float64) {
+	p := func(at, view, content float32) float64 {
+		if content <= view {
+			return -1
+		}
+		return min(max(100*float64(at)/float64(content-view), 0), 100)
+	}
+	return p(s.X, s.ViewW, s.ContentW), p(s.Y, s.ViewH, s.ContentH)
+}
+
+// Max returns the farthest offsets, 0 in an axis that does not scroll.
+func (s AccessScroll) Max() (x, y float32) {
+	return max(s.ContentW-s.ViewW, 0), max(s.ContentH-s.ViewH, 0)
+}
+
+// ViewPercent returns how much of the content shows in each axis, up to 100.
+func (s AccessScroll) ViewPercent() (x, y float64) {
+	p := func(view, content float32) float64 {
+		if content <= view {
+			return 100
+		}
+		return 100 * float64(view) / float64(content)
+	}
+	return p(s.ViewW, s.ContentW), p(s.ViewH, s.ContentH)
+}
+
+// By returns the DX and DY of the AccessActionScrollBy that scrolls to the
+// percents x and y; a negative one (UIA_ScrollPatternNoScroll), or that of an
+// axis that does not scroll, leaves its axis where it is.
+func (s AccessScroll) By(x, y float64) (dx, dy float32) {
+	d := func(p float64, at, view, content float32) float32 {
+		if !(p >= 0) || content <= view {
+			return 0
+		}
+		return float32(min(p, 100)/100*float64(content-view)) - at
+	}
+	return d(x, s.X, s.ViewW, s.ContentW), d(y, s.Y, s.ViewH, s.ContentH)
 }
 
 // AccessNode is one node of a window's accessibility tree, flat data
@@ -282,6 +377,11 @@ type AccessNode struct {
 	Placeholder string
 	// KeyShortcuts is aria-keyshortcuts ("Control+S Meta+S").
 	KeyShortcuts string
+	// AutomationID is the ID that the app gave the element ("save"), for the
+	// tests of another program, the same in every run (contract v29, ADR-412):
+	// UIA's AutomationId, NSAccessibility's AXIdentifier, and AT-SPI's
+	// AccessibleId and object attribute "id".
+	AutomationID string
 	// Language is the language of the node and of what is below it, a BCP
 	// 47 tag ("es", "zh-Hant"), where it differs from its parent's; on the
 	// root, that of the window's texts, "" when nobody said it (contract
@@ -304,11 +404,13 @@ type AccessNode struct {
 	// the set's size (-1: unknown); 0 outside a set.
 	PosInSet, SetSize int
 	// RowCount is aria-rowcount of a table or grid (-1: unknown) and
-	// RowIndex aria-rowindex of a row (from 1).
-	RowCount, RowIndex int
-	// Scroll is how far an AccessScrollable node is scrolled (contract v26,
-	// ADR-399).
-	Scroll AccessScroll
+	// RowIndex aria-rowindex of a row, or of a cell (from 1). ColCount and
+	// ColIndex are the same of the columns, and RowSpan and ColSpan how many
+	// rows and columns a cell covers (contract v24, ADR-387). They are what
+	// the app said, 0 when it said nothing: [AccessTree.Table] has where
+	// each cell is.
+	RowCount, RowIndex                   int
+	ColCount, ColIndex, RowSpan, ColSpan int
 	// Sort is aria-sort of a header ("ascending", "descending", "other")
 	// and Current aria-current ("page", "step", "location", "date",
 	// "time", "true").
@@ -359,11 +461,30 @@ type AccessNode struct {
 	Layout *AccessTextLayout
 	// Style is how that text is written, nil when Layout is.
 	Style *AccessTextStyle
-	// Bounds is the node's rectangle in logical pixels, window
-	// coordinates (the content area's top-left is the origin), with
-	// scrolling and transforms applied: the bounding box of what it shows.
-	// It may lie outside the window (scrolled away).
+	// Key is what tells the element from its siblings in the app's code, the
+	// same in every run, in the builds of tela dev; empty in the others
+	// (contract v24, ADR-387). The host of tela dev finds the nodes of a
+	// build in the tree of the last one with it; bridges do not use it.
+	Key string
+	// Scroll is where an AccessScrollable node is scrolled to, zero for any
+	// other. Origin has where that puts its content.
+	Scroll AccessScroll
+	// Bounds is the node's rectangle in logical pixels, with transforms
+	// applied: the bounding box of what it shows. It is measured from the
+	// Origin of the node Scroller, or from the top left of the window's
+	// content area when Scroller is 0; [AccessTree.Bounds] has it in the
+	// window, where it may lie outside (scrolled away). So a scroll changes
+	// the scroll container alone (contract v31, ADR-417).
 	Bounds Rect
+	// Scroller is the nearest scroll container whose content the node moves
+	// with, an ancestor of it; 0 for one that no scroll moves, as a fixed
+	// element, or that is not laid out. It is not always the nearest scroll
+	// container around the node: an absolutely positioned one may escape it.
+	Scroller AccessID
+	// Origin is where the content of a scroll container starts, measured as
+	// its Bounds; it moves with the content, against Scroll. Zero for a node
+	// that is not the Scroller of any.
+	Origin Point
 	// Children are the node's children in order.
 	Children []AccessID
 }
@@ -399,19 +520,37 @@ func (n *AccessNode) Equal(o *AccessNode) bool {
 	return n.ID == o.ID && n.Kind == o.Kind && n.Role == o.Role &&
 		n.Name == o.Name && n.Description == o.Description && n.Value == o.Value &&
 		n.Text == o.Text && n.URL == o.URL && n.Placeholder == o.Placeholder &&
-		n.KeyShortcuts == o.KeyShortcuts && n.Language == o.Language && n.Range == o.Range && n.States == o.States &&
+		n.KeyShortcuts == o.KeyShortcuts && n.AutomationID == o.AutomationID &&
+		n.Language == o.Language && n.Range == o.Range && n.States == o.States &&
 		n.Checked == o.Checked && n.Pressed == o.Pressed && n.Selected == o.Selected &&
 		n.Expanded == o.Expanded && n.Actions == o.Actions && n.Level == o.Level &&
 		n.PosInSet == o.PosInSet && n.SetSize == o.SetSize &&
-		n.RowCount == o.RowCount && n.RowIndex == o.RowIndex && n.Scroll == o.Scroll &&
+		n.RowCount == o.RowCount && n.RowIndex == o.RowIndex &&
+		n.ColCount == o.ColCount && n.ColIndex == o.ColIndex && n.RowSpan == o.RowSpan && n.ColSpan == o.ColSpan &&
 		n.Sort == o.Sort && n.Current == o.Current && n.HasPopup == o.HasPopup &&
 		n.Orientation == o.Orientation && n.AutoComplete == o.AutoComplete &&
 		n.Live == o.Live && n.LiveRoot == o.LiveRoot &&
 		n.Controls == o.Controls && n.ActiveDescendant == o.ActiveDescendant &&
 		n.DescribedBy == o.DescribedBy && n.ErrorMessage == o.ErrorMessage && slices.Equal(n.LabelledBy, o.LabelledBy) &&
 		n.Selection == o.Selection && n.HasSelection == o.HasSelection &&
-		n.Bounds == o.Bounds && slices.Equal(n.Children, o.Children) &&
+		n.Key == o.Key && n.Scroll == o.Scroll && n.Bounds == o.Bounds &&
+		n.Scroller == o.Scroller && n.Origin == o.Origin && slices.Equal(n.Children, o.Children) &&
 		(n.Style == o.Style || n.Style != nil && o.Style != nil && *n.Style == *o.Style) && n.Layout.Equal(o.Layout)
+}
+
+// Rolled reports whether n is o but for where its content is scrolled to: the
+// Origin, and the X and the Y of Scroll.
+func (n *AccessNode) Rolled(o *AccessNode) bool {
+	was := *o
+	was.Scroll.X, was.Scroll.Y, was.Origin = n.Scroll.X, n.Scroll.Y, n.Origin
+	return was.Equal(n)
+}
+
+// Strings returns the fields of n that are strings, for what is done to each of
+// them. The remote protocol sends them in this order.
+func (n *AccessNode) Strings() [17]*string {
+	return [...]*string{&n.Role, &n.Name, &n.Description, &n.Value, &n.Text, &n.URL, &n.Placeholder, &n.KeyShortcuts,
+		&n.Sort, &n.Current, &n.HasPopup, &n.Orientation, &n.AutoComplete, &n.Live, &n.Language, &n.Key, &n.AutomationID}
 }
 
 // Clone returns a copy of n that shares nothing with it but what never
@@ -432,6 +571,37 @@ type Announcement struct {
 
 // AccessUpdate is one change of a window's accessibility tree, given to
 // [Window.SetAccessibility].
+//
+// # What changed in a node
+//
+// A node comes whole, and nothing says which of its fields changed: the
+// bridge compares it with the node of the same ID in the tree before the
+// update, which [AccessTree.Apply] leaves as it was. A node that the update
+// did not name keeps its *AccessNode, and its fields. A client caches the
+// attributes it reads, so a bridge tells it of each one that changed, also
+// when it is the only one:
+//
+//   - Value and Range: aria-valuetext may change while Range.Now stays, and
+//     the other way around.
+//   - PosInSet, SetSize and Level: an item that comes or goes sends the
+//     others of its set, numbered again.
+//   - AutomationID, Sort, Current, KeyShortcuts, HasPopup, Orientation,
+//     AutoComplete, Placeholder, URL, Live and LiveRoot, Language.
+//   - RowCount, RowIndex, ColCount, ColIndex, RowSpan and ColSpan.
+//   - Role, Name, Description, States, Checked, Pressed, Selected, Expanded and
+//     Actions; LabelledBy, DescribedBy, ErrorMessage, Controls and
+//     ActiveDescendant; Selection, Layout, Style, Scroll, Bounds, Scroller and
+//     Origin.
+//
+// AT-SPI has a signal for some of them (PropertyChange, StateChanged) and
+// object:attributes-changed for the rest, which clears the cache of libatspi;
+// UIA raises the property's changed event, or AriaProperties'.
+//
+// What a node says of others changes without them in the update: the language
+// of what is below it ([AccessTree.Language]), the places of the cells of its
+// table ([AccessTree.Table]) and the reverse of its relations (what it labels,
+// describes or explains), and where what a scroll container holds is in the
+// window ([AccessTree.Bounds]), which a new Origin moves.
 type AccessUpdate struct {
 	// Nodes are the nodes that are new or changed since the previous
 	// update, in no required order (core sends them parents first). The
@@ -470,9 +640,10 @@ func (u AccessUpdate) Clone() AccessUpdate {
 // CheckAccessUpdate panics with an actionable message if u is not a valid
 // update: Root or Focus 0, a node with ID 0 or listed twice, an unknown
 // kind or toggle, a kind and Role that do not go together, a child or label
-// ID of 0, a text selection with one end, a string that is not valid UTF-8, or bounds that are not finite or
-// have a negative size. It checks u alone; whether its children are known
-// depends on the updates before it ([AccessTree.Apply] checks that).
+// ID of 0, a text selection with one end, a string that is not valid UTF-8, a
+// node that is its own Scroller, or bounds that are not finite or have a
+// negative size. It checks u alone; whether its children are known depends on
+// the updates before it ([AccessTree.Apply] checks that).
 // Every backend calls it at the top of SetAccessibility.
 func CheckAccessUpdate(u *AccessUpdate) {
 	if u.Root == 0 {
@@ -511,17 +682,23 @@ func CheckAccessUpdate(u *AccessUpdate) {
 				panicf("platform: SetAccessibility: node %d has the invalid toggle %d", n.ID, t)
 			}
 		}
-		for _, s := range [...]string{n.Role, n.Name, n.Description, n.Value, n.Text, n.URL, n.Placeholder, n.KeyShortcuts,
-			n.Sort, n.Current, n.HasPopup, n.Orientation, n.AutoComplete, n.Live, n.Language} {
-			if !utf8.ValidString(s) {
-				panicf("platform: SetAccessibility: node %d has a string that is not valid UTF-8: %q", n.ID, s)
+		for _, s := range n.Strings() {
+			if !utf8.ValidString(*s) {
+				panicf("platform: SetAccessibility: node %d has a string that is not valid UTF-8: %q", n.ID, *s)
 			}
 		}
 		b := n.Bounds
-		for _, v := range [4]float32{b.X, b.Y, b.W, b.H} {
-			if v != v || math.IsInf(float64(v), 0) {
-				panicf("platform: SetAccessibility: node %d has the bounds %v; coordinates must be finite", n.ID, b)
-			}
+		if !finite(b.X, b.Y, b.W, b.H) {
+			panicf("platform: SetAccessibility: node %d has the bounds %v; coordinates must be finite", n.ID, b)
+		}
+		if o := n.Origin; !finite(o.X, o.Y) {
+			panicf("platform: SetAccessibility: node %d has the origin %v; it must be finite", n.ID, o)
+		}
+		if n.Scroller == n.ID {
+			panicf("platform: SetAccessibility: node %d is its own Scroller", n.ID)
+		}
+		if s := n.Scroll; !finite(s.X, s.Y, s.ViewW, s.ViewH, s.ContentW, s.ContentH) {
+			panicf("platform: SetAccessibility: node %d has the scroll %+v; it must be finite", n.ID, s)
 		}
 		if b.W < 0 || b.H < 0 {
 			panicf("platform: SetAccessibility: node %d has the bounds %v with a negative size", n.ID, b)
@@ -543,6 +720,15 @@ func CheckAccessUpdate(u *AccessUpdate) {
 			panicf("platform: SetAccessibility: announcement %d is not valid UTF-8", i)
 		}
 	}
+}
+
+func finite(vs ...float32) bool {
+	for _, v := range vs {
+		if v != v || math.IsInf(float64(v), 0) {
+			return false
+		}
+	}
+	return true
 }
 
 // CheckAccessActionEvent returns why e could not come from a bridge, or
@@ -593,7 +779,8 @@ type accessEntry struct {
 // first), and the IDs of the nodes it removed (no longer reachable from
 // the root), in no particular order. It fails, leaving t as it is, when
 // the update names a child that neither it nor t holds, when a node would
-// be reached twice (two parents, or a cycle), or when Focus is not in the
+// be reached twice (two parents, or a cycle), when the Scroller of a node of
+// the update is not an ancestor of it, or when Focus is not in the
 // tree. Its cost follows the update: the nodes it holds, their children
 // lists and the nodes it removes, not the tree's size (the first update,
 // or one with a new root, builds the whole tree).
@@ -650,6 +837,9 @@ func (t *AccessTree) applyFull(u *AccessUpdate) (*AccessTree, []AccessID, error)
 			return t, nil, fmt.Errorf("platform: AccessTree: node %d, a child of %d, is a root", id, it.parent)
 		}
 		b.Set(uint64(id), accessEntry{n: n, parent: it.parent})
+		if !scrollerAbove(b.Get, n, it.parent) {
+			return t, nil, fmt.Errorf("platform: AccessTree: the Scroller %d of node %d is not an ancestor of it", n.Scroller, id)
+		}
 		for i := len(n.Children) - 1; i >= 0; i-- {
 			stack = append(stack, item{n.Children[i], id})
 		}
@@ -835,7 +1025,33 @@ func (t *AccessTree) applyDiff(u *AccessUpdate) (nt *AccessTree, removed []Acces
 		e.parent = p
 		b.Set(uint64(c), e)
 	}
+	for id, n := range changed {
+		if e, in := b.Get(uint64(id)); in && !scrollerAbove(b.Get, n, e.parent) {
+			return nil, nil, false
+		}
+	}
 	return &AccessTree{nodes: b.Map(), root: u.Root, focus: u.Focus, sel: u.Selection}, removed, true
+}
+
+// scrollerAbove reports whether the Scroller of n, a child of p, is p or an
+// ancestor of it (get finds the nodes above n).
+func scrollerAbove(get func(uint64) (accessEntry, bool), n *AccessNode, p AccessID) bool {
+	if n.Scroller == 0 || n.Scroller == p {
+		return true
+	}
+	for p != 0 {
+		e, ok := get(uint64(p))
+		if !ok {
+			return false
+		}
+		if n.Scroller == e.n.Scroller {
+			return true // it is above p already
+		}
+		if p = e.parent; n.Scroller == p {
+			return true
+		}
+	}
+	return false
 }
 
 // Root returns the ID of the root, 0 for the empty tree.
@@ -896,6 +1112,150 @@ func (t *AccessTree) Language(id AccessID) string {
 		id, _ = t.Parent(id)
 	}
 	return ""
+}
+
+// accessFrame is what the nodes of a scroll container are measured from: where
+// its content starts, and the part of the window where it shows, without size
+// when that is nothing.
+type accessFrame struct {
+	at   Point
+	clip Rect
+}
+
+// frame returns the frame of scroll container s, 0 for that of the window.
+func (t *AccessTree) frame(s AccessID) accessFrame { return t.frameIn(s, t.Len()) }
+
+// frameIn is frame through n containers at most: a node that moved without its
+// Scroller could make a circle.
+func (t *AccessTree) frameIn(s AccessID, n int) accessFrame {
+	c, ok := t.Node(s)
+	if !ok || n == 0 {
+		if c, ok = t.Node(t.Root()); !ok {
+			return accessFrame{}
+		}
+		return accessFrame{clip: c.Bounds}
+	}
+	f := t.frameIn(c.Scroller, n-1)
+	return accessFrame{f.at.add(c.Origin), Intersect(f.clip, c.Bounds.moved(f.at))}
+}
+
+// Bounds returns the rectangle of node id in the window's logical pixels
+// (AccessNode.Bounds, as its scroll containers place it), zero for a node that
+// is not in the tree or has none. It is where the node is, also when a container
+// clips it.
+func (t *AccessTree) Bounds(id AccessID) Rect { return t.Place(id).Bounds }
+
+// Clip returns the part of the window where node id can show: what its scroll
+// containers leave of it, without size when that is nothing.
+func (t *AccessTree) Clip(id AccessID) Rect {
+	n, ok := t.Node(id)
+	if !ok {
+		return Rect{}
+	}
+	return t.frame(n.Scroller).clip
+}
+
+// AccessPlace is where a node is.
+type AccessPlace struct {
+	// Bounds is its rectangle in the window ([AccessTree.Bounds]).
+	Bounds Rect
+	// Shows is whether some of it is in its [AccessTree.Clip]; without an area,
+	// whether its corner is.
+	Shows bool
+}
+
+// Place returns where node id is, zero for one that is not in the tree.
+func (t *AccessTree) Place(id AccessID) AccessPlace {
+	n, ok := t.Node(id)
+	if !ok {
+		return AccessPlace{}
+	}
+	return n.placed(t.frame(n.Scroller))
+}
+
+// placed returns where n is, given the frame of its Scroller.
+func (n *AccessNode) placed(f accessFrame) AccessPlace {
+	r, clip := n.Bounds.moved(f.at), f.clip
+	x, y := clip.X+clip.W, clip.Y+clip.H
+	if r.W == 0 || r.H == 0 {
+		return AccessPlace{r, r.X >= clip.X && r.Y >= clip.Y && r.X <= x && r.Y <= y}
+	}
+	return AccessPlace{r, clip.W > 0 && clip.H > 0 && r.Y < y && clip.Y < r.Y+r.H && r.X < x && clip.X < r.X+r.W}
+}
+
+// Layout returns the layout of the text of node id with its boxes in the
+// window's logical pixels, nil without one.
+func (t *AccessTree) Layout(id AccessID) *AccessTextLayout {
+	n, ok := t.Node(id)
+	if !ok || n.Layout == nil {
+		return nil
+	}
+	return n.Layout.Moved(t.frame(n.Scroller).at)
+}
+
+// Moved calls f, in tree order, for the nodes that an update moved in the
+// window, showed or hid without holding them: those in a scroll container, or in
+// the window, that it scrolled or gave another size. old is the tree before the
+// update and changed are the nodes of it.
+func (t *AccessTree) Moved(old *AccessTree, changed []AccessID, f func(n *AccessNode, was, now AccessPlace)) {
+	tops := map[AccessID]struct{}{}
+	for _, id := range changed {
+		n, ok := t.Node(id)
+		if o, was := old.Node(id); ok && was && (n.Origin != o.Origin || n.Scroller != o.Scroller || n.Bounds != o.Bounds && t.scrolls(n)) {
+			tops[id] = struct{}{}
+		}
+	}
+	scroller := AccessID(0)
+	a, b := old.frame(0), t.frame(0) // of scroller, that of the last one
+	var walk func(id AccessID)
+	walk = func(id AccessID) {
+		n, _ := t.Node(id)
+		// Apply gives a new pointer to the nodes of the update.
+		if o, _ := old.Node(id); o == n {
+			if n.Scroller != scroller {
+				scroller = n.Scroller
+				a, b = old.frame(scroller), t.frame(scroller)
+			}
+			if a != b {
+				if was, now := n.placed(a), n.placed(b); a.at != b.at || was.Shows != now.Shows {
+					f(n, was, now)
+				}
+			}
+		}
+		for _, c := range n.Children {
+			walk(c)
+		}
+	}
+	for _, id := range changed {
+		if _, top := tops[id]; !top {
+			continue
+		}
+		up, _ := t.Parent(id)
+		for up != 0 {
+			if _, in := tops[up]; in {
+				break
+			}
+			up, _ = t.Parent(up)
+		}
+		if up == 0 { // else that one's walk has it
+			walk(id)
+		}
+	}
+}
+
+// scrolls reports whether what n holds is cut by its size: it is a scroll
+// container, or the root, which has the window's.
+func (t *AccessTree) scrolls(n *AccessNode) bool {
+	if n.Kind == AccessRoot || n.Has(AccessScrollable) || n.Origin != (Point{}) {
+		return true
+	}
+	if len(n.Children) == 0 {
+		return false
+	}
+	// One with overflow: hidden has only this when its content starts where that
+	// of the container around it does.
+	c, ok := t.Node(n.Children[0])
+	return ok && c.Scroller == n.ID
 }
 
 // Walk calls f for every node in tree order, with its depth (0 for the

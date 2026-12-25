@@ -2,10 +2,12 @@ package core
 
 import (
 	"fmt"
+	"image"
 	"strings"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/gfx/raster"
 	"github.com/kuronosu/tela/internal/stdfonts"
 	"github.com/kuronosu/tela/internal/style"
 )
@@ -83,6 +85,40 @@ func dump(n *InspectNode) string {
 	}
 	walk(n, 0)
 	return sb.String()
+}
+
+// likeMounted shows the content of steps one after the other in one tree,
+// and checks that its boxes and pixels end as those of a tree mounted with the
+// last one: that no frame keeps what the change made stale.
+func likeMounted(t *testing.T, w, h float32, steps ...func() Node) {
+	t.Helper()
+	show := func(steps []func() Node) (string, *image.RGBA) {
+		var set func(int)
+		tr := newTestTree(t, w, h, Component(func() Node {
+			i, s := UseStateSet(0)
+			set = s
+			return steps[i]()
+		}), nil)
+		fb := image.NewRGBA(image.Rect(0, 0, int(w), int(h)))
+		var r raster.Renderer
+		for i := range steps {
+			if i > 0 {
+				set(i)
+			}
+			tr.Frame()
+			tr.RasterizeFrame(fb, &r, i == 0)
+		}
+		root := tr.Inspect()
+		return dump(&root), fb
+	}
+	got, gotPix := show(steps)
+	want, wantPix := show(steps[len(steps)-1:])
+	if got != want {
+		t.Errorf("the boxes after the change:\n%s\nin a tree mounted with it:\n%s", got, want)
+	}
+	if p, ok := firstDiff(gotPix, wantPix); !ok {
+		t.Errorf("the pixel at %v after the change is %v, in a tree mounted with it %v", p, gotPix.RGBAAt(p.X, p.Y), wantPix.RGBAAt(p.X, p.Y))
+	}
 }
 
 func near(a, b, eps float32) bool { return a-b <= eps && b-a <= eps }

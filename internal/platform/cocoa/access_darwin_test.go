@@ -644,6 +644,98 @@ func TestAccessibilityText(t *testing.T) {
 	}
 }
 
+// TestAccessibilityTable reads where the cells of a table are and selects in a
+// list, through the methods and the attribute API.
+func TestAccessibilityTable(t *testing.T) {
+	var trace []string
+	accessTrace = func(format string, args ...any) {
+		l := fmt.Sprintf(format, args...)
+		trace = append(trace, l)
+		t.Logf("access: %s", l)
+	}
+	t.Cleanup(func() { accessTrace = nil })
+	check := func(what string, got, want any) {
+		t.Helper()
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s = %v, want %v", what, got, want)
+		}
+	}
+	attr := func(e darwin.ID, name string) darwin.ID {
+		return axSend(e, "accessibilityAttributeValue:", darwin.AutoString(name))
+	}
+	steps := []func(s *session){
+		func(s *session) { axSend(s.w.view, "accessibilityChildren") }, // activates the bridge
+		func(s *session) {
+			s.w.SetAccessibility(axTableTree())
+			el := s.w.element
+			// elements reports whether an array holds the elements of ids.
+			elements := func(what string, array darwin.ID, ids ...platform.AccessID) {
+				t.Helper()
+				var want []darwin.ID
+				for _, id := range ids {
+					want = append(want, el(id))
+				}
+				check(what, darwin.ArrayItems(array), want)
+			}
+			grid, wide, list, label := el(2), el(21), el(30), el(41)
+			check("row range", axRangeOf(el(11), "accessibilityRowIndexRange"), nsr(1, 2))
+			check("column range", axRangeOf(wide, "accessibilityColumnIndexRange"), nsr(1, 2))
+			check("AXRowIndexRange", axRangeOf(attr(el(11), "AXRowIndexRange"), "rangeValue"), nsr(1, 2))
+			check("AXColumnIndexRange", axRangeOf(attr(wide, "AXColumnIndexRange"), "rangeValue"), nsr(1, 2))
+			check("AXARIAColumnIndex", axInt(attr(wide, "AXARIAColumnIndex"), "integerValue"), 3)
+			check("AXARIARowCount", axInt(attr(grid, "AXARIARowCount"), "integerValue"), 100)
+			check("AXRowCount", axInt(attr(grid, "AXRowCount"), "integerValue"), 3)
+			check("AXColumnCount", axInt(attr(grid, "AXColumnCount"), "integerValue"), 3)
+			elements("AXColumnHeaderUIElements of a cell", attr(wide, "AXColumnHeaderUIElements"), 5, 6)
+			elements("AXRowHeaderUIElements of a cell", attr(wide, "AXRowHeaderUIElements"), 11)
+			elements("AXColumnHeaderUIElements of the grid", attr(grid, "AXColumnHeaderUIElements"), 4, 5, 6)
+			elements("AXSelectedRows", attr(grid, "AXSelectedRows"), 10)
+			elements("AXSelectedCells", attr(grid, "AXSelectedCells"), 13)
+			check("the cell for column 2, row 2", axSend(grid, "accessibilityCellForColumn:row:", 2, 2) == wide, true)
+			check("no cell for column 9, row 2", axSend(grid, "accessibilityCellForColumn:row:", 9, 2) == 0, true)
+			check("AXCellForColumnAndRow", axSend(grid, "accessibilityAttributeValue:forParameter:", darwin.AutoString("AXCellForColumnAndRow"),
+				darwin.NSArray(darwin.NSNumberInt(0), darwin.NSNumberInt(2))) == el(11), true)
+			elements("AXServesAsTitleForUIElements", attr(label, "AXServesAsTitleForUIElements"), 42)
+			elements("AXVisibleChildren", attr(list, "AXVisibleChildren"), 31, 32)
+
+			// The selection, through both APIs; what is not an array, or
+			// holds no element, does nothing.
+			set := func(what string, v darwin.ID) {
+				axSend(list, "accessibilitySetValue:forAttribute:", v, darwin.AutoString(what))
+			}
+			check("AXSelectedChildren settable", axBool(list, "accessibilityIsAttributeSettable:", darwin.AutoString("AXSelectedChildren")), true)
+			set("AXSelectedChildren", darwin.NSArray(el(32)))
+			axSend(list, "setAccessibilitySelectedChildren:", darwin.NSArray(el(31), el(33)))
+			set("AXSelectedChildren", darwin.NSArray())
+			set("AXSelectedChildren", darwin.NSNumberInt(1))
+			set("AXSelectedChildren", darwin.NSArray(darwin.NSNumberInt(1)))
+			axSend(el(32), "setAccessibilitySelected:", true)
+			axSend(el(31), "setAccessibilitySelected:", false)
+			axReportUnrecognized(t, "the table")
+		},
+		func(s *session) {
+			var acts []string
+			for _, e := range s.events {
+				if e, ok := e.(platform.AccessActionEvent); ok {
+					acts = append(acts, actionString(e))
+				}
+			}
+			check("action events", strings.Join(acts, "; "),
+				"select 32; add-to-selection 33; clear-selection 30; add-to-selection 32; remove-from-selection 31")
+			header := *s.w.acc.tree.Load().node(4)
+			header.Sort = "descending"
+			trace = nil
+			s.w.element(4) // an element that no client got has no notifications
+			s.w.SetAccessibility(platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{header}})
+			check("notifications of the sort", strings.Join(posts(trace), "; "), "post AXSortDirectionChanged 4")
+			axReportUnrecognized(t, "the sort")
+		},
+	}
+	if runSteps(t, "tela accessibility table", false, 300*time.Millisecond, steps...) == nil {
+		t.Fatal("the window never showed")
+	}
+}
+
 // TestAccessibilityAXClient reads the window's tree through the
 // AXUIElement API from another thread, as VoiceOver does from its own
 // process. It needs the accessibility permission (AXIsProcessTrusted),

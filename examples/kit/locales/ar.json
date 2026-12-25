@@ -33,6 +33,11 @@
     "answer": "اخترت «{answer}»."
   },
   "tela": {
+    "markdown": {
+      "footnotes": "الحواشي",
+      "footnote": "حاشية {n}",
+      "footnoteBack": "العودة إلى المرجع {n}"
+    },
     "video": {
       "title": "فيديو",
       "play": "تشغيل",
@@ -54,6 +59,12 @@
       "hours": "{n, plural, zero {# ساعة} two {ساعتان} few {# ساعات} many {# ساعة} other {# ساعة}}",
       "minutes": "{n, plural, zero {# دقيقة} two {دقيقتان} few {# دقائق} many {# دقيقة} other {# دقيقة}}",
       "seconds": "{n, plural, zero {# ثانية} two {ثانيتان} few {# ثوان} many {# ثانية} other {# ثانية}}"
+    },
+    "numberinput": {
+      "increase": "زيادة",
+      "decrease": "إنقاص",
+      "increaseField": "زيادة {field}",
+      "decreaseField": "إنقاص {field}"
     },
     "combobox": {
       "showSuggestions": "إظهار الاقتراحات"
@@ -613,7 +624,7 @@
     "intro.hello": "مرحبًا، kit.",
     "intro.pages": "{n, plural, zero {لا صفحات.} one {صفحة واحدة، بمتغيراتها وأحجامها وحالاتها.} two {صفحتان، لكل منهما متغيراتها وأحجامها وحالاتها.} few {# صفحات، لكل منها متغيراتها وأحجامها وحالاتها.} many {# صفحة، لكل منها متغيراتها وأحجامها وحالاتها.} other {# صفحة، لكل منها متغيراتها وأحجامها وحالاتها.}} اختر واحدة.",
     "intro.tagline": "مكوّنات منسوجة بلغة Go.",
-    "intro.use": "امنح التطبيق ⁦kit.Theme()⁩، ثم اكتب المكوّنات على هيئة structs أو عناصر h.",
+    "intro.use": "غلّف التطبيق بـ ⁦kit.App⁩، ثم اكتب المكوّنات على هيئة structs أو عناصر h.",
     "intro.useTitle": "كيفية الاستخدام",
     "intro.what1": "kit هي shadcn/ui للغة Go: أزرار ومربعات حوار وقوائم ومنتقيات تواريخ وغيرها، بالمظهر نفسه. يُبنى كل مكوّن على خطافات السلوك في الحزمة aria، التي تتولى لوحة المفاتيح والتركيز وما يقرؤه قارئ الشاشة، ويُنسَّق بوصفة، وهي مجرد مجموعة من سلاسل الأصناف، وبرموز ألوان السمة، فلا يحتاج الوضعان الفاتح والداكن إلى أصناف إضافية.",
     "intro.what2": "غيّر وصفة واحدة يتغير كل مكوّن من نوعها: نمط «مستدير» في الترويسة هو ⁦kit.DefaultStyle()⁩ مع نحو أربعين سلسلة أصناف معدّلة. بدّل اللغة في الترويسة لترى الصفحات نفسها بالإسبانية، وبالعربية معكوسة الاتجاه.",
@@ -783,6 +794,28 @@
     "playground.showSize": "إظهار الحجم",
     "playground.size": "الحجم: {width} × {height}",
     "playground.title": "نافذة بلا إطار",
+    "numberInput.basicDemo": "أساسي",
+    "numberInput.basicNote": "اكتب الرقم أو اضغط الزرين أو استخدم مفاتيح الأسهم: ينتقل ⁦Page Up⁩ و⁦Page Down⁩ عشر خطوات، وينتقل ⁦Home⁩ و⁦End⁩ إلى الحدين. ويستمر الزر ما دام مضغوطًا.",
+    "numberInput.buttonsDemo": "الأزرار",
+    "numberInput.buttonsNote": "يحدد ⁦Buttons⁩ مكانها: أحدهما فوق الآخر في النهاية، أو واحد في كل جانب، أو كلاهما في النهاية. والأخيران أسهل ضغطًا بالإصبع.",
+    "numberInput.decimalsDemo": "الكسور العشرية",
+    "numberInput.decimalsNote": "يحدد نوع القيمة إن كانت لها كسور عشرية. ويُكتب الرقم كما في اللغة ويُقرأ بالطريقة نفسها: غيّر لغة النافذة.",
+    "numberInput.disabled": "معطّل",
+    "numberInput.end": "في النهاية",
+    "numberInput.guests": "الضيوف",
+    "numberInput.guestsHint": "بين 1 و12.",
+    "numberInput.invalid": "غير صالح",
+    "numberInput.limit": "عند حده",
+    "numberInput.pageSummary": "حقل لرقم، مع زرين لزيادته وإنقاصه.",
+    "numberInput.pageTitle": "حقل رقمي",
+    "numberInput.price": "السعر",
+    "numberInput.priceHint": "بخطوات من نصف.",
+    "numberInput.readOnly": "للقراءة فقط",
+    "numberInput.sides": "في الجانبين",
+    "numberInput.stacked": "أحدهما فوق الآخر",
+    "numberInput.statesDemo": "الحالات",
+    "numberInput.statesNote": "عند الحد، ومعطّل، وللقراءة فقط، وغير صالح.",
+    "numberInput.table": "طاولة لعدد: {n}",
     "popover.above": "يُفتح من الأعلى.",
     "popover.account": "الحساب",
     "popover.anyElementAsTriggerDemo": "أي عنصر زر تشغيل",

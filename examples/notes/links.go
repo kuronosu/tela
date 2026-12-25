@@ -208,8 +208,8 @@ func (schemeRow) Build() tela.Node {
 	}
 	return stackRow("Open tela-notes: links", text, notice, nil,
 		If(registered && !st.Reg.Default && blocked == "",
-			kit.Button{Variant: kit.Outline, Size: kit.Sm, Disabled: st.Busy, OnClick: act.MakeDefault, Children: Text("Make default")}),
-		kit.Button{Variant: kit.Outline, Size: kit.Sm, Disabled: blocked != "" || !st.Loaded || st.Busy, Children: Text(label),
+			kit.Button{Variant: kit.Outline, Size: kit.Sm, Disabled: st.Busy, OnClick: act.MakeDefault, Text: "Make default"}),
+		kit.Button{Variant: kit.Outline, Size: kit.Sm, Disabled: blocked != "" || !st.Loaded || st.Busy, Text: label,
 			OnClick: func() {
 				// What the user asked for is kept for the next start: a
 				// scheme they unregistered is not registered again.
@@ -238,7 +238,7 @@ func (markdownRow) Build() tela.Node {
 				}
 			}},
 		If(registered && !st.Reg.Default && blocked == "",
-			kit.Button{Variant: kit.Outline, Size: kit.Sm, Disabled: st.Busy, OnClick: act.MakeDefault, Children: Text("Make default")}),
+			kit.Button{Variant: kit.Outline, Size: kit.Sm, Disabled: st.Busy, OnClick: act.MakeDefault, Text: "Make default"}),
 	)
 }
 
@@ -252,7 +252,7 @@ func stackRow(label, hint string, notice bool, trailing tela.Component, buttons 
 	}
 	return Div(Key(label), Class("flex flex-col gap-1.5 border-t border-border py-3"),
 		Div(Class("flex items-center justify-between gap-4"),
-			Span(Class("text-[13px] font-medium"), Text(label)), If(trailing != nil, trailing)),
+			Span(Class("text-[0.8125rem] font-medium"), Text(label)), If(trailing != nil, trailing)),
 		Span(Class(hintClass), Text(hint)),
 		Div(append([]tela.Child{Class("flex flex-wrap gap-2")}, buttons...)...),
 	)

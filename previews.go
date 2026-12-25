@@ -51,7 +51,7 @@ import (
 // and tela.Main. Only a Preview that is the root counts: the
 // theme and the color scheme belong to the window, so one that a component
 // returns, deeper in the tree, applies its Wrap and not its Theme or
-// ColorScheme.
+// ColorScheme, and dev mode warns.
 type Preview struct {
 	// Root is the screen. It must not be nil.
 	Root Component
@@ -72,10 +72,16 @@ type Preview struct {
 }
 
 // Build returns the node the preview mounts: Root, or Wrap(Root) when Wrap
-// is set. It panics when Root is nil.
+// is set. It panics when Root is nil. In dev mode it warns when it is not the
+// root and has a Theme or a ColorScheme, which only the root's count.
 func (p Preview) Build() Node {
 	if p.Root == nil {
 		panic("tela: Preview needs a Root; for example tela.Preview{Root: tela.C(Settings)} or tela.Preview{Root: Settings{}} for a struct component")
+	}
+	if (p.Theme != nil || p.ColorScheme != System) && DevMode() && !core.BuildingRoot() {
+		core.DevWarning()("preview-below-root", func() string {
+			return "tela: a Preview below the root has a Theme or a ColorScheme, which are the window's and are ignored here: mount the Preview as the root (tela.App.Root, telatest.Mount), or use h.Scheme for the color scheme of a part of the screen"
+		})
 	}
 	n := core.NodeOf(p.Root)
 	if p.Wrap != nil {

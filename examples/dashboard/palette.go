@@ -21,6 +21,7 @@ type Command struct {
 	Icon              tela.Icon
 	Hint              string // muted text at the end, such as "8 open"
 	Shortcut          string // keys shown at the end, separated by spaces
+	Run               func()
 }
 
 // Palette is a command palette: an overlay (UseOverlay: Escape and a press
@@ -30,13 +31,12 @@ type Command struct {
 // commands while typing; Escape reaches the overlay because that list cannot
 // close, and Enter runs the first match (AutoFocusFirst). The input keeps
 // the focus while the arrows move a virtual focus through the list
-// (aria-activedescendant). Render it only
-// while it is open, so it starts empty each time.
+// (aria-activedescendant). Choosing a command closes the palette and runs it.
+// Render it only while it is open, so it starts empty each time.
 type Palette struct {
 	Commands []Command
 	Query    string // the text it starts with (a preview's seed)
 	Close    func()
-	Run      func(key string)
 }
 
 func (p Palette) Build() tela.Node {
@@ -57,7 +57,8 @@ func (p Palette) Build() tela.Node {
 		Open:              &open,
 		OnSelectionChange: func(sel aria.Selection[string]) {
 			if k, ok := sel.First(); ok {
-				p.Run(k)
+				p.Close()
+				byKey[k].Run()
 			}
 		},
 		AllowsEmptyCollection: true,
@@ -77,7 +78,7 @@ func (p Palette) Build() tela.Node {
 		}
 		active := cb.ListBox.IsFocused(k)
 		rows = append(rows, Div(cb.ListBox.ItemProps(k), Key(k),
-			Class("flex cursor-default items-center gap-3 rounded-lg px-3 py-2 text-[13px] outline-none max-[900px]:min-h-11 max-[900px]:text-sm"),
+			Class("flex cursor-default items-center gap-3 rounded-lg px-3 py-2 text-[0.8125rem] outline-none max-[900px]:text-sm pointer-coarse:min-h-11"),
 			If(active, Class("bg-accent text-foreground")),
 			Icon(c.Icon, Class("size-4 shrink-0 text-muted-foreground")),
 			Span(Class("flex-1 truncate"), Text(c.Label)),
@@ -101,7 +102,7 @@ func (p Palette) Build() tela.Node {
 				Div(Class("flex items-center gap-3 border-b border-border px-4"),
 					Icon(icons.Search, Class("size-[18px] text-muted-foreground")),
 					Input(cb.InputProps, AutoFocus(true), Placeholder("Type a command or search…"),
-						Class("h-14 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground")),
+						Class("h-14 min-w-0 flex-1 bg-transparent text-[0.9375rem] outline-none placeholder:text-muted-foreground")),
 					Span(Class(kbd), AriaHidden(true), Text("esc")),
 				),
 				Div(cb.ListBox.Props, Class("max-h-[26rem] overflow-y-auto p-2 outline-none max-[900px]:max-h-[calc(100vh-10rem)]"),
@@ -120,7 +121,7 @@ func (p Palette) Build() tela.Node {
 }
 
 // kbd is a key cap.
-const kbd = "flex h-5 min-w-5 items-center justify-center rounded border border-border bg-white/[0.04] px-1 text-[10px] font-medium text-muted-foreground"
+const kbd = "flex h-5 min-w-5 items-center justify-center rounded border border-border bg-white/[0.04] px-1 text-[0.625rem] font-medium text-muted-foreground"
 
 // Tip is a tooltip on aria.UseTooltipTrigger and aria.UseFloating: it opens
 // when the pointer rests on the trigger (after 400 ms) or the keyboard

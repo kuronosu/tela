@@ -94,12 +94,15 @@ func (t *Tree) fieldPaste(f *field) {
 	if t.clip == nil || f.readOnly() {
 		return
 	}
-	t.clip.ReadText(func(s string, err error) {
-		if err != nil || s == "" || !f.alive() || t.foc.el != f.el || f.ed.Composing() {
-			return // the field lost the focus meanwhile: drop it
-		}
-		t.fieldDo(f, edit.Command{Kind: edit.Paste, Text: s})
-	})
+	t.clip.ReadText(func(s string, err error) { t.fieldPasted(f, s, err) })
+}
+
+// fieldPasted pastes s, read for f, into it.
+func (t *Tree) fieldPasted(f *field, s string, err error) {
+	if err != nil || s == "" || !f.alive() || t.foc.el != f.el || f.ed.Composing() {
+		return // the field lost the focus meanwhile: drop it
+	}
+	t.fieldDo(f, edit.Command{Kind: edit.Paste, Text: s})
 }
 
 // ---------------------------------------------------------------------
@@ -180,7 +183,7 @@ func (t *Tree) fieldFocused(f *field, typ focusType) {
 	if typ == focusKeyboard {
 		r := f.ed.Do(edit.Command{Kind: edit.SelectAll}, nil)
 		t.fieldChanged(f, r)
-		f.selStart, f.selEnd, _ = f.ed.SelectionRange()
+		f.noteSelect()
 	}
 	if typ != focusMouse {
 		f.reveal()
@@ -302,6 +305,16 @@ func (t *Tree) HandleIMESession(active bool) {
 	if f := t.focusedField(); f != nil && f.ed.Composing() {
 		t.finishComposition(f)
 	}
+}
+
+// endComposition finishes the composition of f, if there is one, for a change
+// that the input method did not ask for, and reports whether f is still there.
+func (t *Tree) endComposition(f *field) bool {
+	if f.ed.Composing() {
+		t.finishComposition(f)
+		t.ime.reset = true
+	}
+	return f.alive()
 }
 
 // finishComposition commits the preedit of f as it is and fires

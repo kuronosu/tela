@@ -14,9 +14,9 @@ import (
 // and does not change: any goroutine may use it, for as long as it likes,
 // while the app goes on (it does not wait for the UI thread). Offsets are
 // code points of the node's Text (an [AccessText]) or Value (a field), as
-// in AccessNode.Selection; boxes are in logical px of the window, as
-// AccessNode.Bounds, not clipped by what scrolls. A nil layout has no
-// lines.
+// in AccessNode.Selection; boxes are in logical px, where AccessNode.Bounds
+// is, not clipped by what scrolls: [AccessTree.Layout] has them in the window.
+// A nil layout has no lines.
 //
 // A paragraph with inline elements has several text nodes: a line that goes
 // on from one to the next has a part in each, the later one Continued. A
@@ -32,9 +32,21 @@ import (
 //     InsertionPointLineNumber (LineAt, Lines), FrameForRange (the union of
 //     RangeRects), RangeForPosition (OffsetAt).
 type AccessTextLayout struct {
+	text *accessTextLines
+	at   Point // what the boxes of text are moved by
+}
+
+// accessTextLines holds the lines of a text, computed once for its layout
+// and those made of it with Moved.
+type accessTextLines struct {
 	src   AccessTextSource
 	once  sync.Once
 	lines []AccessLine
+}
+
+func (t *accessTextLines) get() []AccessLine {
+	t.once.Do(func() { t.lines = t.src.Lines() })
+	return t.lines
 }
 
 // AccessTextSource computes an AccessTextLayout, on any goroutine: it reads
@@ -73,32 +85,61 @@ type AccessChar struct {
 
 // NewAccessTextLayout returns the layout that src computes.
 func NewAccessTextLayout(src AccessTextSource) *AccessTextLayout {
-	return &AccessTextLayout{src: src}
+	return &AccessTextLayout{text: &accessTextLines{src: src}}
+}
+
+// Moved returns the layout with every box moved by d. It shares the lines
+// with l, which stays as it is.
+func (l *AccessTextLayout) Moved(d Point) *AccessTextLayout {
+	if l == nil || d == (Point{}) {
+		return l
+	}
+	return &AccessTextLayout{text: l.text, at: l.at.add(d)}
 }
 
 // Lines returns the lines, in order. The slice must not be modified.
 func (l *AccessTextLayout) Lines() []AccessLine {
+	lines := l.own()
+	if len(lines) == 0 || l.at == (Point{}) {
+		return lines
+	}
+	lines = slices.Clone(lines)
+	for i := range lines {
+		lines[i].Rect = lines[i].Rect.moved(l.at)
+	}
+	return lines
+}
+
+// own returns the lines with the boxes that the source gave them.
+func (l *AccessTextLayout) own() []AccessLine {
 	if l == nil {
 		return nil
 	}
-	l.once.Do(func() { l.lines = l.src.Lines() })
-	return l.lines
+	return l.text.get()
 }
 
 // Chars returns the characters of line i, computed again by each call; nil
 // for a line there is not.
 func (l *AccessTextLayout) Chars(i int) []AccessChar {
-	if i < 0 || i >= len(l.Lines()) {
+	if i < 0 || i >= len(l.own()) {
 		return nil
 	}
-	return l.src.Chars(i)
+	chars := l.text.src.Chars(i)
+	if l.at == (Point{}) {
+		return chars
+	}
+	chars = slices.Clone(chars)
+	for j := range chars {
+		chars[j].Rect = chars[j].Rect.moved(l.at)
+	}
+	return chars
 }
 
 // LineAt returns the line of the character at offset (that at the end of
 // the text: the last one), -1 without lines. The caret at a soft wrap is on
 // the later line.
 func (l *AccessTextLayout) LineAt(offset int) int {
-	lines := l.Lines()
+	lines := l.own()
 	return min(sort.Search(len(lines), func(i int) bool { return lines[i].End > offset }), len(lines)-1)
 }
 
@@ -116,8 +157,8 @@ func (l *AccessTextLayout) CharAt(offset int) (c AccessChar, ok bool) {
 			return c, true
 		}
 	}
-	ln := l.lines[i]
-	c = AccessChar{Start: ln.End, End: ln.End, Rect: ln.Rect}
+	ln := l.own()[i]
+	c = AccessChar{Start: ln.End, End: ln.End, Rect: ln.Rect.moved(l.at)}
 	if n := len(chars); n > 0 {
 		c.Rect = chars[n-1].Rect
 		// Past the last character, in the direction the text runs.
@@ -134,7 +175,7 @@ func (l *AccessTextLayout) CharAt(offset int) (c AccessChar, ok bool) {
 // directions). It is empty when none shows.
 func (l *AccessTextLayout) RangeRects(start, end int) []Rect {
 	var out []Rect
-	for i, ln := range l.Lines() {
+	for i, ln := range l.own() {
 		if ln.End <= start || ln.Start >= end {
 			continue
 		}
@@ -166,10 +207,10 @@ func besides(a, b Rect) bool {
 // When none is there it is that of the nearest one on the line at that
 // height, or on the nearest line.
 func (l *AccessTextLayout) OffsetAt(x, y float32) int {
-	at := -1
+	at, lines := -1, l.own()
 	var dx, dy float32
-	for i, ln := range l.Lines() {
-		r := ln.Rect
+	for i, ln := range lines {
+		r := ln.Rect.moved(l.at)
 		h, v := outside(x, r.X, r.W), outside(y, r.Y, r.H)
 		if at < 0 || v < dy || v == dy && h < dx {
 			at, dx, dy = i, h, v
@@ -178,7 +219,7 @@ func (l *AccessTextLayout) OffsetAt(x, y float32) int {
 	if at < 0 {
 		return -1
 	}
-	off := l.lines[at].Start
+	off := lines[at].Start
 	for i, c := range l.Chars(at) {
 		if h := outside(x, c.Rect.X, c.Rect.W); i == 0 || h < dx {
 			off, dx = c.Start, h
@@ -201,14 +242,14 @@ func (l *AccessTextLayout) Equal(o *AccessTextLayout) bool {
 	if l == nil || o == nil {
 		return false
 	}
-	if l.src.Same(o.src) {
+	if l.at == o.at && l.text.src.Same(o.text.src) {
 		return true
 	}
 	if !slices.Equal(l.Lines(), o.Lines()) {
 		return false
 	}
-	for i := range l.lines {
-		if !slices.Equal(l.src.Chars(i), o.src.Chars(i)) {
+	for i := range l.own() {
+		if !slices.Equal(l.Chars(i), o.Chars(i)) {
 			return false
 		}
 	}

@@ -7,13 +7,11 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/aria"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/telatest"
 )
-
-// handset is the screen of a phone, with its bars.
-var handset = telatest.Insets{Top: 59, Bottom: 34}
 
 // words returns the words of s in elements whose test ids are the words.
 func words(s string) []tela.Child {
@@ -27,9 +25,9 @@ func words(s string) []tela.Child {
 	return out
 }
 
-func mountPhone(t *testing.T, build func() tela.Node, opts ...telatest.Option) *telatest.App {
+func mountTouch(t *testing.T, build func() tela.Node, opts ...telatest.Option) *telatest.App {
 	t.Helper()
-	opts = append([]telatest.Option{telatest.Size(402, 700), telatest.WithInsets(handset), telatest.CheckDamage()}, opts...)
+	opts = append([]telatest.Option{telatest.Size(402, 640), telatest.CheckDamage()}, opts...)
 	return telatest.Mount(t, tela.C(build), opts...)
 }
 
@@ -85,7 +83,7 @@ func paragraphs() tela.Node {
 }
 
 func TestTouchSelectWord(t *testing.T) {
-	a := mountPhone(t, paragraphs)
+	a := mountTouch(t, paragraphs)
 	x, y := middle(a, "dos")
 	f := hold(a, x, y)
 	wantSelected(t, a, "dos")
@@ -113,7 +111,7 @@ func TestTouchSelectWord(t *testing.T) {
 }
 
 func TestTouchSelectHandles(t *testing.T) {
-	a := mountPhone(t, paragraphs)
+	a := mountTouch(t, paragraphs)
 	r := a.Bounds(telatest.ByTestID("cuatro"))
 	a.LongPress(telatest.ByTestID("cuatro"))
 	wantSelected(t, a, "cuatro")
@@ -144,7 +142,7 @@ func TestTouchSelectHandles(t *testing.T) {
 }
 
 func TestTouchSelectMenuCommands(t *testing.T) {
-	a := mountPhone(t, paragraphs)
+	a := mountTouch(t, paragraphs)
 	a.LongPress(telatest.ByTestID("tres"))
 	a.Tap(telatest.ByRole("button", "Copy"))
 	if got := a.Clipboard().Text(); got != "tres" {
@@ -164,7 +162,7 @@ func TestTouchSelectMenuCommands(t *testing.T) {
 // TestTouchSelectMouse: a mouse beside the finger, as on a laptop with a touch
 // screen.
 func TestTouchSelectMouse(t *testing.T) {
-	a := mountPhone(t, paragraphs)
+	a := mountTouch(t, paragraphs)
 	a.LongPress(telatest.ByTestID("tres"))
 	a.Click(telatest.ByRole("button", "Copy"))
 	if got := a.Clipboard().Text(); got != "tres" {
@@ -197,7 +195,7 @@ func TestTouchSelectMouse(t *testing.T) {
 func TestTouchSelectOthers(t *testing.T) {
 	var log []string
 	note := func(s string) func() { return func() { log = append(log, s) } }
-	a := mountPhone(t, func() tela.Node {
+	a := mountTouch(t, func() tela.Node {
 		return Div(Class("flex flex-col gap-4 p-4"),
 			P(Class("select-none"), Span(TestID("none"), Text("nothing"))),
 			P(A(Href("https://go.dev"), OnClick(func(e tela.MouseEvent) { e.PreventDefault() }), Span(TestID("link"), Text("a link")))),
@@ -231,7 +229,7 @@ func longPage() tela.Node {
 }
 
 func TestTouchSelectScroll(t *testing.T) {
-	a := mountPhone(t, longPage)
+	a := mountTouch(t, longPage)
 	a.LongPress(telatest.ByTestID("w8"))
 	wantMenu(t, a, "Copy Select All")
 	before := a.Bounds(telatest.ByRole("toolbar", ""))
@@ -256,7 +254,7 @@ func TestTouchSelectScroll(t *testing.T) {
 	f.Down(r.X+r.Width+8, r.Y+r.Height+12)
 	f.Move(200, 500)
 	was := a.SelectedText()
-	f.Move(200, 700-34-4)
+	f.Move(200, 640-4)
 	a.Advance(2 * time.Second)
 	if now := a.SelectedText(); len(now) < len(was)+30 {
 		t.Errorf("no autoscroll: %q", now)
@@ -294,16 +292,14 @@ func fieldSelected(a *telatest.App) string {
 }
 
 func TestTouchField(t *testing.T) {
-	a := mountPhone(t, fields)
+	a := mountTouch(t, fields)
 	r := a.Bounds(telatest.ByTestID("name"))
 	x, y := r.X+20, r.Y+r.Height/2
 
 	// A scroll or a press that goes away does not focus: only a tap does.
 	f := a.Finger()
 	f.Down(x, y)
-	if strings.Contains(a.AriaSnapshot(), "[active]") {
-		t.Error("focused by the press")
-	}
+	a.Expect(telatest.ByTestID("name"), telatest.Focused(false))
 	f.Up()
 	a.ExpectFocused(telatest.ByTestID("name"))
 	wantMenu(t, a, "")
@@ -335,8 +331,37 @@ func TestTouchField(t *testing.T) {
 	wantMenu(t, a, "")
 }
 
+// TestTouchFocus: what the handlers of a release focus stays focused, as with a
+// mouse, whose press moved the focus before them.
+func TestTouchFocus(t *testing.T) {
+	role := telatest.ByRole
+	a := mountTouch(t, func() tela.Node {
+		in := tela.UseElementRef()
+		b := aria.UseButton(aria.ButtonOptions{OnPress: func(aria.PressEvent) { in.Focus() }})
+		return Div(Class("flex flex-col gap-10 p-4"),
+			Input(Ref(in), AriaLabel("Name")), Button(b.Props, Text("Write")),
+			kit.Popover{Trigger: kit.Button{Text: "Open"}, Children: Text("inside")},
+			kit.Dialog{Trigger: kit.Button{Text: "Edit"}, Title: "Edit it"},
+			Div(TestID("out"), Class("mt-60"), Text("other")))
+	})
+	for _, c := range []struct {
+		taps []telatest.Locator
+		want telatest.Locator
+	}{
+		{[]telatest.Locator{role("button", "Write")}, role("textbox", "Name")},
+		{[]telatest.Locator{role("button", "Open"), telatest.ByTestID("out")}, role("button", "Open")},
+		{[]telatest.Locator{role("button", "Edit"), role("button", "Close")}, role("button", "Edit")},
+	} {
+		for _, l := range c.taps {
+			a.Tap(l)
+			a.Advance(time.Second)
+		}
+		a.ExpectFocused(c.want)
+	}
+}
+
 func TestTouchFieldKinds(t *testing.T) {
-	a := mountPhone(t, fields)
+	a := mountTouch(t, fields)
 	for _, c := range []struct{ id, selected, menu string }{
 		{"pass", "", "Paste"},
 		{"only", "only", "Copy Select All"},
@@ -353,7 +378,7 @@ func TestTouchFieldKinds(t *testing.T) {
 // TestTouchFieldCaretHandle drags the handle of the caret, in a textarea that
 // scrolls.
 func TestTouchFieldCaretHandle(t *testing.T) {
-	a := mountPhone(t, fields)
+	a := mountTouch(t, fields)
 	r := a.Bounds(telatest.ByTestID("note"))
 	tapAt(a, r.X+18, r.Y+20)
 	f := a.Finger()
@@ -369,39 +394,88 @@ func TestTouchFieldCaretHandle(t *testing.T) {
 	wantMenu(t, a, "")
 }
 
+// TestTouchFieldDoubleTap: a double and a triple tap select wherever in the
+// field they are, also where the first tap left a handle.
+func TestTouchFieldDoubleTap(t *testing.T) {
+	a := mountTouch(t, func() tela.Node {
+		return Div(Class("p-4 pt-24"), kit.Input{DefaultValue: "uno dos", Props: TestID("f")})
+	})
+	r := a.Bounds(telatest.ByTestID("f"))
+	for dy := float32(4); dy < r.Height; dy += 6 {
+		for _, c := range []struct {
+			taps           int
+			selected, menu string
+		}{{2, "uno", "Cut Copy Paste Select All"}, {3, "uno dos", "Cut Copy Paste"}} {
+			for range c.taps {
+				tapAt(a, r.X+20, r.Y+dy)
+				a.Advance(100 * time.Millisecond)
+			}
+			wantMenu(t, a, c.menu)
+			wantField(t, a, c.selected)
+			a.Advance(time.Second)
+		}
+	}
+}
+
 func rtlText() tela.Node {
 	return Div(Class("bg-background text-foreground flex h-full flex-col gap-6 p-4 pt-28 text-lg"),
 		P(Dir("rtl"), TestID("rtl"), Text("هذا سطر من اليمين إلى اليسار مع كلمة Tela في الوسط")),
 		P(TestID("ltr"), Text("A line with كلمة عربية inside.")))
 }
 
+// TestTouchSelectInsets: on a phone the menu stays out of the system's bars and
+// of the keyboard, and what a field near the bottom leaves goes with it.
+func TestTouchSelectInsets(t *testing.T) {
+	const w, h = 402, 700
+	in := telatest.Insets{Top: 59, Bottom: 34}
+	a := mountTouch(t, func() tela.Node {
+		return Div(Class("bg-background text-foreground flex h-full flex-col justify-between text-base"),
+			P(words("uno dos tres")...), kit.Input{DefaultValue: "cuatro", Props: TestID("f")})
+	}, telatest.Size(w, h), telatest.WithInsets(in))
+	inside := func(when string, bottom float32) {
+		t.Helper()
+		if r := a.Bounds(telatest.ByRole("toolbar", "")); r.Y < in.Top || r.Y+r.Height > h-bottom || r.X < 0 || r.X+r.Width > w {
+			t.Errorf("%s: the menu is at %v", when, r)
+		}
+	}
+	a.LongPress(telatest.ByTestID("dos"))
+	wantSelected(t, a, "dos")
+	inside("the first line", in.Bottom)
+
+	r := a.Bounds(telatest.ByTestID("f"))
+	hold(a, r.X+20, r.Y+r.Height/2).Up()
+	inside("the last line", in.Bottom)
+	in.Keyboard = 336
+	a.SetInsets(in)
+	a.Advance(time.Second)
+	inside("over the keyboard", in.Keyboard)
+	wantField(t, a, "cuatro")
+}
+
 func TestTouchSelectGoldens(t *testing.T) {
-	kb := handset
-	kb.Keyboard = 336
 	for _, dark := range []bool{false, true} {
 		name, opts := "light", []telatest.Option(nil)
 		if dark {
 			name, opts = "dark", []telatest.Option{telatest.Dark()}
 		}
 		t.Run(name, func(t *testing.T) {
-			a := mountPhone(t, fields, opts...)
+			a := mountTouch(t, fields, opts...)
 			r := a.Bounds(telatest.ByTestID("name"))
 			hold(a, r.X+60, r.Y+20).Up()
-			a.SetInsets(kb)
 			a.Golden("touchselect_field_" + name + ".png")
-			a = mountPhone(t, paragraphs, opts...)
+			a = mountTouch(t, paragraphs, opts...)
 			a.LongPress(telatest.ByTestID("tres"))
 			a.Golden("touchselect_text_" + name + ".png")
 		})
 	}
 	t.Run("caret", func(t *testing.T) {
-		a := mountPhone(t, fields)
+		a := mountTouch(t, fields)
 		r := a.Bounds(telatest.ByTestID("note"))
 		tapAt(a, r.X+30, r.Y+20)
 		a.Golden("touchselect_caret.png")
 	})
 	t.Run("rtl", func(t *testing.T) {
-		a := mountPhone(t, rtlText)
+		a := mountTouch(t, rtlText)
 		r := a.Bounds(telatest.ByTestID("rtl"))
 		hold(a, r.X+r.Width-60, r.Y+12).Up()
 		a.Golden("touchselect_rtl.png")

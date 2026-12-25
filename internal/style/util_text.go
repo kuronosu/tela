@@ -341,8 +341,8 @@ func registerTextDecoration(r *registry) {
 	decoStyles := map[string]DecorationStyle{"solid": DecorationSolid, "double": DecorationDouble,
 		"dotted": DecorationDotted, "dashed": DecorationDashed, "wavy": DecorationWavy}
 	deco := map[string]Op{
-		"auto":      op(func(e *env) { e.s.Text.Decoration.Thickness = 0 }),
-		"from-font": op(func(e *env) { e.s.Text.Decoration.Thickness = 0 }),
+		"auto":      decorationThickness(func(*env) float32 { return 0 }),
+		"from-font": op(func(e *env) { e.s.Text.Decoration.FromFont = true }),
 	}
 	for _, k := range sortedMapKeys(decoStyles) {
 		v := decoStyles[k]
@@ -352,6 +352,11 @@ func registerTextDecoration(r *registry) {
 	r.add("decoration", false, decorationThicknessUtility, func(*Theme) []string { return []string{"0", "1", "2", "4", "8"} })
 	r.colorUtil("decoration", slotDecoration, nil)
 	r.add("underline-offset", true, underlineOffsetUtility, func(*Theme) []string { return []string{"auto", "0", "1", "2", "4", "8"} })
+}
+
+// decorationThickness sets a thickness that is not the font's.
+func decorationThickness(px func(*env) float32) Op {
+	return op(func(e *env) { e.s.Text.Decoration.Thickness, e.s.Text.Decoration.FromFont = px(e), false })
 }
 
 // decorationThicknessUtility parses decoration-<n> and decoration-[<length>].
@@ -367,13 +372,13 @@ func decorationThicknessUtility(c *pctx, a *arg) (Op, error) {
 		if err != nil {
 			return Op{}, err
 		}
-		return op(func(e *env) { e.s.Text.Decoration.Thickness = e.lp(&ex).Px }), nil
+		return decorationThickness(func(e *env) float32 { return e.lp(&ex).Px }), nil
 	}
 	n, ok := parseFloat(a.value)
 	if !ok || n < 0 || a.value[0] == '+' {
 		return Op{}, errNoMatch
 	}
-	return op(func(e *env) { e.s.Text.Decoration.Thickness = n }), nil
+	return decorationThickness(func(*env) float32 { return n }), nil
 }
 
 // underlineOffsetUtility parses underline-offset-<n|auto> and

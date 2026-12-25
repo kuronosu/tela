@@ -106,7 +106,7 @@ func New() (platform.Backend, error) {
 	}
 	b := &Backend{start: time.Now(), touches: map[objc.ID]platform.PointerID{}}
 	b.uptime = objc.Send[float64](send(class("NSProcessInfo"), "processInfo"), sel("systemUptime"))
-	b.look = platform.SystemSettings{LightMode: true, ReducedMotion: reduceMotion(), HighContrast: darkerColors()}
+	b.look = platform.SystemSettings{LightMode: true, ReducedMotion: reduceMotion(), HighContrast: darkerColors(), Pointers: platform.PointersCoarse}
 	b.clip.b = b
 	b.copies = userfiles.NewPlace(os.TempDir())
 	b.pumpFn = purego.NewCallback(func(uintptr) { b.queued.Store(false); b.pump() })
@@ -348,7 +348,8 @@ func (b *Backend) launched() {
 func (b *Backend) readSettings() {
 	const dark = 2 // UIUserInterfaceStyleDark
 	is := objc.Send[int](send(b.window, "traitCollection"), sel("userInterfaceStyle")) == dark
-	look := platform.SystemSettings{DarkMode: is, LightMode: !is, ReducedMotion: reduceMotion(), HighContrast: darkerColors(), TextScale: textScale()}
+	look := platform.SystemSettings{DarkMode: is, LightMode: !is, ReducedMotion: reduceMotion(), HighContrast: darkerColors(),
+		Pointers: platform.PointersCoarse, TextScale: textScale()}
 	if look != b.look {
 		b.look = look
 		b.loop.Enqueue(nil, platform.SettingsEvent{Settings: look})

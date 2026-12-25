@@ -63,34 +63,68 @@ const waitTimeout = 30e9
 // error, and the caller renders with the CPU rasterizer, when Vulkan or a
 // usable device is missing, and ErrSoftwareDevice when cfg.HardwareOnly
 // refuses the device chosen.
-func Open(cfg Config) (Device, error) {
-	// On Windows and Android the instance makes surfaces of windows, for
-	// the swapchains that present to them (swapchain.go).
-	icfg := vk.InstanceConfig{AppName: "tela", Validation: cfg.Validate, WindowSurface: surfaceSupported}
-	if cfg.Log != nil {
-		icfg.Debug = func(m vk.DebugMessage) { cfg.Log(m.String()) }
+func Open(cfg Config) (Device, error) { return Load(cfg).Open(cfg) }
+
+// A Driver is Vulkan being loaded in the background: what Open does before
+// it chooses a device, for a caller that does not know which one yet.
+// Measured, it is most of the time that Open takes when the shaders are
+// compiled already: 82 of 140 ms on NVIDIA, whose driver takes 75 to load
+// whatever the device, and 8 of 13 on Mesa alone.
+type Driver struct {
+	loaded  chan struct{} // closed when the rest is set
+	inst    *vk.Instance
+	devices []vk.DeviceInfo
+	err     error
+}
+
+// Load starts to load Vulkan. Of cfg, only Validate and Log count.
+func Load(cfg Config) *Driver {
+	v := &Driver{loaded: make(chan struct{})}
+	go func() {
+		defer close(v.loaded)
+		// On Windows and Android the instance makes surfaces of windows, for
+		// the swapchains that present to them (swapchain.go).
+		icfg := vk.InstanceConfig{AppName: "tela", Validation: cfg.Validate, WindowSurface: surfaceSupported}
+		if cfg.Log != nil {
+			icfg.Debug = func(m vk.DebugMessage) { cfg.Log(m.String()) }
+		}
+		if v.inst, v.err = vk.NewInstance(icfg); v.err == nil {
+			v.devices, v.err = v.inst.Devices()
+		}
+	}()
+	return v
+}
+
+// Open waits for the driver and opens a device, as the function Open does.
+// The driver is the device's from then on: neither Open nor Close is called
+// after it.
+func (v *Driver) Open(cfg Config) (Device, error) {
+	<-v.loaded
+	if v.err != nil {
+		v.Close()
+		return nil, fmt.Errorf("gpu: %w", v.err)
 	}
-	inst, err := vk.NewInstance(icfg)
+	n, err := selectDevice(v.devices, cfg, os.Getenv(vk.DeviceEnv))
 	if err != nil {
-		return nil, fmt.Errorf("gpu: %w", err)
-	}
-	devices, err := inst.Devices()
-	if err != nil {
-		inst.Destroy()
-		return nil, fmt.Errorf("gpu: %w", err)
-	}
-	n, err := selectDevice(devices, cfg, os.Getenv(vk.DeviceEnv))
-	if err != nil {
-		inst.Destroy()
+		v.Close()
 		return nil, err
 	}
-	d, err := OpenVulkan(inst, devices[n])
+	d, err := openVulkan(v.inst, v.devices[n], cfg.CacheDir)
 	if err != nil {
-		inst.Destroy()
+		v.Close()
 		return nil, err
 	}
-	d.(*vkDevice).ownInstance = true
+	d.ownInstance = true
 	return d, nil
+}
+
+// Close waits for a driver no device was opened with, and unloads it.
+func (v *Driver) Close() {
+	<-v.loaded
+	if v.inst != nil {
+		v.inst.Destroy()
+		v.inst = nil
+	}
 }
 
 // selectDevice returns the index of the device Open opens among devices:
@@ -175,9 +209,15 @@ type vkDevice struct {
 	vert, frag     vk.ShaderModule
 	filterFrag     vk.ShaderModule
 	plainFrag      vk.ShaderModule
-	quad, blend    vk.Pipeline
-	plain, opaque  vk.Pipeline
-	filter         [2]vk.Pipeline
+	// compiled holds the pipelines while init makes them, and cacheDir is
+	// where a file of it is kept, "" for nowhere (vulkan_cache.go).
+	compiled      vk.PipelineCache
+	cacheDir      string
+	quad, blend   vk.Pipeline
+	plain, opaque vk.Pipeline
+	image, shadow vk.Pipeline
+	shadowTurned  vk.Pipeline
+	filter        [2]vk.Pipeline
 
 	instances hostBuffer // the instances of the frame (a storage buffer)
 	segments  hostBuffer // Frame.RampSegments (a storage buffer)
@@ -210,6 +250,7 @@ type vkDevice struct {
 	sourceSets  map[[3]vk.ImageView]vk.DescriptorSet
 	sourceUsed  int
 	plan        []plannedBatch
+	copies      uploadPlan
 	undo        []layoutChange
 
 	targets map[*vkTarget]struct{}
@@ -395,7 +436,15 @@ var (
 // OpenVulkan creates the device of one physical device of inst. The
 // instance must outlive it; Close does not destroy the instance.
 func OpenVulkan(inst *vk.Instance, info vk.DeviceInfo) (Device, error) {
-	d := &vkDevice{inst: inst, info: info, targets: map[*vkTarget]struct{}{}, images: map[uint64]*vkImage{},
+	d, err := openVulkan(inst, info, "")
+	if err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+func openVulkan(inst *vk.Instance, info vk.DeviceInfo, cacheDir string) (*vkDevice, error) {
+	d := &vkDevice{inst: inst, info: info, cacheDir: cacheDir, targets: map[*vkTarget]struct{}{}, images: map[uint64]*vkImage{},
 		offscreen: map[int]*surface{}, sourceSets: map[[3]vk.ImageView]vk.DescriptorSet{}}
 	if err := d.init(); err != nil {
 		d.Close()
@@ -606,23 +655,34 @@ func (d *vkDevice) init() error {
 	if d.plainFrag, err = d.module(plainFragSPV); err != nil {
 		return fmt.Errorf("creating the plain shader: %w", err)
 	}
-	if d.quad, err = d.pipeline(d.frag, FormatRGBA8, true); err != nil {
+	before := d.loadPipelines()
+	if d.quad, err = d.pipeline(d.frag, 0, FormatRGBA8, true); err != nil {
 		return fmt.Errorf("creating the quad pipeline: %w", err)
 	}
-	if d.blend, err = d.pipeline(d.frag, FormatRGBA8, false); err != nil {
+	if d.blend, err = d.pipeline(d.frag, 0, FormatRGBA8, false); err != nil {
 		return fmt.Errorf("creating the blend pipeline: %w", err)
 	}
-	if d.plain, err = d.pipeline(d.plainFrag, FormatRGBA8, true); err != nil {
+	if d.image, err = d.pipeline(d.frag, 1, FormatRGBA8, true); err != nil {
+		return fmt.Errorf("creating the image pipeline: %w", err)
+	}
+	if d.shadow, err = d.pipeline(d.frag, 2, FormatRGBA8, true); err != nil {
+		return fmt.Errorf("creating the shadow pipeline: %w", err)
+	}
+	if d.shadowTurned, err = d.pipeline(d.frag, 3, FormatRGBA8, true); err != nil {
+		return fmt.Errorf("creating the pipeline of turned shadows: %w", err)
+	}
+	if d.plain, err = d.pipeline(d.plainFrag, 0, FormatRGBA8, true); err != nil {
 		return fmt.Errorf("creating the plain pipeline: %w", err)
 	}
-	if d.opaque, err = d.pipeline(d.plainFrag, FormatRGBA8, false); err != nil {
+	if d.opaque, err = d.pipeline(d.plainFrag, 0, FormatRGBA8, false); err != nil {
 		return fmt.Errorf("creating the opaque pipeline: %w", err)
 	}
 	for i := range d.filter {
-		if d.filter[i], err = d.pipeline(d.filterFrag, TargetFormat(i), false); err != nil {
+		if d.filter[i], err = d.pipeline(d.filterFrag, 0, TargetFormat(i), false); err != nil {
 			return fmt.Errorf("creating the filter pipeline: %w", err)
 		}
 	}
+	d.keepPipelines(before)
 
 	// The buffers and the textures start small and grow with the frames;
 	// the sets always name valid ones.
@@ -665,19 +725,25 @@ func (d *vkDevice) module(code []byte) (vk.ShaderModule, error) {
 // pipeline creates a pipeline of instanced quads for the targets of a
 // format: four vertices per instance as a triangle strip, no vertex
 // buffers, the given fragment shader, and either premultiplied source-over
-// or no blending (the shader's output replaces the pixel).
-func (d *vkDevice) pipeline(frag vk.ShaderModule, format TargetFormat, blend bool) (vk.Pipeline, error) {
+// or no blending (the shader's output replaces the pixel). only is the value
+// of the shader's constant 0, which quad.frag has (ONLY).
+func (d *vkDevice) pipeline(frag vk.ShaderModule, only uint32, format TargetFormat, blend bool) (vk.Pipeline, error) {
 	entry := vk.CString("main")
 	enable := vk.Bool32(vk.False)
 	if blend {
 		enable = vk.True
 	}
-	pipelines, err := d.dev.CreateGraphicsPipelines(0, []vk.GraphicsPipelineCreateInfo{{
+	pipelines, err := d.dev.CreateGraphicsPipelines(d.compiled, []vk.GraphicsPipelineCreateInfo{{
 		SType:      vk.StructureTypeGraphicsPipelineCreateInfo,
 		StageCount: 2,
 		PStages: unsafe.SliceData([]vk.PipelineShaderStageCreateInfo{
 			{SType: vk.StructureTypePipelineShaderStageCreateInfo, Stage: vk.ShaderStageVertex, Module: d.vert, PName: entry},
-			{SType: vk.StructureTypePipelineShaderStageCreateInfo, Stage: vk.ShaderStageFragment, Module: frag, PName: entry},
+			{SType: vk.StructureTypePipelineShaderStageCreateInfo, Stage: vk.ShaderStageFragment, Module: frag, PName: entry, PSpecializationInfo: &vk.SpecializationInfo{
+				MapEntryCount: 1,
+				PMapEntries:   &vk.SpecializationMapEntry{Size: 4},
+				DataSize:      4,
+				PData:         unsafe.Pointer(&only),
+			}},
 		}),
 		PVertexInputState: &vk.PipelineVertexInputStateCreateInfo{
 			SType: vk.StructureTypePipelineVertexInputStateCreateInfo,
@@ -800,7 +866,7 @@ func (d *vkDevice) Close() {
 		for _, b := range []*hostBuffer{&d.instances, &d.segments, &d.taps, &d.edges, &d.staging, &d.readback} {
 			d.destroyBuffer(b)
 		}
-		for _, p := range []vk.Pipeline{d.quad, d.blend, d.plain, d.opaque, d.filter[0], d.filter[1]} {
+		for _, p := range []vk.Pipeline{d.quad, d.blend, d.image, d.shadow, d.shadowTurned, d.plain, d.opaque, d.filter[0], d.filter[1]} {
 			if p != 0 {
 				dev.DestroyPipeline(p)
 			}
@@ -809,6 +875,9 @@ func (d *vkDevice) Close() {
 			if m != 0 {
 				dev.DestroyShaderModule(m)
 			}
+		}
+		if d.compiled != 0 {
+			dev.DestroyPipelineCache(d.compiled) // init failed
 		}
 		if d.pipelineLayout != 0 {
 			dev.DestroyPipelineLayout(d.pipelineLayout)
@@ -849,12 +918,13 @@ func (d *vkDevice) Close() {
 // ---------------------------------------------------------------------------
 
 // growBuffer makes b a mapped buffer of at least size bytes, replacing a
-// smaller one (whose content is lost).
+// smaller one (whose content is lost). One of 0 bytes is made too, when the
+// device had no memory for b before: the shaders' set names it.
 func (d *vkDevice) growBuffer(b *hostBuffer, size int, usage vk.BufferUsageFlags) error {
-	if len(b.bytes) >= size {
+	if b.bytes != nil && len(b.bytes) >= size {
 		return nil
 	}
-	size = max(size, 2*len(b.bytes)) // amortized growth
+	size = max(size, 2*len(b.bytes), 4096) // amortized growth
 	d.destroyBuffer(b)
 	d.setStale = true
 	return d.newBuffer(b, size, usage)
@@ -1792,6 +1862,12 @@ func (d *vkDevice) planFrame(t *vkTarget, f *Frame) error {
 				pb.pipeline = d.plain
 			case b.Pipeline == PipelineOpaque && s.format == FormatRGBA8:
 				pb.pipeline = d.opaque
+			case b.Pipeline == PipelineImage && s.format == FormatRGBA8:
+				pb.pipeline = d.image
+			case b.Pipeline == PipelineShadow && s.format == FormatRGBA8:
+				pb.pipeline = d.shadow
+			case b.Pipeline == PipelineShadowTurned && s.format == FormatRGBA8:
+				pb.pipeline = d.shadowTurned
 			case b.Pipeline == PipelineFilter:
 				pb.pipeline = d.filter[s.format]
 			default:
@@ -1877,23 +1953,16 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 		return fmt.Errorf("gpu: %w", err)
 	}
 	copy(d.instances.bytes, f.Instances)
-	if err := d.growBuffer(&d.segments, 4*len(f.RampSegments), vk.BufferUsageStorageBuffer); err != nil {
-		return fmt.Errorf("gpu: %w", err)
-	}
-	if n := len(f.RampSegments); n > 0 {
-		copy(d.segments.bytes, unsafe.Slice((*byte)(unsafe.Pointer(&f.RampSegments[0])), 4*n))
-	}
-	if err := d.growBuffer(&d.taps, 4*len(f.Taps), vk.BufferUsageStorageBuffer); err != nil {
-		return fmt.Errorf("gpu: %w", err)
-	}
-	if n := len(f.Taps); n > 0 {
-		copy(d.taps.bytes, unsafe.Slice((*byte)(unsafe.Pointer(&f.Taps[0])), 4*n))
-	}
-	if err := d.growBuffer(&d.edges, 4*len(f.Edges), vk.BufferUsageStorageBuffer); err != nil {
-		return fmt.Errorf("gpu: %w", err)
-	}
-	if n := len(f.Edges); n > 0 {
-		copy(d.edges.bytes, unsafe.Slice((*byte)(unsafe.Pointer(&f.Edges[0])), 4*n))
+	for _, u := range []struct {
+		b    *hostBuffer
+		data []float32
+	}{{&d.segments, f.RampSegments}, {&d.taps, f.Taps}, {&d.edges, f.Edges}} {
+		if err := d.growBuffer(u.b, 4*len(u.data), vk.BufferUsageStorageBuffer); err != nil {
+			return fmt.Errorf("gpu: %w", err)
+		}
+		if n := len(u.data); n > 0 {
+			copy(u.b.bytes, unsafe.Slice((*byte)(unsafe.Pointer(&u.data[0])), 4*n))
+		}
 	}
 	rampRows := len(f.Ramps) / (4 * RampWidth)
 	// perf: the ramps are uploaded whole whenever they differ from the
@@ -1956,13 +2025,13 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 	}
 
 	// Everything on its way to a texture goes through the staging buffer:
-	// the ramps, the atlas uploads of every pass (Frame.Data, at the
-	// offsets the uploads name) and the pixels of the new images.
+	// the ramps, the atlas uploads of every pass, gathered (uploads.go), and
+	// the pixels of the new images.
 	rampOff, dataOff := 0, 0
 	if rampUpload {
 		dataOff = len(f.Ramps)
 	}
-	staged := dataOff + (len(f.Data)+3)&^3
+	staged := d.copies.plan(f, dataOff)
 	for i := range created {
 		created[i].off = staged
 		if p := created[i].up.YUV; p != nil {
@@ -1987,7 +2056,7 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 		if rampUpload {
 			copy(d.staging.bytes[rampOff:], f.Ramps)
 		}
-		copy(d.staging.bytes[dataOff:], f.Data)
+		d.copies.stage(d.staging.bytes, f)
 		for i, c := range created {
 			if p := c.up.YUV; p != nil {
 				created[i].planes = stageYUV(d.staging.bytes[c.off:], p)
@@ -2051,7 +2120,7 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 	var err error
 	if d.prof != nil {
 		// A measurement: a submission per pass, and more (vulkan_profile.go).
-		err = d.drawProfiled(t, f, prelude, dataOff)
+		err = d.drawProfiled(t, f, prelude)
 	} else {
 		err = d.run(func(cb vk.CommandBuffer) {
 			prelude(cb)
@@ -2060,7 +2129,7 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 				pass := &f.Passes[pi]
 				plan := d.plan[next : next+len(pass.Batches)]
 				next += len(pass.Batches)
-				d.recordPass(cb, t, pass, plan, dataOff)
+				d.recordPass(cb, t, pass, plan, d.copies.pass(pi))
 			}
 			d.giveImports(cb, f)
 			// The destination rests ready to be read back.
@@ -2078,9 +2147,9 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 
 // recordPass records one pass of a frame drawn into t: its uploads, the
 // barriers of the targets it reads and draws into, and its render pass.
-// plan is what its batches are drawn with (planFrame), and dataOff where
-// Frame.Data starts in the staging buffer.
-func (d *vkDevice) recordPass(cb vk.CommandBuffer, t *vkTarget, pass *Pass, plan []plannedBatch, dataOff int) {
+// plan is what its batches are drawn with (planFrame), and uploads the
+// regions its uploads make.
+func (d *vkDevice) recordPass(cb vk.CommandBuffer, t *vkTarget, pass *Pass, plan []plannedBatch, uploads []uploadRegion) {
 	dev := d.dev
 	s := d.surfaceOf(t, pass.Target)
 	toDst := func(img vk.Image) {
@@ -2095,19 +2164,16 @@ func (d *vkDevice) recordPass(cb vk.CommandBuffer, t *vkTarget, pass *Pass, plan
 	}
 	// The pictures new in the atlases, after the draws of the
 	// passes before, which may have read the same places.
-	for ai := range d.atlases {
-		var regions []vk.BufferImageCopy
-		for _, u := range pass.Uploads {
-			if u.Atlas != ai {
-				continue
-			}
-			regions = append(regions, vk.BufferImageCopy{
-				BufferOffset:     uint64(dataOff + u.Offset),
-				ImageSubresource: vk.ImageSubresourceLayers{AspectMask: vk.ImageAspectColor, BaseArrayLayer: uint32(u.Page), LayerCount: 1},
-				ImageOffset:      vk.Offset3D{X: int32(u.Rect.Min.X), Y: int32(u.Rect.Min.Y)},
-				ImageExtent:      vk.Extent3D{Width: uint32(u.Rect.Dx()), Height: uint32(u.Rect.Dy()), Depth: 1},
-			})
-		}
+	var copies [NumAtlases][]vk.BufferImageCopy
+	for _, u := range uploads {
+		copies[u.atlas] = append(copies[u.atlas], vk.BufferImageCopy{
+			BufferOffset:     uint64(u.off),
+			ImageSubresource: vk.ImageSubresourceLayers{AspectMask: vk.ImageAspectColor, BaseArrayLayer: uint32(u.page), LayerCount: 1},
+			ImageOffset:      vk.Offset3D{X: int32(u.rect.Min.X), Y: int32(u.rect.Min.Y)},
+			ImageExtent:      vk.Extent3D{Width: uint32(u.rect.Dx()), Height: uint32(u.rect.Dy()), Depth: 1},
+		})
+	}
+	for ai, regions := range copies {
 		if len(regions) > 0 {
 			img := d.atlases[ai].tex.img
 			toDst(img)

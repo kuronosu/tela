@@ -817,12 +817,12 @@ func (c *devCapture) primitive(el *Element, n *devNode) bool {
 }
 
 // pristine reports whether the field shows what mounting it shows: its
-// initial value, the caret at the start, no history.
+// initial value, the caret where that puts it (firstCaret), no history.
 func (f *field) pristine() bool {
 	if f.ed.CanUndo() || f.ed.CanRedo() || f.ed.Composing() {
 		return false
 	}
-	if s, e, _ := f.ed.SelectionRange(); s != 0 || e != 0 {
+	if s, e, _ := f.ed.SelectionRange(); s != e || s != f.firstCaret() {
 		return false
 	}
 	fp := f.props()

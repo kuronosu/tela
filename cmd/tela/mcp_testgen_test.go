@@ -221,9 +221,9 @@ func TestStableLocatorsOfRefs(t *testing.T) {
 
 func TestPreferLines(t *testing.T) {
 	a := mcpMount{}
-	b := mcpMount{Dark: true, Prefer: mcpPrefer{ReducedMotion: true, HighContrast: true, TextScale: 1.5, Locale: "ar", LocaleSet: true}}
+	b := mcpMount{Dark: true, Prefer: mcpPrefer{ReducedMotion: true, HighContrast: true, CoarsePointer: true, TextScale: 1.5, Locale: "ar", LocaleSet: true}}
 	got := strings.Join(preferLines(a, b), "\n")
-	for _, want := range []string{"app.SetDarkMode(true)", "app.SetReducedMotion(true)", "app.SetHighContrast(true)", "app.SetTextScale(1.5)", `i18n.SetLocale("ar")`} {
+	for _, want := range []string{"app.SetDarkMode(true)", "app.SetReducedMotion(true)", "app.SetHighContrast(true)", "app.SetCoarsePointer(true)", "app.SetTextScale(1.5)", `i18n.SetLocale("ar")`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("preferLines lacks %q:\n%s", want, got)
 		}

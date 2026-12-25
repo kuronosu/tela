@@ -66,12 +66,7 @@ func (e *Engine) blockInner(n Node, st *Style, in input) output {
 	dir := st.Direction
 	scrolls := st.isScrollContainer()
 
-	// A vertical scrollbar takes space on the inline-end side.
-	g := st.scrollbarGutter()
-	gutter := rect{r: g.x, b: g.y}
-	if dir == RTL {
-		gutter = rect{l: g.x, b: g.y}
-	}
+	gutter := st.gutterEdges()
 	pb := padding.add(border)
 	pbSize := pb.sum()
 	cbi := pb.add(gutter)
@@ -321,15 +316,10 @@ func (e *Engine) blockInFlow(n Node, run runMode, items []blockItem, outerW floa
 	for i := range items {
 		it := &items[i]
 		if it.st.Position == PositionAbsolute {
-			// The static position: where the box would start if it were
-			// in flow.
-			sp := staticPos{y0: y, y1: y, modeY: alignStartMode}
-			if dir == RTL {
-				sp.x0, sp.x1, sp.modeX = outerW-rCbi.r, outerW-rCbi.r, alignEndMode
-			} else {
-				sp.x0, sp.x1, sp.modeX = rCbi.l, rCbi.l, alignStartMode
-			}
-			it.static = sp
+			// The static position: where the box would start if it were in
+			// flow, in a line of no height.
+			pst := n.LayoutStyle()
+			it.static = alignedStaticPos(rect{rCbi.l, outerW - rCbi.r, y, y}, it.st, pst.JustifyItems, AlignNormal, dir)
 			continue
 		}
 

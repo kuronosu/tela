@@ -60,14 +60,17 @@ type input struct {
 	// definite when the container's main size is not).
 	known         optSize
 	knownDefinite boolSize
-	parent        optSize
-	avail         availSize
-	// growH reports that known.h is a block's height from its width
-	// through its aspect ratio, which taller content exceeds: the children
-	// are laid out against it and the block grows to them (ratioHeight).
+	// growH reports that known.h is the height of a block or a grid from
+	// its width through its aspect ratio, which taller content exceeds: the
+	// children are laid out against it and the box grows to them
+	// (ratioHeight).
 	// Only ratioHeight sets it, from the request the cache keys, so it is
 	// not part of the key.
-	growH bool
+	growH  bool
+	parent optSize
+	// avail is the space for the border box: whoever asks has taken the
+	// node's margins out of the space it has, auto margins as 0.
+	avail availSize
 	// pctH is the height the items of a flex container whose height is not
 	// known resolve their percentages against: its height from the aspect
 	// ratio while ratioHeight measures its content. Only ratioHeight sets
@@ -109,9 +112,13 @@ type Engine struct {
 	pending []Node // dirty relayout boundaries
 	content []Node // nodes passed to MarkContent since the last Compute
 
-	// gridIdx and gridTmp are the scratch of sortItems.
-	gridIdx []int32
-	gridTmp []gridItem
+	// KeepGrids makes every grid keep what it works out, not only the ones
+	// of gridKeepMin items or more, so that tests of small trees cover it.
+	KeepGrids bool
+	// fresh makes none keep it (CheckFull).
+	fresh bool
+	// computes counts the Computes (gridSlot.used).
+	computes uint32
 
 	// measuring counts the computeSize runs on the call stack; clobbers
 	// counts full layouts done inside them (see layout).
@@ -121,6 +128,8 @@ type Engine struct {
 	// one buffer per nesting depth; flexDepth is the depth (flexItems).
 	flexBufs  [][]flexItem
 	flexDepth int
+	// needs is what rowNeeds gave for the flex container just laid out.
+	needs float32
 
 	// Statistics for tests: Measure calls and uncached layout runs.
 	measureCalls int
@@ -159,6 +168,19 @@ func (e *Engine) layout(n Node, in input) output {
 	if out, ok := d.cache.get(&in); ok {
 		return out
 	}
+	row := in.known.w.ok && !leaf && st.isPlainRow() && inlineContainer(n) == nil
+	if row && !e.fresh {
+		if out, ok := d.cache.inWidth(st, &in, d.parent == nil); ok {
+			d.cache.store(&in, out)
+			if in.run == performLayout {
+				if e.measuring > 0 {
+					e.clobbers++ // as below: d.last is not that of the ancestors
+				}
+				d.last, d.lastOut, d.needLayout = in, out, false
+			}
+			return out
+		}
+	}
 	e.runs++
 	// A size query can lay out descendants fully (flex baselines). That
 	// replaces their layouts, which the cached full layouts of the nodes
@@ -184,7 +206,7 @@ func (e *Engine) layout(n Node, in input) output {
 	case st.Display == DisplayFlex:
 		out = e.ratioHeight(n, st, in, (*Engine).flex, false)
 	case st.Display == DisplayGrid:
-		out = e.ratioHeight(n, st, in, (*Engine).grid, false)
+		out = e.ratioHeight(n, st, in, (*Engine).grid, in.sizing == inherentSize)
 	default:
 		out = e.ratioHeight(n, st, in, (*Engine).block, true)
 	}
@@ -192,13 +214,22 @@ func (e *Engine) layout(n Node, in input) output {
 		e.measuring--
 		if e.clobbers != clobbers {
 			d.cache.hasFinal = false
+			if d.parent != nil {
+				d.parent.LayoutData().childMoved(d)
+			}
 		}
 	}
 	if in.run == performLayout && st.Display != DisplayNone {
 		out = e.fixedPass(n, st, in, out)
 	}
 	d.cache.store(&in, out)
+	if row {
+		d.cache.fits = fmax(d.cache.fits, e.needs)
+	}
 	if in.run == performLayout {
+		if (leaf || inlineContainer(n) != nil) && d.hasLast && inlineHeightChanged(st, &d.last, &in) {
+			layoutChanged(n)
+		}
 		d.last, d.lastOut, d.hasLast = in, out, true
 		d.boundary = isBoundary(st)
 		d.needLayout = false
@@ -219,13 +250,12 @@ func (e *Engine) layout(n Node, in input) output {
 // of content 30x60 (30x30 before; ADR-268). The algorithms transfer only
 // heights into widths themselves.
 //
-// A block (selfGrows) lays its children out against the ratio height and
-// grows to them (input.growH), so their percentages resolve against it as
-// in Chromium. A flex or grid container measures its content height first
-// with an indefinite height (Chromium's intrinsic block size), then is laid
-// out at the larger height; in that measurement a flex container's items
-// resolve percentages against the ratio height (input.pctH) and a grid's
-// count them as auto, as Chromium does.
+// A block or a grid (selfGrows) lays its children out, or sizes its rows,
+// against the ratio height and grows to them (input.growH), so their
+// percentages resolve against it as in Chromium. A flex container measures
+// its content height first with an indefinite height (Chromium's intrinsic
+// block size), then is laid out at the larger height; in that measurement
+// its items resolve percentages against the ratio height (input.pctH).
 func (e *Engine) ratioHeight(n Node, st *Style, in input, algo func(*Engine, Node, *Style, input) output, selfGrows bool) output {
 	ratio := st.aspectRatio()
 	if !ratio.ok || in.known.h.ok {
@@ -344,6 +374,7 @@ func (e *Engine) performChildLayout(p, c Node, known, parent optSize, avail avai
 func (e *Engine) hidden(n Node) output {
 	d := n.LayoutData()
 	d.cache.clear()
+	d.grid = nil
 	if d.setHidden() {
 		layoutChanged(n)
 	}
@@ -362,15 +393,19 @@ func (e *Engine) hidden(n Node) output {
 // container algorithms call it after laying out the other children.
 func (e *Engine) hideChildren(n Node) {
 	for i, c := 0, n.LayoutChildCount(); i < c; i++ {
-		ch := n.LayoutChild(i)
-		if ch.LayoutStyle().Display == DisplayNone {
-			if ch.LayoutData().setHidden() {
-				layoutChanged(ch)
-			}
-			e.child(n, ch, input{run: performLayout, sizing: inherentSize, axis: axisBoth,
-				knownDefinite: boolSize{true, true}, avail: availSize{MaxContentConstraint, MaxContentConstraint}})
+		if ch := n.LayoutChild(i); ch.LayoutStyle().Display == DisplayNone {
+			e.hideChild(n, ch)
 		}
 	}
+}
+
+// hideChild gives ch, a display: none child of n, zero layouts.
+func (e *Engine) hideChild(n, ch Node) {
+	if ch.LayoutData().setHidden() {
+		layoutChanged(ch)
+	}
+	e.child(n, ch, input{run: performLayout, sizing: inherentSize, axis: axisBoth,
+		knownDefinite: boolSize{true, true}, avail: availSize{MaxContentConstraint, MaxContentConstraint}})
 }
 
 // isBoundary reports whether a node with style st is a relayout boundary:
@@ -390,10 +425,10 @@ func isBoundary(st *Style) bool {
 func (e *Engine) computeRoot(root Node, avail availSize) {
 	st := root.LayoutStyle()
 	parent := avail.opts()
+	margin := st.Margin.resolveOrZero(parent.w)
 	var known optSize
 	if st.Display == DisplayBlock {
 		// A block root stretches to the available width, like any block.
-		margin := st.Margin.resolveOrZero(parent.w)
 		pb := st.Padding.resolveOrZero(parent.w).add(st.Border.resolveOrZero(parent.w)).sum()
 		sz, minSize, maxSize := e.ratioSizes(root, st, parent)
 		clamped := sz.maybeClamp(minSize, maxSize)
@@ -401,12 +436,11 @@ func (e *Engine) computeRoot(root Node, avail availSize) {
 		stretch := optSize{w: avail.w.opt().subF(margin.hsum())}
 		known = known.or(minMax).or(clamped).or(stretch).maybeMaxF(pb)
 	}
-	out := e.performChildLayout(nil, root, known, parent, avail, inherentSize)
+	out := e.performChildLayout(nil, root, known, parent, avail.sub(margin.sum()), inherentSize)
 	root.LayoutData().parent = nil
 
 	padding := st.Padding.resolveOrZero(parent.w)
 	border := st.Border.resolveOrZero(parent.w)
-	margin := st.Margin.resolveOrZero(parent.w)
 	var loc point
 	if st.Direction == RTL && avail.w.isDefinite() {
 		loc.x = avail.w.Value - out.size.w

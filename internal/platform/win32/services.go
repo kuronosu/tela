@@ -101,10 +101,11 @@ type desktopState struct {
 	networkChanged func()
 	networkEnd     func()
 	// The number on the icon (badge_windows.go): badgeButton is called for a
-	// window that gets badgeMessage.
+	// window that gets badgeMessage, badgeDisplay when the DPI may have changed.
 	badge        any // *badge
 	badgeMessage uint32
 	badgeButton  func(*Window)
+	badgeDisplay func()
 	// The share sheet (share_windows.go).
 	sharer       any // *sharer
 	shareAnswers func()
@@ -306,6 +307,7 @@ func (b *Backend) runModal() {
 	}
 	show := d.modal[0]
 	d.modal = slices.Delete(d.modal, 0, 1)
+	b.freePointers()
 	func() {
 		d.modalRunning = true
 		defer func() { d.modalRunning = false }()

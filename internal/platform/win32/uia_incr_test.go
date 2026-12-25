@@ -58,10 +58,40 @@ func TestUIASnapshotUpdate(t *testing.T) {
 			}
 			// The events are those of the full snapshot.
 			full := newUIASnapshot(next)
-			if a, b := eventString(uiaEvents(snap, got, &u)), eventString(uiaEvents(snap, full, &u)); a != b {
+			if a, b := eventString(uiaEvents(snap, got, &u, allKnown)), eventString(uiaEvents(snap, full, &u, allKnown)); a != b {
 				t.Fatalf("seed %d step %d: events\n%s\nfull\n%s", seed, step, a, b)
 			}
 			tree, snap = next, got
 		}
+	}
+}
+
+// BenchmarkAccessNotch takes a wheel notch over a list of 8,600 nodes, once
+// applied to the tree: the snapshot and its events, for a client that reached
+// every node or none.
+func BenchmarkAccessNotch(b *testing.B) {
+	for _, known := range []bool{false, true} {
+		b.Run(fmt.Sprint("known=", known), func(b *testing.B) {
+			l := platformtest.NewAccessList(1428)
+			first := l.First()
+			tree, _, err := (*platform.AccessTree)(nil).Apply(&first)
+			if err != nil {
+				b.Fatal(err)
+			}
+			snap := newUIASnapshot(tree)
+			events := 0
+			b.ReportAllocs()
+			for b.Loop() {
+				b.StopTimer()
+				u := l.Notch()
+				next, removed, _ := tree.Apply(&u)
+				ids := l.IDs(&u)
+				b.StartTimer()
+				cur := updateUIASnapshot(snap, next, ids, removed)
+				events = len(uiaEvents(snap, cur, &u, func(platform.AccessID) bool { return known }))
+				tree, snap = next, cur
+			}
+			b.ReportMetric(float64(events), "events/op")
+		})
 	}
 }

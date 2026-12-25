@@ -326,12 +326,12 @@ func sessionAddress() string {
 
 // dial opens a new connection to the session bus (the main one or a
 // tray's). A missing bus is ErrUnsupported.
-func (d *Desktop) dial() (*dbus.Conn, error) {
+func (d *Desktop) dial(opts ...dbus.ConnOption) (*dbus.Conn, error) {
 	addr := d.address()
 	if addr == "" {
 		return nil, fmt.Errorf("freedesktop: no D-Bus session bus (DBUS_SESSION_BUS_ADDRESS is not set): %w", platform.ErrUnsupported)
 	}
-	conn, err := dbus.Connect(addr)
+	conn, err := dbus.Connect(addr, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("freedesktop: cannot connect to the D-Bus session bus (%v): %w", err, platform.ErrUnsupported)
 	}

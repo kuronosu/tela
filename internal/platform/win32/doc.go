@@ -9,7 +9,7 @@
 // The code that touches the OS is built only on Windows. The files without a
 // build constraint (dib.go, dpi.go, msg.go, pointer.go, cursor.go,
 // keyboard.go, scancode.go, vkey.go, text.go, systemsettings.go, ime.go,
-// frame.go, dataformat.go, droptarget.go, menu.go, style.go, dialog.go,
+// frame.go, touch.go, dataformat.go, droptarget.go, menu.go, style.go, dialog.go,
 // shell.go, tray.go, toast.go, hotkey.go, instance.go, secret.go, trash.go) hold the
 // pure logic behind it (pixel conversion, DPI and size math, message
 // decoding, the pointer state machine, the cursor table, the keyboard
@@ -106,8 +106,54 @@
 // WM_MOUSEWHEEL with MK_CONTROL, see wheelMods). A press captures the mouse (SetCapture)
 // until every button is released, so drags keep reporting outside the
 // window; a leave that happens during the capture is reported after the
-// release, like the other backends. WM_POINTER (touch and pen) is not used
-// yet: touch arrives as the mouse messages Windows synthesizes.
+// release, like the other backends. A pen arrives as the mouse messages that
+// DefWindowProc makes of its WM_POINTER messages.
+//
+// # Fingers
+//
+// touch.go and touch_windows.go (the contract's "Touch screens", ADR-410):
+// the WM_POINTER messages of PT_TOUCH, as Chromium handles them.
+//
+//   - It is DefWindowProc that makes mouse messages, gestures and the right
+//     click of a long press out of a finger, so a finger is ours or its, from
+//     its down to its end: Microsoft leaves a mix undefined. In the client area
+//     and on the app's window buttons it is ours. On the frame and in a caption
+//     region it is DefWindowProc's, which moves, resizes and maximizes the
+//     window, and opens the system menu, from the mouse messages it makes. They
+//     carry a mark (GetMessageExtraInfo), and fingerMouse keeps them from the
+//     app.
+//   - The first message of a report moves every finger in it
+//     (GetPointerFrameInfo). Positions have the fractions of the digitizer
+//     (himetric), where they agree with the pixel that Windows says.
+//   - WM_POINTERCAPTURECHANGED, POINTER_FLAG_CANCELED, a window that hides,
+//     minimizes or is disabled, a menu and a dialog cancel the fingers.
+//   - Windows draws its circles under a finger, as in Chromium. The tablet
+//     service's messages and properties (WM_TABLET_QUERYSYSTEMGESTURESTATUS)
+//     are not used: they do nothing to a finger that is not DefWindowProc's.
+//   - While the mouse rests on a see-through part of a transparent window,
+//     fingers go through the whole window ("Transparent windows").
+//
+// # Pointer lock
+//
+// pointerlock.go and pointerlock_windows.go (platform.PointerLockWindow,
+// ADR-404). The motion is raw mouse input (WM_INPUT), registered only during
+// a lock and without RIDEV_NOLEGACY: the buttons and the wheel keep their
+// messages. ClipCursor holds the pointer on the pixel where it was, or on the
+// center of the app's area if it was elsewhere, so that those messages go to
+// the window under it: this one. Every way out ends in stopLock, which
+// removes the clip and the registration and puts the pointer back.
+//
+//   - The lock needs the foreground and not only WM_SETFOCUS, which a window
+//     shown behind another program's gets too.
+//   - WM_KILLFOCUS, hiding, minimizing, disabling and the modal loops (menus,
+//     move and size, dialogs, drags) end it. A popup menu with TPM_NONOTIFY
+//     sends no WM_ENTERMENULOOP, so what opens one ends it first (freePointers).
+//   - Windows drops the clip at times: it is set again when the window or the
+//     displays change, and at a WM_MOUSEMOVE outside it.
+//   - Remote desktops, virtual machines and tablets send absolute positions,
+//     whose differences are the motion, in logical pixels. In a remote session
+//     the pointer that moves is the client's: the clip is the app's whole area,
+//     and a pointer near its edge goes back to the center (SDL's approach).
 //
 // # Keyboard
 //
@@ -461,7 +507,9 @@
 //     PointerCancel and posts a message; DoDragDrop runs when it is
 //     dispatched, outside the pass, and its modal loop keeps delivering.
 //     The image goes through IDragSourceHelper. DragDoneEvent carries the
-//     effect DoDragDrop reports.
+//     effect DoDragDrop reports. DoDragDrop knows only the mouse, so the
+//     finger of a drag moves it with SendInput, the button held
+//     (pressForDrag, as Chromium does).
 //   - Menus: a menu bar (SetMenu; framed windows only) keeps the client
 //     size by growing the window; its WM_COMMAND is a MenuEvent. The bar's
 //     items get access keys (the first free letter or digit of each level,
@@ -504,7 +552,8 @@
 // fallback where the value does not exist; HighContrast is
 // HCF_HIGHCONTRASTON of SPI_GETHIGHCONTRAST; TextScale is the percentage
 // HKCU\Software\Microsoft\Accessibility\TextScaleFactor (100 to 225, absent
-// is 1). WM_DWMCOLORIZATIONCOLORCHANGED and WM_SYSCOLORCHANGE re-read the
+// is 1); AccessKeyCues is SPI_GETKEYBOARDCUES. Pointers comes from
+// the system metrics (pointersFrom), read again at WM_DEVICECHANGE too. WM_DWMCOLORIZATIONCOLORCHANGED and WM_SYSCOLORCHANGE re-read the
 // settings like WM_SETTINGCHANGE does (the tray window too, so a tray-only
 // app hears them). settingsFrom is pure and tested on every OS.
 //
@@ -657,7 +706,8 @@
 //     (toastactivator_windows.go, ADR-297): a class object Run registers
 //     under a CLSID derived from the app ID, the LocalServer32 command and
 //     the AUMID's CustomActivator written with the AUMID, and the click
-//     reported as a NotificationEvent marked Earlier. Without WinRT or
+//     reported as the LaunchEvent of its link (ADR-400), or without one as
+//     a NotificationEvent marked Earlier. Without WinRT or
 //     before Windows 10 1809, and when a toast fails to show, the
 //     notification is a balloon.
 //   - Tray icons and balloons: Shell_NotifyIconW on a hidden window
@@ -686,7 +736,8 @@
 //     number on the task bar buttons, a picture that a goroutine gives to
 //     Explorer, again when a button is made (badge_windows.go); a logout
 //     held while a window has unsaved changes (unsaved_windows.go); the
-//     share sheet, a DataTransferManager for the window (share_windows.go);
+//     share sheet, a DataTransferManager for the window (share_windows.go),
+//     with the files as StorageFiles (storageitems_windows.go);
 //     the location, a Geolocator that a goroutine follows
 //     (location_windows.go).
 //

@@ -2,8 +2,10 @@ package nal
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"math/rand/v2"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/video/media"
@@ -96,6 +98,69 @@ func TestReorderUnsaid(t *testing.T) {
 	}
 }
 
+// A packet with other parameters changes them, and one without them, or with
+// damaged ones, does not.
+func TestUpdate(t *testing.T) {
+	for _, c := range []struct{ track, packet int }{{1, 3}, {6, 7}} {
+		var ps [2]Params
+		for i, n := range []int{c.track, c.packet} {
+			box, err := hex.DecodeString(boxes[n].box)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ps[i], err = Parse(media.Track{Codec: boxes[n].codec, CodecPrivate: box}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		codec := boxes[c.track].codec
+		var packet []byte
+		for _, s := range append(ps[1].Sets, []byte{0x65, 1, 2}) {
+			packet = append(binary.BigEndian.AppendUint32(packet, uint32(len(s))), s...)
+		}
+		want := ps[1]
+		want.Sets = ps[0].Sets
+		if got := ps[0].Update(codec, packet); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%v: %+v, want %+v", codec, got, want)
+		}
+		for _, b := range [][]byte{nil, {0, 0, 0, 3, 0x65, 1, 2}, {0, 0, 0, 0}, {0, 0, 0, 2, 0x67, 0x64}, {0, 0, 0, 2, 0x42, 1}, packet[:9]} {
+			if got := ps[0].Update(codec, b); fmt.Sprint(got) != fmt.Sprint(ps[0]) {
+				t.Errorf("%v: the packet %x gives %+v", codec, b, got)
+			}
+		}
+	}
+}
+
+// What an avc3 track says, whose parameters are in its packets.
+func TestParseWithoutSets(t *testing.T) {
+	p, err := Parse(media.Track{Codec: media.H264, Width: 64, Height: 48, CodecPrivate: []byte{1, 0x64, 0, 12, 0xff, 0xe0, 0}})
+	if err != nil || p.Width != 64 || p.Height != 48 || p.LengthSize != 4 || p.BitDepth != 8 || p.Chroma != 1 || p.Sets != nil {
+		t.Errorf("%+v, %v", p, err)
+	}
+}
+
+// Damaged parameters are an error or make sense, also where an int has 32 bits
+// (GOARCH=386).
+func TestParseDamaged(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	for _, c := range boxes {
+		box, err := hex.DecodeString(c.box)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 20000 {
+			b := bytes.Clone(box)
+			for range 1 + r.IntN(4) {
+				b[r.IntN(len(b))] = byte(r.IntN(256)) >> r.IntN(8) // long codes begin with zeros
+			}
+			p, err := Parse(media.Track{Codec: c.codec, CodecPrivate: b, Width: 16, Height: 16})
+			if err == nil && (p.Width <= 0 || p.Height <= 0 || p.Left < 0 || p.Top < 0 || p.Left+p.Width > maxSize || p.Top+p.Height > 2*maxSize ||
+				p.Reorder < 0 || p.Reorder > 16 || p.BitDepth < 8) {
+				t.Fatalf("%x: %+v", b, p)
+			}
+		}
+	}
+}
+
 func TestAnnexB(t *testing.T) {
 	got, ok := AnnexB([]byte{9}, []byte{0, 2, 1, 2, 0, 1, 3}, 2)
 	if want := []byte{9, 0, 0, 0, 1, 1, 2, 0, 0, 0, 1, 3}; !ok || !bytes.Equal(got, want) {
@@ -105,6 +170,9 @@ func TestAnnexB(t *testing.T) {
 		if _, ok := AnnexB(nil, b, 2); ok {
 			t.Errorf("%x is taken for a packet", b)
 		}
+	}
+	if _, ok := AnnexB(nil, []byte{0xff, 0xff, 0xff, 0xfe, 1, 2}, 4); ok {
+		t.Error("a unit of 4 GB is taken for one")
 	}
 }
 
@@ -117,5 +185,22 @@ func TestSkipped(t *testing.T) {
 	}
 	if Skipped([]byte{255, 255, 80}, 2) || Skipped(nil, 4) {
 		t.Error("a damaged packet is taken for a picture")
+	}
+}
+
+func TestClosed(t *testing.T) {
+	for packet, want := range map[string]bool{
+		"00000002061200000002658800000002659a": true,
+		"0000000267640000000241e0":             false,
+		"":                                     false,
+		"00000009658800":                       false, // cut
+	} {
+		b, err := hex.DecodeString(packet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if Closed(b, 4) != want {
+			t.Errorf("%s: %v", packet, !want)
+		}
 	}
 }

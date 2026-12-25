@@ -370,9 +370,9 @@ func sepCell(name string, sep kit.Separator, vertical bool, caption string) cell
 
 func separatorCaptionChromium() *sheet {
 	return &sheet{name: "separator_caption", cells: []cell{
-		sepCell("or", kit.Separator{Caption: h.Text("Or continue with")}, false, "Or continue with"),
-		sepCell("uppercase", kit.Separator{Caption: h.Text("Today"), CaptionClass: "text-xs uppercase tracking-wider"}, false, "Today"),
-		sepCell("vertical", kit.Separator{Orientation: kit.Vertical, Caption: h.Text("or")}, true, "or"),
+		sepCell("or", kit.Separator{Caption: "Or continue with"}, false, "Or continue with"),
+		sepCell("uppercase", kit.Separator{Caption: "Today", CaptionClass: "text-xs uppercase tracking-wider"}, false, "Today"),
+		sepCell("vertical", kit.Separator{Orientation: kit.Vertical, Caption: "or"}, true, "or"),
 	}}
 }
 
@@ -383,11 +383,11 @@ func TestChromiumSeparatorCaption(t *testing.T) {
 
 func separatorAlignChromium() *sheet {
 	return &sheet{name: "separator_align", slot: 344, cells: []cell{
-		sepCell("start", kit.Separator{Caption: h.Text("Yesterday"), CaptionAlign: kit.CaptionStart}, false, "Yesterday"),
-		sepCell("center", kit.Separator{Caption: h.Text("Yesterday")}, false, "Yesterday"),
-		sepCell("end", kit.Separator{Caption: h.Text("Yesterday"), CaptionAlign: kit.CaptionEnd}, false, "Yesterday"),
-		sepCell("vertical-start", kit.Separator{Orientation: kit.Vertical, Caption: h.Text("or"), CaptionAlign: kit.CaptionStart}, true, "or"),
-		sepCell("vertical-end", kit.Separator{Orientation: kit.Vertical, Caption: h.Text("or"), CaptionAlign: kit.CaptionEnd}, true, "or"),
+		sepCell("start", kit.Separator{Caption: "Yesterday", CaptionAlign: kit.CaptionStart}, false, "Yesterday"),
+		sepCell("center", kit.Separator{Caption: "Yesterday"}, false, "Yesterday"),
+		sepCell("end", kit.Separator{Caption: "Yesterday", CaptionAlign: kit.CaptionEnd}, false, "Yesterday"),
+		sepCell("vertical-start", kit.Separator{Orientation: kit.Vertical, Caption: "or", CaptionAlign: kit.CaptionStart}, true, "or"),
+		sepCell("vertical-end", kit.Separator{Orientation: kit.Vertical, Caption: "or", CaptionAlign: kit.CaptionEnd}, true, "or"),
 	}}
 }
 

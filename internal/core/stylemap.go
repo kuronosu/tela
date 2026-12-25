@@ -105,7 +105,7 @@ func (t *Tree) restyle(el *Element) {
 	t.markPlace(bx)
 	t.textColorRestyled(el, old, cs)
 	t.semStyled(bx, old, cs)
-	if t.sem.texts && texts != nil && textStyled(texts, semTextStyleOf(bx)) {
+	if t.sem.access && texts != nil && textStyled(texts, semTextStyleOf(bx)) {
 		t.semMark(el, semSelf)
 	}
 	if pb := bx.inPara; pb != nil && pb.para != nil {
@@ -136,6 +136,9 @@ func (t *Tree) restyle(el *Element) {
 		return // a new element: reconciliation marked its structure
 	}
 	t.invalidateAfterRestyle(el, sp, old, cs)
+	if old.Display == style.DisplayNone && t.rendered(el) {
+		t.showInside(el)
+	}
 }
 
 // animBefore returns the style the animations of box bx start from
@@ -181,6 +184,18 @@ func (t *Tree) invalidateAfterRestyle(el, sp *Element, old, cs *style.ComputedSt
 	}
 	if el.box.inPara != nil && inlineBoxChanged(old, cs, t.scale) {
 		t.markBoxes(el) // the edges of an inline element are laid out
+	}
+	if old.SpaceX != cs.SpaceX || old.SpaceY != cs.SpaceY {
+		t.remapSpace(el.box)
+		if !itemContainer(cs) {
+			t.markBoxes(el) // the margins of its inline elements are laid out
+		}
+	}
+	if old.InlineOrigin != cs.InlineOrigin {
+		// The static position of an out-of-flow box (Box.StaticPosition):
+		// its layout style, that of a block, does not tell.
+		t.engine.MarkDirty(el.box)
+		t.markPlace(el.box)
 	}
 	if old.VerticalAlign != cs.VerticalAlign {
 		t.markBoxes(sp) // the inline box of an atomic inline
@@ -283,7 +298,7 @@ func (t *Tree) reportClasses(src string, err error, el *Element) {
 // only:, odd:, even:) among the primitive children of its style parent.
 func (t *Tree) structuralState(el *Element) style.StateFlags {
 	sp := el.styleParent()
-	if sp == nil {
+	if sp == nil || el.box.portal {
 		return style.StateFirst | style.StateLast | style.StateOnly | style.StateOdd
 	}
 	if sp.box.sibFrame != t.frame {
@@ -293,6 +308,9 @@ func (t *Tree) structuralState(el *Element) style.StateFlags {
 			for _, c := range p.children {
 				switch c.kind {
 				case elemPrimitive:
+					if c.box.portal {
+						continue // as in the DOM, where it is a child of the body
+					}
 					c.box.sibIndex = n
 					n++
 				case elemComponent:
@@ -377,13 +395,14 @@ func atomicStyle(cs *style.ComputedStyle) bool {
 }
 
 // inlineBoxChanged reports whether the layout of an inline element's box
-// changed at display scale k: the widths of its edges (inlineEdges), or
-// its position and insets (a relative one moves with its content and is
+// changed at display scale k: the widths of its edges (inlineEdges; any
+// change of its margins, which decide whether it takes a space-x-*), or its
+// position and insets (a relative one moves with its content and is
 // the containing block of its absolute children, ADR-268).
 func inlineBoxChanged(a, b *style.ComputedStyle, k float32) bool {
-	al, ar := inlineEdges(a, k)
-	bl, br := inlineEdges(b, k)
-	return al != bl || ar != br || a.Position != b.Position || a.Inset != b.Inset
+	al, ar := inlineEdges(a, nil, k)
+	bl, br := inlineEdges(b, nil, k)
+	return al != bl || ar != br || a.Margin != b.Margin || a.Position != b.Position || a.Inset != b.Inset
 }
 
 // ---------------------------------------------------------------------
@@ -411,7 +430,7 @@ func (t *Tree) remapPhase() {
 	for _, b := range t.remapSelfQ {
 		b.remapSelf = false
 		if p := b.parent; p != nil && b.inPara == nil && b.mappedAt != t.remapGen {
-			t.remapKid(p, b, spaceLast(p))
+			t.remapKid(p, b)
 		}
 	}
 	clear(t.remapSelfQ)
@@ -439,7 +458,7 @@ func (t *Tree) remapPhase() {
 // rootLayoutStyle returns the layout style of the root box: the
 // viewport's size.
 func (t *Tree) rootLayoutStyle() layout.Style {
-	ls := mapLayoutStyle(t.rootBox, nil, false)
+	ls := mapLayoutStyle(t.rootBox, nil)
 	ls.Width, ls.Height = layout.Px(t.viewport.W), layout.Px(t.viewport.H)
 	t.bandBorders(&ls) // the insets and the fallback title bar's band (insets.go)
 	keepGrid(&ls, &t.rootBox.ls)
@@ -448,21 +467,19 @@ func (t *Tree) rootLayoutStyle() layout.Style {
 
 // remap maps the layout styles of p's children.
 func (t *Tree) remap(p *Box) {
-	last := spaceLast(p)
 	for _, k := range p.kids {
 		if k.mappedAt != t.remapGen {
-			t.remapKid(p, k, last)
+			t.remapKid(p, k)
 		}
 	}
 }
 
-// remapKid maps the layout style of box k, a child of p whose last
-// element is last (spaceLast), and marks it dirty for layout when it
-// changed.
-func (t *Tree) remapKid(p, k *Box, last *Element) {
+// remapKid maps the layout style of box k, a child of p, and marks it
+// dirty for layout when it changed.
+func (t *Tree) remapKid(p, k *Box) {
 	t.stats.Remapped++
 	k.mappedAt = t.remapGen
-	ls := mapLayoutStyle(k, p, hasSpaceAfter(k, last))
+	ls := mapLayoutStyle(k, p)
 	keepGrid(&ls, &k.ls)
 	if ls != k.ls {
 		k.ls = ls
@@ -475,20 +492,15 @@ func inFlow(cs *style.ComputedStyle) bool {
 	return cs.Display != style.DisplayNone && cs.Position != style.PositionAbsolute && cs.Position != style.PositionFixed
 }
 
-// spaceLast returns the element that is the last child of container p in
-// the DOM's sense, when p has space-x-* or space-y-* (nil otherwise):
-// Tailwind v4 gives the space to every child but the last
-// (:where(& > :not(:last-child))), also when the last child is
-// display: none or absolutely positioned and the one before it is not.
-// Components and display: contents elements have no node of their own:
-// the last element below them counts.
-func spaceLast(p *Box) *Element {
-	if p.el == nil || p.cs == nil || p.cs.SpaceX == (style.LP{}) && p.cs.SpaceY == (style.LP{}) {
-		return nil
-	}
-	return lastChildElement(p.el)
+// hasSpace reports whether an element with style cs has space-x-* or
+// space-y-*.
+func hasSpace(cs *style.ComputedStyle) bool {
+	return cs.SpaceX != (style.LP{}) || cs.SpaceY != (style.LP{})
 }
 
+// lastChildElement returns the last child of el in the DOM's sense.
+// Components and display: contents elements have no node of their own: the
+// last element below them counts. A Portal is a child of the root's.
 func lastChildElement(el *Element) *Element {
 	for i := len(el.children) - 1; i >= 0; i-- {
 		c := el.children[i]
@@ -498,6 +510,9 @@ func lastChildElement(el *Element) *Element {
 				return l
 			}
 		case elemPrimitive:
+			if c.box.portal {
+				continue
+			}
 			if cs := c.box.cs; cs != nil && cs.Display == style.DisplayContents {
 				if l := lastChildElement(c); l != nil {
 					return l
@@ -510,11 +525,40 @@ func lastChildElement(el *Element) *Element {
 	return nil
 }
 
-// hasSpaceAfter reports whether box k of a container whose last child is
-// last takes the container's space-x-* and space-y-* margins. Anonymous
-// boxes (runs of text) are not elements and take none.
-func hasSpaceAfter(k *Box, last *Element) bool {
-	return last != nil && k.el != nil && k.el != last
+// spaceStyle returns the style of the container whose space-x-* and
+// space-y-* box b takes, or nil: Tailwind v4 gives the space to every child
+// but the last (:where(& > :not(:last-child))), also when the last child is
+// display: none or absolutely positioned and the one before it is not. The
+// container is the one of the element tree: the parent of b in the box tree
+// may be a paragraph. An anonymous box (a run of text) is no element, and a
+// Portal is no child of its container: they take none.
+func spaceStyle(b *Box) *style.ComputedStyle {
+	if b.el == nil || b.portal {
+		return nil
+	}
+	p := b.el.styleParent()
+	for p != nil && p.box.cs != nil && p.box.cs.Display == style.DisplayContents {
+		p = p.styleParent()
+	}
+	if p == nil || p.box.cs == nil || !hasSpace(p.box.cs) || lastChildElement(p) == b.el {
+		return nil
+	}
+	return p.box.cs
+}
+
+// remapSpace maps again the boxes that take the space-x-* and space-y-* of
+// the element of box bx (spaceStyle): its children, the atomic inlines of
+// its runs of text, and those of the paragraph an inline element is in, with
+// what is out of flow in it.
+func (t *Tree) remapSpace(bx *Box) {
+	if pb := bx.inPara; pb != nil {
+		pb.queueRemap()
+		bx = pb.owner.box
+	}
+	bx.queueRemap()
+	for _, a := range bx.anon {
+		a.queueRemap()
+	}
 }
 
 // applySpace gives ls the space-x-* and space-y-* of a container whose
@@ -537,8 +581,7 @@ func applySpace(ls *layout.Style, pcs *style.ComputedStyle) {
 }
 
 // mapLayoutStyle maps the computed style of box b, a child of parent (nil
-// for the root), onto layout's style. spaceAfter reports a child that
-// takes the parent's space-x/space-y margins (hasSpaceAfter).
+// for the root), onto layout's style.
 //
 // Approximations (until layout and the later phases support them):
 //
@@ -548,7 +591,7 @@ func applySpace(ls *layout.Style, pcs *style.ComputedStyle) {
 //     too, and the text-align of the parent is emulated with auto margins
 //     when theirs are zero (absolutely positioned and fixed boxes are
 //     never inline-level: the style blockifies them, ADR-176).
-func mapLayoutStyle(b *Box, parent *Box, spaceAfter bool) layout.Style {
+func mapLayoutStyle(b, parent *Box) layout.Style {
 	cs := b.cs
 	if b.deferLayout {
 		// The layout-phase deferred props: evaluated when the style or
@@ -578,6 +621,7 @@ func mapLayoutStyle(b *Box, parent *Box, spaceAfter bool) layout.Style {
 		// a browser does whatever its align-content.
 		ls.AlignContent = layout.AlignNormal
 	}
+	ls.Anonymous = b.el == nil && b.mode == modeParagraph && b.para != nil && b.para.percentHeights()
 	if v := b.virtMark(); v != nil {
 		v.layoutStyle(&ls) // the boxes of a VirtualList (virtual.go)
 	}
@@ -585,32 +629,27 @@ func mapLayoutStyle(b *Box, parent *Box, spaceAfter bool) layout.Style {
 	if parent == nil {
 		return ls
 	}
-	if itemContainer(parent.cs) {
-		if spaceAfter {
-			applySpace(&ls, parent.cs)
-		}
-		return ls // a flex or grid item: blockified
-	}
-	if parent.mode == modeParagraph {
-		// An atomic inline of a paragraph: its line places it (text-align
-		// and space-x-* included); an auto width is fit-content.
+	switch {
+	case itemContainer(parent.cs): // a flex or grid item: blockified
+	case parent.mode == modeParagraph:
+		// An atomic inline of a paragraph: its line places it, its margins
+		// included; an auto width is fit-content.
 		if ls.Width.Unit == layout.UnitAuto && !b.kind.IsReplaced() {
 			ls.Width = layout.FitContent
 		}
-		return ls
+	default:
+		// Block flow. A button in it is as wide as its content, whatever its
+		// display.
+		mapInlineLevel(cs, parent.cs, &ls)
+		if b.el == nil {
+			ls.JustifySelf = layout.AlignStretch // lines, which the container's justify-items does not align
+		}
+		if b.kind == style.KindButton && inFlow(cs) && ls.Width.Unit == layout.UnitAuto {
+			ls.Width = layout.FitContent
+		}
 	}
-	pcs := parent.cs
-	// Block flow. A button in it is as wide as its content, whatever its
-	// display.
-	mapInlineLevel(cs, pcs, &ls)
-	if b.el == nil {
-		ls.JustifySelf = layout.AlignStretch // lines, which the container's justify-items does not align
-	}
-	if b.kind == style.KindButton && inFlow(cs) && ls.Width.Unit == layout.UnitAuto {
-		ls.Width = layout.FitContent
-	}
-	if spaceAfter {
-		applySpace(&ls, pcs)
+	if space := spaceStyle(b); space != nil {
+		applySpace(&ls, space)
 	}
 	return ls
 }
@@ -690,10 +729,7 @@ func mapSizing(b *Box, cs *style.ComputedStyle, ls *layout.Style) {
 	ls.Field = b.kind.IsTextField() && cs.FieldSizing != style.FieldSizingContent
 	if b.kind.IsReplaced() {
 		ls.Replaced = true
-		// Its natural ratio is that of the size it measures.
-		if ls.NoNaturalSize = b.noNaturalSize(); ls.NoNaturalSize && ls.AspectRatio == 0 {
-			_, _, ls.AspectRatio = b.imageSize()
-		}
+		ls.NoNaturalSize = b.noNaturalSize()
 	}
 }
 

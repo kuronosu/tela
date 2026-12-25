@@ -9,8 +9,8 @@ import (
 	"github.com/kuronosu/tela/internal/platform/wayland/protocols"
 )
 
-// seat is a bound wl_seat: its pointer (this file) and its keyboard
-// (keyboard.go).
+// seat is a bound wl_seat: its pointer (this file), its keyboard
+// (keyboard.go) and its touch screen (touch.go).
 type seat struct {
 	b       *Backend
 	name    uint32 // registry name
@@ -20,11 +20,13 @@ type seat struct {
 	shape   *protocols.WpCursorShapeDeviceV1 // nil without wp_cursor_shape_v1
 	ptr     pointerState
 	pinch   pinchGesture // pinch.go
+	touch   touchState   // touch.go
 	// enterSerial is the serial of the latest wl_pointer.enter, required
 	// by set_cursor and set_shape.
 	enterSerial uint32
 	// serial is the serial of the seat's latest input event (pointer
-	// enter, leave and button; keyboard enter, leave and key), used by
+	// enter, leave and button; keyboard enter, leave and key; touch down
+	// and up), used by
 	// wl_data_device.set_selection. Compositors accept a selection from
 	// the client with keyboard focus whose serial is not older than the
 	// current selection's (wlroots, Mutter), so the newest serial is the
@@ -34,8 +36,9 @@ type seat struct {
 	// the app: wl_data_device.start_drag needs the press that holds the
 	// implicit grab (dnd.go).
 	pressSerial uint32
-	data        *dataDevice // nil without wl_data_device_manager
-	ti          *textInput  // nil without zwp_text_input_manager_v3
+	data        *dataDevice    // nil without wl_data_device_manager
+	primary     *primaryDevice // nil without zwp_primary_selection_device_manager_v1
+	ti          *textInput     // nil without zwp_text_input_manager_v3
 }
 
 func (b *Backend) addSeat(name, version uint32) {
@@ -44,6 +47,7 @@ func (b *Backend) addSeat(name, version uint32) {
 	s.wl.SetCapabilitiesHandler(s.onCapabilities)
 	b.seats = append(b.seats, s)
 	s.attachDataDevice()
+	s.attachPrimary()
 	s.attachTextInput()
 }
 
@@ -73,6 +77,35 @@ func (s *seat) onCapabilities(e protocols.WlSeatCapabilitiesEvent) {
 		s.kbd = nil
 		s.ptr.mods = 0
 	}
+	hasTouch := e.Capabilities.Has(protocols.WlSeatCapabilityTouch)
+	switch {
+	case hasTouch && s.touch.wl == nil:
+		s.bindTouch()
+	case !hasTouch && s.touch.wl != nil:
+		s.releaseTouch()
+	}
+	s.b.pointersChanged()
+}
+
+// pointerDevices is what the seats have, as Chromium takes it: a wl_pointer is
+// a mouse and a wl_touch a touch screen (CreateMouseDevices and
+// CreateTouchscreenDevices in ui/ozone/platform/wayland/host/
+// wayland_connection.cc), and pointer_device_linux.cc of ui/base/pointer looks at
+// both. A compositor may have the pointer capability always.
+func (b *Backend) pointerDevices() platform.PointerDevices {
+	var mouse, touchscreen bool
+	for _, s := range b.seats {
+		mouse = mouse || s.pointer != nil
+		touchscreen = touchscreen || s.touch.wl != nil
+	}
+	return platform.PointerDevicesOf(mouse, touchscreen)
+}
+
+// pointersChanged tells the app, if it asked for the settings already.
+func (b *Backend) pointersChanged() {
+	if b.desktop != nil {
+		b.desktop.SetPointers(b.pointerDevices())
+	}
 }
 
 // attachCursorShape creates the cursor shape device for the pointer, once
@@ -84,6 +117,7 @@ func (s *seat) attachCursorShape() {
 }
 
 func (s *seat) releasePointer() {
+	s.endLock(s.ptr.focus)
 	if s.ptr.focus != nil {
 		// The device went away mid-sequence: end it for the app.
 		s.ptr.leave(s.b.Now())
@@ -104,6 +138,9 @@ func (s *seat) destroy() {
 	if s.pointer != nil {
 		s.releasePointer()
 	}
+	if s.touch.wl != nil {
+		s.releaseTouch()
+	}
 	if s.kbd != nil {
 		s.kbd.release()
 		s.kbd = nil
@@ -111,6 +148,10 @@ func (s *seat) destroy() {
 	if s.data != nil {
 		s.data.release()
 		s.data = nil
+	}
+	if s.primary != nil {
+		s.primary.release()
+		s.primary = nil
 	}
 	if s.ti != nil {
 		s.ti.release()
@@ -140,7 +181,13 @@ func (s *seat) listen() {
 		if w == nil {
 			return // not ours (or already destroyed)
 		}
+		if s.ptr.locked && s.ptr.focus == w {
+			s.applyCursor(w.cursor) // hidden again, with the new serial
+			return
+		}
+		s.endLock(s.ptr.focus)
 		s.ptr.enter(w, e.SurfaceX, e.SurfaceY, b.Now())
+		w.endResize() // the compositor had the pointer for all of it
 		// The cursor image is undefined on enter: set it now (the resize
 		// cursor if the pointer entered on a resize edge).
 		s.ptr.edge = w.resizeEdgeAt(s.ptr.pos)
@@ -149,12 +196,13 @@ func (s *seat) listen() {
 	})
 	p.SetLeaveHandler(func(e protocols.WlPointerLeaveEvent) {
 		s.inputSerial(e.Serial)
+		s.endLock(s.ptr.focus)
 		s.ptr.leave(b.Now())
 		after()
 	})
 	p.SetMotionHandler(func(e protocols.WlPointerMotionEvent) {
 		s.ptr.motion(e.SurfaceX, e.SurfaceY, b.eventTime(e.Time))
-		if !s.ptr.taken {
+		if !s.ptr.taken && !s.ptr.locked {
 			s.pointerMoved()
 		}
 		after()
@@ -165,8 +213,9 @@ func (s *seat) listen() {
 		t := b.eventTime(e.Time)
 		// Presses on a resize edge or in a caption region, and the rest
 		// of their sequence, are the compositor's (windowctl.go); so is
-		// the pointer while a drag of ours holds it (taken).
-		if !s.ptr.taken && !s.osButton(pointerButton(e.Button), pressed, e.Serial, t) {
+		// the pointer while a drag of ours holds it (taken). A locked
+		// pointer is nowhere: every press is the app's.
+		if !s.ptr.taken && (s.ptr.locked || !s.osButton(pointerButton(e.Button), pressed, e.Serial, t)) {
 			if pressed {
 				s.pressSerial = e.Serial
 			}
@@ -205,12 +254,13 @@ func (s *seat) flushPointer() {
 // wp_cursor_shape_v1 any shape works, and CursorNone hides the cursor with
 // wl_pointer.set_cursor(NULL). Without the protocol the cursor is left
 // alone, including for CursorNone, because a hidden cursor could not be
-// restored without loading an xcursor theme (a later task).
+// restored without loading an xcursor theme (a later task). A locked pointer
+// shows none, whatever c is.
 func (s *seat) applyCursor(c platform.Cursor) {
 	if s.pointer == nil || s.shape == nil {
 		return
 	}
-	if c == platform.CursorNone {
+	if c == platform.CursorNone || s.ptr.locked {
 		s.pointer.SetCursor(s.enterSerial, nil, 0, 0)
 		return
 	}
@@ -290,6 +340,13 @@ type pointerState struct {
 	// was told it left, and nothing is delivered until the compositor's
 	// leave or next enter, or the drag's end.
 	taken bool
+	// locked: the pointer is locked to focus (pointerlock.go): pos stays
+	// where it was, and moved is the motion of the frame not emitted yet
+	// (hasMoved), with the time of its last part.
+	locked   bool
+	moved    [2]float64
+	movedAt  time.Duration
+	hasMoved bool
 
 	// Events of the current frame, in order.
 	out []windowEvent
@@ -353,7 +410,7 @@ func (p *pointerState) leave(now time.Duration) {
 }
 
 func (p *pointerState) motion(x, y float64, t time.Duration) {
-	if p.focus == nil || p.taken {
+	if p.focus == nil || p.taken || p.locked {
 		return
 	}
 	p.pos = platform.Point{X: float32(x), Y: float32(y)}
@@ -368,6 +425,7 @@ func (p *pointerState) button(code uint32, pressed bool, t time.Duration) {
 	if p.focus == nil || p.taken || btn == platform.ButtonNone {
 		return
 	}
+	p.emitMotion() // it came before, with the buttons of then
 	action := platform.PointerUp
 	if pressed {
 		if p.buttons.Has(btn) {
@@ -448,7 +506,11 @@ func (p *pointerState) axisStop(a protocols.WlPointerAxis, t time.Duration) {
 }
 
 func (p *pointerState) emit(a platform.PointerAction, btn platform.PointerButton, t time.Duration) {
-	p.out = append(p.out, windowEvent{p.focus, platform.PointerEvent{
+	p.out = append(p.out, windowEvent{p.focus, p.event(a, btn, t)})
+}
+
+func (p *pointerState) event(a platform.PointerAction, btn platform.PointerButton, t time.Duration) platform.PointerEvent {
+	return platform.PointerEvent{
 		Action:  a,
 		Kind:    platform.PointerMouse,
 		Pos:     p.pos,
@@ -456,7 +518,7 @@ func (p *pointerState) emit(a platform.PointerAction, btn platform.PointerButton
 		Buttons: p.buttons,
 		Mods:    p.mods,
 		Time:    t,
-	}})
+	}
 }
 
 // frame ends a pointer frame and returns its events: the pointer events in
@@ -478,6 +540,7 @@ func (p *pointerState) emit(a platform.PointerAction, btn platform.PointerButton
 // may or may not send axis_stop, so their events have ScrollPhaseNone and
 // their stops are ignored.
 func (p *pointerState) frame() []windowEvent {
+	p.emitMotion()
 	out := p.out
 	p.out = nil
 	moved := p.hasDelta || p.hasV120 || p.hasDiscr

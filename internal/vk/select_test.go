@@ -127,6 +127,29 @@ func TestDevices(t *testing.T) {
 	}
 }
 
+// TestInstancesAgain makes more instances, one after another, than the times
+// that a process can load NVIDIA's driver: they all find the devices that the
+// first one does.
+func TestInstancesAgain(t *testing.T) {
+	first := 0
+	for i := range 30 {
+		inst, err := NewInstance(InstanceConfig{AppName: "tela vk tests"})
+		if err != nil && i == 0 {
+			t.Skipf("no Vulkan instance: %v", err)
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		devices, err := inst.Devices()
+		inst.Destroy()
+		if i == 0 {
+			first = len(devices)
+		}
+		if err != nil || len(devices) != first {
+			t.Fatalf("instance %d finds %d devices (%v), the first one %d", i+1, len(devices), err, first)
+		}
+	}
+}
+
 func TestResult(t *testing.T) {
 	if err := result(0); err != nil {
 		t.Errorf("VK_SUCCESS is the error %v", err)

@@ -9,6 +9,19 @@ import (
 // Window message numbers and flags that the pure decoders below depend on.
 // The rest of the messages live in the Windows-only files.
 const (
+	wmDestroy       = 0x0002
+	wmMove          = 0x0003
+	wmSize          = 0x0005
+	sizeMinimized   = 1
+	wmActivate      = 0x0006
+	wmEnable        = 0x000A
+	wmShowWindow    = 0x0018
+	wmCancelMode    = 0x001F
+	wmDisplayChange = 0x007E
+	wmEnterMenuLoop = 0x0211
+	wmEnterSizeMove = 0x0231
+	wmDPIChanged    = 0x02E0
+
 	wmKeyFirst    = 0x0100
 	wmKeyDown     = 0x0100
 	wmKeyUp       = 0x0101
@@ -19,6 +32,7 @@ const (
 	wmSysChar     = 0x0106
 	wmSysDeadChar = 0x0107
 	wmKeyLast     = 0x0109 // WM_UNICHAR
+	wmMouseMove   = 0x0200
 	wmLButtonDown = 0x0201
 	wmLButtonUp   = 0x0202
 	wmRButtonDown = 0x0204
@@ -28,6 +42,7 @@ const (
 	wmMouseWheel  = 0x020A
 	wmXButtonDown = 0x020B
 	wmXButtonUp   = 0x020C
+	wmLastButton  = 0x020D // WM_XBUTTONDBLCLK
 	wmMouseHWheel = 0x020E
 	xButton1      = 0x0001
 	xButton2      = 0x0002

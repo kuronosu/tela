@@ -8,8 +8,8 @@ Everything runs with `CGO_ENABLED=0`.
 
 Tela's guide for coding agents is `llms.txt`: the API, the agent loop and the
 common mistakes. Read it first. It lists the recipes, one file per area (`kit`
-components, windows, desktop integration, animation, i18n, accessibility,
-testing, `tela dev`): open the one for what you are building. Every Go block
+components, windows, desktop integration, screens and sign-in, animation,
+i18n, accessibility, testing, `tela dev`): open the one for what you are building. Every Go block
 in them compiles.
 
 - Online: https://telaui.dev/llms.txt (recipes: https://telaui.dev/llms/NAME.md)
@@ -20,6 +20,13 @@ in them compiles.
 React names work as written (`UseState`, `UseEffect`, `OnClick`, `Key`) and
 so do Tailwind v4 class names (`Class("flex gap-4 rounded-lg bg-primary")`).
 `tela lint` reports an unknown class, role or key before you run anything.
+
+## Where things go
+
+Ask who owns each piece of data: one component (`UseState`), the app (a model
+in plain Go and a state with its actions) or a server (package `web`). Views
+show data and call actions. Files are named for their subject. The guide is
+https://github.com/kuronosu/tela/wiki/App-Structure.
 
 ## The loop
 
@@ -33,7 +40,7 @@ so do Tailwind v4 class names (`Class("flex gap-4 rounded-lg bg-primary")`).
      tree and `tela inspect --layout .` for boxes and computed style.
 3. Fix what is off and look again.
 
-The screen is `var App` in `{{if eq .Template "web"}}app.go{{else}}main.go{{end}}` (or a `Preview()` function, or a
+The screen is `var App` in `main.go` (or a `Preview()` function, or a
 `Previews` variable with several named screens).
 
 ## Before you finish

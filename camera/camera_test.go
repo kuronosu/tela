@@ -101,6 +101,23 @@ func TestView(t *testing.T) {
 	b.ExpectIdle()
 }
 
+// Two components show one camera, which is opened once.
+func TestTwoViews(t *testing.T) {
+	app := telatest.MountFunc(t, func() tela.Node {
+		cam := camera.UseCamera()
+		view := tela.C(func() tela.Node { return cam.View(h.Class("w-[50px]")) })
+		return h.Div(h.Class("flex"), view, view)
+	}, telatest.Size(100, 80))
+	app.Camera().Show(halves(200, 100))
+	b := booth{App: app}
+	for x, want := range map[int]color.RGBA{10: red, 40: blue, 60: red, 90: blue} {
+		if got := b.at(x, 12); got != want {
+			t.Errorf("at %d: %v, want %v", x, got, want)
+		}
+	}
+	b.light(t, "front")
+}
+
 func TestLightGoesOut(t *testing.T) {
 	b := mount(t, nil)
 	b.light(t, "front")

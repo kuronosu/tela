@@ -68,13 +68,15 @@
 // (PipelineOpaque) where the source is opaque. Copies of pixels between
 // targets of FormatRGBA8 go the same way, and the pixels an operator clears
 // inside a clip that falls on their boundaries. TestPlain checks that they
-// draw the quad's pixels, bit for bit.
+// draw the quad's pixels, bit for bit. The insides of images and the soft
+// shadows without clips are drawn by the quad's own shader, compiled again
+// for them alone (PipelineImage, PipelineShadow).
 //
 // What a device cannot draw is never drawn wrong silently:
 // Frame.Unsupported, and the Result of a Render, name it. That is only
-// what is larger than the device's textures (an image, the mip level a
-// pattern samples, or a layer grown for its filters, beyond 16384 pixels on
-// the devices of today).
+// what is larger than the device's textures (the mip level a pattern
+// samples, or a layer grown for its filters, beyond 16384 pixels on the
+// devices of today). A larger image is drawn in tiles (image.go).
 //
 // # Targets and passes
 //
@@ -216,11 +218,12 @@
 //
 // The coverage atlas is an array texture of 8-bit pages (atlas.go) packed
 // in shelves. It holds glyph masks, the coverage of the paths and strokes
-// the shader does not compute from their edges, and clip masks, each found again by what makes its pixels (the rasterizer's
-// glyph key; a path's content, its transform up to whole pixels, its rule
-// or stroke style; the chain of a mask's clips). A picture larger than
-// half a page is cut into tiles, and a tile that is empty or entirely
-// covered is only noted. A large path is cut into pieces instead
+// the shader does not compute from their edges, and clip masks, each found
+// again by what makes its pixels (the rasterizer's glyph key; a path's
+// content, its transform up to whole pixels, its rule or stroke style; the
+// chain of a mask's clips). A picture larger than half a page is cut into
+// tiles, and a tile that is empty or entirely covered is only noted. A large
+// path is cut into pieces instead
 // (pieces.go): the rectangles no edge comes near are drawn as plain fills
 // or not at all, and a piece crossed only by vertical edges is one row
 // rasterized and repeated. The mask of a rounded clip is cut into small
@@ -273,13 +276,14 @@
 //
 // What an opaque command hides is not drawn (cull.go): an opaque fill (an
 // opaque image repeated along both axes too) or image, or a backdrop drawn
-// from an opaque entry, hides what the list
-// paints before it inside the pixels it covers entirely, unless something
-// in between reads them: a backdrop filter, a layer with a blend mode, over
-// all its clip for an unbounded operator. An entry is not opaque when an
-// operator before its filter can have cleared what that reads. A command it hides whole is skipped, a large one
-// it hides in part is cut around it. Most of a glass pane's backdrop
-// comes from the cache, so a render inside it starts at the pane.
+// from an opaque entry, hides what the list paints before it inside the
+// pixels it covers entirely, unless something in between reads them: a
+// backdrop filter, a layer with a blend mode, over all its clip for an
+// unbounded operator. An entry is not opaque when an operator before its
+// filter can have cleared what that reads. A command it hides whole is
+// skipped, a large one it hides in part is cut around it. Most of a glass
+// pane's backdrop comes from the cache, so a render inside it starts at the
+// pane.
 //
 // The inside of a large shape (a fill, an image, a layer's or a backdrop's
 // composite) is drawn apart from its edges with FlagFull: the shader

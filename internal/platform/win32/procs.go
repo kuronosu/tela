@@ -113,6 +113,7 @@ var (
 	procGetDpiForWindow               = user32.NewProc("GetDpiForWindow")
 	procAdjustWindowRectExForDpi      = user32.NewProc("AdjustWindowRectExForDpi")
 	procGetSystemMetricsForDpi        = user32.NewProc("GetSystemMetricsForDpi")
+	procGetAutoRotationState          = user32.NewProc("GetAutoRotationState") // Windows 8
 	procSetProcessDPIAware            = user32.NewProc("SetProcessDPIAware")
 	procSetProcessDpiAwareness        = shcore.NewProc("SetProcessDpiAwareness")
 	procGetDpiForMonitor              = shcore.NewProc("GetDpiForMonitor")
@@ -211,8 +212,9 @@ func available(p *windows.LazyProc) bool { return p.Find() == nil }
 
 // Window messages. The ones that pure decoders need are in msg.go.
 const (
-	wmSize                  = 0x0005
 	wmSettingChange         = 0x001A
+	wmDeviceChange          = 0x0219
+	dbtDevNodesChanged      = 0x0007 // the wParam that every top-level window gets without asking
 	wmInputLangChange       = 0x0051
 	wmSysCommand            = 0x0112
 	wmExitMenuLoop          = 0x0212
@@ -224,19 +226,13 @@ const (
 	wmEraseBkgnd            = 0x0014
 	wmSetCursor             = 0x0020
 	wmGetMinMaxInfo         = 0x0024
-	wmDestroy               = 0x0002
 	wmNCDestroy             = 0x0082
-	wmCancelMode            = 0x001F
-	wmMouseMove             = 0x0200
+	wmInput                 = 0x00FF
 	wmCaptureChanged        = 0x0215
 	wmMouseLeave            = 0x02A3
-	wmDPIChanged            = 0x02E0
-	wmMove                  = 0x0003
-	wmShowWindow            = 0x0018
 	wmSetIcon               = 0x0080
 	wmNCCalcSize            = 0x0083
 	wmSetText               = 0x000C
-	wmDisplayChange         = 0x007E
 	wmNCPaint               = 0x0085
 	wmNCActivate            = 0x0086
 	wmNCUAHDrawCaption      = 0x00AE // undocumented: DefWindowProc paints the classic caption
@@ -327,7 +323,6 @@ type (
 		lParam  uintptr
 		time    uint32
 		pt      point
-		private uint32
 	}
 
 	wndClassEx struct {
@@ -476,7 +471,7 @@ func getModuleHandle() uintptr {
 }
 
 func defWindowProc(hwnd, msg, wparam, lparam uintptr) uintptr {
-	r, _, _ := procDefWindowProcW.Call(hwnd, msg, wparam, lparam)
+	r, _, _ := syscall.SyscallN(procDefWindowProcW.Addr(), hwnd, msg, wparam, lparam)
 	return r
 }
 

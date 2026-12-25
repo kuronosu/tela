@@ -46,11 +46,11 @@ func init() {
 // is drawn when the card has a Title, a Description or an Action.
 //
 //	kit.Card{
-//	    Title:       h.Text("Create project"),
-//	    Description: h.Text("Deploy your new project in one click."),
+//	    Title:       "Create project",
+//	    Description: "Deploy your new project in one click.",
 //	    Action:      kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.X, AriaLabel: "Close"},
 //	    Children:    form,
-//	    Footer:      h.Fragment(kit.Button{Variant: kit.Outline, Children: h.Text("Cancel")}, ...),
+//	    Footer:      h.Fragment(kit.Button{Variant: kit.Outline, Text: "Cancel"}, ...),
 //	}
 //
 // The Title is a div, as in shadcn. TitleLevel from 1 to 6 makes it a
@@ -58,7 +58,7 @@ func init() {
 // list it and a screen reader user can jump to it; give it the level that
 // fits the page's outline, with plain text in Title:
 //
-//	kit.Card{TitleLevel: 2, Title: h.Text("Notifications")}
+//	kit.Card{TitleLevel: 2, Title: "Notifications"}
 //
 // The recipe's Header, Title, Description, Action, Content and Footer
 // classes style the parts; the fields ending in Class add to them for one
@@ -68,8 +68,12 @@ func init() {
 // has a border brings its own padding) are not in the recipe: add pb-6 or
 // pt-6 with HeaderClass and FooterClass when you add the border.
 type Card struct {
-	// Title and Description are the header's heading and its muted line.
-	Title, Description tela.Component
+	// Title and Description are the header's heading and its muted line;
+	// empty draws nothing.
+	Title, Description string
+	// TitleContent and DescriptionContent are drawn in place of Title and
+	// Description, for text that is not plain.
+	TitleContent, DescriptionContent tela.Component
 	// TitleLevel makes the Title a heading of that level, 1 to 6 (h1 to
 	// h6); 0 keeps shadcn's div. A level outside 0 to 6 panics in dev mode
 	// and is clamped otherwise.
@@ -97,15 +101,16 @@ type Card struct {
 // Build returns the card element.
 func (c Card) Build() tela.Node {
 	s := &UseStyle().Card
+	title, description := textOr(c.TitleContent, c.Title), textOr(c.DescriptionContent, c.Description)
 	var parts []tela.Child
 	parts = append(parts, cls(s.Root, c.Class), c.Props)
-	if c.Title != nil || c.Description != nil || c.Action != nil {
+	if title != nil || description != nil || c.Action != nil {
 		header := []tela.Child{cls(s.Header, when(c.Action != nil, s.HeaderWithAction), c.HeaderClass)}
-		if c.Title != nil {
-			header = append(header, cardTitle(c.TitleLevel)(cls(s.Title, c.TitleClass), c.Title))
+		if title != nil {
+			header = append(header, cardTitle(c.TitleLevel)(cls(s.Title, c.TitleClass), title))
 		}
-		if c.Description != nil {
-			header = append(header, h.Div(cls(s.Description, c.DescriptionClass), c.Description))
+		if description != nil {
+			header = append(header, h.Div(cls(s.Description, c.DescriptionClass), description))
 		}
 		if c.Action != nil {
 			header = append(header, h.Div(cls(s.Action, c.ActionClass), c.Action))

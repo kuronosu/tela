@@ -10,8 +10,7 @@ import "github.com/kuronosu/tela/internal/gfx"
 // own offsets added) and the anchors in it. Line breaking, alignment and
 // the other content do not move. What reports positions follows: painting,
 // InlineFragments, BoxRect, AnchorPosition, Caret and CursorRect,
-// hit-testing (horizontally: the line under a point is found without the
-// offsets), selection rectangles and visual navigation. Cluster reports
+// hit-testing, selection rectangles and visual navigation. Cluster reports
 // the layout position, without them.
 //
 // A positioned inline (SetInlinePositioned) is painted after the other
@@ -158,7 +157,7 @@ func (l *Layout) PaintLineLayerWith(b *gfx.Builder, origin gfx.Point, i int, sca
 }
 
 // skips reports whether painting with o leaves out cluster c (another
-// layer's).
+// layer's, or invisible).
 func (o paintOver) skips(l *Layout, c int32) bool {
-	return o.layered && l.clusterLayer(c) != o.layer
+	return l.styles[l.clusters[c].style].Invisible || o.layered && l.clusterLayer(c) != o.layer
 }

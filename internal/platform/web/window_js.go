@@ -329,8 +329,14 @@ func (w *Window) shown(size image.Point) {
 // settle makes the page follow what the app set during the pass.
 func (w *Window) settle() {
 	w.text.settle()
+	if w.text.el().Truthy() {
+		// Before the ARIA tree hides the field's element, which may have the
+		// focus: a browser does not hide the element with it.
+		w.settleFocus()
+	}
 	w.acc.settle()
 	w.settleFocus()
+	w.text.hideLast()
 }
 
 // SetTitle: see platform.Window. The main window's is the page's.
@@ -386,6 +392,7 @@ func (w *Window) Close() {
 	}
 	ws := &w.b.windows
 	w.SetUnsaved(false)
+	w.UnlockPointer()
 	w.b.loop.Remove(w)
 	w.ls.release()
 	w.ptr.ls.release()

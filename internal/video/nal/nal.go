@@ -1,5 +1,5 @@
 // Package nal reads what a system's decoder has to be told of an H.264 or
-// H.265 track (videotoolbox, mediacodec): the parameter sets of its
+// H.265 track (sysdec): the parameter sets of its
 // configuration box, and of the sequence parameter set the size, the depth, the
 // colors and how many frames wait for others to be shown in order. It does not
 // decode, and imports only internal/video/media.
@@ -23,8 +23,10 @@ type Params struct {
 	// LengthSize is how many bytes the length of each NAL unit takes in the
 	// packets.
 	LengthSize int
-	// Width and Height are those of the picture, cropped.
+	// Width and Height are those of the picture, cropped, and Left and Top how
+	// far it is from the corner of the coded one.
 	Width, Height int
+	Left, Top     int
 	BitDepth      int
 	// Chroma is chroma_format_idc: 1 is 4:2:0.
 	Chroma int
@@ -35,9 +37,11 @@ type Params struct {
 	Matrix    media.Matrix
 }
 
-// Parse reads the CodecPrivate of an H.264 or H.265 track, an avcC or hvcC box.
+// Parse reads the CodecPrivate of an H.264 or H.265 track, an avcC or hvcC box. A
+// box without parameter sets, which are in the packets then (avc3, hev1), gives
+// what the track says; Update gives the rest.
 func Parse(t media.Track) (Params, error) {
-	p := Params{BitDepth: 8, Chroma: 1}
+	p := Params{Width: t.Width, Height: t.Height, BitDepth: 8, Chroma: 1}
 	var sps []byte
 	b := t.CodecPrivate
 	bad := fmt.Errorf("%w: the parameters of the %v track", media.ErrFormat, t.Codec)
@@ -86,7 +90,7 @@ func Parse(t media.Track) (Params, error) {
 				return p, bad
 			}
 		}
-		if len(sps) == 0 || !p.h264(sps) {
+		if len(sps) > 0 && !p.h264(sps) {
 			return p, bad
 		}
 	case media.HEVC:
@@ -110,7 +114,7 @@ func Parse(t media.Track) (Params, error) {
 				}
 			}
 		}
-		if len(sps) == 0 || !p.h265(sps) {
+		if len(sps) > 0 && !p.h265(sps) {
 			return p, bad
 		}
 	default:
@@ -122,22 +126,11 @@ func Parse(t media.Track) (Params, error) {
 // AnnexB appends the NAL units of a packet to dst, each after a start code
 // instead of its length. It reports false for lengths that do not add up.
 func AnnexB(dst, data []byte, lengthSize int) ([]byte, bool) {
-	for len(data) > 0 {
-		if len(data) < lengthSize {
-			return dst, false
-		}
-		n := 0
-		for _, c := range data[:lengthSize] {
-			n = n<<8 | int(c)
-		}
-		data = data[lengthSize:]
-		if n > len(data) {
-			return dst, false
-		}
-		dst = append(append(dst, 0, 0, 0, 1), data[:n]...)
-		data = data[n:]
-	}
-	return dst, true
+	ok := Each(data, lengthSize, func(unit []byte) bool {
+		dst = append(append(dst, 0, 0, 0, 1), unit...)
+		return true
+	})
+	return dst, ok
 }
 
 // MatrixOf is the matrix of H.273's matrix_coefficients.
@@ -199,6 +192,10 @@ func (r *bits) skip(n int) {
 	}
 }
 
+// most is what ue gives for more: only numbers that are skipped are, and an int of 32
+// bits holds what is made of it.
+const most = 1 << 27
+
 // ue reads an Exp-Golomb code; se, a signed one, is as long and only skipped.
 func (r *bits) ue() int {
 	n := 0
@@ -207,6 +204,10 @@ func (r *bits) ue() int {
 			r.bad = true
 			return 0
 		}
+	}
+	if n >= 27 {
+		r.skip(n)
+		return most
 	}
 	return 1<<n - 1 + r.u(n)
 }
@@ -218,6 +219,9 @@ func signed(v int) int {
 	}
 	return -v / 2
 }
+
+// maxSize is more than any picture has, on a side.
+const maxSize = 1 << 17
 
 // h264 reads a seq_parameter_set_rbsp.
 func (p *Params) h264(sps []byte) bool {
@@ -272,6 +276,9 @@ func (p *Params) h264(sps []byte) bool {
 	refs := r.ue()
 	r.skip(1)
 	w, h := r.ue()+1, r.ue()+1
+	if w > maxSize/16 || h > maxSize/16 {
+		return false
+	}
 	frames := r.flag()
 	if !frames {
 		h *= 2
@@ -291,8 +298,7 @@ func (p *Params) h264(sps []byte) bool {
 		if !frames {
 			y *= 2
 		}
-		p.Width -= x * (r.ue() + r.ue())
-		p.Height -= y * (r.ue() + r.ue())
+		p.crop(r, x, y)
 	}
 	if r.bad || p.Width <= 0 || p.Height <= 0 || p.Chroma > 3 {
 		return false
@@ -340,6 +346,14 @@ func (p *Params) h264(sps []byte) bool {
 		}
 	}
 	return true
+}
+
+// crop reads the four sides that are cut, in units of x columns and y rows.
+func (p *Params) crop(r *bits, x, y int) {
+	left, right, top, bottom := x*r.ue(), x*r.ue(), y*r.ue(), y*r.ue()
+	p.Left, p.Top = left, top
+	p.Width -= left + right
+	p.Height -= top + bottom
 }
 
 // dpb is MaxDpbMbs (H.264, table A-1).
@@ -410,6 +424,9 @@ func (p *Params) h265(sps []byte) bool {
 		r.skip(1)
 	}
 	p.Width, p.Height = r.ue(), r.ue()
+	if p.Width > maxSize || p.Height > maxSize {
+		return false
+	}
 	if r.flag() {
 		x, y := 1, 1
 		if p.Chroma == 1 || p.Chroma == 2 {
@@ -418,8 +435,7 @@ func (p *Params) h265(sps []byte) bool {
 		if p.Chroma == 1 {
 			y = 2
 		}
-		p.Width -= x * (r.ue() + r.ue())
-		p.Height -= y * (r.ue() + r.ue())
+		p.crop(r, x, y)
 	}
 	p.BitDepth = 8 + max(r.ue(), r.ue())
 	poc := r.ue() + 4
@@ -517,20 +533,63 @@ func (p *Params) h265Colors(r *bits, poc int) {
 	}
 }
 
+// Update returns the parameters from a packet on: those of the sequence parameter
+// set in it, which a stream whose size changes has, or p if there is none. The
+// Sets are the same: a decoder reads the new ones in the packet.
+func (p Params) Update(c media.Codec, data []byte) Params {
+	Each(data, p.LengthSize, func(unit []byte) bool {
+		q := Params{Sets: p.Sets, LengthSize: p.LengthSize, BitDepth: 8, Chroma: 1}
+		switch {
+		case c == media.H264 && unit[0]&31 == 7 && q.h264(unit), c == media.HEVC && unit[0]>>1&63 == 33 && q.h265(unit):
+			p = q
+		}
+		return true
+	})
+	return p
+}
+
+// Each calls f with the NAL units of a packet that are not empty, until it returns
+// false. It reports false for lengths that do not add up.
+func Each(data []byte, lengthSize int, f func(unit []byte) bool) bool {
+	for len(data) > 0 {
+		if len(data) < lengthSize {
+			return false
+		}
+		var size uint32 // which an int of 32 bits does not hold
+		for _, c := range data[:lengthSize] {
+			size = size<<8 | uint32(c)
+		}
+		data = data[lengthSize:]
+		if uint64(size) > uint64(len(data)) {
+			return false
+		}
+		n := int(size)
+		if n > 0 && !f(data[:n]) {
+			return true
+		}
+		data = data[n:]
+	}
+	return true
+}
+
 // Skipped reports whether an H.265 packet is of a picture that a decoder that
 // started at the key frame before it cannot decode, for it refers to those
 // before that one (RASL). They are shown before the key frame.
-func Skipped(data []byte, lengthSize int) bool {
-	for len(data) > lengthSize {
-		n := 0
-		for _, c := range data[:lengthSize] {
-			n = n<<8 | int(c)
-		}
-		kind := data[lengthSize] >> 1 & 63
-		if kind < 32 {
-			return kind == 8 || kind == 9
-		}
-		data = data[min(lengthSize+n, len(data)):]
-	}
-	return false
+func Skipped(data []byte, lengthSize int) (skipped bool) {
+	Each(data, lengthSize, func(unit []byte) bool {
+		kind := unit[0] >> 1 & 63
+		skipped = kind == 8 || kind == 9
+		return kind >= 32
+	})
+	return skipped
+}
+
+// Closed reports whether an H.264 packet is of an IDR picture: neither it nor what comes
+// after needs what is before.
+func Closed(data []byte, lengthSize int) (closed bool) {
+	Each(data, lengthSize, func(unit []byte) bool {
+		closed = unit[0]&31 == 5
+		return !closed
+	})
+	return closed
 }

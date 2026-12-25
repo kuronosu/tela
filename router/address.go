@@ -45,6 +45,29 @@ func useAddress(initial string, moved func(history)) (*address, history) {
 	return a, a.at
 }
 
+// maxEntries is how many entries a history keeps: Chromium's
+// kMaxSessionHistoryEntries.
+const maxEntries = 50
+
+// push is h.push, which drops the oldest entry of a history that is full when
+// it is only the app's: the browser bounds a page's.
+func (a *address) push(h history, loc Location) history {
+	h = h.push(loc)
+	if n := len(h.Entries) - maxEntries; a.page == nil && n > 0 {
+		h.Entries, h.Index = h.Entries[n:], h.Index-n
+	}
+	return h
+}
+
+// goTo pushes loc, or replaces the current entry when it is the same
+// location, as a click on the link of the page one is on does.
+func (a *address) goTo(h history, loc Location) history {
+	if h.current() == loc {
+		return h.replace(loc)
+	}
+	return a.push(h, loc)
+}
+
 // arrived takes a move of the page, and returns the history after it unless
 // the Router made it.
 func (a *address) arrived(e platform.HistoryEvent) (history, bool) {

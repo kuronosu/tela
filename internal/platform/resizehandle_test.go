@@ -213,3 +213,17 @@ func benchCatch(b *testing.B, damage image.Rectangle) {
 		c.Update(fb.Pix, fb.Stride, handles, d)
 	}
 }
+
+// MinSize takes the place of the floor on the axes it sets, below it too.
+func TestResizeMinSize(t *testing.T) {
+	size := Size{W: 400, H: 300}
+	for _, c := range []struct{ min, want Size }{
+		{Size{}, Size{W: 32, H: 32}},
+		{Size{W: 10}, Size{W: 10, H: 32}},
+		{Size{W: 200, H: 100}, Size{W: 200, H: 100}},
+	} {
+		if got := ResizeMinSize(c.min, size, nil); got != c.want {
+			t.Errorf("ResizeMinSize(%v) = %v, want %v", c.min, got, c.want)
+		}
+	}
+}

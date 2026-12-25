@@ -169,6 +169,37 @@ func Event(id platform.NotificationID, action string) platform.NotificationEvent
 	return platform.NotificationEvent{ID: id, Kind: platform.NotificationActionInvoked, Action: action}
 }
 
+// linkKey is the key, in a notification's userInfo, of its link
+// (Notification.Open, ADR-400); an action's is linkKey.<action ID>. The center
+// gives them back with the response, in a later process too.
+const linkKey = "dev.telaui.open"
+
+// Links returns the links of n by their key.
+func Links(n platform.Notification) map[string]string {
+	m := map[string]string{}
+	if n.Open != "" {
+		m[linkKey] = n.Open
+	}
+	for _, a := range n.Actions {
+		if a.Open != "" {
+			m[linkKey+"."+a.ID] = a.Open
+		}
+	}
+	return m
+}
+
+// LinkKey returns the key of the link of a response with an action
+// identifier: "" for a dismissal, which has none.
+func LinkKey(action string) string {
+	switch action {
+	case DefaultAction:
+		return linkKey
+	case DismissAction:
+		return ""
+	}
+	return linkKey + "." + action
+}
+
 // Category returns the identifier of the UNNotificationCategory of a
 // notification with actions: one for each list of them (IDs and labels).
 func Category(actions []platform.NotificationAction) string {

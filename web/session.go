@@ -41,9 +41,10 @@ import (
 //
 // Every method takes the ctx of a call. The cookie is encrypted (AES-256-GCM),
 // out of reach of scripts (HttpOnly), sent over https only, except by a browser
-// on the server's own computer to localhost, and not sent with what other sites start but for a link
-// (SameSite=Lax). In process the app keeps it until it ends, so signing in works
-// the same in a desktop program with its own backend and in a test.
+// on the server's own computer to localhost, and not sent with what other sites
+// start but for a link (SameSite=Lax). In process the app keeps it until it
+// ends, so signing in works the same in a desktop program with its own backend
+// and in a test.
 //
 // Nothing is kept on the server, so a copy of the cookie works until it expires,
 // a Clear notwithstanding: to end sessions from the server, put an ID in T and

@@ -25,11 +25,11 @@ const (
 	Opus
 	Vorbis
 	// H264 and HEVC have no decoder of Tela's: they play where the platform
-	// decodes them (Platform), as a browser may (ADR-367) and a phone does
-	// (ADR-398).
+	// decodes them (Platform): a browser (ADR-367), a phone (ADR-398), Windows and
+	// macOS (ADR-415), and Linux with ffmpeg (ADR-416).
 	H264
 	HEVC
-	// AAC has none either: a browser or a phone decodes it (internal/video/aac).
+	// AAC has none either: the same decode it (internal/video/aac).
 	AAC
 )
 
@@ -101,12 +101,23 @@ type Track struct {
 	Duration time.Duration
 }
 
+// Hidden is the PTS of a packet of video that is only decoded: what the edits
+// of a file cut.
+// It is far from any time, and from the limits of the arithmetic with others.
+const Hidden time.Duration = -1 << 62
+
 // Packet is one coded access unit: a frame of video or a packet of audio.
 type Packet struct {
 	Track int
 	// PTS is when it is shown, DTS when it is decoded; they differ only for
-	// codecs that reorder frames. Both count from the start of the file.
+	// codecs that reorder frames. Both count from the start of the file. A PTS
+	// of Hidden is a frame that others need and that is not shown.
 	PTS, DTS time.Duration
+	// Place is where it goes among the other frames of its track, shown or not, in the
+	// order of the pictures: the PTS that it would have without the edits since the
+	// last jump in the file, and after a jump, which is to a key frame, it may go back.
+	// Every container sets it: the decoders of a system go by it (sysdec).
+	Place time.Duration
 	// Duration is how long it lasts, 0 when unknown.
 	Duration time.Duration
 	// Key is whether it can be decoded alone.
@@ -132,6 +143,22 @@ type Demuxer interface {
 	// lowercase keys.
 	Tags() map[string]string
 	Close() error
+}
+
+// Selector is a Demuxer that can leave tracks out: it reads neither their
+// packets nor, where the container allows it, the file past the last packet of
+// the ones it has. Seek then looks for key frames only if the video track is one
+// of them.
+type Selector interface {
+	// Select is called before the first packet.
+	Select(ids ...int)
+}
+
+// Select leaves the other tracks of d out, if it can.
+func Select(d Demuxer, ids ...int) {
+	if s, ok := d.(Selector); ok {
+		s.Select(ids...)
+	}
 }
 
 // Errors of containers and decoders.

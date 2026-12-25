@@ -52,9 +52,9 @@ func main() {
 
 1. **`CGO_ENABLED=0` always**, for every build, test and CI job.
 2. **OS access only through:**
-   - **Linux:** Wayland and X11 protocols directly over Unix sockets, plus syscalls (and D-Bus, below); the helpers `xdg-open` and `update-mime-database` only when installed (ADR-212).
-   - **Windows:** system DLLs (`user32`, `gdi32`, `imm32`, `dwmapi`, `shcore`, `kernel32`; `shell32`, `ole32`, `comdlg32` for desktop services, ADR-178; `advapi32` for Credential Manager and the registry, ADR-209; `combase` for WinRT toasts, ADR-230; `uxtheme` for dark popup menus, ADR-239; `uiautomationcore` and `oleaut32` for UI Automation, ADR-246; `avrt`, audio; `iphlpapi`, routes) via `golang.org/x/sys/windows` / `syscall`.
-   - **macOS:** Objective-C runtime and system frameworks (AppKit, QuartzCore, CoreGraphics, IOSurface, ADR-278; CoreAudio, MediaPlayer, ADR-375's) via `github.com/ebitengine/purego`.
+   - **Linux:** Wayland and X11 protocols directly over Unix sockets, plus syscalls (and D-Bus, below); the helpers `xdg-open` and `update-mime-database` if installed (ADR-212).
+   - **Windows:** system DLLs (`user32`, `gdi32`, `imm32`, `dwmapi`, `shcore`, `kernel32`; `shell32`, `ole32`, `comdlg32` for desktop services, ADR-178; `advapi32` for Credential Manager, registry, ADR-209; `combase` for WinRT toasts, ADR-230; `uxtheme` for dark popup menus, ADR-239; `uiautomationcore` and `oleaut32` for UI Automation, ADR-246; `avrt`, audio; `iphlpapi`, routes; `xinput1_4`, gamepads; `mf`, `mfplat`, `mfreadwrite`, `cfgmgr32`, cameras) via `golang.org/x/sys/windows` / `syscall`.
+   - **macOS:** Objective-C runtime and system frameworks (AppKit, QuartzCore, CoreGraphics, IOSurface, ADR-278; CoreAudio, AVFoundation, VideoToolbox, AudioToolbox, MediaPlayer, ADR-375's) via `github.com/ebitengine/purego`.
    - **Browser:** its JavaScript APIs through `syscall/js` (ADR-350).
 3. **Dependencies:** pure Go only, permissive licenses (MIT, BSD, Apache-2.0, OFL for fonts). Approved list below; new ones need an ADR.
 4. **No webview, no Chromium, no external layout engines.**
@@ -158,10 +158,10 @@ platform → gfx → text → svg → canvas → style → layout → {anim, ges
 ```
 
 - `platform` does not know `gfx`; it receives an `*image.RGBA` framebuffer and damage rects.
-- Leaf packages that import nothing from Tela (`internal/fmath`, `internal/utf16x`, `internal/editdist`, `internal/plist` for macOS bundles (ADR-227), `internal/appver` (ADR-294), `internal/darwin`, the macOS bindings over purego (ADR-222), `internal/vk`, the Vulkan bindings (ADR-281), `internal/watch`, the file watcher of stores and `tela dev` (ADR-253, ADR-259), `internal/wire` (ADR-351) and `internal/ws`, WebSockets (ADR-357)) may be imported by every layer, `platform` included (ADR-189).
+- Leaf packages that import nothing from Tela (`internal/fmath`, `internal/utf16x`, `internal/editdist`, `internal/plist` (ADR-227), `internal/appver` (ADR-294), `internal/darwin`, macOS over purego (ADR-222), `internal/vk`, Vulkan (ADR-281), `internal/mfapi`, Media Foundation (ADR-411), `internal/watch`, the file watcher (ADR-253, ADR-259), `internal/wire` (ADR-351), `form` and `internal/ws`, WebSockets (ADR-357)) may be imported by every layer, `platform` included (ADR-189).
 - `layout` does not know `core`; it works on a layout-node interface that `core` implements.
-- **Public API:** `tela`, `h`, `desktop`, `audio` (ADR-338), `video` (ADR-341), `camera` (ADR-372), `update`, `router`, `oauth` (ADR-298), `web` (ADR-351), `i18n`, `aria`, `kit`, `telatest`, `cmd/tela`.
-- `internal/audio/…` (ADR-338) imports only leaf packages, `internal/video/…` (ADR-341) and `internal/camera/…` also those.
+- **Public API:** `tela`, `h`, `desktop`, `audio` (ADR-338), `video` (ADR-341), `camera` (ADR-372), `update`, `router`, `oauth` (ADR-298), `web` (ADR-351), `form`, `i18n`, `aria`, `kit`, `telatest`, `cmd/tela`.
+- `internal/{audio,video,camera,gamepad}/…` (ADR-338, ADR-341, ADR-407) import only leaf packages; `core` reads `gamepad`.
 - Web (ADR-350 to ADR-355): `internal/webhtml` (pages), `webdist` (site), `webshell`, `webfont`.
 - `internal/icongen` (`tela icons gen`) imports only `internal/svg` and `internal/gfx`; only `cmd/tela` uses it. `internal/lint` (`tela lint`, ADR-173) imports `internal/style` and `internal/core`, and is used only by `cmd/tela` and `internal/gen/llmsdoc` (ADR-177). `internal/gate` (ADR-290) is a `main` package that imports nothing from Tela and runs the go tool and `cmd/tela`. The `fonts/…` packages (ADR-244) import only `tela` and their font files in `internal/assets/fonts`; `telatest` imports them, nothing below it does; `internal/stdfonts` (the deterministic set over `internal/assets/fonts/…`) is imported only by test files, `telatest` and `cmd/tela`. The `hyphen/…` packages (ADR-270) likewise, over `internal/assets/hyphen`; only tests import them. `icons/lucide` is a separate module (ADR-102) over the public packages; the core does not import it.
 - **Everything else lives in `internal/`** until its API stabilizes. Making a package public needs an ADR.
@@ -177,7 +177,7 @@ tela/
 ├── video/                # video (ADR-341)
 ├── camera/               # camera (ADR-372)
 ├── router/, oauth/, update/  # navigation, sign-in, updates (ADR-298, ADR-295)
-├── web/                  # client-server (ADR-351)
+├── web/, form/           # client-server
 ├── i18n/                 # message catalogs, plurals, locale formatting (ADR-087)
 │   └── internal/gen/     # go:generate: date and list patterns, week data, number formats and currencies from vendored CLDR JSON
 ├── aria/                 # behavior hooks, floating positioning
@@ -189,7 +189,7 @@ tela/
 │   ├── darwin/           # macOS bindings over purego (Objective-C runtime, CoreFoundation, CoreGraphics; ADR-222)
 │   ├── gfx/  gfx/raster/  gfx/pdf/  svg/
 │   ├── gfx/gpu/  vk/     # GPU renderer and its Vulkan bindings, with the build tag telagpu (ADR-281), or on js (ADR-354)
-│   ├── audio/            # codecs, device drivers
+│   ├── audio/  gamepad/  # codecs, device drivers
 │   ├── video/            # containers (ADR-341)
 │   ├── icongen/          # SVG directory -> Go file of tela.Icon variables, behind `tela icons gen` (ADR-102)
 │   ├── text/  canvas/  style/  layout/  anim/  gesture/  semantics/  core/
@@ -199,7 +199,7 @@ tela/
 │   └── stdfonts/         # the deterministic font set of tests, telatest and cmd/tela (ADR-244)
 ├── cmd/tela/
 ├── fonts/                # opt-in embedded fonts: inter, jetbrainsmono, notoemoji, notoarabic, a serif, standard (ADR-244)
-├── hyphen/               # opt-in hyphenation dictionaries: en, es, fr (ADR-270)
+├── hyphen/               # opt-in hyphenation dictionaries: de, en, es, fr (ADR-270)
 ├── icons/lucide/         # separate module (own go.mod): Lucide as tela.Icon variables (ADR-102)
 ├── looks/                # separate module (own go.mod): platform looks for kit: Windows 11, GNOME, KDE, macOS (ADR-197)
 ├── examples/             # full screens: dashboard, login, settings, chat…
@@ -323,7 +323,7 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
 - **Variants:**
   - State: `hover:`, `active:`, `focus:`, `focus-visible:`, `focus-within:`, `disabled:`, `checked:` (an element whose `h.AriaChecked` is true: Tela has no native checkbox; ADR-100), and the `aria-*` variants `aria-busy:`, `aria-checked:`, `aria-disabled:`, `aria-expanded:`, `aria-hidden:`, `aria-invalid:`, `aria-pressed:`, `aria-readonly:`, `aria-required:`, `aria-selected:` (also `group-aria-*:`, `peer-aria-*:`), which match when the element's `h.Aria…` prop is true (ADR-097, ADR-131), and `aria-[sort=ascending|descending|other|none]:` for `h.AriaSort` (ADR-131, ADR-248) and `aria-[current=page]:` (also `step`, `location`, `date`, `time`, `true`) for `h.AriaCurrent` (ADR-171).
   - Structural: `first:`, `last:`, `odd:`, `even:`, `group-hover:`/`group-*` (ancestor has class `group`), `peer-*` (preceding siblings only).
-  - Environment: `dark:`, `motion-reduce:`, `contrast-more:` (the system's high contrast, ADR-209), `print:` (on pages, ADR-328), breakpoints `sm: md: lg: xl: 2xl:` (window width at least), their `max-sm:` … `max-2xl:` (window width below the breakpoint), the arbitrary `min-[600px]:` and `max-[40rem]:`, all stackable (`md:max-xl:`; ADR-097), `starting:` (CSS `@starting-style`, §12), `rtl:`/`ltr:` (the element's direction, ADR-090).
+  - Environment: `dark:`, `motion-reduce:`, `contrast-more:` (the system's high contrast, ADR-209), `pointer-coarse:`, `pointer-fine:` (ADR-414), `print:` (on pages, ADR-328), breakpoints `sm: md: lg: xl: 2xl:` (window width at least), their `max-sm:` … `max-2xl:` (window width below the breakpoint), the arbitrary `min-[600px]:` and `max-[40rem]:`, all stackable (`md:max-xl:`; ADR-097), `starting:` (CSS `@starting-style`, §12), `rtl:`/`ltr:` (the element's direction, ADR-090).
 - **Arbitrary values:** `w-[320px]`, `bg-[#1e1e2e]`, `grid-cols-[200px_1fr]`. The only arbitrary properties are `[clip-path:…]` (ADR-079), the animation longhands `[animation-delay:…]`, `[animation-duration:…]`, `[animation-timing-function:…]`, `[animation-iteration-count:…]`, `[animation-direction:…]`, `[animation-fill-mode:…]` and `[animation-play-state:…]` (ADR-248, ADR-256, ADR-263), and the grid's `[grid-template-areas:…]` and `[grid-area:…]` (ADR-268). **Color opacity:** `bg-white/15`.
 - **Parsing:**
   - Each class string is parsed once and interned (cache: `string` → slice of ops on `ComputedStyle`).
@@ -383,11 +383,11 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
   - cursor positions, selection rectangles, hit-testing (point → character index);
   - word/line navigation.
 - **Fonts:**
-  - **System fonts by default** (discovery via `go-text` fontscan); the generic families (`system-ui`, `sans-serif`, `serif`, `monospace`, `emoji`…) resolve per OS, and no font is in the binary unless the app imports one (ADR-244).
+  - **System fonts by default** (in the directories of `go-text` fontscan; ADR-419); the generic families (`system-ui`, `sans-serif`, `serif`, `monospace`, `emoji`…) resolve per OS, and no font is in the binary unless the app imports one (ADR-244).
   - **Opt-in embedded fonts** (`go:embed`, OFL): `tela.App.Fonts`, from the app's own files (`tela.FontData`, `tela.FontFS`) or Tela's packages `fonts/inter`, `fonts/jetbrainsmono`, `fonts/notoemoji`, `fonts/notoarabic`, a serif and `fonts/standard` (all of them). A file is parsed when text first needs it.
   - **Snapshots and tests use the app's fonts and `fonts/standard` only**, never system fonts, so they are deterministic across machines (ADR-008).
   - **Fallback:** the requested families, a per-script family list, the app's fonts, then the system's. CJK lists put the families of the text's language region first; installed families rank by design, weight distance and region, and a paragraph keeps one installed family per script (ADR-269).
-- **Paragraphs:** a text node contains styled runs (`Text`, `Span`, `Strong`, `Em`, `Code`, `A`) and atomic inline-level boxes (`inline-block`, `inline-flex`, buttons, inline images: laid out like any box and placed on the line by `vertical-align`). Inline elements are CSS inline boxes: their horizontal margins, borders and padding take space on the line, and their backgrounds, borders and radii are painted per line fragment (ADR-066); a positioned one's relative offset moves its fragments, painted after the paragraph (ADR-268).
+- **Paragraphs:** a text node contains styled runs (`Text`, `Span`, `Strong`, `Em`, `Code`, `A`) and atomic inline-level boxes (`inline-block`, `inline-flex`, buttons, inline images: laid out like any box and placed on the line by `vertical-align`). Inline elements are CSS inline boxes: their horizontal margins, borders and padding take space on the line, and their backgrounds, borders and radii are painted per line fragment (ADR-066); a positioned one's relative offset moves its fragments, painted in its stacking context (ADR-389).
 - **Line boxes:** CSS 2.1 §10.8, quantized like Blink's in device pixels at the display scale: font ascent, descent and line gap rounded to whole device pixels, half-leadings rounded down to whole device pixels; layout results stay in logical px, so they depend on the scale as Chromium's do (ADR-159).
 - **Properties:** `font-family`, `font-size`, `font-weight` (incl. variable fonts), `font-style` (a weight or style no face has is synthesized as in Chromium: emboldened outlines, a -1/4 skew; ADR-269), `lang` (`h.Lang`: shaping picks the language's glyph forms, ADR-269), `line-height`, `letter-spacing`, `text-align`, `text-transform`, `text-decoration` (underlines and overlines skip the glyphs' ink, as Chromium's default `text-decoration-skip-ink: auto`; Tailwind has no utility for it: ADR-273), `white-space`, `text-wrap` (`text-balance` and `text-pretty` break lines as Blink does, ADR-166), `hyphens` (soft hyphens break with a hyphen; `hyphens-auto` hyphenates as Chromium with the app's dictionaries, `tela.App.Hyphenation`, opt-in packages `hyphen/en`, `hyphen/es`, `hyphen/fr`; ADR-270), `text-overflow: ellipsis`, `line-clamp-*`, `tabular-nums`.
 - **Glyph raster:**
@@ -524,7 +524,7 @@ type Handler interface{ HandleEvent(w Window, e Event) } // never called re-entr
 - `Run` does not return when the last window closes; quitting is app policy (`core`/`tela`).
 - Backends share the OS-independent half of the loop (`internal/platform/internal/loop`: queue, wake/quit, frame pacing; ADR-050) and keep only their OS I/O.
 - **Desktop (ADR-178):** windows also take state (minimize, maximize, fullscreen, visibility, always-on-top, min/max size, position where the OS allows it), a parent and modality, hit regions for custom title bars, and on Windows 11 title bar colors and a system backdrop (Mica, Acrylic; ADR-187); backends expose OS services (open URI, file dialogs, message boxes, notifications, tray icons, drag and drop, clipboard formats, native menus, global shortcuts, single instance, scheme and file-type registration and secrets, ADR-209; contract v3, ADR-210: registration lives in `internal/platform/assoc` and works without a running app, and secrets and registration block and are safe from any goroutine; `MoveToTrash` too, which never deletes, ADR-216; `Desktop.SetAppID` gives the services the app's ID, and `RegisterApp` writes the app's own desktop entry, which the Linux GlobalShortcuts portal needs, ADR-217). The Linux services are shared by Wayland and X11 over D-Bus. `Backend.Desktop()` returns them; window control methods are requests whose outcome arrives as `WindowStateEvent`/`ConfigureEvent` (ADR-179). The exact contract is in `doc.go`.
-- **Later contracts** (all in `doc.go`): v6 transparent windows, input passing through pixels under alpha 64 (ADR-249); v7 caption clicks (ADR-252); v8 built-in strings in the app's language (ADR-251); v9 launch sources (ADR-253); v10 resize handles (ADR-257); v11 `LaunchEvent.AtStart`, menu access keys, roles (ADR-259); v12 resize floors and blur behind transparent windows (ADR-261); v13–v14 the GPU's `DmabufPresenter` and `Win32SurfacePresenter` (ADR-283, ADR-289); v15 `NotificationEvent.Earlier` (ADR-297); v16 start at login, tasks, recent documents (ADR-298); v17 `SystemSettings.LightMode` (ADR-304); v18 `FrameEvent.Refresh` (ADR-317); v19 `Desktop.Print` (ADR-327); v20 `Desktop.SetMediaSession` (ADR-340); v21 the touchpad's pinch as a scroll with Ctrl (ADR-358); v22 optional browser services: share, keep awake, network, badge, unsaved changes (ADR-370); v23 a fuller accessibility tree (ADR-376).
+- **Later contracts:** v6 transparent windows (ADR-249); v7 caption clicks (ADR-252); v8 built-in strings (ADR-251); v9 launch sources (ADR-253); v10 resize handles (ADR-257); v11 `LaunchEvent.AtStart`, menu access keys, roles (ADR-259); v12 resize floors and blur behind transparent windows (ADR-261); v13–v14 the GPU's presenters (ADR-283, ADR-289); v15 `NotificationEvent.Earlier` (ADR-297); v16 start at login, tasks, recent documents (ADR-298); v17 `SystemSettings.LightMode` (ADR-304); v18 `FrameEvent.Refresh` (ADR-317); v19 `Desktop.Print` (ADR-327); v20 `Desktop.SetMediaSession` (ADR-340); v21 the touchpad's pinch (ADR-358); v22 optional browser services (ADR-370); v23, v24 a fuller accessibility tree (ADR-376, ADR-387); v25 notification links (ADR-400); v26 access key cues (ADR-403); v27 pointer lock (ADR-404); v28 shuffle and repeat (ADR-408); v29 `AutomationID` (ADR-412); v30 coarse pointers (ADR-414); v31 accessibility bounds from the scroll container (ADR-417).
 - The IME is driven by `Window.SetTextInput` (cursor area, purpose, surrounding text; nil = no text field) and `ResetTextInput` (ADR-068).
 
 ### Backends
@@ -546,7 +546,7 @@ type Handler interface{ HandleEvent(w Window, e Event) } // never called re-entr
 ## 16. Semantics, accessibility and agents
 
 - Any Box may contribute a semantics node. Primitives have implicit roles (`Button` → `button`, `Input` → `textbox`, `H1` → `heading` level 1), overridable with `Role(...)`, `AriaLabel(...)`, `AriaChecked(...)` and the other `Aria…` props of `h` (ADR-058).
-- **A semantics node holds:** role, label, value, description; states (focused, disabled, checked, expanded, selected, invalid…; sort for headers); actions (click, focus, set a value or a number, scroll); bounds in window coordinates.
+- **A semantics node holds:** role, label, value, description; states (focused, disabled, checked, expanded, selected, invalid…; sort for headers); actions (click, focus, set a value or a number, scroll); bounds.
 - **Consumers:**
   1. **OS accessibility** (ADR-246): AT-SPI over D-Bus (Linux), UI Automation over COM (Windows), NSAccessibility (macOS). Each bridge holds its own copy of the tree and answers queries from it; while an AT is active core sends the changed nodes and live-region announcements after each commit, and the AT's actions return as events.
   2. **`telatest`:** queries like `ByRole("button", "Save")`, `ByText("Hello")`.

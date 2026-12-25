@@ -135,7 +135,8 @@ func People() tela.Node {
   which keys them by the item's identity, so an item component's state follows
   the item when others are inserted or removed before it:
   `ItemKey(func(i int) int { return rows[i].ID })`. The focused item stays
-  mounted while it is scrolled away, so Tab goes on from it.
+  mounted while it is scrolled away, so Tab goes on from it, and so do the items
+  of a text selection that starts or ends in the list, up to 256 of them.
 - [`ItemHeight`](https://pkg.go.dev/github.com/kuronosu/tela/h#ItemHeight)`(px)` gives every item the same height: nothing is
   measured, positions are exact from the first frame, and `estimateSize` may
   be `nil`. An item taller than that spills over the next one.

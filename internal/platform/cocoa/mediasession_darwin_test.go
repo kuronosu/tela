@@ -26,7 +26,9 @@ func TestMediaSession(t *testing.T) {
 	s := platform.MediaSession{
 		Title: "Canción", Artist: "An artist", Album: "An album", Artwork: art.Bytes(),
 		State: platform.MediaPlaying, Duration: 3 * time.Minute, Position: 30 * time.Second, Rate: 2,
-		Actions: platform.MediaPause | platform.MediaPlay | platform.MediaNext | platform.MediaSeekTo | platform.MediaSeekForward,
+		Actions: platform.MediaPause | platform.MediaPlay | platform.MediaNext | platform.MediaSeekTo | platform.MediaSeekForward |
+			platform.MediaSetShuffle | platform.MediaSetRepeat,
+		Shuffle: true, Repeat: platform.MediaRepeatAll,
 	}
 	b := newBackend(t)
 	d := b.Desktop()
@@ -78,6 +80,13 @@ func TestMediaSession(t *testing.T) {
 				t.Errorf("%s: command %#x, target %#x, enabled %v, want %v", c.name, c.command, c.target, on, s.Can(c.can))
 			}
 		}
+		center := commandCenter()
+		if v := darwin.SendInt(darwin.Send(center, darwin.Sel("changeShuffleModeCommand")), darwin.Sel("currentShuffleType")); v != darwin.MPShuffleTypeItems {
+			t.Errorf("currentShuffleType = %d, want %d", v, darwin.MPShuffleTypeItems)
+		}
+		if v := darwin.SendInt(darwin.Send(center, darwin.Sel("changeRepeatModeCommand")), darwin.Sel("currentRepeatType")); v != darwin.MPRepeatTypeAll {
+			t.Errorf("currentRepeatType = %d, want %d", v, darwin.MPRepeatTypeAll)
+		}
 		blocks := m.commands
 		go func() {
 			for _, c := range blocks {
@@ -91,7 +100,7 @@ func TestMediaSession(t *testing.T) {
 			}
 			events = append(events, e)
 		}
-		if len(events) < 6 && time.Since(start) < 10*time.Second {
+		if len(events) < 8 && time.Since(start) < 10*time.Second {
 			return false
 		}
 		if err := d.SetMediaSession(nil); err != nil {
@@ -106,6 +115,7 @@ func TestMediaSession(t *testing.T) {
 	want := []platform.MediaSessionEvent{
 		{Action: platform.MediaPlay}, {Action: platform.MediaPause}, {Action: platform.MediaPause}, // the toggle's
 		{Action: platform.MediaNext}, {Action: platform.MediaSeekForward}, {Action: platform.MediaSeekTo},
+		{Action: platform.MediaSetShuffle}, {Action: platform.MediaSetRepeat},
 	}
 	if !slices.Equal(events, want) {
 		t.Errorf("the handlers gave %+v, want %+v", events, want)

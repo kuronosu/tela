@@ -102,7 +102,7 @@ func (w *pageWriter) page() {
 	fmt.Fprintf(&w.sb, "# API reference: package `%s`\n\n", d.Name)
 	w.code(fmt.Sprintf("import %q", p.spec.ImportPath))
 	w.para(fmt.Sprintf("This page is generated from the doc comments of the package; the same text is on "+
-		"[pkg.go.dev](https://pkg.go.dev/%s). For guides and examples, start at the [wiki home](Home).", p.spec.ImportPath))
+		"[pkg.go.dev](https://pkg.go.dev/%s). For guides and examples, start at the [guides](Home).", p.spec.ImportPath))
 
 	w.index()
 

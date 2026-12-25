@@ -15,7 +15,7 @@ func testSession(title string) *platform.MediaSession {
 		Artwork: []byte("\x89PNG\r\n\x1a\n1234"), State: platform.MediaPaused,
 		Duration: 3 * time.Minute, Position: time.Minute, Rate: 1.5,
 		Actions:   platform.MediaPlay | platform.MediaPause | platform.MediaSeekTo | platform.MediaSetVolume,
-		HasVolume: true, Volume: 0.5,
+		HasVolume: true, Volume: 0.5, Shuffle: true, Repeat: platform.MediaRepeatOne,
 	}
 }
 

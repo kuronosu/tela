@@ -63,7 +63,7 @@ func init() {
 //
 //	kit.Tooltip{
 //	    Trigger: kit.Button{Variant: kit.Outline, Size: kit.Icon, AriaLabel: "Add", Icon: plus},
-//	    Content: h.Text("Add to library"),
+//	    Text: "Add to library",
 //	}
 //
 // The Trigger slot is a [Trigger]. The tooltips of a window are a group, as
@@ -73,12 +73,14 @@ func init() {
 //
 // A tooltip is for elements that already have a name and a tab stop; it
 // should hold text, never controls. The tooltip exists only while it is
-// open. Open, DefaultOpen and OnOpenChange are the usual controlled and
-// uncontrolled pair.
+// open. BindOpen binds the open state to a Value; Open, DefaultOpen and
+// OnOpenChange are the usual controlled and uncontrolled pair.
 type Tooltip struct {
 	// Trigger is the element the tooltip is about.
 	Trigger Trigger
-	// Content is what the tooltip says: text, or a short component.
+	// Text is what the tooltip says. Content is drawn in its place, for more
+	// than plain text: a shortcut after it, a short component.
+	Text    string
 	Content tela.Component
 	// Placement is the side of the trigger the tooltip is on: "top" (the
 	// default), "bottom", "left" or "right"; a Floating UI placement such as
@@ -96,6 +98,10 @@ type Tooltip struct {
 	// Disabled keeps the tooltip from opening.
 	Disabled bool
 
+	// BindOpen is the open state and its change in one, in place of Open and
+	// OnOpenChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The tooltip follows it, whoever changes it.
+	BindOpen tela.Binding[bool]
 	// Open points to the open state of a controlled tooltip; nil leaves the
 	// state to the tooltip, which starts closed unless DefaultOpen is set.
 	Open         *bool
@@ -133,6 +139,7 @@ func (t Tooltip) triggerBusy() bool { return isBusy(t.Trigger) }
 
 // Build returns the trigger and the tooltip's portal.
 func (t Tooltip) Build() tela.Node {
+	t.Open, t.OnOpenChange = openState("Tooltip", t.BindOpen, t.Open, t.OnOpenChange, t.Disabled)
 	s := &UseStyle().Tooltip
 	slot := useTriggerSlot()
 	delay := t.Delay
@@ -151,7 +158,7 @@ func (t Tooltip) Build() tela.Node {
 		outsideSlot(h.Portal(h.Presence(h.If(tip.Open,
 			h.Div(tip.TooltipProps, fl.Props, h.Exit(s.Exit),
 				cls(s.Root, s.Sides[fl.Side], t.Class), t.Props,
-				t.Content,
+				textOr(t.Content, t.Text),
 				h.Div(h.Ref(arrow), fl.ArrowProps, cls(s.Arrow, s.ArrowSides[fl.Side], t.ArrowClass))))))),
 	)
 }

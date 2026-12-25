@@ -572,3 +572,32 @@ func TestMonitors(t *testing.T) {
 		telatest.Mount(tb, tela.C(winBody), telatest.Monitors(image.Rect(0, 0, 1920, 0)))
 	}, "telatest.Monitors", "empty")
 }
+
+// A shortcut may close or hide the window that has it: the keys go up with
+// nobody to hear them.
+func TestPressThatClosesTheWindow(t *testing.T) {
+	for name, hide := range map[string]bool{"closes": false, "hides": true} {
+		t.Run(name, func(t *testing.T) {
+			root := func() tela.Node {
+				win := tela.UseWindow()
+				return Div(Class("h-full"), OnKeyDown(func(e tela.KeyboardEvent) {
+					if e.CmdOrCtrl() && e.Key == "w" {
+						win.Close()
+					}
+				}), Text("hello"))
+			}
+			a := tela.App{Title: "Keys", Width: 200, Height: 100, Root: tela.C(root)}
+			if hide {
+				a.OnClose = func(w tela.WindowHandle) { w.Hide() }
+			}
+			app := telatest.MountApp(t, a)
+			app.Press("ControlOrMeta+w")
+			if hide {
+				app.ExpectWindowState(telatest.Hidden(true))
+				app.ExpectRunning()
+			} else {
+				app.ExpectQuit()
+			}
+		})
+	}
+}

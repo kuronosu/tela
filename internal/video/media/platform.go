@@ -3,13 +3,15 @@ package media
 import (
 	"errors"
 	"fmt"
+	"runtime"
 )
 
-// Platform is the decoders of the platform that the program runs on, such as
-// those of a browser (internal/video/webcodecs, ADR-367) or a phone
-// (videotoolbox and mediacodec, ADR-398). They come before the
-// registered ones, which take over when one of them fails. Its methods may
-// block their goroutine: they are not for the UI thread.
+// Platform is the decoders of the platform that the program runs on: those of a
+// browser (internal/video/webcodecs, ADR-367), those of a desktop, which decode only
+// what Tela does not (sysdec, ADR-415), or those of a phone, whose chip may decode
+// VP9 and AV1 too (sysdec, ADR-398). They come before the registered ones, which
+// take over when one of them fails. Its methods may block their goroutine: they are
+// not for the UI thread.
 type Platform interface {
 	// Supports returns nil when the platform decodes the track, and else an
 	// ErrPlatform that says why not.
@@ -25,6 +27,14 @@ func SetPlatform(p Platform) {
 	mu.Lock()
 	defer mu.Unlock()
 	platform = p
+}
+
+// Here is what messages call what the program runs on.
+func Here() string {
+	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
+		return "this device"
+	}
+	return "this computer"
 }
 
 // ErrPlatform is why the platform does not decode a track.

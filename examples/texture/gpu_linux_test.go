@@ -139,9 +139,22 @@ func drawAndCompare(t *testing.T, r *vulkan.Renderer, size image.Point, readBy v
 		t.Fatal(err)
 	}
 	defer target.Close()
-	for i := range 3 * len(scenes) { // the buffer drawn into again
-		s, at := Scene(i%len(scenes)), []time.Duration{4 * time.Second, 20 * time.Second, 2 * time.Hour}[i/len(scenes)]
-		u := sceneAt(s, at, size.X, size.Y)
+	type view struct {
+		s   Scene
+		at  time.Duration
+		cam camera
+	}
+	var views []view
+	for _, at := range []time.Duration{4 * time.Second, 20 * time.Second, 2 * time.Hour} {
+		for s := range scenes {
+			views = append(views, view{Scene(s), at, camera{}})
+		}
+	}
+	for _, c := range turned {
+		views = append(views, view{c.s, 4 * time.Second, c.cam})
+	}
+	for i, v := range views { // the buffer drawn into again
+		u := sceneAt(v.s, v.at, v.cam, size.X, size.Y)
 		fd, err := target.Draw(u.bytes())
 		if err != nil {
 			t.Fatal(err)
@@ -161,7 +174,7 @@ func drawAndCompare(t *testing.T, r *vulkan.Renderer, size image.Point, readBy v
 		}
 		want := image.NewRGBA(image.Rect(0, 0, size.X, size.Y))
 		drawScene(want, &u)
-		compare(t, scenes[s].name, got, want)
+		compare(t, fmt.Sprintf("%s at %v, %+v", scenes[v.s].name, v.at, v.cam), got, want)
 	}
 }
 
@@ -239,7 +252,7 @@ func shown(t *testing.T, opts ...telatest.Option) (*telatest.App, *tela.Texture)
 func paintAndCompare(t *testing.T, app *telatest.App, tex *tela.Texture, p painter, s Scene, at time.Duration) {
 	t.Helper()
 	size := tex.Size()
-	u := sceneAt(s, at, size.Width, size.Height)
+	u := sceneAt(s, at, camera{}, size.Width, size.Height)
 	before := tex.Stats().Shown
 	if err := p.paint(t.Context(), &u); err != nil {
 		t.Fatal(err)
@@ -342,7 +355,7 @@ func TestPainterOnTelasGPU(t *testing.T) {
 					t.Errorf("drawn on %s, Tela draws on %s", r.Device.Name, d.Name)
 				}
 				for i := range 8 {
-					u := sceneAt(Scene(i%len(scenes)), time.Duration(i)*time.Second, 320, 180)
+					u := sceneAt(Scene(i%len(scenes)), time.Duration(i)*time.Second, camera{}, 320, 180)
 					if err := p.paint(t.Context(), &u); err != nil {
 						t.Fatal(err)
 					}
@@ -528,7 +541,7 @@ func BenchmarkVulkan(b *testing.B) {
 					}
 					defer target.Close()
 					for i := 0; b.Loop(); i++ {
-						u := sceneAt(Scene(s), time.Duration(i)*time.Second/60, w, h)
+						u := sceneAt(Scene(s), time.Duration(i)*time.Second/60, camera{}, w, h)
 						fd, err := target.Draw(u.bytes())
 						if err != nil {
 							b.Fatal(err)

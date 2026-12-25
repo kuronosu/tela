@@ -41,6 +41,7 @@ const (
 	sessionVersion    = 1 // xdg_session_manager_v1
 	// wl_data_device_manager: dataDeviceManagerVersion in clipboard.go.
 	// zwp_text_input_manager_v3: textInputVersion in textinput.go.
+	// The pointer lock's two: pointerlock.go.
 )
 
 // startupTimeout bounds the roundtrips done by New.
@@ -67,6 +68,8 @@ type Backend struct {
 	fractionalScale *protocols.WpFractionalScaleManagerV1
 	viewporter      *protocols.WpViewporter
 	dataManager     *protocols.WlDataDeviceManager // nil without a clipboard
+	// primaryManager is nil without a primary selection (primary.go).
+	primaryManager *protocols.ZwpPrimarySelectionDeviceManagerV1
 	// textInputManager is nil without zwp_text_input_manager_v3: then
 	// SetTextInput only records the state (textinput.go).
 	textInputManager *protocols.ZwpTextInputManagerV3
@@ -83,7 +86,8 @@ type Backend struct {
 	// exporter is zxdg_exporter_v2 (foreign.go), nil when the compositor
 	// lacks it: portal requests then have no parent window.
 	exporter *protocols.ZxdgExporterV2
-	idle     idleState // idle.go
+	idle     idleState   // idle.go
+	locks    lockGlobals // pointerlock.go
 	// backgroundEffect is ext_background_effect_manager_v1, nil when the
 	// compositor lacks it, and canBlur its blur capability: transparent
 	// windows with a backdrop blur what is behind their content
@@ -126,6 +130,7 @@ type Backend struct {
 	// move and resize the serial of their press).
 	lastSerial uint32
 	lastSeat   *seat
+	lastTouch  platform.PointerID // the latest finger's (touch.go)
 
 	// drag is the drag this app started (dnd.go), nil when none.
 	drag *dragSource
@@ -276,6 +281,16 @@ func (b *Backend) onGlobal(e protocols.WlRegistryGlobalEvent) {
 				s.attachPinch()
 			}
 		}
+	case protocols.ZwpPointerConstraintsV1InterfaceName:
+		if g := &b.locks; g.constraints == nil {
+			g.constraints = protocols.WlRegistryBind[protocols.ZwpPointerConstraintsV1](b.registry, e.Name, min(e.Version, pointerConstraintsVersion))
+			g.constraintsName = e.Name
+		}
+	case protocols.ZwpRelativePointerManagerV1InterfaceName:
+		if g := &b.locks; g.relative == nil {
+			g.relative = protocols.WlRegistryBind[protocols.ZwpRelativePointerManagerV1](b.registry, e.Name, min(e.Version, relativePointerVersion))
+			g.relativeName = e.Name
+		}
 	case protocols.ZxdgDecorationManagerV1InterfaceName:
 		if b.decoration == nil {
 			b.decoration = protocols.WlRegistryBind[protocols.ZxdgDecorationManagerV1](b.registry, e.Name, min(e.Version, decorationVersion))
@@ -324,6 +339,8 @@ func (b *Backend) onGlobal(e protocols.WlRegistryGlobalEvent) {
 		}
 	case protocols.WlDataDeviceManagerInterfaceName:
 		b.bindDataDeviceManager(e.Name, e.Version)
+	case protocols.ZwpPrimarySelectionDeviceManagerV1InterfaceName:
+		b.bindPrimaryManager(e.Name)
 	case protocols.ZwpTextInputManagerV3InterfaceName:
 		b.bindTextInputManager(e.Name, e.Version)
 	case protocols.WlSeatInterfaceName:
@@ -341,6 +358,7 @@ func (b *Backend) onGlobalRemove(e protocols.WlRegistryGlobalRemoveEvent) {
 			if b.lastSeat == s {
 				b.lastSeat = nil
 			}
+			b.pointersChanged()
 			return
 		}
 	}
@@ -351,7 +369,8 @@ func (b *Backend) onGlobalRemove(e protocols.WlRegistryGlobalRemoveEvent) {
 			return
 		}
 	}
-	// Removing a singleton (compositor, shm, xdg_wm_base) only happens
+	b.lockGlobalRemoved(e.Name)
+	// Removing another singleton (compositor, shm, xdg_wm_base) only happens
 	// when the compositor shuts down; the connection error follows.
 }
 
@@ -412,9 +431,10 @@ func (b *Backend) signal() {
 // Settings returns the system settings from the XDG desktop portal (read
 // on the first call, or before it by auto.Prefetch; changes arrive as
 // SettingsEvents), shared with X11 in internal/platform/internal/freedesktop.
-// Zero without a portal.
+// Zero without a portal, but for the pointers, which are the seats'.
 func (b *Backend) Settings() platform.SystemSettings {
 	b.Desktop()
+	b.desktop.SetPointers(b.pointerDevices())
 	return b.desktop.SystemSettings()
 }
 
@@ -572,6 +592,7 @@ func (b *Backend) poll(timeout int) error {
 	// A key event waits for a modifiers event that may follow it; at the
 	// end of what arrived, it is queued as is.
 	b.flushKeys()
+	b.flushMotion()
 	return err
 }
 
@@ -596,6 +617,12 @@ func (b *Backend) release() {
 		}
 		if b.gestures != nil && b.gestures.Version() >= 2 {
 			b.gestures.Release()
+		}
+		if b.locks.constraints != nil {
+			b.locks.constraints.Destroy()
+		}
+		if b.locks.relative != nil {
+			b.locks.relative.Destroy()
 		}
 		if b.decoration != nil {
 			b.decoration.Destroy()

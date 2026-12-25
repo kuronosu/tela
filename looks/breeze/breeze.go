@@ -95,6 +95,9 @@ func Style() kit.Style {
 		"placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground " +
 		"focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary disabled:opacity-50"
 
+	base.NumberInput(&s, "h-[30px] rounded-md border border-input bg-field "+fs+" focus-within:border-primary focus-within:ring-1 focus-within:ring-primary",
+		"hover:bg-accent active:bg-primary/35", "calc(var(--radius-md)-1px)")
+
 	s.Select.Root = "flex w-full items-center justify-between gap-2 rounded-md border border-input bg-field px-2 " + fs + " whitespace-nowrap outline-none " +
 		"focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive"
 	s.Select.Sizes[""] = "h-[30px]"

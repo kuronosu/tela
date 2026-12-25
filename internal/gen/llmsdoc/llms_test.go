@@ -43,6 +43,7 @@ const (
 var recipeMaxBytes = map[string]int{
 	"accessibility":       7_000,
 	"animation":           5_000,
+	"app":                 5_500,
 	"audio":               7_500,
 	"canvas":              7_500,
 	"components":          8_000,
@@ -147,6 +148,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
+	"github.com/kuronosu/tela/form"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/kit"
@@ -166,6 +168,7 @@ var (
 	_ time.Duration
 	_ tela.Node
 	_ aria.Date
+	_ form.Errors
 	_ = Div
 	_ = i18n.UseLocale
 	_ kit.Button
@@ -213,6 +216,7 @@ var uses = map[string]string{
 	"github.com/kuronosu/tela/h":        "_ = Div",
 	"github.com/kuronosu/tela/kit":      "_ kit.Button",
 	"github.com/kuronosu/tela/aria":     "_ aria.Date",
+	"github.com/kuronosu/tela/form":     "_ form.Errors",
 	"github.com/kuronosu/tela/i18n":     "_ = i18n.UseLocale",
 	"github.com/kuronosu/tela/telatest": "_ *telatest.App",
 	localLucidePath:                     "_ = lucide.Check",
@@ -387,7 +391,7 @@ func TestSettingsScreenRenders(t *testing.T) {
 	if shown == nil {
 		t.Fatalf("no ```go block of llms/settings-screen.md starts with %q", settingsFirstLine)
 	}
-	if !strings.Contains(shown.code, "\npackage main\n") || !strings.Contains(shown.code, "var App = tela.App{") {
+	if !strings.Contains(shown.code, "\npackage main\n") || !strings.Contains(shown.code, "var App = kit.App(tela.App{") {
 		t.Fatalf("%s: the settings block must be a whole package main with var App", shown.where())
 	}
 	dir, err := os.MkdirTemp("testdata", "render-")

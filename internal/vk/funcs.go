@@ -113,6 +113,9 @@ type deviceFuncs struct {
 	UpdateDescriptorSets       uintptr
 	CreatePipelineLayout       uintptr
 	DestroyPipelineLayout      uintptr
+	CreatePipelineCache        uintptr
+	DestroyPipelineCache       uintptr
+	GetPipelineCacheData       uintptr
 	CreateGraphicsPipelines    uintptr
 	DestroyPipeline            uintptr
 

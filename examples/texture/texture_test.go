@@ -61,6 +61,17 @@ func TestGoldenSizes(t *testing.T) {
 	}
 }
 
+// TestFits is every preview in a window as wide as a phone, where the
+// controls are under the scene: no text is cut or lies over another.
+func TestFits(t *testing.T) {
+	for _, name := range Previews.Names() {
+		app := App
+		app.Root, app.MinWidth, app.MinHeight = Previews[name].Root, 0, 0
+		a := telatest.MountApp(t, app, telatest.Size(360, windowH), telatest.Timeout(30*time.Second))
+		a.ExpectAccessible(telatest.WithRules("text-clipped", "text-overlap"))
+	}
+}
+
 // TestSizes mounts the window at other sizes, below the smallest one of the
 // app too, which a tiling window manager can give it: dev mode is on, so any
 // dev message fails the test. The controls are on the right of the scene, whole
@@ -155,7 +166,7 @@ func TestReducedMotion(t *testing.T) {
 	a.ExpectIdle()
 	idle.Zero(t, "texture, reduced motion", idle.Watch(a))
 	at, shot := a.Bounds(scene(Planet)), a.Screenshot()
-	u := sceneAt(Planet, 4*time.Second, 766, 430)
+	u := sceneAt(Planet, 4*time.Second, camera{}, 766, 430)
 	want := image.NewRGBA(image.Rect(0, 0, 766, 430))
 	drawScene(want, &u)
 	for _, p := range []image.Point{{383, 215}, {600, 60}, {100, 400}} {
@@ -198,7 +209,7 @@ func TestScenes(t *testing.T) {
 		oneFrame(t, a, tex, scenes[s].name, func() { choose(a, scenes[s].name) })
 		tex = scene(s)
 		at, shot := a.Bounds(tex), a.Screenshot()
-		u := sceneAt(s, 4*time.Second, 766, 430)
+		u := sceneAt(s, 4*time.Second, camera{}, 766, 430)
 		want := image.NewRGBA(image.Rect(0, 0, 766, 430))
 		drawScene(want, &u)
 		for _, p := range []image.Point{{383, 215}, {600, 60}, {100, 400}, {700, 300}} {
@@ -397,7 +408,7 @@ func TestFrameSize(t *testing.T) {
 func TestSceneSizes(t *testing.T) {
 	for s := range scenes {
 		for _, size := range []image.Point{{1, 1}, {1, 40}, {300, 2}, {97, 61}} {
-			u := sceneAt(Scene(s), time.Minute, size.X, size.Y)
+			u := sceneAt(Scene(s), time.Minute, camera{}, size.X, size.Y)
 			img := image.NewRGBA(image.Rect(0, 0, size.X, size.Y))
 			drawScene(img, &u)
 			for i := 3; i < len(img.Pix); i += 4 {
@@ -423,7 +434,7 @@ func BenchmarkSoftware(b *testing.B) {
 		b.Run(scenes[s].name, func(b *testing.B) {
 			img := image.NewRGBA(image.Rect(0, 0, w, h))
 			for i := 0; b.Loop(); i++ {
-				u := sceneAt(Scene(s), time.Duration(i)*time.Second/60, w, h)
+				u := sceneAt(Scene(s), time.Duration(i)*time.Second/60, camera{}, w, h)
 				drawScene(img, &u)
 			}
 		})

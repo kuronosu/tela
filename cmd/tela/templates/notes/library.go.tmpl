@@ -8,7 +8,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/desktop"
 )
 
@@ -96,27 +95,4 @@ func withSyncFields(ns []Note, at time.Time) []Note {
 		}
 	}
 	return out
-}
-
-// notesSetter changes the library the way UseState's setter does, for the
-// edits of the user: Update takes a function from the notes to the notes,
-// and the sync fields follow (track). Rev counts every change, which the
-// store follows; Edits counts the ones the server has to learn of.
-type notesSetter struct{ set tela.Setter[libState] }
-
-func (s notesSetter) Update(f func([]Note) []Note) {
-	s.set.Update(func(st libState) libState {
-		notes, tombs := track(st.Notes, f(st.Notes), st.Tombs, now())
-		st.Notes, st.Tombs, st.Rev = notes, tombs, st.Rev+1
-		if pending(notes, tombs) > 0 {
-			st.Edits++
-		}
-		return st
-	})
-}
-
-// Apply puts the outcome of a sync in the library (applySync): not an edit,
-// so no sync follows it.
-func (s notesSetter) Apply(res syncResult, newID func() int) {
-	s.set.Update(func(st libState) libState { return applySync(st, res, newID) })
 }

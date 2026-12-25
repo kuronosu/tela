@@ -37,3 +37,4 @@ func native() (platform.Backend, error) {
 
 // prefetch does nothing: the Win32 backend's settings are local reads.
 func prefetch(string) {}
+func dropPrefetch()   {}

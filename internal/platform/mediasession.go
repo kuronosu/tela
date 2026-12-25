@@ -32,6 +32,26 @@ func (s MediaState) String() string {
 	return "MediaState(invalid)"
 }
 
+// MediaRepeat is what a [MediaSession] plays again at the end.
+type MediaRepeat uint8
+
+const (
+	MediaRepeatOff MediaRepeat = iota
+	// MediaRepeatOne: the track.
+	MediaRepeatOne
+	// MediaRepeatAll: the list.
+	MediaRepeatAll
+)
+
+var mediaRepeatNames = [...]string{"off", "one", "all"}
+
+func (r MediaRepeat) String() string {
+	if int(r) < len(mediaRepeatNames) {
+		return mediaRepeatNames[r]
+	}
+	return "MediaRepeat(invalid)"
+}
+
 // MediaAction is something the user asks of a media session with the
 // OS's media controls or a media key: one value in a [MediaSessionEvent],
 // a set of them (or'ed) in [MediaSession].Actions.
@@ -59,6 +79,10 @@ const (
 	// MediaSetVolume sets the app's volume to MediaSessionEvent.Volume
 	// (MPRIS only; see MediaSession.HasVolume).
 	MediaSetVolume
+	// MediaSetShuffle and MediaSetRepeat set MediaSessionEvent.Shuffle and
+	// Repeat (contract v28; the web has neither).
+	MediaSetShuffle
+	MediaSetRepeat
 
 	mediaActionEnd
 )
@@ -66,7 +90,8 @@ const (
 // mediaActionNames follows the order of the constants, with the names of
 // the web's MediaSessionAction where it has the action.
 var mediaActionNames = [...]string{"play", "pause", "toggle", "stop", "nexttrack", "previoustrack",
-	"seekto", "seekforward", "seekbackward", "raise", "setvolume"}
+	"seekto", "seekforward", "seekbackward", "raise", "setvolume",
+	"setshuffle", "setrepeat"}
 
 // String returns the names of the actions in a, joined by "|".
 func (a MediaAction) String() string {
@@ -117,6 +142,11 @@ type MediaSession struct {
 	// MediaSetVolume in Actions when the OS may set it. MPRIS only.
 	HasVolume bool
 	Volume    float64
+
+	// Shuffle and Repeat are the modes of the app's list (contract v28). The
+	// OS shows each while MediaSetShuffle or MediaSetRepeat is in Actions.
+	Shuffle bool
+	Repeat  MediaRepeat
 }
 
 // MediaSessionEvent is delivered, with a nil Window, when the user asks
@@ -134,6 +164,10 @@ type MediaSessionEvent struct {
 	Offset time.Duration
 	// Volume is the new volume, from 0 to 1, for MediaSetVolume.
 	Volume float64
+	// Shuffle is the new mode, for MediaSetShuffle, and Repeat, for
+	// MediaSetRepeat.
+	Shuffle bool
+	Repeat  MediaRepeat
 }
 
 // MediaArtworkType returns the MIME type of an artwork by its signature,
@@ -149,13 +183,15 @@ func MediaArtworkType(p []byte) string {
 }
 
 // CheckMediaSession panics with an actionable message if s (not nil) has
-// an invalid State, a negative Duration or Position, a Rate or Volume out
-// of range, unknown Actions, or an Artwork that is neither PNG nor JPEG.
+// an invalid State or Repeat, a negative Duration or Position, a Rate or
+// Volume out of range, unknown Actions, or an Artwork that is neither PNG nor JPEG.
 func CheckMediaSession(s *MediaSession) {
 	switch {
 	case s == nil:
 	case s.State > MediaPlaying:
 		panicf("platform: SetMediaSession: invalid State %d; use MediaNone, MediaPaused or MediaPlaying", s.State)
+	case s.Repeat > MediaRepeatAll:
+		panicf("platform: SetMediaSession: invalid Repeat %d; use MediaRepeatOff, MediaRepeatOne or MediaRepeatAll", s.Repeat)
 	case s.Duration < 0 || s.Position < 0:
 		panicf("platform: SetMediaSession: Duration %v, Position %v; neither can be negative (an unknown duration is 0)", s.Duration, s.Position)
 	case !(s.Rate >= 0 && s.Rate <= 100):
@@ -182,6 +218,10 @@ func CheckMediaSessionEvent(e MediaSessionEvent) string {
 		return "Offset is negative, or set without MediaSeekForward or MediaSeekBackward"
 	case !(e.Volume >= 0 && e.Volume <= 1) || e.Volume != 0 && e.Action != MediaSetVolume:
 		return "Volume is not from 0 to 1, or set without MediaSetVolume"
+	case e.Shuffle && e.Action != MediaSetShuffle:
+		return "Shuffle is set without MediaSetShuffle"
+	case e.Repeat > MediaRepeatAll || e.Repeat != 0 && e.Action != MediaSetRepeat:
+		return "Repeat is not one of the MediaRepeat values, or set without MediaSetRepeat"
 	}
 	return ""
 }
@@ -282,6 +322,8 @@ const (
 	MediaActions
 	MediaVolume
 	MediaAppName
+	// MediaModes: Shuffle or Repeat.
+	MediaModes
 )
 
 // mediaJump is how far a position may be from the one the OS works out
@@ -312,5 +354,6 @@ func (s *MediaSession) Changes(old *MediaSession, now time.Duration) MediaChange
 	set(MediaActions, s.Actions != old.Actions)
 	set(MediaVolume, s.HasVolume != old.HasVolume || s.Volume != old.Volume)
 	set(MediaAppName, s.AppName != old.AppName)
+	set(MediaModes, s.Shuffle != old.Shuffle || s.Repeat != old.Repeat)
 	return c
 }

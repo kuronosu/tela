@@ -201,6 +201,12 @@ func (e *Engine) positionGridItem(n, c Node, st *Style, area rect, shim float32,
 			w = some(minus.w)
 		}
 	}
+	if ratio.ok && !w.ok && !inherent.h.ok && !st.Width.isSizingKeyword() && !st.Height.isSizingKeyword() && !st.Replaced && margin.t.ok && margin.b.ok &&
+		(vAlign.keyword() == AlignStretch || st.AlignSelf == AlignNormal && gs.alignItems == AlignNormal) {
+		// An item that takes its area's height but not its width has the
+		// width that this height gives.
+		w = some(e.ratioWidth(c, st, fclampOpt(minus.h, minSize.h, maxSize.h), areaOpts, maxSize.w))
+	}
 	k := optSize{w, inherent.h}.applyAspectRatioClamped(ratio, minSize, maxSize)
 	// A height from the width through the aspect ratio grows with taller
 	// content (ratioGrowsHeight): the item's own layout transfers it

@@ -276,14 +276,25 @@ func TestSetBadge(t *testing.T) {
 	sent("a window without a button", nil)
 	procSendMessageW.Call(later.hwnd, uintptr(b.desk.badgeMessage), 0, 0)
 	sent("its button", map[uintptr]int{later.hwnd: 120})
+	procSendMessageW.Call(first.hwnd, wmDisplayChange, 0, 0)
+	sent("the same size of icons", nil)
+	g.side++ // as if they had had another one
+	procSendMessageW.Call(first.hwnd, wmDisplayChange, 0, 0)
+	sent("another size", map[uintptr]int{first.hwnd: 120, later.hwnd: 120})
+	procSendMessageW.Call(later.hwnd, wmSettingChange, 0, 0)
+	sent("the same change in another window", nil)
 	set(0)
 	sent("no number", map[uintptr]int{first.hwnd: 0, later.hwnd: 0})
 	procSendMessageW.Call(later.hwnd, uintptr(b.desk.badgeMessage), 0, 0)
 	sent("a button without a number", nil)
+	g.side++
+	procSendMessageW.Call(first.hwnd, wmDisplayChange, 0, 0)
+	sent("another size without a number", nil)
 }
 
 // TestUnsaved asks a window whether the session may end, as Windows does, and
-// reads the reason back from Windows.
+// reads the reason back from Windows, which is what lets a hidden window, as
+// this one, hold it.
 func TestUnsaved(t *testing.T) {
 	b := serviceBackend(t)
 	pw, err := b.NewWindow(platform.WindowOptions{Title: "tela unsaved", Size: platform.Size{W: 200, H: 100}, Hidden: true})

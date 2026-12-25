@@ -53,21 +53,21 @@ func Settings() tela.Node { return tela.C(settings) }
 
 func settings() tela.Node {
 	page, setPage := tela.UseState("Settings")
-	prefs, setPrefs := tela.UseState(defaults)
+	form := tela.UseValue(defaults) // each control has a Bind to one field of it
+	prefs := form.Get()
 	saved, setSaved := tela.UseState(defaults)
 	toast := kit.UseToast()
 
-	edit := func(f func(p *Prefs)) { setPrefs.Update(func(p Prefs) Prefs { f(&p); return p }) }
 	save := func() {
 		setSaved.Set(prefs)
 		tela.SetColorScheme(schemes[prefs.Theme])
 		toast.Success("Settings saved", kit.ToastDescription("Your preferences were updated."))
 	}
-	row := func(label, hint string, on bool, set func(p *Prefs, on bool)) tela.Node {
+	row := func(label, hint string, on tela.Binding[bool]) tela.Node {
 		return kit.Field{
 			Orientation: kit.Horizontal, ControlAfter: true, Label: label, Description: hint,
 			Class:    "items-center gap-6 border-t border-border py-4 first:border-t-0 first:pt-0 last:pb-0",
-			Children: kit.Switch{Checked: &on, OnCheckedChange: func(v bool) { edit(func(p *Prefs) { set(p, v) }) }},
+			Children: kit.Switch{Bind: on},
 		}
 	}
 
@@ -100,22 +100,22 @@ func settings() tela.Node {
 			Div(Class("flex flex-col gap-1"),
 				H1(Class("text-2xl font-semibold tracking-tight"), Text("Settings")),
 				P(Class("text-sm text-muted-foreground"), Text("Manage your notifications and how Acme looks."))),
-			kit.Button{Icon: lucide.Check, Disabled: prefs == saved, OnClick: save, Children: Text("Save changes")}),
-		kit.Card{TitleLevel: 2, Title: Text("Notifications"), Description: Text("Choose what we tell you about."),
+			kit.Button{Icon: lucide.Check, Disabled: prefs == saved, OnClick: save, Text: "Save changes"}),
+		kit.Card{TitleLevel: 2, Title: "Notifications", Description: "Choose what we tell you about.",
 			Children: Div(Class("flex flex-col"),
-				row("Email notifications", "A summary of activity in your workspace.", prefs.Email, func(p *Prefs, v bool) { p.Email = v }),
-				row("Push notifications", "Mentions and replies, on your devices.", prefs.Push, func(p *Prefs, v bool) { p.Push = v }),
-				row("Weekly digest", "A Monday recap of what your team shipped.", prefs.Digest, func(p *Prefs, v bool) { p.Digest = v }))},
-		kit.Card{TitleLevel: 2, Title: Text("Appearance"), Description: Text("Applied when you save."),
+				row("Email notifications", "A summary of activity in your workspace.", form.Field(func(p *Prefs) *bool { return &p.Email })),
+				row("Push notifications", "Mentions and replies, on your devices.", form.Field(func(p *Prefs) *bool { return &p.Push })),
+				row("Weekly digest", "A Monday recap of what your team shipped.", form.Field(func(p *Prefs) *bool { return &p.Digest })))},
+		kit.Card{TitleLevel: 2, Title: "Appearance", Description: "Applied when you save.",
 			ContentClass: "flex flex-col gap-6",
 			Children: Fragment(
 				kit.FieldSet{Legend: "Theme", LegendVariant: kit.LegendVariantLabel,
 					Children: kit.RadioGroup[string]{Items: themes, Render: themeCard, Class: "grid-cols-3",
-						Value: &prefs.Theme, OnValueChange: func(v string) { edit(func(p *Prefs) { p.Theme = v }) }}},
+						Bind: form.Field(func(p *Prefs) *string { return &p.Theme })}},
 				kit.Field{Orientation: kit.Horizontal, ControlAfter: true, Class: "items-center gap-6",
 					Label: "Language", Description: "Used for dates, numbers and messages.",
 					Children: kit.Select[string]{Items: languages, Class: "w-44",
-						Value: &prefs.Language, OnValueChange: func(v string) { edit(func(p *Prefs) { p.Language = v }) }}})},
+						Bind: form.Field(func(p *Prefs) *string { return &p.Language })}})},
 	)
 
 	return Div(Class("flex h-screen"), sidebar,
@@ -133,14 +133,11 @@ func themeCard(o kit.RadioItem[string], st kit.RadioState) tela.Node {
 		Icon(themeIcons[o.Value], Class("size-4")), Text(o.Label))
 }
 
-var theme = kit.Theme()
-
 // App is the window; tela snapshot, tela mcp and the tests mount it too.
-var App = tela.App{
+var App = kit.App(tela.App{
 	Title: "Settings", Width: 1040, Height: 800,
-	Theme: &theme, RootClass: "bg-background text-foreground",
 	Root: kit.Toaster{Children: Settings()},
-}
+})
 
 func main() { tela.Main(App) }
 ```

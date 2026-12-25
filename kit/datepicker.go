@@ -72,6 +72,10 @@ func init() {
 // a range see [DateRangePicker]. There is no time of day and no typed date:
 // the date is chosen in the calendar.
 type DatePicker struct {
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[aria.Date]
 	// Value points to the chosen date of a controlled picker; nil leaves it
 	// to the picker, which starts at DefaultValue. OnValueChange is called
 	// with the date the user chooses.
@@ -121,6 +125,9 @@ type DatePicker struct {
 	Align string
 	// KeepOpen leaves the popover open after a date is chosen.
 	KeepOpen bool
+	// BindOpen is the open state of the popover and its change in one, in
+	// place of Open and OnOpenChange, as Bind is for the date.
+	BindOpen tela.Binding[bool]
 	// Open points to the open state of a controlled popover; nil leaves it
 	// to the picker, which starts at DefaultOpen. OnOpenChange is called with
 	// the next state.
@@ -140,6 +147,7 @@ type DatePicker struct {
 
 // Build returns the button and its popover.
 func (p DatePicker) Build() tela.Node {
+	p.Value, p.OnValueChange = useControl("DatePicker", "Value", p.Bind, p.Value, p.OnValueChange, p.Disabled)
 	f := i18n.UseFormatter()
 	if p.Locale != "" {
 		f = i18n.For(p.Locale)
@@ -158,8 +166,8 @@ func (p DatePicker) Build() tela.Node {
 	}
 	return usePicker(pickerFrame{
 		text: text, empty: value.IsZero(), invalid: p.Invalid, disabled: p.Disabled, id: p.ID, ariaLabel: p.AriaLabel,
-		choose: f.Label("tela.datepicker.choose"),
-		icon:   p.Icon, align: p.Align, keepOpen: p.KeepOpen, open: p.Open, defaultOpen: p.DefaultOpen, onOpenChange: p.OnOpenChange,
+		choose: f.Label("tela.datepicker.choose"), name: "DatePicker",
+		icon: p.Icon, align: p.Align, keepOpen: p.KeepOpen, bindOpen: p.BindOpen, open: p.Open, defaultOpen: p.DefaultOpen, onOpenChange: p.OnOpenChange,
 		class: p.Class, popoverClass: p.PopoverClass, props: p.Props,
 	}, func(done func(), label string) tela.Component {
 		return Calendar{
@@ -195,6 +203,10 @@ func (p DatePicker) Build() tela.Node {
 // defaults to 2 here, as in shadcn's demo; the other fields are those of
 // [DatePicker] and [RangeCalendar].
 type DateRangePicker struct {
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[aria.DateRange]
 	// Value points to the chosen range of a controlled picker; nil leaves it
 	// to the picker, which starts at DefaultValue. OnValueChange is called
 	// with the range the user completes.
@@ -228,6 +240,7 @@ type DateRangePicker struct {
 	Icon          tela.Icon
 	Align         string
 	KeepOpen      bool
+	BindOpen      tela.Binding[bool]
 	Open          *bool
 	DefaultOpen   bool
 	OnOpenChange  func(open bool)
@@ -239,6 +252,7 @@ type DateRangePicker struct {
 
 // Build returns the button and its popover.
 func (p DateRangePicker) Build() tela.Node {
+	p.Value, p.OnValueChange = useControl("DateRangePicker", "Value", p.Bind, p.Value, p.OnValueChange, p.Disabled)
 	f := i18n.UseFormatter()
 	if p.Locale != "" {
 		f = i18n.For(p.Locale)
@@ -265,8 +279,8 @@ func (p DateRangePicker) Build() tela.Node {
 	}
 	return usePicker(pickerFrame{
 		text: text, empty: value.IsZero(), invalid: p.Invalid, disabled: p.Disabled, id: p.ID, ariaLabel: p.AriaLabel,
-		choose: f.Label("tela.datepicker.choose"),
-		icon:   p.Icon, align: p.Align, keepOpen: p.KeepOpen, open: p.Open, defaultOpen: p.DefaultOpen, onOpenChange: p.OnOpenChange,
+		choose: f.Label("tela.datepicker.choose"), name: "DateRangePicker",
+		icon: p.Icon, align: p.Align, keepOpen: p.KeepOpen, bindOpen: p.BindOpen, open: p.Open, defaultOpen: p.DefaultOpen, onOpenChange: p.OnOpenChange,
 		class: p.Class, popoverClass: p.PopoverClass, props: p.Props,
 	}, func(done func(), label string) tela.Component {
 		return RangeCalendar{
@@ -307,6 +321,8 @@ type pickerFrame struct {
 	icon                     tela.Icon
 	align                    string
 	keepOpen                 bool
+	name                     string // the component, for messages
+	bindOpen                 tela.Binding[bool]
 	open                     *bool
 	defaultOpen              bool
 	onOpenChange             func(bool)
@@ -322,6 +338,7 @@ func usePicker(c pickerFrame, calendar func(done func(), label string) tela.Comp
 	s, btn := &st.DatePicker, &st.Button
 	fc := tela.UseContext(fieldCtx)
 
+	c.open, c.onOpenChange = openState(c.name, c.bindOpen, c.open, c.onOpenChange, c.disabled)
 	own, setOwn := tela.UseState(c.defaultOpen)
 	open := c.open
 	if open == nil {

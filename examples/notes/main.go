@@ -11,10 +11,14 @@
 //
 // Where things are:
 //
-//   - The window, its panes and its services: screen.go, rail.go, list.go,
-//     editor.go, preview.go, route.go; the second window: prefs.go.
-//   - The library: store.go (SQLite), library.go, and lock.go (notes encrypted
-//     with a key of the keyring).
+//   - The model, which knows nothing of the screen: model.go; preview.go (tasks
+//     and links in Markdown); lock.go (notes encrypted with a key of the
+//     keyring); store.go and library.go (the SQLite database).
+//   - The states, and what can be done with each: notebook.go (the notes),
+//     files.go, locks.go, and shell.go (the window, the tray, quitting).
+//   - The views, which read them and call them: screen.go, which makes the
+//     states, rail.go, list.go, editor.go, and prefs.go, the second window.
+//     Where the user is: route.go.
 //   - What comes from outside: drop.go and intake.go (files and text), link.go
 //     and links.go (tela-notes: links, file types, one instance).
 //   - An account and sync: account.go, sync.go, and demo.go, the server that
@@ -38,6 +42,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/desktop"
+	"github.com/kuronosu/tela/kit"
 )
 
 var theme = themeFor(accents[0].Name)
@@ -45,7 +50,7 @@ var theme = themeFor(accents[0].Name)
 // App is the main window; `tela snapshot` and the tests read it too. main
 // wraps it in desktop.PersistApp, which loads the saved placement from
 // disk, so reading App itself touches nothing.
-var App = tela.App{
+var App = kit.App(tela.App{
 	Title: "Notes",
 	AppID: "dev.telaui.notes",
 	// The declaration, which tela package writes into the
@@ -73,11 +78,11 @@ var App = tela.App{
 	TitleBarOverlay: true,
 	Icon:            appIcon(),
 	Theme:           &theme,
-	RootClass:       "overflow-hidden bg-background text-foreground",
+	RootClass:       "overflow-hidden",
 	// What closing the window and quitting the app do depends on state:
 	// the screen answers them (tela.UseCloseRequest, UseQuitRequest).
 	Root: Notes{},
-}
+})
 
 // Previews are the screens, for `tela snapshot --preview "3 Preferences"
 // --size 540x440 .` in this folder.

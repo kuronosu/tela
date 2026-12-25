@@ -21,3 +21,4 @@ func named(name string) (platform.Backend, error) {
 func native() (platform.Backend, error) { return uikit.New() }
 
 func prefetch(string) {}
+func dropPrefetch()   {}

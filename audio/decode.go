@@ -37,9 +37,9 @@ type Format = pcm.Format
 type Tags = pcm.Tags
 
 // Decoder reads the samples of a sound: WAV, FLAC, MP3 (and MPEG Layers I and
-// II), Ogg Vorbis and Ogg Opus, and AAC in a browser and on a phone. [Open] and
-// [NewDecoder] make one. It is for drawing a waveform, converting a file or
-// mixing sounds in an [Output]; a player decodes by itself ([UsePlayer]).
+// II), Ogg Vorbis and Ogg Opus, and AAC where the system decodes it. [Open] and
+// [NewDecoder] make one. It is for drawing a waveform, converting a file or mixing
+// sounds in an [Output]; a player decodes by itself ([UsePlayer]).
 //
 // It is used by one goroutine at a time.
 type Decoder struct {
@@ -85,7 +85,7 @@ func openSource(ctx context.Context, sys *system.System, src Source) (*Decoder, 
 				return nil, fmt.Errorf("%s: opening %v: %w", m.Name, src, err)
 			}
 			return r, nil
-		}, src.kind == sourceStream)
+		}, src.streamed())
 		if err != nil {
 			return nil, err
 		}
@@ -106,7 +106,7 @@ func openSource(ctx context.Context, sys *system.System, src Source) (*Decoder, 
 	})}, nil
 }
 
-// closeDecoder ends a decoder that has something to end: the system's.
+// closeDecoder ends a decoder that has something to end: that of the system or the browser.
 func closeDecoder(d pcm.Decoder) {
 	if c, ok := d.(io.Closer); ok {
 		c.Close()
@@ -119,7 +119,8 @@ func closeDecoder(d pcm.Decoder) {
 // reading ahead more than it needs. Closing the decoder does not close r.
 //
 // The error wraps [ErrFormat] when r is not a sound, and [ErrUnsupported] when
-// it is one that this package does not decode, such as AAC on a desktop.
+// it is one that this package does not decode, such as AAC where the system does
+// not.
 func NewDecoder(r io.Reader) (*Decoder, error) {
 	d, err := newDecoder(r)
 	if err != nil {
@@ -319,7 +320,8 @@ func foreign(head []byte, has func(off int, magic string) bool) error {
 // Format is the format of the samples.
 func (d *Decoder) Format() Format { return d.d.Format() }
 
-// Tags is what the recording says about itself.
+// Tags is what the recording says about itself. A chained Ogg stream has several,
+// one after another: they are those of what Read gave last.
 func (d *Decoder) Tags() Tags { return d.d.Tags() }
 
 // Duration is how long the whole sound lasts, in seconds; +Inf if it is not

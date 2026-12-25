@@ -74,6 +74,9 @@ func isProp(name string) bool {
 	if _, ok := propNames[name]; ok {
 		return true
 	}
+	if _, ok := geomNames[name]; ok {
+		return true
+	}
 	_, ok := textPropNames[name]
 	return ok || name == "font" || name == "marker" || extraProps[name]
 }
@@ -81,6 +84,7 @@ func isProp(name string) bool {
 // extraProps are the CSS properties outside propNames and textPropNames
 // that declareAny records.
 var extraProps = map[string]bool{"transform": true, "transform-origin": true, "transform-box": true, "mask-mode": true, "background-color": true,
+	"background": true, "mask-image": true,
 	"mix-blend-mode": true, "isolation": true}
 
 func (p tprop) inherited() bool { return p < tAlignmentBaseline }
@@ -131,6 +135,7 @@ func (d *decls) declareText(p tprop, value string) {
 }
 
 func (d *decls) setText(p tprop, value string) {
+	d.textSize += len(value)
 	for i := range d.texts {
 		if d.texts[i].p == p {
 			d.texts[i].value = value
@@ -337,7 +342,7 @@ func validFontSize(v string) bool {
 		return true
 	}
 	l, ok := parseLength(v)
-	return ok && l.v >= 0
+	return ok && !l.negative()
 }
 
 // namedFontSize returns the scale of a font-size keyword relative to the

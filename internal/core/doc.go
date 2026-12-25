@@ -218,9 +218,8 @@
 // are Tailwind v4's margins, negative values included (-space-x-2): the
 // end margin (inline-end for space-x, block-end for space-y) of every
 // child element but the last, in block, flex and grid containers alike, unless
-// the child has a margin of its own on that side (ADR-070). Between
-// inline-level elements of a paragraph, a positive space-x-* becomes an
-// empty inline box.
+// the child has a margin of its own on that side (ADR-070). An inline
+// element of a paragraph takes that of space-x-* as an edge (edgeWidths).
 //
 // # Input
 //
@@ -329,10 +328,10 @@
 // Portal nodes (portal.go) put their content in a layer above the root's
 // content, laid out against the window, while state, context and event
 // bubbling follow the element tree. The color scheme, reduced motion,
-// high contrast, the text scale and the accent color (env.go) are the
+// high contrast, the pointers, the text scale and the accent color (env.go) are the
 // system's preferences, with the app's override of the scheme and its
 // choice to ignore the text scale (which scales rem through the parser);
-// UseColorScheme, UseReducedMotion, UseHighContrast, UseTextScale and
+// UseColorScheme, UseReducedMotion, UseHighContrast, UseCoarsePointer, UseTextScale and
 // UseAccentColor read them.
 //
 // The focus (focus.go) follows HTML: focusable elements (Button,
@@ -376,9 +375,9 @@
 // runner not wait for them. Reduced motion (Config.ReducedMotion, the
 // system setting) removes transitions; the motion-reduce: variants handle
 // the animate-* classes. A box that starts being rendered (it mounts, or
-// its display: none ends) has no before-change style and starts no
-// transition, except from its starting style when its classes have
-// starting: rules (CSS @starting-style).
+// its display: none or an ancestor's ends) has no before-change style and
+// starts no transition, except from its starting style when its classes
+// have starting: rules (CSS @starting-style).
 //
 // Explicit animations (valueanim.go) drive Values: UseSpring and UseTween
 // follow a target that changes between builds, and Animate moves any

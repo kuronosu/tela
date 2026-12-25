@@ -86,8 +86,8 @@ func TestNoDevMessages(t *testing.T) {
 	for _, p := range pages {
 		a.Click(section(p.Label))
 	}
-	// Account and General put different inputs in the same place: the
-	// field keeps its ID while one input replaces the other.
+	// Two sections with fields, back and forth: one replaces the other with
+	// no duplicate ID.
 	a.Click(section("General"))
 	a.Click(section("Account"))
 	a.Click(section("General"))
@@ -144,6 +144,36 @@ func TestGoldenStates(t *testing.T) {
 func TestFocusShows(t *testing.T) {
 	for _, name := range []string{"Safelight", "Develop"} {
 		open(t, name).ExpectAccessible(telatest.WithRules("focus-visible"))
+	}
+}
+
+// TestFits is every preview, a section, on a narrow window and with the text at
+// twice its size, the list of sections on a narrow window, and their colors in
+// both schemes: no text is cut or lies over another, and it all reads, as `tela
+// verify` asks.
+func TestFits(t *testing.T) {
+	layout := telatest.WithRules("text-clipped", "text-overlap", "target-overlap")
+	mount(t, kit.Toaster{Children: Preferences{}}, 360, windowH).ExpectAccessible(layout)
+	for _, n := range Previews.Names() {
+		t.Run(n, func(t *testing.T) {
+			mount(t, Previews[n], 360, windowH).ExpectAccessible(layout)
+			mount(t, Previews[n], windowW, windowH, telatest.TextScale(2)).ExpectAccessible(layout)
+			for _, opts := range [][]telatest.Option{nil, {telatest.Dark()}} {
+				mount(t, Previews[n], windowW, windowH, opts...).ExpectAccessible(telatest.WithRules("color-contrast"))
+			}
+		})
+	}
+}
+
+// TestAccentText: the accent as text reads in the dark scheme whatever color
+// is chosen.
+func TestAccentText(t *testing.T) {
+	for _, c := range []tela.Color{tela.Hex("#000000"), tela.Hex("#1a2a6c"), safelight, tela.Hex("#ffffff")} {
+		colors := makeTheme(c).Colors
+		text, bg := colors["accent-text"].Dark, colors["background"].Dark
+		if got := (luminance(text) + 0.05) / (luminance(bg) + 0.05); got < 4.5 {
+			t.Errorf("accent %v: its text %v has a contrast of %.2f:1 on the background", c, text, got)
+		}
 	}
 }
 
@@ -665,9 +695,16 @@ func TestDamage(t *testing.T) {
 	a.Press("ControlOrMeta+s")
 }
 
+// mountPhone opens the window as on a phone: narrow, and pointed at with a
+// finger.
+func mountPhone(t *testing.T) *telatest.App {
+	t.Helper()
+	return mount(t, kit.Toaster{Children: Preferences{}}, 412, 842, telatest.CoarsePointer())
+}
+
 // TestPhoneGolden is the first screen of a phone: the list of sections.
 func TestPhoneGolden(t *testing.T) {
-	a := mount(t, kit.Toaster{Children: Preferences{}}, 412, 842)
+	a := mountPhone(t)
 	a.ExpectAccessible()
 	a.Golden("settings_phone_x1.png")
 }
@@ -675,7 +712,7 @@ func TestPhoneGolden(t *testing.T) {
 // TestPhoneNavigation: on a phone a section is a screen of its own, which
 // its back button and Escape leave, and the save bar is within reach on both.
 func TestPhoneNavigation(t *testing.T) {
-	a := mount(t, kit.Toaster{Children: Preferences{}}, 412, 842)
+	a := mountPhone(t)
 	back := telatest.ByRole("button", "Back to sections")
 	a.ExpectCount(back, 0)
 	a.ExpectCount(save, 0) // nothing to save

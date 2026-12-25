@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"image/color"
 	"math"
 	"strings"
 	"testing"
@@ -388,7 +389,8 @@ func TestTextSelPositionedInline(t *testing.T) {
 		t.Fatalf("no fragment of %s", k)
 		return gfx.Rect{}, 0
 	}
-	want := selectionActiveBg.Premul8()
+	// Chromium's highlight over the span's yellow-200, and over white.
+	want, plain := color.RGBA{51, 100, 185, 255}, color.RGBA{51, 103, 209, 255}
 	for _, k := range []string{"s", "o", "far"} {
 		r, base := frag(k)
 		// 2 px under the baseline, in the middle: no ink ("marked" and
@@ -414,8 +416,8 @@ func TestTextSelPositionedInline(t *testing.T) {
 	// The plain text, for comparison.
 	pl := textAt(t, tr, "a", 2, 0)
 	_, base := frag("s")
-	if got := img.RGBAAt(int(pl.X), int(base+2)); got != want {
-		t.Errorf("under the plain text: %v, want the highlight %v", got, want)
+	if got := img.RGBAAt(int(pl.X), int(base+2)); got != plain {
+		t.Errorf("under the plain text: %v, want the highlight %v", got, plain)
 	}
 }
 

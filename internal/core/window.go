@@ -384,6 +384,7 @@ func (v *winView) setHidden(hidden bool) {
 	}
 	v.hidden = hidden
 	if hidden {
+		v.tree.endLock(true)
 		// A hidden window gets no frames; the one that shows it again is
 		// rasterized in full into a new framebuffer (the backend's copy
 		// of the frame is all a hidden window needs).
@@ -726,6 +727,7 @@ func (t *Tree) openWindow(s *windowSlot) {
 	}
 	ct.trk = t.trk
 	ct.outer = s.el
+	ct.cx.Lang = ct.rootLang()
 	ct.anim.driven = true
 	v := h.newView(win, ct, s, &spec.WindowSpec, wo)
 	v.parent, v.modal = pv, wo.Modal
@@ -762,7 +764,7 @@ func (t *Tree) childConfig(rootClass string, n int) Config {
 		Fonts: t.fonts, Parser: t.parserBase, RootClass: rootClass,
 		Dark: t.env.sysDark, Light: t.env.sysLight, ReducedMotion: t.env.sysReduced, ColorScheme: t.env.scheme,
 		HighContrast: t.env.sysContrast, TextScale: t.env.sysTextScale, IgnoreTextScale: t.env.ignoreText, ThemeTransitions: t.anim.keepFade,
-		AccentColor: t.env.accent.c, HasAccentColor: t.env.accent.ok,
+		AccentColor: t.env.accent.c, HasAccentColor: t.env.accent.ok, accessKeyCues: t.env.sysCues, Pointers: t.env.sysPointers,
 		Dev: t.dev, Log: t.log, Warn: t.warn, DoubleClickInterval: t.in.clicks.Interval,
 		IDPrefix:          t.idPrefix + "w" + strconv.Itoa(n) + "-",
 		ClassicScrollbars: t.scr.classic, InstantScroll: t.scr.instant, NativeMenus: t.nativeMenus,
@@ -771,8 +773,9 @@ func (t *Tree) childConfig(rootClass string, n int) Config {
 	}
 }
 
-// name is the title that the window shows.
-func (v *winView) name() string { return cmp.Or(v.head, v.title) }
+// name is the title that the window shows, as a system takes it: a NUL ends the
+// connection with a Wayland compositor.
+func (v *winView) name() string { return accessString(cmp.Or(v.head, v.title)) }
 
 // updateWindow applies the fields of Window component s that changed
 // since its window opened or was last updated, and builds its content
@@ -910,7 +913,7 @@ func (s *ChildWindowSpec) options(appID string, parent platform.Window) platform
 // child of parent (nil for a top-level window); never modal.
 func (s *WindowSpec) options(appID string, parent platform.Window) platform.WindowOptions {
 	o := platform.WindowOptions{
-		Title:           s.Title,
+		Title:           accessString(s.Title), // winView.name
 		AppID:           appID,
 		Size:            platform.Size{W: s.Width, H: s.Height},
 		MinSize:         platform.Size{W: s.MinWidth, H: s.MinHeight},
@@ -1124,6 +1127,7 @@ func (h *Host) cut(v *winView, press bool, now time.Duration) bool {
 // does when it takes the input away: a pointercancel for the pointers
 // that are pressed, a leave for those inside the window.
 func (t *Tree) cancelPointers(now time.Duration) {
+	t.endLock(true)
 	for _, k := range t.pointerKeys() {
 		ps := t.in.ptrs[k]
 		if ps == nil {

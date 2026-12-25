@@ -97,7 +97,8 @@ type MenubarMenu[K comparable] struct {
 // key needs to be distinct only within its menu (its submenus included). The open menu
 // follows the kit's value rule with Open (a pointer to the key of the
 // open menu; a key no menu has, such as the zero K, means all closed),
-// DefaultOpen and OnOpenChange.
+// DefaultOpen and OnOpenChange, or BindOpen binds it to a Value, where the
+// zero K means all closed.
 //
 // # Native menu bar
 //
@@ -118,9 +119,9 @@ type MenubarMenu[K comparable] struct {
 // icons, the destructive Variant, Inset, KeepOpen, Class, Direction, the
 // classes of the bar, buttons and panels, and the check and radio icons
 // are not shown, a label becomes a disabled item and a group appears without
-// it. Choosing an item does what it does in the drawn menu. Open,
+// it. Choosing an item does what it does in the drawn menu. BindOpen, Open,
 // DefaultOpen and OnOpenChange belong to the drawn bar: the OS owns a
-// native one and none of them is called, and the keyboard navigation
+// native one and none of them is read or called, and the keyboard navigation
 // is the OS's.
 //
 // # The app's menu bar
@@ -197,6 +198,12 @@ type Menubar[K comparable] struct {
 	// dot of a radio item, SubIcon the chevron of a submenu's item.
 	CheckIcon, RadioIcon, SubIcon tela.Icon
 
+	// BindOpen is the open menu and its change in one, in place of Open and
+	// OnOpenChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). It holds the Key of the open menu and the zero
+	// value of K when none is, so no menu may have the zero value as its Key
+	// (start a constant set at iota + 1).
+	BindOpen tela.Binding[K]
 	// Open points to the open menu of a controlled bar; nil leaves it to
 	// the component, which starts with DefaultOpen (nil: all closed).
 	// OnOpenChange is called with the menu that opens (open true) or the one
@@ -244,6 +251,36 @@ func (m Menubar[K]) Build() tela.Node {
 	return drawnMenubar[K]{bar: m, store: store, windowBar: m.AppMenu || m.ActivationKeys || native}
 }
 
+// boundBar returns m with BindOpen turned into the Open and OnOpenChange
+// that the bar works with, as openState does for the other components: the
+// open menu is a key here, and the zero one is none.
+func boundBar[K comparable](m Menubar[K]) Menubar[K] {
+	var none K
+	if m.BindOpen != nil && devMode() {
+		for _, mm := range m.Menus {
+			if mm.Key == none {
+				panic(fmt.Sprintf("kit: Menubar menu %q has the zero value of its key type as its Key, which is how BindOpen says that no menu is open; give every menu another Key (start a constant set at iota + 1)", mm.Label))
+			}
+		}
+	}
+	on := m.OnOpenChange
+	open, set := controlled("Menubar", "BindOpen", "Open", m.BindOpen, m.Open, nil, on != nil)
+	m.Open = open
+	if set != nil {
+		m.OnOpenChange = func(k K, opened bool) {
+			if opened {
+				set(k)
+			} else {
+				set(none)
+			}
+			if on != nil {
+				on(k, opened)
+			}
+		}
+	}
+	return m
+}
+
 // checkMenuRole panics in dev mode when a menu has a Role that is not the
 // role of a menu.
 func checkMenuRole[K comparable](component string, mm MenubarMenu[K]) {
@@ -282,6 +319,7 @@ func (n nativeMenubar[K]) Build() tela.Node {
 	menus := make([]desktop.MenuItem, len(n.menus))
 	for i, mm := range n.menus {
 		k := mm.Key
+		mm.Items = bindItems("Menubar", mm.Items, true)
 		flat := flattenDeep("Menubar", mm.Items)
 		p := menuPanel[K]{items: mm.Items, store: n.store}
 		if onSelect := n.onSelect; onSelect != nil {
@@ -297,6 +335,7 @@ func (n nativeMenubar[K]) Build() tela.Node {
 	}
 	var appItems []desktop.MenuItem
 	if len(n.appItems) > 0 {
+		n.appItems = bindItems("Menubar", n.appItems, true)
 		flat := flattenDeep("Menubar", n.appItems)
 		p := menuPanel[K]{items: n.appItems, store: n.store, onSelect: n.onAppSelect}
 		appItems = nativeItems(n.appItems, n.store, mac, func(item K) { p.choose(flat, item) })
@@ -325,6 +364,7 @@ func (d drawnMenubar[K]) Build() tela.Node {
 			disabled = append(disabled, mm.Key)
 		}
 	}
+	m = boundBar(m)
 	dir, rootDir := useDirection("Menubar", m.Direction)
 	mac := tela.UsePlatformKeys() == "darwin"
 	// The menus' access keys: the window's bar gives every menu one, as

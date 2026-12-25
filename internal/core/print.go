@@ -101,7 +101,8 @@ import (
 // row breaks on it, where it avoids too, and only what does not fit after
 // its top padding goes on). A forced break
 // inside an item breaks the row there even when it fits the page (the
-// other items go on to their ends); a break value before an item's first
+// other items go on to their ends, and the boxes around the row and its
+// stretched items fill the page, as those that go on do); a break value before an item's first
 // child or after its last one (through the paddings and rows around it)
 // is the item's, so a break before or after the row, as CSS propagates it
 // to the container; an item that starts after the page's end keeps its
@@ -191,7 +192,26 @@ import (
 // strip and over the fills, where the page's fragment of that box puts it,
 // as Chromium does: its insets are from the edges of the box's fragments
 // stitched together, and it is as tall as they ask when both are set. One
-// that goes on past the fragment is cut there, and goes on in the next.
+// that goes on past the fragment is cut there, and goes on in the next. So is
+// one in a box split across pages without a row, whose content is a flow of
+// its own (breakAbs): a line that the cut would tear goes to the next
+// fragment, and the box shows bare in the room it leaves. It does not move
+// where the pages break: what is left of it after the last fragment goes on
+// at the top of the pages that follow, over what is there (pageGeom.over), and
+// in pages of its own after the document's. One that sticks out of its
+// containing block is an atom of the flow instead, and kept whole (Chromium
+// cuts it).
+//
+// A box's shadows and outlines, and its filters, cross the page's end
+// (findInks): what one draws below its page shows in the page's room and not
+// on the next page, and what one draws above its own page's top shows at the
+// end of the page before (pageFrag.over), as Chromium stacks the fragments.
+// A box around it that clips its overflow stops the shadows there, not the
+// filters.
+//
+// Where two strips meet inside a device pixel, each covers a part of it and
+// the paper shows between them. The innermost box around the row paints that
+// edge again (seam), when it is opaque and no item paints there.
 // The last page is clipped at the end of its content area, not at the
 // document's end: the ink of its boxes below the end (a shadow, an
 // outline) shows, as in Chromium.
@@ -305,7 +325,8 @@ type PrintPage struct {
 	// [Top, End). The next page starts at or after End, unless the page
 	// ends inside a row whose items break each on its own (parallel
 	// flows): the next page starts where the tallest rest of its items
-	// would start were it to end where the row ends.
+	// would start were it to end where the row ends. Both are the document's
+	// end on a page after it, which shows the rest of an absolute box.
 	Top, End float32
 }
 
@@ -516,6 +537,9 @@ type printState struct {
 	page int
 	cur  *printSlice
 	fx   []int
+	// base is the shift of the document on the page being composed
+	// (pageEmit.base).
+	base float32
 }
 
 // printDecor is a box that the slices of a page draw apart from the
@@ -531,7 +555,9 @@ type printState struct {
 // composer pushes and pops. An item's strip below the row draws them at
 // the row's shift (printSlice.around), and, for a box split across pages,
 // its fragment on the page alone (onPage: pself and pout, for page; the
-// effects of every split box).
+// effects of every split box). ink marks a box (deco too) whose shadow or
+// outline reaches over the edge of a page's part: on the page before and on
+// the one after it is where it is past their edge (printSource.shift).
 type printDecor struct {
 	bx              *Box
 	at, next        int // its subtree in pageGeom.boxes
@@ -543,8 +569,9 @@ type printDecor struct {
 	abs             *printAbs
 	kids            []*printDecor
 	body            *gfx.DisplayList
-	spill           bool
-	y0, y1          float32 // of the box with what is in it (spill)
+	spill, ink      bool
+	clipped         bool    // (ink) by a box around it, whose fragment on each page cuts what it draws there; Chromium does not cut filters
+	y0, y1          float32 // of the box with what is in it (spill, ink)
 }
 
 // printSource is what a part of a page shows of the document, and the fill
@@ -556,15 +583,29 @@ type printDecor struct {
 // from the part to the fill.
 // A box on the page before draws here what it draws past that page's end,
 // up from where the part draws the document (pageTop), and one on the next
-// page what it draws before that page's start, if nothing is between them
-// (next).
+// page what it draws before that page's start, down from it (next).
 type printSource struct {
+	flow       *pageFlow
 	y0, y1     float32
 	end        float32 // of the fill
-	up         float32
+	up, down   float32
 	prev, next bool
 	around     []printAround
 	fills      []printSpill
+}
+
+// shift returns how far from where the part draws the document box d is: not
+// at all when the part shows some of it, and where it is past the edge
+// between the pages when it is on the one before or after; false when the
+// page shows nothing of it.
+func (src *printSource) shift(d *printDecor) (float32, bool) {
+	switch {
+	case d.y1 <= src.y0+printEps:
+		return src.up, src.prev && !d.clipped
+	case d.y0 >= src.y1-printEps:
+		return src.down, src.next && !d.clipped
+	}
+	return 0, true
 }
 
 // printSpill is what a fill paints in box d, a list that it draws dy above
@@ -582,37 +623,35 @@ type printSpill struct {
 // fragments stitched together, where Chromium's resolution of its insets
 // puts it; y is where it is laid out in the document. What it paints is a
 // list of its own (printDecor.body), and so is what each of the positioned
-// boxes in it that it does not paint itself does (printDecor.kids).
+// boxes in it that it does not paint itself does (printDecor.kids). clipped
+// reports that ref, or a box around it, clips its overflow.
 type printAbs struct {
 	ref       *Box
 	st        *stitch
 	y, y0, y1 float32
+	parts     []absPart
+	clipped   bool
 }
 
-// on returns how far page page moves the box from where the page shows
-// ref, and the part of it (in the document, as the page shows ref) that the
-// page's fragment of ref holds; false when it holds none.
-func (a *printAbs) on(page int) (dy, y0, y1 float32, ok bool) {
-	last := len(a.st.parts) - 1
-	for i, part := range a.st.parts {
-		if part.page != page {
-			continue
+// absPart is what page page shows of the box: its content shifted by dy
+// from where it is laid out, between y0 and y1 (in the document, as the page
+// shows ref, shifted by at); from y1 to end the box goes on without content,
+// which starts again on the next page (end is y1 when the content fills the
+// part). past marks a page after the last one that shows ref.
+type absPart struct {
+	page                int
+	at, dy, y0, y1, end float32
+	past                bool
+}
+
+// on returns the part of the box that page page shows, nil for none.
+func (a *printAbs) on(page int) *absPart {
+	for i := range a.parts {
+		if a.parts[i].page == page {
+			return &a.parts[i]
 		}
-		f0 := part.f0 - part.top
-		f1 := f0 + part.fh
-		if i > 0 && a.y1 <= f0+printEps || i < last && a.y0 >= f1-printEps {
-			return 0, 0, 0, false
-		}
-		y0, y1 = -printFar, printFar
-		if i > 0 && a.y0 < f0 {
-			y0 = part.f0
-		}
-		if i < last && a.y1 > f1 {
-			y1 = part.f0 + part.fh
-		}
-		return part.top + a.y0 - a.y, y0, y1, true
 	}
-	return 0, 0, 0, false
+	return nil
 }
 
 // printDecorMark marks the markers of printDecor boxes: the index of the
@@ -788,13 +827,9 @@ func (t *Tree) composeDecor(id uint32) {
 		return
 	}
 	dy, in := float32(0), false
-	if sl := pr.cur; sl != nil {
-		around := d.bx
-		if d.abs != nil {
-			around = d.abs.ref
-		}
+	if sl := pr.cur; sl != nil && d.abs == nil {
 		for _, a := range sl.around {
-			if a.bx == around {
+			if a.bx == d.bx {
 				dy, in = a.dy, true
 				break
 			}
@@ -806,23 +841,44 @@ func (t *Tree) composeDecor(id uint32) {
 	b := t.lay.comp
 	shown := true
 	if d.abs != nil {
-		var ady, y0, y1 float32
-		if ady, y0, y1, shown = d.abs.on(pr.page); pr.cur != nil && pr.cur.band {
-			shown = false // beside the rows a page repeats, not in them
+		part := d.abs.on(pr.page)
+		if sl := pr.cur; sl != nil && part != nil {
+			switch {
+			case sl.band, sl.list == nil && part.past && d.abs.clipped:
+				part = nil // beside the rows a page repeats, not in them; see over
+			case sl.list == nil:
+				dy = part.at - pr.base - sl.dy // (a fill puts it in its place)
+			}
 		}
+		shown = part != nil
 		if kind == markBody {
 			if shown && d.body != nil {
+				show := func(y0, y1 float32, paint func()) {
+					b.PushClipRect(gfx.Rect{X0: -printFar, Y0: y0, X1: printFar, Y1: y1})
+					b.PushTransform(gfx.Translate(0, part.dy))
+					paint()
+					b.PopTransform()
+					b.PopClip()
+				}
 				b.PushTransform(gfx.Translate(0, dy))
-				b.PushClipRect(gfx.Rect{X0: -printFar, Y0: y0, X1: printFar, Y1: y1})
-				b.PushTransform(gfx.Translate(0, ady))
-				b.AppendList(d.body, t.lay.marker)
-				b.PopTransform()
-				b.PopClip()
+				show(part.y0, part.y1, func() { b.AppendList(d.body, t.lay.marker) })
+				if part.end > part.y1 {
+					// The box alone, its bottom edge past the part.
+					show(part.y1, part.end, func() {
+						p := painter{t: t, b: b, scale: float64(t.scale), page: pr.page + 1}
+						u := d.bx.u
+						d.bx.u.Y1 += part.end - part.y0 + u.Height()
+						p.paintSelf(d.bx)
+						d.bx.u = u
+					})
+				}
 				b.PopTransform()
 			}
 			return
 		}
-		dy += ady
+		if shown {
+			dy += part.dy
+		}
 	}
 	if kind == markFX || kind == markClip {
 		pops := pushedClip
@@ -848,6 +904,12 @@ func (t *Tree) composeDecor(id uint32) {
 	}
 	if in && pr.stitch[d.bx] != nil {
 		dl = d.onPage(t, pr.page, outline)
+	}
+	if sl := pr.cur; d.ink && !in && sl != nil && sl.src != nil && sl.src.flow == pr.geom.boxes[d.at].flow {
+		var ok bool
+		if dy, ok = sl.src.shift(d); !ok {
+			return
+		}
 	}
 	if dy != 0 {
 		b.PushTransform(gfx.Translate(0, dy))
@@ -878,15 +940,10 @@ func (t *Tree) composeSpill(d *printDecor, src *printSource) {
 		pr.cur = cur
 	}
 	part := &printSlice{around: src.around, src: src}
-	switch {
-	case d.y1 <= src.y0+printEps:
-		if src.prev {
-			show(&printSlice{}, d.body, src.up, -printFar, printFar)
-		}
-	case d.y0 >= src.y1-printEps:
-		if src.next {
-			show(&printSlice{}, d.body, 0, -printFar, printFar)
-		}
+	switch dy, ok := src.shift(d); {
+	case !ok:
+	case d.y1 <= src.y0+printEps || d.y0 >= src.y1-printEps:
+		show(&printSlice{}, d.body, dy, -printFar, printFar)
 	case d.y0 >= src.y0-printEps && d.y1 <= src.y1+printEps:
 		show(part, d.body, 0, -printFar, printFar)
 	default:
@@ -1039,12 +1096,14 @@ const printEps = 1.0 / 64
 // room below it), the index of the page, and whether it is the last one
 // (whose part of the document is clipped at the end of its content area:
 // the ink below the document's end shows).
-// flow is nil for a document without a scrolling root.
+// flow is nil for a document without a scrolling root. over marks a page
+// after the document's end, which shows the rest of an absolute box
+// (pageGeom.over).
 type pageCut struct {
-	top, end float32
-	flow     *flowCut
-	page     int
-	last     bool
+	top, end   float32
+	flow       *flowCut
+	page       int
+	last, over bool
 }
 
 // pageFrag is a box painted again in a fill, below the part of a flow a
@@ -1056,7 +1115,8 @@ type pageCut struct {
 // its descendants (which are in it), dy the shift of it and of them from
 // where their parent is drawn (the items of a row a page goes on in are
 // shifted each on its own). One with abs is a box placed on its own
-// (printAbs) in the box it is in.
+// (printAbs) in the box it is in; one with over is a box of the next page
+// that draws over the end of this one.
 type pageFrag struct {
 	bx               *Box
 	abs              *printDecor
@@ -1064,6 +1124,7 @@ type pageFrag struct {
 	dy               float32
 	next             int
 	ink              bool
+	over             *printDecor
 }
 
 // printFar is a coordinate beyond any document: what a clip leaves open.
@@ -1122,9 +1183,15 @@ type pageGeom struct {
 	decor  map[*Box]*printDecor
 	decors []*printDecor
 	abs    map[*Box][]*printDecor
+	// over holds, by page, the boxes placed on their own that the page shows
+	// where the box they are placed in has ended.
+	over map[int][]*printDecor
 	// filtered reports that a box has filters, spills that those of one draw
 	// out of it over the edge of a page's part (findSpills).
 	filtered, spills bool
+	// inked reports that a box has a shadow or an outline, inks that those of
+	// one reach over the edge of a page's part.
+	inked, inks bool
 	// ph is the height of a page's content area; below reports, while a page
 	// is cut, that it has something before the part being cut: the items of
 	// a row that starts after the top of its flow's part, or what is after
@@ -1167,9 +1234,12 @@ type pageBox struct {
 // rows is one); bottoms the bottom edges of its boxes (an item's own is
 // the flow it is an item of); marks and inside its break values; rows its
 // rows in order, and gaps where it may break. parts are its parts on the
-// pages, in page order (collectParts).
+// pages, in page order (collectParts). abs marks the flow of an absolutely
+// positioned box inside the box it is placed in: it changes nothing of where
+// the pages break, and breaks where they do (breakAbs).
 type pageFlow struct {
 	item    int
+	abs     bool
 	y0, y1  float32
 	own     []int32
 	atoms   []ySpan
@@ -1196,6 +1266,8 @@ type pageRow struct {
 	x0, x1 []float32
 	byX    []int
 	forced float32
+	inkX   [][2]float32 // the sides of what each item paints (seam)
+	beside []gfx.Rect   // what the boxes outside the row paint over it, from the top (seam)
 }
 
 // gap is an interval between atoms where a page may break.
@@ -1224,7 +1296,8 @@ type flowAt struct {
 // band's end for an item of a row that ends on the page, else the end of
 // the content area); room is the height below the part (the feet are drawn
 // in it), frags the boxes painted again there (fragments). page is the index
-// of the page, prev the part of f on the page before (collectParts).
+// of the page, prev and next the parts of f on the pages before and after
+// (collectParts).
 type flowCut struct {
 	f              *pageFlow
 	top, end, band float32
@@ -1234,7 +1307,7 @@ type flowCut struct {
 	room           float32
 	frags          []pageFrag
 	page           int
-	prev           *flowCut
+	prev, next     *flowCut
 }
 
 // headH returns the height the repeated headers take above the part.
@@ -1282,7 +1355,7 @@ func (t *Tree) pageCuts() []pageCut {
 	for i := len(g.flows) - 1; i >= 0; i-- {
 		f := g.flows[i]
 		f.prepare() // the items' flows before the rows'
-		if f != g.doc {
+		if f != g.doc && !f.abs {
 			g.propagate(f)
 		}
 	}
@@ -1320,6 +1393,11 @@ func (t *Tree) pageCuts() []pageCut {
 	t.pr.geom = g
 	if len(cuts) > 1 {
 		t.pr.stitch = g.stitches()
+		// The pages that only the rest of an absolute box is on.
+		for end := cuts[len(cuts)-1].end; len(g.over[len(cuts)]) > 0; {
+			n := len(cuts)
+			cuts = append(cuts, pageCut{top: end, end: end, flow: &flowCut{f: g.doc, top: end, end: end, page: n}, page: n, over: true})
+		}
 	}
 	return cuts
 }
@@ -1330,6 +1408,7 @@ func (fc *flowCut) collectParts(page int) {
 	f := fc.f
 	if n := len(f.parts); n > 0 {
 		fc.prev = f.parts[n-1]
+		fc.prev.next = fc
 	}
 	fc.page, f.parts = page, append(f.parts, fc)
 	collect := func(rc *rowCut) {
@@ -1366,29 +1445,30 @@ func (g *pageGeom) decorOf(bx *Box, i int) *printDecor {
 }
 
 // findAbs finds the absolutely positioned boxes that the pages place on
-// their own (printAbs): those placed in a box around a broken row. They
-// belong to it, not to the items whose strips they are in.
+// their own (printAbs): those placed in a box that is split across pages or
+// around a broken row. They belong to it, not to the items whose strips they
+// are in.
 func (g *pageGeom) findAbs() {
-	var around map[int32]bool // the boxes around broken rows
+	around := map[int32]bool{} // the boxes around broken rows
 	for _, f := range g.flows {
 		for _, fc := range f.parts {
 			if fc.brk == nil {
 				continue
 			}
 			for _, j := range g.chain(f, fc.brk.row.box) {
-				if around == nil {
-					around = map[int32]bool{}
-				}
 				around[int32(j)] = true
 			}
 		}
 	}
-	if around == nil {
-		return
-	}
 	for i := range g.boxes {
 		b := &g.boxes[i]
-		if b.ref <= 0 || !around[b.ref] || around[int32(i)] || b.apart {
+		if b.ref <= 0 || around[int32(i)] || b.apart {
+			continue
+		}
+		if !around[b.ref] && (!b.flow.abs || !g.splitAt(int(b.ref))) {
+			if b.flow.abs && b.flow.item == i {
+				b.flow.parts = g.boxes[b.ref].flow.parts // it moves with the content
+			}
 			continue
 		}
 		for j := i; j < b.next; j++ {
@@ -1424,11 +1504,27 @@ func (g *pageGeom) findAbs() {
 	}
 }
 
+// splitAt reports whether a page's part of its flow ends inside box i.
+func (g *pageGeom) splitAt(i int) bool {
+	b := &g.boxes[i]
+	parts := b.flow.parts
+	k, _ := slices.BinarySearchFunc(parts, b.y0, func(fc *flowCut, y float32) int {
+		if fc.end > y+printEps {
+			return 1
+		}
+		return -1
+	})
+	return !b.atom && k < len(parts) && parts[k].end < b.y1-printEps
+}
+
 // findSpills finds the boxes with filters that draw out of them (a blur, a
 // drop shadow) over an edge of a part of the pages: their filters apply
 // to the fragment on each page alone (composeSpill). A monolithic box
 // that a page cuts is not one: it is drawn whole, and cut.
 func (g *pageGeom) findSpills() {
+	if g.inked {
+		g.findInks()
+	}
 	if !g.filtered {
 		return
 	}
@@ -1469,6 +1565,69 @@ func (g *pageGeom) findSpills() {
 	}
 }
 
+// findInks finds the boxes whose shadow or outline reaches over the edge of a
+// part of the pages that the box itself does not cross.
+func (g *pageGeom) findInks() {
+	end := g.doc.parts[len(g.doc.parts)-1]
+	for i := 1; i < len(g.boxes); i++ {
+		b := &g.boxes[i]
+		up, down := inkReach(b.bx.pcs)
+		if !(max(up, down) > 0) || b.apart {
+			continue
+		}
+		// The parts that the ink reaches, in order.
+		parts := b.flow.parts
+		k, _ := slices.BinarySearchFunc(parts, b.y0-up, func(fc *flowCut, y float32) int {
+			if fc.end >= y {
+				return 1
+			}
+			return -1
+		})
+		for ; k < len(parts) && parts[k].top <= b.y1+down; k++ {
+			fc := parts[k]
+			if y := fc.top; !(y > fc.f.y0+printEps && y >= b.y1-printEps && y < b.y1+down) {
+				if y = fc.end; fc == end || !(y <= b.y0+printEps && y > b.y0-up || y >= b.y1-printEps && y < b.y1+down) {
+					continue
+				}
+			}
+			d := g.decorOf(b.bx, i)
+			d.deco, d.ink, d.clipped, d.y0, d.y1 = true, true, g.clipped(i), b.y0, b.y1
+			g.inks = true
+			break
+		}
+	}
+}
+
+// clipped reports whether a box around box i, below the root, clips its
+// overflow.
+func (g *pageGeom) clipped(i int) bool {
+	for i = int(g.boxes[i].parent); i > 0; i = int(g.boxes[i].parent) {
+		if clipsOverflow(g.boxes[i].bx.pcs) {
+			return true
+		}
+	}
+	return false
+}
+
+// inkReach returns how far the outer shadows and the outline of a box with
+// style cs reach above and below it.
+func inkReach(cs *style.ComputedStyle) (up, down float32) {
+	if cs.Visibility != style.VisibilityVisible {
+		return 0, 0
+	}
+	for i := range cs.BoxShadows {
+		if sh := &cs.BoxShadows[i]; !sh.Inset {
+			r := sh.Spread + 1.5*max(sh.Blur, 0)
+			up, down = max(up, r-sh.OffsetY), max(down, r+sh.OffsetY)
+		}
+	}
+	if hasOutline(cs) {
+		r := cs.Outline.Offset + cs.Outline.Width
+		up, down = max(up, r), max(down, r)
+	}
+	return up, down
+}
+
 // stitchAbs finds where the pages show box i, one of findAbs, from the
 // parts of the flows on the pages: its insets are from the edges of the
 // fragments of the box it is placed in stitched together (as tall as them
@@ -1476,8 +1635,8 @@ func (g *pageGeom) findSpills() {
 // where it is in the content.
 func (g *pageGeom) stitchAbs(i int) {
 	b := &g.boxes[i]
-	a, r := g.decor[b.bx].abs, &g.boxes[b.ref]
-	st := g.stitchOf(int(b.ref))
+	d, r := g.decor[b.bx], &g.boxes[b.ref]
+	a, st := d.abs, g.stitchOf(int(b.ref))
 	if st == nil {
 		// Whole on the page that breaks the row (a forced break in an
 		// item of a row that fits it).
@@ -1511,9 +1670,86 @@ func (g *pageGeom) stitchAbs(i int) {
 			}
 		}
 	}
-	a.st, a.y, a.y0 = st, b.y0, y
+	a.st, a.y, a.y0, a.clipped = st, b.y0, y, clipsOverflow(r.bx.pcs) || g.clipped(int(b.ref))
 	a.y1 = y + max(b.y1-b.y0+grow, 0)
 	b.bx.u.Y1 = b.y0 + a.y1 - a.y0
+	g.breakAbs(b, d)
+}
+
+// breakAbs finds the parts of box b, whose decor is d, in the fragments of
+// the box it is placed in. Its content breaks where the content of a flow may,
+// as in Chromium: a line that a fragment's end crosses goes on to the next
+// one, and what is left after the last one to the pages that follow, from
+// their top, added to the document's when it has no more (pageCuts).
+func (g *pageGeom) breakAbs(b *pageBox, d *printDecor) {
+	f, a, r := b.flow, d.abs, &g.boxes[b.ref]
+	if !f.abs || a.clipped && slices.ContainsFunc(r.bx.kids, func(k *Box) bool {
+		return k.ls.Display != layout.DisplayNone && k.ls.Position != layout.PositionAbsolute
+	}) {
+		// Cut where it must: it sticks out of its container, or it is clipped
+		// with content in flow, where Chromium cuts it so too.
+		f = &pageFlow{y0: b.y0}
+	} else if d := a.y1 - a.y0 - (b.y1 - b.y0); d != 0 {
+		b.y1, b.c1 = b.y1+d, b.c1+d
+	}
+	f.y1 = b.y0 + a.y1 - a.y0
+	for _, s := range f.atoms {
+		f.y1 = max(f.y1, s.y1) // past a height of its own
+	}
+	f.gaps = f.findGaps()
+	ls := &b.bx.ls // of a height that its content does not change
+	fixed := !ls.Height.IsAuto() || !ls.Inset.Top.IsAuto() && !ls.Inset.Bottom.IsAuto()
+	at, pos, last := b.y0, a.y0, len(a.st.parts)-1
+	var part stitchPart
+	f0, f1, shift := float32(0), float32(0), float32(0)
+	for i := 0; ; i++ {
+		if i <= last {
+			part = a.st.parts[i]
+			f0 = part.f0 - part.top
+			f1 = f0 + part.fh
+			k, _ := slices.BinarySearchFunc(r.flow.parts, part.page, func(fc *flowCut, page int) int { return cmp.Compare(fc.page, page) })
+			shift = r.flow.parts[k].at - r.flow.parts[k].top
+			if i == last {
+				f1 = f0 + g.ph - (part.f0 + shift) // the end of the page
+			}
+		} else {
+			f0, f1 = f1, f1+g.ph
+			part, shift = stitchPart{page: part.page + 1, top: -f0}, 0 // from its top
+		}
+		if !(f1 > f0) && i > last {
+			return // float precision, far down
+		}
+		if pos >= f1-printEps {
+			continue
+		}
+		p := absPart{page: part.page, at: shift, dy: part.top + pos - at, y0: -printFar, y1: printFar, end: printFar, past: i > last}
+		if at > b.y0 {
+			p.y0 = part.top + pos
+		}
+		end := f.y1
+		if len(f.atoms) > 0 {
+			if fc, next, _, _ := g.cutIn(f, flowAt{y: at}, f1-pos, false); next != nil {
+				p.y1, p.end, end = part.top+pos+fc.end-at, part.top+f1, next.y
+			}
+		} else if f.y1-at > f1-pos+printEps {
+			end = at + f1 - pos
+			p.y1, p.end = part.top+f1, part.top+f1
+		}
+		if fixed {
+			p.end = min(p.end, part.top+a.y1)
+		}
+		a.parts = append(a.parts, p)
+		if i >= last {
+			if g.over == nil {
+				g.over = map[int][]*printDecor{}
+			}
+			g.over[p.page] = append(g.over[p.page], d)
+		}
+		if !(end < f.y1-printEps) {
+			return
+		}
+		at, pos = end, f1
+	}
 }
 
 // findDecors adds to g.decor the boxes drawn apart from the document's
@@ -1672,7 +1908,9 @@ func (g *pageGeom) cutRests(f *pageFlow, a flowAt, room float32) (*flowCut, *flo
 		ok, avoided, more = ok && iok, avoided || iav, more || next != nil
 		band = max(band, sub.headH()+sub.end-sub.top)
 	}
-	if !more {
+	if more {
+		g.stretchRow(rc, nexts)
+	} else {
 		was := g.below
 		g.below = was || band > printEps
 		pc, next, pok, pav := g.cutIn(f, flowAt{y: row.y1}, room-band, true)
@@ -1851,6 +2089,9 @@ func (g *pageGeom) cutRow(f *pageFlow, row *pageRow, top, limit float32) flowBre
 		rc.items[k], nexts[k] = sub, next
 		more = more || next != nil
 	}
+	if more {
+		g.stretchRow(rc, nexts)
+	}
 	b.avoided = b.avoided || f.avoidsAt(limit, limit)
 	if more {
 		b.next = &flowAt{row: row, items: nexts}
@@ -1858,6 +2099,20 @@ func (g *pageGeom) cutRow(f *pageFlow, row *pageRow, top, limit float32) flowBre
 		b.next = &flowAt{y: row.y1}
 	}
 	return b
+}
+
+// stretchRow makes the items of rc that end on a page the row goes on past
+// (a forced break in another item breaks it before its end) go on with it
+// when they are stretched to the row's height, without content (placeRow).
+func (g *pageGeom) stretchRow(rc *rowCut, nexts []*flowAt) {
+	for k, sub := range rc.items {
+		if sub == nil || nexts[k] != nil || sub.brk != nil || !g.stretched(rc.row, k) {
+			continue
+		}
+		if c := g.boxes[rc.row.items[k].item].c1; sub.end > c-printEps && c >= sub.top {
+			sub.end, nexts[k] = c, &flowAt{y: c}
+		}
+	}
 }
 
 // rowGroups finds the tables' header and footer row groups that pagination
@@ -2047,6 +2302,7 @@ func (t *Tree) pageWalk(g *pageGeom, bx *Box, doc *scroller, f, up *pageFlow, pa
 	root := bx == t.rootBox
 	cs, r := bx.cs, bx.u
 	g.filtered = g.filtered || !bx.pcs.Filter.IsEmpty()
+	g.inked = g.inked || len(bx.pcs.BoxShadows) > 0 || hasOutline(bx.pcs)
 	l := bx.ld.Layout()
 	c := contentRect(r, l)
 	at := len(g.boxes)
@@ -2067,18 +2323,20 @@ func (t *Tree) pageWalk(g *pageGeom, bx *Box, doc *scroller, f, up *pageFlow, pa
 		if ge := rowGroupOf(bx); ge != nil {
 			g.addGroup(ge, bx, edges, parent)
 		}
-		edges.bottoms = append(edges.bottoms, r.Y1)
-		if cs.BreakBefore != style.BreakAuto {
-			edges.marks = append(edges.marks, breakMark{y: r.Y0, b: cs.BreakBefore})
-		}
-		if cs.BreakAfter != style.BreakAuto {
-			edges.marks = append(edges.marks, breakMark{y: r.Y1, b: cs.BreakAfter, after: true})
+		if up == nil || !f.abs { // (an absolute box has none in the flow around it)
+			edges.bottoms = append(edges.bottoms, r.Y1)
+			if cs.BreakBefore != style.BreakAuto {
+				edges.marks = append(edges.marks, breakMark{y: r.Y0, b: cs.BreakBefore})
+			}
+			if cs.BreakAfter != style.BreakAuto {
+				edges.marks = append(edges.marks, breakMark{y: r.Y1, b: cs.BreakAfter, after: true})
+			}
 		}
 		if cs.BreakInside == style.BreakAvoid && r.Y1 > r.Y0 {
 			f.inside = append(f.inside, ySpan{r.Y0, r.Y1})
 		}
 		if bx.mode == modeImage || bx.mode == modeField || bx.scr != nil && bx.scr.chunked ||
-			!bx.pcs.Transform.IsIdentity() || bx.mode == modeContainer && len(bx.kids) == 0 {
+			!bx.pcs.Transform.IsIdentity() || bx.mode == modeContainer && len(bx.kids) == 0 && !(up != nil && f.abs) {
 			// Replaced content, a scroll container that prints what it
 			// shows, a transformed box, an empty box (a rule, a bar, a
 			// swatch): monolithic.
@@ -2112,7 +2370,10 @@ func (t *Tree) pageWalk(g *pageGeom, bx *Box, doc *scroller, f, up *pageFlow, pa
 		}
 		return at
 	}
-	rows := t.pageRows(bx, doc)
+	var rows []*pageRow
+	if !f.abs { // (such a flow has no parallel ones)
+		rows = t.pageRows(bx, doc)
+	}
 	var kids []ySpan
 	last, kidEnd := c.Y0, c.Y0
 	for ki, k := range bx.kids {
@@ -2127,6 +2388,10 @@ func (t *Tree) pageWalk(g *pageGeom, bx *Box, doc *scroller, f, up *pageFlow, pa
 		} else if k.ls.Position == layout.PositionAbsolute {
 			ref = g.absRef(k, at)
 			kf = g.boxes[ref].flow
+			if r := &g.boxes[ref]; ref > 0 && k.u.Y0 >= r.y0-printEps && k.u.Y1 <= r.y1+printEps {
+				kf, kup = g.newFlow(k.u.Y0, k.u.Y1), kf
+				kf.abs = true
+			}
 		}
 		if i := t.pageWalk(g, k, doc, kf, kup, at); i >= 0 {
 			kb := &g.boxes[i]
@@ -2450,7 +2715,7 @@ func (g *pageGeom) place(fc *flowCut, at, bottom float32, last bool) {
 	end := at + fc.end - fc.top
 	fc.room = bottom - end
 	if !last {
-		fc.frags = g.fragments(fc.f, fc.end, fc.room)
+		fc.frags = g.fragments(fc, fc.end, fc.room)
 	}
 }
 
@@ -2466,11 +2731,15 @@ func (g *pageGeom) placeRow(rc *rowCut, top, bottom float32, ends bool) {
 		}
 		g.place(sub, top, bottom, false)
 		it := rc.row.items[k]
-		if !ends || sub.end < it.y1-printEps || !g.stretched(rc.row, k) {
+		b := &g.boxes[it.item]
+		if !g.stretched(rc.row, k) || sub.brk != nil || ends && sub.end < it.y1-printEps || !ends && !(sub.end > b.c1-printEps && it.y1 <= b.c1+rc.row.y1-rc.row.y0) {
 			continue
 		}
-		if ext := bottom - (sub.at + it.y1 - sub.top); ext > printEps {
-			b := &g.boxes[it.item]
+		ext := bottom - (sub.at + it.y1 - sub.top)
+		if !ends {
+			ext += it.y1 - it.y0 // its bottom edge is on the next page
+		}
+		if ext > printEps {
 			sub.end = max(min(b.c1, it.y1), sub.top)
 			sub.room = bottom - (sub.at + sub.end - sub.top)
 			sub.frags = []pageFrag{{bx: b.bx, grow: sub.room, move: ext, clip: printFar}}
@@ -2503,10 +2772,11 @@ func (g *pageGeom) stretched(row *pageRow, k int) bool {
 // and the boxes that end on the page whose ink reaches below y (inkFrags).
 // Monolithic boxes, cut only by a hard cut, are not split.
 // perf: linear in the children of the boxes split at y, once per page.
-func (g *pageGeom) fragments(f *pageFlow, y, room float32) []pageFrag {
+func (g *pageGeom) fragments(fc *flowCut, y, room float32) []pageFrag {
 	if !(room > printEps) || len(g.boxes) == 0 {
 		return nil
 	}
+	f := fc.f
 	var out []pageFrag
 	var visit func(j int)
 	kids := func(i int) {
@@ -2518,6 +2788,10 @@ func (g *pageGeom) fragments(f *pageFlow, y, room float32) []pageFrag {
 		b := &g.boxes[j]
 		if b.y1 <= y+printEps {
 			out = g.inkFrags(out, j, y)
+			return
+		}
+		if n := fc.next; n != nil && b.y0 >= y-printEps {
+			out = g.nextFrags(out, j, n)
 			return
 		}
 		if b.flow != f || b.atom || b.apart || !b.spans(y) {
@@ -2534,7 +2808,7 @@ func (g *pageGeom) fragments(f *pageFlow, y, room float32) []pageFrag {
 		at := len(out)
 		out = append(out, fr)
 		kids(j)
-		out = absFrags(out, g.abs[b.bx])
+		out = absFrags(out, g.abs[b.bx]...)
 		out[at].next = len(out)
 	}
 	if f == g.doc {
@@ -2568,12 +2842,34 @@ func (g *pageGeom) inkFrags(out []pageFrag, j int, y float32) []pageFrag {
 	return out
 }
 
+// nextFrags appends to out the boxes in box j, which starts on or after part n
+// of the next page, that draw out of it, over the end of the page before it:
+// markers (fillList), as the part draws them.
+func (g *pageGeom) nextFrags(out []pageFrag, j int, n *flowCut) []pageFrag {
+	b := &g.boxes[j]
+	if b.apart || b.flow != n.f || !(min(b.y0, b.bx.ink.Y0)-b.spill < n.top) {
+		return out
+	}
+	if d := g.decor[b.bx]; d != nil && (d.spill || d.ink && !d.clipped) {
+		out = append(out, pageFrag{next: len(out) + 1, over: d})
+		if d.spill {
+			return out // all that is in it
+		}
+	}
+	if !b.atom {
+		for k := j + 1; k < b.next; k = g.boxes[k].next {
+			out = g.nextFrags(out, k, n)
+		}
+	}
+	return out
+}
+
 // absFrags appends to out the boxes ds, placed on their own (printAbs) in
 // the box whose fragment a fill paints, each with those in it.
-func absFrags(out []pageFrag, ds []*printDecor) []pageFrag {
+func absFrags(out []pageFrag, ds ...*printDecor) []pageFrag {
 	for _, d := range ds {
 		at := len(out)
-		out = absFrags(append(out, pageFrag{abs: d}), d.kids)
+		out = absFrags(append(out, pageFrag{abs: d}), d.kids...)
 		out[at].next = len(out)
 	}
 	return out
@@ -2599,12 +2895,12 @@ func (g *pageGeom) chain(f *pageFlow, j int) []int {
 // document y plus base), levels the rows the part being collected is an
 // item of, outermost first.
 type pageEmit struct {
-	t                  *Tree
-	g                  *pageGeom
-	c                  *pageCut
-	base               float32
-	parts, fill, bands []printSlice
-	levels             []emitLevel
+	t                         *Tree
+	g                         *pageGeom
+	c                         *pageCut
+	base                      float32
+	parts, fill, seams, bands []printSlice
+	levels                    []emitLevel
 }
 
 // emitLevel is a row a part is in: the flow of the row, the shift of its
@@ -2619,17 +2915,22 @@ type emitLevel struct {
 // pageParts returns the slices of the document page c shows (see
 // "Painting" at the top of print.go): the parts of its flows, each the
 // document's chunks clipped and shifted, the fills below them, each a list
-// (fillList), and the bands of the headers and footers they repeat, drawn
-// over the fills: first with the fills, rest without them, never nil.
+// (fillList), the edges between strips (seam), and the bands of the headers
+// and footers they repeat, drawn over the fills: first with the fills, rest
+// without them, never nil.
 func (t *Tree) pageParts(c *pageCut) (first, rest []printSlice) {
 	if c.flow == nil {
 		return []printSlice{}, []printSlice{}
 	}
 	e := pageEmit{t: t, g: t.pr.geom, c: c, base: c.flow.at - c.top}
-	e.flow(c.flow, t.pr.x0, t.pr.x1, pageTop{y: -printFar})
+	t.pr.base = e.base
+	if !c.over {
+		e.flow(c.flow, t.pr.x0, t.pr.x1, pageTop{y: -printFar})
+	}
+	e.over()
 	rest = append(append([]printSlice{}, e.parts...), e.bands...)
-	if first = rest; len(e.fill) > 0 {
-		first = slices.Concat(e.parts, e.fill, e.bands)
+	if first = rest; len(e.fill)+len(e.seams) > 0 {
+		first = slices.Concat(e.parts, e.fill, e.seams, e.bands)
 	}
 	return first, rest
 }
@@ -2647,12 +2948,16 @@ func (e *pageEmit) flow(fc *flowCut, x0, x1 float32, from pageTop) {
 			from.prev, from.dy = true, p.at-p.top-e.t.viewport.H
 		}
 	}
+	if len(fc.heads) > 0 && len(e.levels) > 0 {
+		// The boxes around the row, beside the headers.
+		e.fills(nil, x0, x1, at-fc.headH(), at, 0, nil)
+	}
 	e.band(fc.heads, x0, x1, at-fc.headH(), dy)
 	e.band(fc.feet, x0, x1, at+fc.end-fc.top, dy)
 	if rc := fc.cont; rc != nil {
 		end, move := at+fc.band, float32(0)
 		if rc == fc.brk {
-			end, move = fc.bottom, fc.room
+			end, move = fc.bottom, fc.fillMove(rc.row)
 		}
 		e.row(fc, rc, x0, x1, at, end, dy, move, from)
 		if rc == fc.brk {
@@ -2663,25 +2968,54 @@ func (e *pageEmit) flow(fc *flowCut, x0, x1 float32, from pageTop) {
 	end := at + fc.end - fc.top
 	if rc := fc.brk; rc != nil {
 		top := at + max(rc.row.y0, fc.top) - fc.top
-		e.chunk(x0, x1, y, top, dy, e.source(from, fc.bottom, fc.bottom, dy))
-		e.row(fc, rc, x0, x1, top, fc.bottom, dy, fc.room, from)
+		e.chunk(x0, x1, y, top, dy, e.source(fc.f, from, fc.bottom, fc.bottom, dy))
+		e.row(fc, rc, x0, x1, top, fc.bottom, dy, fc.fillMove(rc.row), from)
 		return
 	}
 	if fc == e.c.flow && e.c.last {
 		// Nothing of the document is below its end but the ink of its
 		// boxes (shadows, outlines), which the last page shows down to
 		// the end of its content area, as Chromium prints it.
-		e.chunk(x0, x1, y, max(end, e.t.viewport.H), dy, e.source(from, printFar, printFar, dy))
+		e.chunk(x0, x1, y, max(end, e.t.viewport.H), dy, e.source(fc.f, from, printFar, printFar, dy))
 		return
 	}
-	src := e.source(from, end, fc.bottom, dy)
+	src := e.source(fc.f, from, end, fc.bottom, dy)
 	if src != nil {
-		src.next = fc.room <= printEps
+		if n := fc.next; n != nil {
+			src.next, src.down = true, e.t.viewport.H+n.at-n.top-dy
+		}
 	}
 	e.chunk(x0, x1, y, end, dy, src)
-	if len(fc.frags) > 0 || len(e.levels) > 0 {
+	if len(fc.frags) > 0 || len(e.levels) > 0 || len(e.g.over[e.c.page]) > 0 {
 		e.fills(fc, x0, x1, end, fc.bottom, dy, src)
 	}
+}
+
+// over adds the slice of the boxes placed on their own that go on after the
+// box they are placed in, over the whole page: those that a box around it
+// would clip in the document's list, though it has no fragment here (Chromium
+// does not clip them), and all of them on a page of theirs alone.
+func (e *pageEmit) over() {
+	var frags []pageFrag
+	for _, d := range e.g.over[e.c.page] {
+		if e.c.over || d.abs.clipped && d.abs.on(e.c.page).past {
+			frags = absFrags(frags, d)
+		}
+	}
+	if len(frags) > 0 {
+		clip := gfx.Rect{X0: e.t.pr.x0, X1: e.t.pr.x1, Y1: e.g.ph}
+		e.fill = append(e.fill, printSlice{clip: clip, dy: -e.base, list: e.t.fillList(e.c.page, frags, nil, 0)})
+	}
+}
+
+// fillMove returns how far down the bottom edges of the boxes around row,
+// which the page breaks inside of, are in its fills: past the end of the
+// page, also when a forced break in an item breaks a row that ends before it.
+func (fc *flowCut) fillMove(row *pageRow) float32 {
+	if row.y1 > fc.end+printEps {
+		return fc.room
+	}
+	return fc.room + fc.end - max(row.y0, fc.top)
 }
 
 // pageTop is where a page starts to show a flow, y (far above when it
@@ -2693,12 +3027,13 @@ type pageTop struct {
 }
 
 // source returns what the page shows of the document, shifted by dy, down
-// to y1, with a fill down to end; nil when no filter needs it.
-func (e *pageEmit) source(from pageTop, y1, end, dy float32) *printSource {
-	if !e.g.spills {
+// to y1, with a fill down to end, in flow f; nil when no filter, shadow or
+// outline needs it.
+func (e *pageEmit) source(f *pageFlow, from pageTop, y1, end, dy float32) *printSource {
+	if !e.g.spills && !e.g.inks {
 		return nil
 	}
-	return &printSource{y0: from.y - dy, y1: y1 - dy, end: end - dy, prev: from.prev, up: from.dy - dy, around: e.around(dy)}
+	return &printSource{flow: f, y0: from.y - dy, y1: y1 - dy, end: end - dy, prev: from.prev, up: from.dy - dy, around: e.around(dy)}
 }
 
 // snapX rounds x to a whole pixel of the paper.
@@ -2713,9 +3048,7 @@ func (pr *printState) snapX(x float32) float32 {
 // page is the fill of the boxes around it. The edges between strips are on
 // whole pixels of the paper: two anti-aliased clips that meet inside a
 // pixel would let the paper show through the boxes around the row, a seam
-// that Chromium, which paints them once, does not have.
-// (At a resolution where an edge is inside a pixel again, 150 dpi, the
-// seam is back.)
+// that Chromium, which paints them once, does not have (seam).
 func (e *pageEmit) row(fc *flowCut, rc *rowCut, x0, x1, top, bottom, dy, move float32, from pageTop) {
 	e.levels = append(e.levels, emitLevel{f: fc.f, row: rc.row, dy: dy, move: move})
 	r, sx0 := rc.row, x0
@@ -2727,11 +3060,121 @@ func (e *pageEmit) row(fc *flowCut, rc *rowCut, x0, x1, top, bottom, dy, move fl
 		if sub := rc.items[k]; sub != nil {
 			e.flow(sub, sx0, sx1, from)
 		} else {
-			e.fills(nil, sx0, sx1, top, bottom, 0, e.source(pageTop{y: top}, top, bottom, 0))
+			e.fills(nil, sx0, sx1, top, bottom, 0, e.source(nil, pageTop{y: top}, top, bottom, 0))
+		}
+		if n < len(r.byX)-1 {
+			e.seam(r, k, r.byX[n+1], sx1, top, bottom)
 		}
 		sx0 = sx1
 	}
 	e.levels = e.levels[:len(e.levels)-1]
+}
+
+// seam paints the boxes around the rows again over the edge between the
+// strips of items k and l of r, at x from top down to bottom: the edge is on a
+// whole pixel of the paper at 96 dpi (snapX), but at another resolution two
+// anti-aliased clips meet inside a pixel, and the paper would show through
+// the boxes. Only where nothing else is painted, between the items and beside
+// what the boxes outside the row paint, and when the innermost box that paints
+// something is opaque: a translucent one would be darker there.
+func (e *pageEmit) seam(r *pageRow, k, l int, x, top, bottom float32) {
+	g := e.g
+	if r.inkX == nil {
+		for _, it := range r.items {
+			x0, x1 := paintedX(g.boxes[it.item].bx)
+			r.inkX = append(r.inkX, [2]float32{x0, x1})
+		}
+		r.beside = g.inkBeside(r)
+	}
+	x0, x1 := max(x-1.5, r.inkX[k][1]), min(x+1.5, r.inkX[l][0])
+	if !(x0 < x && x < x1 && bottom > top) {
+		return
+	}
+	frags, base := e.aroundFrags()
+	for i := len(frags) - 1; i >= 0; i-- {
+		bx := frags[i].bx
+		if len(g.abs[bx]) > 0 {
+			return
+		}
+		if !decorated(bx.pcs) {
+			continue
+		}
+		if bx.u.X0 > x0 || bx.u.X1 < x1 || !opaque(g.boxes[r.box].bx, bx) {
+			return
+		}
+		dy := float32(0)
+		for _, fr := range frags[:i] {
+			dy += fr.dy
+		}
+		frags = frags[i:]
+		frags[0].dy += dy
+		for j := range frags {
+			frags[j].next = len(frags)
+		}
+		list, shift := e.t.fillList(e.c.page, frags, nil, 0), e.levels[len(e.levels)-1].dy
+		add := func(y0, y1 float32) {
+			if y1 > y0 {
+				e.seams = append(e.seams, printSlice{clip: gfx.Rect{X0: x0, Y0: y0, X1: x1, Y1: y1}, dy: base - e.base, list: list})
+			}
+		}
+		for _, o := range r.beside {
+			if o.X0 < x1 && o.X1 > x0 {
+				add(top, min(o.Y0+shift, bottom))
+				top = max(top, o.Y1+shift)
+			}
+		}
+		add(top, bottom)
+		return
+	}
+}
+
+// inkBeside returns what the boxes outside r paint where it is: the other
+// children of its container and of the boxes around it.
+func (g *pageGeom) inkBeside(r *pageRow) []gfx.Rect {
+	var out []gfx.Rect
+	var in *Box
+	for i := r.box; i >= 0; i = int(g.boxes[i].parent) {
+		bx := g.boxes[i].bx
+		for _, k := range bx.kids {
+			if k == in || k.pcs == nil || k.ink.Y0 >= r.y1 || k.ink.Y1 <= r.y0 ||
+				in == nil && slices.ContainsFunc(r.items, func(it *pageFlow) bool { return g.boxes[it.item].bx == k }) {
+				continue
+			}
+			out = append(out, k.ink)
+		}
+		in = bx
+	}
+	slices.SortFunc(out, func(a, b gfx.Rect) int { return cmp.Compare(a.Y0, b.Y0) })
+	return out
+}
+
+// paintedX returns the sides of what bx and the boxes in it paint.
+func paintedX(bx *Box) (x0, x1 float32) {
+	if bx.mode != modeContainer || bx.scr != nil || decorated(bx.pcs) || stacking(bx) {
+		return bx.ink.X0 + 1, bx.ink.X1 - 1 // (an ink rect is a pixel larger)
+	}
+	x0, x1 = printFar, -printFar
+	for _, k := range bx.kids {
+		if k.ls.Display != layout.DisplayNone && k.pcs != nil {
+			a, b := paintedX(k)
+			x0, x1 = min(x0, a), max(x1, b)
+		}
+	}
+	return x0, x1
+}
+
+// opaque reports whether bx covers what is below it: it has an opaque
+// background, and nothing around in, a box in it, has an effect.
+func opaque(in, bx *Box) bool {
+	if cs := bx.pcs; cs.BackgroundColor.A < 1 || cs.BackgroundClip != style.BackgroundBorderBox || cs.Visibility != style.VisibilityVisible {
+		return false
+	}
+	for ; in != nil && in.pcs != nil; in = in.parent {
+		if cs := in.pcs; cs.Opacity < 1 || !cs.Filter.IsEmpty() || cs.MixBlendMode != gfx.SrcOver || !cs.ClipPath.IsNone() || !cs.Mask.IsNone() || !cs.Transform.IsIdentity() {
+			return false
+		}
+	}
+	return true
 }
 
 // band adds bands, stacked from page y y in the strip [x0, x1]: each the
@@ -2768,12 +3211,33 @@ func (e *pageEmit) around(dy float32) []printAround {
 	var out []printAround
 	for _, l := range e.levels {
 		for _, j := range e.g.chain(l.f, l.row.box) {
-			if bx := e.g.boxes[j].bx; e.g.decor[bx] != nil || e.g.abs[bx] != nil {
+			if bx := e.g.boxes[j].bx; e.g.decor[bx] != nil {
 				out = append(out, printAround{bx: bx, dy: l.dy - dy})
 			}
 		}
 	}
 	return out
+}
+
+// aroundFrags returns the boxes around the rows that the part being collected
+// is in, from the outermost, as fills and seam paint them, and the shift of
+// the first one.
+func (e *pageEmit) aroundFrags() (frags []pageFrag, base float32) {
+	if len(e.levels) == 0 {
+		return nil, 0
+	}
+	base = e.levels[0].dy
+	prev := base
+	for _, l := range e.levels {
+		for n, j := range e.g.chain(l.f, l.row.box) {
+			fr := pageFrag{bx: e.g.boxes[j].bx, move: l.move, clip: printFar}
+			if n == 0 {
+				fr.dy, prev = l.dy-prev, l.dy
+			}
+			frags = append(frags, fr)
+		}
+	}
+	return frags, base
 }
 
 // fills adds the fill of [y0, y1) of the page in the strip [x0, x1] below
@@ -2786,20 +3250,13 @@ func (e *pageEmit) fills(fc *flowCut, x0, x1, y0, y1, dy float32, src *printSour
 	if !(y1 > y0+printEps) || !(x1 > x0) {
 		return
 	}
-	var frags []pageFrag
-	base := dy
-	if len(e.levels) > 0 {
-		base = e.levels[0].dy
+	frags, base := e.aroundFrags()
+	if len(frags) == 0 {
+		base = dy
 	}
 	prev := base
-	for _, l := range e.levels {
-		for n, j := range e.g.chain(l.f, l.row.box) {
-			fr := pageFrag{bx: e.g.boxes[j].bx, move: l.move, clip: printFar}
-			if n == 0 {
-				fr.dy, prev = l.dy-prev, l.dy
-			}
-			frags = append(frags, fr)
-		}
+	for _, fr := range frags {
+		prev += fr.dy
 	}
 	around := len(frags)
 	if fc != nil {
@@ -2813,12 +3270,21 @@ func (e *pageEmit) fills(fc *flowCut, x0, x1, y0, y1, dy float32, src *printSour
 			i = fc.frags[i].next
 		}
 	}
+	for i := around - 1; i >= 0; i-- {
+		frags = absFrags(frags, e.g.abs[frags[i].bx]...)
+		frags[i].next = len(frags)
+	}
+	for _, d := range e.g.over[e.c.page] {
+		// Below the end of the box it is placed in.
+		if d.abs.clipped || slices.ContainsFunc(frags, func(f pageFrag) bool { return f.abs == d }) {
+			continue
+		}
+		at := len(frags)
+		frags = absFrags(frags, d)
+		frags[at].dy = d.abs.on(e.c.page).at - base
+	}
 	if len(frags) == 0 {
 		return
-	}
-	for i := around - 1; i >= 0; i-- {
-		frags = absFrags(frags, e.g.abs[frags[i].bx])
-		frags[i].next = len(frags)
 	}
 	e.fill = append(e.fill, printSlice{clip: gfx.Rect{X0: x0, Y0: y0, X1: x1, Y1: y1}, dy: base - e.base, list: e.t.fillList(e.c.page, frags, src, dy-base), src: src})
 }
@@ -2834,8 +3300,25 @@ func (t *Tree) fillList(page int, frags []pageFrag, src *printSource, dy float32
 	var paint func(i int) int
 	paint = func(i int) int {
 		f := &frags[i]
+		if d := f.over; d != nil {
+			// Where the part would draw it (printSource.shift).
+			p.b.PushTransform(gfx.Translate(0, dy-f.dy))
+			if d.spill {
+				pops := p.pushEffects(d.bx)
+				p.b.Marker(d.id + markBody)
+				p.popEffects(pops)
+			} else {
+				p.b.Marker(d.id + markSelf)
+				p.b.Marker(d.id + markOutline)
+			}
+			p.b.PopTransform()
+			return f.next
+		}
 		if d := f.abs; d != nil {
 			// Placed where the fragment of the box it is in is on the page.
+			if f.dy != 0 {
+				p.b.PushTransform(gfx.Translate(0, f.dy))
+			}
 			p.b.Marker(d.id + markBody)
 			if j := i + 1; j < f.next {
 				if d.oclip {
@@ -2847,6 +3330,9 @@ func (t *Tree) fillList(page int, frags []pageFrag, src *printSource, dy float32
 				if d.oclip {
 					p.b.BracketMarker(printDecorMark + markClose)
 				}
+			}
+			if f.dy != 0 {
+				p.b.PopTransform()
 			}
 			return f.next
 		}
@@ -3013,10 +3499,12 @@ func (g *pageGeom) stitchOf(i int) *stitch {
 				break
 			}
 		}
+		if rc := fc.brk; rc != nil && i <= rc.row.box && rc.row.box < b.next && b.y1 <= fc.end+printEps {
+			h = fc.end - f0 + fc.room // a forced break in a row that ends on the page
+		} else if st == nil && b.y1 <= fc.end+printEps {
+			return nil // whole on its page
+		}
 		if st == nil {
-			if b.y1 <= fc.end+printEps {
-				return nil // whole on its page
-			}
 			st = &stitch{bx: b.bx}
 		}
 		st.parts = append(st.parts, stitchPart{page: fc.page, y0: max(y0, prev), y1: y1, top: f0 - st.h, f0: f0, fh: h})

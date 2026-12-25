@@ -142,7 +142,7 @@ type item[W Window] struct {
 	fn        func()
 	configure bool
 	restate   bool
-	extracted bool // taken by Extract while its pass runs: skipped
+	extracted bool // taken by ExtractPointer while its pass runs: skipped
 }
 
 // Loop is the shared event delivery and frame pacing state of one backend.
@@ -157,7 +157,7 @@ type Loop[W Window] struct {
 	queue      []item[W]
 	delivering bool // a Deliver pass is running (re-entrancy guard)
 	// inflight are the items of the running pass not delivered yet
-	// (Extract reaches them too).
+	// (ExtractPointer reaches them too).
 	inflight []item[W]
 }
 
@@ -257,7 +257,7 @@ func (l *Loop[W]) Enqueue(w W, e platform.Event) {
 // QueuePointer queues e for w like Enqueue, coalescing consecutive motion:
 // a PointerMove that follows a queued PointerMove of the same pointer and
 // window, with the same buttons and modifiers and with nothing but moves
-// between, replaces it in place.
+// between, replaces it in place, with the Motion of both.
 func (l *Loop[W]) QueuePointer(w W, e platform.PointerEvent) {
 	// Fingers that move together take turns.
 	for i := len(l.queue) - 1; i >= 0 && e.Action == platform.PointerMove; i-- {
@@ -270,6 +270,8 @@ func (l *Loop[W]) QueuePointer(w W, e platform.PointerEvent) {
 			if prev.Buttons != e.Buttons || prev.Mods != e.Mods {
 				break
 			}
+			e.Motion.X += prev.Motion.X
+			e.Motion.Y += prev.Motion.Y
 			last.ev = e
 			return
 		}
@@ -353,15 +355,15 @@ func (l *Loop[W]) Post(fn func()) {
 	l.queue = append(l.queue, item[W]{fn: fn})
 }
 
-// Extract removes the queued events of w for which match returns true and
-// returns them in queue order (coalesced configures and states and
-// callbacks stay). The headless backend uses it when its simulated OS
-// takes a pointer sequence whose rest the test already injected (a drag
-// started while a release is queued).
-func (l *Loop[W]) Extract(w W, match func(platform.Event) bool) []platform.Event {
+// ExtractPointer removes the queued pointer events of w that are of one
+// pointer, the mouse or a finger, and returns them in queue order: a drag
+// takes the rest of the sequence it started from, and the other pointers keep
+// theirs.
+func (l *Loop[W]) ExtractPointer(w W, kind platform.PointerKind, id platform.PointerID) []platform.Event {
 	var out []platform.Event
 	take := func(it *item[W]) bool {
-		if it.extracted || it.w != w || it.fn != nil || it.configure || it.restate || !match(it.ev) {
+		e, ok := it.ev.(platform.PointerEvent)
+		if !ok || it.extracted || it.w != w || it.fn != nil || e.Kind != kind || e.ID != id {
 			return false
 		}
 		out = append(out, it.ev)

@@ -94,6 +94,9 @@ func wndProc(hwnd, msg, wparam, lparam uintptr) (ret uintptr) {
 		return b.message(hwnd, uint32(msg), wparam, lparam)
 	}
 	ret = w.message(uint32(msg), wparam, lparam)
+	if w.ptr.locked {
+		w.lockAfter(uint32(msg), wparam)
+	}
 	// Run a pass for the events this message queued. Inside the modal loops
 	// of DefWindowProc this is the only place that runs one; outside, it
 	// saves a round trip through the message queue.
@@ -132,6 +135,14 @@ func (w *Window) message(msg uint32, wparam, lparam uintptr) uintptr {
 		// a wheel between Alt's press and release: Alt was not alone.
 		w.integ.keys.reset()
 	}
+	if endsTouch(msg, wparam) {
+		w.cancelTouch()
+	}
+	if w.ptr.locked {
+		if r, done := w.lockMessage(msg, wparam, lparam); done {
+			return r
+		}
+	}
 	if w.overlay {
 		// DWM's caption buttons over a TitleBarOverlay window
 		// (overlay_windows.go).
@@ -145,8 +156,13 @@ func (w *Window) message(msg uint32, wparam, lparam uintptr) uintptr {
 			return r
 		}
 	}
+	if r, done := w.fingerMouse(msg, wparam, lparam); done {
+		return r
+	}
 	if d := &w.b.desk; msg == d.badgeMessage && d.badgeButton != nil {
 		d.badgeButton(w) // it has a new task bar button (badge_windows.go)
+	} else if d.badgeDisplay != nil && (msg == wmDPIChanged || msg == wmDisplayChange || msg == wmSettingChange) {
+		d.badgeDisplay()
 	}
 	switch msg {
 	case wmClose:
@@ -335,6 +351,10 @@ func (w *Window) message(msg uint32, wparam, lparam uintptr) uintptr {
 	case wmSettingChange, wmDwmColorizationColorChanged, wmSysColorChange:
 		w.b.settingsChanged()
 		w.repaint(false)
+	case wmDeviceChange:
+		if wparam == dbtDevNodesChanged {
+			w.b.settingsChanged()
+		}
 
 	case wmGetObject:
 		// A UI Automation client asks for the window's root (ADR-246).
@@ -353,6 +373,11 @@ func (w *Window) message(msg uint32, wparam, lparam uintptr) uintptr {
 			return 1
 		}
 
+	case wmPointerDown, wmPointerUpdate, wmPointerUp, wmPointerEnter, wmPointerLeave, wmPointerCaptureChanged,
+		wmNCPointerDown, wmNCPointerUpdate, wmNCPointerUp:
+		if w.onPointer(msg, wparam, lparam) {
+			return 0
+		}
 	case wmMouseMove:
 		w.onMouseMove(lparam)
 		return 0

@@ -910,6 +910,42 @@ func TestFloatingSnapsToDevicePixels(t *testing.T) {
 	}
 }
 
+// A floating element limited to the room there is ends in the window, not a
+// device pixel past it, wherever the anchor is; one that is larger than the
+// window, and one that has room, only round to the nearest device pixel.
+func TestFloatingLimitEndsInWindow(t *testing.T) {
+	for _, scale := range []float32{1, 1.25, 1.5, 2} {
+		for y := float32(100); y < 102; y += 0.1 {
+			for _, height := range []float32{40, 400} {
+				at := y
+				root := div(Portal(div(Key("pop"), Class("fixed overflow-auto bg-rose-500"), Floating(FloatOptions{
+					AnchorRect: func() Rect { return Rect{X: 10, Y: at} },
+					Place: func(in FloatInput) FloatResult {
+						return FloatResult{X: at, Y: at, MaxHeight: in.Clip.Bottom() - at, HasMaxHeight: true, MaxWidth: in.Clip.Right() - at, HasMaxWidth: true}
+					},
+				}), div(Class(fmt.Sprintf("size-[%gpx]", height))))))
+				tr := newTestTree(t, 200, 200, root, nil)
+				tr.SetScale(scale)
+				tr.Frame()
+				bx := keyed(tr, "pop").box
+				p := painter{t: tr, scale: float64(scale)}
+				r := p.snapRect(bx.u)
+				d := ownShift(bx)
+				r = r.Translate(d.X, d.Y)
+				if r.X1 > 200 || r.Y1 > 200 {
+					t.Errorf("x%g at %g, %g px high: ends at %g, %g in a window of 200", scale, y, height, r.X1, r.Y1)
+				}
+				if near(r.Y0, y, 0.5/scale+1e-3) {
+					continue
+				}
+				if height < 100 || !near(r.Y0, y, 1/scale) {
+					t.Errorf("x%g at %g, %g px high: starts at %g", scale, y, height, r.Y0)
+				}
+			}
+		}
+	}
+}
+
 // TestFloatingVirtualAnchor: AnchorRect's Value reads place the popover
 // again when they change (a context menu following the pointer).
 func TestFloatingVirtualAnchor(t *testing.T) {

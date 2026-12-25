@@ -79,8 +79,13 @@ func (t *Tree) restructure(el *Element) {
 		el.boxFrame = t.frame
 		t.restructure(el.styleParent())
 	case bx.inPara != nil:
-		el.boxFrame = t.frame
+		// Not el.boxFrame: when its content is no longer inline, its
+		// owner builds it as a block (ensureBuilt).
 		t.restructure(bx.inPara.owner)
+	case bx.cs.Display == style.DisplayInline && !bx.kind.IsReplaced() && bx.parent != nil && !itemContainer(bx.parent.cs) && t.inlineLevel(el):
+		// It was laid out as a block for the blocks it held, and it holds
+		// none now: it is part of a paragraph again.
+		t.restructure(el.styleParent())
 	default:
 		t.buildBoxes(el)
 	}
@@ -92,6 +97,7 @@ func (t *Tree) buildBoxes(el *Element) {
 	el.boxFrame = t.frame
 	el.needsBoxes = false
 	bx := el.box
+	built := bx.built
 	bx.built = true
 	bx.inPara = nil
 	t.stats.Structures++
@@ -127,6 +133,7 @@ func (t *Tree) buildBoxes(el *Element) {
 				if t.setParagraph(a, items[i:j], el, nil) {
 					nAnon++
 					kids = append(kids, a)
+					t.setAtomKids(a) // those it had when el was no container
 				}
 				i = j
 				continue
@@ -188,6 +195,12 @@ func (t *Tree) buildBoxes(el *Element) {
 				nAnon++
 				kids = append(kids, a)
 				t.setAtomKids(a)
+			} else {
+				// No line: they are placed as between blocks. The next run
+				// of text takes the box.
+				for _, h := range hoisted {
+					h.box.anchor = nil
+				}
 			}
 			for _, h := range hoisted[i-lead:] {
 				t.ensureBuilt(h)
@@ -206,12 +219,17 @@ func (t *Tree) buildBoxes(el *Element) {
 	bx.anon = bx.anon[:nAnon]
 
 	for i, k := range kids {
+		if k.parent != bx {
+			t.semGeomBox(k) // it may have the same place in another box
+		}
 		k.parent, k.kidIdx = bx, int32(i)
 		if bx.mode != modeParagraph {
 			k.hiddenAtom = false // block-level: on no line
 		}
 	}
-	if !slices.Equal(kids, bx.kids) || oldMode != bx.mode {
+	// A box that was not built (inline content, display: contents) lost its
+	// children then, and has the layout they gave it.
+	if !built || !slices.Equal(kids, bx.kids) || oldMode != bx.mode {
 		if len(kids) == 0 {
 			bx.kids = nil
 		} else {
@@ -221,6 +239,9 @@ func (t *Tree) buildBoxes(el *Element) {
 		bx.queueRemap()
 		t.markPlace(bx)
 		t.dirty()
+	}
+	if hasSpace(bx.cs) {
+		t.remapSpace(bx) // its last child may be another
 	}
 	t.boxFree.put(kids)
 	t.itemFree.put(items)
@@ -341,6 +362,9 @@ func atomicInline(bx *Box) bool {
 func (t *Tree) setAtomKids(a *Box) {
 	atoms := a.para.atoms
 	for i, k := range atoms {
+		if k.parent != a {
+			t.semGeomBox(k)
+		}
 		k.parent, k.kidIdx = a, int32(i)
 	}
 	if slices.Equal(atoms, a.kids) {
@@ -372,8 +396,9 @@ func (t *Tree) anonBox(owner *Box, i int, lines bool) *Box {
 	}
 	if a.anonFrom != owner.cs || a.anonLines != lines {
 		// An anonymous box inherits the owner's inherited properties and
-		// has the initial values of the others (CSS 2.1 section 9.2.1.1).
-		a.cs = style.Compute(&t.cx, style.Input{Kind: style.KindDiv, Parent: owner.cs})
+		// has the initial values of the others (CSS 2.1 section 9.2.1.1). It
+		// is no child element: as the last one, it has no line of divide-*.
+		a.cs = style.Compute(&t.cx, style.Input{Kind: style.KindDiv, Parent: owner.cs, State: style.StateLast})
 		if lines {
 			a.cs.TextOverflow, a.cs.LineClamp = owner.cs.TextOverflow, owner.cs.LineClamp
 		}
@@ -394,35 +419,14 @@ func (t *Tree) setParagraph(b *Box, items []*Element, owner *Element, oof *[]*El
 	a := t.getAsm()
 	defer t.putAsm(a)
 	a.reset()
-	// space-x-* between inline elements: Tailwind puts a margin after
-	// every element child but the last; text runs are not elements.
-	var gap float32
-	if ocs := owner.box.cs; !itemContainer(ocs) && ocs.SpaceX.Pct == 0 {
-		gap = ocs.SpaceX.Px
-	}
-	elems := 0
-	if gap > 0 {
-		for _, it := range items {
-			if it.kind == elemPrimitive {
-				elems++
-			}
-		}
-	}
-	seen := 0
 	for _, it := range items {
-		if it.kind == elemText {
+		switch {
+		case it.kind == elemText:
 			a.addText(t.textOf(it), t.textStyle(it, b, owner), it.styleParent(), it)
-			continue
-		}
-		seen++
-		if outOfFlow(it) {
-			// Its margin from space-x takes no place on the line.
+		case outOfFlow(it):
 			a.addOutOfFlow(it, b)
-			continue
-		}
-		t.addInlineLevel(a, it, b, owner)
-		if gap > 0 && seen < elems {
-			a.addSpace(gap)
+		default:
+			t.addInlineLevel(a, it, b, owner)
 		}
 	}
 	if oof != nil {
@@ -467,6 +471,9 @@ func (t *Tree) addInline(a *paraAssembler, el *Element, para *Box, owner *Elemen
 	}
 	t.itemFree.put(items)
 	a.closeInline(k)
+	if hasSpace(bx.cs) {
+		t.remapSpace(bx) // its last child may be another
+	}
 }
 
 // textStyle returns the style of the text of element el in the paragraph

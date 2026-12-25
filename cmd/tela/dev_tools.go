@@ -195,6 +195,8 @@ type toolsWindow struct {
 	// Active: the running app shows it (false: the last frame of a build
 	// that crashed).
 	Active bool `json:"active"`
+	// Dark: the app is told that the system prefers the dark scheme.
+	Dark bool `json:"dark,omitempty"`
 }
 
 func newToolsServer(pkg, pkgDir, dir string, logf func(string, ...any)) *toolsServer {
@@ -342,7 +344,7 @@ func (ts *toolsServer) windowsChanged() {
 			delete(ts.lent, w)
 		}
 	}
-	ws := toolsWindows(infos)
+	ws := toolsWindows(infos, ts.host.Settings().DarkMode)
 	ts.mu.Lock()
 	same := slices.Equal(ws, ts.windows)
 	ts.windows = ws
@@ -358,14 +360,14 @@ func windowOpen(infos []remote.WindowInfo, w platform.Window) bool {
 }
 
 // toolsWindows lists the windows a child window was ever shown on.
-func toolsWindows(infos []remote.WindowInfo) []toolsWindow {
+func toolsWindows(infos []remote.WindowInfo, dark bool) []toolsWindow {
 	ws := []toolsWindow{}
 	for _, wi := range infos {
 		if wi.ID == 0 {
 			continue
 		}
 		ws = append(ws, toolsWindow{ID: wi.ID, Title: wi.Title, Width: wi.Metrics.Size.W, Height: wi.Metrics.Size.H,
-			Scale: wi.Metrics.Scale, Focused: wi.Focused, Visible: wi.Visible, Active: wi.Active})
+			Scale: wi.Metrics.Scale, Focused: wi.Focused, Visible: wi.Visible, Active: wi.Active, Dark: dark})
 	}
 	return ws
 }
@@ -854,7 +856,7 @@ func (c *toolsConn) call(method string, raw json.RawMessage) (any, error) {
 		return map[string]any{"pkg": ts.pkg, "dir": ts.pkgDir, "cwd": cwd, "preview": ts.preview, "pid": os.Getpid(), "started": ts.started, "build": build, "protocol": toolsProtocol}, nil
 	case "windows":
 		var ws []toolsWindow
-		if err := ts.onUI(func() { ws = toolsWindows(ts.host.WindowInfos()) }); err != nil {
+		if err := ts.onUI(func() { ws = toolsWindows(ts.host.WindowInfos(), ts.host.Settings().DarkMode) }); err != nil {
 			return nil, err
 		}
 		return map[string]any{"windows": ws}, nil

@@ -17,26 +17,26 @@ type TrashRecord struct {
 	// Path is the path the app gave, cleaned.
 	Path string
 	// Moved is where the fake put it: a file in the directory of
-	// SetTrashDir; "" when no directory was set, and the file stayed where
-	// it was.
+	// SetTrashDir; "" when there is none, and the file stayed where it was.
 	Moved string
 }
 
 // trashState is the fake trash, guarded by b.mu.
 type trashState struct {
-	dir     string // SetTrashDir; "" leaves files in place
-	err     error  // SetTrashError
+	dir     func() (string, error) // SetTrashDir; nil leaves files in place
+	err     error                  // SetTrashError
 	records []TrashRecord
 	n       int // names handed out in dir
 }
 
-// SetTrashDir makes MoveToTrash move what it is given into dir (a
-// directory that exists, on the same file system as the files, such as a
+// SetTrashDir makes MoveToTrash move what it is given into the directory that
+// dir returns (one that exists, on the same file system as the files, such as a
 // test's temporary directory), as a trash would take it out of its folder;
-// each gets a name of its own there. "" (the default) records the calls
+// each gets a name of its own there. dir is called for each file, on the
+// goroutine of the call. nil (the default) records the calls
 // and leaves the files where they are, so that a headless app driven by
 // tela mcp never moves a developer's file. Safe from any goroutine.
-func (b *Backend) SetTrashDir(dir string) {
+func (b *Backend) SetTrashDir(dir func() (string, error)) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.desktop.trash.dir = dir
@@ -82,12 +82,16 @@ func (d desktop) MoveToTrash(path string) error {
 		return err
 	}
 	rec := TrashRecord{Path: clean}
-	if dir != "" {
+	if dir != nil {
+		to, err := dir()
+		if err != nil {
+			return fmt.Errorf("headless: MoveToTrash: %w", err)
+		}
 		b.mu.Lock()
 		b.desktop.trash.n++
 		n := b.desktop.trash.n
 		b.mu.Unlock()
-		rec.Moved = filepath.Join(dir, fmt.Sprintf("%d-%s", n, filepath.Base(clean)))
+		rec.Moved = filepath.Join(to, fmt.Sprintf("%d-%s", n, filepath.Base(clean)))
 		if err := os.Rename(clean, rec.Moved); err != nil {
 			return fmt.Errorf("headless: MoveToTrash: %w", err)
 		}

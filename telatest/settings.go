@@ -8,12 +8,13 @@ import (
 )
 
 // System settings at run time. The options [Dark], [ReducedMotion],
-// [HighContrast], [TextScale] and [AccentColor] set what the system says
-// when the app is mounted; these methods change it while the app runs, as
-// the user does in the system's settings: the headless backend delivers a
-// SettingsEvent, the tree restyles, and the components that read the
-// setting (tela.UseColorScheme, UseReducedMotion, UseHighContrast,
-// UseTextScale, UseAccentColor) rebuild. Each settles the app.
+// [HighContrast], [CoarsePointer], [TextScale] and [AccentColor] set what the
+// system says when the app is mounted; these methods change it while the app
+// runs, as the user does in the system's settings: the headless backend
+// delivers a SettingsEvent, the tree restyles, and the components that read
+// the setting (tela.UseColorScheme, UseReducedMotion, UseHighContrast,
+// UseCoarsePointer, UseTextScale, UseAccentColor) rebuild. Each settles the
+// app.
 //
 //	app := telatest.Mount(t, Panel())
 //	app.SetDarkMode(true)
@@ -52,6 +53,26 @@ func (a *App) SetReducedMotion(reduced bool) {
 func (a *App) SetHighContrast(high bool) {
 	a.tb.Helper()
 	a.updateSettings(func(s *platform.SystemSettings) { s.HighContrast = high })
+}
+
+// SetCoarsePointer changes whether the user points with a finger, on a touch
+// screen without a mouse, or with a mouse alone: the pointer-coarse: and
+// pointer-fine: variants apply and tela.UseCoarsePointer reports it.
+func (a *App) SetCoarsePointer(coarse bool) {
+	a.tb.Helper()
+	a.updateSettings(func(s *platform.SystemSettings) { s.Pointers = pointersOf(coarse) })
+}
+
+func pointersOf(coarse bool) platform.PointerDevices {
+	return platform.PointerDevicesOf(!coarse, coarse)
+}
+
+// SetAccessKeyCues changes whether the system asks to underline the access keys
+// of the menus always (Windows' "Underline access keys when available"), not
+// only once the menu bar has the keyboard: kit's menus do.
+func (a *App) SetAccessKeyCues(on bool) {
+	a.tb.Helper()
+	a.updateSettings(func(s *platform.SystemSettings) { s.AccessKeyCues = on })
 }
 
 // SetTextScale changes the system's text scale: 1rem becomes the theme's

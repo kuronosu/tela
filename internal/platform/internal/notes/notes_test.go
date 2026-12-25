@@ -2,6 +2,7 @@ package notes
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 
@@ -118,5 +119,17 @@ func TestNames(t *testing.T) {
 	}
 	if Category(a) != Category(append([]platform.NotificationAction(nil), a...)) {
 		t.Errorf("the same actions got two categories")
+	}
+}
+
+func TestLinks(t *testing.T) {
+	got := Links(platform.Notification{Open: "notes:open?id=3", Actions: []platform.NotificationAction{
+		{ID: "1", Open: "notes:archive?id=3"}, {ID: "2"}}})
+	want := map[string]string{LinkKey(DefaultAction): "notes:open?id=3", LinkKey("1"): "notes:archive?id=3"}
+	if !maps.Equal(got, want) {
+		t.Errorf("%v, want %v", got, want)
+	}
+	if got := Links(platform.Notification{Actions: []platform.NotificationAction{{ID: "1"}}}); len(got) != 0 {
+		t.Errorf("without links: %v", got)
 	}
 }

@@ -84,6 +84,9 @@ type atoms struct {
 	// (dragsource.go, dragicon.go).
 	xdndActionDescription xproto.Atom
 	netWMTypeDND          xproto.Atom
+	// The mark between the events of a pointer lock and the others
+	// (pointerlock.go).
+	telaFence xproto.Atom
 	// Input methods (ime.go).
 	ximServers   xproto.Atom
 	ximLocales   xproto.Atom
@@ -161,6 +164,7 @@ func (a *atoms) list() []atomEntry {
 		{"_NET_STARTUP_INFO_BEGIN", &a.netStartupInfoBegn},
 		{"XdndActionDescription", &a.xdndActionDescription},
 		{"_NET_WM_WINDOW_TYPE_DND", &a.netWMTypeDND},
+		{"_TELA_FENCE", &a.telaFence},
 		{xim.AtomServers, &a.ximServers},
 		{xim.AtomLocales, &a.ximLocales},
 		{xim.AtomTransport, &a.ximTransport},

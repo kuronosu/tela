@@ -119,7 +119,8 @@ type Error struct {
 	// Message is a sentence for the user. Empty: the code's own.
 	Message string `json:"message"`
 	// Fields has a message for each field of a form that is wrong, by the
-	// name that the app gives it. Optional.
+	// name that the app gives it: for kit.Form.Refuse to show them, the name in
+	// the JSON of the request, as form.Errors.Fields has it. Optional.
 	Fields map[string]string `json:"fields,omitempty"`
 }
 
@@ -136,6 +137,10 @@ func (e *Error) Error() string {
 	}
 	return e.Message
 }
+
+// FieldErrors returns Fields, for kit.Form.Refuse, which shows each message at
+// its field.
+func (e *Error) FieldErrors() map[string]string { return e.Fields }
 
 // Is matches the error's [Code].
 func (e *Error) Is(target error) bool {

@@ -37,7 +37,7 @@ func kv(key, value string, id ...string) tela.Node {
 	if len(id) > 0 {
 		props = append(props, TestID(id[0]))
 	}
-	return Div(Class("flex items-baseline gap-4 text-sm"),
+	return Div(Class("flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm"),
 		Span(Dir("ltr"), Class("font-mono text-xs text-muted-foreground"), Text(key)),
 		Span(props...))
 }
@@ -161,7 +161,7 @@ func internationalizationPage() tela.Node {
 				kv(`f.Label("tela.messagebox.question")`, f.Label("tela.messagebox.question")),
 			),
 			Div(Class("flex flex-wrap items-center gap-3"),
-				kit.Button{Variant: kit.Outline, Icon: icons.MessageSquare, Children: Text(t("builtin.show")), OnClick: showMessage},
+				kit.Button{Variant: kit.Outline, Icon: icons.MessageSquare, Text: t("builtin.show"), OnClick: showMessage},
 				If(answerText != "", readout(answerText)))),
 		demo(tr("intl.digitsOfALocaleDemo", "Digits of a locale"), tr("intl.digitsOfALocaleNote", "Numbers and dates use the numbering system CLDR gives the locale by region, script and language: ar-EG and ar-SA write Arabic-Indic digits, a bare ar, ar-AE and ar-MA Latin ones (CLDR 48). A -u-nu- extension in the tag wins."), col,
 			rows(digits("ar"), digits("ar-EG"), digits("ar-EG-u-nu-latn"), digits("ar-AE"), digits("es"))),

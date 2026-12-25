@@ -6,26 +6,27 @@
 import "github.com/kuronosu/tela/audio"
 ```
 
-This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela/audio). For guides and examples, start at the [wiki home](Home).
+This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela/audio). For guides and examples, start at the [guides](Home).
 
 ## Index
 
 - [Overview](#overview)
 - [Variables](#variables)
-- [Functions](#functions): [`Autoplay`](#func-autoplay) · [`Bits`](#func-bits) · [`Bytes`](#func-bytes) · [`Devices`](#func-devices) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Latency`](#func-latency) · [`Loop`](#func-loop) · [`Name`](#func-name) · [`NewDecoder`](#func-newdecoder) · [`NewEncoder`](#func-newencoder) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`Open`](#func-open) · [`OpenInput`](#func-openinput) · [`OpenOutput`](#func-openoutput) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Record`](#func-record) · [`Stream`](#func-stream) · [`UseDevices`](#func-usedevices) · [`UseMediaSession`](#func-usemediasession) · [`UsePlayer`](#func-useplayer)
+- [Functions](#functions): [`Autoplay`](#func-autoplay) · [`Bits`](#func-bits) · [`Bytes`](#func-bytes) · [`Devices`](#func-devices) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Latency`](#func-latency) · [`Live`](#func-live) · [`Loop`](#func-loop) · [`Name`](#func-name) · [`NewDecoder`](#func-newdecoder) · [`NewEncoder`](#func-newencoder) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`Open`](#func-open) · [`OpenInput`](#func-openinput) · [`OpenOutput`](#func-openoutput) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Record`](#func-record) · [`Stream`](#func-stream) · [`UseDevices`](#func-usedevices) · [`UseMediaSession`](#func-usemediasession) · [`UsePlayer`](#func-useplayer) · [`WithTags`](#func-withtags)
 - [Types](#types)
   - [`type Codec`](#type-codec): [`String`](#func-codec-string)
   - [`type Decoder`](#type-decoder): [`NewDecoder`](#func-newdecoder) · [`Open`](#func-open) · [`Close`](#func-decoder-close) · [`Duration`](#func-decoder-duration) · [`Format`](#func-decoder-format) · [`Read`](#func-decoder-read) · [`Seek`](#func-decoder-seek) · [`Tags`](#func-decoder-tags)
   - [`type Device`](#type-device): [`Devices`](#func-devices) · [`UseDevices`](#func-usedevices)
   - [`type Encoder`](#type-encoder): [`NewEncoder`](#func-newencoder) · [`Close`](#func-encoder-close) · [`Write`](#func-encoder-write)
-  - [`type EncoderOption`](#type-encoderoption): [`Bits`](#func-bits)
+  - [`type EncoderOption`](#type-encoderoption): [`Bits`](#func-bits) · [`WithTags`](#func-withtags)
   - [`type Format`](#type-format): [`Check`](#func-format-check) · [`Duration`](#func-format-duration) · [`Frames`](#func-format-frames)
   - [`type Input`](#type-input): [`OpenInput`](#func-openinput) · [`Close`](#func-input-close) · [`Format`](#func-input-format) · [`Latency`](#func-input-latency) · [`Overruns`](#func-input-overruns) · [`Start`](#func-input-start) · [`Stop`](#func-input-stop) · [`Time`](#func-input-time)
   - [`type MediaSession`](#type-mediasession)
   - [`type Output`](#type-output): [`OpenOutput`](#func-openoutput) · [`Close`](#func-output-close) · [`Flush`](#func-output-flush) · [`Format`](#func-output-format) · [`Latency`](#func-output-latency) · [`Start`](#func-output-start) · [`Stop`](#func-output-stop) · [`Time`](#func-output-time) · [`Underruns`](#func-output-underruns)
   - [`type Player`](#type-player): [`UsePlayer`](#func-useplayer) · [`Pause`](#func-player-pause) · [`Play`](#func-player-play) · [`Seek`](#func-player-seek) · [`SetMuted`](#func-player-setmuted) · [`SetVolume`](#func-player-setvolume) · [`Time`](#func-player-time) · [`Toggle`](#func-player-toggle)
   - [`type PlayerOption`](#type-playeroption): [`Autoplay`](#func-autoplay) · [`InitialVolume`](#func-initialvolume) · [`Latency`](#func-latency) · [`Loop`](#func-loop) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice)
-  - [`type Source`](#type-source): [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`IsZero`](#func-source-iszero) · [`String`](#func-source-string)
+  - [`type RepeatMode`](#type-repeatmode)
+  - [`type Source`](#type-source): [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`Live`](#func-live) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`IsZero`](#func-source-iszero) · [`String`](#func-source-string)
   - [`type StreamOptions`](#type-streamoptions)
   - [`type Tags`](#type-tags)
 
@@ -35,7 +36,7 @@ Package audio plays and records sound: music and effects from files, samples mad
 
 ### Playing
 
-[`UsePlayer`](#func-useplayer) returns a player of a source, with the names and the rules of HTML's audio element. A source is a file of tela.Assets ([`Path`](#func-path)), of any file system ([`FS`](#func-fs)) or of the computer ([`File`](#func-file)), data in memory ([`Bytes`](#func-bytes)), or a stream that is read once, such as a network radio ([`Stream`](#func-stream)).
+[`UsePlayer`](#func-useplayer) returns a player of a source, with the names and the rules of HTML's audio element. A source is a file of tela.Assets ([`Path`](#func-path)), of any file system ([`FS`](#func-fs)) or of the computer ([`File`](#func-file)), data in memory ([`Bytes`](#func-bytes)), or a stream that is read once ([`Stream`](#func-stream)), or a radio ([`Live`](#func-live)).
 
 ```go
 func Song() tela.Node {
@@ -52,15 +53,17 @@ func Song() tela.Node {
 
 Its state is in [`tela.Value`](API-Reference-tela#type-value) fields, so that what shows the time changes without building the component: read CurrentTime in an h.TextFn or a style function, and Paused or Err in the build. A sound without a picture, such as the click of a button, is a player too: Seek(0) and Play.
 
-WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play; WMA does not ([`ErrUnsupported`](#variables)), and AAC (.m4a, .aac) only in a browser, with the browser's decoder. The format is recognized by the content of the file.
+WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play, and AAC (.m4a, .aac) with the decoder of the system: on Windows, where an N edition needs its Media Feature Pack, on Linux, where the ffmpeg program has to be installed, on macOS, in a browser and on a phone. What does not play, as WMA, is [`ErrUnsupported`](#variables). The format is recognized by the content of the file.
 
 ### Media keys
 
 [`UseMediaSession`](#func-usemediasession) shows what a player plays in the system's "now playing" (the shell's media controls, the lock screen) and makes the media keys work: play, pause, stop, seek, next and previous. The title, artist and cover come from the file's [`Tags`](#type-tags), or from the app.
 
 ```go
-audio.UseMediaSession(audio.MediaSession{Player: p, OnNext: next, OnPrevious: prev})
+audio.UseMediaSession(p, audio.MediaSession{OnNext: next, OnPrevious: prev})
 ```
+
+A video has the same, with video.UseMediaSession.
 
 ### Samples
 
@@ -82,11 +85,17 @@ In a browser the sound shares its thread with the app, so it is given ahead: 80 
 
 Pausing and seeking do not wait for what was buffered: it is replaced, and the change is heard 30 to 40 ms later on all of them, plus what the device takes, which is a lot over Bluetooth or a remote desktop. A short fade avoids the click of a sound that is cut.
 
+### On a phone (experimental)
+
+The phone decides who sounds. During a call, or with the app in the background, a sound waits with its position still, and then goes on. When the headphones are taken out, or another app plays, a [`Player`](#type-player) pauses, as the user expects, without an error, and Play goes on from there. What plays here stops the music of other apps.
+
+AAC plays with the phone's decoder, packet by packet, also from a [`Stream`](#func-stream): AAC-LC, and HE-AAC where the phone takes it.
+
 ### In a browser
 
 A page may sound once the user clicked, tapped or pressed a key in it. What plays before, with [`Autoplay`](#func-autoplay) for example, waits for that with its position still, and is not an error. The microphone needs a page over https or on localhost ([`ErrNoDevice`](#variables) elsewhere) and the user's permission ([`ErrPermission`](#variables)), and [`OpenInput`](#func-openinput) and [`Record`](#func-record) wait for the answer, so they go on a goroutine: in an event handler they would stop the page. A page plays on the browser's default output, and does not know the others.
 
-AAC plays with the browser's decoder: packet by packet on a page from https or localhost. Elsewhere, and in a browser without WebCodecs' AudioDecoder, a file is decoded whole when it is opened, which is for up to 256 MB of samples (11 minutes in stereo at 48 kHz) and not for a [`Stream`](#func-stream). A longer one, and a browser that has no AAC, are [`ErrUnsupported`](#variables), with the reason.
+AAC plays with the browser's decoder: packet by packet on a page from https or localhost. Elsewhere, and in a browser without WebCodecs' AudioDecoder, a file is decoded whole when it is opened, which is for up to 256 MB of samples (11 minutes in stereo at 48 kHz) and not for a [`Stream`](#func-stream) or a [`Live`](#func-live). A longer one, and a browser that has no AAC, are [`ErrUnsupported`](#variables), with the reason.
 
 ### What it costs
 
@@ -112,7 +121,8 @@ var (
     // damaged.
     ErrFormat = pcm.ErrFormat
     // ErrUnsupported: the data is sound, in a format or with a feature that
-    // this package does not have, such as AAC outside a browser.
+    // this package does not have, such as AAC where the system does not
+    // decode it.
     ErrUnsupported = pcm.ErrUnsupported
     // ErrNotSeekable is returned by [Decoder.Seek] for a source that is read
     // once, forward.
@@ -209,25 +219,25 @@ fmt.Printf("%.0f s at %d Hz\n", note.Duration(), note.Format().Rate)
 ### func UseMediaSession
 
 ```go
-func UseMediaSession(s MediaSession)
+func UseMediaSession(player *Player, s MediaSession)
 ```
 
-UseMediaSession puts what a [`Player`](#type-player) plays in the system's media controls, and answers the media keys, for as long as the component is mounted and the player has a source:
+UseMediaSession puts what player plays in the system's media controls, and answers the media keys, for as long as the component is mounted and the player has a source. The state, the time and the volume are the player's, and play, pause, stop and the seeks act on it:
 
 ```go
 func Song(p SongProps) tela.Node {
     player := audio.UsePlayer(audio.File(p.Path), audio.OnEnded(p.Next))
-    audio.UseMediaSession(audio.MediaSession{
-        Player: player, Title: p.Title, Artist: p.Artist,
+    audio.UseMediaSession(player, audio.MediaSession{
+        Title: p.Title, Artist: p.Artist,
         OnNext: p.Next, OnPrevious: p.Previous,
     })
     ...
 }
 ```
 
-The system gets the state, the position and the duration when they change (a play, a pause, a seek, a new source), not as the sound goes on: it counts the time itself. So the session costs nothing while the sound plays. The actions are Play, Pause, Stop (a pause and the start), the seeks for a sound that has an end, Next and Previous if there are functions for them, the player's volume and raising the app's main window.
+The system gets the state, the position and the duration when they change (a play, a pause, a seek, a new source), not as the sound goes on: it counts the time itself. So the session costs nothing while the sound plays. The actions are Play, Pause, Stop (a pause and the start), the seeks for a sound that has an end, Next, Previous, shuffle and repeat if there are functions for them, the player's volume and raising the app's main window.
 
-An app has one session. With several components, it is that of the player that was started last, and it goes back to another when it is unmounted. On a system without sessions, or in a picture of the app (tela snapshot), it does nothing. Tests read the session with telatest's App.MediaSession and use the keys with SendMediaAction.
+An app has one session. With several components, those of videos too, it is that of the player that was started last, and it goes back to another when it is unmounted. On a system without sessions, or in a picture of the app (tela snapshot), it does nothing. Tests read the session with telatest's App.MediaSession and use the keys with SendMediaAction.
 
 ## Types
 
@@ -262,7 +272,7 @@ type Decoder struct {
 }
 ```
 
-Decoder reads the samples of a sound: WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus, and AAC in a browser. [`Open`](#func-open) and [`NewDecoder`](#func-newdecoder) make one. It is for drawing a waveform, converting a file or mixing sounds in an [`Output`](#type-output); a player decodes by itself ([`UsePlayer`](#func-useplayer)).
+Decoder reads the samples of a sound: WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus, and AAC where the system decodes it. [`Open`](#func-open) and [`NewDecoder`](#func-newdecoder) make one. It is for drawing a waveform, converting a file or mixing sounds in an [`Output`](#type-output); a player decodes by itself ([`UsePlayer`](#func-useplayer)).
 
 It is used by one goroutine at a time.
 
@@ -274,7 +284,7 @@ func NewDecoder(r io.Reader) (*Decoder, error)
 
 NewDecoder reads the start of r and returns a decoder of its samples, whose format it recognizes by the content. An r that is an io.Seeker gives a decoder that seeks and knows its length; any other is read forward, without reading ahead more than it needs. Closing the decoder does not close r.
 
-The error wraps [`ErrFormat`](#variables) when r is not a sound, and [`ErrUnsupported`](#variables) when it is one that this package does not decode, such as AAC outside a browser.
+The error wraps [`ErrFormat`](#variables) when r is not a sound, and [`ErrUnsupported`](#variables) when it is one that this package does not decode, such as AAC where the system does not.
 
 #### func Open
 
@@ -367,7 +377,7 @@ Seek goes to a time, from the start, exactly: the next Read gives the samples fr
 func (d *Decoder) Tags() Tags
 ```
 
-Tags is what the recording says about itself.
+Tags is what the recording says about itself. A chained Ogg stream has several, one after another: they are those of what Read gave last.
 
 ### type Device
 
@@ -409,7 +419,7 @@ Devices returns the devices there are now, the default ones first. It may wait f
 func UseDevices() []Device
 ```
 
-UseDevices returns the devices of the computer, and builds the component again when one is plugged in or out or another becomes the default. It is empty in the first build, before the system answers, and if there is no sound in the computer.
+UseDevices returns the devices of the computer, and builds the component again when one is plugged in or out or another becomes the default. It is empty in the first build, before the system answers, and while there is no sound in the computer, such as before the sound server of Linux starts.
 
 ```go
 for _, d := range audio.UseDevices() {
@@ -468,6 +478,20 @@ func Bits(n int) EncoderOption
 ```
 
 Bits is the size of the samples of the file: 16, as without it, or 24; in a WAV also 32, which is float and neither rounds nor clips.
+
+#### func WithTags
+
+```go
+func WithTags(t Tags) EncoderOption
+```
+
+WithTags writes what the file says about itself, which [`Decoder`](#type-decoder).Tags and other programs read: nothing for a field that is empty.
+
+```go
+audio.NewEncoder(w, audio.FLAC, format, audio.WithTags(audio.Tags{Title: "Take 1", Cover: png}))
+```
+
+A [`WAV`](#type-codec) has no place for the Cover, and leaves it out. In a [`FLAC`](#type-codec) it is at most 16 MB.
 
 ### type Format
 
@@ -594,23 +618,39 @@ Time is how much was captured, by the device's clock.
 
 ```go
 type MediaSession struct {
-    // Player is the player the session controls: its state, time and volume
-    // are the session's, and play, pause, stop and the seeks act on it.
-    Player *Player
     // Title, Artist and Album are what the system shows. What is empty is the
-    // Tags of the Player's file, and the Title, else the app's title.
+    // Tags of the player's file, and the Title, else the app's title.
     Title, Artist, Album string
-    // Artwork is the cover, a PNG or JPEG file. Empty: the cover of the Player's
+    // Artwork is the cover, a PNG or JPEG file. Empty: the cover of the player's
     // Tags, if it is one of them.
     Artwork []byte
     // OnNext and OnPrevious are called, on the UI thread, when the user asks for
-    // the next or the previous sound. A nil one is a button that the system
+    // the next or the previous one. A nil one is a button that the system
     // does not offer.
     OnNext, OnPrevious func()
+    // Shuffle and Repeat are the modes of the app's list, for the system to show,
+    // and OnShuffle and OnRepeat are called, on the UI thread, when the user asks
+    // for another. A nil one is a control that the system does not offer.
+    //
+    // They only tell and ask: the order of the list is the app's, in OnNext and
+    // OnEnded, and RepeatOne is [Loop].
+    //
+    //	player := audio.UsePlayer(src, audio.Loop(repeat == audio.RepeatOne), audio.OnEnded(next))
+    //	audio.UseMediaSession(player, audio.MediaSession{
+    //	    OnNext: next, OnPrevious: previous,
+    //	    Shuffle: shuffle, OnShuffle: setShuffle.Set,
+    //	    Repeat: repeat, OnRepeat: setRepeat.Set,
+    //	})
+    //
+    // A browser has no such controls.
+    Shuffle   bool
+    OnShuffle func(shuffle bool)
+    Repeat    RepeatMode
+    OnRepeat  func(mode RepeatMode)
 }
 ```
 
-MediaSession is what the system shows of the sound an app plays, as the web's Media Session API does: its "now playing" (the lock screen, the media controls of the desktop's shell, a headset's buttons) and what the media keys do. [`UseMediaSession`](#func-usemediasession) makes one.
+MediaSession is what the system shows of the sound or the video an app plays, as the web's Media Session API does: its "now playing" (the lock screen, the media controls of the desktop's shell, a headset's buttons) and what the media keys do. [`UseMediaSession`](#func-usemediasession) shows one, and so does that of package video.
 
 ### type Output
 
@@ -789,6 +829,7 @@ type Player struct {
     // Muted is whether it is silenced, without changing Volume.
     Muted *tela.Value[bool]
     // Tags is what the file says about itself: the title, the artist, the cover.
+    // A network radio in Ogg changes them with each song.
     Tags *tela.Value[Tags]
     // Err is why it does not play, nil if nothing failed: the source cannot be
     // opened or decoded, there is no device. Play tries again.
@@ -934,7 +975,7 @@ Play plays from where it is, or from the start after the end. If there is no dat
 func (p *Player) Seek(seconds float64)
 ```
 
-Seek goes to a time, in seconds from the start: before it is the start, and past the end, the end. It does nothing to a [`Stream`](#func-stream).
+Seek goes to a time, in seconds from the start: before it is the start, and past the end, the end. It does nothing to a [`Stream`](#func-stream) or a [`Live`](#func-live).
 
 #### func (*Player) SetMuted
 
@@ -1040,6 +1081,25 @@ func OutputDevice(id string) PlayerOption
 
 OutputDevice plays on the device with the ID, one of [`Devices`](#func-devices), instead of on the default one. "" is the default, which the player follows when the user changes it.
 
+### type RepeatMode
+
+```go
+type RepeatMode int
+```
+
+RepeatMode is what an app plays again at the end, in a [`MediaSession`](#type-mediasession).
+
+```go
+const (
+    // RepeatOff stops at the end of the list.
+    RepeatOff RepeatMode = iota
+    // RepeatOne plays the same sound again.
+    RepeatOne
+    // RepeatAll goes on with the start of the list.
+    RepeatAll
+)
+```
+
 ### type Source
 
 ```go
@@ -1048,7 +1108,7 @@ type Source struct {
 }
 ```
 
-Source is where a sound comes from: [`Path`](#func-path), [`FS`](#func-fs), [`File`](#func-file), [`Bytes`](#func-bytes) or [`Stream`](#func-stream) makes one. It is a comparable value, so it can be a prop and a dependency, and one made again on every build from the same arguments is the same source: [`UsePlayer`](#func-useplayer) does not load it again.
+Source is where a sound comes from: [`Path`](#func-path), [`FS`](#func-fs), [`File`](#func-file), [`Bytes`](#func-bytes), [`Stream`](#func-stream) or [`Live`](#func-live) makes one. It is a comparable value, so it can be a prop and a dependency, and one made again on every build from the same arguments is the same source: [`UsePlayer`](#func-useplayer) does not load it again.
 
 The format of its data is recognized by its content, not by its name. The zero Source is none: a player of it waits for another.
 
@@ -1076,6 +1136,23 @@ func File(path string) Source
 
 File is a file of the computer, such as one that the user chose with desktop.OpenFile.
 
+#### func Live
+
+```go
+func Live(key string, open func(ctx context.Context) (io.ReadCloser, error)) Source
+```
+
+Live is a [`Stream`](#func-stream) of what goes on without the player: a radio, a camera. Pause ends the connection, with the context done and the reader closed, and Play opens another, so that what is heard is what is on now and nothing is open while it is paused.
+
+```go
+radio := audio.UsePlayer(audio.Live(url, func(ctx context.Context) (io.ReadCloser, error) {
+    ... // as the one of Stream
+}))
+h.Button(h.OnClick(radio.Toggle), h.Text("On / Off"))
+```
+
+Its time starts over at 0 with each connection. Its Tags stay while it is paused, until those of the next one come, and so does its media session ([`UseMediaSession`](#func-usemediasession)), whose keys turn it on again. If the connection ends by itself, it is the end of the sound, as that of a Stream.
+
 #### func Path
 
 ```go
@@ -1099,12 +1176,14 @@ p := audio.UsePlayer(audio.Path("sounds/intro.ogg"))
 func Stream(key string, open func(ctx context.Context) (io.ReadCloser, error)) Source
 ```
 
-Stream is a sound that is read once, forward, as it comes: a network radio, the output of a program. open is called when it is first to be played, not before, on a goroutine of the player's, and again when it is played again after its end. When the player does not want it any more the context is done and the reader is closed, also while it is being read, as the body of an HTTP response, a file or a pipe allows.
+Stream is a sound that is read once, forward, as it comes: a song of the network, the output of a program. For a radio, use [`Live`](#func-live).
+
+open is called when it is first to be played, not before, on a goroutine of the player's, and again when it is played again after its end. When the player does not want it any more the context is done and the reader is closed, also while it is being read, as the body of an HTTP response, a file or a pipe allows.
 
 key identifies the stream, as the key of an element does: two Streams with the same key are the same source, whatever their functions, of which the last one given is called. The URL is a good key.
 
 ```go
-radio := audio.Stream(url, func(ctx context.Context) (io.ReadCloser, error) {
+song := audio.Stream(url, func(ctx context.Context) (io.ReadCloser, error) {
     req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
     if err != nil {
         return nil, err
@@ -1122,6 +1201,8 @@ radio := audio.Stream(url, func(ctx context.Context) (io.ReadCloser, error) {
 ```
 
 A player cannot seek in one, and its duration is +Inf unless the data says it. Its reader need not return quickly: the player waits for it ([`Player`](#type-player).Waiting).
+
+Paused, it stays open, and goes on later with what came next.
 
 #### func (Source) IsZero
 

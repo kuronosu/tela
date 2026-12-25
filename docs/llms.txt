@@ -36,33 +36,29 @@ The smallest complete app. `var App` is the window that `main` opens and the scr
 package main
 
 import (
+	"fmt"
+
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
 )
 
-// Counter is the public name; tela.C gives counter its own hook state.
-func Counter() tela.Node { return tela.C(counter) }
+type Counter struct{}
 
-func counter() tela.Node {
+func (Counter) Build() tela.Node {
 	count, setCount := tela.UseState(0)
 	return Div(Class("flex min-h-screen items-center justify-center"),
 		kit.Card{
 			Class:       "w-72",
-			Title:       Text("Counter"),
-			Description: Textf("Clicked %d times", count),
-			Footer: kit.Button{Class: "w-full", Children: Text("Add one"),
+			Title:       "Counter",
+			Description: fmt.Sprintf("Clicked %d times", count),
+			Footer: kit.Button{Class: "w-full", Text: "Add one",
 				OnClick: func() { setCount.Update(func(n int) int { return n + 1 }) }},
 		})
 }
 
-var theme = kit.Theme() // shadcn/ui's neutral colors and 10 px radius: use it with kit
-
-var App = tela.App{
-	Title: "Counter", Width: 480, Height: 320,
-	Theme: &theme, RootClass: "bg-background text-foreground",
-	Root: Counter(),
-}
+// kit.App adds kit's theme (unless Theme is set) and "bg-background text-foreground" before RootClass.
+var App = kit.App(tela.App{Title: "Counter", Width: 480, Height: 320, Root: Counter{}})
 
 func main() { tela.Main(App) }
 ```
@@ -72,7 +68,7 @@ func main() { tela.Main(App) }
 - `var Previews = tela.Previews{...}`: several named screens; `--preview NAME` (or the `open` tool) picks one, else the first name in byte order. Wins over the others.
 - `func Preview() tela.Node`: one screen, mounted as `tela.C(Preview)`, so it may call hooks itself.
 - Otherwise `var App = tela.App{...}`: its `Root` is the screen.
-- In every case `var App` (a `tela.App` or `*tela.App`) gives the window: `Width`/`Height` (default 960x640), `RootClass`, `Theme`, `ColorScheme`, `ClassAliases`. Without `RootClass` the window is white with black text, and without `Theme: &theme` kit's radius is Tailwind's scale, not shadcn's 10 px.
+- In every case `var App` (a `tela.App` or `*tela.App`) gives the window: `Width`/`Height` (default 960x640), `RootClass`, `Theme`, `ColorScheme`, `ClassAliases`. Without `kit.App` or a `RootClass` the window is white with black text, in dark mode too, and without `kit.App` or `kit.Theme()` kit's radius is Tailwind's scale, not shadcn's 10 px.
 - `tela.Preview{Root, Wrap, Theme, ColorScheme}` is one named screen: `Root` is any `tela.Component`; `Wrap func(tela.Node) tela.Node` (optional, no hooks) puts it inside the providers of the contexts it reads; `Theme` (a `*tela.Theme`) and `ColorScheme` (`tela.Light` or `tela.Dark`) win over the App's and over `--dark`, to show a screen under another theme. A preview has no size or state of its own: the size is `App` or `--size`, and the **initial state** comes from fields of a struct component.
 - Leave `App.ColorScheme` as `tela.System` (the zero value): an explicit `tela.Light` or `tela.Dark` wins over the OS and over `--dark` (the CLI warns), so every render would have that scheme.
 
@@ -122,7 +118,7 @@ tela mcp [--size WxH] [--scale N] [--dark] [--preview NAME] [pkg]
 | `open {"preview": "2 Full"}` | Mount afresh (state reset): preview, size, scale; `{}` lists the previews |
 | `wait {"ms": 500}` / `{"text": "Saved"}` | Advance the app clock (timers, animations, toasts) or wait for a text |
 | `inspect {"ref": "e5"}` | Layout JSON: rects, spacing, classes, class errors, computed style, `src`. For misplaced boxes |
-| `state {"ref"}` (or role/name, text, testId), `perf {"action": true}`, `logs {}`, `prefer {"reducedMotion": true}` | Why a component rendered (hooks, setter line); frame times; dev warnings; reduced motion, `highContrast`, `textScale`, `locale`, `"direction": "rtl"`, `dark`, live |
+| `state {"ref"}` (or role/name, text, testId), `perf {"action": true}`, `logs {}`, `prefer {"reducedMotion": true}` | Why a component rendered (hooks, setter line); frame times; dev warnings; reduced motion, `highContrast`, `coarsePointer`, `textScale`, `locale`, `"direction": "rtl"`, `dark`, live |
 | `lint {}` | `tela lint -json` on the package |
 | `check {}` / `verify {}` | Audit the screen: cut-off or overlapping text, low contrast, small targets, missing names, focus. `check` in light and dark; `verify` every preview at several widths, large text, RTL and another language. **Run `check` before finishing UI work** |
 | `film {"span": 600, "action": {...}}`, `test {}` | Frames of the motion an action starts; the session as a `telatest` test |
@@ -139,8 +135,8 @@ Name elements by `ref` (latest snapshot), or `role` + `name`, `text`, `testId`, 
 tela snapshot --size 1040x800 --scale 2 --dark -o out.png ./myapp   # PNG (W*scale x H*scale) of the screen at rest: effects have run, finite animations have ended
 tela snapshot --film 600ms --click 'role=button[name="Open"]' -o film.png ./myapp   # frames of the motion an action starts (also --hover, --press KEY; selectors role=..., text=..., testid=...)
 tela inspect ./myapp            # aria snapshot YAML; --layout for the layout JSON
-tela lint ./...                 # unknown classes, roles, aria tokens, keys, hook misuse, a prop where a node goes; file:line:col: rule: message
-tela lint -fix ./...            # rewrites renamed API, removes redundant single-child Fragment(x)
+tela lint ./...                 # unknown classes, roles, aria tokens, keys, hook misuse, a prop where a node goes, a Set that overwrites another, an If that panics; file:line:col: rule: message
+tela lint -fix ./...            # rewrites renamed API, turns stale Sets into Updates, removes redundant single-child Fragment(x)
 tela check ./myapp              # audit one screen in light and dark; exit 1 with findings (file:line: rule (impact): message, then fix:)
 tela verify ./myapp             # the same for every preview at 360, 768 and 1280 px, 2x text, RTL and another language
 tela dev ./myapp                # a real window that reloads on save, keeping state (recipe dev)
@@ -157,7 +153,7 @@ An element takes props and children in one list, in any order: `Div(Class("p-4")
 
 **Events:** `OnClick`, `OnDoubleClick`, `OnContextMenu`, `OnMouseDown/Up/Move/Enter/Leave`, `OnPointer...`, `OnLongPress`, `OnDrag`/`OnDragStart`/`OnDragEnd` (the drag gesture), `OnDragEnter`/`OnDragOver`/`OnDragLeave`/`OnDrop` with `Draggable(true)` (HTML's drag and drop: recipe desktop-integration), `OnWheel`, `OnScroll`, `OnKeyDown`/`OnKeyUp`, `OnFocus`/`OnBlur`, `OnChange` (every edit), `OnBeforeInput`, `OnSubmit`, `OnSelect`. Each takes a `func()` or a `func(e)` of its event type (`tela.MouseEvent`, `tela.KeyboardEvent`, `tela.ChangeEvent`...). Events bubble; `e.StopPropagation()`, `e.PreventDefault()`, or wrap a `func()` in `tela.StopPropagation(f)`. `e.CmdOrCtrl()` is Cmd on a Mac, Ctrl elsewhere.
 
-**Helpers:** `If(cond, child)` and `IfElse(cond, a, b)` take and return a `tela.Child` (a node, a struct component or a prop); the branch that is off is `nil`, the empty node (a hole that keeps the positions of its siblings; test it with `n == nil`); `Map(items, func(T) tela.Node)` and `MapIndex` (give each node a `Key`); `MapKeyed(items, keyFn, func(T) tela.Node)` keys the nodes for you; `Range(n, func(int) tela.Node)` for static repeats; `Nodes(slice)` passes a slice built in a loop. Every argument of `If` is evaluated: `If(u != nil, Text(u.Name))` panics on nil `u`; use a Go `if`. `VirtualList` builds only the visible rows and is the scroll container; examples: recipe components.
+**Helpers:** `If(cond, child)` and `IfElse(cond, a, b)` take and return a `tela.Child` (a node, a struct component or a prop); the branch that is off is `nil`, the empty node (a hole that keeps the positions of its siblings; test it with `n == nil`); `Map(items, func(T) tela.Node)` and `MapIndex` (give each node a `Key`); `MapKeyed(items, keyFn, func(T) tela.Node)` keys the nodes for you; `Range(n, func(int) tela.Node)` for static repeats; `Nodes(slice)` passes a slice built in a loop. Every argument of `If` is evaluated: use a Go `if` when the child reads a pointer that may be nil. `VirtualList` builds only the visible rows and is the scroll container; examples: recipe components.
 
 ## Components and hooks
 
@@ -175,7 +171,8 @@ An element takes props and children in one list, in any order: `Div(Class("p-4")
 | `tela.UseLayoutEffect(f, deps...)` | After layout, before paint: measure, scroll into view (the frame is painted scrolled) |
 | `tela.UseMemo(compute, deps...)`, `tela.UseOnce(init)`, `tela.UseCallback(fn)` | Cached value; computed once; a stable comparable `tela.Callback[F]` (call `cb.Fn()`) |
 | `r := tela.UseRef(init)` | `r.Current` persists, no rebuild |
-| `el := tela.UseElementRef()` + `Ref(el)` | `el.Focus()`, `Blur`, `Click`, `Bounds()`, `ScrollTo/ScrollBy`, `ScrollIntoView()`, `ScrollToIndex(i, tela.AlignEnd)`, `Value()`, `Select()` |
+| `el := tela.UseElementRef()` + `Ref(el)` | `el.Focus()`, `Blur`, `Click`, `Bounds()`, `ScrollTo/ScrollBy`, `ScrollIntoView()`, `ScrollToIndex(i, tela.AlignEnd)`, `Value()`, `Select()`, `RequestPointerLock()` |
+| `in := tela.UseGameInput(el)` | `f := in.Read()` in a draw loop: `f.Mouse.MovementX`, `f.Keys.Down("KeyW")`, `f.Pad(0).LeftX` |
 | `tela.UseID()` | A stable unique id (label `For` + input `ID`) |
 | `ctx := tela.CreateContext(def)` (package level), `ctx.Provider(v, children...)`, `tela.UseContext(ctx)` | Context; only readers rebuild |
 | `v := tela.UseValue(init)` | Observable value: `v.Get()` in build rebuilds; read in a `...Fn` style prop (`tela.WidthFn`, `TranslateFn`, `OpacityFn`, `BgFn`...) or `TextFn` it only relayouts/repaints (recipe animation). `v.Set` from any goroutine |
@@ -185,7 +182,7 @@ An element takes props and children in one list, in any order: `Div(Class("p-4")
 | `tela.UseColorScheme()`, `tela.UseTheme()`, `tela.UseDirection()`, `tela.UseReducedMotion()`, `tela.UseWindow()` | Environment; `tela.SetColorScheme(tela.Dark)` switches the app |
 | `kit.UseToast()`, `kit.UseStyle()`, `i18n.UseT()` | `kit.ToastHandle` (under a `kit.Toaster`); the active kit recipe; translations (recipe i18n) |
 
-A custom hook is a function named `UseXxx`/`useXxx` that calls hooks. `tela.Post(f)` runs `f` on the UI thread from any goroutine. Reducers, a context, scrolling to the newest item, struct and function component examples: recipe components.
+A custom hook is a function named `UseXxx`/`useXxx` that calls hooks. `tela.Post(f)` runs `f` on the UI thread from any goroutine. Reducers, a context, scrolling to the newest item, struct and function component examples, the structure of a larger app: recipe components.
 
 ## Styling
 
@@ -193,7 +190,7 @@ Classes are Tailwind CSS v4's, verbatim, parsed into typed styles. If you would 
 
 **Supported:** spacing, sizing (`w-64`, `max-w-3xl`, `min-h-screen`, `size-8`, `h-[72px]`, `aspect-video`), flex and grid (`flex flex-col items-center justify-between gap-3 flex-1 shrink-0`, `grid grid-cols-3 col-span-2`), positioning (`relative absolute fixed sticky inset-0 z-10`), overflow (`overflow-y-auto`), colors with opacity (`bg-white/15`, `text-zinc-500`, `bg-[#1e1e2e]`), borders, `rounded-*`, `divide-y`, `ring-*`, `outline-*`, shadows, gradients (`bg-linear-to-br from-indigo-500 to-pink-500`), typography (`text-sm font-semibold tracking-tight truncate line-clamp-2 tabular-nums font-mono`), effects (`opacity-50 blur-sm backdrop-blur`), 2D transforms, transitions, `animate-*`, `cursor-pointer`, `pointer-events-none`, `select-none`, `sr-only`, arbitrary values (`w-[calc(50%-8px)]`, `grid-cols-[200px_1fr]`, with the theme's variables: `bg-(--color-primary)`). Units: `px rem em % vw vh fr ch` (`rem` follows the text scale).
 
-**Variants** stack (`dark:md:hover:bg-zinc-800`): state (`hover: active: focus: focus-visible: focus-within: disabled: checked: placeholder: invalid: selection:`), ARIA (`aria-checked: aria-selected: aria-expanded: aria-pressed: aria-invalid: aria-disabled:`, `aria-[current=page]:`; they match the element's own `h.Aria...(true)` prop), structure (`first: last: odd: even:`, `group` + `group-hover:`, `peer` + `peer-checked:`), environment (`dark:`, `sm: md: lg: xl: 2xl:`, `max-md:`, `motion-reduce:`, `contrast-more:`, `print:`, `rtl:`, `starting:` for entrances).
+**Variants** stack (`dark:md:hover:bg-zinc-800`): state (`hover: active: focus: focus-visible: focus-within: disabled: checked: placeholder: invalid: selection:`), ARIA (`aria-checked: aria-selected: aria-expanded: aria-pressed: aria-invalid: aria-disabled:`, `aria-[current=page]:`; they match the element's own `h.Aria...(true)` prop), structure (`first: last: odd: even:`, `group` + `group-hover:`, `peer` + `peer-checked:`), environment (`dark:`, `sm: md: lg: xl: 2xl:`, `max-md:`, `motion-reduce:`, `contrast-more:`, `pointer-coarse:`, `print:`, `rtl:`, `starting:` for entrances).
 
 **Theme tokens** (shadcn/ui names) work in every color utility (`bg-`, `text-`, `border-`, `ring-`, `from-`...), with opacity (`bg-primary/90`) and variants, and follow the color scheme by themselves: no `dark:` pairs needed. Tokens: `background`, `foreground`, `card`, `popover`, `primary`, `secondary`, `muted`, `accent` (each with `-foreground`), `destructive`, `border`, `input`, `ring`, `chart-1`..`chart-5`. Palette colors (`bg-zinc-900`) do not follow the scheme: pair them with `dark:`. `kit.Theme()` is shadcn's neutral theme with its 10 px radius; a brand theme, `ClassAliases`, colors in Go (`tela.Hex`, `tela.OKLCH`), fonts (`tela.App{Fonts: ...}`; tests and snapshots use bundled fonts, never the system's) and the full list of what is not implemented are in the recipe styling.
 
@@ -203,14 +200,14 @@ Classes are Tailwind CSS v4's, verbatim, parsed into typed styles. If you would 
 
 ## kit
 
-`kit` is a set of components with shadcn/ui's ("new-york-v4") look, on the `aria` behavior hooks: keyboard, focus and roles are done. Use them for every control; build layout and decoration with `h` around them. Components: `kit.Button`, `Badge`, `Alert`, `Card`, `Avatar`, `AvatarGroup`, `Separator`, `Skeleton`, `Markdown`, `Label`, `Input`, `Textarea`, `Field`, `FieldSet`, `Checkbox`, `Switch`, `RadioGroup`, `Toggle`, `ToggleGroup`, `Slider`, `Progress`, `Select`, `Tabs`, `Table`, `Dialog`, `AlertDialog`, `Popover`, `TitleBar`, `WindowControls`, `Tooltip`, `DropdownMenu`, `ContextMenu`, `Menubar`, `Toaster`, `Calendar`, `RangeCalendar`, `DatePicker`, `DateRangePicker`, `ColorPicker`, `ColorInput`, `Video`, `StyleProvider`. No `kit.Sheet`, `Accordion`, `Breadcrumb`, `Sidebar` or `Combobox`: compose them from `Div`, `kit.Dialog`, `kit.Popover`, `aria.UseCombobox`. The recipe kit has the fields of each, forms, overlays, tables, toasts and customization; recipe settings-screen is a whole screen to copy.
+`kit` is a set of components with shadcn/ui's ("new-york-v4") look, on the `aria` behavior hooks: keyboard, focus and roles are done. Use them for every control; build layout and decoration with `h` around them. Components: `kit.Button`, `Badge`, `Alert`, `Card`, `Avatar`, `AvatarGroup`, `Separator`, `Skeleton`, `Markdown`, `Label`, `Input`, `Textarea`, `NumberInput`, `Field`, `FieldSet`, `Checkbox`, `Switch`, `RadioGroup`, `Toggle`, `ToggleGroup`, `Slider`, `Progress`, `Select`, `Tabs`, `Table`, `Dialog`, `AlertDialog`, `Popover`, `TitleBar`, `WindowControls`, `Tooltip`, `DropdownMenu`, `ContextMenu`, `Menubar`, `Toaster`, `Calendar`, `RangeCalendar`, `DatePicker`, `DateRangePicker`, `ColorPicker`, `ColorInput`, `Video`, `StyleProvider`. No `kit.Sheet`, `Accordion`, `Breadcrumb`, `Sidebar` or `Combobox`: compose them from `Div`, `kit.Dialog`, `kit.Popover`, `aria.UseCombobox`. The recipe kit has the fields of each, forms, overlays, tables, toasts and customization; recipe settings-screen is a whole screen to copy.
 
 **Rules that hold for every component:**
 - Each is a struct; its fields are its props. `Class` adds classes to the root after the component's own (last wins); parts have `...Class` fields. `Props` takes one more `h` prop for the root (`Props: TestID("save")`).
-- Content is `Children tela.Component`; multi-part components have slots (`kit.Card{Title, Description, Action, Children, Footer}`). A kit component is a `tela.Node`: return it as it is.
-- Values: controlled `Value *T` + `OnValueChange func(T)` (`Checked *bool` + `OnCheckedChange`, `Open *bool` + `OnOpenChange`), or uncontrolled `DefaultValue`/`DefaultChecked`/`DefaultOpen`. Choices among keys are generic: `kit.Select[string]`, `DefaultValue: new("pro")`.
+- Texts are strings: `Text` (`Button`, `Badge`, `Toggle`, `Label`, `Tooltip`), `Title`; components go in `Children`, `TitleContent` or a slot (`kit.Card{Title, Action, Children, Footer}`). A kit component is a `tela.Node`: return it as it is.
+- Values: `Bind: v` with `v := tela.UseValue(x)`, or one field of a struct: `Bind: form.Field(func(f *Form) *string { return &f.Name })`; or controlled `Value *T` + `OnValueChange func(T)` (`Checked *bool` + `OnCheckedChange`, `Open *bool` + `OnOpenChange`), or uncontrolled `DefaultValue`/`DefaultChecked`/`DefaultOpen`. Choices among keys are generic: `kit.Select[string]`, `DefaultValue: new("pro")`.
 - `Variant`: `kit.Default` (zero), `kit.Secondary`, `kit.Outline`, `kit.Ghost`, `kit.Destructive`, `kit.Link`. `Size`: empty is the default size, then `kit.Xs`, `kit.Sm`, `kit.Lg`, and for icon-only buttons `kit.Icon`. An undefined variant or size panics in dev mode with the valid ones.
-- Overlays (`Dialog`, `AlertDialog`, `Popover`, `Tooltip`, menus) take a `Trigger`: a `kit.Button{...}`, or any element through `kit.TriggerFunc`. Customize: theme tokens first, then `kit.StyleProvider` recipes, then `Class`. A form card with fields, errors and a submit is in the recipe kit.
+- Overlays (`Dialog`, `AlertDialog`, `Popover`, `Tooltip`, menus) take a `Trigger`: a `kit.Button{...}`, or any element through `kit.TriggerFunc`. Customize: theme tokens first, then `kit.StyleProvider` recipes, then `Class`. Forms with errors: `kit.UseForm` (recipe kit).
 
 ## Testing
 
@@ -220,7 +217,7 @@ Classes are Tailwind CSS v4's, verbatim, parsed into typed styles. If you would 
 func TestCounterLike(t *testing.T) {
 	app := telatest.MountFunc(t, func() tela.Node {
 		n, setN := tela.UseState(0)
-		return Div(Class("p-6"), kit.Button{Children: Text("Add"), OnClick: func() { setN.Update(func(n int) int { return n + 1 }) }}, Textf("n=%d", n))
+		return Div(Class("p-6"), kit.Button{Text: "Add", OnClick: func() { setN.Update(func(n int) int { return n + 1 }) }}, Textf("n=%d", n))
 	}, telatest.Size(320, 120), telatest.Theme(kit.Theme()))
 	app.Click(telatest.ByRole("button", "Add"))
 	app.ExpectText("n=1")
@@ -233,7 +230,7 @@ func TestCounterLike(t *testing.T) {
 
 ## Recipes
 
-Recipes are at `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -m -f '{{.Dir}}' github.com/kuronosu/tela)/docs/llms/<name>.md`. Read those your task touches. `https://telaui.dev/llms-full.txt` has all. What each system has: https://telaui.dev/docs/platform-support/. Wiki and examples: https://github.com/kuronosu/tela.
+Recipes are at `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -m -f '{{.Dir}}' github.com/kuronosu/tela)/docs/llms/<name>.md`. Read those your task touches. `https://telaui.dev/llms-full.txt` has all. Guides: https://telaui.dev/docs/ (`platform-support/`: what each system has). Examples: https://github.com/kuronosu/tela.
 
 - [kit](llms/kit.md): the fields of every kit component, forms with errors, radio cards, selects, dialogs, menus, tables, toasts, calendars, customizing its look.
 - [settings-screen](llms/settings-screen.md): a whole settings screen to copy: sidebar, switch rows, radio cards, select, Save with a toast.
@@ -241,8 +238,9 @@ Recipes are at `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -
 - [styling](llms/styling.md): every supported class and variant, what is not implemented, brand themes, aliases, colors, fonts, icons.
 - [canvas](llms/canvas.md): charts, gauges, sketch pads and simulations drawn by a Go function with the browser's 2D context: when it draws, `Value`s, `RequestFrame`, hit testing, testing.
 - [audio](llms/audio.md): `UsePlayer`, formats, media keys, synthesis, recording, devices, testing.
-- [video](llms/video.md): `UsePlayer`, codecs, sync, the camera (browsers), tests.
+- [video](llms/video.md): `UsePlayer`, codecs, sync, the camera, tests.
 - [animation](llms/animation.md): transitions, springs, tweens, drawers, enter and exit, layout animations, gradients, motion.
+- [app](llms/app.md): screens (`router`), OAuth sign-in, self-update, `UseDebounced`, `UseCloseRequest`.
 - [web](llms/web.md): client and server (`tela dev -web`), queries, pages, sign-in, deploying.
 - [windows](llms/windows.md): second windows, closing and hiding, custom title bars, transparency, file dialogs, message boxes, notifications, tray, settings, placement, printing, PDF.
 - [desktop-integration](llms/desktop-integration.md): drag and drop, clipboard, global shortcuts, launches, file types, secrets, trash, native menus, system settings, keep awake, badge, share, location.
@@ -257,15 +255,6 @@ Recipes are at `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -
 
 - **A string or a slice as a child.** Symptom: `Div("Hello")` does not compile ("cannot use "Hello" ... missing method Build"), and neither does `Div(Class("flex"), children...)` ("too many arguments in call to Div"). Cause: children are `tela.Child` values, and Go cannot spread a slice after another argument. Fix: `Div(Text("Hello"))`, `Textf("%d", n)`, `Div(Class("flex"), Nodes(children))`. (lint: no)
 - **A name that `h` exports.** Symptom: "Button already declared through dot-import of package h". Cause: `h` is dot-imported, so its names (`Button`, `Label`, `Input`, `Text`, `Icon`, `Canvas`, `Form`, `Value`, `Name`, `Type`, `Key`, `Map`, `Range`, `Scale`, `Style`, `Rows`, `ID`, `P`, `A`, `Code`...) are taken in your package. Fix: name yours `SaveButton`, `FieldLabel`, `themes`. (lint: no)
-- **Two updates from the same render.** Symptom: `setCount.Set(count + 1)` twice in one handler adds one, not two; no message. Cause: both calls read the same `count`. Fix: `setCount.Update(func(n int) int { return n + 1 })`. (lint: could catch)
-
-```go mistake
-func Counter2() tela.Node {
-	count, setCount := tela.UseState(0)
-	return Button(OnClick(func() { setCount.Set(count + 1); setCount.Set(count + 1) }), Textf("%d", count))
-}
-```
-
 - **A palette color without its dark pair.** Symptom: `bg-white text-zinc-900` stays light in dark mode; no message. Cause: palette colors are fixed, only theme tokens follow the scheme. Fix: `bg-card text-card-foreground`, or add `dark:bg-zinc-900 dark:text-zinc-50`. (lint: could catch)
 
 ```go mistake
@@ -279,7 +268,7 @@ func Panel() tela.Node {
 ```go mistake
 func DeleteRow() tela.Node {
 	return kit.Field{Label: "Account", Children: kit.AlertDialog{
-		Trigger: kit.Button{Children: Text("Delete")}, Title: Text("Delete?")}}
+		Trigger: kit.Button{Text: "Delete"}, Title: "Delete?"}}
 }
 ```
 

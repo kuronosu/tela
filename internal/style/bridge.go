@@ -17,6 +17,7 @@ func (s *ComputedStyle) TextStyle() text.TextStyle {
 		WordSpacing:   t.WordSpacing,
 		LineHeight:    t.LineHeight,
 		Paint:         t.Color,
+		Invisible:     s.Visibility != VisibilityVisible,
 		Transform:     t.TextTransform,
 		Numeric:       t.Numeric,
 		Language:      t.Language,
@@ -27,6 +28,7 @@ func (s *ComputedStyle) TextStyle() text.TextStyle {
 			Lines:     t.Decoration.Lines,
 			Paint:     t.Decoration.Color,
 			Thickness: t.Decoration.Thickness,
+			FromFont:  t.Decoration.FromFont,
 			Offset:    t.Decoration.Offset,
 			OffsetSet: t.Decoration.OffsetSet,
 		}

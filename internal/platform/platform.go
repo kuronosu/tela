@@ -556,7 +556,50 @@ type SystemSettings struct {
 	// (ADR-244). Empty means unknown, and always on Windows and macOS,
 	// whose generic families already name the system's faces.
 	UIFontFamily, MonoFontFamily string
+	// AccessKeyCues asks for access keys that are always underlined, not
+	// only while the keyboard is used (Windows' "Underline access keys when
+	// available"): drawn menus follow it (ADR-260).
+	AccessKeyCues bool
+	// Pointers is what the user points with (CSS pointer and any-pointer;
+	// Tailwind's pointer-coarse:, contract v30, ADR-414). The zero value is a
+	// desktop with a mouse and no touch screen, also for "not known".
+	Pointers PointerDevices
 }
+
+// PointerDevices is the kinds of pointers that there are, and which is the
+// primary one: a mouse, a touchpad or a pen is fine, and a finger is coarse. It
+// always has one: a machine with nothing to point with counts as one with a
+// mouse.
+type PointerDevices uint8
+
+const (
+	PointersFine          PointerDevices = iota // a mouse and no touch screen
+	PointersFineAndCoarse                       // a mouse, the primary one, and a touch screen
+	PointersCoarseAndFine                       // a touch screen, the primary one, and a mouse
+	PointersCoarse                              // a touch screen alone
+)
+
+// PointerDevicesOf applies the rule of Chromium's desktops to what is connected
+// (GetPrimaryPointerType in ui/base/pointer/pointer_device.cc): a mouse is the
+// primary pointer where there is one.
+func PointerDevicesOf(mouse, touchscreen bool) PointerDevices {
+	switch {
+	case !touchscreen:
+		return PointersFine
+	case mouse:
+		return PointersFineAndCoarse
+	}
+	return PointersCoarse
+}
+
+// Coarse reports whether the primary pointer is a finger (CSS pointer: coarse).
+func (d PointerDevices) Coarse() bool { return d == PointersCoarseAndFine || d == PointersCoarse }
+
+// AnyCoarse reports whether there is a touch screen (CSS any-pointer: coarse).
+func (d PointerDevices) AnyCoarse() bool { return d != PointersFine }
+
+// AnyFine reports whether there is a mouse (CSS any-pointer: fine).
+func (d PointerDevices) AnyFine() bool { return d != PointersCoarse }
 
 // MaxTextScale bounds SystemSettings.TextScale; backends report larger OS
 // values as MaxTextScale.
@@ -575,8 +618,8 @@ func (s SystemSettings) TextScaleFactor() float64 {
 }
 
 // CheckSystemSettings panics with an actionable message if s has a
-// negative DoubleClickInterval or a TextScale that is negative, not a
-// number or above MaxTextScale. Backends report what the OS says within
+// negative DoubleClickInterval, a TextScale that is negative, not a
+// number or above MaxTextScale, or Pointers that are none of the constants. Backends report what the OS says within
 // these limits; the headless backend checks the settings tests give it.
 func CheckSystemSettings(s SystemSettings) {
 	if s.DoubleClickInterval < 0 {
@@ -584,6 +627,9 @@ func CheckSystemSettings(s SystemSettings) {
 	}
 	if math.IsNaN(s.TextScale) || s.TextScale < 0 || s.TextScale > MaxTextScale {
 		panicf("platform: SystemSettings.TextScale %v is out of range; give a factor in (0, %d], or 0 for unknown", s.TextScale, MaxTextScale)
+	}
+	if s.Pointers > PointersCoarse {
+		panicf("platform: SystemSettings.Pointers is %d; give one of the Pointers constants", s.Pointers)
 	}
 	if s.DarkMode && s.LightMode {
 		panicf("platform: SystemSettings has both DarkMode and LightMode; set the one the user prefers, or neither for no preference")
@@ -595,7 +641,7 @@ func CheckSystemSettings(s SystemSettings) {
 // themselves (CaptionClicks): two presses count as a double click when the
 // second comes at most the double-click time after the first and at most
 // DoubleClickSlop logical pixels away from it. Touch has its own, larger
-// limits in the gesture layer.
+// limits.
 const (
 	// DefaultDoubleClickInterval is the double-click time when the OS
 	// does not report one: the default of Windows (GetDoubleClickTime)
@@ -605,6 +651,12 @@ const (
 	// press of a double click may be from the first (GTK's
 	// gtk-double-click-distance; Windows uses a 4x4 rectangle).
 	DoubleClickSlop = 5
+
+	// DoubleTapTime and DoubleTapSlop are the double-click limits of
+	// touch (Flutter's kDoubleTapTimeout and kDoubleTapSlop), whatever
+	// the OS's double-click time for mice.
+	DoubleTapTime = 300 * time.Millisecond
+	DoubleTapSlop = 100
 )
 
 // DoubleClickTime returns the double-click time of s: DoubleClickInterval,
@@ -621,6 +673,19 @@ func DoubleClickTime(interval time.Duration) time.Duration {
 		return interval
 	}
 	return DefaultDoubleClickInterval
+}
+
+// PrimarySelection is implemented by the Clipboard of a backend with a
+// primary selection (X11's PRIMARY, Wayland's zwp_primary_selection_v1): the
+// text last selected in any application, which a middle click pastes. It is
+// apart from the clipboard. Its methods must be called on the UI thread.
+type PrimarySelection interface {
+	// ReadPrimary requests the text of the primary selection; done is called
+	// as Clipboard.ReadText's.
+	ReadPrimary(done func(text string, err error))
+	// WritePrimary makes text the primary selection. It returns
+	// ErrUnsupported when the display server has none.
+	WritePrimary(text string) error
 }
 
 // Clipboard is the system clipboard (on X11, the CLIPBOARD selection).

@@ -55,7 +55,7 @@ func TestFixedToTheWindow(t *testing.T) {
 		t.Errorf("Bounds %+v, want y 244", b)
 	}
 	// Focus does not scroll the page for a fixed box.
-	tr.scrollIntoView(ref.element())
+	tr.scrollIntoView(ref.element(), false)
 	if y := tr.rootBox.scr.pos.Y; y != 200 {
 		t.Errorf("scrollIntoView of a fixed box scrolled the page to %g", y)
 	}

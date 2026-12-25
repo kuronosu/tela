@@ -1,9 +1,8 @@
 # Camera
 
 [Package `camera`](https://pkg.go.dev/github.com/kuronosu/tela/camera) shows what
-a camera sees, takes photos and gives the pictures to the app. It works in a
-browser only. Tela has no camera driver for the desktop: there `Err` is
-`camera.ErrUnsupported`, so the same code runs and can say so.
+a camera sees, takes photos and gives the pictures to the app. It works on Linux,
+Windows and macOS, and in a browser. On macOS it was never tried on a real Mac.
 
 ```go
 import "github.com/kuronosu/tela/camera"
@@ -27,8 +26,8 @@ func Scanner() tela.Node {
 
 The camera is on, with its light, from the moment a component with `UseCamera` is
 mounted until it unmounts, so show that component when the user asks for the
-camera. `cam.Close()` turns it off before that, and `cam.Open()` on again;
-`camera.StartClosed()` waits for the first `Open`. When the user leaves the page the
+camera. `cam.Close()` turns it off before that, and returns once it is off;
+`cam.Open()` turns it on again. `camera.StartClosed()` waits for the first `Open`. When the user leaves the page the
 light goes out too. In a browser's hidden tab the camera stays on, and gives no
 pictures until the tab is seen.
 
@@ -40,7 +39,7 @@ fields that only the camera sets.
 
 | Option | |
 |---|---|
-| `Facing(camera.Front)`, `Facing(camera.Back)` | The camera on that side, if there is one |
+| `Facing(camera.Front)`, `Facing(camera.Back)` | The camera on that side, if there is one. On Linux, on Windows and for a USB camera of a Mac Tela does not know the side: any |
 | `DeviceID(id)` | One of `camera.UseDevices()`, and no other |
 | `Size(w, h)`, `FrameRate(fps)` | Wishes: 1280 by 720 and 30 without them; the camera gives the nearest |
 | `Mirror(true)` | `View` shows it as a mirror, as people expect of a front camera. Photos and frames are never mirrored |
@@ -53,6 +52,11 @@ leaves their names and IDs empty.
 `cam.View(props...)` is an `h.Texture` with the ratio of the picture and
 `object-contain`, as a [video](Video#the-picture)'s: give it one size, or
 `object-cover` and two.
+
+To show one camera in several places, or in a component and the ones inside it, call
+`UseCamera` once and give them `cam`: each may have its `View`. A second `UseCamera` of the
+same camera works in a browser, but not on Linux, which lends a camera once: it ends in
+`camera.ErrInUse`.
 
 ## Photos, and reading the pictures
 
@@ -79,10 +83,10 @@ during the call; `f.Image()` is a copy to keep.
 
 | `errors.Is(err, ...)` | |
 |---|---|
-| `camera.ErrPermission` | The user said no, or took it back, or the page's `Permissions-Policy` forbids it. Most browsers do not ask again: the user allows it in the settings of the site |
+| `camera.ErrPermission` | The user said no, or took it back, or the page's `Permissions-Policy` forbids it. Most browsers do not ask again: the user allows it in the settings of the site. On Linux, the user may not open `/dev/video*`; on Windows and macOS, its privacy settings |
 | `camera.ErrInsecure` | The page is not on https, nor on localhost |
 | `camera.ErrNoCamera` | There is none, or it was unplugged |
-| `camera.ErrInUse` | Another program has it |
+| `camera.ErrInUse` | Another program has it, or another `UseCamera` of the app |
 | `camera.ErrUnsupported` | No camera on this system, or in this browser |
 
 ## Privacy
@@ -94,6 +98,65 @@ during the call; `f.Image()` is a copy to keep.
 - `JPEG` writes no metadata: no place, no time, no model.
 - The ID of a camera tells one visitor from another: keep it in the user's settings, and
   do not send it to a server.
+
+## On Linux
+
+It uses the cameras that the kernel has as `/dev/video*` (V4L2): those of USB, and of
+most laptops. Whoever is at the computer may open them, and the system asks nothing, so
+ask in the app. Through SSH, or in a session that the system does not know, the user has
+to be in the group `video`.
+
+- Of what the camera has, Tela takes the size and the rate nearest to yours, and then
+  what costs least. Most USB cameras give 1280 by 720 at 30 a second only as MJPEG, which
+  takes about 10 ms of another core for each picture; 640 by 480 comes uncompressed, for
+  less than 1 ms.
+- The ID is made of the model and the serial number of the camera, so it is the same
+  after a restart and on another port. Of two equal ones without a serial number, one has
+  its port in it.
+- Some laptops have a camera that works only through libcamera, which Tela does not use:
+  `Err` says so. A USB camera works beside it.
+- Tela does not use the camera portal. A Flatpak sees the cameras with `--device=all` in
+  the `finish-args` of its manifest, and a snap with its `camera` interface connected.
+
+## On Windows
+
+It uses Media Foundation: the cameras of laptops, those of USB, and the virtual ones
+that other programs make.
+
+- Windows asks the user nothing, but its privacy settings may keep the cameras from the
+  app. `Err` is then `camera.ErrPermission`, and says where they are: **Settings >
+  Privacy & security > Camera**, with "Camera access" and "Let desktop apps access your
+  camera". `tela.OpenURL("ms-settings:privacy-webcam")` opens them. A Windows 11 that
+  Microsoft tests asks the user the first time: the camera waits for the answer.
+- The size and the rate are chosen as on Linux. MJPEG is decoded by Windows, in about 5 ms
+  of another core for 1280 by 720.
+- The ID is the same after a restart, on the same port. On another port a camera without a
+  serial number may have another.
+- An N edition of Windows needs its Media Feature Pack, and a Windows Server the feature
+  Server-Media-Foundation: without them `Err` is `camera.ErrUnsupported` and says so.
+- An [MSIX](CLI#msix) declares the camera with `tela.Services{Camera: "why"}`.
+
+## On macOS
+
+It uses AVFoundation: the Mac's camera, those of USB, an iPhone nearby (Continuity
+Camera) and the virtual ones that other programs make. It is written from Apple's
+documentation and was never run on a Mac.
+
+- Say why in `tela.App`: `Services: tela.Services{Camera: "Scan tickets"}`. `tela build`
+  and `tela package` write it as the `NSCameraUsageDescription`, with the entitlement.
+  macOS shows it when it asks the user, at the first `Open`.
+- macOS ends a program that asks without that text. Tela looks first: `Err` is then
+  `camera.ErrPermission` and says what is missing.
+- A program started from a terminal, as with `go run`, `tela run` or `tela dev`, asks in the name of
+  the terminal, with its text and its permission. Terminal and iTerm2 have one. The
+  terminal inside an editor may not: `Err` names the editor. Start it from Terminal.
+- macOS asks once. After a no, the user allows it in **System Settings > Privacy &
+  Security > Camera**. A profile or Screen Time may forbid it, and `Err` says so.
+- The size and the rate are chosen as on Linux, and macOS decodes MJPEG.
+- The first camera is the Mac's own. An iPhone, and the camera of a laptop whose lid is
+  closed, come last.
+- When the Mac sleeps, or macOS stops the camera, `Err` says so if no picture comes in
+  three seconds. `cam.Open()` turns it on again.
 
 ## In a browser
 

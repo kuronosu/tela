@@ -3,6 +3,7 @@ package aac
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"io"
 	"os"
 	"testing"
@@ -115,6 +116,34 @@ func TestADTS(t *testing.T) {
 				t.Errorf("%s: a seek to %v: at %v (%v), a packet at %v (%v)", name, at, got, err, p.PTS, e)
 			}
 		}
+	}
+}
+
+// A frame of several blocks is not decoded, and one in the middle of a file is damage.
+func TestADTSBlocks(t *testing.T) {
+	file, err := os.ReadFile("testdata/chirp.aac")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, _ := parseADTS(file)
+	whole, err := openADTS(bytes.NewReader(file), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	damaged := bytes.Clone(file)
+	damaged[h.size+6] |= 1
+	d, err := openADTS(bytes.NewReader(damaged), true)
+	if err != nil || d.count != whole.count {
+		t.Fatalf("damaged: %v", err)
+	}
+	for i := range d.count {
+		if _, err := d.ReadPacket(); err != nil {
+			t.Fatalf("the packet %d: %v", i, err)
+		}
+	}
+	damaged[6] |= 1
+	if _, err := openADTS(bytes.NewReader(damaged), true); !errors.Is(err, media.ErrUnsupported) {
+		t.Errorf("a file of several blocks: %v", err)
 	}
 }
 

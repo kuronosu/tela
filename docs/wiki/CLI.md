@@ -46,7 +46,7 @@ CGO_ENABLED=0 go run ./cmd/tela snapshot -o counter.png ./examples/counter
 | `tela inspect` | Prints a screen's aria snapshot or layout tree ([tela inspect](#tela-inspect)) |
 | `tela dev` | Runs an app and reloads it on every save, keeping the state ([tela dev](#tela-dev)) |
 | `tela devtools` | Opens the DevTools of a running `tela dev` session ([tela devtools](#tela-devtools)) |
-| `tela lint` | Checks the source for the mistakes that dev mode reports at run time ([tela lint](#tela-lint)) |
+| `tela lint` | Checks the source for the mistakes that dev mode reports at run time, and two bugs that nothing reports ([tela lint](#tela-lint)) |
 | `tela check`, `tela verify` | Look for visual and accessibility problems on a package's screens ([tela check and tela verify](#tela-check-and-tela-verify)) |
 | `tela mcp` | Serves a package's screen to agents ([tela mcp](#tela-mcp)) |
 | `tela lsp` | Serves class diagnostics, completion and hover to editors ([tela lsp](#tela-lsp)) |
@@ -113,8 +113,8 @@ or `Root: Notes{}` for a struct component).
 The screen is drawn on a white canvas: give it its own background, or the
 `App` a `RootClass`.
 
-An `examples/` package such as `counter` shows the shape: `main` opens the
-window, and `Preview()` makes the same screen available to the CLI.
+An `examples/` package such as `counter` shows the shape: `var App` is the
+window that `main` opens, and the screen of the CLI.
 
 ### Starting a preview in a given state
 
@@ -203,8 +203,8 @@ tela new -template notes my-notes
 ```
 
 Creates the directory (it may exist if it is empty) with a `go.mod`, a
-`main.go` with a counter and a `var App`, a `main_test.go` that clicks its
-button through `telatest`, a README and a `.gitignore`, and the files for
+`main.go` with the window (`var App`), a `counter.go` with what it shows, a
+`counter_test.go` that clicks its button through `telatest`, a README and a `.gitignore`, and the files for
 coding agents (below). Then it runs `go get` and `go mod tidy`, so the app is
 ready:
 
@@ -348,10 +348,6 @@ relative to the package's directory when the file is inside it
 or of another module is named by its module path
 (`example.com/app/internal/ui/card.go:7`).
 
-`--layout` prints the layout tree as JSON, one object per box: its border box
-in logical pixels (`rect`, from the top-left of the window), the resolved
-margin, border and padding, the text and line count of paragraphs, the
-element's classes, a summary of its computed style (display, size, flex
 `--layout` prints the layout tree as JSON, one object per box: its border box
 in logical pixels (`rect`, from the top-left of the window), the resolved
 margin, border and padding, the text and line count of paragraphs, the
@@ -608,6 +604,8 @@ Anything computed (`"p-" + strconv.Itoa(n)`) is skipped, never guessed.
 | `hooks` | A hook called conditionally, in a loop, after an early return, outside a component or a custom hook (`UseXxx` or `useXxx` that calls a hook), or in a function literal that is not a component; and a component that uses hooks called directly instead of through `tela.C`, `tela.CP` or an element |
 | `fragment` | `h.Fragment(x)` of a single child: write `x`. Reported, with a fix, only where removing the wrapper still type-checks and keeps the child's state |
 | `prop-node` | A `Prop` or `StyleProp` (`h.Class`, `h.Key`, `h.OnClick`, `tela.Width`...) where a `tela.Node` is expected: the result of a function or of a `Map` callback, a `[]tela.Node`, a `tela.Node` field, an argument of `tela.WithKey`. It compiles, and panics when the node is consumed. Props go to an element: `Div(Class("p-4"), ...)`. A `tela.Child` takes props, so it is not reported |
+| `stale-set` | A `setCount.Set(count + 1)` that may run after another `Set` or `Update` of the same Setter in the same run of a function, or again in a loop: `count` is the value of the build, so it overwrites the earlier update, and two of them add one. Control flow is followed: two `Set` in exclusive branches, or under conditions that exclude each other (`k == "a"`, then `k == "b"`), are not reported. Nor are a `Set` whose argument does not read the variable, one in another function literal, `setCount.Set(count)`, which puts the old value back, or a variable that the function changes. `-fix` writes `setCount.Update(func(count int) int { return count + 1 })` when the argument means the same there (constants, operators, literals, `append`, local variables that do not change) and the type can be written with the imports of the file; a call, or what may panic, is reported without a fix |
+| `if-eager` | An argument of `h.If` or `h.IfElse` that panics when its condition is false, because Go evaluates every argument: a field of `u`, `*u` or a value method under `u != nil`, a method of a nil interface under `err != nil`, `xs[0]` under `len(xs) > 0` (`xs[k]` under `len(xs) > k`), and in the third argument of `IfElse` the same under `u == nil` or `len(xs) == 0`. Use a Go `if` before the `return`, or pass a component that takes `u` and reads it in its `Build`. Not reported: function literals, methods with a pointer receiver, the right side of `&&` and `\|\|`, and what the function has already checked (`if u == nil { return nil }`) |
 | `migrate` | A spelling of the public API that a release removed or renamed, such as `desktop.Launch.Forwarded`; `tela lint -fix` rewrites it, to move an app to a new release. Old code does not type-check, so a package that fails to type-check is checked for this rule alone, and `-fix` goes on to the others once it compiles |
 
 Each finding is `file:line:col: rule: message`, sorted by position, with paths
@@ -631,7 +629,7 @@ only a reason: `//tela:ignore -- generated`) covers every rule.
 |---|---|
 | `-json` | Prints the findings as a JSON array of `{file, line, col, rule, severity, message, suggestion}` (`suggestion` only when the message proposes a replacement; `severity` is `error` or `warning`; `[]` when there is nothing) |
 | `-tests` | Lints the `_test.go` files too (by default they are skipped: tests often use a wrong class on purpose) |
-| `-fix` | Applies the fixes of the findings that have one (the `fragment` and `migrate` rules): the files are rewritten and formatted with gofmt, an import that the fix left unused is removed, and a file whose fixed text would not parse is left as it was. It prints `fixed N findings in M files` on standard error and reports what is left. Review the result with `git diff` |
+| `-fix` | Applies the fixes of the findings that have one (the `fragment`, `stale-set` and `migrate` rules): the files are rewritten and formatted with gofmt, an import that the fix left unused is removed, and a file whose fixed text would not parse is left as it was. It prints `fixed N findings in M files` on standard error and reports what is left. Review the result with `git diff` |
 
 Limits: only the files that the current platform and build tags select are read;
 the `Type` of the `aria` options and the `Variant` and `Size` of the `kit`
@@ -670,7 +668,7 @@ missing names and states. `tela check` is the fast pass: the screen of
 Each finding says where it is, so that it can be opened and fixed:
 
 ```text
-$ tela verify ./examples/hello
+$ tela verify .
 main.go:17: color-contrast (serious): text is #79716b on #e7e5e4: contrast 3.83:1, text needs 4.5:1 (WCAG 2.2 AA 1.4.3)
     element: text "TELA / GO UI FRAMEWORK" in span (class "text-sm font-medium tracking-widest text-stone-500")
     fix: raise the contrast to 4.5:1: darken the text color or lighten its background (a theme's foreground over its background does)
@@ -755,7 +753,7 @@ services are not reachable through the tools yet.
 | `state` | Why a component rendered and what it holds: props, hooks (kind, call site, value), build count and the reason of each of its last builds, for an element (its nearest component) or for the screen's components (`max`) |
 | `logs` | The dev warnings and errors and the app's output since the last `logs` call, with levels (`level`, `all`) |
 | `perf` | The last `frames` frames, or with `action: true` the frames the last click, press or wait caused: time per phase, what each built, styled, laid out and repainted, and a summary |
-| `prefer` | `reducedMotion`, `highContrast`, `textScale`, `locale`, `direction` and `dark`; without arguments, the current ones |
+| `prefer` | `reducedMotion`, `highContrast`, `coarsePointer`, `textScale`, `locale`, `direction` and `dark`; without arguments, the current ones |
 | `lint` | `tela lint -json` on the package |
 | `check` | `tela check` on the package's source as it is, in a process of its own: findings with rule, element, `[src=file:line]` and fix (`preview`, `rules`, `disable`) |
 | `verify` | `tela verify`: every preview in light and dark, at several widths, with large text, right-to-left and in another language (`preview`, `widths`, `textScale`, `lang`, `rules`, `disable`) |
@@ -807,6 +805,7 @@ caused.
 
 **`prefer`.** What the user of the app prefers, to see the screen in it:
 `{"reducedMotion": true}`, `{"textScale": 1.5}`, `{"highContrast": true}`,
+`{"coarsePointer": true}` (a finger in place of a mouse),
 `{"dark": true}` and `{"locale": "es"}` change while the app runs, as in the
 system's settings: the state is kept, the components that read them rebuild,
 and the answer says each one is `live`. The locale is
@@ -921,7 +920,7 @@ because the app, its clock and its window are yours and `tela dev`'s:
 | `inspect`, `state`, `perf`, `logs` | Read the running app and what `tela dev` logged (dev warnings and errors and the app's standard error; standard output is not kept) |
 | `lint` | `tela lint -json` on the session's package |
 | `film` | Takes the frames the window presents every `every` ms of real time over `span` ms, after an `action` or not; `apng` writes in the module of `tela dev`'s package |
-| `test` | Writes the acting calls on the app's first window since the last build as a `telatest` test, which mounts the screen headlessly at the window's size and scale. The app's state when recording started is not in the test: act from a fresh start. An action on another window, or one that failed part-way, stops the recording until the next build |
+| `test` | Writes the acting calls since the last build as a `telatest` test, which mounts the screen headlessly at the window's size and scale. Another window is `app.Window(title)`, and a window resized or a system gone dark between two actions is replayed. The app's state when recording started is not in the test: act from a fresh start. An action that failed part-way, or on a window whose title another one has, ends the recording: the test holds what came before |
 | `resize`, `open`, `prefer` | Not available: the window and the system's preferences are yours; use the headless server |
 
 `[src=]` is known only for what the app built since the first call: an element
@@ -955,8 +954,6 @@ and leaves the rest to gopls:
 - **Hover** over a class: the CSS it produces once the theme is resolved and
   when it applies (`hover:`, `dark:`, `md:`); over an alias, its expansion.
 
-A string is a class string when it is an argument of `Class(...)`, the value of
-a field named `Class` or ending in `Class` (`kit.Button{Class: "..."}`,
 A string is a class string when it is an argument of `Class(...)`, the value of
 a field named `Class` or ending in `Class` (`kit.Button{Class: "..."}`,
 `App.RootClass`), or a value of `ClassAliases`; once the file has been linted
@@ -1344,7 +1341,8 @@ at offset 8 keeps it from matching a `binfmt_misc` entry, as with any AppImage.
 `Maintainer` is `App.Publisher`: write it as `Name <email>` (without one it is
 `unknown`, and tela says so). The version is made valid for Debian
 (`1.2.0-rc.1` is `1.2.0~rc.1`, so it sorts before `1.2.0`). There are no
-`Depends`, since the program is static. The install and removal scripts run
+`Depends`, since the program is static: say in your download page that H.264, HEVC and
+AAC need [`ffmpeg`](Video#on-linux), if your app plays them. The install and removal scripts run
 `update-mime-database` and `update-desktop-database` when they exist. apt
 manages the install, so package `update` reports `ErrManaged` there.
 
@@ -1363,7 +1361,8 @@ manifest for `org.freedesktop.Platform` 25.08 that installs the prebuilt files o
 | `Services.Files` | `--filesystem=home` |
 | `Services.Microphone` | `--socket=pulseaudio` |
 | `Services.Bluetooth` | `--allow=bluetooth` |
-| `Services.Camera`, `Location`, `GlobalShortcuts` | none: their portals ask the user |
+| `Services.Location`, `GlobalShortcuts` | none: their portals ask the user |
+| `Services.Camera` | none, and tela says so: [package `camera`](Camera#on-linux) needs `--device=all`, which gives the app every device, so you add it |
 | `Services.Contacts`, `Calendars`, `Photos` | none: flatpak has no permission for them (tela says so) |
 
 The file chooser, settings, trash and open-URI portals need no permission, and

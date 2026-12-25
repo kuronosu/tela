@@ -1,72 +1,67 @@
-//go:build darwin
-
 package videotoolbox
 
 import (
 	"errors"
 	"fmt"
-	"runtime"
 	"sync"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
 
 	"github.com/kuronosu/tela/internal/darwin"
-	"github.com/kuronosu/tela/internal/video/corevideo"
 	"github.com/kuronosu/tela/internal/video/media"
-	"github.com/kuronosu/tela/internal/video/planes"
+	"github.com/kuronosu/tela/internal/video/sysdec"
 )
 
-// Importing the package makes it the decoders of the system.
-func init() { media.SetPlatform(platform{toolbox{}}) }
+// Video returns the decoders of macOS or iOS. It loads nothing.
+func Video() media.Platform { return driver(mac{}).Platform() }
 
-// The functions, checked with the headers of the SDK of iOS 18.0: CoreFoundation
-// (CFString.h, CFNumber.h, CFDictionary.h), CoreMedia (CMFormatDescription.h,
-// CMBlockBuffer.h, CMSampleBuffer.h) and VideoToolbox (VTDecompressionSession.h,
-// VTUtilities.h).
-// An int32 result is an OSStatus or a CVReturn, 0 for success. A Boolean is an
-// unsigned char, of which the rest of the register says nothing.
+// The functions, checked with the headers of the SDKs of macOS 13.3 and 15.5 and iOS 18.0
+// (VTDecompressionSession.h, CMFormatDescription.h, CMBlockBuffer.h, CMSampleBuffer.h,
+// CFBase.h). The references are uintptrs. An int32 result is an OSStatus, 0 for success.
+// A Boolean is an unsigned char, of which the rest of the register says nothing.
 //
-// None of them takes or gives a CMTime by value: a session does not need the
-// times, and the callback does not look at those that it gets.
+// Those with more arguments than registers (6 on amd64, 8 on arm64) have there the
+// address of the result and, on amd64, a size_t and 32 bits of flags, for each of which
+// amd64 has 8 bytes. None takes a CMTime by value: a session does not need the times.
 var (
-	cfRetain                  func(cf uintptr) uintptr
-	cfStringCreateWithCString func(allocator uintptr, s string, encoding uint32) uintptr
-	cfNumberCreate            func(allocator uintptr, kind int, value unsafe.Pointer) uintptr
-	cfDictionaryCreate        func(allocator uintptr, keys, values *uintptr, n int, keyCallbacks, valueCallbacks uintptr) uintptr
+	cfRetain func(cf uintptr) uintptr
 
-	cmVideoFormatDescriptionCreate     func(allocator uintptr, codec uint32, width, height int32, extensions uintptr, out *uintptr) int32
-	cmBlockBufferCreateWithMemoryBlock func(allocator, memory uintptr, length int, blockAllocator, source uintptr, offset, n int, flags uint32, out *uintptr) int32
-	cmBlockBufferReplaceDataBytes      func(src *byte, buffer uintptr, offset, n int) int32
-	cmSampleBufferCreateReady          func(allocator, data, format uintptr, samples, timings int, timing uintptr, sizes int, size *int, out *uintptr) int32
+	formatCreate         func(allocator uintptr, codec uint32, width, height int32, extensions uintptr, out *uintptr) int32
+	formatCreateFromH264 func(allocator uintptr, count int, sets **byte, sizes *int, lengthSize int32, out *uintptr) int32
+	formatCreateFromHEVC func(allocator uintptr, count int, sets **byte, sizes *int, lengthSize int32, extensions uintptr, out *uintptr) int32
+	blockBufferCreate    func(allocator, memory uintptr, length int, blockAllocator, source uintptr, offset, n int, flags uint32, out *uintptr) int32
+	blockBufferReplace   func(src *byte, buffer uintptr, offset, n int) int32
+	sampleBufferCreate   func(allocator, data, format uintptr, samples, timings int, timing uintptr, sizes int, size *int, out *uintptr) int32
 
-	vtDecompressionSessionCreate              func(allocator, format, specification, attributes uintptr, callback *callbackRecord, out *uintptr) int32
-	vtDecompressionSessionDecodeFrame         func(session, sample uintptr, flags uint32, frame uintptr, info *uint32) int32
-	vtDecompressionSessionFinishDelayedFrames func(session uintptr) int32
-	vtDecompressionSessionInvalidate          func(session uintptr)
-	vtIsHardwareDecodeSupported               func(codec uint32) uint8
+	sessionCreate     func(allocator, format, specification, attributes uintptr, callback *callbackRecord, out *uintptr) int32
+	sessionDecode     func(session, sample uintptr, flags uint32, frame uintptr, info *uint32) int32
+	sessionFinish     func(session uintptr) int32
+	sessionAccepts    func(session, format uintptr) uint8
+	sessionInvalidate func(session uintptr)
 
-	// vtRegisterSupplementalVideoDecoder is nil where a system has none to
-	// register: before iOS 26.2 and macOS 11.
-	vtRegisterSupplementalVideoDecoder func(codec uint32)
+	// Of VTUtilities.h. The second is nil where a system has no decoders to register:
+	// before iOS 26.2.
+	hardwareDecodes  func(codec uint32) uint8
+	registerDecoders func(codec uint32)
 
-	// The addresses of CoreFoundation's callbacks of a dictionary, and the
-	// strings, CFStringRefs.
-	cfTypeKeys, cfTypeValues        uintptr
-	extensionAtoms, pixelFormatType uintptr
+	extensionAtoms, pixelFormat darwin.ID // CFStringRefs
 
-	// outProc is the VTDecompressionOutputCallback of every session.
-	outProc uintptr
+	// output is the VTDecompressionOutputCallback of every session: a function that C
+	// calls is never freed.
+	output uintptr
 )
 
-// callbackRecord is a VTDecompressionOutputCallbackRecord.
+// callbackRecord is a VTDecompressionOutputCallbackRecord, which the session copies.
 type callbackRecord struct{ proc, ref uintptr }
 
 const (
-	utf8           = 0x08000100 // kCFStringEncodingUTF8
-	numberInt32    = 3          // kCFNumberSInt32Type
-	memoryNow      = 1          // kCMBlockBufferAssureMemoryNowFlag
-	asynchronously = 1          // kVTDecodeFrame_EnableAsynchronousDecompression
+	codecH264      = 'a'<<24 | 'v'<<16 | 'c'<<8 | '1' // kCMVideoCodecType_H264
+	codecHEVC      = 'h'<<24 | 'v'<<16 | 'c'<<8 | '1' // kCMVideoCodecType_HEVC
+	codecVP9       = 'v'<<24 | 'p'<<16 | '0'<<8 | '9' // kCMVideoCodecType_VP9
+	codecAV1       = 'a'<<24 | 'v'<<16 | '0'<<8 | '1' // kCMVideoCodecType_AV1
+	memoryNow      = 1                                // kCMBlockBufferAssureMemoryNowFlag
+	asynchronously = 1                                // kVTDecodeFrame_EnableAsynchronousDecompression
 )
 
 var loaded struct {
@@ -76,240 +71,194 @@ var loaded struct {
 
 // load opens the frameworks and binds their functions, once.
 func load() error {
-	loaded.once.Do(func() { loaded.err = loadFrameworks() })
+	loaded.once.Do(func() {
+		if loaded.err = darwin.Load(); loaded.err == nil {
+			loaded.err = darwin.LoadPixelBuffer()
+		}
+		if loaded.err == nil {
+			loaded.err = bind()
+		}
+	})
 	return loaded.err
 }
 
-func loadFrameworks() (err error) {
-	if err := darwin.Load(); err != nil {
-		return err
-	}
-	if err := corevideo.Load(); err != nil {
-		return err
-	}
+func bind() (err error) {
 	defer func() { // purego panics when a symbol is missing
 		if r := recover(); r != nil {
 			err = fmt.Errorf("%v", r)
 		}
 	}()
-	open := func(name string) uintptr {
+	framework := func(name string) uintptr {
 		lib, err := purego.Dlopen("/System/Library/Frameworks/"+name+".framework/"+name, purego.RTLD_NOW|purego.RTLD_GLOBAL)
 		if err != nil {
 			panic(err)
 		}
 		return lib
 	}
-	cf, cm, cv, vt := open("CoreFoundation"), open("CoreMedia"), open("CoreVideo"), open("VideoToolbox")
+	cf, cm, cv, vt := framework("CoreFoundation"), framework("CoreMedia"), framework("CoreVideo"), framework("VideoToolbox")
 	for _, f := range []struct {
 		lib  uintptr
 		fn   any
 		name string
 	}{
 		{cf, &cfRetain, "CFRetain"},
-		{cf, &cfStringCreateWithCString, "CFStringCreateWithCString"},
-		{cf, &cfNumberCreate, "CFNumberCreate"},
-		{cf, &cfDictionaryCreate, "CFDictionaryCreate"},
-		{cm, &cmVideoFormatDescriptionCreate, "CMVideoFormatDescriptionCreate"},
-		{cm, &cmBlockBufferCreateWithMemoryBlock, "CMBlockBufferCreateWithMemoryBlock"},
-		{cm, &cmBlockBufferReplaceDataBytes, "CMBlockBufferReplaceDataBytes"},
-		{cm, &cmSampleBufferCreateReady, "CMSampleBufferCreateReady"},
-		{vt, &vtDecompressionSessionCreate, "VTDecompressionSessionCreate"},
-		{vt, &vtDecompressionSessionDecodeFrame, "VTDecompressionSessionDecodeFrame"},
-		{vt, &vtDecompressionSessionFinishDelayedFrames, "VTDecompressionSessionFinishDelayedFrames"},
-		{vt, &vtDecompressionSessionInvalidate, "VTDecompressionSessionInvalidate"},
-		{vt, &vtIsHardwareDecodeSupported, "VTIsHardwareDecodeSupported"},
+		{cm, &formatCreate, "CMVideoFormatDescriptionCreate"},
+		{cm, &formatCreateFromH264, "CMVideoFormatDescriptionCreateFromH264ParameterSets"},
+		{cm, &formatCreateFromHEVC, "CMVideoFormatDescriptionCreateFromHEVCParameterSets"},
+		{cm, &blockBufferCreate, "CMBlockBufferCreateWithMemoryBlock"},
+		{cm, &blockBufferReplace, "CMBlockBufferReplaceDataBytes"},
+		{cm, &sampleBufferCreate, "CMSampleBufferCreateReady"},
+		{vt, &sessionCreate, "VTDecompressionSessionCreate"},
+		{vt, &sessionDecode, "VTDecompressionSessionDecodeFrame"},
+		{vt, &sessionFinish, "VTDecompressionSessionFinishDelayedFrames"},
+		{vt, &sessionAccepts, "VTDecompressionSessionCanAcceptFormatDescription"},
+		{vt, &sessionInvalidate, "VTDecompressionSessionInvalidate"},
+		{vt, &hardwareDecodes, "VTIsHardwareDecodeSupported"},
 	} {
 		purego.RegisterLibFunc(f.fn, f.lib, f.name)
 	}
-	if _, err := purego.Dlsym(vt, "VTRegisterSupplementalVideoDecoderIfAvailable"); err == nil {
-		purego.RegisterLibFunc(&vtRegisterSupplementalVideoDecoder, vt, "VTRegisterSupplementalVideoDecoderIfAvailable")
+	const register = "VTRegisterSupplementalVideoDecoderIfAvailable"
+	if _, err := purego.Dlsym(vt, register); err == nil {
+		purego.RegisterLibFunc(&registerDecoders, vt, register)
 	}
-	symbol := func(lib uintptr, name string) uintptr {
+	constant := func(lib uintptr, name string) darwin.ID {
 		p, err := purego.Dlsym(lib, name)
 		if err != nil {
 			panic(err)
 		}
-		return p
+		// The double indirection keeps vet's unsafeptr check quiet.
+		return darwin.ID(*(*uintptr)(*(*unsafe.Pointer)(unsafe.Pointer(&p))))
 	}
-	// The value of a global of C, whose address is not one of Go's memory; the
-	// double indirection is for vet, as in package darwin.
-	value := func(lib uintptr, name string) uintptr {
-		p := symbol(lib, name)
-		return *(*uintptr)(*(*unsafe.Pointer)(unsafe.Pointer(&p)))
-	}
-	cfTypeKeys, cfTypeValues = symbol(cf, "kCFTypeDictionaryKeyCallBacks"), symbol(cf, "kCFTypeDictionaryValueCallBacks")
-	extensionAtoms = value(cm, "kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms")
-	pixelFormatType = value(cv, "kCVPixelBufferPixelFormatTypeKey")
-
-	// The callback has two more arguments, the time and the duration, which are
-	// CMTimes by value: 24 bytes, so that arm64 passes their addresses and
-	// amd64 has them on the stack, after these and without moving any.
-	outProc = purego.NewCallback(func(ref, frame uintptr, code int32, _ uint32, image uintptr) uintptr {
-		sessions.Lock()
-		out := sessions.all[ref]
-		sessions.Unlock()
-		if out == nil {
-			return 0
-		}
-		if code != 0 || image == 0 {
-			out(frame, nil, code)
-			return 0
-		}
-		out(frame, pixelBuffer(cfRetain(image)), 0)
+	extensionAtoms = constant(cm, "kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms")
+	pixelFormat = constant(cv, "kCVPixelBufferPixelFormatTypeKey")
+	// The callback has two more arguments, the time and the duration, which are CMTimes
+	// by value. They are of 24 bytes, so arm64 passes their addresses and amd64 has them
+	// on the stack, after these and without moving any.
+	output = purego.NewCallback(func(id, n uintptr, code int32, _ uint32, image uintptr) uintptr {
+		came(id, n, ref(image), code)
 		return 0
 	})
 	return nil
 }
 
-// sessions are what to call for each session, by the number that its callback
-// gets: the system holds no pointer of Go's.
-var sessions struct {
-	sync.Mutex
-	last uintptr
-	all  map[uintptr]func(n uintptr, p picture, code int32)
+// mac is this Mac, or iPhone.
+type mac struct{}
+
+// typeOf returns the CMVideoCodecType of a codec and the name of its box.
+func typeOf(c media.Codec) (kind uint32, box string) {
+	switch c {
+	case media.HEVC:
+		return codecHEVC, "hvcC"
+	case media.VP9:
+		return codecVP9, "vpcC"
+	case media.AV1:
+		return codecAV1, "av1C"
+	}
+	return codecH264, "avcC"
 }
 
-// toolbox is the system.
-type toolbox struct{}
-
-func (toolbox) hardware(codec uint32) bool {
+func (mac) chip(c media.Codec) bool {
 	if load() != nil {
 		return false
 	}
-	defer pool()()
-	if vtRegisterSupplementalVideoDecoder != nil {
-		vtRegisterSupplementalVideoDecoder(codec)
+	defer darwin.Pool()()
+	kind, _ := typeOf(c)
+	if registerDecoders != nil {
+		registerDecoders(kind)
 	}
-	return vtIsHardwareDecodeSupported(codec) != 0
+	return hardwareDecodes(kind) != 0
 }
 
-// pool opens an autorelease pool and returns what ends it, on the same thread:
-// those of Go have none, and never end.
-func pool() func() {
-	runtime.LockOSThread()
-	p := darwin.PoolPush()
-	return func() {
-		darwin.PoolPop(p)
-		runtime.UnlockOSThread()
-	}
-}
-
-// dictionary makes a CFDictionary of one value, which it keeps.
-func dictionary(key, value uintptr) uintptr {
-	return cfDictionaryCreate(0, &key, &value, 1, cfTypeKeys, cfTypeValues)
-}
-
-func (toolbox) open(c config, out func(uintptr, picture, int32)) (session, error) {
+func (mac) describe(s sysdec.Stream) (ref, error) {
 	if err := load(); err != nil {
-		return nil, err
+		return 0, err
 	}
-	defer pool()()
-	var owned []uintptr
-	own := func(cf uintptr) uintptr {
-		if cf != 0 {
-			owned = append(owned, cf)
+	defer darwin.Pool()()
+	var format uintptr
+	if s.Box != nil {
+		codec, name := typeOf(s.Codec)
+		box := darwin.NSData(s.Box)
+		defer darwin.Release(box)
+		atoms, extensions := darwin.NewDictionary(), darwin.NewDictionary()
+		darwin.DictionarySet(atoms, darwin.AutoString(name), box)
+		darwin.DictionarySet(extensions, extensionAtoms, atoms)
+		if code := formatCreate(0, codec, int32(s.Width), int32(s.Height), uintptr(extensions), &format); code != 0 {
+			return 0, &status{"CMVideoFormatDescriptionCreate", code}
 		}
-		return cf
+		return ref(format), nil
 	}
-	defer func() {
-		for _, cf := range owned {
-			darwin.CFRelease(cf)
+	sets, sizes := make([]*byte, len(s.Sets)), make([]int, len(s.Sets))
+	for i, set := range s.Sets {
+		sets[i], sizes[i] = &set[0], len(set)
+	}
+	if s.Codec == media.HEVC {
+		if code := formatCreateFromHEVC(0, len(sets), &sets[0], &sizes[0], int32(s.LengthSize), 0, &format); code != 0 {
+			return 0, &status{"CMVideoFormatDescriptionCreateFromHEVCParameterSets", code}
 		}
-	}()
-	box := own(darwin.CFDataCreate(0, &c.box[0], len(c.box)))
-	name := own(cfStringCreateWithCString(0, c.atom, utf8))
-	want := uint32(corevideo.VideoRange8)
-	switch {
-	case c.depth > 8 && c.fullRange:
-		want = corevideo.FullRange10
-	case c.depth > 8:
-		want = corevideo.VideoRange10
-	case c.fullRange:
-		want = corevideo.FullRange8
+	} else if code := formatCreateFromH264(0, len(sets), &sets[0], &sizes[0], int32(s.LengthSize), &format); code != 0 {
+		return 0, &status{"CMVideoFormatDescriptionCreateFromH264ParameterSets", code}
 	}
-	number := own(cfNumberCreate(0, numberInt32, unsafe.Pointer(&want)))
-	if box == 0 || name == 0 || number == 0 {
-		return nil, errors.New("there is no memory")
-	}
-	atoms := own(dictionary(name, box))
-	if atoms == 0 {
-		return nil, errors.New("there is no memory")
-	}
-	extensions, attributes := own(dictionary(extensionAtoms, atoms)), own(dictionary(pixelFormatType, number))
-	if extensions == 0 || attributes == 0 {
-		return nil, errors.New("there is no memory")
-	}
-	s := &toolboxSession{}
-	if code := cmVideoFormatDescriptionCreate(0, c.codec, int32(c.width), int32(c.height), extensions, &s.format); code != 0 {
-		return nil, &status{"CMVideoFormatDescriptionCreate", code}
-	}
-	sessions.Lock()
-	sessions.last++
-	s.id = sessions.last
-	if sessions.all == nil {
-		sessions.all = map[uintptr]func(uintptr, picture, int32){}
-	}
-	sessions.all[s.id] = out
-	sessions.Unlock()
-	if code := vtDecompressionSessionCreate(0, s.format, 0, attributes, &callbackRecord{outProc, s.id}, &s.ref); code != 0 {
-		s.ref = 0
-		s.close()
-		return nil, &status{"VTDecompressionSessionCreate", code}
-	}
-	return s, nil
+	return ref(format), nil
 }
 
-// toolboxSession is a session of VideoToolbox.
-type toolboxSession struct {
-	ref    uintptr // the VTDecompressionSessionRef
-	format uintptr // the CMVideoFormatDescriptionRef
-	id     uintptr
+func (mac) open(format ref, pixels uint32, id uintptr) (ref, error) {
+	defer darwin.Pool()()
+	attributes := darwin.NewDictionary()
+	darwin.DictionarySet(attributes, pixelFormat, darwin.NSNumberInt(int(pixels)))
+	var session uintptr
+	if code := sessionCreate(0, uintptr(format), 0, uintptr(attributes), &callbackRecord{output, id}, &session); code != 0 {
+		return 0, &status{"VTDecompressionSessionCreate", code}
+	}
+	return ref(session), nil
 }
 
-func (s *toolboxSession) decode(n uintptr, data []byte) error {
-	defer pool()()
+func (mac) accepts(session, format ref) bool {
+	return sessionAccepts(uintptr(session), uintptr(format)) != 0
+}
+
+func (mac) decode(session, format ref, n uintptr, data []byte) error {
+	if len(data) == 0 {
+		return errors.New("an empty packet")
+	}
+	defer darwin.Pool()()
 	var block, sample uintptr
-	if code := cmBlockBufferCreateWithMemoryBlock(0, 0, len(data), 0, 0, 0, len(data), memoryNow, &block); code != 0 {
+	size := len(data)
+	if code := blockBufferCreate(0, 0, size, 0, 0, 0, size, memoryNow, &block); code != 0 {
 		return &status{"CMBlockBufferCreateWithMemoryBlock", code}
 	}
 	defer darwin.CFRelease(block)
-	if code := cmBlockBufferReplaceDataBytes(&data[0], block, 0, len(data)); code != 0 {
+	if code := blockBufferReplace(&data[0], block, 0, size); code != 0 {
 		return &status{"CMBlockBufferReplaceDataBytes", code}
 	}
-	size := len(data)
-	if code := cmSampleBufferCreateReady(0, block, s.format, 1, 0, 0, 1, &size, &sample); code != 0 {
+	if code := sampleBufferCreate(0, block, uintptr(format), 1, 0, 0, 1, &size, &sample); code != 0 {
 		return &status{"CMSampleBufferCreateReady", code}
 	}
 	defer darwin.CFRelease(sample)
-	if code := vtDecompressionSessionDecodeFrame(s.ref, sample, asynchronously, n, nil); code != 0 {
+	if code := sessionDecode(uintptr(session), sample, asynchronously, n, nil); code != 0 {
 		return &status{"VTDecompressionSessionDecodeFrame", code}
 	}
 	return nil
 }
 
-func (s *toolboxSession) flush() { vtDecompressionSessionFinishDelayedFrames(s.ref) }
+func (mac) finish(session ref) { sessionFinish(uintptr(session)) }
 
-func (s *toolboxSession) close() {
-	defer pool()()
-	if s.ref != 0 {
-		vtDecompressionSessionInvalidate(s.ref)
-		darwin.CFRelease(s.ref)
+func (mac) invalidate(session ref) {
+	defer darwin.Pool()()
+	sessionInvalidate(uintptr(session))
+}
+
+func (mac) read(picture ref, f func(pixels) error) error {
+	defer darwin.Pool()()
+	b := darwin.PixelBuffer(picture)
+	if err := b.Lock(); err != nil {
+		return err
 	}
-	darwin.CFRelease(s.format)
-	sessions.Lock()
-	delete(sessions.all, s.id)
-	sessions.Unlock()
+	defer b.Unlock()
+	p := pixels{format: b.Format()}
+	p.width, p.height = b.Size()
+	p.planes, p.stride = b.Planes()
+	return f(p)
 }
 
-// pixelBuffer is a CVPixelBufferRef that is held.
-type pixelBuffer uintptr
-
-func (b pixelBuffer) release() { darwin.CFRelease(uintptr(b)) }
-
-// copy leaves the matrix, which is what the stream says (config.matrix), and not
-// what the buffer does: an iPhone writes BT.601 there whatever the stream says,
-// as the format description has no matrix.
-func (b pixelBuffer) copy(m *media.Frame, memory *planes.Pool) error {
-	defer pool()()
-	return corevideo.Buffer(b).Copy(m, memory)
-}
+func (mac) hold(r ref)    { cfRetain(uintptr(r)) }
+func (mac) release(r ref) { darwin.CFRelease(uintptr(r)) }

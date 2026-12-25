@@ -123,13 +123,15 @@ does not load it again.
 | `audio.FS(fsys, name)` | A file of any `fs.FS` (an `embed.FS`, `os.DirFS`) |
 | `audio.File(path)` | A file of the computer, such as one chosen with `desktop.OpenFile` |
 | `audio.Bytes(data)` | An encoded sound in memory |
-| `audio.Stream(key, open)` | A stream that is read once, such as a network radio; it opens at the first `Play`, cannot seek, and has an infinite `Duration` |
+| `audio.Stream(key, open)` | A stream that is read once, such as a song of the network; it opens at the first `Play`, cannot seek, and has an infinite `Duration` unless the data says it. Paused, it stays open |
+| `audio.Live(key, open)` | A `Stream` of what goes on without the player, such as a radio: `Pause` ends the connection, and `Play` opens another and plays what is on now, from time 0 |
 
 The format is recognized by the content: **WAV, FLAC, MP3** (and MPEG layers I
-and II), **Ogg Vorbis and Ogg Opus**. **AAC (`.m4a`, `.aac`) plays
-[in a browser](#in-a-browser) only**, with the browser's decoder. In a program
-for the desktop it does not, because of its patents, and WMA never does
-(`audio.ErrUnsupported`). A file that does not open or decode sets
+and II), **Ogg Vorbis and Ogg Opus**. **AAC (`.m4a`, `.aac`) plays with the
+system's decoder**: on Windows (an N edition needs its Media Feature Pack), on
+macOS, on Linux with the [`ffmpeg` program](Video#on-linux) installed, and
+[in a browser](#in-a-browser). Without a decoder, and for WMA, the error is
+`audio.ErrUnsupported`. A file that does not open or decode sets
 `Player.Err` and calls `OnError`; `Play` tries again.
 
 `Player.Tags` is what the file says about itself: `Title`, `Artist`, `Album`,
@@ -149,9 +151,8 @@ Windows, the Now Playing center on macOS, the browser's own controls on a page)
 and makes the keyboard's media keys work. It is the web's Media Session API:
 
 ```go
-audio.UseMediaSession(audio.MediaSession{
-	Player: p,
-	Title:  "Midnight Drive", Artist: "Neon Harbor", // empty: the file's Tags, then the app's title
+audio.UseMediaSession(p, audio.MediaSession{
+	Title: "Midnight Drive", Artist: "Neon Harbor", // empty: the file's Tags, then the app's title
 	Artwork:    cover,                               // PNG or JPEG; empty: the Tags' cover
 	OnNext:     next,                                // nil: the button is not offered
 	OnPrevious: previous,
@@ -168,8 +169,25 @@ audio.UseMediaSession(audio.MediaSession{
   if it is hidden, so an app in the tray comes back from the shell's widget.
 - An app has one session. With several components, it is the one whose player
   started last, and it goes back to another when that is unmounted.
+- A [video](Video#media-keys) has the same with `video.UseMediaSession`, and takes
+  turns with the sounds. `video.MediaSession` is the same type, so an app that
+  plays both, such as `examples/player`, makes one and gives it to the two hooks.
+- `Shuffle` with `OnShuffle`, and `Repeat` with `OnRepeat`, put those two controls
+  in the system's, but not in a browser's, which have none. They only tell and
+  ask: the order of the list is the app's, and `RepeatOne` is `audio.Loop`.
 - Every action runs on the UI thread. Where the system has no sessions (a Linux
   without a session bus), the hook does nothing.
+
+```go
+shuffle, setShuffle := tela.UseState(false)
+repeat, setRepeat := tela.UseState(audio.RepeatOff)
+p := audio.UsePlayer(src, audio.Loop(repeat == audio.RepeatOne), audio.OnEnded(next))
+audio.UseMediaSession(p, audio.MediaSession{
+	OnNext:  next, // by shuffle, and by repeat at the end of the list
+	Shuffle: shuffle, OnShuffle: setShuffle.Set,
+	Repeat:  repeat, OnRepeat: setRepeat.Set, // audio.RepeatOff, RepeatOne or RepeatAll
+})
+```
 
 ## Synthesizing: `OpenOutput`
 
@@ -233,6 +251,7 @@ tela.UseGo(func(ctx context.Context) {
 }, recording, path)
 ```
 
+`audio.WithTags`, as a last argument, gives the file a [title](#decoding-and-encoding).
 An app that quits while it records waits for the file, up to two seconds.
 
 `audio.OpenInput(opts, f)` gives the samples to a function, as `OpenOutput` takes
@@ -291,9 +310,9 @@ The same code plays on a page, over http too. What is different:
 - **AAC plays**, as `.m4a` and `.aac`, with the browser's decoder: all of the
   player, and `audio.Open`, work as with the other formats. On a page from https
   or localhost it is decoded as it plays, whatever its length, a network radio
-  (`audio.Stream`) too. Over plain http, and in a browser without `AudioDecoder`
+  (`audio.Live`) too. Over plain http, and in a browser without `AudioDecoder`
   (Safari before 26), the file is decoded whole when it loads: up to 256 MB of
-  samples, 11 minutes in stereo at 48 kHz, and no `Stream`. Past that, and in a
+  samples, 11 minutes in stereo at 48 kHz, and no `Stream` nor `Live`. Past that, and in a
   browser without AAC, `Player.Err` says why (`audio.ErrUnsupported`). An `.aac`
   does not say how much silence its encoder put before the sound, about 25 to
   50 ms: use `.m4a` for a loop.
@@ -303,8 +322,9 @@ The same code plays on a page, over http too. What is different:
 `audio.Open(src)` and `audio.NewDecoder(r)` give a `*Decoder` that reads the
 samples of a file (`Read` fills interleaved float32 frames, `Seek`, `Format`,
 `Duration`, `Tags`) for a waveform, a conversion or a mixer. `audio.NewEncoder`
-writes `audio.WAV` or `audio.FLAC`, with `audio.Bits(16|24)`. Close what you
-open.
+writes `audio.WAV` or `audio.FLAC`, with `audio.Bits(24)` (else 16; a WAV also
+32, float) and `audio.WithTags(audio.Tags{Title: "Take 1", Cover: png})`, whose
+cover a WAV leaves out: it has no place for one. Close what you open.
 
 ## Testing
 
@@ -342,10 +362,8 @@ binary of an app, and an app that never imports `audio` pays nothing.
 
 ## What is not there
 
-- **AAC and M4A** outside a browser, **WMA**, and any other format that is not in
-  the list above: convert them, or
-  decode them with a package of your own and give `Bytes` or an `Output` the
-  samples.
+- **WMA**, and any other format that is not in the list above: convert them, or
+  decode them with a package of your own and give an `Output` the samples.
 - **Effects**: no reverb, equalizer or pitch-preserving rate (`playbackRate`);
   an `Output` can do them to its own samples.
 - ALSA without a sound server and PipeWire's own protocol: PipeWire is reached

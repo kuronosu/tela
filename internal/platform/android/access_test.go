@@ -54,9 +54,10 @@ func form(value string, caret int, now float64, scrolled float32) *platform.Acce
 		{ID: 4, Role: "textbox", Name: "Correo", Value: value, HasSelection: true, States: platform.AccessFocused | platform.AccessFocusable,
 			Selection: platform.AccessSelection{Anchor: caret, Focus: caret},
 			Actions:   acts(platform.AccessActionFocus, platform.AccessActionSetValue, platform.AccessActionSetSelection)},
-		{ID: 5, Role: "list", Name: "Filas", States: platform.AccessScrollable, Scroll: platform.AccessScroll{Y: scrolled, MaxY: 200}, Bounds: platform.Rect{Y: 200, W: 200, H: 100}, Children: []platform.AccessID{6}},
-		{ID: 6, Role: "listitem", PosInSet: 1, SetSize: 3, Bounds: platform.Rect{Y: 200 - scrolled, W: 200, H: 300}, Children: []platform.AccessID{7}},
-		{ID: 7, Kind: platform.AccessText, Text: "uno", Bounds: platform.Rect{Y: 200 - scrolled, W: 200, H: 20}},
+		{ID: 5, Role: "list", Name: "Filas", States: platform.AccessScrollable, Scroll: platform.AccessScroll{Y: scrolled, ViewW: 200, ViewH: 100, ContentW: 200, ContentH: 300},
+			Origin: platform.Point{Y: 200 - scrolled}, Bounds: platform.Rect{Y: 200, W: 200, H: 100}, Children: []platform.AccessID{6}},
+		{ID: 6, Role: "listitem", PosInSet: 1, SetSize: 3, Scroller: 5, Bounds: platform.Rect{W: 200, H: 300}, Children: []platform.AccessID{7}},
+		{ID: 7, Kind: platform.AccessText, Text: "uno", Scroller: 5, Bounds: platform.Rect{W: 200, H: 20}},
 	}}
 }
 

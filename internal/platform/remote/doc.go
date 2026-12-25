@@ -95,11 +95,12 @@
 //   - Platform contract v5 (protocol 9, ADR-246; access.go):
 //     SetAccessibility goes to the real window while its bridge is active
 //     and the child is its active one, with the child's serial number in
-//     the node IDs so a reload's tree replaces the old build's;
+//     the node IDs, but for the nodes of a reload that the old build had,
+//     which keep theirs (accessreload.go);
 //     AccessibilityEvent goes to the active child window (a promoted
 //     build is told at its promotion) and AccessActionEvent too, mapped
-//     back to its IDs and dropped while input is frozen or before the
-//     child sent its tree.
+//     back to its IDs, held while input is frozen and until a promoted
+//     build sent its tree, and dropped when its node is gone.
 //   - Platform contract v6 (protocol 10, ADR-249): WindowOptions.Transparent
 //     is a creation-only option like Frameless (a reload keeps the real
 //     window only when it is unchanged), and WindowState.Transparent
@@ -149,6 +150,14 @@
 //     ErrUnsupported and a network where it has none. The screen kept on, a
 //     logout held and the location end with the build that asked; the badge
 //     stays for the next one, as the media session does.
+//   - Platform contract v25 (protocol 26, ADR-400): the links of the
+//     notifications travel with them. A click on a notification only a
+//     replaced build showed is the LaunchEvent (LaunchNotification) of its
+//     link for the active child, as if that build's process were an app's
+//     that ended.
+//   - Platform contract v27 (protocol 28, ADR-404; optional.go): the lock of
+//     the pointer is the active child's, and the host ends it when another
+//     takes the window or the child goes.
 //   - Run returns an error when the connection is lost.
 //
 // The child's loop is internal/loop's (queue, coalesced wake, quit,

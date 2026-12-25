@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kuronosu/tela/internal/gamepad"
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/auto"
@@ -58,6 +59,9 @@ type Options struct {
 	// Config.Fonts) and returns an error before it opens a window when one
 	// cannot be used (CheckHyphenation).
 	AppHyphenation []Hyphenation
+	// Gamepads are the gamepads of the app; nil opens those of the system when
+	// it asks for one. For package telatest.
+	Gamepads *gamepad.Pads
 	// ErrorLog receives platform errors (a failed Present). Nil means
 	// stderr.
 	ErrorLog io.Writer
@@ -100,6 +104,7 @@ func Run(opts Options) error {
 		// Linux) are read beside the font index and the display
 		// connection; NewHost's Settings waits for them, bounded.
 		auto.Prefetch()
+		defer auto.DropPrefetch() // when the app ends before a backend takes it
 	}
 	// The app's dev mode is the process default of the node constructors
 	// (one app per process; ADR-085).
@@ -123,9 +128,6 @@ func Run(opts Options) error {
 		}
 	}
 	if b == nil {
-		if devStateEnabled {
-			auto.Prefetch() // as above, for a dev build outside tela dev
-		}
 		if b, err = auto.New(); err != nil {
 			return err
 		}
@@ -182,6 +184,7 @@ func (h *Host) end() {
 	h.tree.Unmount() // the child windows close with it (window.go)
 	h.tree.SetInstrument(false)
 	h.closeGPU() // gpuhost.go: the windows' targets and the device
+	h.closePads()
 }
 
 // SetInstrument turns the DevTools instrumentation (instrument.go) on or
@@ -268,6 +271,10 @@ type Host struct {
 	// services are the backend's OS services, read once on the UI thread
 	// so that RunningServices can give them to any goroutine.
 	services platform.Desktop
+	// pads are the gamepads (gameinput.go): Options.Gamepads, or nil until a
+	// GameFrame asks for one.
+	padsMu sync.Mutex
+	pads   *gamepad.Pads
 
 	// FullFrames rasterizes every frame fully, as before damage tracking
 	// (benchmarks and debugging).
@@ -286,6 +293,7 @@ type Host struct {
 	// texMu. clockBase is the time of the backend's clock 0 (frameTime).
 	texMu     sync.Mutex
 	texImp    textureImporter
+	texReady  <-chan struct{} // closed once texImp is set, nil when it is
 	clockBase time.Time
 	// texHooks is what a test harness attaches to the app's textures
 	// (texture_testhook.go), nil outside tests; set before the first frame.
@@ -335,7 +343,7 @@ func NewHost(b platform.Backend, opts Options) (*Host, error) {
 	// The log keeps its errors in the main tree's log while it is
 	// instrumented (instrument_log.go).
 	log := insHostLog{w: hostLog(errorLog(opts.ErrorLog)), t: t}
-	h := &Host{backend: b, win: win, tree: t, log: log, name: opts.Window.Title, ownServices: opts.Services, appID: opts.AppID, onClose: opts.OnClose, onQuit: opts.OnQuit, services: b.Desktop(), start: opts.StartLaunch, startAtLogin: opts.StartAtLogin, readAhead: aheadInput}
+	h := &Host{backend: b, win: win, tree: t, log: log, name: opts.Window.Title, ownServices: opts.Services, appID: opts.AppID, onClose: opts.OnClose, onQuit: opts.OnQuit, services: b.Desktop(), start: opts.StartLaunch, startAtLogin: opts.StartAtLogin, readAhead: aheadInput, pads: opts.Gamepads}
 	if t.dev {
 		h.uiG = goid()
 	}
@@ -515,6 +523,14 @@ func (h *Host) handle(w platform.Window, e platform.Event) {
 		h.updateCursor(v)
 		h.syncTextInput(v)
 		h.armTimer()
+	case platform.PointerLockEvent:
+		t.HandlePointerLock(e)
+		h.updateCursor(v)
+		h.syncTextInput(v)
+		if t.lock.on {
+			h.syncRegions(v)
+		}
+		h.armTimer()
 	case platform.CaptionClickEvent:
 		// A click the OS took in a caption region: a press outside the
 		// open overlays (overlay.go, ADR-252). Pick mode keeps it from the
@@ -610,7 +626,7 @@ func inputEvent(e platform.Event) bool {
 	switch e.(type) {
 	case platform.PointerEvent, platform.CaptionClickEvent, platform.ScrollEvent, platform.KeyEvent,
 		platform.IMEEvent, platform.IMESessionEvent, platform.DragEvent, platform.DragDoneEvent,
-		platform.MenuEvent, platform.AccessActionEvent:
+		platform.MenuEvent, platform.AccessActionEvent, platform.PointerLockEvent:
 		return true
 	}
 	return false
@@ -741,8 +757,12 @@ func (h *Host) syncTextInput(v *winView) {
 	v.win.SetTextInput(st)
 }
 
-// updateCursor sets window v's cursor when its tree's changed.
+// updateCursor sets window v's cursor when its tree's changed. While the
+// mouse is locked there is none to see.
 func (h *Host) updateCursor(v *winView) {
+	if v.tree.lock.on {
+		return
+	}
 	if c := v.tree.Cursor(); c != v.cursor {
 		v.cursor = c
 		v.win.SetCursor(c)
@@ -757,7 +777,7 @@ func (h *Host) syncRegions(v *winView) {
 	if t.reg.n == 0 && len(v.regions) == 0 {
 		return
 	}
-	pick := t.Picking()
+	pick := t.Picking() || t.lock.on
 	if f := t.stats.Frames; v.regInit && f == v.regFrame && pick == v.regPick {
 		return
 	}
@@ -765,7 +785,8 @@ func (h *Host) syncRegions(v *winView) {
 	out := v.regBuf[:0]
 	if !pick {
 		// Pick mode sends none: a press on the title bar picks what is
-		// there instead of moving the window (instrument_pick.go).
+		// there instead of moving the window (instrument_pick.go). Nor does
+		// a lock of the mouse, whose presses are the locked element's.
 		out = t.hitRegions(out)
 	}
 	v.regBuf = out
@@ -815,6 +836,7 @@ func resizeFramebuffer(fb *image.RGBA, size image.Point) *image.RGBA {
 	switch {
 	case fb == nil:
 		pix = make([]byte, n)
+	case fb.Pix == nil: // the GPU's frames need none (needPixels)
 	case n <= cap(fb.Pix) && cap(fb.Pix) < 2*n:
 		pix = fb.Pix[:n]
 	default:
@@ -983,7 +1005,7 @@ func (h *Host) syncTexturesOn() {
 // frame's own path (AfterFrame, tests).
 func (h *Host) FramePixels(w platform.Window) *image.RGBA {
 	v := h.viewOf(w)
-	if v == nil || !v.syncPixels() {
+	if v == nil || v.fb == nil || !v.syncPixels(v.fb.Rect) {
 		return nil
 	}
 	return v.fb

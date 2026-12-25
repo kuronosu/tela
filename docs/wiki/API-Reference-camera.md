@@ -6,7 +6,7 @@
 import "github.com/kuronosu/tela/camera"
 ```
 
-This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela/camera). For guides and examples, start at the [wiki home](Home).
+This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela/camera). For guides and examples, start at the [guides](Home).
 
 ## Index
 
@@ -47,9 +47,13 @@ The camera is on, with its light, and the user is asked for the permission, from
 
 ### Where it works
 
-In a browser, on a secure page (https, or localhost). The desktop has no camera driver: there Err is [`ErrUnsupported`](#variables), and [`Devices`](#func-devices) returns it.
+On Linux, with the cameras that the kernel has as /dev/video\*, which are those of USB and of most laptops, on Windows, on macOS, where it was never tried on a real Mac, on phones, which are experimental, and in a browser, on a secure page (https, or localhost).
 
-The pictures go through the path of a video's frames (Texture.SubmitYUV). In a browser each is copied on the page's one thread, between the app's frames: the newest is taken when the last one is done, the others are dropped and none waits. At 1280x720 each takes about 8 ms of that thread when WebGPU draws the app, and about 26 ms when the CPU does, which at 30 a second leaves little for the rest: ask for less there with [`Size`](#func-size), as 640x480, which takes 12 ms, or with [`FrameRate`](#func-framerate).
+Linux asks the user for nothing. Windows has privacy settings that may refuse the camera: Err is [`ErrPermission`](#variables) and says where they are. macOS and phones ask, with the text of Services.Camera in the [`tela.App`](API-Reference-tela#type-app), or on a Mac in the name of the terminal that started the program. Without a text Err is [`ErrPermission`](#variables) and says what to do. Tela does not know which side a camera looks at on Linux and Windows, so [`Facing`](#func-facing) takes any there.
+
+A phone gives the camera to the app that is on the screen. When the app goes to the background the camera goes off, and when it comes back the camera opens by itself, as a browser's does for a page that comes back. Its pictures are upright on the screen as it is held: Width and Height change when it is turned.
+
+The pictures go through the path of a video's frames (Texture.SubmitYUV). On the desktop another thread converts them, beside the app: 1280x720 as most cameras give it at 30 a second, MJPEG, takes about 10 ms each on Linux, and 5 on Windows. In a browser each is copied on the page's one thread, between the app's frames: the newest is taken when the last one is done, the others are dropped and none waits. At 1280x720 each takes about 8 ms of that thread when WebGPU draws the app, and about 26 ms when the CPU does, which at 30 a second leaves little for the rest: ask for less there with [`Size`](#func-size), as 640x480, which takes 12 ms, or with [`FrameRate`](#func-framerate).
 
 ### Testing
 
@@ -59,7 +63,7 @@ telatest mounts the app with fake cameras: App.Camera gives them a picture, refu
 
 ```go
 const (
-    // AnySide is a camera whose side is not known, as a computer's often is not.
+    // AnySide is a camera whose side is not known, as none is on Linux and Windows.
     AnySide = device.AnySide
     // Front looks at the user.
     Front = device.Front
@@ -74,15 +78,16 @@ The sides of a [`Device`](#type-device), and what [`Facing`](#func-facing) takes
 
 ```go
 var (
-    // ErrPermission: the user, the system's privacy settings or the page's
-    // Permissions-Policy do not let the app use the camera. The user allows it
-    // there: opening it again asks nothing in most browsers.
+    // ErrPermission: the user, the system's privacy settings, the page's
+    // Permissions-Policy or, on Linux, the owner of /dev/video* do not let the app
+    // use the camera. The user allows it there: opening it again asks nothing in
+    // most browsers.
     ErrPermission = device.ErrPermission
     // ErrInsecure: the page is not served over https, nor from localhost.
     ErrInsecure = device.ErrInsecure
     // ErrNoCamera: there is none, or the one that was asked for is gone.
     ErrNoCamera = device.ErrNoCamera
-    // ErrInUse: another program has the camera.
+    // ErrInUse: another program has the camera, or another [UseCamera] of this app.
     ErrInUse = device.ErrInUse
     // ErrUnsupported: Tela has no camera on this system, or the browser has none
     // for pages.
@@ -120,7 +125,7 @@ type Camera struct {
 
 Camera is a camera that a component uses: the handle of [`UseCamera`](#func-usecamera). Its fields are Values that it sets and the application reads: with Get in a build, or in an h.TextFn or a style function, which follow them without a build; with Latest in a handler.
 
-[`Camera.View`](#func-camera-view) shows its picture. The methods do not wait, and are safe from any goroutine.
+[`Camera.View`](#func-camera-view) shows its picture. The methods are safe from any goroutine. None waits for the user or for the camera to start, but [`Camera.Close`](#func-camera-close) waits until the light is out.
 
 #### func UseCamera
 
@@ -128,7 +133,7 @@ Camera is a camera that a component uses: the handle of [`UseCamera`](#func-usec
 func UseCamera(opts ...Option) *Camera
 ```
 
-UseCamera opens a camera while the component is mounted, and returns it, the same one on every build. The user is asked for the permission when it opens, so mount it when they ask for the camera, or use [`StartClosed`](#func-startclosed).
+UseCamera opens a camera while the component is mounted, and returns it, the same one on every build. To show a camera in several places give them the \*Camera: where the system lends a camera once, as Linux does, a second UseCamera of it ends in [`ErrInUse`](#variables). The user is asked for the permission when it opens, so mount it when they ask for the camera, or use [`StartClosed`](#func-startclosed).
 
 Another [`DeviceID`](#func-deviceid), [`Facing`](#func-facing), [`Size`](#func-size) or [`FrameRate`](#func-framerate) in a later build opens it again with them. The light goes out when the component unmounts, after [`Camera.Close`](#func-camera-close), and when the user leaves the page; if the browser brings the page back as it was, the camera opens again.
 
@@ -138,7 +143,7 @@ Another [`DeviceID`](#func-deviceid), [`Facing`](#func-facing), [`Size`](#func-s
 func (c *Camera) Close()
 ```
 
-Close turns the camera off, and takes its picture from the view.
+Close turns the camera off, and takes its picture from the view. It waits for the system to do it, on macOS a second at most. So do the unmount, and another [`Size`](#func-size) or [`DeviceID`](#func-deviceid) in a build.
 
 #### func (*Camera) JPEG
 
@@ -154,7 +159,7 @@ JPEG is [`Camera.Photo`](#func-camera-photo) as the bytes of a JPEG file, with a
 func (c *Camera) Open()
 ```
 
-Open opens the camera, again if it is open: after [`Camera.Close`](#func-camera-close), or to try again after an error. The user is asked for the permission, if they were not.
+Open opens the camera, again if it is open: after [`Camera.Close`](#func-camera-close), or to try again after an error. The user is asked for the permission, if they were not. One that is open is closed first, as [`Camera.Close`](#func-camera-close) does.
 
 #### func (*Camera) Photo
 
@@ -184,7 +189,7 @@ View shows the picture of the camera: an h.Texture, fitted in its box with objec
 cam.View(h.Class("w-full rounded-lg bg-black"), h.AriaLabel("Camera"))
 ```
 
-It shows its background while there is no picture. Call it in the build of a component: it follows Width and Height.
+It shows its background while there is no picture. Call it in the build of a component: it follows Width and Height. Several may show the same camera.
 
 ### type Device
 
@@ -192,7 +197,7 @@ It shows its background while there is no picture. Call it in the build of a com
 type Device = device.Info
 ```
 
-Device is a camera: the ID is what [`DeviceID`](#func-deviceid) takes, to keep in the settings; Name is for people, and Side where it looks. A browser says neither the ID nor the name before the user gave the permission once, and it is one entry with empty fields that tells that there is a camera.
+Device is a camera: the ID is what [`DeviceID`](#func-deviceid) takes, to keep in the settings; Name is for people, and Side where it looks. The ID is the same after a restart, and on Linux on another port too, unless two equal cameras without a serial number are connected. A browser says neither the ID nor the name before the user gave the permission once, and it is one entry with empty fields that tells that there is a camera.
 
 `Device` is an alias of `device.Info`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 

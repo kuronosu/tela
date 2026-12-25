@@ -141,9 +141,13 @@ func (w *Window) onWheel(msg uint32, wparam, lparam uintptr) {
 		return
 	}
 	x, y := w.screenToApp(pointFromLParam(lparam))
+	pos := logicalPoint(x, y, w.scale())
+	if w.ptr.locked {
+		pos = w.ptr.pos
+	}
 	w.b.enqueue(w, platform.ScrollEvent{
 		Kind:  platform.PointerMouse,
-		Pos:   logicalPoint(x, y, w.scale()),
+		Pos:   pos,
 		Steps: steps,
 		Mods:  wheelMods(wparam, w.modifiers(), keyDown(vkControl)),
 		Time:  w.b.Now(),

@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"errors"
 	"iter"
 	"maps"
 	"reflect"
@@ -67,6 +68,32 @@ func TestForm(t *testing.T) {
 	}
 }
 
+// A pointer to a number is nil without a text, which is not 0.
+func TestFormOptional(t *testing.T) {
+	type req struct {
+		Age  *int     `json:"age"`
+		Rate *float32 `json:"rate"`
+	}
+	f, err := FormOf(reflect.TypeFor[req]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ age, rate, want, wrong string }{
+		{"", " ", "{}", ""},
+		{"0", "0.5", `{"age":0,"rate":0.5}`, ""},
+		{"x", "", "{}", "is not a whole number"},
+	} {
+		b, wrong := f.Encode(maps.All(map[string]string{"age": c.age, "rate": c.rate}))
+		var got, want req
+		if err := errors.Join(Unmarshal(b, &got), Unmarshal([]byte(c.want), &want)); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) || wrong["age"] != c.wrong {
+			t.Errorf("age %q, rate %q: %s, %v; want %s, %q", c.age, c.rate, b, wrong, c.want, c.wrong)
+		}
+	}
+}
+
 func TestFormOf(t *testing.T) {
 	for _, c := range []struct {
 		t    reflect.Type
@@ -75,8 +102,9 @@ func TestFormOf(t *testing.T) {
 		{reflect.TypeFor[struct{}](), ""},
 		{reflect.TypeFor[string](), "string is not a struct with a field for each one of the form"},
 		{reflect.TypeFor[time.Time](), "time.Time is not a struct with a field for each one of the form"},
-		{reflect.TypeFor[Tags](), "wire.Tags.List is a []string, and a form has only strings, numbers and bools"},
-		{reflect.TypeFor[struct{ At time.Time }](), "struct { At time.Time }.At is a time.Time, and a form has only strings, numbers and bools"},
+		{reflect.TypeFor[Tags](), "wire.Tags.List is a []string, and a form has only strings, numbers, pointers to numbers and bools"},
+		{reflect.TypeFor[struct{ At time.Time }](), "struct { At time.Time }.At is a time.Time, and a form has only strings, numbers, pointers to numbers and bools"},
+		{reflect.TypeFor[struct{ S *string }](), "struct { S *string }.S is a *string, and a form has only strings, numbers, pointers to numbers and bools"},
 	} {
 		got := ""
 		if _, err := FormOf(c.t); err != nil {

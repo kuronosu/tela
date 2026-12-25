@@ -41,6 +41,36 @@ func TestTheme(t *testing.T) {
 	}
 }
 
+// TestApp: the kit's theme and colors go under what the app sets.
+func TestApp(t *testing.T) {
+	t.Parallel()
+	a := kit.App(tela.App{Title: "Notes", Width: 900})
+	if a.Title != "Notes" || a.Width != 900 {
+		t.Errorf("the app's fields changed: %q, %v", a.Title, a.Width)
+	}
+	if a.Theme == nil || a.Theme.Radius != 10 {
+		t.Errorf("theme %+v, want the kit's", a.Theme)
+	}
+	own := kit.Theme()
+	if a := kit.App(tela.App{Theme: &own}); a.Theme != &own {
+		t.Error("the app's own theme was replaced")
+	}
+	for _, c := range []struct {
+		app  tela.App
+		want string
+	}{
+		{tela.App{}, "bg-background text-foreground"},
+		{tela.App{RootClass: "overflow-hidden bg-card"}, "bg-background text-foreground overflow-hidden bg-card"},
+		{tela.App{Transparent: true, RootClass: "p-12"}, "text-foreground p-12"},
+		{tela.App{Backdrop: tela.BackdropMica, RootClass: "bg-background/60"}, "bg-background text-foreground bg-background/60"},
+	} {
+		if got := kit.App(c.app).RootClass; got != c.want {
+			t.Errorf("RootClass %q (transparent %v, backdrop %v) became %q, want %q",
+				c.app.RootClass, c.app.Transparent, c.app.Backdrop, got, c.want)
+		}
+	}
+}
+
 func TestStyleProviderChangesTheLook(t *testing.T) {
 	t.Parallel()
 	s := kit.DefaultStyle()
@@ -48,9 +78,9 @@ func TestStyleProviderChangesTheLook(t *testing.T) {
 	s.Card.Root += " ring-4"
 	page := func() tela.Node {
 		return h.Div(
-			kit.Button{Variant: "glass", Children: h.Text("Plain")},
+			kit.Button{Variant: "glass", Text: "Plain"},
 			kit.StyleProvider{Style: &s, Children: h.Div(
-				kit.Button{Variant: "glass", Children: h.Text("Glass")},
+				kit.Button{Variant: "glass", Text: "Glass"},
 				kit.Card{Children: h.Text("Body")})},
 		)
 	}
@@ -62,7 +92,7 @@ func TestStyleProviderChangesTheLook(t *testing.T) {
 	}
 	inside := func() tela.Node {
 		return kit.StyleProvider{Style: &s, Children: h.Div(
-			kit.Button{Variant: "glass", Children: h.Text("Glass")},
+			kit.Button{Variant: "glass", Text: "Glass"},
 			kit.Card{Children: h.Text("Body")})}
 	}
 	app := telatest.MountFunc(t, inside)
@@ -101,9 +131,9 @@ func TestButtonBehavior(t *testing.T) {
 	submitted := 0
 	app := telatest.MountFunc(t, func() tela.Node {
 		return h.Form(h.OnSubmit(func() { submitted++ }),
-			kit.Button{Variant: kit.Outline, OnClick: func() { clicks++ }, Type: "button", Children: h.Text("Save")},
-			kit.Button{Disabled: true, OnClick: func() { clicks += 100 }, Children: h.Text("Locked")},
-			kit.Button{Type: "submit", Icon: iconCheck, Children: h.Text("Send")},
+			kit.Button{Variant: kit.Outline, OnClick: func() { clicks++ }, Type: "button", Text: "Save"},
+			kit.Button{Disabled: true, OnClick: func() { clicks += 100 }, Text: "Locked"},
+			kit.Button{Type: "submit", Icon: iconCheck, Text: "Send"},
 			kit.Button{Size: kit.Icon, Icon: iconX, AriaLabel: "Close"},
 		)
 	})
@@ -197,7 +227,7 @@ func TestCardSlotsAndAvatarFallback(t *testing.T) {
 	t.Parallel()
 	app := telatest.MountFunc(t, func() tela.Node {
 		return h.Div(
-			kit.Card{Title: h.Text("Title"), Description: h.Text("Desc"), Children: h.Text("Content"), Footer: h.Text("Footer")},
+			kit.Card{Title: "Title", Description: "Desc", Children: h.Text("Content"), Footer: h.Text("Footer")},
 			kit.Card{Children: h.Text("Only content")},
 			kit.Avatar{Fallback: "MT"},
 		)

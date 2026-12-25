@@ -38,6 +38,7 @@ var thePhone struct {
 // The constants of the frameworks: NSStrings.
 var (
 	categoryPlayback, categoryPlayAndRecord, modeDefault darwin.ID
+	mediaAudio                                           darwin.ID
 
 	noteInterruption, noteRoute, noteLost, noteReset darwin.ID
 	noteBackground, noteForeground, noteActive       darwin.ID
@@ -70,6 +71,7 @@ func loadSystem() {
 		{av, &categoryPlayback, "AVAudioSessionCategoryPlayback"},
 		{av, &categoryPlayAndRecord, "AVAudioSessionCategoryPlayAndRecord"},
 		{av, &modeDefault, "AVAudioSessionModeDefault"},
+		{av, &mediaAudio, "AVMediaTypeAudio"},
 		{av, &noteInterruption, "AVAudioSessionInterruptionNotification"},
 		{av, &noteRoute, "AVAudioSessionRouteChangeNotification"},
 		{av, &noteLost, "AVAudioSessionMediaServicesWereLostNotification"},
@@ -105,14 +107,14 @@ func Open(app, appID string) (*Driver, error) {
 }
 
 func newPhone() (*phone, error) {
-	defer pool()()
+	defer darwin.Pool()()
 	p := &phone{known: map[string]hardware{}}
 	p.obj = darwin.Retain(darwin.SendClass(darwin.GetClass("AVAudioSession"), darwin.Sel("sharedInstance")))
 	if p.obj == 0 {
 		return nil, errors.New("there is none")
 	}
 	p.s = &session{claim: p}
-	modes := darwin.Send(mainBundle(), sels().infoKey, darwin.AutoString("UIBackgroundModes"))
+	modes := infoValue("UIBackgroundModes")
 	p.s.background = modes != 0 && darwin.SendBool(modes, darwin.Sel("containsObject:"), darwin.AutoString("audio"))
 	return p, p.observe()
 }
@@ -137,7 +139,7 @@ func (p *phone) observe() error {
 	var methods []darwin.Method
 	for _, n := range notes {
 		methods = append(methods, darwin.Method{Sel: darwin.Sel(n.selector), Fn: func(_ darwin.ID, _ darwin.SEL, note darwin.ID) {
-			defer pool()()
+			defer darwin.Pool()()
 			n.f(darwin.Send(note, userInfo))
 		}})
 	}
@@ -214,7 +216,7 @@ func problem(what string, e darwin.ID) error {
 }
 
 func (p *phone) category(record bool) error {
-	defer pool()()
+	defer darwin.Pool()()
 	category, options := categoryPlayback, uint64(0)
 	if record {
 		category, options = categoryPlayAndRecord, allowBluetooth|allowBluetoothA2DP|defaultToSpeaker
@@ -227,7 +229,7 @@ func (p *phone) category(record bool) error {
 }
 
 func (p *phone) setActive(yes bool, options uint64) error {
-	defer pool()()
+	defer darwin.Pool()()
 	var e darwin.ID
 	if !darwin.SendBool(p.obj, darwin.Sel("setActive:withOptions:error:"), yes, options, unsafe.Pointer(&e)) {
 		return problem("setActive", e)
@@ -270,7 +272,7 @@ func (p *phone) byDefault(input bool) uint32 {
 }
 
 func (p *phone) find(uid string) uint32 {
-	defer pool()()
+	defer darwin.Pool()()
 	for _, input := range []bool{false, true} {
 		if is, _ := p.port(input); is == uid {
 			return p.byDefault(input)
@@ -313,7 +315,7 @@ func (p *phone) port(input bool) (uid, name string) {
 }
 
 func (p *phone) describe(id uint32, input bool) (hardware, error) {
-	defer pool()()
+	defer darwin.Pool()()
 	h := hardware{id: p.id(input), alive: true, stereo: [2]int{0, 1}, bufferMax: maxSlice}
 	h.uid, h.name = p.port(input)
 	switch id {
@@ -373,7 +375,7 @@ func (p *phone) float(selector string) float64 { return darwin.SendFloat(p.obj, 
 
 // setBuffer sets the cycle of the phone, which is one for both directions.
 func (p *phone) setBuffer(id, frames uint32) uint32 {
-	defer pool()()
+	defer darwin.Pool()()
 	i := 0
 	if id == p.id(true) {
 		i = 1

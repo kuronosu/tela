@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/desktop"
+	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/oauth/oauthtest"
 	"github.com/kuronosu/tela/telatest"
@@ -134,7 +137,7 @@ func TestSignOut(t *testing.T) {
 }
 
 // The tokens are in the keyring (desktop.SetSecret) while the account is
-// there, and gone after signing out; a start that finds them is signed in.
+// there, and gone after signing out.
 func TestAccountIsKeptInTheKeyring(t *testing.T) {
 	sandbox(t)
 	d := demo(t)
@@ -358,4 +361,53 @@ func TestSyncKeepsLockedNotesHome(t *testing.T) {
 			t.Errorf("the server has the text of a locked note: %+v", n)
 		}
 	}
+}
+
+// The keyring, which may ask to be unlocked, is read at the start only when
+// the user has signed in before.
+func TestKeyringIsReadOnlyAfterASignIn(t *testing.T) {
+	sandbox(t)
+	d := demo(t)
+	// later mounts the account panel when "Show" is clicked, so that the
+	// keyring can be set up before the panel starts.
+	later := func() *telatest.App {
+		return telatest.MountFunc(t, func() tela.Node {
+			show, setShow := tela.UseState(false)
+			return kit.Toaster{Children: Div(Button(OnClick(func() { setShow.Set(true) }), Text("Show")),
+				If(show, accountPanel{Server: d.Info, Snapshot: func() snapshot { return snapshot{} }, Apply: func(syncResult) {}}))}
+		}, telatest.Theme(theme))
+	}
+	show := telatest.ByRole("button", "Show")
+
+	// Never signed in: a locked keyring whose prompt the user dismisses would
+	// show as a failed sign-in.
+	a := later()
+	a.FailSecrets(desktop.ErrSecretCanceled)
+	a.Click(show)
+	waitGoroutines(t, a)
+	a.ExpectText("Sign in to keep your notes on every device.")
+	a.ExpectNoText("The sign-in failed")
+
+	a.FailSecrets(nil)
+	a.Click(signInBtn)
+	browse(t, a, d, 1)
+	a.ExpectText("Demo user")
+	tokens, _ := a.StoredSecret("notes-account")
+
+	// Signed in before: the next start reads it.
+	b := later()
+	b.SetStoredSecret("notes-account", tokens)
+	b.Click(show)
+	b.ExpectCount(signOutBtn, 1)
+
+	// Signed out: it does not.
+	b.Click(signOutBtn)
+	b.ExpectText("Sign in to keep your notes on every device.")
+	b.WaitFor("the server to revoke the token", func() bool { return d.OAuth().RevokeRequests() > 0 })
+	c := later()
+	c.FailSecrets(desktop.ErrSecretCanceled)
+	c.Click(show)
+	waitGoroutines(t, c)
+	c.ExpectText("Sign in to keep your notes on every device.")
+	c.ExpectNoText("The sign-in failed")
 }

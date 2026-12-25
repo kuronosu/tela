@@ -20,8 +20,8 @@ import (
 //     default first), and XdndActionDescription names them when there
 //     is a choice (the specification's requirement for XdndActionAsk).
 //   - It grabs the pointer (a core grab replaces the implicit grab of the
-//     held press, which belongs to this client) and the keyboard, so
-//     Escape cancels. The window gets PointerCancel (and PointerLeave)
+//     held press, which belongs to this client; a finger's touch is
+//     rejected first, touch.go) and the keyboard, so Escape cancels. The window gets PointerCancel (and PointerLeave)
 //     for the sequence; the queued rest of the sequence is dropped.
 //   - At every motion it finds the window under the pointer by walking
 //     down from the root with TranslateCoordinates, stopping at a window
@@ -128,15 +128,28 @@ type awareInfo struct {
 }
 
 // StartDrag starts an XDND drag of opts.Data from the window while a
-// pointer button pressed in it is held (else platform.ErrNoGrab, also
-// when the pointer grab fails).
+// pointer button pressed in it is held, or the finger that has the pointer
+// is down (else platform.ErrNoGrab, also when the pointer grab fails).
 func (w *Window) StartDrag(opts platform.DragOptions) error {
 	platform.CheckDragOptions(opts)
 	b := w.b
-	if w.Closed() || b.integ.drag != nil || w.pressed == 0 {
+	if w.Closed() || b.integ.drag != nil {
 		return platform.ErrNoGrab
 	}
-	if w.pressDevice != 0 {
+	var f *finger
+	if w.pressed == 0 {
+		if f = b.dragFinger(w); f == nil {
+			return platform.ErrNoGrab
+		}
+	}
+	b.endLock(w)
+	down := false
+	if f != nil {
+		// The reject takes the button up on the server.
+		p, _ := b.xs.queryPointer(b.root)
+		down = buttonsFromState(p.mask) != 0
+		b.srv.allowTouch(w.id, f.press.device, f.id, xiRejectTouch)
+	} else if w.pressDevice != 0 {
 		// The press holds an XInput2 implicit grab, and the server
 		// refuses a core grab while a grab of another type is active
 		// (AlreadyGrabbed), even for the same client: release it first
@@ -145,6 +158,9 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 		b.srv.ungrabPointer(w.pressDevice)
 	}
 	if !b.xs.grabPointer(w.id, platform.CursorGrabbing) {
+		if f != nil {
+			b.cancelTouch(w)
+		}
 		return platform.ErrNoGrab
 	}
 	data := opts.Data.Clone()
@@ -152,6 +168,9 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 		aware: map[xproto.Window]awareInfo{}, cursor: platform.CursorGrabbing, time: b.userTime}
 	if err := b.own(b.atoms.xdndSelection, w.id, data); err != nil {
 		b.xs.ungrabPointerCore()
+		if f != nil {
+			b.cancelTouch(w)
+		}
 		return err
 	}
 	for _, o := range offers(data) {
@@ -184,16 +203,24 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 	}
 	// A drag of the secondary or middle button asks (GTK's rule, and
 	// Windows' right-drag menu).
-	ds.askButton = w.pressed&platform.ButtonPrimary.Mask() == 0
+	ds.askButton = f == nil && w.pressed&platform.ButtonPrimary.Mask() == 0
 	ds.grabbedKbd = b.xs.grabKeyboard(w.id)
 
 	qp, _ := b.xs.queryPointer(b.root)
 	mods := b.kbd.mods(uint32(qp.mask))
+	if f == nil {
+		down = buttonsFromState(qp.mask) != 0
+	}
 	// The OS takes the pointer: the rest of the sequence already queued
 	// is the drag's, and the app gets a cancel (and the leave: the
 	// pointer is the drag's now).
-	b.loop.Extract(w, func(e platform.Event) bool { _, ok := e.(platform.PointerEvent); return ok })
-	b.cancelPress(w, mods)
+	if f != nil {
+		b.loop.ExtractPointer(w, platform.PointerTouch, platform.PointerID(f.id))
+		b.cancelTouch(w)
+	} else {
+		b.loop.ExtractPointer(w, platform.PointerMouse, 0)
+		b.cancelPress(w, mods)
+	}
 	if w.inside {
 		b.leave(w, 0, mods)
 	}
@@ -202,7 +229,7 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 	b.integ.drag = ds
 	b.showDragIcon(ds, opts.Image, opts.Hotspot, qp.rootX, qp.rootY)
 	b.dragMove(qp.rootX, qp.rootY, mods, 0)
-	if buttonsFromState(qp.mask) == 0 {
+	if !down {
 		// Released before the grab: drop where the pointer is.
 		b.dragRelease()
 	}

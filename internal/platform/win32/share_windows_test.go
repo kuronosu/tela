@@ -2,6 +2,7 @@ package win32
 
 import (
 	"errors"
+	"io/fs"
 	"syscall"
 	"testing"
 	"time"
@@ -127,8 +128,8 @@ func TestShareRefuses(t *testing.T) {
 	if err := d.Share(platform.Share{}, done); err == nil {
 		t.Error("nothing to share: no error")
 	}
-	if err := d.Share(platform.Share{Files: []string{`C:\a.txt`}}, done); !errors.Is(err, platform.ErrUnsupported) {
-		t.Errorf("files: %v, want ErrUnsupported", err)
+	if err := d.Share(platform.Share{Files: []string{`a.txt`}}, done); !errors.Is(err, fs.ErrInvalid) {
+		t.Errorf("a relative path: %v, want fs.ErrInvalid", err)
 	}
 	if err := d.Share(platform.Share{Text: "a"}, done); err == nil {
 		t.Error("no window: no error")
@@ -180,7 +181,7 @@ func TestShareOutcome(t *testing.T) {
 	}
 	first, second := sheet("first", false), sheet("second", true)
 	sh.now = first
-	sh.finish(first, false) // as share does for another
+	sh.finish(first, false, nil) // as share does for another
 	sh.now = second
 	go func() {
 		sh.inbox.push(shareAnswer{of: first, shared: true})

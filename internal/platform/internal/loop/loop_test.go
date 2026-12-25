@@ -585,6 +585,26 @@ func TestQueuePointer(t *testing.T) {
 	}
 }
 
+// TestQueuePointerMotion: joining moves loses none of a locked mouse's
+// distance.
+func TestQueuePointerMotion(t *testing.T) {
+	r := newRig(t, nil)
+	a := r.window("a")
+	for _, m := range []platform.Point{{X: 1, Y: 2}, {X: 3, Y: -5}, {X: -0.5}} {
+		r.l.QueuePointer(a, platform.PointerEvent{Action: platform.PointerMove, Motion: m})
+	}
+	var got []platform.Point
+	r.on = func(_ platform.Window, e platform.Event) {
+		if p, ok := e.(platform.PointerEvent); ok {
+			got = append(got, p.Motion)
+		}
+	}
+	r.pass()
+	if want := "[{3.5 -3}]"; fmt.Sprint(got) != want {
+		t.Errorf("the motion of three moves = %v, want %s", got, want)
+	}
+}
+
 func TestQueueDrag(t *testing.T) {
 	r := newRig(t, nil)
 	a, b := r.window("a"), r.window("b")
@@ -619,22 +639,23 @@ func TestQueueDrag(t *testing.T) {
 	}
 }
 
-func TestExtract(t *testing.T) {
+func TestExtractPointer(t *testing.T) {
 	r := newRig(t, nil)
 	a, b := r.window("a"), r.window("b")
 	r.l.Enqueue(a, platform.FocusEvent{Focused: true})
 	r.l.Enqueue(a, platform.PointerEvent{Action: platform.PointerMove})
 	r.l.Enqueue(b, platform.PointerEvent{Action: platform.PointerUp})
+	r.l.Enqueue(a, platform.PointerEvent{Action: platform.PointerUp, Kind: platform.PointerTouch, ID: 1})
 	r.l.Post(func() {})
 	r.l.Enqueue(a, platform.PointerEvent{Action: platform.PointerUp})
-	got := r.l.Extract(a, func(e platform.Event) bool { _, ok := e.(platform.PointerEvent); return ok })
+	got := r.l.ExtractPointer(a, platform.PointerMouse, 0)
 	if len(got) != 2 || got[0].(platform.PointerEvent).Action != platform.PointerMove || got[1].(platform.PointerEvent).Action != platform.PointerUp {
-		t.Errorf("Extract = %v", got)
+		t.Errorf("ExtractPointer = %v", got)
 	}
 	var left []string
 	r.on = func(w platform.Window, e platform.Event) { left = append(left, fmt.Sprintf("%s:%T", w.(*win).name, e)) }
 	r.pass()
-	if want := "[a:platform.FocusEvent b:platform.PointerEvent]"; fmt.Sprint(left) != want {
+	if want := "[a:platform.FocusEvent b:platform.PointerEvent a:platform.PointerEvent]"; fmt.Sprint(left) != want {
 		t.Errorf("left in the queue = %v, want %s", left, want)
 	}
 }

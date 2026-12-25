@@ -15,8 +15,8 @@ import (
 // again and nothing else. In it, in order:
 //
 //   - the selection highlight (focused field, non-empty selection): the
-//     selection: background, or Chromium's (rgb(51, 103, 209) in an
-//     active window, rgb(200, 200, 200) in an inactive one);
+//     selection: background, or Chromium's (over white rgb(51, 103, 209) in
+//     an active window, rgb(200, 200, 200) in an inactive one);
 //   - the text, or the placeholder while the value is empty;
 //   - the selected text again in the selection's text color, clipped to
 //     the highlight (Chromium's white in an active window, unless
@@ -33,13 +33,32 @@ import (
 // line centered vertically; a Textarea's text is painted in its scroll
 // container's content layer, clipped by its overflow clip.
 
-// Chromium's default selection colors (headless Chromium 152 on Linux).
+// Chromium's default selection colors (headless Chromium 159 on Linux). The
+// backgrounds are those over white: what is behind shows through.
 var (
-	selectionActiveBg   = gfx.RGB8(51, 103, 209)
+	selectionActiveBg   = blendWithWhite(gfx.RGB8(51, 103, 209))
 	selectionActiveFg   = gfx.White
-	selectionInactiveBg = gfx.RGB8(200, 200, 200)
+	selectionInactiveBg = blendWithWhite(gfx.RGB8(200, 200, 200))
 	selectionInactiveFg = gfx.RGB8(50, 50, 50)
 )
+
+// blendWithWhite returns the translucent color that is c over white
+// (Chromium's Color::BlendWithWhite): the most transparent one from 0.6 to 0.8
+// that can be, or the nearest one at 0.8. A translucent c is returned as it
+// is.
+func blendWithWhite(c gfx.Color) gfx.Color {
+	if c.A < 1 {
+		return c
+	}
+	for a := 153; ; a += 17 {
+		k := float32(a) / 255
+		out := gfx.Color{R: (c.R - (1 - k)) / k, G: (c.G - (1 - k)) / k, B: (c.B - (1 - k)) / k, A: k}
+		if min(out.R, out.G, out.B) >= -0.5/255 || a == 204 {
+			out.R, out.G, out.B = max(out.R, 0), max(out.G, 0), max(out.B, 0)
+			return out
+		}
+	}
+}
 
 // paintField records the content of text field bx in its layer.
 // The layer keeps the interest rect of the list it is in (unbounded where

@@ -32,32 +32,30 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-var theme = kit.Theme() // shadcn's neutral colors and its 10 px radius
-
 func Login() tela.Node {
 	email, setEmail := tela.UseState("")
 	return Div(Class("flex min-h-screen items-center justify-center"),
 		kit.Card{
 			Class:       "w-full max-w-sm",
 			TitleLevel:  2,
-			Title:       Text("Login to your account"),
-			Description: Text("Enter your email below to login."),
+			Title:       "Login to your account",
+			Description: "Enter your email below to login.",
 			Children: kit.Field{Label: "Email",
 				Children: kit.Input{Type: "email", Value: &email, OnValueChange: setEmail.Set}},
-			Footer: kit.Button{Class: "w-full", Children: Text("Login")},
+			Footer: kit.Button{Class: "w-full", Text: "Login"},
 		})
 }
 
 func main() {
-	tela.Main(tela.App{Title: "Login", Theme: &theme, RootClass: "bg-background text-foreground",
-		Root: tela.C(Login)})
+	tela.Main(kit.App(tela.App{Title: "Login", Root: tela.C(Login)}))
 }
 ```
 
-`Theme: &theme` and `RootClass: "bg-background text-foreground"` are what make
-the components look right: every class of the kit is a token (`bg-primary`,
-`text-muted-foreground`, `border-input`), so the page follows light and dark with
-no `dark:` classes of yours.
+`kit.App` gives the window what the components need: the kit's theme, unless the
+app sets a `Theme`, and the colors `bg-background text-foreground` under its
+`RootClass`. Without it the window is white with black text in dark mode too. Every
+class of the kit is a token (`bg-primary`, `text-muted-foreground`,
+`border-input`), so the page follows light and dark with no `dark:` classes of yours.
 
 ## The shape of a component
 
@@ -69,8 +67,8 @@ every component:
 |---|---|
 | `Class` | Classes added to the root element after the component's own. Tela applies classes last-wins, so `Class: "w-full"` or `Class: "rounded-full"` overrides the look with no tailwind-merge. The `Class` of a part is named after it: `HeaderClass`, `FooterClass`, `ContentClass`. |
 | `Props` | A `tela.Child` with more props for the root element: `h.Key`, `h.TestID`, `h.AriaLabel`, `h.OnMouseEnter(...)`. It takes one value: for several, merge them with `tela.MergeProps(h.TestID("save"), h.OnMouseEnter(warm))`. |
-| `Children` | The content, a `tela.Component`. |
-| Slots | A component with several parts has a `tela.Component` field for each (`kit.Card` has `Title`, `Description`, `Action`, `Children` and `Footer`); `nil` leaves it out. A slot that is only text for assistive technologies (a `Field`'s `Label`, `Description` and `Error`) is a `string`. |
+| `Text`, `Children` | `Text` is the label of a `Button`, `Badge`, `Toggle`, `Label` or `Tooltip`, a string. `Children` (`Content` in a `Tooltip`) is the content as a `tela.Component`; in those it is drawn in place of `Text`, for a label that is more than text. |
+| Slots | A component with several parts has a `tela.Component` field for each (`kit.Card` has `Action`, `Children` and `Footer`); `nil` leaves it out. A slot that is nearly always text is a `string`, empty to leave it out (`Title`, `Description`, a `Field`'s `Label` and `Error`, a `Separator`'s `Caption`), with a second field for a component in its place: `TitleContent`, `DescriptionContent`, `CaptionContent`. |
 | Items | Components that choose take their options as a slice of structs, generic over the key: `kit.Tabs[K]{Tabs: []kit.Tab[K]{...}}`, `kit.Select[K]{Items: []kit.SelectItem[K]{...}}`, `kit.RadioGroup[K]`, `kit.ToggleGroup[K]`, and the menus' `[]kit.MenuItem[K]`. |
 | Behavior fields | Named after the HTML or React prop: `Disabled`, `OnClick`, `Type`, `Placeholder`, `Name`, `ID`, `ReadOnly`, `AutoFocus`, `MaxLength`, `Invalid`, `AriaLabel`. |
 | `Variant`, `Size` | Choose among the looks of the recipe: `kit.Outline`, `kit.Ghost`, `kit.Destructive`; `kit.Sm`, `kit.Lg`, `kit.Icon`. |
@@ -100,10 +98,81 @@ kit.Input{DefaultValue: "Ana"}                      // uncontrolled
 |---|---|
 | A string | `Value *string`, `DefaultValue`, `OnValueChange func(string)` |
 | On or off | `Checked *bool`, `DefaultChecked`, `OnCheckedChange func(bool)`; `Pressed` for a `Toggle` |
-| Open or closed | `Open *bool`, `DefaultOpen`, `OnOpenChange func(bool)` |
+| Open or closed | `Open *bool`, `DefaultOpen`, `OnOpenChange func(bool)`; `BindOpen` is the first and the last in one |
 | A choice among keys | `Value *K`, `DefaultValue *K`, `OnValueChange func(K)` (`new("pro")`; nil is no default, so the zero key can be a real one) |
 | Several choices | `aria.Selection[K]`: `Selected`, `DefaultSelected`, `OnSelectionChange` |
-| A number, a date, a color | `Value *float64`, `*aria.Date`, `*aria.DateRange`, `*tela.Color`, the same three names. `DefaultValue` is a pointer where the zero value is a valid one (`Slider`: `new(0.0)`; `ColorPicker`, `ColorInput`: `new(tela.Hex("#6366f1"))`, nil is opaque black) and a plain value where the zero means none (`aria.Date`, `aria.DateRange`) |
+| A number, a date, a color | `Value *float64` (`*T` in a `NumberInput[T]`), `*aria.Date`, `*aria.DateRange`, `*tela.Color`, the same three names. `DefaultValue` is a pointer where the zero value is a valid one (`Slider`: `new(0.0)`; `ColorPicker`, `ColorInput`: `new(tela.Hex("#6366f1"))`, nil is opaque black) and a plain value where the zero means none (`aria.Date`, `aria.DateRange`) and in a `NumberInput` |
+
+In dev mode a controlled value without its callback says so when the user changes
+it: the control would go back to what it had, with nothing to explain it.
+
+### Bind
+
+`Bind` is the value and its change in one field. It takes a `*tela.Value`, or a
+[`tela.Binding`](https://pkg.go.dev/github.com/kuronosu/tela#Binding) to one field of the struct in a `Value`, which
+[`Value.Field`](API-Reference-tela#func-value-field) makes. A form is then one value, with no setter for each field:
+
+```go
+type Account struct {
+	Name string
+	News bool
+	Plan string
+}
+
+form := tela.UseValue(Account{Plan: "free"})
+
+kit.Input{Bind: form.Field(func(a *Account) *string { return &a.Name })}
+kit.Switch{Bind: form.Field(func(a *Account) *bool { return &a.News })}
+kit.Select[string]{Items: plans, Bind: form.Field(func(a *Account) *string { return &a.Plan })}
+
+save := func() { store(form.Get()) }
+```
+
+The controls with a `Bind` are `Input`, `Textarea`, `NumberInput`, `Checkbox`, `Switch`, `Toggle`,
+`Slider`, `Select`, `RadioGroup`, `ToggleGroup`, `Tabs` and the calendars and pickers.
+The control reads the value, not the component that holds it, which builds only if it
+calls `form.Get()` itself; an `Input` or a `Textarea` with a whole `*tela.Value[string]`
+builds nothing at a key. The callback (`OnValueChange`...) may be given too, to be told
+of the user's changes. `Value` with `Bind` panics.
+
+The function returns the address of a field of the struct it gets, a nested one too.
+What a slice, a map or a pointer leads to belongs to the value on show and panics:
+change it with `Update`, on a copy. A type of your own with `Get` and `Set` is a
+`Binding` too, such as one that shows a number as text.
+
+### BindOpen and BindChecked
+
+What opens and closes has `BindOpen`, in place of `Open` and `OnOpenChange`:
+`Dialog`, `AlertDialog`, `Popover`, `Tooltip`, `DropdownMenu`, `ContextMenu`,
+`Menubar`, `Select`, `DatePicker`, `DateRangePicker` and `ColorInput`. The app
+opens or closes it by setting the value, and opening builds the component and not
+the one that holds the `Value`:
+
+```go
+open := tela.UseValue(false)
+
+kit.Button{Text: "Welcome", OnClick: func() { open.Set(true) }}
+kit.Dialog{BindOpen: open, Title: "Welcome"}
+```
+
+A `Menubar` holds the `Key` of the open menu, so its `BindOpen` is a binding of
+that type, with the zero value when none is open. No menu may have the zero value
+as its `Key`.
+
+In a menu, a checkbox item takes `BindChecked` and a radio group takes `Bind`,
+which holds the `Key` of the chosen item:
+
+```go
+bars := tela.UseValue(true)
+theme := tela.UseValue("light")
+
+[]kit.MenuItem[string]{
+	{Kind: kit.MenuCheckbox, Key: "bars", Label: "Status bar", BindChecked: bars},
+	{Kind: kit.MenuRadioGroup, Key: "theme", Bind: theme, Items: []kit.MenuItem[string]{
+		{Key: "light", Label: "Light"}, {Key: "dark", Label: "Dark"},
+	}},
+}
+```
 
 ## Overlays and trigger slots
 
@@ -141,7 +210,7 @@ Change its colors and every component follows:
 ```go
 theme := kit.Theme()
 theme.Colors["primary"] = tela.SchemeColor{Light: tela.Hex("#4f46e5"), Dark: tela.Hex("#818cf8")}
-tela.Main(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme, RootClass: "bg-background text-foreground"})
+tela.Main(kit.App(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme}))
 ```
 
 **2. Recipes.** The whole look of a component is data. `kit.Style` has one struct
@@ -179,8 +248,8 @@ func App() tela.Node {
 ```
 
 ```go
-kit.Button{Variant: "glass", Children: Text("Share")} // defined by the recipe above
-kit.Button{Variant: "glas"}                           // dev mode panics: did you mean "glass"?
+kit.Button{Variant: "glass", Text: "Share"} // defined by the recipe above
+kit.Button{Variant: "glas"}                 // dev mode panics: did you mean "glass"?
 ```
 
 A `Variant` or `Size` the active recipe does not define panics in dev mode,
@@ -199,7 +268,7 @@ variant, `[&_svg]:` classes sit on the icon slot, and a border with no color is
 change one component:
 
 ```go
-kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, Title: Text("Billing")}
+kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, Title: "Billing"}
 ```
 
 Plain classes apply last-wins and a class with a variant (`hover:`, `dark:`,
@@ -218,7 +287,7 @@ kit.Field{Label: "Email", Description: "We never share it.", Error: errs.Email,
 	Children: kit.Input{Type: "email", Value: &email, OnValueChange: setEmail.Set}}
 ```
 
-`Input`, `Textarea`, `Select`, `DatePicker`, `DateRangePicker`, `ColorInput`,
+`Input`, `Textarea`, `NumberInput`, `Select`, `DatePicker`, `DateRangePicker`, `ColorInput`,
 `Checkbox` and `Switch` take the field's id (a `ColorPicker` gives it to its hex
 field and is named by the label); a `RadioGroup` takes its description and invalid
 state (name it with `AriaLabel`, or with a `FieldSet` legend, below).
@@ -238,9 +307,154 @@ text with rich content (`Label` and `Description` still name and describe the
 control). A `RadioGroup` or `ToggleGroup` inside a `Field` is named by its label.
 
 ```go
-kit.Field{Label: "Password", LabelEnd: kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto p-0", Children: Text("Forgot password?")},
+kit.Field{Label: "Password", LabelEnd: kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto p-0", Text: "Forgot password?"},
 	Children: kit.Input{Type: "password"}}
 ```
+
+### Forms that check themselves: `UseForm`
+
+[`kit.UseForm`](https://pkg.go.dev/github.com/kuronosu/tela/kit#UseForm) holds the values of a form, a struct, and knows which errors to show. The
+rules are a func over the whole struct, plain Go: a field is its address, and one
+rule may look at two fields.
+
+```go
+type Account struct{ Email, Password, Repeat string }
+
+func (a *Account) Check(e *form.Errors) {
+	if !strings.Contains(a.Email, "@") {
+		e.Add(&a.Email, "Write a full e-mail address.")
+	}
+	if a.Repeat != a.Password {
+		e.Add(&a.Repeat, "The passwords are different.")
+	}
+}
+
+func signUp() tela.Node {
+	account := kit.UseForm(Account{}, (*Account).Check)
+	email := account.Field(func(a *Account) *string { return &a.Email })
+	password := account.Field(func(a *Account) *string { return &a.Password })
+	repeat := account.Field(func(a *Account) *string { return &a.Repeat })
+	return Form(account.OnSubmit(func(a Account) { save(a) }), // nothing is wrong with a
+		kit.Field{Label: "E-mail", Error: email.Error(), Children: kit.Input{Bind: email}},
+		kit.Field{Label: "Password", Error: password.Error(), Children: kit.Input{Type: "password", Bind: password}},
+		kit.Field{Label: "Repeat it", Error: repeat.Error(), Children: kit.Input{Type: "password", Bind: repeat}},
+		kit.Button{Type: "submit", Text: "Create account"})
+}
+```
+
+- **When an error shows:** when the user leaves a field that they changed, and for
+  every field when they try to send the form, which focuses the first that is
+  wrong. From then on it follows what is typed. Leave the submit button enabled:
+  pressing it says what is missing. An error that no `Field` shows is a warning
+  in dev mode.
+- **Rules that depend on the screen**, such as the language or a limit, are a func
+  that captures them: `func(a *Account, e *form.Errors) { a.Check(e); ... }`.
+- **The answer of a server** goes to `account.Refuse(err)`, which shows the messages of
+  a `*web.Error` at their fields until they are edited, and returns the error when
+  there is more to say. For one field, `email.Refuse("Somebody has this address.")`.
+  Give the submit button `Loading` while you wait, so that the form is sent once.
+- **The same rules in the server:** package [`form`](https://pkg.go.dev/github.com/kuronosu/tela/form) has nothing of a screen. See
+  [Web Apps](Web-Apps#the-same-rules-in-the-page-and-the-server).
+- **Other values:** `Reset(values)` starts again, `Update` changes some,
+  `Latest()` reads them in a handler.
+- **Typing builds** the controls and what reads `Get`; the component that called
+  `UseForm` builds only when an error comes or goes.
+
+A control that is not of `kit` reads `Get` and calls `Set`, and its error shows when
+the form is sent.
+
+The Next of a form in steps is a `Validate` of the fields of the step: it shows their
+errors, and says whether there are none. A list counts with its rows, and `Validate()`
+is for the whole form.
+
+```go
+if step == 0 {
+	return Form(send, Key("who"),
+		kit.Field{Label: "E-mail", Error: email.Error(), Children: kit.Input{Bind: email}},
+		kit.Button{Type: "button", Text: "Next", OnClick: func() {
+			if account.Validate(email) {
+				setStep.Set(1)
+			}
+		}})
+}
+return Form(send, Key("password"), // another Key, or the Next becomes the submit button in the middle of its click
+	kit.Field{Label: "Password", Error: password.Error(), Children: kit.Input{Type: "password", Bind: password}},
+	kit.Button{Type: "submit", Text: "Create account"})
+```
+
+#### Rows: `Form.List`
+
+The rows of a slice are fields too. In the rules an element is its address in the
+slice (the variable of a `range` is a copy), and `Form.List` edits it row by row:
+
+```go
+type Line struct {
+	Product string
+	Qty     int
+}
+
+type Order struct {
+	Customer string
+	Lines    []Line
+}
+
+func (o *Order) Check(e *form.Errors) {
+	if len(o.Lines) == 0 {
+		e.Add(&o.Lines, "Add a product.")
+	}
+	for i := range o.Lines {
+		if o.Lines[i].Product == "" {
+			e.Add(&o.Lines[i].Product, "Write the product.")
+		}
+	}
+}
+
+func order() tela.Node {
+	f := kit.UseForm(Order{Lines: []Line{{Qty: 1}}}, (*Order).Check)
+	lines := f.List(func(o *Order) *[]Line { return &o.Lines })
+	var rows []tela.Node
+	for i := range lines.Len() {
+		product := lines.Field(i, func(l *Line) *string { return &l.Product })
+		qty := lines.Field(i, func(l *Line) *int { return &l.Qty })
+		rows = append(rows, Div(Key(lines.Key(i)),
+			kit.Field{Label: "Product", Error: product.Error(), Children: kit.Input{Bind: product}},
+			kit.Field{Label: "Quantity", Error: qty.Error(), Children: kit.NumberInput[int]{Bind: qty, Min: new(1)}},
+			kit.Button{Type: "button", Text: "Remove", OnClick: func() { lines.Remove(i) }}))
+	}
+	return Form(f.OnSubmit(func(o Order) { send(o) }),
+		Nodes(rows),
+		kit.Field{Error: lines.Error(), Children: kit.Button{Type: "button", Text: "Add a product", OnClick: func() { lines.Add(Line{Qty: 1}) }}},
+		kit.Button{Type: "submit", Text: "Send"})
+}
+```
+
+- **The errors go with their row**, and so does what the user did in it, when
+  `Add`, `Remove(i)` and `Move(from, to)` change the list. `lines.Key(i)` is the row's
+  `Key`, so that its controls and the focus go with it too (`Range` would key it by
+  its index). `lines.Error()` is what is wrong with the list as a whole.
+- **A server names a row** by its index in what was sent, `"lines.2.product"`, as
+  `form.Errors.Fields` does. `Refuse` finds the row where it is now.
+- **`Update` and `Reset`** may change the slice as well. The form then takes the row
+  at each index for the one that was there: the ones left over are gone, and the
+  ones past the end are new.
+- **Typing builds** neither the form nor its rows. `f.Get().Lines` in place of
+  `lines.Len()` would build them at every key.
+- **A row may be a component** with `lines` (a `*kit.FormList[Line]`) and `i` as its
+  fields. It does not know the form, so it works in any that has such a list.
+
+A row may have a list of its own, with the same rules at any depth. With
+`Notes []Note` in `Line`:
+
+```go
+notes := lines.List(i, func(l *Line) *[]Note { return &l.Notes })
+for j := range notes.Len() {
+	text := notes.Field(j, func(n *Note) *string { return &n.Text })
+	...
+}
+```
+
+In the rules it is `&o.Lines[i].Notes[j].Text`, and for a server
+`"lines.2.notes.0.text"`.
 
 ### A group of controls: `FieldSet`
 
@@ -269,7 +483,7 @@ any component below it gets a handle with `kit.UseToast()`. The handle is
 comparable and every method is safe from any goroutine; there is no global.
 
 ```go
-tela.Main(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}, Theme: &theme})
+tela.Main(kit.App(tela.App{Title: "Notes", Root: kit.Toaster{Children: Notes{}}}))
 
 toast := kit.UseToast()
 id := toast.Loading("Uploading...")
@@ -285,20 +499,20 @@ picture with a fallback, and `AvatarGroup` a row of them that overlap, with a
 "+N"; `Badge` a small label, with tones (`Success`, `Warning`, `Info`) and a
 `Dot`; `Card` a surface with slots; `Label`; `Separator`, with an optional
 `Caption`; `Skeleton` a pulsing placeholder; `Markdown`, which renders CommonMark
-with GitHub's extensions (tables, task lists, strikethrough, autolinks) in the
-theme's tokens.
+with GitHub's extensions (tables, task lists, strikethrough, autolinks,
+footnotes) in the theme's tokens.
 
 ```go
-kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: Text("Payment failed"), Description: Text("Your card was declined."),
-	Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Children: Text("Retry")}} // Action: a button at the top end corner
+kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: "Payment failed", Description: "Your card was declined.",
+	Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Text: "Retry"}} // Action: a button at the top end corner
 kit.Avatar{Fallback: "MT", Size: kit.Lg}
 kit.Avatar{Name: "Mei Tanaka", Color: kit.AvatarAuto} // "MT" on a color chosen by the name
 kit.AvatarGroup{Max: 3, Avatars: []kit.Avatar{{Name: "Mei Tanaka"}, {Name: "Ada Lovelace"}, {Name: "Alan Turing"}, {Name: "Grace Hopper"}}}
-kit.Badge{Variant: kit.Secondary, Icon: lucide.Check, Children: Text("Verified")}
-kit.Badge{Variant: kit.Success, Dot: true, Children: Text("Active")}
-kit.Separator{Caption: Text("Or continue with")}
-kit.Separator{Caption: Text("Yesterday"), CaptionAlign: kit.CaptionStart} // or CaptionEnd
-kit.Card{TitleLevel: 2, Title: Text("Notifications"), Description: Text("3 unread."), Children: list, Footer: markRead}
+kit.Badge{Variant: kit.Secondary, Icon: lucide.Check, Text: "Verified"}
+kit.Badge{Variant: kit.Success, Dot: true, Text: "Active"}
+kit.Separator{Caption: "Or continue with"}
+kit.Separator{Caption: "Yesterday", CaptionAlign: kit.CaptionStart} // or CaptionEnd
+kit.Card{TitleLevel: 2, Title: "Notifications", Description: "3 unread.", Children: list, Footer: markRead}
 kit.Separator{Orientation: kit.Vertical}
 kit.Skeleton{Class: "h-4 w-[250px]"}
 ```
@@ -316,6 +530,32 @@ shown as text, so a document from outside the app is safe to show. A task list i
 read-only unless `OnToggleTask` is set, and code blocks have no syntax
 highlighting.
 
+Footnotes (`text[^1]` and `[^1]: the note`) are raised numbers that link to a
+"Footnotes" region at the end, and each note links back. Each heading has the
+anchor that GitHub gives it, so a table of contents such as
+`[Install](#install-on-linux)` works: the link moves the focus to the heading and
+scrolls it to the top, without calling `OnLink`. A `#...` that names no heading
+of the document is a link like any other.
+
+`UseMarkdown` parses a document for more than showing it: `Headings` has the level,
+the text and the anchor of each heading, and `ScrollTo` goes to one as a link does.
+
+```go
+doc := kit.UseMarkdown(guide)
+return Div(Class("flex"),
+	Div(Role("navigation"), AriaLabel("Contents"), MapKeyed(doc.Headings(),
+		func(h kit.MarkdownHeading) string { return h.Anchor },
+		func(h kit.MarkdownHeading) tela.Node {
+			return kit.Button{Variant: kit.Link, OnClick: func() { doc.ScrollTo(h.Anchor) }, Text: h.Text}
+		})),
+	kit.Markdown{Doc: doc},
+)
+```
+
+To open the app at the heading of a link, call it from an effect:
+`tela.UseEffectDo(func() { doc.ScrollTo(loc.Hash) }, loc.Hash)`. It returns false for an
+anchor that the document does not have.
+
 ### Buttons and choices
 
 `Button` (six variants, eight sizes, `Icon` and `IconEnd`, and `Loading`: a spinner
@@ -325,7 +565,7 @@ stays pressed, `ToggleGroup` the segmented control and the toolbar, `Checkbox`,
 (one knob or several, vertical too) and `Progress`.
 
 ```go
-kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: lucide.Plus, OnClick: add, Children: Text("Add")}
+kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: lucide.Plus, OnClick: add, Text: "Add"}
 kit.Toggle{Variant: kit.Outline, Icon: lucide.Bold, AriaLabel: "Bold", Pressed: &bold, OnPressedChange: setBold.Set}
 kit.ToggleGroup[string]{AriaLabel: "View", DisallowEmptySelection: true, Value: &view, OnValueChange: setView.Set,
 	Items: []kit.ToggleGroupItem[string]{{Value: "list", Label: "List"}, {Value: "grid", Label: "Grid"}}}
@@ -357,7 +597,7 @@ kit.ToggleGroup[string]{AriaLabel: "View", ValueFn: view.Get, OnValueChange: vie
 
 ### Text and selection
 
-`Input`, `Textarea`, `Field`, `Select`.
+`Input`, `Textarea`, `NumberInput` ([below](#numbers-numberinput)), `Field`, `Select`.
 
 ```go
 kit.Input{Placeholder: "Search...", AriaLabel: "Search", Value: &q, OnValueChange: setQ.Set}
@@ -367,6 +607,59 @@ kit.Textarea{Rows: 3, MaxLength: 140, Value: &msg, OnValueChange: setMsg.Set, Ar
 kit.Select[string]{Placeholder: "Select a fruit", Items: []kit.SelectItem[string]{
 	{Value: "apple", Label: "Apple"}, {Value: "banana", Label: "Banana"}}}
 ```
+
+### Numbers: `NumberInput`
+
+A field for a number of any integer or float type, typed or stepped with its buttons
+and the arrow keys:
+
+```go
+qty := tela.UseValue(1)
+price := tela.UseValue(9.5)
+
+kit.NumberInput[int]{Bind: qty, Min: new(1), Max: new(99), AriaLabel: "Quantity"}
+kit.NumberInput[float64]{Bind: price, Min: new(0.0), Step: 0.5, AriaLabel: "Price"}
+kit.NumberInput[int]{Bind: qty, Buttons: kit.NumberSides, AriaLabel: "Quantity"} // the minus and the plus at the sides
+kit.NumberInput[int]{Bind: qty, Buttons: kit.NumberEnd, AriaLabel: "Quantity"}   // both at the end, side by side; kit.NumberStacked is the default
+```
+
+`BindOptional`, in place of `Bind`, is for a number that may be missing. It takes a
+pointer, and nil is an empty field with its `Placeholder`:
+
+```go
+type Guest struct {
+	Name string
+	Age  *int // nil: not said
+}
+
+kit.NumberInput[int]{BindOptional: guest.Field(func(g *Guest) **int { return &g.Age }), Min: new(0), Placeholder: "Age"}
+```
+
+Emptying the field sets nil at once. A step from nothing goes to `Min`, or to 0
+without one. Each change sets a new pointer, so yours is never written through.
+
+- **`Min` and `Max`** are pointers because 0 is the most common limit; nil is none, and the
+  ends of the type are always limits. A button that can go no further is disabled.
+- **`Step`** is 1 when it is 0. The arrows and the buttons go to its multiples, from
+  `Min` or from 0: with a `Step` of 5, 3 goes up to 5. Page Up and Page Down take ten
+  steps, Home and End go to the limits. A button that is held goes on. The wheel
+  does nothing, so scrolling the page changes no number. A typed number need not be a multiple.
+- **Typing** takes only what a number may have, a paste too: no minus with a `Min` of 0, no
+  decimals in an integer. The value follows each key that makes a number within the
+  limits. What is out of them or unfinished stays as text until the user leaves the
+  field or presses Enter; it is then put within the limits. An empty field goes
+  back to its last number, but with `BindOptional`.
+- **The language** says how the number is written and read: `1,250.5` in English,
+  `1.250,5` in German, `١٬٢٥٠٫٥` in the Arabic of Egypt. It has the decimals that it needs,
+  and at least those of `Step`: with 0.5, `1.0` and `1.5`. The point of a keypad works in
+  every language: `1.5` in Spanish is read as `1,5`, and `1.500` as `1500`.
+- **In a form** of [`web.SubmitTo`](Web-Apps), `Name` sends the number as JSON writes it, not its
+  text (an empty one is nil in a `*int` of the request), and a form that worked gives the field its `DefaultValue` back.
+- **`Class`** is the whole field's and **`InputClass`** the text's.
+
+Where the user points with a finger ([`pointer-coarse:`](Styling#fingers-and-mice)) the
+buttons are larger. For a screen that is used with one, `NumberSides` and `NumberEnd` are
+the easier ones.
 
 ### Overlays and menus
 
@@ -378,12 +671,12 @@ hover or keyboard focus and describes its trigger. A dialog draws its close butt
 (an X in the corner) unless `HideClose` is set.
 
 ```go
-kit.Dialog{Trigger: kit.Button{Children: Text("Edit profile")}, Title: Text("Edit profile"),
-	Description: Text("Make changes here."), Children: form, Footer: save}
-kit.AlertDialog{Trigger: kit.Button{Variant: kit.Outline, Children: Text("Delete")}, Title: Text("Are you sure?"),
-	Description: Text("This cannot be undone."), Action: Text("Delete"), Destructive: true, OnAction: remove}
-kit.Popover{Trigger: kit.Button{Children: Text("Dimensions")}, Align: "start", Children: dimensions}
-kit.Tooltip{Trigger: kit.Button{Size: kit.Icon, Icon: lucide.Plus, AriaLabel: "Add"}, Content: Text("Add to library")}
+kit.Dialog{Trigger: kit.Button{Text: "Edit profile"}, Title: "Edit profile",
+	Description: "Make changes here.", Children: form, Footer: save}
+kit.AlertDialog{Trigger: kit.Button{Variant: kit.Outline, Text: "Delete"}, Title: "Are you sure?",
+	Description: "This cannot be undone.", Action: "Delete", Destructive: true, OnAction: remove}
+kit.Popover{Trigger: kit.Button{Text: "Dimensions"}, Align: "start", Children: dimensions}
+kit.Tooltip{Trigger: kit.Button{Size: kit.Icon, Icon: lucide.Plus, AriaLabel: "Add"}, Text: "Add to library"}
 ```
 
 The three menus take the same `[]kit.MenuItem[K]`: plain items (a label, an icon,
@@ -392,7 +685,7 @@ groups, labels, separators, groups and submenus (`Kind: kit.MenuSub`, with the
 submenu's `Items`).
 
 ```go
-kit.DropdownMenu[string]{Trigger: kit.Button{Variant: kit.Outline, Children: Text("Account")}, Align: "start",
+kit.DropdownMenu[string]{Trigger: kit.Button{Variant: kit.Outline, Text: "Account"}, Align: "start",
 	Items: []kit.MenuItem[string]{
 		{Kind: kit.MenuLabel, Label: "My account"},
 		{Key: "profile", Label: "Profile", Shortcut: "Shift+Cmd+P"},
@@ -426,9 +719,10 @@ A drawn bar that is the window's bar (`AppMenu`, one drawn in place of the
 native bar it asked for, or `ActivationKeys: true`) has the keys of Windows' and
 GTK's bars on Windows and Linux: F10 and a lone Alt focus it, and every menu and
 item gets an access key (`AccessKey: 'F'`, else the first free letter of its
-label), underlined while Alt is held or the keyboard is in the bar; Alt+F opens
-File from anywhere, and an item's key in the open menu chooses it. Other menus
-use only the items' own `AccessKey`. Any bar has typeahead on its buttons.
+label), underlined while Alt is held or the keyboard is in the bar, and always
+with Windows' "Underline access keys when available"; Alt+F opens File from
+anywhere, and an item's key in the open menu chooses it. Other menus use only
+the items' own `AccessKey`. Any bar has typeahead on its buttons.
 
 ### Title bars
 
@@ -447,7 +741,7 @@ controls (minimize, maximize or restore, close) are real buttons with
 func Notes() tela.Node {
 	return Div(Class("flex h-screen flex-col"),
 		kit.TitleBar{
-			Title:    Text("Notes"),
+			Title:    "Notes",
 			Leading:  kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Menu, AriaLabel: "Menu"},
 			Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Settings, AriaLabel: "Settings"},
 		},
@@ -456,7 +750,7 @@ func Notes() tela.Node {
 }
 
 // main: a frameless window.
-tela.Main(tela.App{Title: "Notes", Frameless: true, Root: tela.C(Notes)})
+tela.Main(kit.App(tela.App{Title: "Notes", Frameless: true, Root: tela.C(Notes)}))
 ```
 
 The look is the platform's (`kit.Windows`: 32 px, the title at the start, flat
@@ -588,7 +882,7 @@ return Div(Dir(f.Dir().String()),
 
 The texts kit shows or says by itself (the date pickers' placeholder and month
 buttons, a dialog's and a toast's close button, the alert dialog's Cancel and
-Continue, the window controls, the video controls) are built-in labels
+Continue, the buttons of a number field, the window controls, the video controls) are built-in labels
 ([`tela.Labels`](https://pkg.go.dev/github.com/kuronosu/tela#Labels)), in English
 until your `i18n` catalogs translate them. Each is also a field of its component
 (`Placeholder`, `CloseLabel`, `Cancel`, `Action`...). The gallery's **Internationalization** page
@@ -616,6 +910,7 @@ drive the sidebar with the keyboard alone and assert its aria snapshot.
 
 - **`Checkbox`** has no indeterminate state.
 - **`Select`** always opens below (or above) its trigger, as shadcn's `position="popper"`; no scroll buttons.
+- **`NumberInput`** has no format options (a currency, a percentage, a unit): write them in its label.
 - **`Toaster`** has no swipe to dismiss, no promise helper (show a `Loading` toast and replace it) and no rich colors.
 - **Dates**: no time of day and no typed date segments; `Calendar` has no year and month dropdowns, week numbers or multiple-date mode.
 - **`Table`**: no column resizing or editing, and no selection of its own: `Selected` marks the rows you say (`aria-selected`), and you handle the clicks (`RowProps`). It is virtual only when `RowHeight` is set (fixed row height, no `Sticky` columns).

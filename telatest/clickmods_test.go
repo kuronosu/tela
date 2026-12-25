@@ -108,3 +108,55 @@ func TestClickModifiersUnknown(t *testing.T) {
 		app.Click(telatest.ByRole("button", "Target"), telatest.Modifiers("Ctrl"))
 	}, `Modifiers("Ctrl")`, "ControlOrMeta")
 }
+
+// A modifier that KeyDown holds counts for what follows, until KeyUp.
+func TestHeldModifiers(t *testing.T) {
+	var rec recorder
+	key := func(what string) func(tela.KeyboardEvent) {
+		return func(e tela.KeyboardEvent) {
+			rec.add("%s %s%s", what, map[bool]string{true: "shift+"}[e.Shift]+map[bool]string{true: "ctrl+"}[e.Ctrl], e.Key)
+		}
+	}
+	app := telatest.MountFunc(t, func() tela.Node {
+		return Div(OnKeyDown(key("down")), OnKeyUp(key("up")),
+			OnWheel(func(e tela.WheelEvent) { rec.add("wheel shift=%v ctrl=%v", e.Shift, e.Ctrl) }),
+			tela.C(modsLog(&rec)), Input(AriaLabel("Name")))
+	}, telatest.Size(200, 100), telatest.PlatformKeys("linux"))
+	btn, field := telatest.ByRole("button", "Target"), telatest.ByRole("textbox", "Name")
+	app.Focus(btn)
+	for _, step := range []struct {
+		what string
+		do   func()
+		want string
+	}{
+		{"Shift down", func() { app.KeyDown("Shift") }, "down shift+Shift"},
+		{"a click", func() { app.Click(btn) }, "down[shift],click[shift]#1"},
+		{"a tap", func() { app.Tap(btn) }, "down[shift],click[shift]#1"},
+		{"a click with others", func() { app.Click(btn, telatest.Modifiers("Alt")) }, "down[alt],click[alt]#1"},
+		{"the wheel", func() { app.Scroll(btn, 0, 1) }, "wheel shift=true ctrl=false"},
+		{"a character", func() { app.Press("a") }, "down shift+A,up shift+A"},
+		{"another modifier", func() { app.KeyDown("Control") }, "down shift+ctrl+Control"},
+		{"a click with both", func() { app.Click(btn) }, "down[shift+ctrl+cmd],click[shift+ctrl+cmd]#1"},
+		{"Shift up", func() { app.KeyUp("Shift") }, "up ctrl+Shift"},
+		{"a digit with Control", func() { app.Press("1") }, "down ctrl+1,up ctrl+1"},
+		{"Control up", func() { app.KeyUp("Control") }, "up Control"},
+		{"a click after them", func() { app.Click(btn) }, "down[],click[]#1"},
+		{"a combination down", func() { app.KeyDown("Shift+w") }, "down shift+Shift,down shift+W"},
+		{"a click with it", func() { app.Click(btn) }, "down[shift],click[shift]#1"},
+		{"the combination up", func() { app.KeyUp("Shift+w") }, "up shift+W,up Shift"},
+	} {
+		step.do()
+		if got := rec.take(); got != step.want {
+			t.Errorf("%s: %q, want %q", step.what, got, step.want)
+		}
+	}
+
+	app.Focus(field)
+	app.KeyDown("Shift")
+	app.Press("a")
+	app.Type("b")
+	app.Press("ArrowLeft") // selects the b
+	app.KeyUp("Shift")
+	app.Press("c")
+	app.ExpectValue(field, "Ac")
+}

@@ -134,7 +134,7 @@ func (w *opcWriter) add(p opcPart) (blockMapFile, error) {
 		bf.blocks = append(bf.blocks, b)
 	}
 	off := uint64(w.buf.Len())
-	if len(p.data) >= 1<<32-1 || len(stored) >= 1<<32-1 || off >= 1<<32-1 {
+	if uint64(len(p.data)) >= 1<<32-1 || uint64(len(stored)) >= 1<<32-1 || off >= 1<<32-1 {
 		return bf, fmt.Errorf("%s: an MSIX package of 4 GiB or more is not supported", p.name)
 	}
 	e := zipEntry{name: name, method: method, crc: crc32.ChecksumIEEE(p.data), csize: uint64(len(stored)), usize: uint64(len(p.data)), off: off}

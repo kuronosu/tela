@@ -143,8 +143,12 @@ func (c *conv) ancestry(e *element) ancestry {
 	return a
 }
 
-// chargeAncestry charges a walk of a.
-func (c *conv) chargeAncestry(a ancestry) { c.addWork(8 * len(a)) }
+// chargeAncestry charges a walk of a that reads its text properties.
+func (c *conv) chargeAncestry(a ancestry) {
+	for _, e := range a {
+		c.addWork(8 + byteWork*declsOf(e).textSize)
+	}
+}
 
 func ancestryIn(e *element, inst []instFrame) ancestry {
 	var out ancestry
@@ -231,12 +235,14 @@ func (c *conv) styleOf(e *element) *style {
 	return &s
 }
 
-// lookup returns the element with the given id.
+// lookup returns the element with the given id, and charges its attributes:
+// each reference to it reads them again.
 func (c *conv) lookup(id string) *element {
-	if id == "" {
-		return nil
+	e := c.ids[id]
+	if e != nil {
+		c.addWork(e.size)
 	}
-	return c.ids[id]
+	return e
 }
 
 // children converts the rendered children of e.
@@ -279,6 +285,7 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 	if e.tag != "svg" { // viewportNode does it
 		if t, ok := ownTransform(e); ok {
 			c.m = c.m.Mul(t.t)
+			c.addWork(16 * len(t.fns))
 		}
 	}
 	var n node
@@ -289,7 +296,7 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 			return node{}, false
 		}
 	case "switch":
-		ch := switchChild(e)
+		ch := c.switchChild(e)
 		if ch == nil {
 			return node{}, false
 		}
@@ -346,13 +353,13 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 // systemLanguage matches English: "en" or a tag that starts with
 // "en-"). title, desc and metadata are not candidates. The chosen child
 // may render nothing (an unsupported element): nothing is drawn then.
-func switchChild(e *element) *element {
+func (c *conv) switchChild(e *element) *element {
 	for _, ch := range e.children {
 		switch ch.tag {
 		case "title", "desc", "metadata":
 			continue
 		}
-		if conditionsPass(ch) {
+		if c.addWork(ch.size); conditionsPass(ch) {
 			return ch
 		}
 	}
@@ -671,8 +678,12 @@ func optLength(e *element, name string, ax axis, vp viewport, st *style) (float3
 	return l.resolve(ax, vp, st.fonts()), true
 }
 
-// attrLength parses a length attribute.
+// attrLength parses a length attribute, or returns the geometry property
+// that CSS sets in its place.
 func attrLength(e *element, name string) (length, bool) {
+	if g, p := cssGeom(e, name); g != nil {
+		return g.l[p], g.auto&(1<<p) == 0
+	}
 	v, ok := e.attr(name)
 	if !ok {
 		return length{}, false
@@ -750,7 +761,10 @@ func (c *conv) geometry(e *element, st *style, vp viewport) (gfx.Path, bool) {
 		if e.path == nil {
 			var p gfx.Path
 			if e.tag == "path" {
-				d, _ := e.attr("d")
+				d := pathData(e)
+				if !c.addWork(byteWork * len(d)) { // a rule may give it to every element
+					return gfx.Path{}, false
+				}
 				p = parsePathData(d)
 			} else {
 				pts, _ := e.attr("points")
@@ -820,16 +834,16 @@ func (c *conv) rectGeometry(e *element, st *style, vp viewport) (r gfx.Rect, rx,
 // negative).
 func autoLength(e *element, name string, ax axis, vp viewport, st *style) (float32, bool) {
 	l, ok := attrLength(e, name)
-	if !ok || l.v < 0 {
+	if !ok || l.negative() {
 		return 0, false
 	}
-	return l.resolve(ax, vp, st.fonts()), true
+	return l.clampLow(ax, vp, st.fonts()), true
 }
 
 // strokeStyle resolves the stroke properties of st.
 func strokeStyle(st *style, vp viewport) gfx.StrokeStyle {
 	s := gfx.StrokeStyle{
-		Width:      st.strokeWidth.resolve(axisDiag, vp, st.fonts()),
+		Width:      st.strokeWidth.clampLow(axisDiag, vp, st.fonts()),
 		MiterLimit: st.miterlimit,
 		Join:       st.linejoin,
 		Cap:        st.linecap,
@@ -838,7 +852,7 @@ func strokeStyle(st *style, vp viewport) gfx.StrokeStyle {
 		ds := make([]float32, len(st.dashes))
 		var sum float32
 		for i, l := range st.dashes {
-			ds[i] = l.resolve(axisDiag, vp, st.fonts())
+			ds[i] = l.clampLow(axisDiag, vp, st.fonts())
 			sum += ds[i]
 		}
 		if sum > 0 {

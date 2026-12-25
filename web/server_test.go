@@ -533,7 +533,7 @@ func post(h http.Handler, fn, body string, headers ...string) (string, []*http.C
 
 func TestSessionCookie(t *testing.T) {
 	h := web.Handler()
-	_, set := post(h, "session.signin", `"Ana"`)
+	_, set := post(h, "session.signin", `"AnaMariaRuiz"`) // long: the letters of a short one come by chance
 	if len(set) != 1 {
 		t.Fatalf("cookies %v", set)
 	}
@@ -541,14 +541,14 @@ func TestSessionCookie(t *testing.T) {
 	if c.Name != "__Host-session" || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.Domain != "" || c.MaxAge != 30*24*3600 {
 		t.Errorf("the cookie is %+v", c)
 	}
-	if strings.Contains(c.Value, "Ana") {
+	if strings.Contains(c.Value, "AnaMariaRuiz") {
 		t.Error("the cookie can be read")
 	}
 	who := func(value string, headers ...string) string {
 		s, _ := post(h, "session.who", `{}`, append(headers, "Cookie", "__Host-session="+value)...)
 		return strings.Trim(s, `"`)
 	}
-	if got := who(c.Value); got != "Ana" {
+	if got := who(c.Value); got != "AnaMariaRuiz" {
 		t.Errorf("who: %s", got)
 	}
 	// Changed, cut, empty, of another cookie.

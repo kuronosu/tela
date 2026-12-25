@@ -469,7 +469,7 @@ func TestXI2ScrollPhases(t *testing.T) {
 		// Synaptics coasts by itself: no phases.
 		{"synaptics", []xgb.Event{motion(11, map[int]float64{3: 15})}, "scroll 0,0 at 10,20 delta 0,15"},
 		// A wheel's or Xwayland's still event is no stop.
-		{"wheel", []xgb.Event{motion(10, map[int]float64{3: 1120}), motion(10, map[int]float64{3: 1120})}, "scroll 0,1 at 10,20"},
+		{"wheel", []xgb.Event{motion(10, map[int]float64{3: 1000}), motion(10, map[int]float64{3: 1120}), motion(10, map[int]float64{3: 1120})}, "scroll 0,1 at 10,20"},
 		{"xwayland", []xgb.Event{motion(14, map[int]float64{3: 0.75}), motion(14, map[int]float64{3: 0.75})}, "scroll 0,0.75 at 10,20"},
 		// A touchpad known by name only learns from its first stop.
 		{"unknown driver", []xgb.Event{motion(15, map[int]float64{3: 15}), motion(15, map[int]float64{3: 15})}, "scroll 0,0 at 10,20 delta 0,15"},
@@ -576,7 +576,7 @@ func TestXI2Pinch(t *testing.T) {
 		major, minor uint16
 		events       uint32
 		ok           bool
-	}{{1, 5, 0, false}, {2, 0, 0, false}, {2, 1, 0x1f0, true}, {2, 3, 0x1f0, true}, {2, 4, 0x380001f0, true}, {3, 0, 0x380001f0, true}} {
+	}{{1, 5, 0, false}, {2, 0, 0, false}, {2, 1, 0x1f0, true}, {2, 2, 0x1c01f0, true}, {2, 3, 0x1c01f0, true}, {2, 4, 0x381c01f0, true}, {3, 0, 0x381c01f0, true}} {
 		if events, ok := xiEventsOf(v.major, v.minor); events != v.events || ok != v.ok {
 			t.Errorf("XInput %d.%d: events %#x, %v", v.major, v.minor, events, ok)
 		}

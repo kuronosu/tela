@@ -28,7 +28,7 @@ import (
 // to approve in System Settings › Login Items. A start at login is told
 // by [Launch].AtLogin. Nothing is written when nothing changes.
 //
-//	kit.Switch{Label: "Open at login", Checked: atLogin, OnChange: func(on bool) {
+//	kit.Switch{AriaLabel: "Open at login", Checked: &atLogin, OnCheckedChange: func(on bool) {
 //	    if err := desktop.SetStartAtLogin(on); err != nil {
 //	        toast.Error("Could not change it", kit.ToastDescription(err.Error()))
 //	        return

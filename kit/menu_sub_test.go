@@ -33,7 +33,7 @@ func subItems(log *[]string) []kit.MenuItem[string] {
 func subDropdown(log *[]string, dir string) func() tela.Node {
 	return func() tela.Node {
 		return h.Div(h.Class("p-6"), h.Dir(dir), kit.DropdownMenu[string]{
-			Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Open")}, Align: "start",
+			Trigger: kit.Button{Variant: kit.Outline, Text: "Open"}, Align: "start",
 			Items: subItems(log), OnSelect: func(k string) { *log = append(*log, "select:"+k) },
 		})
 	}
@@ -208,7 +208,7 @@ func TestMenuSubmenuDuplicateKeyPanics(t *testing.T) {
 		{Kind: kit.MenuSub, Key: "invite", Label: "Invite", Items: []kit.MenuItem[string]{{Key: "team", Label: "Team again"}}},
 	}
 	app := telatest.MountFunc(t, func() tela.Node {
-		return kit.DropdownMenu[string]{Trigger: kit.Button{Children: h.Text("Open")}, Items: items}
+		return kit.DropdownMenu[string]{Trigger: kit.Button{Text: "Open"}, Items: items}
 	}, telatest.Theme(kit.Theme()))
 	app.Click(telatest.ByRole("button", "Open"))
 }
@@ -221,7 +221,7 @@ func TestDropdownSubmenuGolden(t *testing.T) {
 		var log []string
 		page := func() tela.Node {
 			return h.Div(h.Class("flex justify-center p-6"), h.Dir(dir), kit.DropdownMenu[string]{
-				Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Open")},
+				Trigger: kit.Button{Variant: kit.Outline, Text: "Open"},
 				Items:   subItems(&log),
 			})
 		}
@@ -274,9 +274,39 @@ func TestMenuSubmenuDuplicateKeyAcrossLevelsPanics(t *testing.T) {
 				}
 			}()
 			app := telatest.MountFunc(t, func() tela.Node {
-				return kit.DropdownMenu[string]{Trigger: kit.Button{Children: h.Text("Open")}, Items: items}
+				return kit.DropdownMenu[string]{Trigger: kit.Button{Text: "Open"}, Items: items}
 			}, telatest.Theme(kit.Theme()))
 			app.Click(telatest.ByRole("button", "Open"))
 		})
+	}
+}
+
+// A submenu wider than the window is as wide as the window, inside it, and
+// one that is not keeps its width.
+func TestSubmenuWiderThanWindow(t *testing.T) {
+	t.Parallel()
+	for _, dir := range []string{"ltr", "rtl"} {
+		for _, win := range []float32{240, 330} {
+			t.Run(fmt.Sprint(dir, " ", win), func(t *testing.T) {
+				page := func() tela.Node {
+					return h.Div(h.Class("p-6"), h.Dir(dir), kit.DropdownMenu[string]{
+						Trigger: kit.Button{Text: "Open"}, Align: "start",
+						Items: []kit.MenuItem[string]{{Kind: kit.MenuSub, Key: "sub", Label: "More", ContentClass: "w-80",
+							Items: []kit.MenuItem[string]{{Key: "a", Label: "A label of several words that does not fit in the window"}}}},
+					})
+				}
+				app := telatest.MountFunc(t, page, telatest.Size(win, 400), telatest.Theme(kit.Theme()))
+				app.Focus(telatest.ByRole("button", "Open"))
+				app.Press("Enter")
+				app.Press("Enter")
+				b := app.Bounds(menuNamed("More"))
+				if b.X < -0.01 || b.X+b.Width > win+0.01 {
+					t.Errorf("the submenu goes from %g to %g in a window %g px wide", b.X, b.X+b.Width, win)
+				}
+				if want := min(win, 320); b.Width < want-0.01 || b.Width > want+0.01 {
+					t.Errorf("the submenu is %g px wide, want %g", b.Width, want)
+				}
+			})
+		}
 	}
 }

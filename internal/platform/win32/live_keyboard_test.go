@@ -34,12 +34,10 @@ import (
 // difference, to record new expectations.
 
 var (
-	procSendInput              = user32.NewProc("SendInput")
 	procLoadKeyboardLayoutW    = user32.NewProc("LoadKeyboardLayoutW")
 	procUnloadKeyboardLayout   = user32.NewProc("UnloadKeyboardLayout")
 	procActivateKeyboardLayout = user32.NewProc("ActivateKeyboardLayout")
 	procGetKeyboardLayoutList  = user32.NewProc("GetKeyboardLayoutList")
-	procGetForegroundWindow    = user32.NewProc("GetForegroundWindow")
 	procSetFocus               = user32.NewProc("SetFocus")
 	procBringWindowToTop       = user32.NewProc("BringWindowToTop")
 	procAttachThreadInput      = user32.NewProc("AttachThreadInput")

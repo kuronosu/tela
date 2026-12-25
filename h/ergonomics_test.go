@@ -209,6 +209,37 @@ func TestBindWithFunc(t *testing.T) {
 	}
 }
 
+// A whole Value builds nothing at a key, and a field of one builds what binds it.
+func TestBindValueOfAField(t *testing.T) {
+	type note struct{ Title, Body string }
+	var text *tela.Value[string]
+	var n *tela.Value[note]
+	builds := 0
+	app := telatest.MountFunc(t, func() tela.Node {
+		builds++
+		text, n = tela.UseValue("a"), tela.UseValue(note{"b", "c"})
+		return Div(Input(AriaLabel("text"), BindValue(text)),
+			Textarea(AriaLabel("body"), BindValue(n.Field(func(n *note) *string { return &n.Body }))))
+	}, telatest.Size(300, 200))
+	app.Focus(telatest.ByRole("textbox", "text"))
+	app.Press("End")
+	app.Type("1")
+	if text.Latest() != "a1" || builds != 1 {
+		t.Errorf("the Value is %q after %d builds, want a1 after 1", text.Latest(), builds)
+	}
+	app.Focus(telatest.ByRole("textbox", "body"))
+	app.Press("End")
+	app.Type("2")
+	if got := n.Latest(); got != (note{"b", "c2"}) || builds != 2 {
+		t.Errorf("the struct is %+v after %d builds, want {b c2} after 2", got, builds)
+	}
+	n.Set(note{"b", "other"})
+	app.ExpectValue(telatest.ByRole("textbox", "body"), "other")
+	if msg := panicText(func() { BindValue(nil) }); !strings.Contains(msg, "BindValue(nil)") {
+		t.Errorf("BindValue(nil): %q", msg)
+	}
+}
+
 // todoRow is a struct component with its own state: a counter of clicks.
 type todoRow struct {
 	ID   int

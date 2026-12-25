@@ -478,18 +478,20 @@ func (p *painter) closeSafe(open bool) {
 	}
 }
 
-// paintItem paints participant e of stacking context sc: inside the safe
-// area, and its background in the bands, unless it paints both itself.
-func (p *painter) paintItem(sc, e *Box) {
-	if !bareBox(sc) || bareBox(e) {
-		p.paintHoisted(sc, e)
+// paintItem paints participant it of stacking context sc: inside the safe
+// area, and its background in the bands, unless it paints both itself. An
+// inline element has no background there.
+func (p *painter) paintItem(sc *Box, it paintItem) {
+	e := it.bx
+	if !bareBox(sc) || it.piece == 0 && bareBox(e) {
+		p.paintHoisted(sc, it)
 		return
 	}
-	if e.edge != nil || e.hasEdge {
+	if it.piece == 0 && (e.edge != nil || e.hasEdge) {
 		p.paintBands(sc, e)
 	}
 	open := p.openSafe(sc)
-	p.paintHoisted(sc, e)
+	p.paintHoisted(sc, it)
 	p.closeSafe(open)
 }
 
@@ -523,9 +525,10 @@ func (p *painter) paintBands(sc, e *Box) {
 		p.b.PushClipRect(band)
 		for _, b := range edges {
 			clips := p.pushBarClips(b, sc)
-			p.band = uint8(i + 1)
+			piece := p.piece
+			p.piece = pieceBand - boxPiece(i)
 			st := p.enter(b.space, b, b, sc)
-			p.band = 0
+			p.piece = piece
 			if st != enterKept {
 				p.paintEdge(b)
 			}
@@ -611,7 +614,7 @@ func (p *painter) edgeStack(e *Box) {
 			flow = true
 			p.edgeFlow(e)
 		}
-		if it.bx.edge != nil || it.bx.hasEdge {
+		if it.piece == 0 && (it.bx.edge != nil || it.bx.hasEdge) {
 			p.edgeStack(it.bx)
 		}
 	}

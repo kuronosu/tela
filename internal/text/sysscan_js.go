@@ -8,4 +8,8 @@ type runeSet struct{}
 
 func (runeSet) Contains(rune) bool { return false }
 
+func (runeSet) common(runeSet) int { return 0 }
+
+func (runeSet) Add(rune) {}
+
 func (s *systemFonts) loadIndex() {}

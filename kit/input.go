@@ -11,6 +11,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 )
 
 // InputStyle is the recipe of [Input] (shadcn/ui's Input).
@@ -129,6 +130,10 @@ const (
 //
 //	kit.Input{Icon: lucide.Search, Placeholder: "Search...", Class: "max-w-sm"}
 type Input struct {
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[string]
 	// Value points to the text of a controlled field; nil leaves the text
 	// to the field, which starts with DefaultValue.
 	Value *string
@@ -179,20 +184,20 @@ func (i Input) Build() tela.Node {
 	s := &UseStyle().Input
 	// The same hooks with and without an EndContent.
 	endRef := tela.UseElementRef()
-	endSize := tela.UseSize(endRef)
+	end := core.UseFittedSize(endRef, func(s tela.Size) tela.Size { return tela.Size{Width: endPadding(i, s.Width)} })
 	hasEnd := i.IconEnd != (tela.Icon{}) || i.EndContent != nil
 	hasIcons := i.Icon != (tela.Icon{}) || hasEnd
 	inputClass := joinClass(s.Root, i.Class, i.InputClass)
 	if hasIcons {
 		inputClass = joinClass(s.Root, "peer", when(i.Icon != (tela.Icon{}), s.PadStart), when(hasEnd, s.PadEnd),
-			endPadding(i, endSize.Get().Width), i.InputClass)
+			when(i.EndContent != nil, padClass(end.Get().Width)), i.InputClass)
 	}
 	kids := []tela.Child{h.Class(inputClass), i.Props}
 	if i.Type != "" {
 		kids = append(kids, h.Type(i.Type))
 	}
 	kids = append(kids, useTextField(textFieldProps{
-		value: i.Value, defaultValue: i.DefaultValue, onChange: i.OnValueChange,
+		control: "Input", bind: i.Bind, value: i.Value, defaultValue: i.DefaultValue, onChange: i.OnValueChange,
 		placeholder: i.Placeholder, name: i.Name, id: i.ID, ariaLabel: i.AriaLabel,
 		disabled: i.Disabled, readOnly: i.ReadOnly, invalid: i.Invalid, autoFocus: i.AutoFocus, maxLength: i.MaxLength,
 	})...)
@@ -209,12 +214,12 @@ func (i Input) Build() tela.Node {
 		icon(i.IconEnd, s.Icon, s.IconEnd, s.IconDisabled, s.IconInvalid), action)
 }
 
-// endPadding is the padding class that makes room for an EndContent w px
-// wide, when that is more than the recipe's PadEnd gives (w is 0 until the
-// content is laid out, and for a field without one).
-func endPadding(i Input, w float32) string {
+// endPadding is the padding that makes room for an EndContent w px wide, when
+// that is more than the recipe's PadEnd gives, else 0 (w is 0 until the content
+// is laid out, and for a field without one).
+func endPadding(i Input, w float32) float32 {
 	if i.EndContent == nil || w <= 0 {
-		return ""
+		return 0
 	}
 	inset := float32(inputActionInset)
 	if i.IconEnd != (tela.Icon{}) {
@@ -222,6 +227,14 @@ func endPadding(i Input, w float32) string {
 	}
 	pad := float32(math.Ceil(float64(inset + w + inputActionGap)))
 	if pad <= inputPadEnd {
+		return 0
+	}
+	return pad
+}
+
+// padClass is the class of an end padding of pad px, none for 0.
+func padClass(pad float32) string {
+	if pad == 0 {
 		return ""
 	}
 	return fmt.Sprintf("pe-[%gpx]", pad)

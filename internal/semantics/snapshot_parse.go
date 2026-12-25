@@ -1,7 +1,6 @@
 package semantics
 
 import (
-	"encoding/json"
 	"strconv"
 	"strings"
 )
@@ -93,13 +92,14 @@ func ParseSnapshotLine(line string) (l SnapshotLine, ok bool) {
 	switch {
 	case after == "":
 	case strings.HasPrefix(after, ` "`):
-		dec := json.NewDecoder(strings.NewReader(after[1:]))
-		var name string
-		if err := dec.Decode(&name); err != nil {
+		// The escapes of jsonString are Go's too.
+		q, err := strconv.QuotedPrefix(after[1:])
+		if err != nil {
 			return l, false
 		}
-		l.Name, l.HasName = name, true
-		after = after[1+int(dec.InputOffset()):]
+		l.Name, _ = strconv.Unquote(q)
+		l.HasName = true
+		after = after[1+len(q):]
 	case strings.HasPrefix(after, " /"):
 		// A name that looks like a regular expression is printed as is;
 		// the states follow its closing slash (which is the opening one

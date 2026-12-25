@@ -110,6 +110,20 @@ func TestColorGlyphUsesForeground(t *testing.T) {
 	if a, b := f.ColorGlyph(g, gfx.Black), f.ColorGlyph(g, gfx.White); a == b {
 		t.Error("one list for two foregrounds")
 	}
+	// The alpha of a translucent text color is in the foreground and fades the
+	// glyph: Chromium 159 draws rgba(0,0,255,0.5) as #bfbfff on white.
+	b := gfx.NewBuilder()
+	b.DrawGlyphRun(gfx.DrawGlyphRun{Font: f, Size: 200, Origin: gfx.Pt(0, 200), Paint: gfx.Color{B: 1, A: 0.5}, Glyphs: []gfx.Glyph{{ID: g}}})
+	img := image.NewRGBA(image.Rect(0, 0, 260, 260))
+	raster.Clear(img, image.Rectangle{}, gfx.White)
+	raster.Render(img, b.Finish(), raster.Options{Scale: 1})
+	darkest := uint8(255)
+	for i := 0; i < len(img.Pix); i += 4 {
+		darkest = min(darkest, img.Pix[i])
+	}
+	if darkest < 0xbe || darkest > 0xc0 {
+		t.Errorf("a translucent foreground gives red %#x, want 0xbf", darkest)
+	}
 	inter := NewDefaultCollection().Match("Inter", Query{}).Face(Instance{})
 	if a, _ := inter.GlyphIndex('a'); inter.ColorGlyphUsesForeground(a) {
 		t.Error("an outline glyph uses the foreground")

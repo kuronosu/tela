@@ -44,7 +44,7 @@ func pageUnder(over ...tela.Child) func() tela.Node {
 		kids = append(kids,
 			h.H1(h.Class("text-2xl font-semibold"), h.Text("Project settings")),
 			h.P(h.Class("text-sm text-muted-foreground"), h.Text("Manage the name, the region and the members of your project.")),
-			kit.Button{Variant: kit.Secondary, Children: h.Text("Save changes")})
+			kit.Button{Variant: kit.Secondary, Text: "Save changes"})
 		return h.Div(append(kids, over...)...)
 	}
 }

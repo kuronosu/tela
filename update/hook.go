@@ -53,16 +53,14 @@ func (s State) Restart() {
 // goroutine of its own), downloads and applies it, and returns where it
 // is, for a banner:
 //
-//	func (Root) Build() tela.Node {
+//	func UpdateBanner() tela.Node {
 //	    up := update.UseUpdate(updates) // a package-level update.Config
-//	    return Div(Class("flex flex-col h-full"),
-//	        If(up.Status == update.Ready && up.Update.Policy == update.ActivateByApp,
-//	            Div(Class("flex gap-3 items-center p-2 bg-sky-100"),
-//	                Textf("Version %s is ready.", up.Update.Version),
-//	                Button(OnClick(up.Restart), Text("Restart")),
-//	            ),
-//	        ),
-//	        Content{},
+//	    if up.Status != update.Ready || up.Update.Policy != update.ActivateByApp {
+//	        return nil // up.Update is nil until there is one
+//	    }
+//	    return Div(Class("flex gap-3 items-center p-2 bg-sky-100"),
+//	        Textf("Version %s is ready.", up.Update.Version),
+//	        Button(OnClick(up.Restart), Text("Restart")),
 //	    )
 //	}
 //

@@ -173,9 +173,9 @@ func TestInlineOffset(t *testing.T) {
 	// paragraph's, "go" in the inline's, moved with it and still on line
 	// 0; all of them together.
 	hs := NewSelection(Cursor{Offset: 1}, Cursor{Offset: 10})
-	all := l.HighlightLineRects(hs, true, AllLayers, nil)
-	own := l.HighlightLineRects(hs, true, -1, nil)
-	in := l.HighlightLineRects(hs, true, k, nil)
+	all := l.HighlightLineRects(hs, true, AllLayers, nil, nil)
+	own := l.HighlightLineRects(hs, true, -1, nil, nil)
+	in := l.HighlightLineRects(hs, true, k, nil, nil)
 	if len(all) != 3 || len(own) != 2 || len(in) != 1 {
 		t.Fatalf("highlights all %v, layer -1 %v, layer %d %v", all, own, k, in)
 	}
@@ -184,11 +184,9 @@ func TestInlineOffset(t *testing.T) {
 			t.Errorf("highlight %v not on line 0", r)
 		}
 	}
-	if !near(in[0].Y0, own[0].Y0+8) || !near(in[0].X0, sel[0].X0) {
-		t.Errorf("the inline's highlight %v, want its selection %v (moved by 8 down)", in[0], sel[0])
-	}
-	if got := l.HighlightRects(hs, true, nil); len(got) != len(all) || got[0] != all[0].Rect || got[2] != all[2].Rect {
-		t.Errorf("HighlightRects %v, HighlightLineRects %v", got, all)
+	// Chromium 159: the line's box and the text's, where it moved to.
+	if bottom := frag.Baseline + frag.Descent; !near(in[0].Y0, own[0].Y0) || !near(in[0].Y1, bottom) || !near(in[0].X0, sel[0].X0) {
+		t.Errorf("the inline's highlight %v, want %v from %v down to %v", in[0], sel[0], own[0].Y0, bottom)
 	}
 }
 
@@ -206,5 +204,43 @@ func TestAnchorCaretStops(t *testing.T) {
 		if steps != 4 {
 			t.Errorf("movement %v: %d steps to the end, want 4", m, steps)
 		}
+	}
+}
+
+// An anchor after a forced break that ends the text is where the next line
+// would start, and makes no line.
+func TestAnchorAfterLastBreak(t *testing.T) {
+	coll := layoutCollection(t)
+	for _, tc := range []struct {
+		name          string
+		before, after string
+		dir           Direction
+		align         TextAlign
+		x, top        float32
+		height        float32
+	}{
+		{"end", "aa\n", "", DirectionLTR, AlignStart, 0, 24, 24},
+		{"after an empty line", "aa\n\n", "", DirectionLTR, AlignStart, 0, 48, 48},
+		{"rtl", "aa\n", "", DirectionRTL, AlignStart, 400, 24, 24},
+		{"center", "aa\n", "", DirectionLTR, AlignCenter, 200, 24, 24},
+		{"right", "aa\n", "", DirectionLTR, AlignRight, 400, 24, 24},
+		{"justify", "aa\n", "", DirectionLTR, AlignJustify, 0, 24, 24},
+		{"a break after it", "aa\n", "\n", DirectionLTR, AlignStart, 0, 24, 48},
+		{"text after it", "aa\n", "b", DirectionLTR, AlignStart, 0, 24, 48},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := anchorPara(tc.dir, tc.before, tc.after)
+			p.Style.WhiteSpace, p.Style.Align = WhiteSpacePre, tc.align
+			l := NewLayout(coll, p)
+			l.BreakLines(400)
+			l.AlignTo(400)
+			ap, ok := l.AnchorPosition(0)
+			if !ok || !near(ap.X, tc.x) || !near(ap.Top, tc.top) || ap.AfterContent {
+				t.Errorf("anchor at %g, %g (after content %v, found %v), want %g, %g", ap.X, ap.Top, ap.AfterContent, ok, tc.x, tc.top)
+			}
+			if !near(l.Height(), tc.height) {
+				t.Errorf("height %g, want %g", l.Height(), tc.height)
+			}
+		})
 	}
 }

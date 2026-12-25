@@ -19,7 +19,9 @@ Tela by hand on one yet.
 | Drawing on the GPU | Partly | Partly | Partly | No | Partly |
 | Frames from another renderer, [without a copy](Hooks#external-textures-usetexture) | Partly | Partly | Partly | No | No |
 | Mouse, touchpad, keyboard | Yes | Yes | Yes | Yes | Yes |
-| Touch | No | Partly | Partly | No | Yes |
+| [Lock of the mouse](Events#games-and-cameras) | Yes | Yes | Yes | Yes | Yes |
+| [Gamepads](Events#gamepads) | Yes | Yes | Partly | Yes | Partly |
+| [Touch](Events#fingers) | Yes | Yes | Yes | No | Yes |
 | Input methods (Japanese, Chinese...) | Yes | Yes | Yes | Yes | Yes |
 | Clipboard: text, HTML, images, files | Yes | Yes | Yes | Yes | Partly |
 | Dropping files and data on the app | Yes | Yes | Yes | Yes | Yes |
@@ -33,8 +35,15 @@ Tela by hand on one yet.
   `localhost`. Without a GPU the CPU draws the same picture.
 - **Frames from another renderer:** the same build tag. Without a GPU, and on
   macOS, the frame is copied. A browser takes images and video frames only.
-- **Touch:** on X11 and Windows a finger moves the pointer, as a mouse. In a
-  browser it is a finger, with scrolling, pinching and `touch-*` classes.
+- **Lock of the mouse:** on Wayland the compositor decides whether it gives it. The
+  motion has no acceleration on Linux and Windows; on macOS and in some browsers
+  it has the system's.
+- **Gamepads:** new, and tried only with simulated ones on every system. On Windows
+  those that work as an Xbox one, four at most; a PlayStation or a Switch gamepad
+  needs something like Steam Input. In a browser those that it knows, from the first
+  button that the user presses, on pages over `https`.
+- **Touch:** new on Linux and Windows, and not yet tried on a real touch screen.
+  X11 needs XInput 2.2 (2012). On Windows a pen moves the pointer, as a mouse.
 - **Clipboard in a browser:** the browser decides which types a page may read,
   and may ask the user.
 - **Dragging out:** in a browser `OnDrag`, which moves things inside the app,
@@ -78,6 +87,7 @@ Wayland and X11 are the same here, except where a note says so.
 | [File dialogs](Windows-and-Desktop#dialogs) | Partly | Yes | Yes | Yes |
 | [Message boxes](Windows-and-Desktop#message-boxes) | Yes | Yes | Yes | Yes |
 | [Notifications](Windows-and-Desktop#notifications) | Yes | Yes | Partly | Yes |
+| [A notification clicked after the app exited](Windows-and-Desktop#notifications) | No | Yes | Yes | No |
 | [Tray icon](Windows-and-Desktop#the-tray) | Partly | Yes | Yes | No |
 | [Native menus](Desktop-Integration#native-menus) | No | Yes | Yes | No |
 | [Global shortcuts](Desktop-Integration#global-shortcuts) | Partly | Yes | Yes | No |
@@ -85,10 +95,10 @@ Wayland and X11 are the same here, except where a note says so.
 | [Links and file types](Desktop-Integration#links-and-file-types) | Yes | Yes | Partly | No |
 | [Secrets](Desktop-Integration#secrets) | Partly | Yes | Yes | No |
 | [Trash](Desktop-Integration#the-trash) | Yes | Yes | Yes | No |
-| Start at login | Yes | Partly | Partly | No |
-| Tasks in the icon's menu, recent documents | Yes | Yes | Yes | No |
+| [Start at login](Desktop-Integration#start-at-login-tasks-and-recent-documents) | Yes | Partly | Partly | No |
+| Tasks in the icon's menu, recent documents | Partly | Yes | Yes | No |
 | [Printing](Windows-and-Desktop#printing-and-pdf) | Partly | Yes | Yes | Yes |
-| [Sharing](Windows-and-Desktop#sharing) | No | Partly | Yes | Partly |
+| [Sharing](Windows-and-Desktop#sharing) | No | Yes | Yes | Partly |
 | [Keeping the screen on](Windows-and-Desktop#keeping-the-screen-on) | Yes | Yes | Yes | Yes |
 | [Whether there is a network](Windows-and-Desktop#whether-there-is-a-network) | Yes | Yes | Yes | Yes |
 | [A number on the icon](Windows-and-Desktop#a-number-on-the-apps-icon) | Partly | Yes | Yes | Partly |
@@ -101,13 +111,13 @@ Wayland and X11 are the same here, except where a note says so.
   `xdg-desktop-portal-gtk`; the tray needs an extension on GNOME; secrets need
   GNOME Keyring or KWallet; location needs GeoClue; shortcuts on Wayland are
   bound by the portal, which asks the user, and Hyprland assigns no keys; the
-  number on the icon shows in KDE's task bar and in some docks. A start at login
-  and the tasks need the desktop entry that `desktop.RegisterApp` writes.
+  number on the icon shows in KDE's task bar and in some docks. The tasks, and
+  shortcuts on Wayland, need the desktop entry that `desktop.RegisterApp` writes.
 - **macOS**: notifications, links, file types and starting at login need the app
   in a bundle, which `tela run` and `tela build` make. Location needs
   `Services.Location` in the app too.
-- **Windows**: sharing takes a text and a link, no files, from Windows 10 1809.
-  An MSIX package cannot turn on its own start at login.
+- **Windows**: an MSIX package cannot turn on its own start at login. Sharing, and
+  notifications that outlive the app, need Windows 10 1809.
 - **Browser**: files are in the browser's storage. What needs permission asks the
   user, and location needs `https`. Sharing and the number on the icon depend on
   the browser, and the number on the page being installed as an app.
@@ -117,13 +127,23 @@ Wayland and X11 are the same here, except where a note says so.
 | | Linux | Windows | macOS | Browser |
 |---|---|---|---|---|
 | [Playing sound](Audio): WAV, FLAC, MP3, Vorbis, Opus | Yes | Yes | Yes | Yes |
-| AAC | No | No | No | Partly |
+| AAC | Partly | Yes | Partly | Partly |
 | Recording | Yes | Yes | Yes | Yes |
 | Media keys and "now playing" | Yes | Yes | Yes | Yes |
+| Shuffle and repeat in "now playing" | Yes | Yes | Yes | No |
 | [Video](Video): VP8, VP9, AV1 | Yes | Yes | Yes | Yes |
-| H.264, HEVC | No | No | No | Partly |
-| [Camera](Camera) | No | No | No | Yes |
+| H.264, HEVC | Partly | Partly | Partly | Partly |
+| [Camera](Camera) | Yes | Yes | Partly | Yes |
 
+- **On Linux** the camera needs a `/dev/video*` that the user may open, as those of USB
+  have. Some laptops' cameras need libcamera, which Tela does not use, and Flatpak
+  gives an app none without `--device=all`. AAC, H.264 and HEVC play with the
+  [`ffmpeg` program](Video#on-linux), 4.4 or later, if it is installed.
+- **On Windows** the privacy settings may keep the camera from an app. HEVC needs "HEVC
+  Video Extensions" from the Microsoft Store, and an N edition its Media Feature Pack for
+  the camera, AAC and H.264.
+- **On macOS** the camera, AAC, H.264 and HEVC were never tried on a Mac: the code is
+  written from Apple's documentation.
 - **In a browser** sound starts after the user clicks or presses a key, the
   microphone and the camera need `https`, and AAC, H.264 and HEVC play where the
   browser has a decoder for them.

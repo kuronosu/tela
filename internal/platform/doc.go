@@ -141,6 +141,33 @@
 // Cocoa from magnifyWithEvent:, Win32 as WM_MOUSEWHEEL with MK_CONTROL (in
 // Steps), the browser as its wheel event.
 //
+// # Touch screens
+//
+// A finger is a pointer of its own ([PointerTouch]), from the moment it comes
+// down to its up or its cancel (ADR-410):
+//
+//   - PointerDown (Button and Buttons: the primary), with no PointerEnter
+//     before; PointerMove with Buttons held, also outside the window; then
+//     PointerUp (Button primary, Buttons empty), or PointerCancel when the
+//     system takes the finger: a gesture of its own, a drag, the touch screen
+//     that goes away, the window that hides. Nothing follows either.
+//   - ID tells the fingers of the window that are down from each other. The
+//     mouse and the fingers are apart: a finger moves no mouse, and the mouse
+//     that rests on the window stays where it is.
+//   - The mouse events that a system makes up from a finger (X11's emulated
+//     pointer, Windows' promoted mouse messages) never reach the app, or it
+//     would press twice. Neither do its own gestures: a long press, a double
+//     tap, a scroll and a zoom are found by the layers above, from these
+//     events.
+//   - The events that the system groups are queued together, with
+//     Loop.QueuePointer, which keeps one move for each finger.
+//   - A finger on a resize edge or in a HitCaption region does what a primary
+//     press does there (see "Custom title bars"), and the app hears nothing of
+//     it but the CaptionClickEvent. Two taps maximize within the limits of a
+//     finger ([CaptionClicks.Tap]).
+//   - StartDrag works while a finger is down, and gives PointerCancel for it.
+//     Where the system cannot drag with a finger it returns ErrNoGrab.
+//
 // # Keyboard
 //
 // Key input arrives as [KeyEvent]s for the window that has keyboard focus.
@@ -506,14 +533,16 @@
 //     resize cursors of AppKit's frame, the diagonal ones from
 //     frameResizeCursorFromPosition:inDirections: on macOS 15 and the
 //     private window frame cursors before); headless records them
-//     (ResizeStarts). Where the backend bounds the resize itself (Win32's
-//     minimum tracking size of a frameless or transparent window, which
-//     has no caption to keep, and the Cocoa loop), the axes MinSize leaves
-//     free stop at [ResizeFloor]: the handles keep two corners, the margin
-//     around them as it is (contract v12, ADR-261). The layers above put
+//     (ResizeStarts). The axes MinSize leaves free stop at [ResizeFloor]: the
+//     handles keep two corners, the margin around them as it is (contract
+//     v12, ADR-261). Win32 does it in the minimum tracking size of a
+//     frameless or transparent window, which has no caption to keep, and
+//     Cocoa in its loop; Wayland and X11 declare the floor as the window's
+//     minimum size from the press to the end of the resize, which the
+//     compositor or the window manager runs. The layers above put
 //     HitClient regions over content painted above the handles and
-//     captions (core: the portal layers, popovers and dialogs), so it
-//     takes the press.
+//     captions (core: the portal layers, popovers and dialogs, and the
+//     controls of the page over them), so it takes the press.
 //
 // A WindowOptions.TitleBarOverlay window (ADR-224, ADR-225) is a custom
 // title bar with the OS's own window buttons: the content extends under a
@@ -707,9 +736,10 @@
 // (combase, Windows 10 1809 and later, ADR-235), else NIF_INFO balloons
 // without actions (a click is NotificationActivated, a timeout or
 // dismissal NotificationClosed). A toast clicked after the app exited
-// starts it through a COM activator (contract v15, ADR-297). Browsers and
-// phones have documents and not paths: the dialogs give paths of their own
-// (ADR-353, ADR-390).
+// starts it through a COM activator (contract v15, ADR-297), with its link as
+// a LaunchEvent when it has one (contract v25, ADR-400). Browsers and phones
+// have documents and not paths: the dialogs give paths of their own (ADR-353,
+// ADR-390).
 //
 // Phase 13 (ADR-209, ADR-210) adds drag and drop, clipboard data, native
 // menus, global shortcuts, system settings v2, secrets, single instance,
@@ -768,7 +798,8 @@
 // resize cursors over the handles. The remote protocol is unchanged.
 //
 // Contract v11 (ADR-259) adds [LaunchEvent].AtStart (Cocoa: links and
-// files Launch Services hands the app before it finished launching),
+// files Launch Services hands the app before it finished launching; Linux:
+// the call that D-Bus activated the app for),
 // [MenuItem].AccessKey (the app's own access key in Win32 menus, marked
 // in the label or appended as "(&F)"; [CheckAccessKey]) and
 // [AssociationStatus].Role (the role the app is registered with); Win32
@@ -842,6 +873,42 @@
 // characters, [AccessTextLayout]; its font and colors, [AccessTextStyle]) of
 // an [AccessNode]; AccessUpdate.Selection, the text selected outside fields;
 // and [AccessWords], the words of any text. Remote protocol 24 carries it.
+//
+// Contract v24 (ADR-387) goes on: where a scroll container is
+// ([AccessScroll]), where the cells of a table are ([AccessTree.Table]), and the actions of the clipboard ([AccessActionCut] and
+// the ones after it) and of the selection of a list ([AccessActionSelect]).
+// Remote protocol 25 carries it.
+//
+// Contract v25 (ADR-400) adds the link of a notification ([Notification].Open
+// and [NotificationAction].Open): a click on a notification whose process is
+// gone arrives as a [LaunchEvent] with the source [LaunchNotification]
+// (Win32's toasts through the COM activator, macOS through the notification's
+// userInfo), after [CheckNotificationLink] on what came back. The other
+// backends' notifications do not outlive the process. Remote protocol 26
+// carries it.
+//
+// Contract v26 (ADR-403) adds [SystemSettings].AccessKeyCues, whether access keys
+// are always underlined. Remote protocol 27 carries it.
+//
+// Contract v27 (ADR-404) adds the lock of the mouse: [PointerLockWindow], its
+// answer [PointerLockEvent], and [PointerEvent].Motion. Remote protocol 28
+// carries them.
+//
+// Contract v28 (ADR-408) adds [MediaSession].Shuffle and Repeat, with the actions
+// that set them. Remote protocol 30 carries them.
+//
+// Contract v29 (ADR-412) adds [AccessNode].AutomationID. Remote protocol 31
+// carries it.
+//
+// Contract v30 (ADR-414) adds [SystemSettings].Pointers, whether the user points
+// with a mouse or with a finger. It changes while the program runs, with the
+// devices. Remote protocol 32 carries it.
+//
+// Contract v31 (ADR-417) measures [AccessNode].Bounds, and the boxes of Layout,
+// from the content of the scroll container that the node moves with
+// ([AccessNode].Scroller, and its Origin), so that a scroll sends the container
+// alone. [AccessTree.Bounds] and [AccessTree.Layout] have them in the window.
+// Remote protocol 33 carries it.
 //
 // # Drag and drop and the clipboard
 //
@@ -1191,6 +1258,9 @@
 //     [MediaSession.SeekTo]: a play/pause key reaches an app that handles
 //     MediaPlay and MediaPause only, a dragged position one that only
 //     seeks by steps.
+//   - Shuffle and Repeat are the app's modes: every OS but the web shows
+//     them, each while its action (MediaSetShuffle, MediaSetRepeat) is among
+//     those the app handles.
 //   - Linux (Wayland and X11, freedesktop): an MPRIS 2 player on the
 //     session bus. The only one with MediaRaise, MediaSetVolume and the
 //     volume. No session bus: ErrUnsupported.
@@ -1231,7 +1301,9 @@
 // raises a window with [Window.ActivateWithToken]. The claim ends when the
 // process exits. Links and files the OS hands the running app itself
 // (macOS Launch Services, also at the start; Linux launchers through
-// org.freedesktop.Application) are LaunchEvents with Source LaunchOpened,
+// org.freedesktop.Application) are LaunchEvents with Source LaunchOpened, and
+// the link of a notification clicked after its process ended is one with
+// Source LaunchNotification (contract v25),
 // delivered as soon as they arrive: the layers above hold the app-scoped
 // events that come before the app's first commit (ADR-253), so backends
 // hold none.
@@ -1294,7 +1366,7 @@
 //
 // # Insets
 //
-// Contract v24 (ADR-396). A phone's window is the whole screen, with the
+// Contract v32 (ADR-396). A phone's window is the whole screen, with the
 // bars of the system, the cutouts and the on-screen keyboard over it.
 // [Metrics] has the parts they cover: Safe, and Keyboard apart, since an app
 // that draws under the bars does not draw under the keyboard. Everything
@@ -1302,19 +1374,17 @@
 // [TextInputState], damage. A backend sends insets that change with the size
 // or the scale in that ConfigureEvent, and those that change alone, on each
 // frame of the keyboard's movement, in an [InsetsEvent]. Its window may
-// implement [BarColorer]. The remote backend forwards neither: no phone runs
-// tela dev.
+// implement [BarColorer]. Remote protocol 34 carries the insets and not the
+// colors.
 //
 // # The edit menu
 //
-// Contract v25 (ADR-410). A window whose system has a menu for the selected
+// Contract v33 (ADR-393). A window whose system has a menu for the selected
 // text implements [EditMenuer], and calls the [EditMenuHandler]. It shows
 // the menu that it is given, never one of its own.
 //
-// Contract v26 (ADR-399) adds to [Strings] the words that the screen readers
-// of phones lack (StringAccessMixed and the others), and to an [AccessNode]
-// how far it is scrolled ([AccessScroll]): a phone's reader scrolls by pages,
-// and asks first whether there is more.
+// Contract v34 (ADR-399) adds to [Strings] the words that the screen readers
+// of phones lack (StringAccessMixed and the others).
 //
 // # Present
 //
@@ -1764,7 +1834,8 @@
 //   - While active, the app calls [Window.SetAccessibility] with an
 //     [AccessUpdate] after every commit that changed the tree: the new
 //     and changed [AccessNode]s (every node in the first update after
-//     activation), the root, the focused node, and the [Announcement]s
+//     activation, which is the root alone, without Bounds, for a window that
+//     has no frame yet), the root, the focused node, and the [Announcement]s
 //     of live regions, which the app computes so that every platform
 //     speaks the same thing. A node no longer reachable from the root is
 //     gone. The bridge applies updates in order; [AccessTree] does it as
@@ -1777,8 +1848,7 @@
 //   - [AccessActionEvent] carries an AT's request (the default action,
 //     focus, set value, set number, increment, decrement, expand,
 //     collapse, scroll into view, scroll by, set the text selection, show
-//     the menu) to the
-//     UI thread, where the app performs it as the user's input; the
+//     the menu, use the clipboard, select items) to the UI thread, where the app performs it as the user's input; the
 //     bridge answers the AT at once (success means "requested") and the
 //     outcome arrives as the next update. A bridge offers only the
 //     actions a node lists in AccessNode.Actions.
@@ -1786,8 +1856,14 @@
 //     platform's after W3C Core-AAM 1.2 and HTML-AAM, as Chromium and
 //     AccessKit do, and leaves out the nodes [AccessNode.Ignored]
 //     reports (layout-only containers), exposing their children instead.
-//     Coordinates are logical pixels of the window's content area;
-//     bridges convert to the screen's.
+//     Coordinates are logical pixels, from the content of the scroll
+//     container a node is in. A bridge asks the tree where a node is in the
+//     window when its AT does ([AccessTree.Bounds], [AccessTree.Layout]) and
+//     converts to the screen's.
+//   - A new Origin moves all that has the node as its Scroller, also through
+//     others, without them in the update. An AT is told only of what it may
+//     hold: the containers' scroll, and the nodes on the screen or on their
+//     way in or out, as each bridge says.
 //
 // Wayland and X11 share an AT-SPI2 bridge over D-Bus
 // (internal/platform/internal/atspi): it reports Active while the
@@ -1993,7 +2069,8 @@
 //   - Settings: AppsUseLightTheme, the DWM AccentColor,
 //     SPI_GETHIGHCONTRAST (HCF_HIGHCONTRASTON), the Accessibility
 //     TextScaleFactor (percent), SPI_GETCLIENTAREAANIMATION; WM_SETTINGCHANGE
-//     and WM_DWMCOLORIZATIONCOLORCHANGED report changes.
+//     and WM_DWMCOLORIZATIONCOLORCHANGED report changes. The pointers are
+//     system metrics, read again at WM_DEVICECHANGE too.
 //   - Secrets: Credential Manager in advapi32 (CredWriteW, CredReadW,
 //     CredDeleteW) with CRED_TYPE_GENERIC, TargetName "<appID>/<name>",
 //     CRED_PERSIST_LOCAL_MACHINE; ERROR_NOT_FOUND is ErrSecretNotFound.

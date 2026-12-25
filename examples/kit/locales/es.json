@@ -33,6 +33,11 @@
     "answer": "Elegiste «{answer}»."
   },
   "tela": {
+    "markdown": {
+      "footnotes": "Notas al pie",
+      "footnote": "Nota {n}",
+      "footnoteBack": "Volver a la referencia {n}"
+    },
     "video": {
       "title": "Video",
       "play": "Reproducir",
@@ -54,6 +59,12 @@
       "minutes": "{n} minutos",
       "second": "{n} segundo",
       "seconds": "{n} segundos"
+    },
+    "numberinput": {
+      "increase": "Aumentar",
+      "decrease": "Disminuir",
+      "increaseField": "Aumentar {field}",
+      "decreaseField": "Disminuir {field}"
     },
     "combobox": {
       "showSuggestions": "Mostrar sugerencias"
@@ -613,7 +624,7 @@
     "intro.hello": "Hola, kit.",
     "intro.pages": "{n, plural, one {# página, con sus variantes, tamaños y estados.} other {# páginas, cada una con sus variantes, tamaños y estados.}} Elige una.",
     "intro.tagline": "Componentes, tejidos con Go.",
-    "intro.use": "Dale a la aplicación kit.Theme() y escribe los componentes como structs o elementos h.",
+    "intro.use": "Envuelve la aplicación en kit.App y escribe los componentes como structs o elementos h.",
     "intro.useTitle": "Úsalo",
     "intro.what1": "kit es shadcn/ui para Go: botones, diálogos, menús, selectores de fecha y todo lo demás, con el mismo aspecto. Cada componente se construye sobre los hooks de comportamiento del paquete aria, que se encargan del teclado, el foco y lo que lee un lector de pantalla, y se estiliza con una receta, un simple conjunto de cadenas de clases, y con los tokens de color del tema, de modo que el claro y el oscuro no necesitan clases adicionales.",
     "intro.what2": "Cambia una receta y cambia todo componente de ese tipo: el estilo Redondeado del encabezado es kit.DefaultStyle() con unas cuarenta cadenas de clases modificadas. Cambia el idioma en el encabezado para ver las mismas páginas en español y, en espejo, en árabe.",
@@ -783,6 +794,28 @@
     "playground.showSize": "Mostrar el tamaño",
     "playground.size": "Tamaño: {width} × {height}",
     "playground.title": "Ventana sin marco",
+    "numberInput.basicDemo": "Básico",
+    "numberInput.basicNote": "Escribe el número, pulsa los botones o usa las flechas del teclado: Re Pág y Av Pág dan diez pasos, Inicio y Fin van a los límites. Si mantienes pulsado un botón, sigue.",
+    "numberInput.buttonsDemo": "Botones",
+    "numberInput.buttonsNote": "Buttons los coloca: uno sobre el otro al final, uno a cada lado o los dos al final. Los dos últimos son más fáciles de pulsar con el dedo.",
+    "numberInput.decimalsDemo": "Decimales",
+    "numberInput.decimalsNote": "El tipo del valor dice si tiene decimales. El número se escribe como en el idioma y se lee igual: cambia el idioma de la ventana.",
+    "numberInput.disabled": "Desactivado",
+    "numberInput.end": "Al final",
+    "numberInput.guests": "Invitados",
+    "numberInput.guestsHint": "Entre 1 y 12.",
+    "numberInput.invalid": "No válido",
+    "numberInput.limit": "En su límite",
+    "numberInput.pageSummary": "Un campo para un número, con botones que lo suben y lo bajan.",
+    "numberInput.pageTitle": "Campo numérico",
+    "numberInput.price": "Precio",
+    "numberInput.priceHint": "En pasos de medio.",
+    "numberInput.readOnly": "Solo lectura",
+    "numberInput.sides": "A los lados",
+    "numberInput.stacked": "Uno sobre el otro",
+    "numberInput.statesDemo": "Estados",
+    "numberInput.statesNote": "En un límite, desactivado, de solo lectura y no válido.",
+    "numberInput.table": "Una mesa para {n}",
     "popover.above": "Se abre arriba.",
     "popover.account": "Cuenta",
     "popover.anyElementAsTriggerDemo": "Cualquier elemento como disparador",

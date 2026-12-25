@@ -36,8 +36,8 @@ func Devices() ([]Device, error) {
 
 // UseDevices returns the devices of the computer, and builds the component
 // again when one is plugged in or out or another becomes the default. It is
-// empty in the first build, before the system answers, and if there is no sound
-// in the computer.
+// empty in the first build, before the system answers, and while there is no
+// sound in the computer, such as before the sound server of Linux starts.
 //
 //	for _, d := range audio.UseDevices() {
 //	    if !d.Input {
@@ -69,10 +69,10 @@ type watcher struct {
 	set    func([]Device)
 
 	// Of work only.
-	drv    device.Driver
-	stop   func()
-	failed bool
-	last   []Device
+	drv   device.Driver
+	stop  func()
+	await func() // ends the wait for a sound server, nil without one
+	last  []Device
 
 	mu    sync.Mutex
 	ended bool
@@ -89,7 +89,8 @@ func (w *watcher) work() (stay bool) {
 	w.mu.Lock()
 	ended := w.ended
 	w.mu.Unlock()
-	if ended || w.failed {
+	if ended {
+		w.endAwait()
 		if w.stop != nil {
 			w.stop()
 			w.stop = nil
@@ -102,10 +103,15 @@ func (w *watcher) work() (stay bool) {
 	}
 	if w.drv == nil {
 		drv, err := w.sys.Acquire(w.owner.App())
+		if err != nil && w.await == nil && w.sys.Await != nil {
+			if w.await = w.sys.Await(w.worker.Poke); w.await != nil {
+				drv, err = w.sys.Acquire(w.owner.App()) // it may have come since
+			}
+		}
 		if err != nil {
-			w.failed = true
 			return false
 		}
+		w.endAwait()
 		w.drv = drv
 		if w.stop, err = drv.Watch(w.worker.Poke); err != nil {
 			w.stop = nil // a list that does not change is better than none
@@ -117,4 +123,11 @@ func (w *watcher) work() (stay bool) {
 		w.set(list)
 	}
 	return false
+}
+
+func (w *watcher) endAwait() {
+	if w.await != nil {
+		w.await()
+		w.await = nil
+	}
 }

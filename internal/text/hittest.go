@@ -170,8 +170,40 @@ const stopEpsilon = 1.0 / 256
 // in Chromium); next to an inline box at a line wrap, see Caret. Points on
 // an ellipsis give the end of the hidden text on its end-side half
 // (Hidden carets), the text before it on the other half.
+//
+// A point on the text of an inline that an offset moves up or down (offset.go)
+// is on that text, not on the line it moved over, as in Chromium.
 func (l *Layout) HitTest(x, y float32) Cursor {
+	if li, e, ok := l.movedAt(x, y); ok {
+		var buf [lineElemsBuf]velem
+		return l.hitElem(li, l.lineElems(li, buf[:0]), e, x)
+	}
 	return l.hitLine(l.lineAtY(y), x)
+}
+
+// movedAt returns the line and the visual element under (x, y) of an inline
+// that an offset moves up or down, the last inline in the text first.
+func (l *Layout) movedAt(x, y float32) (li, e int, ok bool) {
+	if l.ioff == nil {
+		return 0, 0, false
+	}
+	var buf [lineElemsBuf]velem
+	for k := int32(len(l.inlines)) - 1; k >= 0; k-- {
+		if _, dy := l.inlineOff(k); dy != 0 {
+			ly := y - dy
+			if !(ly >= 0 && ly < l.height) {
+				continue
+			}
+			li = l.lineAtY(ly)
+			elems := l.lineElems(li, buf[:0])
+			for e := range elems {
+				if el := &elems[e]; x >= el.x0 && x < el.x1 && el.ci >= 0 && l.cin[el.ci] == k {
+					return li, e, true
+				}
+			}
+		}
+	}
+	return 0, 0, false
 }
 
 // hitLine hit-tests x on line li.
@@ -185,7 +217,13 @@ func (l *Layout) hitLine(li int, x float32) Cursor {
 		// An empty line: its only position.
 		return l.canon(l.snap(l.clusterText(l.lines[li].c0)), Downstream)
 	}
-	e, s := l.nearestStop(elems, x)
+	e, _ := l.nearestStop(elems, x)
+	return l.hitElem(li, elems, e, x)
+}
+
+// hitElem hit-tests x on element e of line li, whose elements are elems.
+func (l *Layout) hitElem(li int, elems []velem, e int, x float32) Cursor {
+	_, s := l.nearestStop(elems[e:e+1], x)
 	if c, ok := l.stopCursor(li, &elems[e], s); ok && l.stopAt(c, li, elems[e].stopX(s)) {
 		return c
 	}
@@ -284,13 +322,22 @@ type ClusterHit struct {
 // text, between lines' content and the alignment edges, and on clusters
 // without advance.
 func (l *Layout) HitTestCluster(x, y float32) (ClusterHit, bool) {
-	if !(y >= 0 && y < l.height) || isNaN32(x) {
+	return l.HitTestLayer(x, y, AllLayers)
+}
+
+// HitTestLayer is HitTestCluster for the content of paint layer layer only
+// (AllLayers, or a layer of InlineLayer), where the offsets of the layer's
+// inlines move it. The ellipses are in layer -1.
+func (l *Layout) HitTestLayer(x, y float32, layer int) (ClusterHit, bool) {
+	_, dy := l.inlineOff(int32(layer)) // 0 for no inline
+	ly := y - dy
+	if !(ly >= 0 && ly < l.height) || isNaN32(x) {
 		return ClusterHit{}, false
 	}
-	li := l.lineAtY(y)
+	li := l.lineAtY(ly)
 	var buf [lineElemsBuf]velem
 	for _, el := range l.lineElems(li, buf[:0]) {
-		if !(x >= el.x0 && x < el.x1) {
+		if !(x >= el.x0 && x < el.x1) || layer != AllLayers && l.clusterLayer(el.ci) != int32(layer) {
 			continue
 		}
 		hit := ClusterHit{Cluster: int(el.ci), Line: li, Box: -1}

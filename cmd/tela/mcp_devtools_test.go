@@ -64,7 +64,7 @@ func TestPerfSummary(t *testing.T) {
 func TestDescribePrefer(t *testing.T) {
 	m := mcpMount{Dark: true, Prefer: mcpPrefer{ReducedMotion: true, TextScale: 1.5, Locale: "ar", LocaleSet: true, Direction: "rtl"}}
 	got := describePrefer(m)
-	for _, w := range []string{"dark on", "reducedMotion on", "highContrast off", "textScale 1.5", "locale ar", "direction rtl"} {
+	for _, w := range []string{"dark on", "reducedMotion on", "highContrast off", "coarsePointer off", "textScale 1.5", "locale ar", "direction rtl"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("%q lacks %q", got, w)
 		}
@@ -78,7 +78,7 @@ func TestDescribePrefer(t *testing.T) {
 // only a tela that has them gets the code that needs them (an older tela
 // would not compile it).
 func TestGenerateMCPSourceFeatures(t *testing.T) {
-	for _, f := range []genFeatures{{}, {DevTools: true}, {DevTools: true, I18N: true}, {DevTools: true, PendingKinds: true, Scrollables: true}} {
+	for _, f := range []genFeatures{{}, {DevTools: true}, {DevTools: true, I18N: true}, {DevTools: true, PendingKinds: true, Scrollables: true, CoarsePointer: true}} {
 		src := string(generateMCPSource("widgets", contractPreviews, true, f))
 		if _, err := parser.ParseFile(token.NewFileSet(), mcpGeneratedFile, src, parser.AllErrors); err != nil {
 			t.Fatalf("%+v: does not parse: %v\n%s", f, err, src)
@@ -90,6 +90,7 @@ func TestGenerateMCPSourceFeatures(t *testing.T) {
 			`telah "github.com/kuronosu/tela/h"`:       f.DevTools,
 			`telai18n "github.com/kuronosu/tela/i18n"`: f.I18N,
 			"telatest.PendingCaret":                    f.PendingKinds,
+			"app.SetCoarsePointer(":                    f.CoarsePointer,
 			"app.Scrollables()":                        f.Scrollables,
 		} {
 			if strings.Contains(src, what) != present {

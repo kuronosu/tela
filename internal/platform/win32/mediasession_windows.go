@@ -4,8 +4,7 @@ import (
 	"fmt"
 	"math"
 	"runtime"
-	"sync"
-	"syscall"
+	"slices"
 	"time"
 	"unsafe"
 
@@ -30,7 +29,8 @@ import (
 //     (GlobalSystemMediaTransportControlsSession gives the time it was
 //     set), so it is sent at a change only. The timeline can be dragged
 //     when the position event has a handler, which is there while the app
-//     can seek.
+//     can seek. The shuffle and repeat controls are offered the same way,
+//     by the handlers of their events.
 //   - Rate. put_PlaybackRate takes a double, which Go's syscalls pass in a
 //     register on amd64 and on the stack on 386, and cannot on ARM64: the
 //     rate stays at 1 there.
@@ -54,10 +54,16 @@ const (
 	vtControlsAddButtonPressed    = 6 + 26
 	vtControlsRemoveButtonPressed = 6 + 27
 
-	vtControls2PutPlaybackRate = 6 + 5 // ISystemMediaTransportControls2
+	vtControls2PutRepeatMode   = 6 + 1 // ISystemMediaTransportControls2
+	vtControls2PutShuffle      = 6 + 3
+	vtControls2PutPlaybackRate = 6 + 5
 	vtControls2UpdateTimeline  = 6 + 6
 	vtControls2AddPosition     = 6 + 7
 	vtControls2RemovePosition  = 6 + 8
+	vtControls2AddShuffle      = 6 + 11
+	vtControls2RemoveShuffle   = 6 + 12
+	vtControls2AddRepeat       = 6 + 13
+	vtControls2RemoveRepeat    = 6 + 14
 
 	vtUpdaterPutType         = 6 + 1 // ISystemMediaTransportControlsDisplayUpdater
 	vtUpdaterPutThumbnail    = 6 + 5
@@ -73,7 +79,7 @@ const (
 	vtTimelinePutMaxSeekTime = 6 + 7
 	vtTimelinePutPosition    = 6 + 9
 
-	vtMediaArgsValue = 6 + 0 // get_Button, get_RequestedPlaybackPosition
+	vtMediaArgsValue = 6 + 0 // get_Button, get_RequestedPlaybackPosition, get_RequestedShuffleEnabled, get_RequestedAutoRepeatMode
 
 	vtStreamRefCreateFromStream = 6 + 2 // IRandomAccessStreamReferenceStatics
 
@@ -88,24 +94,26 @@ type mediaControls struct {
 	extra    comObject              // ISystemMediaTransportControls2
 	updater  comObject              // its display updater
 	inbox    uiInbox[mediaRequest]
-	button   mediaHandler
-	position mediaHandler
+	button   delegate
+	position delegate
+	shuffle  delegate
+	repeat   delegate
 	err      error // the first error of an update
 }
 
-// mediaRequest is what the controls ask for: a button, or a position in
-// 100 ns units when seek is set.
+// mediaRequest is what the controls ask for: a button, a position in 100 ns
+// units when seek is set, or a mode, MediaSetShuffle or MediaSetRepeat, with
+// its value in Windows.
 type mediaRequest struct {
 	button   int32
 	seek     bool
 	position int64
+	mode     platform.MediaAction
+	value    int32
 }
 
-// mediaHandler is a delegate added to an event.
-type mediaHandler struct {
-	server *comServer
-	token  int64
-}
+// mediaRepeatMode is the MediaPlaybackAutoRepeatMode of each MediaRepeat.
+var mediaRepeatMode = [...]int32{platform.MediaRepeatOff: 0, platform.MediaRepeatOne: 1, platform.MediaRepeatAll: 2}
 
 // SetMediaSession shows s in the system's media controls, updates it, or
 // takes it away.
@@ -172,7 +180,7 @@ func (b *Backend) openMedia() (_ *mediaControls, err error) {
 	if hr := m.controls.call(vtControlsDisplayUpdater, uintptr(unsafe.Pointer(&m.updater))); hr < 0 || m.updater == 0 {
 		return nil, hresultError("DisplayUpdater", hr)
 	}
-	if hr := m.button.add(m, m.controls, vtControlsAddButtonPressed, iidStrMediaButtonHandler); hr < 0 {
+	if hr := m.button.add(m.controls, vtControlsAddButtonPressed, iidStrMediaButtonHandler, 0, m.asked(buttonAsked)); hr < 0 {
 		return nil, hresultError("ButtonPressed", hr)
 	}
 	return m, nil
@@ -183,6 +191,8 @@ func (m *mediaControls) end() {
 	m.inbox.close()
 	m.button.remove(m.controls, vtControlsRemoveButtonPressed)
 	m.position.remove(m.extra, vtControls2RemovePosition)
+	m.shuffle.remove(m.extra, vtControls2RemoveShuffle)
+	m.repeat.remove(m.extra, vtControls2RemoveRepeat)
 	if m.updater != 0 {
 		m.updater.call(vtUpdaterClearAll)
 		m.updater.call(vtUpdaterUpdate)
@@ -224,11 +234,33 @@ func (m *mediaControls) update(s *platform.MediaSession) error {
 			}
 			m.do("enabling a button", m.controls.call(b.vtPut, on))
 		}
-		if !s.Can(platform.MediaSeekTo | platform.MediaSeekForward | platform.MediaSeekBackward) {
-			m.position.remove(m.extra, vtControls2RemovePosition)
-		} else if m.position.server == nil {
-			m.do("PlaybackPositionChangeRequested", m.position.add(m, m.extra, vtControls2AddPosition, iidStrMediaPositionHandler))
+		for _, o := range []struct {
+			h           *delegate
+			can         platform.MediaAction
+			event       string
+			add, remove int
+			iid         string
+			read        func(args comObject, r *mediaRequest) int32
+		}{
+			{&m.position, platform.MediaSeekTo | platform.MediaSeekForward | platform.MediaSeekBackward,
+				"PlaybackPositionChangeRequested", vtControls2AddPosition, vtControls2RemovePosition, iidStrMediaPositionHandler, positionAsked},
+			{&m.shuffle, platform.MediaSetShuffle, "ShuffleEnabledChangeRequested", vtControls2AddShuffle, vtControls2RemoveShuffle, iidStrMediaShuffleHandler, shuffleAsked},
+			{&m.repeat, platform.MediaSetRepeat, "AutoRepeatModeChangeRequested", vtControls2AddRepeat, vtControls2RemoveRepeat, iidStrMediaRepeatHandler, repeatAsked},
+		} {
+			if !s.Can(o.can) {
+				o.h.remove(m.extra, o.remove)
+			} else if o.h.server == nil {
+				m.do(o.event, o.h.add(m.extra, o.add, o.iid, 0, m.asked(o.read)))
+			}
 		}
+	}
+	if c&platform.MediaModes != 0 {
+		var shuffle uintptr
+		if s.Shuffle {
+			shuffle = 1
+		}
+		m.do("ShuffleEnabled", m.extra.call(vtControls2PutShuffle, shuffle))
+		m.do("AutoRepeatMode", m.extra.call(vtControls2PutRepeatMode, uintptr(mediaRepeatMode[s.Repeat])))
 	}
 	if c&(platform.MediaTrack|platform.MediaArtwork) != 0 {
 		m.display(s, c&platform.MediaArtwork != 0)
@@ -319,6 +351,16 @@ func (m *mediaControls) event(r mediaRequest) (platform.MediaSessionEvent, bool)
 	if r.seek {
 		return m.s.SeekTo(time.Duration(min(max(r.position, 0), math.MaxInt64/100))*100, m.b.Now())
 	}
+	if r.mode != 0 {
+		e, ok := m.s.Event(r.mode)
+		if r.mode == platform.MediaSetShuffle {
+			e.Shuffle = r.value != 0
+			return e, ok
+		}
+		i := slices.Index(mediaRepeatMode[:], r.value)
+		e.Repeat = platform.MediaRepeat(max(i, 0))
+		return e, ok && i >= 0
+	}
 	for _, b := range mediaButtons {
 		if b.button == r.button {
 			return m.s.Event(b.action)
@@ -329,65 +371,37 @@ func (m *mediaControls) event(r mediaRequest) (platform.MediaSessionEvent, bool)
 
 // --- the handlers ---
 
-var mediaHandlerVtbl = struct {
-	sync.Once
-	fns [4]uintptr // IUnknown + Invoke
-}{}
-
-// add adds a handler of m to the event whose add_ method is vt.
-func (h *mediaHandler) add(m *mediaControls, o comObject, vt int, iid string) int32 {
-	mediaHandlerVtbl.Do(func() {
-		mediaHandlerVtbl.fns = [4]uintptr{
-			syscall.NewCallback(comQueryInterface),
-			syscall.NewCallback(comAddRef),
-			syscall.NewCallback(comRelease),
-			syscall.NewCallback(mediaInvoke),
+// asked returns the handler of an event, called on any thread: read reads the
+// request from the event's arguments, which come as the interface that the ID of
+// the handler's type names (mediasession.go).
+func (m *mediaControls) asked(read func(args comObject, r *mediaRequest) int32) func(args comObject) {
+	return func(args comObject) {
+		var r mediaRequest
+		if args != 0 && read(args, &r) >= 0 {
+			m.inbox.push(r)
 		}
-	})
-	h.server = newComServer(&mediaHandlerVtbl.fns[0], []guid{guidOf(iid), iidAgileObject}, m, nil)
-	hr := o.call(vt, h.server.ptr(), uintptr(unsafe.Pointer(&h.token)))
-	if hr < 0 {
-		h.server.release()
-		h.server = nil
 	}
+}
+
+func buttonAsked(args comObject, r *mediaRequest) int32 {
+	return args.call(vtMediaArgsValue, uintptr(unsafe.Pointer(&r.button)))
+}
+
+func positionAsked(args comObject, r *mediaRequest) int32 {
+	r.seek = true
+	return args.call(vtMediaArgsValue, uintptr(unsafe.Pointer(&r.position)))
+}
+
+func shuffleAsked(args comObject, r *mediaRequest) int32 {
+	var on byte // a WinRT boolean
+	hr := args.call(vtMediaArgsValue, uintptr(unsafe.Pointer(&on)))
+	r.mode, r.value = platform.MediaSetShuffle, int32(on)
 	return hr
 }
 
-func (h *mediaHandler) remove(o comObject, vt int) {
-	if h.server != nil {
-		o.call(vt, tokenArgs(h.token)...)
-		h.server.release()
-		h.server = nil
-	}
-}
-
-// mediaInvoke is ITypedEventHandler::Invoke(sender, args) of both events,
-// on any thread. args is an IInspectable: the interface it answers says
-// which event it is.
-func mediaInvoke(this, sender, args uintptr) uintptr {
-	s := comServerOf(this)
-	if s == nil || args == 0 {
-		return sOK
-	}
-	m := s.impl.(*mediaControls)
-	iid := guidOf(iidStrMediaButtonArgs)
-	if a, hr := comObject(args).query(&iid); hr >= 0 {
-		var r mediaRequest
-		if a.call(vtMediaArgsValue, uintptr(unsafe.Pointer(&r.button))) >= 0 {
-			m.inbox.push(r)
-		}
-		a.release()
-		return sOK
-	}
-	iid = guidOf(iidStrMediaPositionArgs)
-	if a, hr := comObject(args).query(&iid); hr >= 0 {
-		r := mediaRequest{seek: true}
-		if a.call(vtMediaArgsValue, uintptr(unsafe.Pointer(&r.position))) >= 0 {
-			m.inbox.push(r)
-		}
-		a.release()
-	}
-	return sOK
+func repeatAsked(args comObject, r *mediaRequest) int32 {
+	r.mode = platform.MediaSetRepeat
+	return args.call(vtMediaArgsValue, uintptr(unsafe.Pointer(&r.value)))
 }
 
 // streamReference returns an IRandomAccessStreamReference of p, held in

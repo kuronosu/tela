@@ -31,7 +31,9 @@
 //
 // Cleanup: each running instance holds a shared flock on its version's
 // folder, through a descriptor its exec inherits, for the life of the
-// app's process. After its own version is ready, a start removes the
+// app's process. Tela makes the descriptor close-on-exec when the app
+// starts, so the programs the app starts do not hold it, neither one of the
+// image that outlives the app. After its own version is ready, a start removes the
 // other folders of the app whose lock it can take exclusively without
 // waiting, so a version that is running is never deleted under it.
 // Descriptors of that kind inherited from a previous instance (an update

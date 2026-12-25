@@ -37,10 +37,10 @@ func TestAccessToastAnnounced(t *testing.T) {
 		return kit.Toaster{Children: tela.C(func() tela.Node {
 			toast := kit.UseToast()
 			return h.Div(
-				kit.Button{Children: h.Text("Notify"), OnClick: func() {
+				kit.Button{Text: "Notify", OnClick: func() {
 					toast.Success("Event created", kit.ToastDescription("Sunday at 9:00"))
 				}},
-				kit.Button{Children: h.Text("Fail"), OnClick: func() { toast.Error("Upload failed") }})
+				kit.Button{Text: "Fail", OnClick: func() { toast.Error("Upload failed") }})
 		})}
 	}))
 	a.accessOn()

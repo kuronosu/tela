@@ -5,7 +5,6 @@ import (
 
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
-	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/router"
 )
@@ -19,26 +18,22 @@ import (
 // catalogs); the code and "TELA / KIT" stay as they are.
 
 // quickStart is the code the page shows.
-const quickStart = `var theme = kit.Theme()
-
-func Hello() tela.Node { return tela.C(hello) }
+const quickStart = `func Hello() tela.Node { return tela.C(hello) }
 
 func hello() tela.Node {
-	name, setName := tela.UseState("")
+	name := tela.UseValue("")
 	return Div(Class("flex max-w-sm flex-col gap-3 p-6"),
-		kit.Input{Placeholder: "Your name", Value: &name,
-			OnValueChange: setName.Set},
-		kit.Button{Children: Textf("Hello, %s", name)})
+		kit.Input{Placeholder: "Your name", Bind: name},
+		kit.Button{Text: "Hello, " + name.Get()})
 }
 
 func main() {
-	tela.Main(tela.App{Title: "Hello", Theme: &theme,
-		RootClass: "bg-background text-foreground", Root: Hello()})
+	tela.Main(kit.App(tela.App{Title: "Hello", Root: Hello()}))
 }`
 
 func introPage() tela.Node {
 	nav := router.UseNavigate()
-	tr := trFor(i18n.UseFormatter())
+	tr := useTr()
 	return Div(Class("flex flex-col"),
 		// The hero.
 		Div(Class("flex min-h-[26rem] flex-col justify-center px-4 py-10 max-md:min-h-0 max-md:px-0"),
@@ -61,7 +56,7 @@ func introPage() tela.Node {
 						"Switch the language in the header to see the same pages in Spanish and, mirrored, in Arabic.")))),
 			section(tr("intro.useTitle", "Use it"),
 				P(Class("text-base leading-relaxed text-muted-foreground"),
-					Text(tr("intro.use", "Give the app kit.Theme(), then write components as structs or h elements."))),
+					Text(tr("intro.use", "Wrap the app in kit.App, then write components as structs or h elements."))),
 				Div(Class("overflow-x-auto rounded-xl border border-border bg-muted/50 p-5"),
 					Div(Dir("ltr"), Class("font-mono text-sm leading-relaxed whitespace-pre"), Text(strings.ReplaceAll(quickStart, "\t", "    "))))),
 			section(tr("intro.componentsTitle", "Components"),
@@ -86,8 +81,8 @@ func componentButtons(tr trFunc, nav router.Navigator) []tela.Child {
 	for i, p := range pages {
 		out[i] = kit.Button{
 			Variant: kit.Outline, Size: kit.Sm, Class: "justify-start", Props: Key(p.Name),
-			OnClick:  func() { nav.To(p.path()) },
-			Children: Text(p.title(tr)),
+			OnClick: func() { nav.To(p.path()) },
+			Text:    p.title(tr),
 		}
 	}
 	return out

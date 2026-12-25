@@ -12,10 +12,11 @@ import (
 // bridges' incremental views (ADR-277): a first update with a whole tree
 // of mixed roles (ignored containers, texts, text-level elements, leaves
 // whose children are presentational, text fields, tables, menus, lists,
-// live regions, aria-controls, labels, descriptions, languages), then updates as core sends them for
-// random insertions, removals, moves, reorders and changes of roles,
+// live regions, aria-controls, labels, descriptions, languages, scroll
+// containers), then updates as core sends them for
+// random insertions, removals, moves, reorders, scrolls and changes of roles,
 // names, states and references: each holds the nodes that changed,
-// a parent whose children changed among them.
+// a parent whose children changed among them, and a scroll the container alone.
 type AccessScript struct {
 	r      *rand.Rand
 	nodes  map[platform.AccessID]*platform.AccessNode
@@ -39,7 +40,30 @@ func NewAccessScript(seed uint64) *AccessScript {
 	for range 80 {
 		s.add(s.pickParent())
 	}
+	s.scrollers()
 	return s
+}
+
+// scrollers gives every node its Scroller, the nearest container above it, but
+// for one in seven, which escapes it, and returns the nodes it changes.
+func (s *AccessScript) scrollers() []platform.AccessID {
+	var changed []platform.AccessID
+	for _, id := range s.ids() {
+		up, skip := s.parent[id], id%7 == 0
+		for ; up != 0; up = s.parent[up] {
+			if s.nodes[up].Has(platform.AccessScrollable) {
+				if !skip {
+					break
+				}
+				skip = false
+			}
+		}
+		if n := s.nodes[id]; n.Scroller != up {
+			n.Scroller = up
+			changed = append(changed, id)
+		}
+	}
+	return changed
 }
 
 // First returns the update with the whole tree.
@@ -107,6 +131,16 @@ func (s *AccessScript) fill(n *platform.AccessNode) {
 	if s.r.IntN(6) == 0 {
 		n.Language = []string{"es", "ja", "en-GB"}[s.r.IntN(3)]
 	}
+	n.Actions &^= platform.AccessActionsOf(platform.AccessActionSelect, platform.AccessActionAddToSelection, platform.AccessActionCopy)
+	if s.r.IntN(4) == 0 {
+		n.Actions |= platform.AccessActionsOf(platform.AccessActionSelect, platform.AccessActionAddToSelection, platform.AccessActionCopy)
+	}
+	n.Scroll, n.Origin = platform.AccessScroll{}, platform.Point{}
+	if s.r.IntN(8) == 0 {
+		n.States |= platform.AccessScrollable
+		n.Scroll = platform.AccessScroll{Y: float32(s.r.IntN(200)), ViewW: 100, ViewH: 100, ContentW: 100, ContentH: 300}
+		n.Origin = platform.Point{X: float32(s.r.IntN(20)), Y: -n.Scroll.Y}
+	}
 	n.LabelledBy, n.DescribedBy, n.ErrorMessage = nil, 0, 0
 	switch s.r.IntN(8) {
 	case 0:
@@ -119,6 +153,27 @@ func (s *AccessScript) fill(n *platform.AccessNode) {
 		n.DescribedBy, n.ErrorMessage = s.pick(), s.pick()
 	}
 	n.Bounds = platform.Rect{X: float32(s.r.IntN(700)), Y: float32(s.r.IntN(500)), W: float32(1 + s.r.IntN(100)), H: float32(1 + s.r.IntN(40))}
+}
+
+// tweak changes one value of element n that changes nothing else in it.
+func (s *AccessScript) tweak(n *platform.AccessNode) {
+	switch s.r.IntN(6) {
+	case 0:
+		n.Value += "'"
+	case 1:
+		n.PosInSet++
+	case 2:
+		n.SetSize++
+	case 3:
+		n.Level++
+	case 4:
+		n.Sort = []string{"", "ascending", "descending"}[s.r.IntN(3)]
+	case 5:
+		n.ColIndex, n.ColSpan = n.ColIndex+1, 2
+	}
+	if n.Has(platform.AccessScrollable) {
+		n.Scroll.Y, n.Origin.Y = n.Scroll.Y+1, n.Origin.Y-1
+	}
 }
 
 // add inserts a new node at a random place of parent's children and
@@ -171,7 +226,7 @@ func (s *AccessScript) unlink(id platform.AccessID) platform.AccessID {
 func (s *AccessScript) Next() platform.AccessUpdate {
 	var changed []platform.AccessID
 	for range 1 + s.r.IntN(3) {
-		switch k := s.r.IntN(7); {
+		switch k := s.r.IntN(8); {
 		case k == 0: // new nodes
 			p := s.pickParent()
 			n := s.add(p)
@@ -208,17 +263,32 @@ func (s *AccessScript) Next() platform.AccessUpdate {
 			}
 		case k == 4: // a focus move
 			s.focus = s.pick()
+		case k == 5: // a scroll
+			var all []platform.AccessID
+			for _, id := range s.ids() {
+				if s.nodes[id].Has(platform.AccessScrollable) {
+					all = append(all, id)
+				}
+			}
+			if len(all) > 0 {
+				n, y := s.nodes[all[s.r.IntN(len(all))]], float32(s.r.IntN(200))
+				n.Origin.Y, n.Scroll.Y = n.Origin.Y+n.Scroll.Y-y, y
+				changed = append(changed, n.ID)
+			}
 		default: // new values
 			n := s.nodes[s.pick()]
 			switch n.Kind {
 			case platform.AccessText:
 				n.Text += "+"
 			case platform.AccessElement:
-				if s.r.IntN(2) == 0 {
+				switch s.r.IntN(4) {
+				case 0, 1:
 					s.fill(n)
-				} else {
+				case 2:
 					n.Name += "'"
 					n.Bounds.X++
+				default: // one value a bridge has no other sign of
+					s.tweak(n)
 				}
 			default:
 				n.Bounds.W++
@@ -226,6 +296,7 @@ func (s *AccessScript) Next() platform.AccessUpdate {
 			changed = append(changed, n.ID)
 		}
 	}
+	changed = append(changed, s.scrollers()...)
 	u := platform.AccessUpdate{Root: 1, Focus: s.focus}
 	seen := map[platform.AccessID]bool{}
 	for _, id := range changed {

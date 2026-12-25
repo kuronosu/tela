@@ -7,8 +7,9 @@ import (
 	"fmt"
 	"io"
 	"iter"
-	"slices"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/kuronosu/tela/internal/gfx"
 )
@@ -27,8 +28,8 @@ const (
 	maxDepth       = 256     // element nesting in the source
 	maxNodes       = 200_000 // render nodes after use expansion
 	maxEntities    = 64      // entities declared in the internal DTD subset
-	maxEntityValue = 128     // bytes of an entity's replacement text
-	maxMarkupValue = 4096    // bytes of an entity's replacement text that holds markup
+	maxEntityValue = 128     // bytes of an entity's replacement text, expanded
+	maxMarkupValue = 4096    // the same when it holds markup
 	maxMarkupBytes = 1 << 20 // bytes the references to markup entities add to a document
 	maxRefChain    = 32      // gradient href chains, nested use instances
 	maxPoints      = 4 << 20 // path points over all shapes and clip paths
@@ -54,6 +55,7 @@ type element struct {
 	tag      string
 	attrs    []attr
 	parent   *element
+	index    int // among the parent's children
 	children []*element
 
 	// texts are the character data of the element (text.go): inside text
@@ -64,7 +66,7 @@ type element struct {
 	decl   *decls    // parsed presentation attributes and style, see props.go
 	sheet  []cssDecl // declarations of the style sheet rules that match, in cascade order
 	styled *style    // computed style at the element's own place in the tree
-	size   int       // bytes of the attributes that each conversion reads again
+	size   int       // the work of the attributes that each conversion reads again
 	path   *gfx.Path // parsed d or points (they do not depend on the context)
 }
 
@@ -95,16 +97,9 @@ func (e *element) href() (string, bool) {
 
 // decode reads the XML document and returns its root element. Only the
 // entities of the internal DTD subset (and XML's predefined ones) are
-// expanded; their values are short (maxEntityValue), so that expansion
-// cannot blow up.
+// expanded, within limits (expandEntities).
 func decode(data []byte) (*element, error) {
-	data, err := expandMarkupEntities(data)
-	if err != nil {
-		return nil, err
-	}
 	d := xml.NewDecoder(bytes.NewReader(data))
-	d.Strict = true
-	d.Entity = map[string]string{}
 	var root *element
 	var stack []*element
 	skip := 0 // depth inside a dropped (foreign) element
@@ -124,9 +119,17 @@ func decode(data []byte) (*element, error) {
 		}
 		switch t := tok.(type) {
 		case xml.Directive:
-			if err := declareEntities(d.Entity, t); err != nil {
+			if root != nil || d.Entity != nil {
+				break // not the DOCTYPE
+			}
+			entities, rest, err := declareEntities(string(t), data[d.InputOffset():])
+			if err != nil {
 				return nil, err
 			}
+			if rest != nil {
+				d = xml.NewDecoder(bytes.NewReader(rest))
+			}
+			d.Entity = entities
 		case xml.StartElement:
 			if len(stack)+skip >= maxDepth {
 				return nil, ErrTooComplex
@@ -160,7 +163,7 @@ func decode(data []byte) (*element, error) {
 				switch a.name {
 				case "d", "points", "href", "xlink:href", "style", "class", "id": // read once
 				default:
-					e.size += len(a.value)
+					e.size += byteWork * len(a.value)
 				}
 			}
 			if e.tag == "text" {
@@ -173,7 +176,7 @@ func decode(data []byte) (*element, error) {
 				root = e
 			} else if len(stack) > 0 {
 				p := stack[len(stack)-1]
-				e.parent = p
+				e.parent, e.index = p, len(p.children)
 				p.children = append(p.children, e)
 			}
 			stack = append(stack, e)
@@ -248,22 +251,183 @@ func isCSS(e *element) bool {
 	return !ok || t == "" || strings.EqualFold(t, "text/css")
 }
 
-// declareEntities adds the general entities of an internal DTD subset
+// declareEntities returns the general entities of an internal DTD subset
 // (<!DOCTYPE svg [ <!ENTITY name "value"> ]>, as Adobe Illustrator writes
-// them) to m. Parameter entities and external entities are ignored.
-func declareEntities(m map[string]string, dir xml.Directive) error {
-	for name, value := range entityDecls(string(dir)) {
-		if strings.IndexByte(value, '<') >= 0 {
-			continue // markup: expanded before decoding (expandMarkupEntities)
-		}
-		if len(m) >= maxEntities || len(value) > maxEntityValue {
-			return ErrTooComplex
-		}
-		if _, ok := m[name]; !ok { // the first declaration is binding
-			m[name] = value
+// them) whose text has no markup. When others have (elements, as in
+// <!ENTITY Rect "<rect .../>">), rest is what follows the DOCTYPE with their
+// text in place of the references to them, since encoding/xml expands entities
+// only as character data; else nil. Parameter entities and external entities
+// are ignored.
+func declareEntities(subset string, data []byte) (entities map[string]string, rest []byte, err error) {
+	es, err := expandEntities(subset)
+	if err != nil {
+		return nil, nil, err
+	}
+	entities = map[string]string{}
+	markup := false
+	for name, e := range es {
+		switch e.state {
+		case entityText:
+			entities[name] = decodeRefs(e.text)
+		case entityMarkup:
+			markup = true
 		}
 	}
+	if markup {
+		rest, err = expandMarkup(data, es)
+	}
+	return entities, rest, err
+}
+
+// entity is a general entity: its replacement text, with the references to
+// other entities replaced once it is expanded.
+type entity struct {
+	text  string
+	state entityState
+}
+
+type entityState uint8
+
+const (
+	entityRaw    entityState = iota
+	entityOpen               // being expanded: a reference to it is a cycle
+	entityBad                // refers to itself: as if it were not declared
+	entityText               // expanded, without markup
+	entityMarkup             // expanded, with markup
+)
+
+// expandEntities returns the general entities that an internal DTD subset
+// declares, expanded. Each one is expanded once and to at most
+// maxEntityValue bytes (maxMarkupValue with markup), so that entities made
+// of entities cannot blow up (the "billion laughs").
+func expandEntities(subset string) (map[string]*entity, error) {
+	es := map[string]*entity{}
+	for name, value := range entityDecls(subset) {
+		if _, ok := es[name]; ok {
+			continue // the first declaration is binding
+		}
+		if len(es) >= maxEntities || len(value) > maxMarkupValue {
+			return nil, ErrTooComplex
+		}
+		// Character references are replaced in the declaration, the others
+		// where the entity is used (XML 1.0, section 4.4).
+		es[name] = &entity{text: replaceRefs(value, charRef)}
+	}
+	for _, e := range es {
+		if err := e.expand(es); err != nil {
+			return nil, err
+		}
+	}
+	return es, nil
+}
+
+func (e *entity) expand(es map[string]*entity) error {
+	if e.state != entityRaw {
+		return nil
+	}
+	e.state = entityOpen
+	size, bad := 0, false
+	var err error
+	out := replaceRefs(e.text, func(name string) (string, bool) {
+		o := es[name]
+		if o == nil || err != nil || bad {
+			return "", false
+		}
+		if err = o.expand(es); err != nil {
+			return "", false
+		}
+		if o.state == entityOpen || o.state == entityBad {
+			bad = true
+			return "", false
+		}
+		if size += len(o.text); size > maxMarkupValue {
+			err = ErrTooComplex
+			return "", false
+		}
+		return o.text, true
+	})
+	switch {
+	case err != nil:
+		return err
+	case bad:
+		e.state = entityBad
+		return nil
+	case strings.IndexByte(out, '<') >= 0:
+		e.state = entityMarkup
+	case len(out) > maxEntityValue:
+		return ErrTooComplex
+	default:
+		e.state = entityText
+	}
+	if len(out) > maxMarkupValue {
+		return ErrTooComplex
+	}
+	e.text = out
 	return nil
+}
+
+// replaceRefs replaces the references &name; of s for which ref has a text.
+func replaceRefs(s string, ref func(name string) (string, bool)) string {
+	var b strings.Builder
+	for {
+		i := strings.IndexByte(s, '&')
+		if i < 0 {
+			break
+		}
+		b.WriteString(s[:i])
+		s = s[i:]
+		if j := strings.IndexByte(s, ';'); j > 0 {
+			if t, ok := ref(s[1:j]); ok {
+				b.WriteString(t)
+				s = s[j+1:]
+				continue
+			}
+		}
+		b.WriteByte('&')
+		s = s[1:]
+	}
+	if b.Len() == 0 {
+		return s
+	}
+	b.WriteString(s)
+	return b.String()
+}
+
+// charRef returns the character of a character reference: #65 or #x41.
+func charRef(name string) (string, bool) {
+	digits, ok := strings.CutPrefix(name, "#")
+	if !ok {
+		return "", false
+	}
+	base := 10
+	if hex, ok := strings.CutPrefix(digits, "x"); ok {
+		digits, base = hex, 16
+	}
+	n, err := strconv.ParseUint(digits, base, 32)
+	if err != nil || n == 0 || n > unicode.MaxRune || n >= 0xd800 && n < 0xe000 {
+		return "", false
+	}
+	return string(rune(n)), true
+}
+
+// decodeRefs decodes the character references and XML's predefined entities
+// of the text of an entity, which encoding/xml inserts as it is.
+func decodeRefs(s string) string {
+	return replaceRefs(s, func(name string) (string, bool) {
+		switch name {
+		case "lt":
+			return "<", true
+		case "gt":
+			return ">", true
+		case "amp":
+			return "&", true
+		case "quot":
+			return `"`, true
+		case "apos":
+			return "'", true
+		}
+		return charRef(name)
+	})
 }
 
 // entityDecls yields the names and values of the internal general entities
@@ -301,76 +465,12 @@ func entityDecls(s string) iter.Seq2[string, string] {
 	}
 }
 
-// subsetEnd returns the index of the bracket that closes the internal DTD
-// subset that starts at data[i], and the index after the DOCTYPE's >,
-// which white space may precede; -1 when it is not closed. Brackets in
-// quoted values and comments do not close it.
-func subsetEnd(data []byte, i int) (bracket, end int) {
-	for i < len(data) {
-		switch ch := data[i]; {
-		case ch == '"' || ch == '\'':
-			j := bytes.IndexByte(data[i+1:], ch)
-			if j < 0 {
-				return -1, -1
-			}
-			i += 1 + j
-		case bytes.HasPrefix(data[i:], []byte("<!--")):
-			j := bytes.Index(data[i+4:], []byte("-->"))
-			if j < 0 {
-				return -1, -1
-			}
-			i += 4 + j + 2
-		case ch == ']':
-			j := i + 1
-			for j < len(data) && strings.IndexByte(" \t\r\n", data[j]) >= 0 {
-				j++
-			}
-			if j < len(data) && data[j] == '>' {
-				return i, j + 1
-			}
-		}
-		i++
-	}
-	return -1, -1
-}
-
-// expandMarkupEntities replaces the references to the general entities of
-// the internal DTD subset whose replacement text holds markup (elements,
-// as in <!ENTITY Rect "<rect .../>">) with that text, in the document
-// after the DOCTYPE: encoding/xml expands entities only as character
-// data. A replacement text is not scanned again, so expansion cannot
-// recurse; the bytes it adds are bounded by maxMarkupBytes.
-func expandMarkupEntities(data []byte) ([]byte, error) {
-	i := bytes.Index(data, []byte("<!DOCTYPE"))
-	if i < 0 {
-		return data, nil
-	}
-	open := bytes.IndexByte(data[i:], '[')
-	gt := bytes.IndexByte(data[i:], '>')
-	if open < 0 || (gt >= 0 && gt < open) {
-		return data, nil // no internal subset
-	}
-	bracket, end := subsetEnd(data, i+open+1)
-	if end < 0 {
-		return data, nil
-	}
-	var names, values []string
-	for name, value := range entityDecls(string(data[i+open+1 : bracket])) {
-		if strings.IndexByte(value, '<') < 0 || slices.Contains(names, name) {
-			continue
-		}
-		if len(value) > maxMarkupValue || len(names) >= maxEntities {
-			return nil, ErrTooComplex
-		}
-		names, values = append(names, name), append(values, value)
-	}
-	if len(names) == 0 {
-		return data, nil
-	}
+// expandMarkup replaces in data the references to the entities of es that
+// hold markup. The bytes it adds are bounded by maxMarkupBytes.
+func expandMarkup(data []byte, es map[string]*entity) ([]byte, error) {
 	out := make([]byte, 0, len(data))
-	out = append(out, data[:end]...)
 	added := 0
-	for rest := data[end:]; ; {
+	for rest := data; ; {
 		k := bytes.IndexByte(rest, '&')
 		if k < 0 {
 			out = append(out, rest...)
@@ -379,19 +479,19 @@ func expandMarkupEntities(data []byte) ([]byte, error) {
 		out = append(out, rest[:k]...)
 		rest = rest[k:]
 		semi := bytes.IndexByte(rest[:min(len(rest), 256)], ';') // names are short
-		n := -1
+		var e *entity
 		if semi > 1 {
-			n = slices.Index(names, string(rest[1:semi]))
+			e = es[string(rest[1:semi])]
 		}
-		if n < 0 {
+		if e == nil || e.state != entityMarkup {
 			out = append(out, '&')
 			rest = rest[1:]
 			continue
 		}
-		if added += len(values[n]); added > maxMarkupBytes {
+		if added += len(e.text); added > maxMarkupBytes {
 			return nil, ErrTooComplex
 		}
-		out = append(out, values[n]...)
+		out = append(out, e.text...)
 		rest = rest[semi+1:]
 	}
 	return out, nil

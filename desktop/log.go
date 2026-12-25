@@ -69,7 +69,7 @@ var logging struct {
 func Logger() *slog.Logger {
 	logging.once.Do(initLogging)
 	if lazyTee {
-		core.SetLogTee(logTela)
+		teeLog()
 	}
 	return logging.logger
 }
@@ -113,6 +113,11 @@ func logFilePath() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, AppID()+".log"), nil
+}
+
+// teeLog sends Tela's own messages to logTela too.
+func teeLog() {
+	core.SetLogTee(func(level core.LogLevel, msg string) { logTela(slog.Level(level), msg) })
 }
 
 // logTela writes a message of Tela's own to the log file, not to the

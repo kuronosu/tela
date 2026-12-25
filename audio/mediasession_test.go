@@ -2,7 +2,10 @@ package audio_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
+	"fmt"
+	"io"
 	"os"
 	"slices"
 	"testing"
@@ -59,10 +62,9 @@ func session(t testing.TB, src audio.Source, spec audio.MediaSession, opts ...te
 	r := &radio{}
 	hook := func() tela.Node {
 		s := spec
-		s.Player = r.Player
 		s.OnNext = func() { r.nexts++ }
 		s.OnPrevious = func() { r.prevs++ }
-		audio.UseMediaSession(s)
+		audio.UseMediaSession(r.Player, s)
 		return nil
 	}
 	inner := func() tela.Node {
@@ -238,6 +240,65 @@ func TestMediaSessionActions(t *testing.T) {
 	}
 }
 
+func TestMediaSessionModes(t *testing.T) {
+	src := jingle(t)
+	app := telatest.Mount(t, tela.C(func() tela.Node {
+		shuffle, setShuffle := tela.UseState(false)
+		repeat, setRepeat := tela.UseState(audio.RepeatAll)
+		p := audio.UsePlayer(src, audio.Loop(repeat == audio.RepeatOne))
+		audio.UseMediaSession(p, audio.MediaSession{
+			Shuffle: shuffle, OnShuffle: setShuffle.Set,
+			Repeat: repeat, OnRepeat: setRepeat.Set,
+		})
+		return Div(Textf("shuffle %v, repeat %d", shuffle, repeat))
+	}))
+	m := app.MediaSession()
+	if m.Shuffle || m.Repeat != "all" || !slices.Contains(m.Actions, "setshuffle") || !slices.Contains(m.Actions, "setrepeat") {
+		t.Errorf("session %+v", m)
+	}
+	app.SetMediaShuffle(true)
+	app.SetMediaRepeat("one")
+	app.ExpectText("shuffle true, repeat 1")
+	if m := app.MediaSession(); !m.Shuffle || m.Repeat != "one" {
+		t.Errorf("after the user's: %+v", m)
+	}
+	app.SendMediaAction("play")
+	app.Advance(2*time.Minute + time.Second)
+	if m := app.MediaSession(); m.State != "playing" || m.Position > 2*time.Second {
+		t.Errorf("RepeatOne with Loop: %q at %v", m.State, m.Position)
+	}
+	app.SetMediaShuffle(false)
+	app.SetMediaRepeat("off")
+	app.ExpectText("shuffle false, repeat 0")
+
+	// Without the functions the system offers no control, and shows no mode.
+	r := session(t, src, audio.MediaSession{Shuffle: true, Repeat: audio.RepeatOne})
+	if m := r.app.MediaSession(); m.Shuffle || m.Repeat != "off" || slices.Contains(m.Actions, "setshuffle") || slices.Contains(m.Actions, "setrepeat") {
+		t.Errorf("session %+v", m)
+	}
+}
+
+// The session of a radio that is off stays, and its keys turn it on.
+func TestMediaSessionOfALive(t *testing.T) {
+	radio := live(func(_ context.Context, n int) (io.Reader, error) {
+		return bytes.NewReader(titled(t, fmt.Sprint("Song ", n))), nil
+	})
+	r := session(t, radio.Source, audio.MediaSession{})
+	r.Play()
+	r.app.Advance(500 * time.Millisecond)
+	r.app.SendMediaAction("pause")
+	r.app.Advance(time.Second)
+	if m := r.app.MediaSession(); m == nil || m.State != "paused" || m.Title != "Song 1" {
+		t.Errorf("off: %+v", m)
+	}
+	radio.expect(t, r.app, "off", 1, 1)
+	r.app.SendMediaAction("play")
+	r.app.Advance(500 * time.Millisecond)
+	if m := r.app.MediaSession(); m == nil || m.State != "playing" || m.Title != "Song 2" || m.Position != 500*time.Millisecond {
+		t.Errorf("on: %+v", m)
+	}
+}
+
 func TestMediaSessionFollowsThePlayer(t *testing.T) {
 	r := session(t, jingle(t), audio.MediaSession{})
 	// Whoever drives the player, the session follows: a seek of the app, the end.
@@ -258,7 +319,7 @@ func TestMediaSessionLoopJumps(t *testing.T) {
 	src := audio.Bytes(encoded(t, audio.WAV, mono, sine(10*time.Second, 440)))
 	app := telatest.Mount(t, tela.C(func() tela.Node {
 		p := audio.UsePlayer(src, audio.Loop(true), audio.Autoplay(true))
-		audio.UseMediaSession(audio.MediaSession{Player: p})
+		audio.UseMediaSession(p, audio.MediaSession{})
 		return Div(Text("loop"))
 	}))
 	app.Advance(9 * time.Second)
@@ -314,12 +375,12 @@ func TestMediaSessionOfTheLatestPlayer(t *testing.T) {
 		return Div(
 			tela.C(func() tela.Node {
 				a = audio.UsePlayer(audio.Bytes(tagged(encoded(t, audio.WAV, mono, sine(time.Minute, 440)), "A", "")))
-				audio.UseMediaSession(audio.MediaSession{Player: a})
+				audio.UseMediaSession(a, audio.MediaSession{})
 				return Div(Text("a"))
 			}),
 			If(on, tela.C(func() tela.Node {
 				b = audio.UsePlayer(audio.Bytes(tagged(encoded(t, audio.WAV, mono, sine(time.Minute, 330)), "B", "")))
-				audio.UseMediaSession(audio.MediaSession{Player: b})
+				audio.UseMediaSession(b, audio.MediaSession{})
 				return Div(Text("b"))
 			})))
 	}))
@@ -385,7 +446,7 @@ func TestMediaSessionCostsNothingWhilePlaying(t *testing.T) {
 		app := telatest.Mount(t, tela.C(func() tela.Node {
 			p := audio.UsePlayer(src, audio.Autoplay(true))
 			if session {
-				audio.UseMediaSession(audio.MediaSession{Player: p, OnNext: func() {}})
+				audio.UseMediaSession(p, audio.MediaSession{OnNext: func() {}})
 			}
 			return Div(TextFn(func() string { return clock(p.CurrentTime.Get()) }))
 		}))
@@ -421,7 +482,7 @@ func TestMediaSessionOfAWindowThatCloses(t *testing.T) {
 		p := audio.UsePlayer(src, audio.Autoplay(true))
 		controls := func() tela.Node {
 			tela.UseMount(func() func() { return p.Toggle })
-			audio.UseMediaSession(audio.MediaSession{Player: p})
+			audio.UseMediaSession(p, audio.MediaSession{})
 			return Div(Text("song"))
 		}
 		return Div(If(on, tela.Component(tela.Window{
@@ -436,5 +497,37 @@ func TestMediaSessionOfAWindowThatCloses(t *testing.T) {
 			t.Fatalf("time %d: the window is closed, and the session is %+v", i+1, m)
 		}
 		open.Set(true)
+	}
+}
+
+// A stream without data is paused for the system, whose clock would go on, and
+// the play/pause key pauses it.
+func TestMediaSessionWhileWaiting(t *testing.T) {
+	data := encoded(t, audio.WAV, mono, sine(4*time.Second, 440))
+	const second = 48000 * 3
+	pr, pw := io.Pipe()
+	defer pw.Close()
+	r := session(t, stream("slow", func(context.Context) (io.Reader, error) { return pr, nil }), audio.MediaSession{})
+	r.Play()
+	pw.Write(data[:second])
+	r.app.WaitFor("the stream plays", func() bool { return r.app.MediaSession().State == "playing" })
+	r.app.Advance(2 * time.Second)
+	r.app.WaitFor("the data ends", r.Waiting.Get)
+	m := r.app.MediaSession()
+	if m.State != "paused" || m.Position < 900*time.Millisecond || m.Position > time.Second {
+		t.Errorf("without data: %s at %v", m.State, m.Position)
+	}
+	at := m.Position
+	r.app.Advance(3 * time.Second)
+	if m := r.app.MediaSession(); m.Position != at {
+		t.Errorf("the time went on without data: %v after %v", m.Position, at)
+	}
+	pw.Write(data[second : 2*second])
+	r.app.WaitFor("it goes on", func() bool { return r.app.MediaSession().State == "playing" })
+	r.app.Advance(2 * time.Second)
+	r.app.WaitFor("the data ends again", r.Waiting.Get)
+	r.app.SendMediaAction("toggle")
+	if !r.Paused.Get() {
+		t.Error("the play/pause key does not pause a player that waits")
 	}
 }

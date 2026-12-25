@@ -40,13 +40,21 @@ type ariaNode struct {
 }
 
 // ariaChild is a child of an ariaNode: a node, or a string when node is
-// nil; src is the text node the string came from (the first of the texts
-// merged into it, 0 for the spaces between blocks and for a field's
-// value).
+// nil; src is the text node the string came from (0 for the spaces between
+// blocks and for a field's value), and runs, of a merged string, the texts
+// it was made of.
 type ariaChild struct {
 	node *ariaNode
 	text string
 	src  NodeID
+	runs []TextRun
+}
+
+// TextRun is one of the texts a text line joins: its text node (0 for the
+// space between blocks) and its text as the node holds it.
+type TextRun struct {
+	Node NodeID
+	Text string
 }
 
 // Snapshot returns the aria snapshot of the tree rooted at root: the YAML
@@ -67,12 +75,12 @@ func SnapshotIDs(root *Node) (string, []NodeID) {
 	return yaml, ids
 }
 
-// SnapshotTexts is [SnapshotIDs] with, for each line, the text node a
-// text line prints: the first of the texts it merges (a line joins the
-// texts that follow each other, "Count: " and "3" of one paragraph), 0
-// for the other lines. A text node has no line ID of its own, since the
-// line may stand for several, but a tool can act on the text it shows.
-func SnapshotTexts(root *Node) (yaml string, ids, texts []NodeID) {
+// SnapshotTexts is [SnapshotIDs] with, for each line, the texts a text
+// line prints, in order (a line joins the texts that follow each other,
+// "Count: " and "3" of one paragraph), nil for the other lines. A text
+// node has no line ID of its own, since the line may stand for several,
+// but a tool can act on the text it shows.
+func SnapshotTexts(root *Node) (yaml string, ids []NodeID, texts [][]TextRun) {
 	if root == nil {
 		return "", nil, nil
 	}
@@ -87,7 +95,7 @@ func SnapshotTexts(root *Node) (yaml string, ids, texts []NodeID) {
 	var r renderer
 	for _, c := range top.children {
 		if c.node == nil {
-			r.addText("- text: "+yamlEscapeValue(c.text), c.src)
+			r.addText("- text: "+yamlEscapeValue(c.text), c.runs)
 		} else {
 			r.render(c.node, 0)
 		}
@@ -152,24 +160,22 @@ func normalizeStrings(an *ariaNode) {
 	var out []ariaChild
 	var buf strings.Builder
 	pending := false
-	var src NodeID // the first text with something to show
+	var runs []TextRun
 	flush := func() {
 		if !pending {
 			return
 		}
 		if s := NormalizeWhiteSpace(buf.String()); s != "" {
-			out = append(out, ariaChild{text: s, src: src})
+			out = append(out, ariaChild{text: s, runs: runs})
 		}
 		buf.Reset()
-		pending, src = false, 0
+		pending, runs = false, nil
 	}
 	for _, c := range an.children {
 		if c.node == nil {
 			buf.WriteString(c.text)
 			pending = true
-			if src == 0 && NormalizeWhiteSpace(c.text) != "" {
-				src = c.src
-			}
+			runs = append(runs, TextRun{c.src, c.text})
 			continue
 		}
 		flush()
@@ -253,23 +259,23 @@ func key(an *ariaNode) string {
 }
 
 // renderer collects the lines of a snapshot, the node each one prints and
-// the text node of each text line.
+// the texts of each text line.
 type renderer struct {
 	lines []string
 	ids   []NodeID
-	texts []NodeID
+	texts [][]TextRun
 }
 
 func (r *renderer) add(line string, id NodeID) {
 	r.lines = append(r.lines, line)
 	r.ids = append(r.ids, id)
-	r.texts = append(r.texts, 0)
+	r.texts = append(r.texts, nil)
 }
 
-// addText adds a text line made from text node src.
-func (r *renderer) addText(line string, src NodeID) {
+// addText adds a text line made from the texts of runs.
+func (r *renderer) addText(line string, runs []TextRun) {
 	r.add(line, 0)
-	r.texts[len(r.texts)-1] = src
+	r.texts[len(r.texts)-1] = runs
 }
 
 // render appends the lines of role node an at depth (renderAriaTree's
@@ -292,7 +298,7 @@ func (r *renderer) render(an *ariaNode, depth int) {
 	}
 	for _, c := range an.children {
 		if c.node == nil {
-			r.addText(indent+"  - text: "+yamlEscapeValue(c.text), c.src)
+			r.addText(indent+"  - text: "+yamlEscapeValue(c.text), c.runs)
 		} else {
 			r.render(c.node, depth+1)
 		}

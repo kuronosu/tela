@@ -110,7 +110,7 @@ const (
 
 // Action is a set of actions a node supports (ARCHITECTURE section 16).
 // Package core runs each one (ClickNode, FocusNode, IncrementNode...).
-type Action uint16
+type Action uint32
 
 const (
 	// ActionClick: a click does something (a button, a link, an element
@@ -126,9 +126,9 @@ const (
 	// ActionSetValue: an editable text field (telatest's Fill).
 	ActionSetValue
 	// ActionIncrement and ActionDecrement: a range widget the user moves
-	// with the arrow keys (slider, spinbutton, scrollbar) that is
-	// focusable and neither disabled nor read-only. Core synthesizes the
-	// arrow key presses, as Chromium does for ARIA range widgets.
+	// with the arrow keys (slider, spinbutton, scrollbar) that is neither
+	// disabled nor read-only. Core sends it the arrow keys, without the
+	// focus, as Chromium does for ARIA range widgets.
 	ActionIncrement
 	ActionDecrement
 	// ActionExpand and ActionCollapse: an element with AriaExpanded that is
@@ -147,6 +147,25 @@ const (
 	// only steps (core.OnSetNumber, which the sliders of package aria have;
 	// a text field with the role spinbutton).
 	ActionSetNumber
+	// ActionCut, ActionCopy, ActionPaste, ActionDelete and ActionSelectAll:
+	// a text field with a Selection does what the keys do (EditTextNode); a
+	// read-only one has only copy and select all, a password neither cut nor
+	// copy. The root has ActionCopy, of the text selected outside fields, and
+	// a list whose items can all be selected ActionSelectAll.
+	ActionCut
+	ActionCopy
+	ActionPaste
+	ActionDelete
+	ActionSelectAll
+	// ActionSelect: an item that can be selected without activating it
+	// (core.OnSelectItems, which the lists of package aria have): it becomes
+	// the only one selected. ActionAddToSelection and
+	// ActionRemoveFromSelection leave the others as they are.
+	ActionSelect
+	ActionAddToSelection
+	ActionRemoveFromSelection
+	// ActionClearSelection: a list that may have nothing selected.
+	ActionClearSelection
 )
 
 // TextSelection is the caret and selection of a text field, as offsets in
@@ -166,11 +185,6 @@ type Range struct {
 	Now, Min, Max          float64
 	HasNow, HasMin, HasMax bool
 }
-
-// Scroll is how far a container is scrolled, in logical pixels from the left
-// and the top of its content, and the farthest it goes: 0 on an axis that the
-// user cannot scroll.
-type Scroll struct{ X, Y, MaxX, MaxY float32 }
 
 // Node is a semantics node. A tree is built by package core and must not be
 // modified by its consumers: core may hand out the same tree again while
@@ -218,13 +232,17 @@ type Node struct {
 	// its own AriaSetSize, which sizes its items. Aria snapshots do not
 	// print them.
 	PosInSet, SetSize int
+	// AriaPosInSet and AriaSetSize are the props alone, 0 when unset
+	// (NumberSet).
+	AriaPosInSet, AriaSetSize int
 	// RowCount and RowIndex are the AriaRowCount of a table, grid or
 	// treegrid (-1: unknown) and the AriaRowIndex of a row (from 1); 0 when
 	// unset. Aria snapshots do not print them.
 	RowCount, RowIndex int
-	// Scroll is how far a StateScrollable element is scrolled. Aria snapshots
-	// do not print it.
-	Scroll Scroll
+	// ColCount, ColIndex, RowSpan and ColSpan are the same of the columns,
+	// and how many rows and columns a cell covers (core.AriaColCount and the
+	// props after it); 0 when unset.
+	ColCount, ColIndex, RowSpan, ColSpan int
 	// Checked, Pressed, Selected and Expanded are the ARIA states set by
 	// the props of the same names.
 	Checked, Pressed, Selected, Expanded Toggle
@@ -259,6 +277,9 @@ type Node struct {
 	// KeyShortcuts is AriaKeyShortcuts: the keys that activate or focus
 	// the element, in ARIA's syntax ("Control+S Meta+S"); "" for none.
 	KeyShortcuts string
+	// AutomationID is the element's ID, "" for one that UseID made. Aria
+	// snapshots do not print it.
+	AutomationID string
 	// Placeholder is the Placeholder of a text field (Input, Textarea).
 	Placeholder string
 	// Selection is the caret and selection of a text field (Input,
@@ -301,12 +322,24 @@ type Node struct {
 	// boundaries separate words when texts are concatenated (names,
 	// snapshots).
 	Inline bool
+	// Key tells the element from its siblings in the code: its key or its
+	// place, with those of the components around it, the same in every run
+	// (core's semKey). Empty but in the builds of tela dev (tag teladev).
+	Key string
+	// Scroll is where a StateScrollable element (or the root) is scrolled
+	// to, zero for any other node. Aria snapshots do not print it.
+	Scroll platform.AccessScroll
 	// Bounds is the border box in window coordinates (logical pixels),
 	// with transforms and scroll offsets applied: the bounding rectangle
 	// of the transformed box. For an inline element or a text, it bounds
 	// its text on screen; for an element without a box of its own
 	// (display: contents), its children. Zero for hidden nodes.
-	Bounds   gfx.Rect
+	Bounds gfx.Rect
+	// Scroller and Origin are set only in the tree that core makes for the
+	// accessibility bridges, where Bounds and Layout are measured from the
+	// content of a scroll container: platform.AccessNode has what they are.
+	Scroller NodeID
+	Origin   gfx.Point
 	Children []*Node
 }
 

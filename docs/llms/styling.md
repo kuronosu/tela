@@ -10,7 +10,7 @@ Classes are Tailwind CSS v4's. How they apply (order, `Style` props, no cascade,
 - State: `hover:` `active:` `focus:` `focus-visible:` `focus-within:` `disabled:` `enabled:` `checked:`, text fields `placeholder:` `invalid:` `read-only:` `placeholder-shown:` `selection:`.
 - ARIA: `aria-checked:` `aria-selected:` `aria-expanded:` `aria-pressed:` `aria-invalid:` `aria-disabled:` `aria-busy:` `aria-hidden:` `aria-required:` `aria-readonly:` (they match the element's own `h.Aria...(true)` prop), `aria-[current=page]:` (also `step`, `location`, `date`, `time`, `true`; there is no bare `aria-current:`), `aria-[sort=ascending|descending|other|none]:`.
 - Structure: `first:` `last:` `only:` `odd:` `even:` (the place among the element's own siblings: don't wrap items in a keyed `Div` just for the key, use `Key(...)` or `tela.WithKey`, which add no element); `group` + `group-hover:`/`group-focus-within:`/`group-aria-*:` on descendants; `peer` + `peer-checked:`/`peer-invalid:`... on following siblings (no named groups).
-- Environment: `dark:`, `sm:` `md:` `lg:` `xl:` `2xl:` (window at least 640/768/1024/1280/1536 px), `max-md:` ..., `min-[600px]:`, `max-[40rem]:`, `motion-reduce:`, `motion-safe:`, `contrast-more:` (the system asks for high contrast), `print:` (laid out on pages by `tela.ExportPDF` or `desktop.Print`, recipe windows), `rtl:`/`ltr:`, `starting:` (entrance: the style a newly shown element transitions from, CSS `@starting-style`).
+- Environment: `dark:`, `sm:` `md:` `lg:` `xl:` `2xl:` (window at least 640/768/1024/1280/1536 px), `max-md:` ..., `min-[600px]:`, `max-[40rem]:`, `motion-reduce:`, `motion-safe:`, `contrast-more:` (the system asks for high contrast), `pointer-coarse:` / `pointer-fine:` (a finger or a mouse first: larger targets go by it, `size-6 pointer-coarse:size-10`, not by `md:`; `tela.UseCoarsePointer()` in code) and `any-pointer-coarse:` / `any-pointer-fine:`, `print:` (laid out on pages by `tela.ExportPDF` or `desktop.Print`, recipe windows), `rtl:`/`ltr:`, `starting:` (entrance: the style a newly shown element transitions from, CSS `@starting-style`).
 
 ```go
 func NavLink(label string, current bool, onClick func()) tela.Node {
@@ -38,7 +38,7 @@ func Responsive() tela.Node {
 }
 ```
 
-**Theme tokens**, all of them: `background`, `foreground`, `card`, `card-foreground`, `popover`, `popover-foreground`, `primary`, `primary-foreground`, `secondary`, `secondary-foreground`, `muted`, `muted-foreground`, `accent`, `accent-foreground`, `destructive`, `border`, `input`, `ring`, `chart-1`..`chart-5`. Every color utility takes them (also `from-`, `fill-`, `stroke-`, `shadow-`), with opacity (`ring-ring/50`). Give the window `RootClass: "bg-background text-foreground"`.
+**Theme tokens**, all of them: `background`, `foreground`, `card`, `card-foreground`, `popover`, `popover-foreground`, `primary`, `primary-foreground`, `secondary`, `secondary-foreground`, `muted`, `muted-foreground`, `accent`, `accent-foreground`, `destructive`, `border`, `input`, `ring`, `chart-1`..`chart-5`. Every color utility takes them (also `from-`, `fill-`, `stroke-`, `shadow-`), with opacity (`ring-ring/50`). Give the window `RootClass: "bg-background text-foreground"`, or wrap the app in `kit.App`, which adds it and `kit.Theme()`.
 
 `kit.Theme()` is shadcn's neutral theme with its 10 px radius (`rounded-lg` = 10 px, `rounded-md` 8, `rounded-xl` 14); `tela.DefaultTheme()` has the same colors with Tailwind's radius scale. Change colors, add your own tokens, alias class combinations:
 
@@ -52,14 +52,14 @@ var brandTheme = func() tela.Theme {
 	return t
 }()
 
-var BrandApp = tela.App{
-	Title: "Notes", Theme: &brandTheme, RootClass: "bg-background text-foreground",
+var BrandApp = kit.App(tela.App{
+	Title: "Notes", Theme: &brandTheme,
 	ClassAliases: map[string]string{
 		"text-muted": "text-sm text-muted-foreground",
 		"eyebrow":    "text-xs font-semibold tracking-wide text-brand uppercase",
 	},
 	Root: P(Class("eyebrow"), Text("Notes")),
-}
+})
 ```
 
 Colors in Go: `tela.Hex("#4f46e5")`, `tela.RGB`, `tela.RGBA(r, g, b, a)`, `tela.OKLCH(l, c, h)`, `tela.UseTheme().Color("primary")`. `h.Scheme(tela.Dark)` gives a subtree its own scheme (a dark sidebar in a light app). `tela.SetColorScheme(tela.Dark)` switches the app's scheme at run time, and `tela.SetTheme(t)` its theme: an accent picker copies `kit.Theme()`, sets `t.Colors["primary"]` (and `ring`) and calls `tela.SetTheme(t)`, so every `bg-primary` follows.
