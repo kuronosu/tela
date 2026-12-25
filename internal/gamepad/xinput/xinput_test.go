@@ -312,3 +312,23 @@ func TestPollAllocates(t *testing.T) {
 		t.Errorf("a poll allocates %g times", n)
 	}
 }
+
+// What is held when the driver becomes active is told before SetActive returns,
+// so that gamepad.Pads does not take it for a press.
+func TestHeldBefore(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fake{}
+		f.hold(0, 0x1000)
+		d := newDriver(f, f)
+		d.SetActive(true)
+		f.mu.Lock()
+		got := slices.Clone(f.log)
+		f.mu.Unlock()
+		if want := []string{"1 is Xbox controller", "1 has 1 0"}; !slices.Equal(got, want) {
+			t.Errorf("SetActive returned after %q, want %q", got, want)
+		}
+		d.SetActive(true) // does not wait: nothing to look at
+		d.SetActive(false)
+		d.Close()
+	})
+}

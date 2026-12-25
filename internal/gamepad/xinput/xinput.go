@@ -115,6 +115,7 @@ type driver struct {
 	active bool
 	closed bool
 	orders [slots]order
+	ready  chan struct{} // closed when run has read the pads, for SetActive
 
 	// run's.
 	on     bool // it follows the pads
@@ -146,12 +147,20 @@ func newDriver(sys system, sink gamepad.Sink) *driver {
 	return d
 }
 
-// SetActive implements gamepad.Driver.
+// SetActive implements gamepad.Driver. It waits for the first look at the pads,
+// a few calls to the system, which tells what was held from before.
 func (d *driver) SetActive(active bool) {
+	var ready chan struct{}
 	d.mu.Lock()
-	d.active = active
+	if active && !d.active {
+		ready = make(chan struct{})
+	}
+	d.active, d.ready = active, ready
 	d.mu.Unlock()
 	d.signal()
+	if ready != nil {
+		<-ready
+	}
 }
 
 // Rumble implements gamepad.Driver.
@@ -186,8 +195,8 @@ func (d *driver) run() {
 	defer timer.Stop()
 	for {
 		d.mu.Lock()
-		active, closed, orders := d.active, d.closed, d.orders
-		d.orders = [slots]order{}
+		active, closed, orders, ready := d.active, d.closed, d.orders, d.ready
+		d.orders, d.ready = [slots]order{}, nil
 		d.mu.Unlock()
 		if closed {
 			for i := range d.pads {
@@ -198,6 +207,9 @@ func (d *driver) run() {
 		now := time.Now()
 		if active {
 			d.follow(now)
+		}
+		if ready != nil {
+			close(ready)
 		}
 		d.on = active
 		d.rumble(now, &orders)
