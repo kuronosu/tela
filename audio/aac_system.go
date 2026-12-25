@@ -1,4 +1,4 @@
-//go:build js || windows || darwin
+//go:build js || windows || darwin || linux
 
 package audio
 
