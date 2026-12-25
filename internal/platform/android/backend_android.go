@@ -18,7 +18,7 @@ type Backend struct {
 	start   time.Time
 	win     *Window
 	refresh time.Duration
-	dark    bool
+	look    platform.SystemSettings
 	handler platform.Handler
 	clip    clipboard
 	text    textSync      // text_android.go
@@ -32,6 +32,7 @@ type Backend struct {
 	// the last press.
 	back     int
 	backUsed bool
+	pressed  platform.PointerEvent // the last press of a finger
 
 	// The surface of the Activity, which may come before the window.
 	shown   bool
@@ -50,7 +51,7 @@ var _ platform.Backend = (*Backend)(nil)
 func New() (platform.Backend, error) {
 	b := &Backend{start: time.Now()}
 	host.mu.Lock()
-	b.dark = host.dark
+	b.look = host.look
 	host.mu.Unlock()
 	b.clip.b = b
 	b.loop = loop.New(loop.Options[*Window]{
@@ -76,7 +77,7 @@ func (b *Backend) Quit() { b.loop.Quit() }
 
 // Settings: see platform.Backend.
 func (b *Backend) Settings() platform.SystemSettings {
-	return platform.SystemSettings{DarkMode: b.dark, LightMode: !b.dark}
+	return b.look
 }
 
 // Clipboard: see platform.Backend.
@@ -166,10 +167,10 @@ func (b *Backend) window() *Window {
 	return b.win
 }
 
-func (b *Backend) setDark(dark bool) {
-	if b.dark != dark {
-		b.dark = dark
-		b.loop.Enqueue(nil, platform.SettingsEvent{Settings: b.Settings()})
+func (b *Backend) setLook(look platform.SystemSettings) {
+	if b.look != look {
+		b.look = look
+		b.loop.Enqueue(nil, platform.SettingsEvent{Settings: look})
 	}
 }
 
@@ -267,7 +268,10 @@ func (b *Backend) touch(a platform.PointerAction, id int32, x, y float32, at tim
 		e.Button = platform.ButtonPrimary
 	}
 	b.loop.QueuePointer(w, e)
-	if a == platform.PointerUp {
+	const slop = 18 // of a tap: a scroll leaves the keyboard as it is
+	if a == platform.PointerDown {
+		b.pressed = e
+	} else if d := b.pressed; a == platform.PointerUp && d.ID == e.ID && max(d.Pos.X-e.Pos.X, e.Pos.X-d.Pos.X, d.Pos.Y-e.Pos.Y, e.Pos.Y-d.Pos.Y) <= slop {
 		// A tap on a field that has the focus already brings back a keyboard
 		// the user put away.
 		b.loop.Post(func() {

@@ -5,6 +5,7 @@ package android
 import "C"
 
 import (
+	"math"
 	"runtime"
 	"sync"
 	"time"
@@ -35,6 +36,7 @@ const (
 	flagAwake                  // take whether the screen stays on
 	flagRequest                // take the requests: a link, a sheet to share
 	flagNetwork                // tell whether there is a network, from now on
+	flagMenu                   // take the edit menu
 )
 
 // hostState is what the Activity and the backend share. An Activity can come
@@ -48,13 +50,14 @@ type hostState struct {
 	mu     sync.Mutex
 	work   []func(*Backend)
 	flags  int32
-	dark   bool
+	look   platform.SystemSettings
 	field  int32      // see Shim.field
 	update textUpdate // the last one for the copy of the text field
 	taken  int32      // the number of the last one it took
 	clip   []uint16   // the text for the clipboard
 	awake  bool       // the screen stays on
 	wants  [][]uint16 // the requests (request in desktop.go)
+	menu   [5]int32   // the edit menu: its platform.EditItems, 0 for none, and its area in pixels
 	bars   [2]int32   // ARGB, what is under the bars at the top and at the bottom; 0 before the first frame
 
 	surface surfaceState
@@ -129,10 +132,23 @@ func (h *hostState) ask(set, clear int32) {
 // Android's main thread calls the functions below. env and class are JNI's,
 // and only the surface needs them.
 
+// What look has in Shim.start. Keep in step with Shim.java.
+const (
+	lookDark     = 1 << iota
+	lookStill    // no animations
+	lookContrast // high
+)
+
+// Java_dev_telaui_Shim_start has the settings of the system, and again when
+// they change: its look and the size of its texts.
+//
 //export Java_dev_telaui_Shim_start
-func Java_dev_telaui_Shim_start(env, class unsafe.Pointer, dark int32) int32 {
+func Java_dev_telaui_Shim_start(env, class unsafe.Pointer, look int32, textScale float32) int32 {
+	dark := look&lookDark != 0
+	s := platform.SystemSettings{DarkMode: dark, LightMode: !dark, ReducedMotion: look&lookStill != 0,
+		HighContrast: look&lookContrast != 0, TextScale: min(max(math.Round(float64(textScale)*1000)/1000, 0), platform.MaxTextScale)}
 	host.mu.Lock()
-	host.dark = dark != 0
+	host.look = s
 	host.mu.Unlock()
 	host.once.Do(func() {
 		go func() {
@@ -141,7 +157,7 @@ func Java_dev_telaui_Shim_start(env, class unsafe.Pointer, dark int32) int32 {
 			host.ask(flagFinish, 0)
 		}()
 	})
-	host.post(func(b *Backend) { b.setDark(dark != 0) })
+	host.post(func(b *Backend) { b.setLook(s) })
 	return int32(host.fd)
 }
 
@@ -164,6 +180,24 @@ func Java_dev_telaui_Shim_barColor(env, class unsafe.Pointer, bottom int32) int3
 	host.mu.Lock()
 	defer host.mu.Unlock()
 	return host.bars[bottom&1]
+}
+
+// Java_dev_telaui_Shim_menu is a number of the edit menu: the commands, then
+// the left, the top, the right and the bottom of what it is for.
+//
+//export Java_dev_telaui_Shim_menu
+func Java_dev_telaui_Shim_menu(env, class unsafe.Pointer, what int32) int32 {
+	host.mu.Lock()
+	defer host.mu.Unlock()
+	return host.menu[min(max(what, 0), 4)]
+}
+
+// Java_dev_telaui_Shim_menuChosen has a platform.EditItems, or 0 when the menu
+// went away by itself.
+//
+//export Java_dev_telaui_Shim_menuChosen
+func Java_dev_telaui_Shim_menuChosen(env, class unsafe.Pointer, item int32) {
+	host.post(func(b *Backend) { b.menuChosen(platform.EditItems(item)) })
 }
 
 // Java_dev_telaui_Shim_insets has what the system's bars and the cutout

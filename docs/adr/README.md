@@ -388,3 +388,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [385](385-safe-area.md) | 2026-12-24 | The window of a phone is the whole screen: `Metrics.Safe` and `Keyboard`, content in the safe area, backgrounds under the bars, `App.EdgeToEdge`, `pt-safe` | proposed; amends 382, extends 238 |
 | [386](386-audio-on-phones.md) | 2026-12-24 | Audio on iOS (RemoteIO) and Android (AAudio): the Mac's engine, and who has the phone's sound | proposed; extends 338, 382 |
 | [387](387-system-codecs-on-phones.md) | 2026-12-24 | H.264, HEVC and AAC on iOS (VideoToolbox, AudioConverter) and Android (AMediaCodec), VP9 and AV1 of the chip | proposed; extends 367, 369, 382 |
+| [388](388-touch-text-selection.md) | 2026-12-24 | A finger selects and edits text: long press, handles, the edit menu (`platform.EditMenuer`, the system's on iOS and Android), the focus of a touch at its release | proposed; extends 271, 382 |

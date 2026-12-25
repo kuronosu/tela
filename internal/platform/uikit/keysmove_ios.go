@@ -48,7 +48,7 @@ func (b *Backend) moveKeys(top, seconds float64, curve int) {
 		send(k.view, "setFrame:", cgRect{Y: k.from, W: 1, H: 1})
 		send(view, "setAnimationsEnabled:", true)
 	}
-	if k.on = seconds > 0 && !b.calm && b.shown && b.link != 0; !k.on {
+	if k.on = seconds > 0 && !b.look.ReducedMotion && b.shown && b.link != 0; !k.on {
 		b.setKeys(top)
 		return
 	}

@@ -30,10 +30,9 @@ type Backend struct {
 	win     *Window
 	clip    clipboard
 	refresh time.Duration
-	dark    bool
-	calm    bool
-	barred  bool // the window told the color it has under the status bar
-	light   bool // which is light
+	look    platform.SystemSettings // what readSettings found
+	barred  bool                    // the window told the color it has under the status bar
+	light   bool                    // which is light
 
 	queued  atomic.Bool // a pump waits in the main queue
 	pumping bool
@@ -63,6 +62,8 @@ type Backend struct {
 	held   keyboard.Held
 	repeat repeating
 
+	menu editMenu // editmenu_ios.go
+
 	touches map[objc.ID]platform.PointerID
 	lastID  platform.PointerID
 
@@ -89,7 +90,7 @@ func New() (platform.Backend, error) {
 	}
 	b := &Backend{start: time.Now(), touches: map[objc.ID]platform.PointerID{}}
 	b.uptime = objc.Send[float64](send(class("NSProcessInfo"), "processInfo"), sel("systemUptime"))
-	b.calm = reduceMotion()
+	b.look = platform.SystemSettings{LightMode: true, ReducedMotion: reduceMotion(), HighContrast: darkerColors()}
 	b.clip.b = b
 	b.pumpFn = purego.NewCallback(func(uintptr) { b.queued.Store(false); b.pump() })
 	b.loop = loop.New(loop.Options[*Window]{
@@ -119,7 +120,7 @@ func (b *Backend) Quit() { b.loop.Quit() }
 
 // Settings: see platform.Backend.
 func (b *Backend) Settings() platform.SystemSettings {
-	return platform.SystemSettings{DarkMode: b.dark, LightMode: !b.dark, ReducedMotion: b.calm}
+	return b.look
 }
 
 // Clipboard: see platform.Backend.
@@ -225,6 +226,7 @@ func (b *Backend) pump() {
 		b.signal()
 	}
 	b.syncText()
+	b.syncMenu()
 }
 
 // pace asks for the display's next frame.
@@ -284,23 +286,40 @@ func (b *Backend) launched() {
 
 	send(send(class("NSNotificationCenter"), "defaultCenter"), "addObserver:selector:name:object:", b.controller,
 		sel("telaKeyboard:"), nsString("UIKeyboardWillChangeFrameNotification"), objc.ID(0))
+	for _, name := range []string{"UIContentSizeCategoryDidChangeNotification",
+		"UIAccessibilityReduceMotionStatusDidChangeNotification", "UIAccessibilityDarkerSystemColorsStatusDidChangeNotification"} {
+		if name := constant(name); name != 0 {
+			send(send(class("NSNotificationCenter"), "defaultCenter"), "addObserver:selector:name:object:", b.controller,
+				sel("telaSettings:"), name, objc.ID(0))
+		}
+	}
 
 	b.shown = true
 	send(b.window, "setRootViewController:", b.controller)
 	send(b.window, "makeKeyAndVisible")
 	send(b.controller, "becomeFirstResponder")
-	b.readDark()
+	b.readSettings()
 	b.pump()
 }
 
-func (b *Backend) readDark() {
+func (b *Backend) readSettings() {
 	const dark = 2 // UIUserInterfaceStyleDark
 	is := objc.Send[int](send(b.window, "traitCollection"), sel("userInterfaceStyle")) == dark
-	if is != b.dark {
-		b.dark = is
-		b.loop.Enqueue(nil, platform.SettingsEvent{Settings: b.Settings()})
+	look := platform.SystemSettings{DarkMode: is, LightMode: !is, ReducedMotion: reduceMotion(), HighContrast: darkerColors(), TextScale: textScale()}
+	if look != b.look {
+		b.look = look
+		b.loop.Enqueue(nil, platform.SettingsEvent{Settings: look})
 		b.signal()
 	}
+}
+
+// textScale is the size of a body text over the one it has by default: 17
+// points, and from 14 to 23 with the slider of Settings, or to 53 with the
+// larger sizes of Accessibility (the tables of Apple's typography guidelines).
+func textScale() float64 {
+	const body = 17
+	font := send(class("UIFont"), "preferredFontForTextStyle:", constant("UIFontTextStyleBody"))
+	return min(objc.Send[float64](font, sel("pointSize"))/body, platform.MaxTextScale)
 }
 
 // SetBarColors: see platform.BarColorer. The home indicator takes its color
@@ -381,7 +400,7 @@ func (b *Backend) place() {
 func (b *Backend) setShown(shown bool) {
 	b.shown = shown
 	if shown {
-		b.calm = reduceMotion()
+		b.readSettings()
 	}
 	if w := b.open(); w != nil && b.metrics.Scale != 0 {
 		w.suspendLayer(!shown)

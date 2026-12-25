@@ -34,11 +34,10 @@ import (
 // without a drag puts the caret at the release point (Chromium's
 // HandleMouseReleaseEvent).
 //
-// Touch presses do not drag a selection: no backend reports touch
-// pointers yet (Win32 and X11 deliver touches as an emulated mouse, which
-// drags as a mouse does), and Window.StartDrag needs a held pointer
-// button. With touch input, a long press on the selection should start
-// the drag, as on Chromium for Android (ADR-265).
+// Touch presses do not drag a selection: a long press selects a word there
+// too (touchsel.go), where Chromium for Android starts the drag (ADR-265).
+// Win32 and X11 deliver touches as an emulated mouse, which drags as a
+// mouse does.
 //
 // # Where the text goes
 //

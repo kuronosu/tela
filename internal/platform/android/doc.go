@@ -38,8 +38,12 @@
 // (desktop_android.go, Services.java). net's resolver asks the system for the
 // names of hosts, in every package of the app (dns_android.go).
 //
+// The app draws the handles of a selection, and the system its floating toolbar
+// (editmenu_android.go, ADR-388). The settings are the scheme, the text size,
+// whether there are animations and, from Android 14, high contrast.
+//
 // What is missing: sound in the background and the media session,
 // accessibility, the other services of package desktop (file dialogs,
 // notifications, secrets, the location), passwords that the system fills in,
-// handles and a menu for the selection, and images in the clipboard.
+// the accent color, the magnifier of a selection, and images in the clipboard.
 package android

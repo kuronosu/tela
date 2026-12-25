@@ -5,16 +5,19 @@ final class Shim {
     static final int FRAME = 1, SHOW_KEYS = 2, HIDE_KEYS = 4, TEXT = 8, FINISH = 16, WRITE_CLIP = 32,
             READ_CLIP = 64, CLIP_TYPES = 128, BARS = 256, LEAVE = 512,
             FOCUS = 1024, UNFOCUS = 2048, MICROPHONE = 4096,
-            AWAKE = 8192, REQUEST = 16384, NETWORK = 32768;
+            AWAKE = 8192, REQUEST = 16384, NETWORK = 32768, MENU = 65536;
     static final int UPDATE_LENGTH = 0, UPDATE_ANCHOR = 1, UPDATE_CURSOR = 2, UPDATE_MARK_START = 3,
             UPDATE_MARK_END = 4, UPDATE_RESTART = 5;
+    static final int DARK = 1, STILL = 2, CONTRAST = 4;
     static final int CLIP_NOTHING = 0, CLIP_OWN = 1, CLIP_TEXT = 2, CLIP_HAS_TEXT = 3;
 
     private Shim() {}
 
-    static native int start(int dark);
+    static native int start(int look, float textScale);
     static native int poll();
     static native int barColor(int bottom);
+    static native int menu(int what);
+    static native void menuChosen(int item);
     static native void insets(int left, int top, int right, int bottom, int keyboard);
     static native int field();
     static native void surface(Object surface, int width, int height, int dpi);

@@ -426,8 +426,8 @@ func (t *Tree) markOutside() {
 	}
 	var walk func(el *Element, out bool)
 	walk = func(el *Element, out bool) {
-		if in[el] || el.kind == elemPrimitive && el.node.d.chrome {
-			out = false // alive, or the fallback title bar (chrome.go)
+		if in[el] || el.kind == elemPrimitive && (el.node.d.chrome || el.node.d.touchUI) {
+			out = false // alive, the fallback title bar (chrome.go) or the menu of a selection (touchsel.go)
 		}
 		was := el.outside
 		switch {

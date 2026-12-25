@@ -1303,6 +1303,12 @@
 // implement [BarColorer]. The remote backend forwards neither: no phone runs
 // tela dev.
 //
+// # The edit menu
+//
+// Contract v25 (ADR-388). A window whose system has a menu for the selected
+// text implements [EditMenuer], and calls the [EditMenuHandler]. It shows
+// the menu that it is given, never one of its own.
+//
 // # Present
 //
 // Present(fb, damage) shows a frame. fb is premultiplied RGBA8 in sRGB

@@ -81,9 +81,10 @@ func registerClasses() error {
 		{Cmd: sel("traitCollectionDidChange:"), Fn: func(self objc.ID, cmd objc.SEL, old objc.ID) {
 			self.SendSuper(cmd, old)
 			if app.window != 0 {
-				app.readDark()
+				app.readSettings()
 			}
 		}},
+		call("telaSettings:", func() { app.readSettings() }),
 		{Cmd: sel("telaTick:"), Fn: func(objc.ID, objc.SEL, objc.ID) { app.tick() }},
 		{Cmd: sel("telaKeyboard:"), Fn: func(self objc.ID, _ objc.SEL, note objc.ID) {
 			info := send(note, "userInfo")
@@ -103,7 +104,8 @@ func registerClasses() error {
 	touch := func(name string, a platform.PointerAction) def {
 		return def{Cmd: sel(name), Fn: func(_ objc.ID, _ objc.SEL, touches, _ objc.ID) { app.touch(a, touches) }}
 	}
-	register("TelaView", "UIView", []string{"UITextInput"}, nil, append(textMethods(),
+	var view objc.Class
+	view = register("TelaView", "UIView", []string{"UITextInput"}, nil, append(append(textMethods(), menuMethods(func() objc.Class { return view })...),
 		touch("touchesBegan:withEvent:", platform.PointerDown),
 		touch("touchesMoved:withEvent:", platform.PointerMove),
 		touch("touchesEnded:withEvent:", platform.PointerUp),
