@@ -265,6 +265,7 @@ func (e *Encoder) Encode(dl *gfx.DisplayList, size image.Point, opts Options) *F
 	clear(e.dfs)
 	e.dfs = e.dfs[:0]
 	e.kernels = e.kernels[:0]
+	clear(e.frame.Images) // the pixels were for the last frame
 	clear(e.frame.Imports)
 	for _, t := range res.targets {
 		t.busy = t.kept

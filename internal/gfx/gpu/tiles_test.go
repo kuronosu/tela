@@ -72,6 +72,13 @@ func TestEncodeTiles(t *testing.T) {
 	if draws != 2 {
 		t.Errorf("%d draw calls for 2 tiles", draws)
 	}
+	// The copies of their pixels were for that frame.
+	f = encode("the same tiles", at(step+10), Options{}, 0)
+	for _, up := range f.Images[:cap(f.Images)] {
+		if up.Pix != nil {
+			t.Errorf("the encoder still holds the %d bytes of a tile uploaded before", len(up.Pix))
+		}
+	}
 	// While the list draws the image its tiles stay, whatever the frames
 	// draw of them.
 	for range 2 * idleFrames {
