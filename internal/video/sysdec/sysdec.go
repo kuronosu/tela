@@ -147,6 +147,9 @@ func (p platform) New(t media.Track) (media.Decoder, error) {
 	if file.Width <= 0 || file.Height <= 0 {
 		return nil, media.ErrPlatform{Why: fmt.Sprintf("the file does not say the size of its %v track", t.Codec)}
 	}
+	if units {
+		d.now.Params, d.now.Box = file.Whole(file.Codec, file.Box)
+	}
 	if err := d.open(); err != nil && !d.gone(err) {
 		var no media.ErrPlatform
 		if !errors.As(err, &no) {
@@ -186,7 +189,7 @@ type decoder struct {
 	Driver
 	units  bool       // the packets are of NAL units: H.264 or H.265
 	file   Stream     // what the file says
-	now    Stream     // what c is made for: file, if units
+	now    Stream     // what c is made for: file, if units, but whole (nal.Params.Whole)
 	params nal.Params // of the last packet
 	c      Codec      // nil after a failure, until the next key frame
 	key    bool       // the next packet has to be a key frame
@@ -281,6 +284,7 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 			d.params = d.file.Params // the ones it starts with
 		}
 		d.params = d.params.Update(d.file.Codec, p.Data)
+		p.Data = nal.Whole(d.file.Codec, p.Data, d.params.LengthSize)
 		d.leading = d.key
 	} else if d.leading && d.file.Codec == media.HEVC && nal.Skipped(p.Data, d.params.LengthSize) {
 		return nil, nil
@@ -294,7 +298,7 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 	if d.AnnexB && d.units {
 		d.data = d.data[:0]
 		if d.key {
-			for _, s := range d.params.Sets {
+			for _, s := range d.now.Sets {
 				d.data = append(append(d.data, 0, 0, 0, 1), s...)
 			}
 		}
@@ -420,7 +424,32 @@ func (d *decoder) show(out []media.Frame, p Picture) []media.Frame {
 	}
 	d.losses.Frame(w.place)
 	p.PTS, p.Matrix, p.FullRange = w.pts, w.params.Matrix, w.params.FullRange
+	if d.units && w.params.Left+w.params.Top > 0 {
+		cut(&p.Frame, w.params)
+	}
 	return append(out, p.Frame)
+}
+
+// cut leaves of a whole picture, which is in 4:2:0, the part that p says.
+func cut(f *media.Frame, p nal.Params) {
+	if f.Width < p.Left+p.Width || f.Height < p.Top+p.Height {
+		return
+	}
+	f.Width, f.Height = p.Width, p.Height
+	size := 1
+	if f.BitDepth > 8 {
+		size = 2
+	}
+	left, top, w, h := size*p.Left, p.Top, size*p.Width, p.Height
+	for i, plane := range f.Planes {
+		if i == 1 {
+			left, top, w, h = left/2, top/2, size*((p.Width+1)/2), (h+1)/2
+		}
+		stride := f.Stride[i]
+		for y := range h {
+			copy(plane[y*stride:], plane[(y+top)*stride+left:][:w])
+		}
+	}
 }
 
 // failure ends the codec, which failed at the last packet.

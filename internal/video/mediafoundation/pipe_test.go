@@ -339,9 +339,8 @@ func TestPicture(t *testing.T) {
 // its size.
 func TestCrop(t *testing.T) {
 	v := &video{stream: stream(media.H264)}
-	v.stream.Left, v.stream.Top = 2, 0
 	for f, want := range map[format]area{
-		nv12(32, 16):   {2, 0, 30, 14},
+		nv12(32, 16):   {0, 0, 30, 14},
 		nv12(30, 14):   {0, 0, 30, 14}, // it was cropped
 		nv12(128, 16):  {0, 0, 128, 16},
 		nv12(1920, 14): {0, 0, 1920, 14},

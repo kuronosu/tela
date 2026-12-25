@@ -77,7 +77,7 @@ func openVideo(s sysdec.Stream) (transform, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := in.SetPair(&mfapi.FrameSize, uint32(s.Left+s.Width), uint32(s.Top+s.Height)); err != nil {
+	if err := in.SetPair(&mfapi.FrameSize, uint32(s.Width), uint32(s.Height)); err != nil {
 		in.Release()
 		return nil, err
 	}

@@ -25,6 +25,7 @@ type fake struct {
 	refuse int           // the formats that fail, of the first ones
 	fail   map[int]int32 // what the nth packet fails with
 	keep   int           // the frames kept
+	drop   int           // the first frames, left out for good
 
 	made, packets int
 	machines      map[uintptr]*machine
@@ -100,6 +101,9 @@ func (f *fake) fill(ref, id uintptr, out []float32, channels int) (int, int32) {
 			for c := range channels {
 				m.has = append(m.has, float32(m.n)+float32(c)/100)
 			}
+		}
+		if m.n == 1 {
+			m.has = m.has[f.drop*channels:]
 		}
 	}
 }
@@ -212,6 +216,37 @@ func TestSamples(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The delay of HE-AAC that macOS leaves out is silence, also after a Reset.
+func TestDelay(t *testing.T) {
+	track, ps := chirp(t)
+	f := &fake{list: []streamFormat{{rate: 88200, channels: 2, packetFrames: 2048}}, drop: 962}
+	f.set(t)
+	d, err := aac.New(track)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		for i, p := range ps[:3] {
+			b, err := d.Decode(p)
+			if err != nil || len(b) != 1 || len(b[0].Samples) != 4096 {
+				t.Fatalf("the packet %d: %d blocks, %v", i, len(b), err)
+			}
+			for j, v := range b[0].Samples {
+				want := float32(i+1) + float32(j%2)/100
+				if i == 0 && j < 2*962 {
+					want = 0
+				}
+				if v != want {
+					t.Fatalf("the sample %d of the packet %d is %v, want %v", j, i, v, want)
+				}
+			}
+		}
+		d.Reset()
+	}
+	d.Close()
+	f.isFree(t)
 }
 
 // A packet that macOS does not take goes to another converter, after the one before it.

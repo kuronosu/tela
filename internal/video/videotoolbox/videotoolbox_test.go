@@ -345,12 +345,13 @@ func TestParametersInPackets(t *testing.T) {
 	f.isFree(t)
 }
 
-// What a stream leaves out is left out once, whether macOS did or not, also in 10 bits.
+// What a stream leaves out at the right and the bottom is left out, whether macOS did or
+// not, also in 10 bits.
 func TestCrop(t *testing.T) {
 	for _, coded := range []bool{false, true} {
 		for _, full := range []bool{false, true} {
 			for _, depth := range []int{8, 10} {
-				p := nal.Params{Sets: [][]byte{{7}}, LengthSize: 4, Width: 124, Height: 70, Left: 6, Top: 4, BitDepth: depth, Chroma: 1, FullRange: full}
+				p := nal.Params{Sets: [][]byte{{7}}, LengthSize: 4, Width: 124, Height: 70, BitDepth: depth, Chroma: 1, FullRange: full}
 				f := &fake{coded: coded}
 				c, err := open(f, sysdec.Stream{Params: p, Codec: media.H264, Box: []byte{1}})
 				if err != nil {

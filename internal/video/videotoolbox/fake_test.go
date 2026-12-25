@@ -167,11 +167,10 @@ func (f *fake) read(picture ref, use func(pixels) error) error {
 	f.mu.Lock()
 	o := f.use(picture, "picture")
 	f.mu.Unlock()
-	s, left, top := o.stream, 0, 0
+	s := o.stream
 	p := pixels{format: o.pixels, width: s.Width, height: s.Height}
 	if f.coded {
-		left, top = s.Left, s.Top
-		p.width, p.height = p.width+left+2, p.height+top+2
+		p.width, p.height = p.width+2, p.height+2
 	}
 	size := 1
 	if o.pixels == video10 || o.pixels == full10 {
@@ -183,7 +182,7 @@ func (f *fake) read(picture ref, use func(pixels) error) error {
 	for y := range p.height {
 		for x := range p.width {
 			v := o.light
-			if x == left+s.Width-1 && y == top+s.Height-1 {
+			if x == s.Width-1 && y == s.Height-1 {
 				v = 200
 			}
 			if size == 2 {

@@ -9,6 +9,7 @@
 package nal
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 
@@ -35,6 +36,7 @@ type Params struct {
 	Reorder   int
 	FullRange bool
 	Matrix    media.Matrix
+	cut       [2]int // the bits of the crop in the payload of its SPS, from its flag on
 	// Profile, Level and Tier are those of VP8, VP9 and AV1 (package head), as a vpcC or
 	// an av1C has them. H.264 and H.265 have theirs in the Sets.
 	Profile, Level, Tier int
@@ -290,6 +292,7 @@ func (p *Params) h264(sps []byte) bool {
 	mbs := w * h
 	r.skip(1)
 	p.Width, p.Height = 16*w, 16*h
+	p.cut[0] = r.pos
 	if r.flag() {
 		x, y := 1, 1
 		if p.Chroma == 1 || p.Chroma == 2 {
@@ -357,6 +360,7 @@ func (p *Params) crop(r *bits, x, y int) {
 	p.Left, p.Top = left, top
 	p.Width -= left + right
 	p.Height -= top + bottom
+	p.cut[1] = r.pos
 }
 
 // dpb is MaxDpbMbs (H.264, table A-1).
@@ -430,6 +434,7 @@ func (p *Params) h265(sps []byte) bool {
 	if p.Width > maxSize || p.Height > maxSize {
 		return false
 	}
+	p.cut[0] = r.pos
 	if r.flag() {
 		x, y := 1, 1
 		if p.Chroma == 1 || p.Chroma == 2 {
@@ -541,14 +546,110 @@ func (p *Params) h265Colors(r *bits, poc int) {
 // Sets are the same: a decoder reads the new ones in the packet.
 func (p Params) Update(c media.Codec, data []byte) Params {
 	Each(data, p.LengthSize, func(unit []byte) bool {
-		q := Params{Sets: p.Sets, LengthSize: p.LengthSize, BitDepth: 8, Chroma: 1}
-		switch {
-		case c == media.H264 && unit[0]&31 == 7 && q.h264(unit), c == media.HEVC && unit[0]>>1&63 == 33 && q.h265(unit):
+		if q, _, ok := parse(c, unit); ok {
+			q.Sets, q.LengthSize = p.Sets, p.LengthSize
 			p = q
 		}
 		return true
 	})
 	return p
+}
+
+// Whole returns the stream of the parameters with sequence parameter sets that cut nothing,
+// and its box with them, if they cut something at the left or the top: the decoders of
+// Windows and macOS take the size of what is left, but show it from the corner.
+func (p Params) Whole(c media.Codec, box []byte) (Params, []byte) {
+	if p.Left == 0 && p.Top == 0 {
+		return p, box
+	}
+	size := func(b []byte) []byte { return append([]byte{byte(len(b) >> 8), byte(len(b))}, b...) }
+	sets := p.Sets
+	p.Sets = nil
+	for _, s := range sets {
+		if all := whole(c, s); all != nil {
+			box = bytes.Replace(box, size(s), size(all), 1)
+			q, _, _ := parse(c, all)
+			p.Width, p.Height, p.Left, p.Top = q.Width, q.Height, 0, 0
+			s = all
+		}
+		p.Sets = append(p.Sets, s)
+	}
+	return p, box
+}
+
+// Whole returns a packet as Params.Whole does the parameters: itself if there is nothing
+// to change.
+func Whole(c media.Codec, data []byte, lengthSize int) []byte {
+	changed := false
+	var out []byte
+	ok := Each(data, lengthSize, func(unit []byte) bool {
+		if all := whole(c, unit); all != nil {
+			unit, changed = all, true
+		}
+		for i := lengthSize - 1; i >= 0; i-- {
+			out = append(out, byte(len(unit)>>(8*i)))
+		}
+		out = append(out, unit...)
+		return true
+	})
+	if !ok || !changed {
+		return data
+	}
+	return out
+}
+
+// parse reads a unit, if it is a sequence parameter set, whose header is of so many bytes.
+func parse(c media.Codec, unit []byte) (p Params, header int, ok bool) {
+	p = Params{BitDepth: 8, Chroma: 1}
+	if c == media.HEVC {
+		ok = unit[0]>>1&63 == 33 && p.h265(unit)
+		return p, 2, ok
+	}
+	ok = unit[0]&31 == 7 && p.h264(unit)
+	return p, 1, ok
+}
+
+// whole returns a sequence parameter set that cuts something at the left or the top without
+// its crop, nil for any other unit.
+func whole(c media.Codec, unit []byte) []byte {
+	p, header, ok := parse(c, unit)
+	if !ok || p.Left == 0 && p.Top == 0 {
+		return nil
+	}
+	r := payload(unit, header)
+	last := 8*len(r.b) - 1 // the bit that ends it
+	for last > p.cut[1] && r.b[last>>3]>>(7-last&7)&1 == 0 {
+		last--
+	}
+	out := make([]byte, 0, len(r.b))
+	n := 0
+	put := func(bit int) {
+		if n&7 == 0 {
+			out = append(out, 0)
+		}
+		out[n>>3] |= byte(bit << (7 - n&7))
+		n++
+	}
+	for r.pos < p.cut[0] {
+		put(r.u(1))
+	}
+	put(0)
+	for r.pos = p.cut[1]; r.pos <= last; {
+		put(r.u(1))
+	}
+	all := bytes.Clone(unit[:header])
+	zeros := 0
+	for _, b := range out {
+		if zeros == 2 && b <= 3 {
+			all = append(all, 3)
+			zeros = 0
+		}
+		all = append(all, b)
+		if zeros++; b != 0 {
+			zeros = 0
+		}
+	}
+	return all
 }
 
 // Each calls f with the NAL units of a packet that are not empty, until it returns

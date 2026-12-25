@@ -603,25 +603,12 @@ func (d *decoder) copy(p *packet) (sysdec.Picture, error) {
 		if have.format == video10 || have.format == full10 {
 			raw.Depth = 10
 		}
-		if !raw.Crop(corner(p.params, have.width, have.height)).Copy(m, &d.pool) {
+		if !raw.Copy(m, &d.pool) {
 			return errors.New("a picture whose planes are too small")
 		}
 		return nil
 	})
 	return picture, err
-}
-
-// corner is where the picture begins in one that came of a size. VideoToolbox cuts what
-// the stream leaves out, so at 0 (FFmpeg forgets its own crop too), unless it is large
-// enough for the coded one.
-func corner(p nal.Params, width, height int) (left, top int) {
-	if width >= p.Left+p.Width {
-		left = p.Left
-	}
-	if height >= p.Top+p.Height {
-		top = p.Top
-	}
-	return left, top
 }
 
 // Flush waits as take does, and not in VTDecompressionSessionWaitForAsynchronousFrames,
