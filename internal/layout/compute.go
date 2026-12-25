@@ -62,9 +62,10 @@ type input struct {
 	knownDefinite boolSize
 	parent        optSize
 	avail         availSize
-	// growH reports that known.h is a block's height from its width
-	// through its aspect ratio, which taller content exceeds: the children
-	// are laid out against it and the block grows to them (ratioHeight).
+	// growH reports that known.h is the height of a block or a grid from
+	// its width through its aspect ratio, which taller content exceeds: the
+	// children are laid out against it and the box grows to them
+	// (ratioHeight).
 	// Only ratioHeight sets it, from the request the cache keys, so it is
 	// not part of the key.
 	growH bool
@@ -188,7 +189,7 @@ func (e *Engine) layout(n Node, in input) output {
 	case st.Display == DisplayFlex:
 		out = e.ratioHeight(n, st, in, (*Engine).flex, false)
 	case st.Display == DisplayGrid:
-		out = e.ratioHeight(n, st, in, (*Engine).grid, false)
+		out = e.ratioHeight(n, st, in, (*Engine).grid, in.sizing == inherentSize)
 	default:
 		out = e.ratioHeight(n, st, in, (*Engine).block, true)
 	}
@@ -226,13 +227,12 @@ func (e *Engine) layout(n Node, in input) output {
 // of content 30x60 (30x30 before; ADR-268). The algorithms transfer only
 // heights into widths themselves.
 //
-// A block (selfGrows) lays its children out against the ratio height and
-// grows to them (input.growH), so their percentages resolve against it as
-// in Chromium. A flex or grid container measures its content height first
-// with an indefinite height (Chromium's intrinsic block size), then is laid
-// out at the larger height; in that measurement a flex container's items
-// resolve percentages against the ratio height (input.pctH) and a grid's
-// count them as auto, as Chromium does.
+// A block or a grid (selfGrows) lays its children out, or sizes its rows,
+// against the ratio height and grows to them (input.growH), so their
+// percentages resolve against it as in Chromium. A flex container measures
+// its content height first with an indefinite height (Chromium's intrinsic
+// block size), then is laid out at the larger height; in that measurement
+// its items resolve percentages against the ratio height (input.pctH).
 func (e *Engine) ratioHeight(n Node, st *Style, in input, algo func(*Engine, Node, *Style, input) output, selfGrows bool) output {
 	ratio := st.aspectRatio()
 	if !ratio.ok || in.known.h.ok {

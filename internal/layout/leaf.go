@@ -62,7 +62,7 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 
 	// Return early if both dimensions are known.
 	if in.run == computeSize && nodeSize.bothSet() {
-		s := size{nodeSize.w.v, nodeSize.h.v}.maybeClamp(nodeMin, nodeMax).maybeMax(pbSum.opts())
+		s := known.unwrapOr(size{nodeSize.w.v, nodeSize.h.v}.maybeClamp(nodeMin, nodeMax)).maybeMax(pbSum.opts())
 		return outerSize(s)
 	}
 

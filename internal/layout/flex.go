@@ -939,8 +939,12 @@ func (e *Engine) rowContribution(n Node, avail availSize, c *flexConsts, it *fle
 		w = compressed.v
 	case it.size.w.ok:
 		// A definite preferred size is the contribution, floored by
-		// padding and border.
+		// padding and border, and one that the height gives through the
+		// ratio by the automatic minimum size.
 		w = fmax(it.size.w.v, pb)
+		if it.sizeStyle.w.IsAuto() {
+			w = fmax(w, it.resolvedMinMain)
+		}
 	case it.replaced:
 		w = e.flexReplaced(c, it, replacedAxis{ignore: true}, false).w
 	default:

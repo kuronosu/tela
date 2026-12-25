@@ -99,7 +99,8 @@ func (e *Engine) MarkDirty(n Node) {
 // node that cannot be checked itself (one with children, never laid out,
 // hidden) is MarkDirty. A node whose parent reads more of it than its
 // results (an InlinePlacer whose anchored boxes or containing blocks
-// move) must use MarkDirty.
+// move, a replaced element, which its container measures) must use
+// MarkDirty.
 func (e *Engine) MarkContent(n Node) {
 	d := n.LayoutData()
 	if d.contentDirty {

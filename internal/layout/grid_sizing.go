@@ -309,9 +309,9 @@ func (ts *trackSizer) measure(i int, space AvailableSpace) float32 {
 }
 
 // measureMinimum measures the minimum contribution of item i (CSS Grid 1
-// section 6.6): its preferred size, else its min size, else 0 for a scroll
-// container, else its automatic minimum size, and never less than its
-// padding and border.
+// section 6.6): its size if that is a length or a min- or max-content
+// keyword, else its min size, else 0 for a scroll container, else its
+// automatic minimum size, and never less than its padding and border.
 func (ts *trackSizer) measureMinimum(i int) float32 {
 	it, area := ts.box(i), ts.area(i)
 	v := ts.minimumOf(i, &it, area)
@@ -321,39 +321,33 @@ func (ts *trackSizer) measureMinimum(i int) float32 {
 
 func (ts *trackSizer) minimumOf(i int, it *gridBox, area optSize) float32 {
 	st, a := it.st, ts.a
-	ratio := st.aspectRatio()
-	if st.Replaced {
-		ratio = none // its size is its content's (knownDimensions)
-	}
-	style, minStyle, pb := st.Width, st.MinWidth, it.inlinePB()
+	style, minStyle, maxStyle, pb := st.Width, st.MinWidth, st.MaxWidth, it.inlinePB()
 	if a == vertical {
-		style, minStyle = st.Height, st.MinHeight
+		style, minStyle, maxStyle = st.Height, st.MinHeight, st.MaxHeight
 		pb = st.Padding.resolveOrZero(area.w).vsum() + st.Border.resolveOrZero(area.w).vsum()
 	}
-	sz, minSize, maxSize := ts.e.ratioSizes(it.node, st, area)
-	if v := sz.applyAspectRatioClamped(ratio, minSize, maxSize).get(a); v.ok {
-		v.v = fmax(fclampOpt(v.v, minSize.get(a), maxSize.get(a)), pb)
-		if a == horizontal {
-			return st.contribution(v.v, pb, MinContentConstraint)
-		}
-		return v.v
-	}
-	// The min size of the other axis does not transfer through the aspect
-	// ratio here: an auto min size is the automatic minimum (Chromium;
-	// Taffy transfers it). A percentage min size of an indefinite area
-	// counts as 0 (its length part for a calc()), not as auto (CSS Sizing 3
-	// section 5.2.1, as for flex items since ADR-157; Chromium, ADR-268).
-	// A track with an auto min is not a fixed one: the area is not known
-	// in a, as min-content contributions are measured.
 	minContent := func() float32 {
 		if c := ts.c[i].minContent; c == c {
 			return c
 		}
 		return ts.measure(i, MinContentConstraint)
 	}
-	if style.Unit == UnitMinContent || style.Unit == UnitMaxContent {
+	switch style.Unit {
+	case UnitPx:
+		if st.Replaced {
+			return minContent()
+		}
+		basis := area.get(a)
+		return fmax(fclampOpt(style.Value, minStyle.resolveSize(basis), maxStyle.resolveSize(basis)), pb)
+	case UnitMinContent, UnitMaxContent:
 		return minContent() // a size of its own, whatever the area (Blink)
 	}
+	// Any other size depends on the area, a percentage too, and so do the
+	// width and the height that an aspect ratio gives (Blink). The min size
+	// of the other axis does not transfer through the ratio (Taffy transfers
+	// it). A percentage min size of an indefinite area counts as 0 (its
+	// length part for a calc()), not as auto (CSS Sizing 3 section 5.2.1,
+	// as for flex items since ADR-157; Chromium, ADR-268).
 	if v := minStyle.resolveSize(area.get(a)); v.ok {
 		return fmax(v.v, pb)
 	}

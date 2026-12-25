@@ -401,6 +401,7 @@ func (s *Style) ratioLimits(basis optSize, sizing sizingMode) (minSize, maxSize 
 		maxSize.w = some(fminOpt(float32(h.v*ratio.v), ownMax))
 	}
 	if h := minSize.h; h.ok {
+		h.v = fmax(h.v, s.Padding.resolveOrZero(basis.w).vsum()+s.Border.resolveOrZero(basis.w).vsum())
 		minSize.w = some(fmaxOpt(fminOpt(float32(h.v*ratio.v), ownMax), minSize.w))
 	}
 	return minSize, maxSize

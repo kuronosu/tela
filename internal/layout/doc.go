@@ -256,8 +256,11 @@
 //     (ADR-268). That contribution is never less than the item's padding
 //     and border, a definite size is within its min and max sizes in it, and
 //     a min-content or max-content one counts whole (Blink).
-//   - Items whose width depends on their height (an aspect ratio and an
-//     auto width) are measured with an estimate of the rows, sized first.
+//   - An item with an aspect ratio, no size and justify-self other than
+//     stretch has the width that its row's height gives, and its column that
+//     width in the second pass. The container's height is that of its rows
+//     after that pass (Chromium keeps the one of the first, and an item of
+//     an auto column that stretches overflows it).
 //   - Named lines follow CSS Grid 1 section 8.3 (see grid_tracks.go).
 //   - Absolutely positioned children use Tela's containing blocks: a
 //     positioned grid lays them out in their grid area with CSS 2's rules;

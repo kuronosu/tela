@@ -43,10 +43,9 @@ import (
 // 12,000 cells of a table of 2,000 rows keep about 1.7 MB, 3% of what their
 // boxes take.
 //
-// Items aligned by their baselines and items whose width depends on their
-// height are measured in more ways than the state has keys for: a grid with
-// any of them does not keep it, and is laid out from every item each time,
-// as a small one is.
+// Items aligned by their baselines are measured in more ways than the state
+// has keys for: a grid with any of them does not keep it, and is laid out
+// from every item each time, as a small one is.
 
 // gridKeepMin is the number of items from which a grid keeps its state: a
 // smaller one is sized in a few microseconds an item.
@@ -187,7 +186,6 @@ type gridState struct {
 	colOrder, rowOrder []int32
 	first              int32 // the item that gives the container's baseline
 	baseline           bool  // items are aligned by their baselines
-	blockSized         bool  // the width of an item depends on its height
 	shims              []float32
 
 	// outOfFlow are the children that are hidden or absolutely positioned,
@@ -287,7 +285,7 @@ func (e *Engine) gridStateOf(n Node, st *Style, colReps, colCount, rowReps, rowC
 		d.grid = nil
 	}
 	m := e.newGridState(n, st, colReps, colCount, rowReps, rowCount)
-	m.kept = (len(m.items) >= gridKeepMin || e.KeepGrids) && !e.fresh && !m.baseline && !m.blockSized
+	m.kept = (len(m.items) >= gridKeepMin || e.KeepGrids) && !e.fresh && !m.baseline
 	if m.kept {
 		d.grid = m
 	}
@@ -332,7 +330,7 @@ func emptied(s []int32) []int32 {
 func (m *gridState) restyle(n Node, st *Style, i int) bool {
 	it := &m.items[i]
 	cst := n.LayoutChild(int(it.child)).LayoutStyle()
-	if cst.Display == DisplayNone || cst.Position == PositionAbsolute || dependsOnBlockSize(cst) || hasPlacement(cst) != (it.flags&itemPlaced != 0) {
+	if cst.Display == DisplayNone || cst.Position == PositionAbsolute || hasPlacement(cst) != (it.flags&itemPlaced != 0) {
 		return false
 	}
 	if it.flags&itemPlaced != 0 {
@@ -433,7 +431,6 @@ func (e *Engine) newGridState(n Node, st *Style, colReps, colCount, rowReps, row
 		it.setStyle(cst, st.AlignItems, st.JustifyItems)
 		m.intrinsicCols = m.intrinsicCols || it.is(itemIntrinsic, horizontal)
 		m.baseline = m.baseline || it.flags&itemBaseline != 0
-		m.blockSized = m.blockSized || dependsOnBlockSize(cst)
 	}
 	m.colOrder, m.rowOrder = m.spanOrder(horizontal), m.spanOrder(vertical)
 	m.first = m.firstItem()
@@ -808,9 +805,8 @@ type gridArea struct {
 }
 
 // newGridAgain returns the state after the first passes: cols and rows,
-// each of which looked at the items or did not, after a first row pass (the
-// row estimate) in a grid with blockSized items that did.
-func newGridAgain(cols, rows *trackSizer, estimated, colsRan, rowsRan bool) *gridAgain {
+// each of which looked at the items or did not.
+func newGridAgain(cols, rows *trackSizer, colsRan, rowsRan bool) *gridAgain {
 	m := cols.m
 	g := &gridAgain{areas: make([]gridArea, len(m.items))}
 	if g.order = slices.Clone(m.placeOrder); g.order == nil {
@@ -818,9 +814,6 @@ func newGridAgain(cols, rows *trackSizer, estimated, colsRan, rowsRan bool) *gri
 		for i := range g.order {
 			g.order[i] = int32(i)
 		}
-	}
-	if estimated {
-		g.sort(m, vertical)
 	}
 	g.sortBaselines(m)
 	if colsRan {

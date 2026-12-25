@@ -216,6 +216,12 @@ func (e *Engine) knownDimensions(it *gridBox, area optSize) optSize {
 			k.h = minusMargins.h
 		}
 	}
+	if ratio.ok && k.h.ok && !k.w.ok {
+		// The width that the height of its rows gives (placeItem).
+		own := st.MaxWidth.resolveSize(area.w)
+		w := e.ratioWidth(it.node, st, fclampOpt(k.h.v, minSize.h, maxSize.h), area, own)
+		return optSize{some(fclampOpt(w, st.MinWidth.resolveSize(area.w), own)), k.h.maybeClamp(minSize.h, maxSize.h)}
+	}
 	return k.applyAspectRatio(ratio).maybeClamp(minSize, maxSize)
 }
 

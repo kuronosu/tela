@@ -60,7 +60,7 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 
 	// The size is all the caller wants and the styles determine it.
 	if in.run == computeSize {
-		if outer.bothSet() {
+		if outer.bothSet() && !in.growH {
 			return outerSize(size{outer.w.v, outer.h.v})
 		}
 		if in.axis == axisHorizontal && outer.w.ok {
@@ -86,7 +86,7 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 		w = fmax(fclampOpt(w, minSize.w, maxSize.w), pbSize.w)
 		styled.w, outer.w = some(w), some(w)
 		if in.run == computeSize {
-			if outer.bothSet() {
+			if outer.bothSet() && !in.growH {
 				return outerSize(size{outer.w.v, outer.h.v})
 			}
 			if in.axis == axisHorizontal {
@@ -97,14 +97,15 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 
 	// The available grid space (CSS Grid 1 section 11.1): the content box
 	// where the size is known, else the sizing constraint; an auto height
-	// is a max-content constraint (Taffy uses the available space).
+	// is a max-content constraint, the min-content height being the same
+	// one (Taffy uses the available space).
 	constrained := avail
 	if styled.w.ok {
 		constrained.w = DefiniteSpace(styled.w.v)
 	}
 	if styled.h.ok {
 		constrained.h = DefiniteSpace(styled.h.v)
-	} else if avail.h.Kind == Definite {
+	} else {
 		constrained.h = MaxContentConstraint
 	}
 	constrained.w = constrained.w.maybeClamp(minSize.w, maxSize.w).maxF(pbSize.w)
@@ -144,18 +145,11 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 	lines := trackSizer{e: e, n: n, m: m, a: vertical, tracks: rows, other: columns, inner: inner, minSize: innerMin.h, maxSize: innerMax.h,
 		align: alignContent, otherAlign: justifyContent, avail: availGrid.h, set: &s.rows, order: m.rowOrder}
 
-	// Items whose width depends on their height (an aspect ratio and an
-	// auto width) are measured with an estimate of the rows: the rows
-	// sized first with the columns at their fixed max sizes, as Chromium
-	// does. Otherwise rows count as infinite unless their max size is
-	// fixed (CSS Grid 1 section 12.1, Taffy).
-	estimated := false
-	if m.blockSized {
-		first := lines
-		first.fromMax, first.set = true, new(gridSizes)
-		estimated = first.run(false)
-		cols.fromMax = false
-	}
+	// Rows count as infinite while the columns are sized unless their max
+	// size is fixed (CSS Grid 1 section 12.1). An item whose width depends
+	// on its height, such as one with an aspect ratio, has it in the second
+	// pass below, with the height of its rows, as in Chromium.
+	unsized := inner
 	sameCols := cols.size(&s.colResult, true)
 	colSum := sumBase(columns)
 	inner.w = inner.w.or(some(colSum))
@@ -169,6 +163,12 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 		w: fmax(fclampOpt(styled.w.unwrapOr(colSum+cbi.hsum()), minSize.w, maxSize.w), pbSize.w),
 		h: fmax(fclampOpt(styled.h.unwrapOr(rowSum+cbi.vsum()), minSize.h, maxSize.h), pbSize.h),
 	}
+	grow := func() {
+		if in.growH { // up to its max height (ratioHeight)
+			borderBox.h = fmax(borderBox.h, fminOpt(sumBase(rows)+cbi.vsum(), maxSize.h))
+		}
+	}
+	grow()
 	content := size{fmax(0, borderBox.w-cbi.hsum()), fmax(0, borderBox.h-cbi.vsum())}
 
 	// 7. Percentage tracks of a container sized by its content resolve
@@ -193,10 +193,11 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 		rerunCols = colChanged
 	}
 	if rerunCols {
-		g := newGridAgain(&cols, &lines, estimated, s.colResult.ran, s.rowResult.ran)
+		g := newGridAgain(&cols, &lines, s.colResult.ran, s.rowResult.ran)
 		cols.again, lines.again, lines.inner = g, g, inner
 		if colChanged {
 			g.contributionChanged(&cols)
+			cols.inner.w = unsized.w // its flexible tracks have no width to fit in yet
 		} else {
 			g.clear(horizontal)
 		}
@@ -208,6 +209,7 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 		} else {
 			rowChanged = g.contributionChanged(&lines)
 			rerunRows = rowChanged
+			lines.inner.h = unsized.h
 		}
 		if rerunRows {
 			lines.run(false)
@@ -219,6 +221,7 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 	}
 	if rowChanged && !m.pctRows {
 		borderBox.h = fmax(fclampOpt(styled.h.unwrapOr(sumBase(rows)+cbi.vsum()), minSize.h, maxSize.h), pbSize.h)
+		grow()
 		content.h = fmax(0, borderBox.h-cbi.vsum())
 	}
 	if in.run == computeSize {
@@ -292,20 +295,6 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 	m.trim()
 	baseline := m.containerBaseline()
 	return output{size: borderBox, overflow: of, firstBaseline: baseline, lastBaseline: baseline, escapes: escapes}
-}
-
-// dependsOnBlockSize reports whether an item's width depends on its
-// height: it has an aspect ratio, as every image has, and no width of its
-// own.
-func dependsOnBlockSize(st *Style) bool {
-	if !st.aspectRatio().ok && !st.Replaced {
-		return false
-	}
-	switch st.Width.Unit {
-	case UnitPx, UnitPercent, UnitCalc:
-		return false
-	}
-	return true
 }
 
 func sumBase(tracks []gridTrack) float32 {

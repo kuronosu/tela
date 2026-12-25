@@ -91,9 +91,7 @@ func (rng *randomGridPages) cellStyle(st *Style) {
 		case 11:
 			st.GridColumn, st.GridRow = randomPlacement(rng.Rand), randomPlacement(rng.Rand)
 		case 12:
-			if rng.IntN(4) == 0 {
-				st.AspectRatio = []float32{0, 1.5}[rng.IntN(2)]
-			}
+			st.AspectRatio = []float32{0, 1.5}[rng.IntN(2)]
 		case 13:
 			if rng.IntN(4) == 0 {
 				st.AlignSelf = AlignBaseline
@@ -126,6 +124,12 @@ func (rng *randomGridPages) cell() *testNode {
 				s.Position, s.Width, s.Height, s.Fixed = PositionAbsolute, Px(5), Px(6), rng.fixed()
 			})))
 		}
+	}
+	if rng.IntN(12) == 0 { // an image
+		w, h := float32(10+rng.IntN(60)), float32(10+rng.IntN(40))
+		n = &testNode{style: styleOf(func(s *Style) {
+			s.Replaced, s.MaxWidth, s.AspectRatio = true, Percent(1), w/h
+		}), measure: naturalMeasure(w, h)}
 	}
 	if rng.IntN(6) == 0 {
 		rng.cellStyle(&n.style)
@@ -222,7 +226,7 @@ func (rng *randomGridPages) change(e *Engine, root, grid *testNode) string {
 	case k < 9 && len(texts) > 0:
 		n := texts[rng.IntN(len(texts))]
 		n.measure = randomText(rng.Rand)
-		if k == 0 {
+		if k == 0 || n.style.Replaced { // its container measures an image itself
 			e.MarkDirty(n)
 			return "text, dirty"
 		}
