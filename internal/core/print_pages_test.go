@@ -1,0 +1,210 @@
+package core
+
+import (
+	"image"
+	"testing"
+
+	"github.com/kuronosu/tela/internal/gfx/raster"
+)
+
+// What a page shows of a box that another page has too, against Chromium: the
+// columns ("x: y0-y1 color, ...") are Chromium's, from Page.printToPDF with a
+// page of 400x300 and pdftoppm -r 96 -aa no.
+
+// printScene is a document and the columns of each of its pages.
+type printScene struct {
+	name  string
+	root  Node
+	pages [][]string
+}
+
+func checkPrintScenes(t *testing.T, scenes []printScene) {
+	t.Helper()
+	for _, s := range scenes {
+		pages := paginate(t, 400, 300, s.root)
+		if len(pages) != len(s.pages) {
+			t.Errorf("%s: %d pages, want %d", s.name, len(pages), len(s.pages))
+			continue
+		}
+		for i, cols := range s.pages {
+			wantRuns(t, s.name+", page "+string(rune('1'+i)), rasterPage(pages[i], 400, 300), cols...)
+		}
+	}
+}
+
+// What a box draws outside itself (shadows, outlines, filters) crosses the
+// end of its page: it is seen in the room left there, over the end of the
+// page before, and not past a box that clips its overflow, whose filters it
+// does not clip.
+func TestPrintShadowsAcrossPages(t *testing.T) {
+	k := func(classes ...string) Node { return block("120", append(classes, "bg-[#ff00ff]")...) }
+	checkPrintScenes(t, []printScene{
+		{"shadow over the end", div(Text(" "), block("270", "bg-[#cccccc]"), div(Class("h-[20px] bg-[#0000ff] shadow-[0_30px_0_#ff0000]")), k("w-1/2")), [][]string{
+			{"100: 0-270 cccccc, 270-290 0000ff, 290-300 ffffff", "300: 0-270 cccccc, 270-290 0000ff, 290-300 ffffff"},
+			{"100: 0-120 ff00ff, 120-300 ffffff", "300: 0-20 ff0000, 20-300 ffffff"},
+		}},
+		{"shadow in the room", div(Text(" "), block("100", "bg-[#cccccc]"), block("150", "bg-[#0000ff] shadow-[0_20px_0_#ff0000]"), k("w-1/2")), [][]string{
+			{"100: 0-100 cccccc, 100-250 0000ff, 250-270 ff0000, 270-300 ffffff", "300: 0-100 cccccc, 100-250 0000ff, 250-270 ff0000, 270-300 ffffff"},
+			{"100: 0-120 ff00ff, 120-300 ffffff", "300: 0-300 ffffff"},
+		}},
+		{"shadow past the room", div(Text(" "), block("200", "bg-[#cccccc]"), div(Class("h-[50px] bg-[#0000ff] shadow-[0_70px_0_#ff0000]")), k("w-1/2")), [][]string{
+			{"100: 0-200 cccccc, 200-250 0000ff, 250-270 ffffff, 270-300 ff0000", "300: 0-200 cccccc, 200-250 0000ff, 250-270 ffffff, 270-300 ff0000"},
+			{"100: 0-120 ff00ff, 120-300 ffffff", "300: 0-20 ff0000, 20-300 ffffff"},
+		}},
+		{"outline over the end", div(Text(" "), block("270", "bg-[#cccccc]"), div(Class("h-[20px] bg-[#0000ff] outline-[30px] outline-[#ff0000]")), k("w-1/2")), [][]string{
+			{"100: 0-240 cccccc, 240-270 ff0000, 270-290 0000ff, 290-300 ff0000", "300: 0-240 cccccc, 240-270 ff0000, 270-290 0000ff, 290-300 ff0000"},
+			{"100: 0-20 ff0000, 20-120 ff00ff, 120-300 ffffff", "300: 0-20 ff0000, 20-300 ffffff"},
+		}},
+		{"shadow up, full", div(Text(" "), block("180", "w-[50%] bg-[#cccccc]"), k("w-1/2"), k("shadow-[0_-30px_0_#ff0000]")), [][]string{
+			{"100: 0-180 cccccc, 180-270 ff00ff, 270-300 ff0000", "300: 0-270 ffffff, 270-300 ff0000"},
+			{"100: 0-120 ff00ff, 120-300 ffffff", "300: 0-120 ff00ff, 120-300 ffffff"},
+		}},
+		{"shadow up, big", div(Text(" "), block("100", "bg-[#cccccc]"), k("w-1/2"), k("shadow-[0_-130px_0_#ff0000]")), [][]string{
+			{"100: 0-100 cccccc, 100-170 ff00ff, 170-290 ff0000, 290-300 ffffff", "300: 0-100 cccccc, 100-170 ffffff, 170-290 ff0000, 290-300 ffffff"},
+			{"100: 0-120 ff00ff, 120-300 ffffff", "300: 0-120 ff00ff, 120-300 ffffff"},
+		}},
+		{"shadow up in a split card", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("bg-[#808080] p-[10px]"), k("w-1/2"), k("shadow-[0_-30px_0_#ff0000]"))), [][]string{
+			{"100: 0-100 cccccc, 100-110 808080, 110-230 ff00ff, 230-270 808080, 270-300 ff0000", "390: 0-100 cccccc, 100-300 808080"},
+			{"100: 0-120 ff00ff, 120-130 808080, 130-300 ffffff", "390: 0-130 808080, 130-300 ffffff"},
+		}},
+		{"shadow of a split box over the end", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("bg-[#0000ff] shadow-[0_20px_0_#ff0000]"), k("w-1/2"), k("w-1/2"), k("w-1/2"), div(Class("h-[50px]"))), k("w-1/2")), [][]string{
+			{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 0000ff", "300: 0-100 cccccc, 100-300 0000ff"},
+			{"100: 0-240 ff00ff, 240-290 0000ff, 290-300 ff0000", "300: 0-290 0000ff, 290-300 ff0000"},
+			{"100: 0-120 ff00ff, 120-300 ffffff", "300: 0-10 ff0000, 10-300 ffffff"},
+		}},
+		{"shadow in an item", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("flex items-start"), div(Class("flex-1"), block("130", "bg-[#0000ff] shadow-[0_20px_0_#ff0000]"), k("w-1/2")), div(Class("flex-1"), k("w-1/2"), k("w-1/2")))), [][]string{
+			{"100: 0-100 cccccc, 100-230 0000ff, 230-250 ff0000, 250-300 ffffff", "300: 0-100 cccccc, 100-300 ffffff"},
+			{"100: 0-300 ffffff", "300: 0-300 ffffff"},
+		}},
+		{"shadow, clipped card", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("bg-[#808080] overflow-hidden p-[10px]"), k("w-1/2"), k("shadow-[0_-30px_0_#ff0000]"))), [][]string{
+			{"100: 0-100 cccccc, 100-110 808080, 110-230 ff00ff, 230-300 808080", "250: 0-100 cccccc, 100-300 808080"},
+			{"100: 0-120 ff00ff, 120-130 808080, 130-300 ffffff", "250: 0-120 ff00ff, 120-130 808080, 130-300 ffffff"},
+		}},
+		{"shadow down, clipped card", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("bg-[#808080] overflow-hidden p-[10px]"), k("h-[180px] shadow-[0_30px_0_#ff0000]"), k("w-1/2"))), [][]string{
+			{"100: 0-100 cccccc, 100-110 808080, 110-290 ff00ff, 290-300 ff0000", "250: 0-100 cccccc, 100-110 808080, 110-290 ff00ff, 290-300 ff0000"},
+			{"100: 0-120 ff00ff, 120-130 808080, 130-300 ffffff", "250: 0-130 808080, 130-300 ffffff"},
+		}},
+	})
+}
+
+// The absolute children of a box split across pages are where they would be
+// in the box on one page, cut with it, their content broken as a flow.
+func TestPrintAbsoluteInSplitBox(t *testing.T) {
+	k := func(classes ...string) Node { return block("120", append(classes, "bg-[#ff00ff]")...) }
+	checkPrintScenes(t, []printScene{
+		{"abs top", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("bg-[#808080] relative"), k("w-1/2"), k("w-1/2"), k("w-1/2"), div(Class("bg-[#0000ff] absolute right-[0px] w-[25%] top-[300px] h-[40px]"))), block("50", "bg-[#000000]")), [][]string{
+			{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 808080", "350: 0-100 cccccc, 100-300 808080"},
+			{"100: 0-240 ff00ff, 240-290 000000, 290-300 ffffff", "350: 0-100 808080, 100-140 0000ff, 140-240 808080, 240-290 000000, 290-300 ffffff"},
+		}},
+		{"abs bottom", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("bg-[#808080] relative"), k("w-1/2"), k("w-1/2"), k("w-1/2"), div(Class("bg-[#0000ff] absolute right-[0px] w-[25%] bottom-[0px] h-[40px]"))), block("50", "bg-[#000000]")), [][]string{
+			{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 808080", "350: 0-100 cccccc, 100-300 808080"},
+			{"100: 0-240 ff00ff, 240-290 000000, 290-300 ffffff", "350: 0-200 808080, 200-240 0000ff, 240-290 000000, 290-300 ffffff"},
+		}},
+		{"abs inset", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("bg-[#808080] relative"), k("w-1/2"), k("w-1/2"), k("w-1/2"), div(Class("bg-[#0000ff] absolute right-[0px] w-[25%] top-[10px] bottom-[10px]"))), block("50", "bg-[#000000]")), [][]string{
+			{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 808080", "350: 0-100 cccccc, 100-110 808080, 110-300 0000ff"},
+			{"100: 0-240 ff00ff, 240-290 000000, 290-300 ffffff", "350: 0-230 0000ff, 230-240 808080, 240-290 000000, 290-300 ffffff"},
+		}},
+		{"abs static", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("bg-[#808080] relative"), k("w-1/2"), k("w-1/2"), div(Class("bg-[#0000ff] absolute right-[0px] w-[25%] h-[40px]")), k("w-1/2")), block("50", "bg-[#000000]")), [][]string{
+			{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 808080", "350: 0-100 cccccc, 100-300 808080"},
+			{"100: 0-240 ff00ff, 240-290 000000, 290-300 ffffff", "350: 0-120 808080, 120-160 0000ff, 160-240 808080, 240-290 000000, 290-300 ffffff"},
+		}},
+		{"abs lines, divs", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("bg-[#808080] relative"), k("w-1/2"), k("w-1/2"), k("w-1/2"), div(Class("bg-[#0000ff] text-[16px] leading-[20px] font-mono text-transparent absolute right-[0px] w-[25%] top-[130px] p-[5px]"), block("20", "bg-[#00ff00]"), block("20", "bg-[#ffff00]"), block("20", "bg-[#00ffff]"), block("20", "bg-[#00ff00]"), block("20", "bg-[#ffff00]"))), block("50", "bg-[#000000]")), [][]string{
+			{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 808080", "301: 0-100 cccccc, 100-230 808080, 230-300 0000ff"},
+			{"100: 0-240 ff00ff, 240-290 000000, 290-300 ffffff", "301: 0-45 0000ff, 45-240 808080, 240-290 000000, 290-300 ffffff"},
+		}},
+		{"abs scenes on three pages", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("bg-[#808080] relative"), k("w-1/2"), k("w-1/2"), k("w-1/2"), k("w-1/2"), k("w-1/2"), k("w-1/2"), div(Class("bg-[#0000ff] absolute right-[0px] w-[25%] top-[150px] bottom-[20px]"))), block("50", "bg-[#000000]")), [][]string{
+			{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 808080", "350: 0-100 cccccc, 100-250 808080, 250-300 0000ff"},
+			{"100: 0-240 ff00ff, 240-300 808080", "350: 0-300 0000ff"},
+			{"100: 0-240 ff00ff, 240-300 808080", "350: 0-300 0000ff"},
+			{"100: 0-120 ff00ff, 120-170 000000, 170-300 ffffff", "350: 0-100 0000ff, 100-120 808080, 120-170 000000, 170-300 ffffff"},
+		}},
+		{"abs in abs", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("bg-[#808080] relative"), k("w-1/2"), k("w-1/2"), k("w-1/2"), div(Class("bg-[#0000ff] absolute right-[0px] w-[25%] top-[170px] h-[100px]"), div(Class("absolute left-[0px] top-[20px] w-[20px] h-[50px] bg-[#00ff00]")))), block("50", "bg-[#000000]")), [][]string{
+			{"303: 0-100 cccccc, 100-270 808080, 270-290 0000ff, 290-300 00ff00", "350: 0-100 cccccc, 100-270 808080, 270-300 0000ff"},
+			{"303: 0-40 00ff00, 40-70 0000ff, 70-240 808080, 240-290 000000, 290-300 ffffff", "350: 0-70 0000ff, 70-240 808080, 240-290 000000, 290-300 ffffff"},
+		}},
+	})
+}
+
+// A forced break in an item of a row ends the page for the row: the boxes
+// around it, and the stretched items beside, fill it.
+func TestPrintForcedBreaksInRow(t *testing.T) {
+	checkPrintScenes(t, []printScene{
+		{"forced in item, fits", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("flex items-start bg-[#808080]"), div(Class("flex-1"), div(Class("h-[40px] bg-[#ff00ff]")), div(Class("h-[40px] bg-[#0000ff] break-before-page"))), div(Class("flex-1"), div(Class("h-[30px] bg-[#ffff00]")))), block("50", "bg-[#000000]")), [][]string{
+			{"50: 0-100 cccccc, 100-140 ff00ff, 140-300 808080", "250: 0-100 cccccc, 100-130 ffff00, 130-300 808080"},
+			{"50: 0-40 0000ff, 40-90 000000, 90-300 ffffff", "250: 0-40 808080, 40-90 000000, 90-300 ffffff"},
+		}},
+		{"forced in item, fits, stretch", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("flex items-start bg-[#808080] items-stretch"), div(Class("flex-1"), div(Class("h-[40px] bg-[#ff00ff]")), div(Class("h-[40px] bg-[#0000ff] break-before-page"))), div(Class("flex-1 bg-[#ffff00]"), div(Class("h-[30px] bg-[#00ffff]")))), block("50", "bg-[#000000]")), [][]string{
+			{"50: 0-100 cccccc, 100-140 ff00ff, 140-300 808080", "250: 0-100 cccccc, 100-130 00ffff, 130-300 ffff00"},
+			{"50: 0-40 0000ff, 40-90 000000, 90-300 ffffff", "250: 0-40 ffff00, 40-90 000000, 90-300 ffffff"},
+		}},
+		{"two forced", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("flex items-start bg-[#808080]"), div(Class("flex-1"), div(Class("h-[40px] bg-[#ff00ff]")), div(Class("h-[40px] bg-[#0000ff] break-before-page")), div(Class("h-[40px] bg-[#00ff00] break-before-page"))), div(Class("flex-1"), div(Class("h-[30px] bg-[#ffff00]")))), block("50", "bg-[#000000]")), [][]string{
+			{"50: 0-100 cccccc, 100-140 ff00ff, 140-300 808080", "250: 0-100 cccccc, 100-130 ffff00, 130-300 808080"},
+			{"50: 0-40 0000ff, 40-300 808080", "250: 0-300 808080"},
+			{"50: 0-40 00ff00, 40-90 000000, 90-300 ffffff", "250: 0-40 808080, 40-90 000000, 90-300 ffffff"},
+		}},
+		{"two forced, stretch", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("flex items-start bg-[#808080] items-stretch"), div(Class("flex-1"), div(Class("h-[40px] bg-[#ff00ff]")), div(Class("h-[40px] bg-[#0000ff] break-before-page")), div(Class("h-[40px] bg-[#00ff00] break-before-page"))), div(Class("flex-1 bg-[#ffff00]"), div(Class("h-[30px] bg-[#00ffff]")))), block("50", "bg-[#000000]")), [][]string{
+			{"50: 0-100 cccccc, 100-140 ff00ff, 140-300 808080", "250: 0-100 cccccc, 100-130 00ffff, 130-300 ffff00"},
+			{"50: 0-40 0000ff, 40-300 808080", "250: 0-300 ffff00"},
+			{"50: 0-40 00ff00, 40-90 000000, 90-300 ffffff", "250: 0-40 ffff00, 40-90 000000, 90-300 ffffff"},
+		}},
+		{"forced in both", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("flex items-start bg-[#808080]"), div(Class("flex-1"), div(Class("h-[40px] bg-[#ff00ff]")), div(Class("h-[40px] bg-[#0000ff] break-before-page"))), div(Class("flex-1"), div(Class("h-[60px] bg-[#ffff00]")), div(Class("h-[60px] bg-[#00ffff] break-before-page")))), block("50", "bg-[#000000]")), [][]string{
+			{"50: 0-100 cccccc, 100-140 ff00ff, 140-300 808080", "250: 0-100 cccccc, 100-160 ffff00, 160-300 808080"},
+			{"50: 0-40 0000ff, 40-60 808080, 60-110 000000, 110-300 ffffff", "250: 0-60 00ffff, 60-110 000000, 110-300 ffffff"},
+		}},
+		{"forced in a clipped row", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("flex items-start bg-[#808080] overflow-hidden"), div(Class("flex-1"), div(Class("h-[40px] bg-[#ff00ff]")), div(Class("h-[40px] bg-[#0000ff] break-before-page"))), div(Class("flex-1"), block("80", "bg-[#ffff00]"))), block("50", "bg-[#000000]")), [][]string{
+			{"50: 0-100 cccccc, 100-140 ff00ff, 140-300 808080", "250: 0-100 cccccc, 100-180 ffff00, 180-300 808080"},
+			{"50: 0-40 0000ff, 40-90 000000, 90-300 ffffff", "250: 0-40 808080, 40-90 000000, 90-300 ffffff"},
+		}},
+		{"forced in a nested row", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("flex items-start bg-[#808080]"), div(Class("flex-1"), div(Class("flex items-start bg-[#0000ff]"), div(Class("flex-1"), div(Class("h-[40px] bg-[#ff00ff]")), div(Class("h-[40px] bg-[#00ff00] break-before-page"))), div(Class("flex-1"), div(Class("h-[20px] bg-[#00ffff]"))))), div(Class("flex-1"), div(Class("h-[30px] bg-[#ffff00]")))), block("50", "bg-[#000000]")), [][]string{
+			{"50: 0-100 cccccc, 100-140 ff00ff, 140-300 0000ff", "150: 0-100 cccccc, 100-120 00ffff, 120-300 0000ff", "250: 0-100 cccccc, 100-130 ffff00, 130-300 808080"},
+			{"50: 0-40 00ff00, 40-90 000000, 90-300 ffffff", "150: 0-40 0000ff, 40-90 000000, 90-300 ffffff", "250: 0-40 808080, 40-90 000000, 90-300 ffffff"},
+		}},
+	})
+}
+
+// The background of the boxes around a row goes on beside the header that
+// one of its items repeats.
+func TestPrintBesideRepeatedHeader(t *testing.T) {
+	k := func(classes ...string) Node { return block("120", append(classes, "bg-[#ff00ff]")...) }
+	checkPrintScenes(t, []printScene{
+		{"header in item", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("flex items-start bg-[#808080] p-[20px]"), div(Class("flex-1"), div(Class("grid grid-cols-[repeat(1,1fr)]"), div(Class("table-header-group"), div(Class("h-[30px] bg-[#ff0000]"))), k(), k(), k())), div(Class("flex-1 ml-[20px]"), k(), k())), block("50", "bg-[#000000]")), [][]string{
+			{"50: 0-100 cccccc, 100-120 808080, 120-150 ff0000, 150-270 ff00ff, 270-300 808080", "150: 0-100 cccccc, 100-120 808080, 120-150 ff0000, 150-270 ff00ff, 270-300 808080", "250: 0-100 cccccc, 100-120 808080, 120-240 ff00ff, 240-300 808080", "390: 0-100 cccccc, 100-300 808080"},
+			{"50: 0-30 ff0000, 30-270 ff00ff, 270-290 808080, 290-300 ffffff", "150: 0-30 ff0000, 30-270 ff00ff, 270-290 808080, 290-300 ffffff", "250: 0-120 ff00ff, 120-290 808080, 290-300 ffffff", "390: 0-290 808080, 290-300 ffffff"},
+			{"50: 0-50 000000, 50-300 ffffff", "150: 0-50 000000, 50-300 ffffff", "250: 0-50 000000, 50-300 ffffff", "390: 0-50 000000, 50-300 ffffff"},
+		}},
+		{"header, columns beside", div(Text(" "), block("100", "bg-[#cccccc]"), div(Class("flex items-start bg-[#808080] p-[10px]"), div(Class("flex-1 bg-[#ffff00] p-[10px]"), div(Class("grid grid-cols-[repeat(1,1fr)]"), div(Class("table-header-group"), div(Class("h-[30px] bg-[#ff0000]"))), k(), k(), k())), div(Class("flex-1 ml-[20px]"), k(), k())), block("50", "bg-[#000000]")), [][]string{
+			{"5: 0-100 cccccc, 100-300 808080", "15: 0-100 cccccc, 100-110 808080, 110-300 ffff00", "100: 0-100 cccccc, 100-110 808080, 110-120 ffff00, 120-150 ff0000, 150-270 ff00ff, 270-300 ffff00", "185: 0-100 cccccc, 100-110 808080, 110-120 ffff00, 120-150 ff0000, 150-270 ff00ff, 270-300 ffff00", "195: 0-100 cccccc, 100-110 808080, 110-300 ffff00", "250: 0-100 cccccc, 100-110 808080, 110-230 ff00ff, 230-300 808080", "395: 0-100 cccccc, 100-300 808080"},
+			{"5: 0-290 808080, 290-300 ffffff", "15: 0-280 ffff00, 280-290 808080, 290-300 ffffff", "100: 0-30 ff0000, 30-270 ff00ff, 270-280 ffff00, 280-290 808080, 290-300 ffffff", "185: 0-30 ff0000, 30-270 ff00ff, 270-280 ffff00, 280-290 808080, 290-300 ffffff", "195: 0-280 ffff00, 280-290 808080, 290-300 ffffff", "250: 0-120 ff00ff, 120-290 808080, 290-300 ffffff", "395: 0-290 808080, 290-300 ffffff"},
+			{"5: 0-50 000000, 50-300 ffffff", "15: 0-50 000000, 50-300 ffffff", "100: 0-50 000000, 50-300 ffffff", "185: 0-50 000000, 50-300 ffffff", "195: 0-50 000000, 50-300 ffffff", "250: 0-50 000000, 50-300 ffffff", "395: 0-50 000000, 50-300 ffffff"},
+		}},
+	})
+}
+
+// The strips of a row's items leave no line of the container's paper between
+// them at the resolutions where an edge is inside a pixel, neither beside the
+// items nor in the fill below them.
+func TestPrintRowSeamsAtPrinterResolutions(t *testing.T) {
+	k := func() Node { return block("120", "mx-[10px] bg-[#ff00ff]") }
+	col := func() Node { return div(Class("flex-1"), k(), k(), k()) }
+	pages := paginate(t, 400, 300, div(Class("bg-[#ffffff]"), block("101", "bg-[#cccccc]"),
+		div(Class("flex items-start bg-[#202020]"), col(), col(), col())))
+	if len(pages) != 2 {
+		t.Fatalf("%d pages, want 2", len(pages))
+	}
+	for _, dpi := range []float32{96, 125, 150, 200, 300} {
+		s := dpi / 96
+		for i, pg := range pages {
+			img := image.NewRGBA(image.Rect(0, 0, int(400*s), int(300*s)))
+			raster.Render(img, pg.List, raster.Options{Scale: s, Workers: 1})
+			// Between the items, and in the first page below them too.
+			for _, r := range [][3]float32{{125, 142, 150}, {258, 275, 150}, {0, 400, 260}}[:3-i] {
+				for x := int(r[0] * s); x < int(r[1]*s); x++ {
+					if c := img.RGBAAt(x, int(r[2]*s)); c.R != 0x20 || c.G != 0x20 || c.B != 0x20 {
+						t.Errorf("%v dpi, page %d: (%d,%d) is %v", dpi, i+1, x, int(r[2]*s), c)
+						break
+					}
+				}
+			}
+		}
+	}
+}

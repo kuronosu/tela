@@ -43,10 +43,10 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **kit (ADR-263):** `Input` and `Alert` rebuild once after mount to apply their measured padding. A `Preview` below the root ignores its Theme and ColorScheme without a warning. Regenerating the Chromium pages of Tela-only pieces needs the Tailwind CLI.
 - **SVG (ADR-095, ADR-329):** in CSS, ignored are `min()`, `max()` and `clamp()`, the `translate`, `scale` and `rotate` properties, gradients and images in the root's `background`, and a `mask` with more than one layer or with a gradient (Chromium draws them). Text past 2^19 characters is not drawn.
 - **Printing against Chromium (ADR-330, ADR-334):**
-  - A `box-shadow` near the end of a page shows again at the top of the next. Filters do not spill onto the page before.
-  - Beside a repeated header in a row's item, the container's background is missing. Items of a row show a seam at 125, 150 and 300 dpi.
-  - Absolute children of a split box use its laid-out height, and their text can be cut at a break.
-  - A forced break in an item of a row that fits leaves the container short; two in one item, its background too, and a clipped row can lose a line. Text that overflows a row's item sideways is torn after a break.
+  - Text that overflows a row's item sideways is torn after a break: each item would need a list of its own, which its positioned descendants leave.
+  - An absolute box that sticks out of its containing block is kept whole, which can end the page earlier; Chromium cuts it.
+  - A row whose container is translucent, or has no background of its own, can show a light line between items that paint side by side at 125, 150 and 300 dpi, and any box one where a page's part meets the fill below it.
+  - A forced break in an item of a padded row leaves the bottom padding on the first page beside a stretched item.
 - **Router, Markdown, OAuth (ADR-298):** a `Router`'s history has no limit, and Alt+Left navigates behind a modal dialog, as in Chromium. `kit.Markdown` has no footnotes, heading anchors or skipping of blocks out of view. `oauth` has no RFC 9207 `iss` check, DPoP or retry on 401, and a rotated refresh token that it cannot store is lost without a word. `examples/notes` reads the keyring at every start, so a locked Secret Service may prompt a user who never signed in.
 - **Examples:** `notes` and `dashboard` write many text sizes in px, which large text does not grow.
 
