@@ -161,6 +161,7 @@ The project's VM has no GPU, runs at scale 1 and draws square corners. Checks ma
 
 - [ ] `examples/whiteboard` in Firefox, in Safari and on phones: touch, IME, clipboard, a screen reader, notifications, printing, fullscreen
 - [ ] WebGPU on AMD, on Windows and on macOS; a server behind a real proxy
+- [ ] Pointer lock (ADR-404) in Firefox and Safari, and with a real mouse in Chromium on each system: the unit of the motion, with a scale other than 1 and the page zoomed
 
 ### Linux desktops
 
