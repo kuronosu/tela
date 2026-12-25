@@ -50,7 +50,7 @@ func TestGeolocator(t *testing.T) {
 }
 
 // fakeObject is a WinRT object whose methods from the first of its own on write
-// values: a float64, an int64, or the pointer of another, which gets a reference.
+// values: a float64, an int64, an int32, a byte, or the pointer of another, which gets a reference.
 type fakeObject []any
 
 func newFakeObject(values ...any) *comServer {
@@ -63,6 +63,10 @@ func newFakeObject(values ...any) *comServer {
 				*(*float64)(ptrFromUintptr(out)) = v
 			case int64:
 				*(*int64)(ptrFromUintptr(out)) = v
+			case int32:
+				*(*int32)(ptrFromUintptr(out)) = v
+			case byte:
+				*(*byte)(ptrFromUintptr(out)) = v
 			case *comServer:
 				v.addRef()
 				*(*uintptr)(ptrFromUintptr(out)) = v.ptr()

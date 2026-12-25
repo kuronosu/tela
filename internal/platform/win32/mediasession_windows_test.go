@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -70,6 +71,36 @@ func TestMediaSessionRequests(t *testing.T) {
 	m.s = nil
 	if _, ok := m.event(mediaRequest{button: 1}); ok {
 		t.Error("an ended session gave an event")
+	}
+}
+
+// TestMediaSessionHandlers calls the handler of each event as Windows would.
+func TestMediaSessionHandlers(t *testing.T) {
+	for _, tc := range []struct {
+		iid  string
+		read func(comObject, *mediaRequest) int32
+		arg  any
+		want []mediaRequest
+	}{
+		{iidStrMediaButtonHandler, buttonAsked, int32(6), []mediaRequest{{button: 6}}},
+		{iidStrMediaPositionHandler, positionAsked, int64(600_000_000), []mediaRequest{{seek: true, position: 600_000_000}}},
+		{iidStrMediaShuffleHandler, shuffleAsked, byte(1), []mediaRequest{{mode: platform.MediaSetShuffle, value: 1}}},
+		{iidStrMediaRepeatHandler, repeatAsked, int32(2), []mediaRequest{{mode: platform.MediaSetRepeat, value: 2}}},
+		{iidStrMediaButtonHandler, buttonAsked, syscall.Errno(eNotImpl), nil},
+	} {
+		m := &mediaControls{}
+		m.inbox.posted = true // there is no window to tell
+		h, args := newDelegate(tc.iid, m.asked(tc.read), nil), newFakeObject(tc.arg)
+		delegateInvoke(h.ptr(), 0, args.ptr())
+		delegateInvoke(h.ptr(), 0, 0)
+		if got := m.inbox.take(); !slices.Equal(got, tc.want) {
+			t.Errorf("%v gave %+v, want %+v", tc.arg, got, tc.want)
+		}
+		if n := args.refs.Load(); n != 1 {
+			t.Errorf("%v: the arguments have %d references, want 1", tc.arg, n)
+		}
+		h.release()
+		args.release()
 	}
 }
 
