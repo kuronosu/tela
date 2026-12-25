@@ -98,7 +98,7 @@ func NumberInput(s *kit.Style, root, button, corner string) {
 	n.Invalid = "border-destructive focus-within:border-destructive focus-within:ring-destructive/45"
 	n.Button = "relative flex shrink-0 items-center justify-center text-muted-foreground outline-none transition-colors hover:text-foreground " + button
 	for _, m := range []map[kit.NumberButtons]string{n.Increase, n.Decrease} {
-		m[""] = strings.ReplaceAll(m[""], "calc(var(--radius-md)-1px)", corner)
+		m[kit.NumberStacked] = strings.ReplaceAll(m[kit.NumberStacked], "calc(var(--radius-md)-1px)", corner)
 		m[kit.NumberEnd] = "size-6 rounded-sm pointer-coarse:size-7"
 	}
 }

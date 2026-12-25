@@ -51,14 +51,13 @@ type formCore struct {
 	tried  bool
 	states map[fieldKey]fieldState
 	edits  int       // how many times the user edited it
-	rows   *listKeys // those of the values when last was made
+	rows   *listKeys // those of the values when shown was made
 
 	// mu is for what a build reads and adds to, and no function of the app runs
 	// under it.
 	mu     sync.Mutex
 	fields map[fieldKey]formField
 	lists  map[string]formList // by their path
-	last   map[fieldKey]string // what shown has, or will have
 
 	// sent is what was sent last, until its answer.
 	sent atomic.Pointer[sentForm]
@@ -327,8 +326,8 @@ func (f *formCore) change(do func()) (v *formView, e *form.Errors) {
 			show[k] = message
 		}
 	}
-	if v.rows != f.rows || !maps.Equal(show, f.last) {
-		f.last, f.rows = show, v.rows
+	if v.rows != f.rows || !maps.Equal(show, *f.shown.Latest()) {
+		f.rows = v.rows
 		f.shown.Set(&show)
 	}
 	return v, e
@@ -474,7 +473,7 @@ func (f *formCore) focused() *focusedField {
 func (f *formCore) focusFirst() {
 	f.mu.Lock()
 	var controls []tela.ElementRef
-	for k := range f.last {
+	for k := range *f.shown.Latest() {
 		controls = append(controls, f.fields[k].core().controls...)
 	}
 	f.mu.Unlock()

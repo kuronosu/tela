@@ -6,9 +6,11 @@
 package kit
 
 import (
+	"cmp"
 	"math"
 	"math/big"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -167,7 +169,7 @@ func (s numberSteps) from(v *big.Rat, n int64) (*big.Rat, bool) {
 	}
 	to := new(big.Rat).SetInt(k)
 	to = s.clamp(to.Mul(to, s.step).Add(to, s.base))
-	return to, to.Cmp(v) == int(n/max(n, -n))
+	return to, to.Cmp(v) == cmp.Compare(n, 0)
 }
 
 // numberText is how a language writes numbers: what i18n makes of a few of them,
@@ -259,7 +261,7 @@ func (t *numberText) normal(s string) (_ string, ok bool) {
 		case c == '.' || c == ',':
 			b.WriteByte('.')
 		default:
-			d := digitIn(t.digits, x)
+			d := slices.Index(t.digits[:], x)
 			if d < 0 {
 				return "", false
 			}
@@ -267,15 +269,6 @@ func (t *numberText) normal(s string) (_ string, ok bool) {
 		}
 	}
 	return b.String(), true
-}
-
-func digitIn(digits [10]string, s string) int {
-	for i, d := range digits {
-		if d == s {
-			return i
-		}
-	}
-	return -1
 }
 
 // accepts reports whether s is a number or may become one: a sign, if negative

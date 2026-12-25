@@ -81,14 +81,14 @@ func listOf[P, E any](p formPart[P], method string, at func(*P) *[]E) *FormList[
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if old, ok := f.lists[l.path]; ok {
-		return old.list.(*FormList[E])
+		return old.(*FormList[E])
 	}
-	f.lists[l.path] = formList{l, l.size}
+	f.lists[l.path] = l
 	if l.size(f.values.latest()) != l.size(f.values.seen()) {
 		// A change that is still queued did not know of the list, and what
 		// builds with it now must build again.
-		last := f.last
-		f.shown.Set(&last)
+		again := *f.shown.Latest()
+		f.shown.Set(&again)
 	}
 	return l
 }
@@ -211,10 +211,7 @@ func (l *FormList[E]) has(method string, i, n int) bool {
 }
 
 // formList is a [FormList] of any type.
-type formList struct {
-	list any
-	size func(v *formView) int
-}
+type formList interface{ size(v *formView) int }
 
 // listKeys has the keys of the rows of each list, by the path of the list. A nil
 // one has none, and one that is in the values of a form never changes.

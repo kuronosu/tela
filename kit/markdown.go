@@ -281,7 +281,8 @@ func (d *MarkdownDoc) ScrollTo(anchor string) bool {
 // not only those of the links in it.
 func parseMarkdown(source string, all bool) *MarkdownDoc {
 	src := []byte(source)
-	d := &MarkdownDoc{src: src, root: gfm.Parser().Parse(text.NewReader(src))}
+	d := &MarkdownDoc{src: src, root: gfm.Parser().Parse(text.NewReader(src)),
+		tasks: map[ast.Node]int{}, anchors: map[ast.Node]string{}, refs: map[string]tela.ElementRef{}}
 	d.index(all)
 	return d
 }
@@ -294,13 +295,8 @@ func (d *MarkdownDoc) index(all bool) {
 	}
 	var tasks []task
 	var headings []*ast.Heading
-	var targets map[string]bool // the fragments of the links
-	add := func(key string) {
-		if d.refs == nil {
-			d.refs = map[string]tela.ElementRef{}
-		}
-		d.refs[key] = core.NewElementRef()
-	}
+	targets := map[string]bool{} // the fragments of the links
+	add := func(key string) { d.refs[key] = core.NewElementRef() }
 	gfm.Each(d.root, func(n ast.Node) {
 		switch n := n.(type) {
 		case *ast.ListItem:
@@ -311,9 +307,6 @@ func (d *MarkdownDoc) index(all bool) {
 			headings = append(headings, n)
 		case *ast.Link:
 			if f, ok := mdFragment(mdURL(n.Destination)); ok {
-				if targets == nil {
-					targets = map[string]bool{}
-				}
 				targets[f] = true
 			}
 		case *east.FootnoteLink:
@@ -324,12 +317,9 @@ func (d *MarkdownDoc) index(all bool) {
 	})
 	slices.SortFunc(tasks, func(a, b task) int { return cmp.Compare(a.at, b.at) })
 	for i, t := range tasks {
-		if d.tasks == nil {
-			d.tasks = map[ast.Node]int{}
-		}
 		d.tasks[t.item] = i
 	}
-	if targets == nil && !all {
+	if len(targets) == 0 && !all {
 		return
 	}
 	r := &mdRender{src: d.src}
@@ -348,9 +338,6 @@ func (d *MarkdownDoc) index(all bool) {
 			d.headings = append(d.headings, MarkdownHeading{h.Level, cmp.Or(name, strings.TrimSpace(r.plain(h, true))), slug})
 		}
 		if all && slug != "" || targets[slug] {
-			if d.anchors == nil {
-				d.anchors = map[ast.Node]string{}
-			}
 			d.anchors[h] = slug
 			add(mdHeadingKey(slug))
 		}

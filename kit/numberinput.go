@@ -290,11 +290,10 @@ func (n NumberInput[T]) Build() tela.Node {
 	rtl := tela.UseDirection() == "rtl"
 	text := tela.UseMemo(func() *numberText { return newNumberText(f, rtl) }, f.Locale(), rtl)
 	x.steps, x.on, x.locked, x.optional = steps, on, n.Disabled || n.ReadOnly, n.BindOptional != nil
-	x.places = 0
-	if isFloat[T]() {
+	x.negative, x.decimals, x.places = steps.lo.Sign() < 0, isFloat[T](), 0
+	if x.decimals {
 		x.places, _ = steps.step.FloatPrec()
 	}
-	x.negative, x.decimals = steps.lo.Sign() < 0, isFloat[T]()
 	x.reset = nil
 	if !controlled {
 		x.reset = func() {
