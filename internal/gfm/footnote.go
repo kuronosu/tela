@@ -5,8 +5,9 @@
 // one is text (goldmark moves the outer definition into a list that is inside
 // it); the definitions are found by their label in a map, not by reading all of
 // them for each reference; they are sorted by their number at once, not by
-// insertion; and the links back are those of the references that the document
-// still has, so a reference in a definition that nothing refers to makes none.
+// insertion; the links back are those of the references that the document still
+// has, so a reference in a definition that nothing refers to makes none; and
+// labels are the same as a link's are, without case (as cmark-gfm).
 
 package gfm
 
@@ -27,7 +28,7 @@ const footnoteLabelLimit = 999
 var footnotesKey = parser.NewContextKey()
 
 // footnotes are the definitions of a document: the list that holds them and
-// each by its label.
+// each by its label (util.ToLinkReference).
 type footnotes struct {
 	list  *east.FootnoteList
 	byRef map[string]*east.Footnote
@@ -116,8 +117,8 @@ func (footnoteBlockParser) Close(node gast.Node, reader text.Reader, pc parser.C
 	node.Parent().RemoveChild(node.Parent(), node)
 	f.list.AppendChild(f.list, node)
 	d := node.(*east.Footnote)
-	if _, ok := f.byRef[string(d.Ref)]; !ok { // the first of a label counts
-		f.byRef[string(d.Ref)] = d
+	if k := util.ToLinkReference(d.Ref); f.byRef[k] == nil { // the first of a label counts
+		f.byRef[k] = d
 	}
 }
 
@@ -157,7 +158,7 @@ func (footnoteParser) Parse(parent gast.Node, block text.Reader, pc parser.Conte
 	closes := pos + closure
 	value := block.Value(text.NewSegment(segment.Start+pos, segment.Start+closes))
 	block.Advance(closes + 1)
-	d := f.byRef[string(value)]
+	d := f.byRef[util.ToLinkReference(value)]
 	if d == nil {
 		return nil // the reader goes back
 	}

@@ -326,4 +326,12 @@ func TestFootnotes(t *testing.T) {
 	if n, _ := count(doc, east.KindFootnoteBacklink); n != 1 {
 		t.Errorf("%d links back, want 1", n)
 	}
+	// As in cmark-gfm, a label has no case, and its spaces are one.
+	doc = parse("x[^Note] y[^NOTE  a] z[^stra\u00dfe]\n\n[^note]: one\n[^NOTE]: two\n[^note A]: three\n[^STRASSE]: four\n")
+	if notes, _ := count(doc, east.KindFootnote); notes != 3 {
+		t.Errorf("%d footnotes, want 3", notes)
+	}
+	if n, _ := count(doc, east.KindFootnoteLink); n != 3 {
+		t.Errorf("%d references, want 3", n)
+	}
 }
