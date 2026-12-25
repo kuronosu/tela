@@ -620,7 +620,7 @@ price := tela.UseValue(9.5)
 kit.NumberInput[int]{Bind: qty, Min: new(1), Max: new(99), AriaLabel: "Quantity"}
 kit.NumberInput[float64]{Bind: price, Min: new(0.0), Step: 0.5, AriaLabel: "Price"}
 kit.NumberInput[int]{Bind: qty, Buttons: kit.NumberSides, AriaLabel: "Quantity"} // the minus and the plus at the sides
-kit.NumberInput[int]{Bind: qty, Buttons: kit.NumberEnd, AriaLabel: "Quantity"}   // both at the end
+kit.NumberInput[int]{Bind: qty, Buttons: kit.NumberEnd, AriaLabel: "Quantity"}   // both at the end, side by side; kit.NumberStacked is the default
 ```
 
 `BindOptional`, in place of `Bind`, is for a number that may be missing. It takes a

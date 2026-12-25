@@ -27,7 +27,7 @@ func numberInputSheet() *sheet {
 	for _, l := range []struct {
 		name    string
 		buttons kit.NumberButtons
-	}{{"stacked", ""}, {"sides", kit.NumberSides}, {"end", kit.NumberEnd}} {
+	}{{"stacked", kit.NumberStacked}, {"sides", kit.NumberSides}, {"end", kit.NumberEnd}} {
 		s.cells = append(s.cells,
 			numberCell(l.name, kit.NumberInput[int]{Buttons: l.buttons, DefaultValue: 1250}),
 			numberCell(l.name+"-min", kit.NumberInput[float64]{Buttons: l.buttons, DefaultValue: -0.5, Min: new(-0.5), Step: 0.5}),

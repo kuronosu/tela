@@ -33,11 +33,13 @@ var (
 	numberPlus      = tela.Icon{SVG: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>`}
 )
 
-// NumberButtons is where the two buttons of a [NumberInput] are. The zero value
-// is the default: at the end, one over the other, an arrow up and an arrow down.
+// NumberButtons is where the two buttons of a [NumberInput] are.
 type NumberButtons string
 
 const (
+	// NumberStacked, the default, has an arrow up and an arrow down at the end,
+	// one over the other.
+	NumberStacked NumberButtons = ""
 	// NumberSides has a minus at the start and a plus at the end, with the
 	// number centered between them: the largest buttons, for a touchscreen or a
 	// small amount.
@@ -59,8 +61,8 @@ type NumberInputStyle struct {
 	// Input is the text.
 	Input  string
 	Inputs map[NumberButtons]string
-	// Stepper is the box of the buttons that are together: those of the
-	// default and of NumberEnd.
+	// Stepper is the box of the buttons that are together: those of
+	// NumberStacked and NumberEnd.
 	Stepper map[NumberButtons]string
 	// Button is each of the two buttons, and Increase and Decrease are added to
 	// one of them. ButtonDisabled is added to one that is at its limit.
@@ -86,43 +88,43 @@ func init() {
 		Root: "flex h-9 w-full min-w-0 items-stretch rounded-md border border-input bg-transparent text-base shadow-xs transition-[color,box-shadow] md:text-sm dark:bg-input/30 " +
 			"focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
 		Buttons: map[NumberButtons]string{
-			"":          "",
-			NumberSides: "overflow-hidden",
-			NumberEnd:   "",
+			NumberStacked: "",
+			NumberSides:   "overflow-hidden",
+			NumberEnd:     "",
 		},
 		Invalid:  "border-destructive focus-within:border-destructive focus-within:ring-destructive/20 dark:focus-within:ring-destructive/40",
 		Disabled: "pointer-events-none cursor-not-allowed opacity-50",
 		Input: "min-w-0 flex-1 bg-transparent py-1 outline-none selection:bg-primary selection:text-primary-foreground " +
 			"placeholder:text-muted-foreground",
 		Inputs: map[NumberButtons]string{
-			"":          "px-3",
-			NumberSides: "px-2 text-center",
-			NumberEnd:   "ps-3 pe-1",
+			NumberStacked: "px-3",
+			NumberSides:   "px-2 text-center",
+			NumberEnd:     "ps-3 pe-1",
 		},
 		Stepper: map[NumberButtons]string{
-			"":        "flex w-7 shrink-0 flex-col border-s border-input pointer-coarse:w-9",
-			NumberEnd: "flex shrink-0 items-center gap-0.5 pe-1.5 pointer-coarse:pe-0.5",
+			NumberStacked: "flex w-7 shrink-0 flex-col border-s border-input pointer-coarse:w-9",
+			NumberEnd:     "flex shrink-0 items-center gap-0.5 pe-1.5 pointer-coarse:pe-0.5",
 		},
 		Button: "relative flex shrink-0 items-center justify-center text-muted-foreground outline-none transition-colors " +
 			"hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
 		ButtonDisabled: "pointer-events-none text-muted-foreground/50",
 		Increase: map[NumberButtons]string{
-			"":          "min-h-0 flex-1 rounded-se-[calc(var(--radius-md)-1px)] border-b border-input",
-			NumberSides: "w-9 border-s border-input pointer-coarse:w-11",
-			NumberEnd:   "size-6 rounded-sm pointer-coarse:size-8",
+			NumberStacked: "min-h-0 flex-1 rounded-se-[calc(var(--radius-md)-1px)] border-b border-input",
+			NumberSides:   "w-9 border-s border-input pointer-coarse:w-11",
+			NumberEnd:     "size-6 rounded-sm pointer-coarse:size-8",
 		},
 		Decrease: map[NumberButtons]string{
-			"":          "min-h-0 flex-1 rounded-ee-[calc(var(--radius-md)-1px)]",
-			NumberSides: "w-9 border-e border-input pointer-coarse:w-11",
-			NumberEnd:   "size-6 rounded-sm pointer-coarse:size-8",
+			NumberStacked: "min-h-0 flex-1 rounded-ee-[calc(var(--radius-md)-1px)]",
+			NumberSides:   "w-9 border-e border-input pointer-coarse:w-11",
+			NumberEnd:     "size-6 rounded-sm pointer-coarse:size-8",
 		},
-		IncreaseTarget: map[NumberButtons]string{"": "absolute -inset-x-px -top-[7px] bottom-0"},
-		DecreaseTarget: map[NumberButtons]string{"": "absolute -inset-x-px top-0 -bottom-[7px]"},
+		IncreaseTarget: map[NumberButtons]string{NumberStacked: "absolute -inset-x-px -top-[7px] bottom-0"},
+		DecreaseTarget: map[NumberButtons]string{NumberStacked: "absolute -inset-x-px top-0 -bottom-[7px]"},
 		Icon:           "pointer-events-none shrink-0",
 		Icons: map[NumberButtons]string{
-			"":          "size-3",
-			NumberSides: "size-4",
-			NumberEnd:   "size-4",
+			NumberStacked: "size-3",
+			NumberSides:   "size-4",
+			NumberEnd:     "size-4",
 		},
 	}
 }
@@ -179,7 +181,8 @@ type NumberInput[T number] struct {
 	Bind tela.Binding[T]
 	// BindOptional is Bind for a number that may be missing: nil shows the empty
 	// text and its Placeholder, and an empty text sets nil. A step from nil goes
-	// to Min, or to 0 without one. Each change sets a new pointer.
+	// to Min, or to 0 without one. Each change sets a new pointer. To hear of
+	// each change, nil too, give it a [tela.Binding] of your own.
 	//
 	//	type Guest struct {
 	//		Name string
@@ -202,8 +205,7 @@ type NumberInput[T number] struct {
 	Min, Max *T
 	// Step is what a key or a button adds: 0 is 1.
 	Step T
-	// Buttons is where the buttons are: at the end, one over the other, or
-	// NumberSides or NumberEnd.
+	// Buttons is where the buttons are: NumberStacked, NumberSides or NumberEnd.
 	Buttons     NumberButtons
 	Placeholder string
 	// Name names the field in its h.Form, which sends the number as JSON writes
@@ -248,7 +250,7 @@ func (n NumberInput[T]) Build() tela.Node {
 	}
 	layout := pick("NumberInput", "Buttons", s.Buttons, n.Buttons)
 	if _, ok := s.Buttons[n.Buttons]; !ok {
-		n.Buttons = ""
+		n.Buttons = NumberStacked
 	}
 	f := i18n.UseFormatter()
 	fc := tela.UseContext(fieldCtx)
@@ -367,7 +369,7 @@ func (n NumberInput[T]) Build() tela.Node {
 			target, icon(ic, s.Icon, s.Icons[n.Buttons]))
 	}
 	up, down := numberPlus, numberMinus
-	if n.Buttons == "" {
+	if n.Buttons == NumberStacked {
 		up, down = numberChevronUp, selectChevronDown
 	}
 	increase := button(raise, atMax, "tela.numberinput.increase", up, s.Increase, s.IncreaseTarget)
