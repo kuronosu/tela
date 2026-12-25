@@ -6,7 +6,7 @@ Tela is a pure-Go desktop UI framework: no cgo, no webview, React-like API, Tail
 
 1. Read `docs/ARCHITECTURE.md` in full (§1–§20, about 16k tokens). It is the source of truth for the design.
 2. Read `docs/ROADMAP.md` to see the current status, the phases left (with the open limitations as their tasks) and the next step.
-3. Before starting a task, read its references in ARCHITECTURE §20, the ADR index `docs/adr/README.md`, and only the ADRs the task touches (`docs/adr/NNN-*.md`). Do not read the whole `docs/adr/` folder or `docs/HISTORY.md` (ADR-165).
+3. Before starting a task, read its references in ARCHITECTURE §20, the ADR index `docs/adr/README.md`, and only the ADRs the task touches. Do not read the whole `docs/adr/` folder or `docs/HISTORY.md` (ADR-165).
 
 ## At the end of every session
 
@@ -32,7 +32,7 @@ Fixes and work between phases are released the same way, with the same rule for 
 - **Do not rewrite `ARCHITECTURE.md`.** To change a decision, add an ADR file `docs/adr/NNN-title.md` with the next number, add its row to `docs/adr/README.md`, and minimally adjust the affected section. ADRs are short (decision, why, what it changes; about 1 KB): details go to doc comments and tests. Small fixes (typos, clarifications) are fine.
 - **Respect layer dependency rules** (ARCHITECTURE §5). Nothing in `internal/` becomes public without an ADR.
 - **Everything in English:** code, comments, commits and docs.
-- **Only the tests a change needs (ADR-405).** Test what you changed and what it can break: by name (`-run`) while you work, those packages once at the end and once at the merge. Heavy commands one at a time, all agents together, with `nice -n 19` and `-p 2`. No `./...` nor the gate's `test` step before a phase or version closes.
+- **Only the tests a change needs (ADR-405).** Test what you changed and what it can break: by name (`-run`) while you work, those packages once at the end and at the merge. One heavy command at a time among all agents, with `nice -n 19` and `-p 2`. No `./...` nor the gate's `test` step before a phase or version closes.
 - **Visual work is tested with headless goldens.** When you change rendering, generate a snapshot and look at it.
 - **Breaking changes ship a `tela lint -fix` rewrite (ADR-305)** in `internal/lint/migrations.go`; each Breaking entry of the changelog ends with `migrate: <ID>`, or `migrate: none -- <why>`.
 - **Three attempts per failure (ADR-290).** After three failed fixes, stop and report each attempt (hypothesis, change, result) with a way out: a test that reproduces it, a roadmap task, or a decision for the main session. Regenerating goldens, raising a tolerance, skipping a test, lengthening a timeout or retrying inside a test is descoping, reported as such. The main session delegates one failure at most three times, then asks the owner.
@@ -55,9 +55,9 @@ A phase in `docs/ROADMAP.md` may name a model and effort for its agents' tasks. 
 Main-session workflow per task:
 
 1. **Plan.** Split the phase into tasks of a size worth a fresh agent (one package or one algorithm). Do tiny edits directly.
-2. **Brief.** Give each agent a self-contained prompt: goal, files/packages in scope, the ARCHITECTURE sections to read (besides §1–§5 and §19, ADR-219), done criteria, and the tests to run.
+2. **Brief.** A self-contained prompt: goal, packages in scope, the ARCHITECTURE sections to read (besides §1–§5 and §19, ADR-219), done criteria, and the tests to run.
 3. **Sequence.** Run agents sequentially by default: layers depend on each other. Run in parallel only for independent packages, each with `isolation: "worktree"`, then integrate.
-4. **Verify.** Never accept a report at face value: rerun the affected tests and the gate without `test`; look at changed goldens.
+4. **Verify.** Never trust a report: rerun the affected tests and the gate without `test`; look at changed goldens.
 5. **Record.** Update `docs/ROADMAP.md`.
 
 If an agent reports a design conflict, the main session decides. If the decision changes ARCHITECTURE, record it as an ADR.
