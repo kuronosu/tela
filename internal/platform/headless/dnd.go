@@ -14,7 +14,9 @@ type dragState struct {
 	data    platform.Data
 	types   []string
 	allowed platform.DropEffect
-	source  *Window // nil for another application's drag
+	source  *Window              // nil for another application's drag, which any pointer moves
+	kind    platform.PointerKind // the pointer that started it, with id
+	id      platform.PointerID
 	image   *image.RGBA
 	hotspot image.Point
 	over    *Window // the window the drag is over, or nil
@@ -228,8 +230,9 @@ func (w *Window) SetDropEffect(effect platform.DropEffect, types ...string) {
 // platform.ErrNoGrab): the window gets a PointerCancel and the drag enters
 // it at the pointer. Pointer events of the window injected but not yet
 // delivered move the drag instead (a release queued behind the move that
-// started the drag drops it). The data and image are copied (Drag).
-// ServiceDragDrop unsupported returns platform.ErrUnsupported.
+// started the drag drops it); those of the other pointers stay the app's.
+// The data and image are copied (Drag). ServiceDragDrop unsupported returns
+// platform.ErrUnsupported.
 func (w *Window) StartDrag(opts platform.DragOptions) error {
 	platform.CheckDragOptions(opts)
 	if !w.b.supports(ServiceDragDrop) {
@@ -249,10 +252,10 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 	data := opts.Data.Clone()
 	// The rest of the sequence a test injected already belongs to the
 	// drag, as it would on a real OS (which owns the pointer from now on).
-	rest := b.loop.Extract(w, func(e platform.Event) bool { _, ok := e.(platform.PointerEvent); return ok })
-	b.loop.Enqueue(w, platform.PointerEvent{Action: platform.PointerCancel, Pos: w.pointer, Mods: w.mods, Time: b.now()})
+	rest := b.loop.ExtractPointer(w, w.ptrKind, w.ptrID)
+	b.loop.Enqueue(w, platform.PointerEvent{Action: platform.PointerCancel, Kind: w.ptrKind, ID: w.ptrID, Pos: w.pointer, Mods: w.mods, Time: b.now()})
 	w.buttons = 0
-	b.drag = &dragState{data: data, types: data.Types(), allowed: opts.Allowed, source: w, image: img, hotspot: opts.Hotspot}
+	b.drag = &dragState{data: data, types: data.Types(), allowed: opts.Allowed, source: w, kind: w.ptrKind, id: w.ptrID, image: img, hotspot: opts.Hotspot}
 	b.dragTo(w, w.pointer, w.mods)
 	w.replayDrag(b.drag, rest)
 	b.signal()
@@ -309,7 +312,8 @@ func (w *Window) draggedPointer(e platform.PointerEvent) bool {
 	b := w.b
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.drag == nil || w.WindowState.Closed() {
+	d := b.drag
+	if d == nil || w.WindowState.Closed() || d.source != nil && (e.Kind != d.kind || e.ID != d.id) {
 		return false
 	}
 	w.dragPointer(e)

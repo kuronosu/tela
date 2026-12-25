@@ -302,6 +302,63 @@ func TestAppDragWithTheReleaseQueued(t *testing.T) {
 	}
 }
 
+// A drag takes the events of its own pointer alone, queued or later.
+func TestAppDragBesideAnotherPointer(t *testing.T) {
+	const mouse, touch = platform.PointerMouse, platform.PointerTouch
+	for _, tc := range []struct{ drags, other platform.PointerKind }{{touch, touch}, {mouse, touch}, {touch, mouse}} {
+		b := New(Options{})
+		w := newWindow(t, b, platform.WindowOptions{Title: "w"})
+		ids := map[bool]platform.PointerID{true: 1, false: 2}
+		if tc.drags == mouse {
+			ids[true] = 0
+		}
+		if tc.other == mouse {
+			ids[false] = 0
+		}
+		var got []string
+		r := platform.HandlerFunc(func(pw platform.Window, e platform.Event) {
+			switch e := e.(type) {
+			case platform.PointerEvent:
+				drags := e.Kind == tc.drags && e.ID == ids[true]
+				got = append(got, fmt.Sprint(e.Action, drags))
+				if e.Action == platform.PointerMove && drags {
+					if err := pw.StartDrag(platform.DragOptions{Data: platform.TextData("x"), Allowed: platform.DropCopy}); err != nil {
+						t.Errorf("StartDrag = %v", err)
+					}
+				}
+			case platform.DragEvent:
+				pw.SetDropEffect(platform.DropCopy)
+				got = append(got, e.Action.String())
+			}
+		})
+		b.Drain(r)
+		held := platform.ButtonPrimary.Mask()
+		inject := func(drags bool, a platform.PointerAction, buttons platform.Buttons, x float32) {
+			kind := tc.other
+			if drags {
+				kind = tc.drags
+			}
+			e := platform.PointerEvent{Action: a, Kind: kind, ID: ids[drags], Buttons: buttons, Pos: platform.Point{X: x, Y: 1}}
+			if a != platform.PointerMove {
+				e.Button = platform.ButtonPrimary
+			}
+			w.Inject(e)
+		}
+		inject(true, platform.PointerDown, held, 1)
+		inject(false, platform.PointerDown, held, 50)
+		inject(true, platform.PointerMove, held, 10)
+		inject(false, platform.PointerMove, held, 60)
+		b.Drain(r)
+		inject(false, platform.PointerUp, 0, 60)
+		b.Drain(r)
+		inject(true, platform.PointerUp, 0, 20)
+		b.Drain(r)
+		if want := "[down true down false move true move false cancel true enter up false over drop]"; fmt.Sprint(got) != want {
+			t.Errorf("%v drags beside %v: %v\nwant %s", tc.drags, tc.other, got, want)
+		}
+	}
+}
+
 func TestMenus(t *testing.T) {
 	b := New(Options{})
 	w := newWindow(t, b, platform.WindowOptions{Title: "w"})

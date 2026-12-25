@@ -214,10 +214,11 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 	// The OS takes the pointer: the rest of the sequence already queued
 	// is the drag's, and the app gets a cancel (and the leave: the
 	// pointer is the drag's now).
-	b.loop.Extract(w, func(e platform.Event) bool { _, ok := e.(platform.PointerEvent); return ok })
 	if f != nil {
+		b.loop.ExtractPointer(w, platform.PointerTouch, platform.PointerID(f.id))
 		b.cancelTouch(w)
 	} else {
+		b.loop.ExtractPointer(w, platform.PointerMouse, 0)
 		b.cancelPress(w, mods)
 	}
 	if w.inside {

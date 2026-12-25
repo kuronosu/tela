@@ -242,6 +242,49 @@ func TestTouchDragSource(t *testing.T) {
 	}
 }
 
+// A drag takes the queued events of its own pointer alone: the up of another
+// finger, read with the event that starts the drag, is the app's.
+func TestTouchBesideADrag(t *testing.T) {
+	for _, mouse := range []bool{false, true} {
+		h := newHarness(t, append(touchGlobals(), fakeGlobal{iface: "wl_data_device_manager", version: 3}))
+		started := make(chan error, 1)
+		h.onEvent = func(w platform.Window, e platform.Event) {
+			if pe, ok := e.(platform.PointerEvent); ok && pe.Action == platform.PointerMove {
+				started <- w.StartDrag(platform.DragOptions{Data: platform.Data{{Type: platform.MIMEText, Bytes: []byte("drag")}}, Allowed: platform.DropCopy})
+			}
+		}
+		openWindow(t, h, platform.WindowOptions{}, 100, 100, 1)
+		expect[platform.ConfigureEvent](h)
+		expect[platform.FrameEvent](h)
+		ptr, touch, surface := h.fc.id("wl_pointer"), h.fc.id("wl_touch"), h.fc.id("wl_surface")
+		h.fc.sendRaw(cat(event(touch, touchDown, uint32(31), uint32(0), surface, int32(1), 80.0, 50.0), event(touch, touchFrame)))
+		other := expectTouch(t, h, platform.PointerDown, 80, 50)
+		var move []byte
+		if mouse {
+			h.fc.sendRaw(cat(event(ptr, ptrEnter, uint32(32), surface, 5.0, 5.0),
+				event(ptr, ptrButton, uint32(33), uint32(1), uint32(btnLeft), uint32(1)), event(ptr, ptrFrame)))
+			expect[platform.PointerEvent](h)
+			expect[platform.PointerEvent](h)
+			move = cat(event(ptr, ptrMotion, uint32(2), 20.0, 5.0), event(ptr, ptrFrame))
+		} else {
+			h.fc.sendRaw(cat(event(touch, touchDown, uint32(32), uint32(0), surface, int32(0), 50.0, 50.0), event(touch, touchFrame)))
+			expectTouch(t, h, platform.PointerDown, 50, 50)
+			move = cat(event(touch, touchMotion, uint32(2), int32(0), 60.0, 50.0), event(touch, touchFrame))
+		}
+		h.fc.sendRaw(cat(move, event(touch, touchUp, uint32(34), uint32(3), int32(1)), event(touch, touchFrame)))
+		if err := <-started; err != nil {
+			t.Fatalf("StartDrag = %v", err)
+		}
+		expect[platform.PointerEvent](h) // the move
+		if e := expectTouch(t, h, platform.PointerUp, 80, 50); e.ID != other.ID {
+			t.Errorf("finger %d went up, want %d", e.ID, other.ID)
+		}
+		if e := expect[platform.PointerEvent](h); e.Action != platform.PointerCancel || (e.Kind == platform.PointerMouse) != mouse {
+			t.Errorf("the pointer of the drag gave %+v, want a cancel", e)
+		}
+	}
+}
+
 // What the user points with is what the seats have, also when it changes.
 func TestPointerDevices(t *testing.T) {
 	h := newHarness(t, touchGlobals())

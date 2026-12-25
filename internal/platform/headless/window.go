@@ -45,8 +45,10 @@ type Window struct {
 
 	// Pointer state of the pointer events delivered to the app (tracker):
 	// the held buttons (StartDrag needs one), the last position and
-	// modifiers.
+	// modifiers, and which pointer it was.
 	buttons platform.Buttons
+	ptrKind platform.PointerKind
+	ptrID   platform.PointerID
 	pointer platform.Point
 	mods    platform.Modifiers
 

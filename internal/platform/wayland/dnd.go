@@ -466,7 +466,8 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 	ds.commitIcon()
 	b.drag = ds
 	if f != nil {
-		s.takeTouch(w)
+		b.loop.ExtractPointer(w, platform.PointerTouch, f.id)
+		s.cancelTouch(w)
 	} else {
 		s.takePointer()
 	}
@@ -572,7 +573,7 @@ func (ds *dragSource) destroyIcon() {
 }
 
 // takePointer ends the app's pointer sequence on the seat's focused window
-// when a drag takes the pointer: pointer events of the window still
+// when a drag takes the pointer: the mouse's events of the window still
 // queued are dropped, PointerCancel and PointerLeave are queued, and the
 // seat's pointer events are ignored until the compositor's leave or next
 // enter (pointerState.taken).
@@ -581,7 +582,7 @@ func (s *seat) takePointer() {
 	s.flushPointer()
 	p := &s.ptr
 	w := p.focus
-	s.b.loop.Extract(w, func(e platform.Event) bool { _, ok := e.(platform.PointerEvent); return ok })
+	s.b.loop.ExtractPointer(w, platform.PointerMouse, 0)
 	now := s.b.Now()
 	p.osHeld, p.captionPending, p.edge, p.finger = 0, false, 0, false
 	p.buttons = 0
@@ -589,14 +590,4 @@ func (s *seat) takePointer() {
 	p.emit(platform.PointerLeave, platform.ButtonNone, now)
 	p.taken = true
 	s.flushPointer()
-}
-
-// takeTouch ends the fingers of w for the app when a drag takes one of them,
-// with their events still queued.
-func (s *seat) takeTouch(w *Window) {
-	s.b.loop.Extract(w, func(e platform.Event) bool {
-		p, ok := e.(platform.PointerEvent)
-		return ok && p.Kind == platform.PointerTouch
-	})
-	s.cancelTouch(w)
 }

@@ -188,3 +188,37 @@ func TestTouchDragSource(t *testing.T) {
 		t.Errorf("the drop gave %s", got)
 	}
 }
+
+// A drag takes the queued events of its own pointer alone: the end of another
+// finger in the same batch is the app's.
+func TestTouchBesideADrag(t *testing.T) {
+	opts := platform.DragOptions{Data: dragData, Allowed: platform.DropCopy}
+	const drag = "; pointer cancel; pointer leave; drag enter 30,20 [text/plain;charset=utf-8 image/png] allowed=copy mods=0 app"
+	for _, tc := range []struct {
+		name  string
+		mouse bool // the drag is its, else the first finger's
+		queue []xgb.Event
+		want  string
+	}{
+		{"of a finger", false, []xgb.Event{touchEv(7, xiTouchEnd, 2, 80, 20), touchEv(7, xiTouchUpdate, 1, 40, 20)}, "pointer up" + drag},
+		{"of the mouse", true, []xgb.Event{touchEv(7, xiTouchEnd, 2, 80, 20)}, "pointer up" + drag},
+	} {
+		g := sourceRig(t)
+		withTouch(g.b)
+		if !tc.mouse {
+			g.releaseButton()
+			g.x.mask = xproto.KeyButMaskButton1
+			g.feed(touchEv(7, xiTouchBegin, 1, 30, 20))
+		}
+		g.feed(touchEv(7, xiTouchBegin, 2, 80, 20))
+		for _, e := range tc.queue {
+			g.b.translate(xevent{ev: e})
+		}
+		if err := g.w.StartDrag(opts); err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+		if got := g.pass(); got != tc.want {
+			t.Errorf("%s:\n got %s\nwant %s", tc.name, got, tc.want)
+		}
+	}
+}

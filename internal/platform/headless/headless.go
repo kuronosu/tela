@@ -561,7 +561,7 @@ func (t tracker) HandleEvent(w platform.Window, e platform.Event) {
 	if pe, ok := e.(platform.PointerEvent); ok && w != nil {
 		hw := w.(*Window)
 		t.b.mu.Lock()
-		hw.buttons, hw.pointer, hw.mods = pe.Buttons, pe.Pos, pe.Mods
+		hw.buttons, hw.pointer, hw.mods, hw.ptrKind, hw.ptrID = pe.Buttons, pe.Pos, pe.Mods, pe.Kind, pe.ID
 		if pe.Action == platform.PointerCancel {
 			hw.buttons = 0
 		}
