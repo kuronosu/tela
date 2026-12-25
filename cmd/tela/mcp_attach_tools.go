@@ -19,6 +19,7 @@ import (
 	"github.com/kuronosu/tela/internal/lint"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/keycombo"
+	"github.com/kuronosu/tela/internal/semantics"
 )
 
 // The tools of tela mcp --attach (mcp_attach.go).
@@ -279,9 +280,34 @@ func (s *attachSession) resolve(ctx context.Context, winArg uint32, a elementArg
 		loc = mcpLoc{Text: a.Text, Exact: a.Exact, Nth: a.Nth}
 	}
 	if !line.ok {
+		if len(line.parts) > 0 && a.Role == "" {
+			part := *line
+			part.el = partElement(line, a.Text, a.Exact)
+			line = &part
+		}
 		return attachTarget{win: w, line: line, desc: "the text " + fmt.Sprintf("%q", unquoteValue(strings.TrimSpace(strings.TrimPrefix(line.parsed.Rest, ":")))), loc: loc}, nil
 	}
 	return attachTarget{win: w, line: line, desc: line.parsed.Describe(), disabled: line.parsed.Disabled, loc: loc}, nil
+}
+
+// partElement is the element of the text of a text line where needle
+// starts in it (the first text's when the line is the whole needle, or the
+// needle is not found in it).
+func partElement(l *attachLine, needle string, exact bool) core.ElementID {
+	value := strings.ToLower(unquoteValue(strings.TrimSpace(strings.TrimPrefix(l.parsed.Rest, ":"))))
+	at := strings.Index(value, strings.ToLower(needle))
+	if exact || at < 0 {
+		return l.el
+	}
+	at += len(needle) - len(strings.TrimLeft(needle, " ")) // a leading space is the text before's
+	var b strings.Builder
+	for _, p := range l.parts {
+		b.WriteString(p.Text)
+		if p.Element != 0 && len(strings.ToLower(semantics.NormalizeWhiteSpace(b.String()))) > at {
+			return core.ElementID(p.Element)
+		}
+	}
+	return l.el
 }
 
 // revealTries bounds the scrolls into view of one target: a scroll that

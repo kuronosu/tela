@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela/internal/core"
+	"github.com/kuronosu/tela/internal/devloop"
 	"github.com/kuronosu/tela/internal/gfx"
 )
 
@@ -65,6 +66,9 @@ type fakeApp struct {
 	// the component's sites are absolute paths under it. dir and preview
 	// are its package's directory and its --preview.
 	cwd, dir, preview string
+	// split makes the text line two texts of two elements, "Count: " and
+	// the number, which fakeNumber shows.
+	split bool
 	// closed is Done's channel.
 	closed chan struct{}
 }
@@ -75,6 +79,8 @@ var (
 	// fakeText is the "Count: N" text, laid out in a paragraph with no box
 	// of its own.
 	fakeText = gfx.Rect{X0: 10, Y0: 110, X1: 110, Y1: 130}
+	// fakeNumber is the number of a split text line.
+	fakeNumber = gfx.Rect{X0: 110, Y0: 110, X1: 130, Y1: 130}
 )
 
 func newFakeApp() *fakeApp {
@@ -131,6 +137,9 @@ func (f *fakeApp) Semantics(_ context.Context, win uint32) (toolsSemantics, erro
 		Elements: []core.ElementID{core.ElementID(f.base + 11), core.ElementID(f.base + 14), core.ElementID(f.base + 12)},
 		Srcs:     []string{"main.go:10", "", "main.go:12"},
 	}
+	if f.split {
+		sem.Parts = map[int][]devloop.ToolsTextPart{1: {{Element: f.base + 14, Text: "Count: "}, {Element: f.base + 15, Text: fmt.Sprint(f.count)}}}
+	}
 	if f.cover != nil {
 		sem.YAML += "\n- dialog \"Confirm\""
 		sem.Nodes = append(sem.Nodes, f.base+3)
@@ -160,6 +169,8 @@ func (f *fakeApp) Hit(_ context.Context, win uint32, x, y float32, target core.E
 		h = toolsHit{ID: core.ElementID(f.base + 11), Node: f.base + 1}
 	case in(fakeText):
 		h = toolsHit{ID: core.ElementID(f.base + 14)}
+	case in(fakeNumber):
+		h = toolsHit{ID: core.ElementID(f.base + 15)}
 	case in(fakeField):
 		h = toolsHit{ID: core.ElementID(f.base + 12), Node: f.base + 2}
 	}
@@ -186,6 +197,8 @@ func (f *fakeApp) Reveal(_ context.Context, win uint32, id core.ElementID) (tool
 		r = fakeField
 	case 14:
 		r = fakeText
+	case 15:
+		r = fakeNumber
 	default:
 		return toolsReveal{}, errors.New("no such element")
 	}
@@ -970,4 +983,16 @@ func fakeScreen() tela.Node {
 	if strings.Contains(text, "MouseMove(9, 9)") {
 		t.Errorf("a step after the recording broke was written:\n%s", text)
 	}
+}
+
+// A text line that joins texts of several elements is acted on at the one
+// the needle starts in.
+func TestAttachMergedTextLine(t *testing.T) {
+	app := newFakeApp()
+	app.split = true
+	s := newTestAttach(app)
+	s.mustTool(t, "hover", `{"text": "0"}`)
+	wantIn(t, "hover the number", app.called(), "reveal 1 15", "pointer 1 move 120,120")
+	s.mustTool(t, "hover", `{"text": "Count"}`)
+	wantIn(t, "hover the label", app.called(), "reveal 1 14", "pointer 1 move 60,120")
 }

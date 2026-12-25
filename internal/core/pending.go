@@ -197,7 +197,7 @@ type goRun struct {
 	// g is the goroutine that runs the function (goid), which sets it
 	// before the call; parked is set while that goroutine waits in
 	// Texture.NextFrame: it is then named as PendingNextFrame, and can post
-	// nothing until a frame lets it go (ADR-401).
+	// nothing until a frame lets it go (ADR-402).
 	g      uint64
 	parked atomic.Bool
 }

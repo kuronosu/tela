@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela/internal/core"
+	"github.com/kuronosu/tela/internal/devloop"
 	"github.com/kuronosu/tela/internal/gfx"
 )
 
@@ -309,6 +310,9 @@ type toolsSemantics struct {
 	// Srcs is, per line, where the app's code made its element
 	// ("settings.go:42", "" for none).
 	Srcs []string `json:"srcs"`
+	// Parts are, by line index, the texts of a text line that joins
+	// texts of several elements (none from an older Tela).
+	Parts map[int][]devloop.ToolsTextPart `json:"parts,omitempty"`
 }
 
 func (c *toolsClient) Semantics(ctx context.Context, window uint32) (toolsSemantics, error) {

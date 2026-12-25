@@ -132,18 +132,37 @@ func devToolsRegister(rb *remote.Backend, h *Host) {
 		nodes := make([]uint64, len(ids))
 		els := make([]uint64, len(ids))
 		srcs := make([]string, len(ids))
+		// parts are, per text line that joins texts of several elements,
+		// those texts: a tool acts on the one it was asked for.
+		parts := map[int][]devloop.ToolsTextPart{}
 		for i, id := range ids {
 			nodes[i] = uint64(id)
-			switch {
-			case id != 0:
+			if id != 0 {
 				el := t.ElementOfNode(id)
 				els[i] = uint64(el)
 				srcs[i] = t.AppSite(el).Rel() // "settings.go:42", as the app's working directory shows it
-			case texts[i] != 0:
-				els[i] = uint64(t.ElementOfNode(texts[i])) // the text a text line shows
+				continue
+			}
+			var line []devloop.ToolsTextPart
+			several := false
+			for _, r := range texts[i] {
+				var el uint64
+				if r.Node != 0 && semantics.NormalizeWhiteSpace(r.Text) != "" {
+					el = uint64(t.ElementOfNode(r.Node))
+				}
+				if el != 0 {
+					if els[i] == 0 {
+						els[i] = el // the first text a text line shows
+					}
+					several = several || el != els[i]
+				}
+				line = append(line, devloop.ToolsTextPart{Element: el, Text: r.Text})
+			}
+			if several {
+				parts[i] = line
 			}
 		}
-		return map[string]any{"yaml": yaml, "nodes": nodes, "elements": els, "srcs": srcs}, nil
+		return map[string]any{"yaml": yaml, "nodes": nodes, "elements": els, "srcs": srcs, "parts": parts}, nil
 	})
 	handle(devloop.KindToolsProfiles, true, func(_ *Host, t *Tree, p devloop.ToolsParams) (any, error) {
 		ps := t.FrameProfiles(p.Since)

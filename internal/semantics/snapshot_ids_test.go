@@ -1,6 +1,7 @@
 package semantics
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -33,8 +34,8 @@ func TestSnapshotIDs(t *testing.T) {
 	}
 }
 
-// A text line names the first text node it shows; the other lines name
-// none.
+// A text line names the text nodes it shows, with their texts; the other
+// lines name none.
 func TestSnapshotTexts(t *testing.T) {
 	root := &Node{ID: 1, Kind: KindRoot, Children: []*Node{
 		{ID: 2, Kind: KindElement, Role: "paragraph", Children: []*Node{
@@ -53,10 +54,17 @@ func TestSnapshotTexts(t *testing.T) {
 	if len(texts) != len(lines) {
 		t.Fatalf("%d texts for %d lines:\n%s", len(texts), len(lines), yaml)
 	}
-	want := map[string]NodeID{"- paragraph:": 0, "  - text: Read the": 3, `  - link "docs"`: 0, "  - text: today, then the rest.": 6, "- text: Loose": 8}
+	want := map[string]string{"- paragraph:": "", "  - text: Read the": `3"Read the "`, `  - link "docs"`: "",
+		"  - text: today, then the rest.": `6" today, " 7"then the rest."`, "- text: Loose": `8"Loose"`}
 	for i, l := range lines {
-		if w, ok := want[l]; !ok || texts[i] != w {
-			t.Errorf("line %d %q has text %d, want %d (known %v)", i, l, texts[i], w, ok)
+		var got []string
+		for _, r := range texts[i] {
+			if r.Node != 0 {
+				got = append(got, fmt.Sprintf("%d%q", r.Node, r.Text))
+			}
+		}
+		if w, ok := want[l]; !ok || strings.Join(got, " ") != w {
+			t.Errorf("line %d %q has texts %v, want %v (known %v)", i, l, got, w, ok)
 		}
 	}
 }

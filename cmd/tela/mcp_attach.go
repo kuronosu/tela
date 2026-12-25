@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela/internal/core"
+	"github.com/kuronosu/tela/internal/devloop"
 	"github.com/kuronosu/tela/internal/semantics"
 )
 
@@ -346,6 +347,9 @@ type attachLine struct {
 	text   string
 	node   uint64
 	el     core.ElementID
+	// parts are the texts of a text line that joins texts of several
+	// elements; el is the first one's.
+	parts []devloop.ToolsTextPart
 }
 
 // attachSnap is a snapshot of a window.
@@ -395,7 +399,7 @@ func (s *attachSession) snapshot(ctx context.Context, w toolsWindow) (*attachSna
 	s.nextRef = aw.refs.next
 	if snap.yaml != "" {
 		for i, l := range strings.Split(snap.yaml, "\n") {
-			al := attachLine{text: l, node: sem.Nodes[i], el: sem.Elements[i]}
+			al := attachLine{text: l, node: sem.Nodes[i], el: sem.Elements[i], parts: sem.Parts[i]}
 			al.parsed, al.ok = semantics.ParseSnapshotLine(l)
 			snap.lines = append(snap.lines, al)
 		}
@@ -506,5 +510,5 @@ func (s *attachSession) collectLogs(ctx context.Context, o *mcpOut) {
 func (s *attachSession) instructions() string {
 	return `This server drives the REAL windows of a running tela dev session, through its tools socket: the app, its state and its clock are the person's at the desktop, and tela dev rebuilds it when the source is saved (the next result says so; refs are matched again by role and name). Tela is a pure-Go UI framework: React-like components (tela.UseState, h.Div, h.Button...) styled with Tailwind CSS v4 classes.
 Start with windows (the IDs; every tool takes an optional window, default the first the app shows), then snapshot (structure and [ref=eN] of each element you can act on, with the [src=file:line] that made it) or screenshot (the presented frame: real pixels at the display's scale, the answer says it). click, hover, fill, press, scroll and drag inject real pointer, key and text events at the element's painted position, wait until the app has stopped drawing, and answer with the new snapshot. inspect, state, perf and logs read the running app: the layout tree, why a component rendered and what its hooks hold, the frames' time per phase, and what was logged.
-film takes the frames the window presents in real time; test writes the acting calls on the app's first window since tela dev last built it as a telatest test of its package. Not available while attached: resize, open and prefer (the window and the system's preferences are the person's; use headless tela mcp for those), and wait advances nothing: it waits real time, or until a text appears. A person may also be using the window: the app can change between two calls.`
+film takes the frames the window presents in real time; test writes the acting calls since tela dev last built the app as a telatest test of its package. Not available while attached: resize, open and prefer (the window and the system's preferences are the person's; use headless tela mcp for those), and wait advances nothing: it waits real time, or until a text appears. A person may also be using the window: the app can change between two calls.`
 }

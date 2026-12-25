@@ -923,7 +923,7 @@ because the app, its clock and its window are yours and `tela dev`'s:
 | `inspect`, `state`, `perf`, `logs` | Read the running app and what `tela dev` logged (dev warnings and errors and the app's standard error; standard output is not kept) |
 | `lint` | `tela lint -json` on the session's package |
 | `film` | Takes the frames the window presents every `every` ms of real time over `span` ms, after an `action` or not; `apng` writes in the module of `tela dev`'s package |
-| `test` | Writes the acting calls on the app's first window since the last build as a `telatest` test, which mounts the screen headlessly at the window's size and scale. The app's state when recording started is not in the test: act from a fresh start. An action on another window, or one that failed part-way, stops the recording until the next build |
+| `test` | Writes the acting calls since the last build as a `telatest` test, which mounts the screen headlessly at the window's size and scale. Another window is `app.Window(title)`, and a window resized or a system gone dark between two actions is replayed. The app's state when recording started is not in the test: act from a fresh start. An action that failed part-way, or on a window whose title another one has, ends the recording: the test holds what came before |
 | `resize`, `open`, `prefer` | Not available: the window and the system's preferences are yours; use the headless server |
 
 `[src=]` is known only for what the app built since the first call: an element

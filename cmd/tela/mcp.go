@@ -109,8 +109,8 @@ snapshot; screenshot is the frame the window presents, in real pixels at the
 display's scale. tela dev rebuilds on save: the next result says so and refs
 are matched again by role and name. resize, open and prefer are not
 available (the window and the system's preferences are the person's), film
-and test are not either yet (they need the headless app's clock and mount),
-and wait waits real time. Run it in the directory tela dev runs in, so the
+takes the real window's frames, test writes the session's actions as a test
+that mounts the screen headlessly, and wait waits real time. Run it in the directory tela dev runs in, so the
 source lines and lint find the package.
 
 Flags:
