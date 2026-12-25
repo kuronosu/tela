@@ -81,9 +81,10 @@ func registerClasses() error {
 		{Cmd: sel("traitCollectionDidChange:"), Fn: func(self objc.ID, cmd objc.SEL, old objc.ID) {
 			self.SendSuper(cmd, old)
 			if app.window != 0 {
-				app.readDark()
+				app.readSettings()
 			}
 		}},
+		call("telaSettings:", func() { app.readSettings() }),
 		{Cmd: sel("telaTick:"), Fn: func(objc.ID, objc.SEL, objc.ID) { app.tick() }},
 		{Cmd: sel("telaKeyboard:"), Fn: func(self objc.ID, _ objc.SEL, note objc.ID) {
 			info := send(note, "userInfo")

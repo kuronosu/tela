@@ -5,6 +5,7 @@ package android
 import "C"
 
 import (
+	"math"
 	"runtime"
 	"sync"
 	"time"
@@ -49,7 +50,7 @@ type hostState struct {
 	mu     sync.Mutex
 	work   []func(*Backend)
 	flags  int32
-	dark   bool
+	look   platform.SystemSettings
 	field  int32      // see Shim.field
 	update textUpdate // the last one for the copy of the text field
 	taken  int32      // the number of the last one it took
@@ -131,10 +132,23 @@ func (h *hostState) ask(set, clear int32) {
 // Android's main thread calls the functions below. env and class are JNI's,
 // and only the surface needs them.
 
+// What look has in Shim.start. Keep in step with Shim.java.
+const (
+	lookDark     = 1 << iota
+	lookStill    // no animations
+	lookContrast // high
+)
+
+// Java_dev_telaui_Shim_start has the settings of the system, and again when
+// they change: its look and the size of its texts.
+//
 //export Java_dev_telaui_Shim_start
-func Java_dev_telaui_Shim_start(env, class unsafe.Pointer, dark int32) int32 {
+func Java_dev_telaui_Shim_start(env, class unsafe.Pointer, look int32, textScale float32) int32 {
+	dark := look&lookDark != 0
+	s := platform.SystemSettings{DarkMode: dark, LightMode: !dark, ReducedMotion: look&lookStill != 0,
+		HighContrast: look&lookContrast != 0, TextScale: min(max(math.Round(float64(textScale)*1000)/1000, 0), platform.MaxTextScale)}
 	host.mu.Lock()
-	host.dark = dark != 0
+	host.look = s
 	host.mu.Unlock()
 	host.once.Do(func() {
 		go func() {
@@ -143,7 +157,7 @@ func Java_dev_telaui_Shim_start(env, class unsafe.Pointer, dark int32) int32 {
 			host.ask(flagFinish, 0)
 		}()
 	})
-	host.post(func(b *Backend) { b.setDark(dark != 0) })
+	host.post(func(b *Backend) { b.setLook(s) })
 	return int32(host.fd)
 }
 

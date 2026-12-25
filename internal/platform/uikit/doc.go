@@ -33,8 +33,12 @@
 // the share sheet, the screen that stays on, and whether there is a network
 // (desktop_ios.go, share_ios.go).
 //
-// Missing: the media session, the system's handles, magnifier and menu for a
-// selection, inline predictions, images in the pasteboard, VoiceOver, UIScene,
-// the text size of the system, the other services of package desktop (file dialogs,
-// notifications, secrets, the location).
+// The app draws the handles of a selection, and the system its edit menu
+// (editmenu_ios.go, ADR-388), from iOS 16. The settings are the scheme, the
+// text size, reduced motion and high contrast (readSettings).
+//
+// Missing: the media session, the magnifier of a selection, inline
+// predictions, images in the pasteboard, VoiceOver, UIScene, the accent color,
+// the other services of package desktop (file dialogs, notifications, secrets,
+// the location).
 package uikit

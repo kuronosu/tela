@@ -8,11 +8,12 @@ final class Shim {
             AWAKE = 8192, REQUEST = 16384, NETWORK = 32768, MENU = 65536;
     static final int UPDATE_LENGTH = 0, UPDATE_ANCHOR = 1, UPDATE_CURSOR = 2, UPDATE_MARK_START = 3,
             UPDATE_MARK_END = 4, UPDATE_RESTART = 5;
+    static final int DARK = 1, STILL = 2, CONTRAST = 4;
     static final int CLIP_NOTHING = 0, CLIP_OWN = 1, CLIP_TEXT = 2, CLIP_HAS_TEXT = 3;
 
     private Shim() {}
 
-    static native int start(int dark);
+    static native int start(int look, float textScale);
     static native int poll();
     static native int barColor(int bottom);
     static native int menu(int what);

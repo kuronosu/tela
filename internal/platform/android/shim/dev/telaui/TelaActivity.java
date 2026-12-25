@@ -1,6 +1,8 @@
 package dev.telaui;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.UiModeManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -60,7 +62,7 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
             environment();
             System.loadLibrary("app");
         }
-        int fd = Shim.start(dark(getResources().getConfiguration()));
+        int fd = start(getResources().getConfiguration());
         if (signal == null) {
             signal = ParcelFileDescriptor.adoptFd(fd);
         }
@@ -111,6 +113,7 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
     @Override
     protected void onStart() {
         super.onStart();
+        start(getResources().getConfiguration()); // no other call tells of animations
         Shim.sound(Sound.SHOWN);
     }
 
@@ -167,6 +170,18 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
 
     private static int dark(Configuration c) {
         return (c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES ? 1 : 0;
+    }
+
+    /** Starts the program, or gives it the settings there are now. */
+    private int start(Configuration c) {
+        int look = dark(c) * Shim.DARK;
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            look |= Shim.STILL;
+        }
+        if (Build.VERSION.SDK_INT >= 34 && getSystemService(UiModeManager.class).getContrast() >= 1) {
+            look |= Shim.CONTRAST;
+        }
+        return Shim.start(look, c.fontScale);
     }
 
     /** The icons of the system's bars, over the colors that the app has there once it has some. */
@@ -233,7 +248,7 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
     @Override
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
-        Shim.start(dark(c));
+        start(c);
         bars(c);
     }
 

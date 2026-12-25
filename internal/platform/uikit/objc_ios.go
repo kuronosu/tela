@@ -22,6 +22,7 @@ type (
 var (
 	uiApplicationMain func(argc int32, argv unsafe.Pointer, principal, delegate objc.ID) int32
 	reduceMotion      func() bool
+	darkerColors      func() bool
 
 	dispatchAsync func(queue, context, work uintptr)
 	mainQueue     uintptr
@@ -66,6 +67,7 @@ func load() error {
 	}
 	bind(&uiApplicationMain, ui, "UIApplicationMain")
 	bind(&reduceMotion, ui, "UIAccessibilityIsReduceMotionEnabled")
+	bind(&darkerColors, ui, "UIAccessibilityDarkerSystemColorsEnabled")
 	bind(&cfDataCreate, cf, "CFDataCreate")
 	bind(&cfRelease, cf, "CFRelease")
 	bind(&cgProviderWithCF, cg, "CGDataProviderCreateWithCFData")
