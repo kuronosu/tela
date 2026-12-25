@@ -12,7 +12,7 @@
 ## Current status
 
 - **Done:** phases 1–35. The latest version prepared is `v0.14.17` (phase 35, Web, and what followed it); the tag does not exist yet. Work after it is in `Unreleased` of the changelog. Versions follow ADR-208.
-- **In progress:** everything open here and in the limitations, on the branch `pending`, by the owner's decision of 2026-12-24: what users notice (done, but `kit.NumberInput`), accessibility, the other limitations, Game input, and then touch and the camera on desktops and a smaller binary.
+- **In progress:** everything open here and in the limitations, on the branch `pending`, by the owner's decision of 2026-12-24: what users notice (done, but `kit.NumberInput`), accessibility, the other limitations, Game input, touch and the camera on desktops, a smaller binary, and last the system's codecs (H.264, HEVC and AAC on Windows, macOS and Linux, in that order).
 - **Next step:** the accessibility gaps.
 
 ### Waits for the owner
@@ -25,7 +25,7 @@
 
 ### Less to write
 
-- [ ] `kit.NumberInput[int]{Bind: qty, Min: 1, Max: 99, Step: 1}`: buttons, arrow keys and the format of the language. The owner sees its design first
+- [ ] `kit.NumberInput[int]{Bind: qty, Min: 1, Max: 99, Step: 1}`: arrow keys, buttons that repeat and the format of the language. The owner picked its looks: chevrons at the end by default; a minus and a plus at the sides, or both at the end, as other choices, for touch
 
 ### Refactors not started
 
@@ -75,10 +75,7 @@ What the bridges of ADR-246 and ADR-376 leave out.
   - `TelaAccessElement` answers the old attribute API itself, because AppKit ignored the protocol methods on macOS 26 (declaring the protocol was not tried)
   - Role descriptions are in English where AppKit has none; `AXFontName` holds the family; no `AXServesAsTitleForUIElements`, scroll by an amount or notification of the sort direction
 - [ ] Browsers: the ARIA tree sets a slider, but not the text of a field; it does not scroll, nor give the text selected in the page
-- [ ] Updates: a busy region that appears after the activation announces its old content when it stops being busy; a window's tree is sent only after its first frame; Orca speaks twice an error that is both a field's description and an alert, while the field has the focus
-- [ ] `tela dev`: an action of a screen reader that arrives while input is frozen for a swap is dropped, and every reload replaces the bridge's tree, so the reader loses its place
 - [ ] Cost of the semantics tree (ADR-277): a component built again gives new nodes to everything below it; a parent copies its list of children at every change below it (a flat list of 10,000); a scroll builds the whole moved subtree again, names included; a change of an ID or a `For` builds every field and button with an ID or in a Label
-- [ ] Semantics: an element named by one that was never built (unstyled, or in a subtree that is leaving) has no name; a `Presence` child that is leaving can still be acted on by ID; `IncrementNode` and `DecrementNode` need a focusable widget (Chromium sends the key without focusing)
 
 ## Known limitations and live checks
 
