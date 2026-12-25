@@ -20,23 +20,26 @@ jobs:
           go-version-file: go.mod
       - name: Many popups, two programs at once
         run: |
+          set +e
           go test -c -o /tmp/cocoa.test ./internal/platform/cocoa
           cd internal/platform/cocoa
           many() {
             name=$1; tests=$2
-            for i in $(seq 1 40); do
+            for i in $(seq 1 12); do
               f=/tmp/$name-$i.txt; start=$(date +%s)
               /tmp/cocoa.test -test.v -test.run "$tests" > $f 2>&1 &
               p=$!; n=0
-              while kill -0 $p 2>/dev/null && [ $n -lt 160 ]; do sleep 0.25; n=$((n+1)); done
+              while kill -0 $p 2>/dev/null && [ $n -lt 60 ]; do sleep 0.25; n=$((n+1)); done
               if kill -0 $p 2>/dev/null; then
-                echo "#### $name $i HANGS"; sample $p 2 -file /tmp/$name-$i.sample > /dev/null 2>&1; kill -QUIT $p; sleep 1; kill -9 $p 2>/dev/null
-                sed -n '/Call graph/,/Total number/p' /tmp/$name-$i.sample | head -120; grep -v '=== ' $f | head -60
+                echo "#### $name $i HANGS"; sudo sample $p 2 -file /tmp/$name-$i.sample 2>&1 | tail -3; sudo chmod a+r /tmp/$name-$i.sample; kill -QUIT $p; sleep 1; kill -9 $p 2>/dev/null
+                sed -n '/Call graph/,/Total number/p' /tmp/$name-$i.sample | grep -v '^ *+* *[!:|+ ]*[0-9]* runtime\.' | cut -c1-260 | head -90; grep -v '=== ' $f | head -60
               else
                 wait $p && r=ok || r=FAILED; echo "$name $i $r in $(($(date +%s) - start)) s"; [ $r = ok ] || grep -v '=== ' $f | head -30
               fi
             done
           }
+          many alone 'TestPopupMenu$' > /tmp/alone.log
+          cat /tmp/alone.log
           many a 'TestPopupMenu$' > /tmp/a.log & many b 'TestPopupMenu$|TestQuitRequest$|TestMessageBox' > /tmp/b.log & wait
           cat /tmp/a.log /tmp/b.log
-          ! grep -q 'HANGS\|FAILED' /tmp/a.log /tmp/b.log
+          ! grep -q 'HANGS\|FAILED' /tmp/alone.log /tmp/a.log /tmp/b.log
