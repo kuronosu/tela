@@ -823,6 +823,19 @@ A light app gains little: the first frame of `examples/chat` at x2 went from 725
 
 **Done when:** one app runs as a desktop program and in a browser with a server; a page of text is served as HTML with no program; the measurements are repeated and recorded with the gain; the gate and the suite pass.
 
+### Game input (no number: part of the work after phase 35)
+
+What an application that draws its own frames (External textures) needs from the window and the input devices. ADR-404 and ADR-407. Tested without devices: a real mouse and a real gamepad are in the live checks.
+
+- [x] First: an ADR (a platform contract version) on pointer lock, relative motion and gamepads: who asks (an element, as a texture view does), what the OS grants, how the application learns it lost the lock
+- [x] Pointer lock and relative motion for a focused element: the pointer hidden and held in place, unscaled motion deltas; Wayland `zwp_pointer_constraints_v1` and `zwp_relative_pointer_v1`, X11 XInput2 raw motion with a grab, Win32 raw input with `ClipCursor`, Cocoa dissociating the cursor; released when the window loses focus, with a way out that the application cannot disable
+- [x] Gamepads, pure Go (ADR-407): evdev on Linux, XInput on Windows, GameController on macOS, the Gamepad API in a browser, as `Pad` in `UseGameInput`. None has run with a real pad
+- [x] Keys for a game view: a focused element that is not a text field gets physical keys, with auto-repeat told apart and no text composition; check what it gets today in each backend
+- [x] `telatest`: fake pointer lock and a fake gamepad, so a game view has headless tests
+- [x] An example: a camera over the External textures scene, moved with the locked mouse and a gamepad
+
+**Done when:** the example turns its camera with the locked mouse and the gamepad on Linux and gives the pointer back when the window loses focus; Windows and macOS go to the live checks.
+
 ## Session log
 
 One line per session: date, what was done, what is pending. Append new sessions at the end.

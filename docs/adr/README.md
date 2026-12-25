@@ -4,7 +4,7 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 
 **Adding one:** append `NNN-short-title.md` with the next number, and a row of one line below: what it decides, with the names one would search for. Keep the file short: the decision, why, and what it changes (about 1 KB; details belong in doc comments and tests). A changed decision gets a new ADR that says "Supersedes ADR-NNN" or "Amends ADR-NNN"; ADRs are never deleted, and a superseded one's status line says by which.
 
-**Status:** empty means accepted. "amends 031" names the ADRs that this one changes, extends or completes, so searching for `031` finds everything that changed it. "proposed" waits for the owner's review. Numbers 083, 331 and 361 were never used.
+**Status:** empty means accepted. "amends 031" names the ADRs that this one changes, extends or completes, so searching for `031` finds everything that changed it. "proposed" waits for the owner's review. Numbers 083, 331, 361 and 390 to 399 were never used.
 
 | ADR | Date | Decision | Status |
 |---|---|---|---|
@@ -391,7 +391,7 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [384](384-web-usestream.md) | 2026-12-24 | `web.UseStream`: a component listens to a stream while it is mounted | amends 351 |
 | [385](385-form-lists.md) | 2026-12-24 | `Form.List`: the rows of a slice, at any depth, are fields of a form, with their errors and keys; `form.Errors` takes the address of an element | amends 380 |
 | [386](386-github-wiki-retires.md) | 2026-12-24 | The GitHub wiki retires; CI runs the browser tests, the codec vectors and the site on branches | amends 206 |
-| [387](387-access-bridge-inputs.md) | 2026-12-24 | The rest of what the accessibility bridges need: scroll offsets, the cells of a table, the clipboard, selecting in lists; `tela dev` keeps a screen reader's place | extends 376 |
+| [387](387-access-bridge-inputs.md) | 2026-12-24 | The rest of what the accessibility bridges need: scroll offsets, the cells of a table, the clipboard, selecting in lists; `tela dev` keeps a screen reader's place | proposed; extends 376 |
 | [388](388-number-input.md) | 2026-12-24 | `kit.NumberInput`: a field for a number, pointers for its limits, three places for its buttons |  |
 | [389](389-positioned-spans-in-the-stacking-context.md) | 2026-12-24 | Positioned spans are painted and hit among the boxes of their stacking context | amends 268 |
 | [400](400-notification-links.md) | 2026-12-24 | `Notification.Open`: a link that `UseLaunch` gets when a notification is clicked after its process ended, or without an `OnClick` | extends 297 |
@@ -409,8 +409,8 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [412](412-small-apis.md) | 2026-12-25 | `NumberInput.BindOptional`, `kit.UseMarkdown`, `oauth.Config.Issuer`, the ARIA props of columns and spans, `h.ID` in the accessibility trees, `telatest` additions, the caret of a prefilled `Input` at its end, `hyphen/de` | amends 270, 387 |
 | [413](413-camera-on-macos.md) | 2026-12-25 | `camera` on macOS with AVFoundation, never run on a Mac; `internal/darwin/privacy`, the question for the microphone and the camera | extends 372, 409, 411 |
 | [414](414-coarse-pointer.md) | 2026-12-25 | `pointer-coarse:` and its family, `tela.UseCoarsePointer`, `SystemSettings.Pointers` by Chromium's rules (contract v30); the larger buttons of `NumberInput` go by it | amends 388, extends 209, 410 |
-| [415](415-the-system-decoders.md) | 2026-12-25 | H.264, HEVC and AAC with the system's decoders: Media Foundation on Windows, VideoToolbox and AudioToolbox on macOS, ffmpeg on Linux (416); `internal/video/sysdec`, what their drivers share | amends 338, 341; extends 367, 369 |
-| [416](416-ffmpeg-on-linux.md) | 2026-12-25 | H.264, HEVC and AAC on Linux with the `ffmpeg` program that is installed, a process over pipes for each track; `internal/video/ffmpeg` | amends 338, 341, 415 |
+| [415](415-the-system-decoders.md) | 2026-12-25 | H.264, HEVC and AAC with the system's decoders: Media Foundation on Windows, VideoToolbox and AudioToolbox on macOS, ffmpeg on Linux (416); `internal/video/sysdec`, what their drivers share | proposed; amends 338, 341; extends 367, 369 |
+| [416](416-ffmpeg-on-linux.md) | 2026-12-25 | H.264, HEVC and AAC on Linux with the `ffmpeg` program that is installed, a process over pipes for each track; `internal/video/ffmpeg` | proposed; amends 338, 341, 415 |
 | [417](417-places-of-accessibility-nodes.md) | 2026-12-25 | `AccessNode.Bounds` measured from the content of a scroll container (`Scroller`, `Origin`), so that a scroll sends the container alone; `AccessTree.Bounds`, `Layout` and `Moved`; contract v31, protocol 33 | amends 246, 277 |
 | [418](418-gpu-opens-in-the-background.md) | 2026-12-25 | The GPU opens beside the first frame, keeps its compiled shaders on disk and is tried again after a failure; tables for wide shadows, tiles for large images | amends 281, 284, 287 |
 | [419](419-smaller-programs.md) | 2026-12-25 | The index of the installed fonts is Tela's own, and `internal/core` imports neither `encoding/json` nor `log/slog`; SVG and `kit.Markdown` stay in every app that has them today | extends 35, 244 |

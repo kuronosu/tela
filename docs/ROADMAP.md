@@ -18,14 +18,10 @@
 ### Waits for the owner
 
 - [ ] Create the tag, `git tag -a v0.14.17 -m "Phase 35: Web"`, on the commit that closes that version, or move `Unreleased` into it first
-- [ ] Review the ADRs marked "proposed" in the [index](adr/README.md) (342, 345 and most of 351 to 376), and the shape of 341, 344 and 350
+- [ ] Review the ADRs marked "proposed" in the [index](adr/README.md) (342, 345, most of 351 to 376, 387, 410, 415 and 416), and the shape of 341, 344 and 350
 - [ ] Decide on the tests that are skipped, and look at the first runs of the two new CI jobs, `test-browser` and `codec-vectors` (ADR-386), which have run on this machine only
 - [ ] Listen to the three accessibility bridges with Orca, NVDA and VoiceOver: only tests have read them since ADR-376
 - [ ] Run the Direct3D textures on the Intel Arc laptop with Windows (Smart App Control blocks some test programs): they have never run. The command is in [Live checks](LIMITATIONS.md#live-checks-not-blocking), with the other checks that need a Mac, Windows on real hardware, a phone or another desktop
-
-### Less to write
-
-- [x] `kit.NumberInput` (ADR-388)
 
 ### How checks run on the owner's machine
 
@@ -37,19 +33,6 @@
 ## Phases
 
 In order. Each phase ends with verifiable criteria and is not done unless they pass with `CGO_ENABLED=0`. Before starting a task, read the matching row in ARCHITECTURE §20 (references). What needs hardware or a desktop the project does not have goes to [Live checks](LIMITATIONS.md#live-checks-not-blocking) and does not block the phase.
-
-### Game input
-
-What an application that draws its own frames (External textures) needs from the window and the input devices. Written, and tested without devices: a real mouse and a real gamepad are left, in the live checks.
-
-- [x] First: an ADR (a platform contract version) on pointer lock, relative motion and gamepads: who asks (an element, as a texture view does), what the OS grants, how the application learns it lost the lock
-- [x] Pointer lock and relative motion for a focused element: the pointer hidden and held in place, unscaled motion deltas; Wayland `zwp_pointer_constraints_v1` and `zwp_relative_pointer_v1`, X11 XInput2 raw motion with a grab, Win32 raw input with `ClipCursor`, Cocoa dissociating the cursor; released when the window loses focus, with a way out that the application cannot disable
-- [x] Gamepads, pure Go (ADR-407): evdev on Linux, XInput on Windows, GameController on macOS, the Gamepad API in a browser, as `Pad` in `UseGameInput`. None has run with a real pad
-- [x] Keys for a game view: a focused element that is not a text field gets physical keys, with auto-repeat told apart and no text composition; check what it gets today in each backend
-- [x] `telatest`: fake pointer lock and a fake gamepad, so a game view has headless tests
-- [x] An example: a camera over the External textures scene, moved with the locked mouse and a gamepad
-
-**Done when:** the example turns its camera with the locked mouse and the gamepad on Linux and gives the pointer back when the window loses focus; Windows and macOS go to the live checks.
 
 ### Accessibility gaps
 
@@ -111,7 +94,7 @@ Optional, outside the core module. Until `tela add` exists (see "Deferred") they
 Out of scope for now, but kept open: a decision to add the platform items needs an ADR amending the non-goals in ARCHITECTURE §1, and the platform layer must not preclude them.
 
 - **3D** (exploratory, ADR first; transforms stay 2D until then): an application can already show its own 3D rendering through External textures
-- **Hardware video decoders** (VA-API, Vulkan Video, Media Foundation, VideoToolbox): a hardware decoder would plug in behind `internal/video/media`'s `Decoder` interface (the pure-Go VP8, VP9 and AV1 decoders are the fallback); the frames it leaves on the GPU come in through the GPU imports of External textures (dmabuf, Direct3D)
+- **Video decoded on the GPU** (VA-API, Vulkan Video, Media Foundation and VideoToolbox without a copy to memory): the decoders of ADR-415 and ADR-416 give each picture in memory. The frames that one leaves on the GPU would come in through the imports of External textures (dmabuf, Direct3D)
 - **Colour and cost of video pictures:** a scaled YUV frame costs 3 to 4 times an RGBA image on an integrated GPU (UHD 630: 4K at half size 14.5 ms against 3.9), and a frame drawn again is converted again (once per submitted frame into an RGBA texture would do). Only centred chroma siting; no transfer function, HDR, alpha plane or YUV dmabufs. VP9 in sRGB and AV1 with the identity matrix report `MatrixUnspecified` (the planes are G, B, R: it needs a value of `media.Matrix`, its own path in `gfx.YUV.ToRGBA` and in the shader, and goldens)
 - **Functions of a server with any parameters**: functions marked `//tela:server` and a generator, a prototype on the local branch `proto-server-functions`. Today a call takes `ctx` and one value (ADR-377); the generator adds two files and a second name per function
 - **More browser APIs**, when an app needs them: push notifications (a page that is closed; needs a server and the service worker of `-offline`), passkeys (WebAuthn, beside `web.Sessions`), long computations off the page's thread (Go has one there; a Go program per worker starts in about 25 ms, takes 27 MB, needs no headers, and four divide a computation by 3.9 and a CPU frame by 3.1; what Tela could give them by itself is little: with WebGPU the page's thread has no drawing left to divide, on the CPU it is 40 to 70% of a frame; Go's own threads are a prototype, `GOWASM=threads`, golang/go#83098)
