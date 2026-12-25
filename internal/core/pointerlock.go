@@ -28,7 +28,8 @@ import (
 // # Its end
 //
 // The app releases it, or the user does with Escape: the first press, its
-// repeats and its release go nowhere else. It ends also when the window loses
+// repeats and its release go nowhere else. One that comes before the system has
+// answered ends the request, and is the app's. It ends also when the window loses
 // the focus or is hidden, and with an element that unmounts, that loses the focus
 // it had (with Tab), or that could not keep it: hidden, disabled, inert or outside
 // a modal overlay (usable).
@@ -245,8 +246,12 @@ func (t *Tree) lockKey(e platform.KeyEvent) bool {
 	if e.Action != platform.KeyPress || e.Repeat {
 		return false
 	}
-	if !l.on || e.Key != platform.KeyEscape {
-		l.barred = false
+	if l.barred = false; l.el == nil || e.Key != platform.KeyEscape {
+		return false
+	}
+	if !l.on {
+		t.endLock(true)
+		l.barred = true
 		return false
 	}
 	l.esc, l.escHeld = e.Code, true

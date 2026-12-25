@@ -355,6 +355,28 @@ func TestPointerLockTimeout(t *testing.T) {
 	}
 }
 
+// An Escape before the system's answer.
+func TestPointerLockEscapeRequest(t *testing.T) {
+	x := newLockApp(t)
+	x.va.RequestPointerLock()
+	x.w.Inject(platform.KeyEvent{Action: platform.KeyPress, Key: platform.KeyEscape, Code: platform.CodeEscape})
+	x.b.Drain(silent{x.h})
+	x.settle()
+	x.want(t, "the Escape", "key:Escape a:false")
+	x.w.LockPointer() // the answer
+	x.settle()
+	x.va.RequestPointerLock()
+	x.settle()
+	x.want(t, "a request after it", "a:false")
+	if x.va.PointerLocked() || x.w.PointerLocked() {
+		t.Error("the mouse is locked")
+	}
+	x.key(platform.KeyRelease, platform.KeyEscape, platform.CodeEscape, false)
+	x.want(t, "its release", "keyup:Escape")
+	x.send(down(50, 50), up(50, 50))
+	x.lock()
+}
+
 func TestPointerLockCancelledRequest(t *testing.T) {
 	x := newLockApp(t)
 	x.va.RequestPointerLock()
