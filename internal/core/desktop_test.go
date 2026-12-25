@@ -190,6 +190,14 @@ func TestOpenWindowByCode(t *testing.T) {
 	if c.Title() != "Box 2" || !strings.Contains(x.snapshot(c), "new content") {
 		t.Errorf("after Update: title %q, content %q", c.Title(), x.snapshot(c))
 	}
+	cw.Update(ChildWindowSpec{
+		WindowSpec: WindowSpec{Title: "caf\xe9\x00.txt", Width: 300, Height: 160},
+		Modal:      true, OnClose: func() {}, Root: div(Text("new content")),
+	})
+	x.drain()
+	if c.Title() != "caf\ufffd\ufffd.txt" {
+		t.Errorf("a title that is not text: %q", c.Title())
+	}
 	cw.Close()
 	x.drain()
 	if !c.Closed() || !cw.Closed() || len(x.windows()) != 1 {

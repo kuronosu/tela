@@ -761,8 +761,9 @@ func (t *Tree) childConfig(rootClass string, n int) Config {
 	}
 }
 
-// name is the title that the window shows.
-func (v *winView) name() string { return cmp.Or(v.head, v.title) }
+// name is the title that the window shows, as a system takes it: a NUL ends the
+// connection with a Wayland compositor.
+func (v *winView) name() string { return accessString(cmp.Or(v.head, v.title)) }
 
 // updateWindow applies the fields of Window component s that changed
 // since its window opened or was last updated, and builds its content
@@ -900,7 +901,7 @@ func (s *ChildWindowSpec) options(appID string, parent platform.Window) platform
 // child of parent (nil for a top-level window); never modal.
 func (s *WindowSpec) options(appID string, parent platform.Window) platform.WindowOptions {
 	o := platform.WindowOptions{
-		Title:           s.Title,
+		Title:           accessString(s.Title), // winView.name
 		AppID:           appID,
 		Size:            platform.Size{W: s.Width, H: s.Height},
 		MinSize:         platform.Size{W: s.MinWidth, H: s.MinHeight},
