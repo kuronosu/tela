@@ -379,7 +379,7 @@ func fieldRole(role string) bool { return role == "textbox" || role == "searchbo
 
 // preferLines are the Go lines that put a test's app in the preferences cur
 // from prev, as the prefer tool did live: dark mode, reduced motion, high
-// contrast, the text scale and the locale (tela/i18n's). A direction has
+// contrast, the pointer, the text scale and the locale (tela/i18n's). A direction has
 // no line: the prefer tool mounts the screen afresh for it, and the mount
 // of the next segment takes it.
 func preferLines(prev, cur mcpMount) []string {
@@ -392,6 +392,9 @@ func preferLines(prev, cur mcpMount) []string {
 	}
 	if prev.Prefer.HighContrast != cur.Prefer.HighContrast {
 		out = append(out, fmt.Sprintf("app.SetHighContrast(%v)", cur.Prefer.HighContrast))
+	}
+	if prev.Prefer.CoarsePointer != cur.Prefer.CoarsePointer {
+		out = append(out, fmt.Sprintf("app.SetCoarsePointer(%v)", cur.Prefer.CoarsePointer))
 	}
 	if p, c := textScaleOf(prev.Prefer), textScaleOf(cur.Prefer); p != c {
 		out = append(out, fmt.Sprintf("app.SetTextScale(%g)", c))

@@ -200,6 +200,9 @@ func (in testgenInput) mountLines(seg *mcpSegment, first bool) (lines []string, 
 	if m.Prefer.HighContrast {
 		opts = append(opts, "telatest.HighContrast()")
 	}
+	if m.Prefer.CoarsePointer {
+		opts = append(opts, "telatest.CoarsePointer()")
+	}
 	if sc := textScaleOf(m.Prefer); sc != 1 {
 		opts = append(opts, fmt.Sprintf("telatest.TextScale(%g)", sc))
 	}

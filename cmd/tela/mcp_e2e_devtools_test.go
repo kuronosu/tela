@@ -170,9 +170,9 @@ func TestMCPDevTools(t *testing.T) {
 	if r.isError || !strings.Contains(r.text, "Reduced motion: false") {
 		t.Fatalf("open Prefs:\n%s", r.text)
 	}
-	r = c.tool("prefer", map[string]any{"reducedMotion": true, "highContrast": true, "textScale": 1.5, "dark": true, "locale": "es"})
-	for _, w := range []string{"Reduced motion: true", "High contrast: true", "Text scale: 1.5", "Dark scheme: true", "Locale: es",
-		"reducedMotion: live", "highContrast: live", "textScale: live", "dark: live", "locale: live"} {
+	r = c.tool("prefer", map[string]any{"reducedMotion": true, "highContrast": true, "coarsePointer": true, "textScale": 1.5, "dark": true, "locale": "es"})
+	for _, w := range []string{"Reduced motion: true", "High contrast: true", "Coarse pointer: true", "Text scale: 1.5", "Dark scheme: true", "Locale: es",
+		"reducedMotion: live", "highContrast: live", "coarsePointer: live", "textScale: live", "dark: live", "locale: live"} {
 		if r.isError || !strings.Contains(r.text, w) {
 			t.Errorf("prefer lacks %q:\n%s", w, r.text)
 		}

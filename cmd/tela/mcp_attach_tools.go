@@ -160,6 +160,7 @@ var attachDefs = func() []attachToolDef {
 				{"dark", "boolean", "Dark mode", nil},
 				{"reducedMotion", "boolean", "Reduced motion", nil},
 				{"highContrast", "boolean", "High contrast", nil},
+				{"coarsePointer", "boolean", "A finger in place of a mouse", nil},
 				{"textScale", "number", "Text scale", nil},
 				{"locale", "string", "A BCP 47 tag", nil},
 				{"direction", "string", `"rtl", "ltr" or "default"`, []string{"ltr", "rtl", "default"}},

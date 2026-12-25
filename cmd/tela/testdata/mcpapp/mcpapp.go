@@ -151,6 +151,7 @@ func prefs() tela.Node {
 	return Div(Class("flex flex-col gap-2 p-6"),
 		P(Textf("Reduced motion: %v", reduced)),
 		P(Textf("High contrast: %v", contrast)),
+		P(Textf("Coarse pointer: %v", tela.UseCoarsePointer())),
 		P(Textf("Text scale: %v", scale)),
 		P(Textf("Dark scheme: %v", dark)),
 		P(Textf("Direction: %s", dir)),

@@ -38,6 +38,9 @@ type genFeatures struct {
 	// Scrollables: telatest has App.Scrollables, so tela mcp's scroll
 	// without an element scrolls the largest scroll container.
 	Scrollables bool
+	// CoarsePointer: telatest has App.SetCoarsePointer (ADR-414), so the
+	// preference tool can set it.
+	CoarsePointer bool
 	// PDF: telatest has App.PDF (ADR-328), so tela snapshot --pdf can lay
 	// the screen out on pages.
 	PDF bool
@@ -70,6 +73,7 @@ func detectFeatures(goBin, dir string) genFeatures {
 			f.Film = hasFunc(pkgDir, "func (a *App) Film(")
 			f.Audit = hasFunc(pkgDir, "func (a *App) Audit(") && hasFunc(pkgDir, "func Rules() []Rule")
 			f.PendingKinds = hasFunc(pkgDir, "func (a *App) Pending() []Pending")
+			f.CoarsePointer = hasFunc(pkgDir, "func (a *App) SetCoarsePointer(coarse bool)")
 			f.Scrollables = hasFunc(pkgDir, "func (a *App) Scrollables() []uint64")
 			f.PDF = hasFunc(pkgDir, "func (a *App) PDF(")
 			f.Site = hasFunc(pkgDir, "func SiteJSON(")

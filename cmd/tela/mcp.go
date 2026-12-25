@@ -64,8 +64,8 @@ Tools:
 	            call, with levels
 	perf        the last frames' time per phase and counts, or the frames the
 	            last action caused
-	prefer      reduced motion, high contrast, text scale, locale, direction
-	            and dark mode, live where the app can take them
+	prefer      reduced motion, high contrast, a finger for a mouse, text
+	            scale, locale, direction and dark mode, live where the app can take them
 	lint        tela lint -json on the package
 	check       look for cut-off or overlapping text, low contrast, small
 	            targets and focus problems on the screen, in light and dark
@@ -1257,11 +1257,12 @@ func mcpToolDefs(previews []string) []mcpToolDef {
 				{"frames", "integer", "The last N frames (1 to 200, default 10)", nil},
 				{"action", "boolean", "Only the frames the last acting call caused", nil},
 			}, (*mcpSession).toolPerf),
-		def("prefer", `Set what the user of the app prefers and show the result: reduced motion, high contrast, the text scale, the locale (with tela/i18n), the writing direction and dark mode. Reduced motion, high contrast, the text scale, dark mode and the locale change while the app runs, as in the system's settings (state kept; the answer says "live"); the direction is part of the tree, so it mounts the screen afresh (state reset; the answer says so). Without arguments, show the current preferences. Returns the new snapshot. Example: {"reducedMotion": true} or {"locale": "ar", "direction": "rtl"}`,
+		def("prefer", `Set what the user of the app prefers and show the result: reduced motion, high contrast, a finger in place of a mouse, the text scale, the locale (with tela/i18n), the writing direction and dark mode. Reduced motion, high contrast, the pointer, the text scale, dark mode and the locale change while the app runs, as in the system's settings (state kept; the answer says "live"); the direction is part of the tree, so it mounts the screen afresh (state reset; the answer says so). Without arguments, show the current preferences. Returns the new snapshot. Example: {"reducedMotion": true} or {"locale": "ar", "direction": "rtl"}`,
 			act("Set preferences"), []schemaProp{
 				{"dark", "boolean", "The system prefers dark mode (App.ColorScheme or the preview's scheme still wins)", nil},
 				{"reducedMotion", "boolean", "The system asks for reduced motion (motion-reduce: variants, tela.UseReducedMotion)", nil},
 				{"highContrast", "boolean", "The system asks for high contrast (contrast-more: variants)", nil},
+				{"coarsePointer", "boolean", "The user points with a finger, on a touch screen without a mouse (pointer-coarse: variants, tela.UseCoarsePointer)", nil},
 				{"textScale", "number", "The system's text scale, above 0 and at most 4; 1 is the default (rem and type follow)", nil},
 				{"locale", "string", `A BCP 47 tag for tela/i18n, such as "es" or "ar"; "" follows the system's`, nil},
 				{"direction", "string", `"rtl" or "ltr" for the whole screen (an h.Dir around it), or "default" for the screen's own`, []string{"ltr", "rtl", "default"}},

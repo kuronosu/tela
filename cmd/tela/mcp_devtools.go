@@ -373,6 +373,7 @@ func (s *mcpSession) toolPrefer(ctx context.Context, args json.RawMessage) mcpRe
 		Dark          *bool    `json:"dark"`
 		ReducedMotion *bool    `json:"reducedMotion"`
 		HighContrast  *bool    `json:"highContrast"`
+		CoarsePointer *bool    `json:"coarsePointer"`
 		TextScale     *float64 `json:"textScale"`
 		Locale        *string  `json:"locale"`
 		Direction     *string  `json:"direction"`
@@ -400,7 +401,7 @@ func (s *mcpSession) toolPrefer(ctx context.Context, args json.RawMessage) mcpRe
 		return o.result()
 	}
 	m := s.mount
-	if a.Dark == nil && a.ReducedMotion == nil && a.HighContrast == nil && a.TextScale == nil && a.Locale == nil && a.Direction == nil {
+	if a.Dark == nil && a.ReducedMotion == nil && a.HighContrast == nil && a.CoarsePointer == nil && a.TextScale == nil && a.Locale == nil && a.Direction == nil {
 		o.head = "Current preferences: " + describePrefer(m) + `. Change them with {"reducedMotion": true}, {"textScale": 1.5}, {"locale": "ar", "direction": "rtl"}, {"dark": true}.`
 		return o.result()
 	}
@@ -412,6 +413,9 @@ func (s *mcpSession) toolPrefer(ctx context.Context, args json.RawMessage) mcpRe
 	}
 	if a.HighContrast != nil {
 		m.Prefer.HighContrast = *a.HighContrast
+	}
+	if a.CoarsePointer != nil {
+		m.Prefer.CoarsePointer = *a.CoarsePointer
 	}
 	if a.TextScale != nil {
 		m.Prefer.TextScale = *a.TextScale
@@ -478,6 +482,7 @@ func describePrefer(m mcpMount) string {
 	flag("dark", m.Dark)
 	flag("reducedMotion", p.ReducedMotion)
 	flag("highContrast", p.HighContrast)
+	flag("coarsePointer", p.CoarsePointer)
 	scale := p.TextScale
 	if scale <= 0 {
 		scale = 1
