@@ -11,32 +11,39 @@ import (
 // newSound returns the decoders of AAC of a system.
 func newSound(open func(aac.Params) (transform, error)) func(aac.Params) (aac.Codec, error) {
 	return func(p aac.Params) (_ aac.Codec, err error) {
-		s := &sound{}
+		s := &sound{calls: make(chan func()), done: make(chan struct{})}
+		go s.serve()
 		s.run(func() { s.t, err = open(p) })
 		if err != nil {
+			close(s.calls)
 			return nil, refusal(media.AAC, err)
 		}
 		return s, nil
 	}
 }
 
-// sound is an aac.Codec.
+// sound is an aac.Codec. It has a goroutine, until Close: an app may open a sound on that
+// of its windows, whose thread is not of the apartment that Media Foundation is used from
+// (mfapi.Start).
 type sound struct {
-	t   transform
-	out []float32
-	at  int64
+	calls chan func()
+	done  chan struct{}
+	t     transform
+	out   []float32
+	at    int64
 }
 
-// run calls f on another goroutine and waits for it. An app may open a sound on the
-// goroutine of its windows, whose thread is not of the apartment that Media Foundation
-// is used from (mfapi.Start).
-func (s *sound) run(f func()) {
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
+func (s *sound) serve() {
+	for f := range s.calls {
 		f()
-	}()
-	<-done
+		s.done <- struct{}{}
+	}
+}
+
+// run calls f on the goroutine of the sound and waits for it.
+func (s *sound) run(f func()) {
+	s.calls <- f
+	<-s.done
 }
 
 func (s *sound) Decode(packet []byte) (out []float32, err error) {
@@ -74,4 +81,8 @@ func (s *sound) Format() (rate, channels int) {
 }
 
 func (s *sound) Reset() { s.run(func() { _ = s.t.restart() }) }
-func (s *sound) Close() { s.run(s.t.close) }
+
+func (s *sound) Close() {
+	s.run(s.t.close)
+	close(s.calls)
+}
