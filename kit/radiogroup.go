@@ -9,6 +9,7 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 )
 
 // RadioGroupStyle is the recipe of [RadioGroup] (shadcn/ui's RadioGroup and
@@ -98,6 +99,10 @@ type RadioState struct {
 	// stop and handlers (a click, Space and the arrow keys check it). Give
 	// them to the one element the user presses, usually an h.Button, and
 	// style it with the checked: and aria-checked: variants.
+	//
+	// In a page without the program the browser checks the options of a group
+	// with a Name, and nothing is built again: those variants follow it, and what
+	// Render does with Checked does not.
 	Props tela.Prop
 	// Indicator is the circle of the default look (with its dot while
 	// Checked), not interactive: put it in your item to keep the familiar
@@ -148,6 +153,10 @@ type RadioGroup[K comparable] struct {
 	// OnValueChange is called with the next key when the user checks an
 	// option. For a controlled group it is how the change is asked for.
 	OnValueChange func(K)
+	// Name is the field of the request that a form with web.SubmitTo sends the
+	// checked key as; the keys are then strings, numbers or bools. In a page
+	// without the program leave the value to the group (DefaultValue).
+	Name string
 	// Orientation is Vertical (the default) or Horizontal; it is the
 	// group's aria-orientation and the arrangement of the options.
 	Orientation Orientation
@@ -186,17 +195,15 @@ type RadioGroup[K comparable] struct {
 // radioIndicator is the circle of the default look, without behavior.
 type radioIndicator struct {
 	checked bool
+	name    string // the group's
 	class   string
 	icon    string
 }
 
 func (r radioIndicator) Build() tela.Node {
 	s := &UseStyle().RadioGroup
-	kids := []tela.Child{cls("inline-flex", s.Item, r.class), h.AriaHidden(true)}
-	if r.checked {
-		kids = append(kids, h.Span(cls(s.Indicator), h.Icon(iconCircle, cls(s.Icon, r.icon))))
-	}
-	return h.Span(kids...)
+	return h.Span(cls("inline-flex", s.Item, r.class), h.AriaHidden(true),
+		choiceMark(r.checked, r.name, cls(s.Indicator), h.Icon(iconCircle, cls(s.Icon, r.icon))))
 }
 
 // Build returns the group element.
@@ -226,22 +233,21 @@ func (g RadioGroup[K]) Build() tela.Node {
 	}
 	for _, it := range g.Items {
 		isDisabled := g.Disabled || it.Disabled
+		props := core.MergeProps(grp.RadioProps(it.Value), choiceName(g.Name))
 		if g.Render != nil {
 			kids = append(kids, g.Render(it, RadioState{
 				Checked: grp.IsSelected(it.Value), Disabled: isDisabled, Invalid: invalid,
-				ID: grp.RadioID(it.Value), Props: grp.RadioProps(it.Value),
-				Indicator: radioIndicator{checked: grp.IsSelected(it.Value), class: g.ItemClass},
+				ID: grp.RadioID(it.Value), Props: props,
+				Indicator: radioIndicator{checked: grp.IsSelected(it.Value), name: g.Name, class: g.ItemClass},
 			}))
 			continue
 		}
 		hasDesc := it.Description != ""
-		radio := []tela.Child{cls(s.Item, when(hasDesc, s.ItemWithDescription), g.ItemClass), grp.RadioProps(it.Value)}
+		radio := []tela.Child{cls(s.Item, when(hasDesc, s.ItemWithDescription), g.ItemClass), props}
 		if invalid {
 			radio = append(radio, h.AriaInvalid(true))
 		}
-		if grp.IsSelected(it.Value) {
-			radio = append(radio, h.Span(cls(s.Indicator), h.Icon(iconCircle, cls(s.Icon))))
-		}
+		radio = append(radio, choiceMark(grp.IsSelected(it.Value), g.Name, cls(s.Indicator), h.Icon(iconCircle, cls(s.Icon))))
 		var text tela.Child
 		label := Label{For: grp.RadioID(it.Value), Text: it.Label, Class: joinClass(s.Label, when(hasDesc, s.LabelWithDescription), g.LabelClass)}
 		if hasDesc {

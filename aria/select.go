@@ -148,9 +148,16 @@ type SelectResult[K comparable] struct {
 //
 // The list lives in the component that calls the hook (its items are
 // rendered by the caller only while open): the hook focuses the selected
-// item when the list opens. There is no hidden native select, so a Form
-// does not submit the value: read SelectResult.Selected in OnSubmit.
+// item when the list opens.
+//
+// With an h.Name on the trigger, a form of web.SubmitTo sends the selected key, as
+// [UseCheckbox] says; keys are then strings, numbers or bools. In a page without
+// the program the trigger is the browser's select, which shows its own text in
+// place of the one in the trigger, and its own list. Else a form does not have the
+// value: read SelectResult.Selected in OnSubmit.
 func UseSelect[K comparable](o SelectOptions[K]) SelectResult[K] {
+	core.QuietHooks(true) // a page says what it needs by the handlers
+	defer core.QuietHooks(false)
 	placement := cmp.Or(o.Placement, "bottom-start")
 	text := o.TextValue
 	if text == nil {
@@ -256,7 +263,7 @@ func UseSelect[K comparable](o SelectOptions[K]) SelectResult[K] {
 		value = text(k)
 	}
 	return SelectResult[K]{
-		TriggerProps: core.MergeProps(ps...),
+		TriggerProps: core.ChoiceProps(selectChoice(o, c, text), ps...),
 		ValueProps:   h.Ref(valueRef),
 		LabelProps: core.MergeProps(h.Ref(labelRef), h.OnClick(func() {
 			if !o.Disabled {

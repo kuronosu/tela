@@ -265,7 +265,7 @@ func SpellCheck(on bool) Prop {
 	return formProp("SpellCheck", fpSpellCheck, nil)
 }
 
-// Name names a text field or a button in its form (HTML's name).
+// Name names a text field, a button or a Choice in its form (HTML's name).
 func Name(s string) Prop {
 	return formProp("Name", fpName, func(fp *formProps) { fp.name = s })
 }
@@ -345,7 +345,10 @@ func checkFormProps(kind style.Kind, d *desc) {
 		case bit == fpType:
 			ok = kind == style.KindInput || kind == style.KindButton
 		case bit == fpName:
-			ok = field || kind == style.KindButton
+			ok = field || kind == style.KindButton || d.choice != nil
+			if c := d.choice; c != nil && c.NoText != "" && fp.name != "" {
+				panic(fmt.Sprintf("tela: Name(%q) on a %v whose keys are of type %s: a form sends strings, numbers and bools", fp.name, c.Kind, c.NoText))
+			}
 		case bit == fpRows:
 			ok = kind == style.KindTextarea
 		case bit == fpAction:
@@ -398,7 +401,7 @@ func fpWhere(bit uint32) string {
 	case bit == fpType:
 		return "only Input (text, password, email...) and Button (submit, button, reset) take it"
 	case bit == fpName:
-		return "only Input, Textarea and Button take it"
+		return "only Input, Textarea, Button and an element with the props of a checkbox, a radio or a select of package aria take it"
 	case bit == fpRows:
 		return "only Textarea takes it"
 	case bit == fpAction:

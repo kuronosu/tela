@@ -8,6 +8,7 @@ package kit
 import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 )
 
 // This file holds what the choice controls share ([Checkbox], [Switch],
@@ -32,6 +33,24 @@ func useChoiceField(id string, invalid bool) (string, bool, []tela.Child) {
 		kids = append(kids, h.AriaInvalid(true))
 	}
 	return id, invalid, kids
+}
+
+// choiceName returns the prop with which a form sends a choice, none without a name.
+func choiceName(name string) tela.Prop {
+	if name == "" {
+		return tela.Prop{}
+	}
+	return h.Name(name)
+}
+
+// choiceMark returns the part of a choice that shows it on, nothing while it is
+// off. A page has the one of a choice with a name at all times, since the browser
+// may turn it on without the program.
+func choiceMark(on bool, name string, kids ...tela.Child) tela.Child {
+	if !on && (name == "" || !core.InPage()) {
+		return tela.Prop{}
+	}
+	return h.Span(append(kids, core.ChoiceMark(on))...)
 }
 
 // The icons the choice controls draw, from Lucide (ISC, THIRD_PARTY.md), as

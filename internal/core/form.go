@@ -34,7 +34,7 @@ import (
 // field is the form's only text field (with two or more text fields and
 // no submit button, Enter does nothing). Reset restores the DefaultValue
 // of the form's uncontrolled fields (controlled and bound ones show their
-// Value) and fires nothing.
+// Value) and fires nothing. A Choice with a Name is a field too (choice.go).
 //
 // # Labels and IDs
 //
@@ -522,6 +522,11 @@ func formFields(form *Element) []FormField {
 			if f := textField(c); f != nil && f.props().name != "" && outermostDisabled(c) == nil {
 				out = append(out, FormField{f.props().name, f.sentValue()})
 			}
+			if name, ch := namedChoice(c); ch != nil && outermostDisabled(c) == nil {
+				if v, ok := ch.sent(); ok {
+					out = append(out, FormField{name, v})
+				}
+			}
 			walk(c)
 		}
 	}
@@ -541,8 +546,8 @@ func (t *Tree) flushNested() {
 	}
 }
 
-// resetForm gives the uncontrolled fields of form their DefaultValue
-// back.
+// resetForm gives the uncontrolled fields of form, and its choices with a name,
+// their default back.
 func (t *Tree) resetForm(form *Element) {
 	var walk func(el *Element)
 	walk = func(el *Element) {
@@ -554,6 +559,9 @@ func (t *Tree) resetForm(form *Element) {
 				} else if !fp.hasValue && fp.bind == nil {
 					t.setFieldValue(f, fp.defValue)
 				}
+			}
+			if _, ch := namedChoice(c); ch != nil && ch.Reset != nil {
+				ch.Reset()
 			}
 			walk(c)
 		}

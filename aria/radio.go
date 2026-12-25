@@ -111,6 +111,10 @@ type radioGroup[K comparable] struct {
 // the handlers: a click, tap or Space checks it, and the arrow keys move
 // the focus to the next radio and check it.
 //
+// With an h.Name on each radio, the same for all, a form of web.SubmitTo sends
+// the key of the checked one, as [UseCheckbox] says; keys are then strings,
+// numbers or bools.
+//
 // Render the radio with a Button: a Label(For(RadioID(k))) then names it
 // and checks it when it is clicked. A Div works too, but a Label only
 // names it. The `checked:` variant (and `aria-checked:`) match the checked
@@ -124,8 +128,9 @@ func (r RadioGroupResult[K]) RadioProps(k K) tela.Prop {
 		// A radio in a Form is not its default button.
 		core.DefaultButtonType("button"),
 	}
+	c := g.choice(k, selected)
 	if disabled {
-		return core.MergeProps(append(ps, h.Disabled(true), h.AriaDisabled(true))...)
+		return core.ChoiceProps(c, append(ps, h.Disabled(true), h.AriaDisabled(true))...)
 	}
 	if g.tabStop(k) {
 		ps = append(ps, h.TabIndex(0))
@@ -141,7 +146,7 @@ func (r RadioGroupResult[K]) RadioProps(k K) tela.Prop {
 		h.OnKeyDown(func(e tela.KeyboardEvent) { g.onKeyDown(k, e) }),
 		h.OnFocus(func() { g.r.onFocus(k) }),
 	)
-	return core.MergeProps(ps...)
+	return core.ChoiceProps(c, ps...)
 }
 
 // IsSelected reports whether the radio with key k is the checked one.
@@ -174,6 +179,8 @@ func (r RadioGroupResult[K]) RadioID(k K) string { return fmt.Sprintf("%s-%v", r
 // the focused radio; Tab enters the group at the checked radio. A press
 // checks a radio. Right-to-left Direction swaps the horizontal arrows.
 func UseRadioGroup[K comparable](o RadioGroupOptions[K]) RadioGroupResult[K] {
+	core.QuietHooks(true) // a page says what it needs by the handlers
+	defer core.QuietHooks(false)
 	const hook = "UseRadioGroup: RadioGroupOptions."
 	orient := checkChoice(hook, "Orientation", o.Orientation, "vertical", "vertical", "horizontal")
 	dir := checkChoice(hook, "Direction", o.Direction, "ltr", "ltr", "rtl")
@@ -296,6 +303,16 @@ func (c *choice[K]) request(k K) {
 	if c.onChange != nil {
 		c.onChange(k)
 	}
+}
+
+// reset brings back the default of an uncontrolled value, and tells nobody.
+func (c *choice[K]) reset(def *K) {
+	var start optional[K]
+	if def != nil {
+		start = optional[K]{*def, true}
+	}
+	c.cur, c.has = start.k, start.ok
+	c.setCur.Set(start)
 }
 
 // useChoice returns the choice of this build.

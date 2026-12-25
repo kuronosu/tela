@@ -68,6 +68,10 @@ type Checkbox struct {
 	OnCheckedChange func(bool)
 	// Disabled makes the checkbox inert and dims it.
 	Disabled bool
+	// Name is the field of the request, a bool, that a form with web.SubmitTo
+	// sends it as. In a page without the program leave the state to the checkbox
+	// (DefaultChecked).
+	Name string
 	// Required marks the checkbox as one the user must check
 	// (aria-required).
 	Required bool
@@ -127,8 +131,6 @@ func (c Checkbox) Build() tela.Node {
 	if c.AriaLabel != "" {
 		kids = append(kids, h.AriaLabel(c.AriaLabel))
 	}
-	if box.Selected {
-		kids = append(kids, h.Span(cls(s.Indicator, c.IndicatorClass), h.Icon(iconOr(c.Icon, iconCheck), cls(s.Icon, c.IconClass))))
-	}
+	kids = append(kids, choiceName(c.Name), choiceMark(box.Selected, c.Name, cls(s.Indicator, c.IndicatorClass), h.Icon(iconOr(c.Icon, iconCheck), cls(s.Icon, c.IconClass))))
 	return h.Button(kids...)
 }

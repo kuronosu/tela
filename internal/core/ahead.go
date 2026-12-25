@@ -23,10 +23,11 @@ type aheadRef struct {
 	button bool
 	at, of int
 	words  string
-	// Of a field: its text, and the selection in UTF-16 code units, which is
-	// -1 for a field that says none.
-	value      string
-	start, end int
+	// Of a field: its name and its text, whether it is checked, and the selection
+	// in UTF-16 code units, which is -1 for a field that says none.
+	name, value string
+	checked     bool
+	start, end  int
 }
 
 // aheadScroll is how far a scroll container of the page is scrolled (its
@@ -63,8 +64,18 @@ func (h *Host) takeAhead(v *winView) bool {
 	t.SetScale(float32(m.Scale))
 	t.Frame() // what can take the focus depends on the styles
 	for _, f := range s.fields {
-		if el := t.findAhead(f); el != nil {
+		el := t.findAhead(f)
+		if el == nil {
+			continue
+		}
+		if _, c := pageField(el); c == nil {
 			_ = t.fillElement(el, f.value) // what a read-only field refuses is dropped
+		} else if outermostDisabled(el) == nil {
+			if c.Kind != ChoiceSelect && !f.checked {
+				f.value = ""
+			}
+			c.Set(f.value)
+			t.flushNested()
 		}
 	}
 	if f := s.focus; f != nil {
@@ -128,21 +139,30 @@ func (h *Host) pressAhead() {
 
 // findAhead returns the element of the app that r is in its page, nil without
 // certainty: the one at its place with its words when there are as many as
-// there, else the only one with them.
+// there, else the only one with them. For the words of a choice (choice.go) it has
+// its name and, of a radio, what it sends.
 func (t *Tree) findAhead(r aheadRef) *Element {
 	var all []*Element
 	t.walkAhead(t.root, func(el *Element) {
-		if k := el.box.kind; r.button && k == style.KindButton || !r.button && k.IsTextField() {
+		k := el.box.kind
+		_, c := pageField(el)
+		if field := c != nil || k.IsTextField(); r.button && !field && k == style.KindButton || !r.button && field {
 			all = append(all, el)
 		}
 	})
 	words := bare(r.words)
-	if len(all) == r.of && r.at >= 0 && r.at < len(all) && t.aheadWords(all[r.at]) == words {
+	is := func(el *Element) bool {
+		if name, c := pageField(el); c != nil {
+			return name == r.name && (c.Kind != ChoiceRadio || c.Value == r.value)
+		}
+		return t.aheadWords(el) == words
+	}
+	if len(all) == r.of && r.at >= 0 && r.at < len(all) && is(all[r.at]) {
 		return all[r.at]
 	}
 	var found *Element
 	for _, el := range all {
-		if words != "" && t.aheadWords(el) == words {
+		if (words != "" || !r.button && el.node.d.choice != nil) && is(el) {
 			if found != nil {
 				return nil
 			}

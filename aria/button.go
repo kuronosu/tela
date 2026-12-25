@@ -199,17 +199,17 @@ type ToggleResult struct {
 	Ref tela.ElementRef
 }
 
-// useToggleState returns the current state and the function that asks for
-// the next one.
-func useToggleState(o ToggleOptions) (selected bool, toggle func()) {
-	selected, st := useBoolState(o.Selected, o.DefaultSelected, o.OnChange)
+// useToggleState returns the current state, the function that asks for the next
+// one, and what keeps it.
+func useToggleState(o ToggleOptions) (selected bool, toggle func(), st *boolState) {
+	selected, st = useBoolState(o.Selected, o.DefaultSelected, o.OnChange)
 	toggle = func() {
 		if o.Disabled || o.ReadOnly {
 			return
 		}
 		st.request(!st.cur)
 	}
-	return selected, toggle
+	return selected, toggle, st
 }
 
 // press returns the press options of a toggle: its callbacks, and the
@@ -236,7 +236,7 @@ func (o ToggleOptions) press(toggle func()) PressOptions {
 //	tb := aria.UseToggleButton(aria.ToggleOptions{Selected: &bold, OnChange: setBold.Set})
 //	return Button(tb.Props, Class("rounded px-2 aria-pressed:bg-accent"), Text("B"))
 func UseToggleButton(o ToggleOptions) ToggleResult {
-	selected, toggle := useToggleState(o)
+	selected, toggle, _ := useToggleState(o)
 	id := useToggleID(o)
 	props, pressed, ref := usePressCore(pressConfig{PressOptions: o.press(toggle), enter: true})
 	return ToggleResult{
