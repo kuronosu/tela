@@ -872,10 +872,12 @@ func (t *Tree) touchMenu(ps *pointerState, target *Element) (menu bool) {
 
 // longMenu fires OnContextMenu for a long press of ps on target, with the
 // secondary button, as the context menu asked for in other ways has. It makes
-// no click.
+// no click, and a pen selects no more text.
 func (t *Tree) longMenu(ps *pointerState, target *Element) {
 	t.in.clicks.Reset()
 	ps.tap = nil
+	t.fieldPointerUp(ps, true)
+	t.selPointerUp(ps, true)
 	t.clearActive(ps)
 	if target.mounted {
 		fire(t, evContextMenu, target, t.mouseEvent(ps, platform.ButtonSecondary, 0), true)

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
 )
 
@@ -228,6 +229,35 @@ func TestTouchContextMenu(t *testing.T) {
 		x.frame()
 		if fmt.Sprint(log) != tc.want || x.tree().selectedText() != "" {
 			t.Errorf("%s: %v, want %s; selected %q", tc.key, log, tc.want, x.tree().selectedText())
+		}
+	}
+}
+
+// TestPenContextMenu: the press that asked for the context menu does not select
+// text behind it, nor drop the selection it is on.
+func TestPenContextMenu(t *testing.T) {
+	menus := 0
+	x := newKeys(t, div(On("contextmenu", func(MouseEvent) { menus++ }), twoParas()), 400, 200)
+	at, to := textAt(t, x.tree(), "a", 8, 0), textAt(t, x.tree(), "b", 3, 0)
+	pen := func(a platform.PointerAction, p gfx.Point) { x.send(kindEv(a, platform.PointerPen, p.X, p.Y)) }
+	for i, want := range []string{"", "brave"} {
+		if want != "" {
+			x.drag(textAt(t, x.tree(), "a", 6, 1), textAt(t, x.tree(), "a", 11, 1))
+		}
+		pen(platform.PointerMove, at)
+		pen(platform.PointerDown, at)
+		x.hold(600 * time.Millisecond)
+		pen(platform.PointerMove, to)
+		pen(platform.PointerMove, at)
+		pen(platform.PointerMove, to)
+		x.frame()
+		if got := x.tree().selectedText(); got != want || menus != i+1 {
+			t.Errorf("selected %q, want %q; %d menus", got, want, menus)
+		}
+		pen(platform.PointerMove, at)
+		pen(platform.PointerUp, at)
+		if got := x.tree().selectedText(); got != want {
+			t.Errorf("selected %q after the release, want %q", got, want)
 		}
 	}
 }
