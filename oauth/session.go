@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sync"
 	"time"
 
@@ -26,7 +28,13 @@ type Session struct {
 	tok       *Token
 	gen       int // changes whenever the account does, so a late refresh is dropped
 	flight    *flight
-	listeners []func(signedIn bool)
+	listeners []func(signedIn bool, storeErr error)
+	// storeErr is why the secure storage does not have the refresh token the
+	// server rotated to.
+	storeErr error
+	// refused is an access token that a server answered 401 to right after it
+	// was issued: another one would not change its mind.
+	refused string
 }
 
 // flight is one refresh in progress, shared by the callers that wait for
@@ -56,13 +64,20 @@ const refreshTimeout = 30 * time.Second
 // token that has expired counts, since Token refreshes it. The error is
 // the secure storage's (desktop.ErrSecretCanceled when the user dismissed
 // the unlock prompt; ask again later).
+//
+// True with an error says that a refresh got a new refresh token that could
+// not be stored: the session works while the app runs, and the next start
+// would have to sign in again. A later refresh that is stored clears it.
 func (s *Session) SignedIn(ctx context.Context) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.loadLocked(); err != nil {
 		return false, err
 	}
-	return s.tok != nil, nil
+	if s.tok == nil {
+		return false, nil
+	}
+	return true, s.storeErr
 }
 
 // loadLocked reads the stored tokens once. A desktop without secure
@@ -107,9 +122,10 @@ func (s *Session) signedIn(t Token) error {
 	s.loaded = true
 	s.tok = &t
 	s.gen++
+	s.storeErr, s.refused = nil, ""
 	s.mu.Unlock()
 	err := s.persist(t)
-	s.notify(true)
+	s.notify(true, nil)
 	return err
 }
 
@@ -145,12 +161,7 @@ func (s *Session) Token(ctx context.Context) (Token, error) {
 		s.mu.Unlock()
 		return out, nil
 	}
-	f := s.flight
-	if f == nil {
-		f = &flight{done: make(chan struct{})}
-		s.flight = f
-		go s.refresh(f, *t, s.gen)
-	}
+	f := s.refreshLocked(*t)
 	old := *t
 	s.mu.Unlock()
 
@@ -165,6 +176,82 @@ func (s *Session) Token(ctx context.Context) (Token, error) {
 	return f.tok, f.err
 }
 
+// refreshLocked returns the refresh in progress, starting one of old if
+// there is none.
+func (s *Session) refreshLocked(old Token) *flight {
+	if s.flight == nil {
+		s.flight = &flight{done: make(chan struct{})}
+		go s.refresh(s.flight, old, s.gen)
+	}
+	return s.flight
+}
+
+// renew returns a token to send a request again with, after the server
+// answered 401 to rejected, which the account of generation gen had: the one
+// the session has since then, or a refreshed one. It reports false when
+// there is none to try.
+func (s *Session) renew(ctx context.Context, rejected string, gen int) (Token, bool) {
+	s.mu.Lock()
+	t := s.tok
+	switch {
+	case t == nil || s.gen != gen || rejected == s.refused:
+		s.mu.Unlock()
+		return Token{}, false
+	case t.AccessToken != rejected:
+		out := *t
+		s.mu.Unlock()
+		return out, true
+	case t.RefreshToken == "":
+		s.mu.Unlock()
+		return Token{}, false
+	}
+	f := s.refreshLocked(*t)
+	s.mu.Unlock()
+	select {
+	case <-f.done:
+	case <-ctx.Done():
+		return Token{}, false
+	}
+	// A sign-in or a sign-out during the refresh leaves another account's
+	// token, or none, which is not for this request.
+	return f.tok, f.err == nil && f.tok.AccessToken != rejected && s.generation() == gen
+}
+
+// generation changes whenever the account does.
+func (s *Session) generation() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gen
+}
+
+// refuse notes that a server answered 401 to a token it had just issued.
+func (s *Session) refuse(access string) {
+	s.mu.Lock()
+	s.refused = access
+	s.mu.Unlock()
+}
+
+// noteStored records whether the secure storage has what the session of
+// generation gen has, after writing it failed with err or worked: a rotated
+// refresh token that it does not have is lost with the process. A desktop
+// without secure storage keeps nothing, which SignIn has said.
+func (s *Session) noteStored(gen int, rotated bool, err error) {
+	s.mu.Lock()
+	was := s.storeErr
+	switch {
+	case s.gen != gen:
+	case err == nil:
+		s.storeErr = nil
+	case rotated && !errors.Is(err, desktop.ErrUnsupported):
+		s.storeErr = err
+	}
+	is := s.storeErr
+	s.mu.Unlock()
+	if is != was {
+		s.notify(true, is)
+	}
+}
+
 // dropExpiredLocked signs out a session whose token expired with no way
 // to renew it.
 func (s *Session) dropExpiredLocked() {
@@ -172,7 +259,7 @@ func (s *Session) dropExpiredLocked() {
 	s.gen++
 	go func() {
 		_ = desktop.DeleteSecret(s.cfg.secretName())
-		s.notify(false)
+		s.notify(false, nil)
 	}()
 }
 
@@ -208,6 +295,7 @@ func (s *Session) refresh(f *flight, old Token, gen int) {
 		f.tok = nt
 	case grantGone:
 		s.tok = nil
+		s.storeErr = nil
 		s.gen++
 		f.err = fmt.Errorf("%w: the server refused the refresh token (%v)", ErrSignedOut, err)
 	default:
@@ -218,15 +306,15 @@ func (s *Session) refresh(f *flight, old Token, gen int) {
 
 	// A rotated refresh token is stored before the callers continue: a
 	// crash after the server rotated it must not lose the new one. A
-	// failure to store it leaves the tokens in memory; the next start
-	// would fail with invalid_grant and sign in again.
+	// failure to store it leaves the tokens in memory, and SignedIn and
+	// State.Err say so: the next start would fail with invalid_grant.
 	if !changed {
 		switch {
 		case err == nil:
-			_ = s.persist(nt)
+			s.noteStored(gen, nt.RefreshToken != old.RefreshToken, s.persist(nt))
 		case grantGone:
 			_ = desktop.DeleteSecret(s.cfg.secretName())
-			s.notify(false)
+			s.notify(false, nil)
 		}
 	}
 	close(f.done)
@@ -242,6 +330,7 @@ func (s *Session) SignOut(ctx context.Context) error {
 	loadErr := s.loadLocked()
 	t := s.tok
 	s.tok = nil
+	s.storeErr, s.refused = nil, ""
 	s.gen++
 	s.mu.Unlock()
 
@@ -252,7 +341,7 @@ func (s *Session) SignOut(ctx context.Context) error {
 	if derr := desktop.DeleteSecret(s.cfg.secretName()); derr != nil && !errors.Is(derr, desktop.ErrUnsupported) {
 		errs = append(errs, fmt.Errorf("oauth: deleting the stored tokens: %w", derr))
 	}
-	s.notify(false)
+	s.notify(false, nil)
 	if t != nil && s.cfg.RevokeURL != "" {
 		// Revoking the refresh token also ends the access tokens of the
 		// grant (RFC 7009 §2.1); the access token is revoked too, for
@@ -284,8 +373,9 @@ func (s *Session) revoke(ctx context.Context, token, hint string) error {
 }
 
 // watch calls f, from any goroutine, whenever the session signs in (true)
-// or out (false), until stop is called.
-func (s *Session) watch(f func(signedIn bool)) (stop func()) {
+// or out (false), or what is stored stops or starts being what it has
+// (true, with why or nil), until stop is called.
+func (s *Session) watch(f func(signedIn bool, storeErr error)) (stop func()) {
 	s.mu.Lock()
 	s.listeners = append(s.listeners, f)
 	i := len(s.listeners) - 1
@@ -297,13 +387,13 @@ func (s *Session) watch(f func(signedIn bool)) (stop func()) {
 	}
 }
 
-func (s *Session) notify(signedIn bool) {
+func (s *Session) notify(signedIn bool, storeErr error) {
 	s.mu.Lock()
-	ls := append([](func(bool)){}, s.listeners...)
+	ls := slices.Clone(s.listeners)
 	s.mu.Unlock()
 	for _, f := range ls {
 		if f != nil {
-			f(signedIn)
+			f(signedIn, storeErr)
 		}
 	}
 }
@@ -313,6 +403,13 @@ func (s *Session) notify(signedIn bool) {
 // expire. A request fails with [ErrSignedOut] when there is no account.
 // ctx bounds the client: after it is done every request fails with its
 // error.
+//
+// A request that the server answers with 401 is sent once more with a
+// refreshed token (the server may have revoked the one it had before it
+// expired), if its body can be read again: it has none, or has GetBody, as
+// those http.NewRequest makes from a bytes.Buffer, bytes.Reader or
+// strings.Reader do. When there is no newer token, or the server answers 401
+// again, the answer is the server's.
 //
 // The token goes only to https URLs (http to a loopback host is accepted,
 // for tests), and a redirect to another host does not carry it. Use the
@@ -348,12 +445,43 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		closeBody()
 		return nil, fmt.Errorf("oauth: refusing to send the access token to %s over plain http; use an https URL", req.URL.Redacted())
 	}
+	gen := t.s.generation()
 	tok, err := t.s.Token(req.Context())
 	if err != nil {
 		closeBody()
 		return nil, err
 	}
+	resp, err := t.send(req, req.Body, tok)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized {
+		return resp, err
+	}
+	if req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
+		return resp, nil // the body was read
+	}
+	tok, ok := t.s.renew(req.Context(), tok.AccessToken, gen)
+	if !ok {
+		return resp, nil
+	}
+	body := req.Body
+	if req.GetBody != nil {
+		if body, err = req.GetBody(); err != nil {
+			return resp, nil
+		}
+	}
+	// Reading what is left of a short answer keeps the connection.
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+	resp.Body.Close()
+	resp, err = t.send(req, body, tok)
+	if err == nil && resp.StatusCode == http.StatusUnauthorized {
+		t.s.refuse(tok.AccessToken)
+	}
+	return resp, err
+}
+
+// send sends a copy of req with body and tok.
+func (t *transport) send(req *http.Request, body io.ReadCloser, tok Token) (*http.Response, error) {
 	r := req.Clone(req.Context())
+	r.Body = body
 	r.Header.Set("Authorization", "Bearer "+tok.AccessToken)
 	return t.base.RoundTrip(r)
 }

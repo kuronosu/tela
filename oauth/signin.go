@@ -20,6 +20,7 @@ import (
 type callback struct {
 	code  string
 	err   error
+	query url.Values // of the redirect, when its state is the request's
 	reply chan error // the sign-in's outcome, for the page shown in the browser
 }
 
@@ -36,6 +37,14 @@ type callback struct {
 // a redirect with another state fails the sign-in ([ErrStateMismatch]), and
 // a server's refusal is an *[Error] ([ErrAccessDenied] for a user who said
 // no).
+//
+// When the server publishes its metadata at the origin of AuthURL
+// (/.well-known/oauth-authorization-server, RFC 8414, or
+// /.well-known/openid-configuration) with that AuthURL as its authorization
+// endpoint, the redirect's issuer is checked (RFC 9207): another issuer, or
+// none when the metadata says the redirects name it, fails the sign-in.
+// SignIn asks for the document while the user is in the browser. A server
+// that publishes none there, or whose issuer has a path, is not checked.
 //
 // When the tokens could not be stored (desktop.ErrUnsupported without a
 // keyring, ErrSecretCanceled), the error wraps that and the session stays
@@ -89,6 +98,11 @@ func (s *Session) SignIn(ctx context.Context) error {
 		<-served
 	}()
 
+	mctx, stopMetadata := context.WithCancel(ctx)
+	defer stopMetadata()
+	published := make(chan *serverMetadata, 1)
+	go func() { published <- s.metadata(mctx) }()
+
 	authURL := s.authURL(redirect, state, challengeS256(verifier))
 	open := cfg.Open
 	if open == nil {
@@ -105,6 +119,18 @@ func (s *Session) SignIn(ctx context.Context) error {
 		return ctx.Err()
 	}
 	graceful = true
+	if got.query != nil {
+		// Before anything of the response is believed, an error included.
+		select {
+		case m := <-published:
+			if err := checkIssuer(m, got.query); err != nil {
+				got.err = err
+			}
+		case <-ctx.Done():
+			got.reply <- ctx.Err()
+			return ctx.Err()
+		}
+	}
 	if got.err != nil {
 		got.reply <- got.err
 		return got.err
@@ -167,8 +193,11 @@ func (s *Session) handleRedirect(w http.ResponseWriter, r *http.Request, host, s
 	}
 	var got callback
 	got.reply = make(chan error, 1)
+	if subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(state)) == 1 {
+		got.query = q
+	}
 	switch {
-	case subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(state)) != 1:
+	case got.query == nil:
 		got.err = ErrStateMismatch
 	case q.Has("error"):
 		got.err = &Error{Code: q.Get("error"), Description: q.Get("error_description"), URI: q.Get("error_uri")}

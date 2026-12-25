@@ -50,8 +50,9 @@ type request struct {
 type State struct {
 	Status Status
 	// Err is why the status is Failed. With SignedIn it means the
-	// tokens could not be stored in the secure storage: the account works
-	// until the app quits.
+	// tokens could not be stored in the secure storage, at the sign-in or
+	// when a refresh rotated the refresh token: the account works until the
+	// app quits.
 	Err error
 	// Device is the code to show while a device sign-in is in progress
 	// (SigningIn after SignInWithDevice); nil otherwise.
@@ -118,15 +119,17 @@ func UseSession(cfg Config) State {
 	req, setReq := tela.UseState(request{})
 
 	tela.UseMount(func() func() {
-		return sess.watch(func(signedIn bool) {
-			if !signedIn {
-				setHS.Update(func(h hookState) hookState {
-					if h.Status == SignedIn {
-						return hookState{Status: SignedOut}
-					}
+		return sess.watch(func(signedIn bool, storeErr error) {
+			setHS.Update(func(h hookState) hookState {
+				switch {
+				case h.Status != SignedIn:
 					return h
-				})
-			}
+				case !signedIn:
+					return hookState{Status: SignedOut}
+				}
+				h.Err = storeErr
+				return h
+			})
 		})
 	})
 
@@ -136,10 +139,10 @@ func UseSession(cfg Config) State {
 			ok, err := sess.SignedIn(ctx)
 			switch {
 			case ctx.Err() != nil:
+			case ok:
+				setHS.Set(hookState{Status: SignedIn, Err: err})
 			case err != nil:
 				setHS.Set(hookState{Status: Failed, Err: err})
-			case ok:
-				setHS.Set(hookState{Status: SignedIn})
 			default:
 				setHS.Set(hookState{Status: SignedOut})
 			}

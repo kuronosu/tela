@@ -3,7 +3,8 @@
 //
 // It follows RFC 8252 (OAuth for native apps) and the security practice of
 // RFC 9700: the authorization code flow with PKCE (RFC 7636, S256) and a
-// random state, through the system browser and a redirect to a loopback
+// random state, with the issuer of the redirect checked where the server
+// publishes it (RFC 9207), through the system browser and a redirect to a loopback
 // listener on 127.0.0.1 at a free port, so the app needs no secret of its
 // own; and the device flow (RFC 8628) for a sign-in that happens on another
 // device. Only the standard library is used.
@@ -27,8 +28,10 @@
 // The tokens are kept as one JSON secret in the OS's secure storage
 // ([desktop.SetSecret]), under Config.SecretName, and loaded when the
 // session is first used; they need a running app (tela.Run or telatest).
-// A token is refreshed shortly before it expires; a rotated refresh token
-// is stored; simultaneous callers share one refresh; a refresh the server
+// A token is refreshed shortly before it expires, and once when a server
+// answers 401 to it ([Session.Client]); a rotated refresh token is stored,
+// and [Session.SignedIn] and State.Err say when it could not be;
+// simultaneous callers share one refresh; a refresh the server
 // rejects with invalid_grant means the grant is gone (revoked, or a used
 // refresh token came back: RFC 9700 §4.14), and the session is signed out
 // ([ErrSignedOut]). A token never appears in an error message or a log:
