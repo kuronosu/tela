@@ -11,3 +11,7 @@ import "github.com/kuronosu/tela/internal/audio/device"
 // appID its ID, for its icon; both may be empty. The error wraps
 // [device.ErrNoDevice] on a system without sound.
 func Open(app, appID string) (device.Driver, error) { return open(app, appID) }
+
+// Await, after an Open that failed, calls changed when another may not: where
+// the system's sound is a server that starts. It returns nil elsewhere.
+func Await(changed func()) (stop func()) { return await(changed) }

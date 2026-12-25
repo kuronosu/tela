@@ -14,3 +14,5 @@ func open(app, appID string) (device.Driver, error) {
 	}
 	return d, nil
 }
+
+func await(changed func()) (stop func()) { return pulse.Await(changed) }

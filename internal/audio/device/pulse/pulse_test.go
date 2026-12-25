@@ -598,6 +598,91 @@ func TestDevices(t *testing.T) {
 	}
 }
 
+// TestAwait waits for a server whose folder does not exist yet either.
+func TestAwait(t *testing.T) {
+	run := t.TempDir()
+	t.Setenv("PULSE_SERVER", "")
+	t.Setenv("PULSE_RUNTIME_PATH", filepath.Join(run, "a", "pulse"))
+	t.Setenv("XDG_RUNTIME_DIR", run)
+	t.Setenv("PULSE_COOKIE", filepath.Join(run, "none"))
+	calls := make(chan struct{}, 100)
+	stop := Await(func() { calls <- struct{}{} })
+	defer stop()
+	v := newScript(t)
+	v.path = filepath.Join(run, "a", "pulse", "native")
+	for round := range 2 {
+		if err := os.WriteFile(filepath.Join(run, "other"), []byte{byte(round)}, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-calls:
+			t.Fatal("called without a server")
+		case <-time.After(200 * time.Millisecond):
+		}
+		if err := os.MkdirAll(filepath.Dir(v.path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		v.listen()
+		select {
+		case <-calls:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the server was not seen")
+		}
+		openTest(t).Close()
+		// The folder goes away, and comes back.
+		v.die()
+		if err := os.RemoveAll(filepath.Join(run, "a")); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(200 * time.Millisecond)
+		for len(calls) > 0 {
+			<-calls
+		}
+	}
+	t.Setenv("PULSE_SERVER", "tcp:example.org")
+	Await(func() { t.Error("called for a server elsewhere") })()
+}
+
+// TestWatchAfterLongLoss goes on watching the devices with a server that starts
+// after the time in which streams look for one.
+func TestWatchAfterLongLoss(t *testing.T) {
+	v := newTestServer(t)
+	d := openTest(t)
+	d.patience = 50 * time.Millisecond
+	changed := make(chan struct{}, 10)
+	stop, err := d.Watch(func() { changed <- struct{}{} })
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.die()
+	waitFor(t, "the end of the search", func() bool {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return !d.recovering && d.await != nil
+	})
+	time.Sleep(200 * time.Millisecond)
+	v.with(func() { v.defSink = "hdmi" })
+	v.listen()
+	select {
+	case <-changed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the devices of the new server were not told")
+	}
+	d.mu.Lock()
+	if d.await != nil {
+		t.Error("it still waits for a server")
+	}
+	d.mu.Unlock()
+	v.die()
+	waitFor(t, "another wait", func() bool { d.mu.Lock(); defer d.mu.Unlock(); return d.await != nil })
+	stop()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.await != nil {
+		t.Error("it waits for a server without a watch")
+	}
+}
+
 func TestSilentServer(t *testing.T) {
 	v := newTestServer(t)
 	d := openTest(t)
