@@ -5,6 +5,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/raster"
+	"github.com/kuronosu/tela/internal/platform"
 )
 
 // Layers, composition and damage (ARCHITECTURE section 13, "Layers and
@@ -143,6 +144,9 @@ type layer struct {
 	// outl reports a chunk opened for an outline item (hoist: its box)
 	// by its outline root (sc) (paint.go, "Outlines").
 	outl bool
+	// band numbers, from 1, the band that a chunk with the background of an
+	// edge box is for (insets.go: paintBands); 0 for other layers.
+	band uint8
 	// upright reports a group of a printed tree that no transform applies
 	// to: the pages it is not on skip it (print.go: appendPrinted).
 	upright bool
@@ -222,6 +226,7 @@ type layerState struct {
 	recull   bool
 	recScale float32
 	recView  gfx.Size
+	recIn    platform.Insets
 	recTrans bool
 
 	// The composition in progress: the builder, the frame and the
@@ -413,8 +418,8 @@ func (t *Tree) paintPhase(full bool) *gfx.DisplayList {
 	}
 	L.needFull, L.needPlace = false, false
 	// What the inputs of the boxes do not cover: the scale (snapping), the
-	// viewport and the canvas.
-	all = all || t.scale != L.recScale || t.viewport != L.recView || t.transCanvas != L.recTrans
+	// viewport, the insets and the canvas.
+	all = all || t.scale != L.recScale || t.viewport != L.recView || t.insets.in != L.recIn || t.transCanvas != L.recTrans
 	if t.cnv != nil {
 		t.cnv.draw() // canvas.go
 	}
@@ -425,7 +430,7 @@ func (t *Tree) paintPhase(full bool) *gfx.DisplayList {
 	if t.cnv != nil {
 		t.cnv.drawLate()
 	}
-	L.recScale, L.recView, L.recTrans = t.scale, t.viewport, t.transCanvas
+	L.recScale, L.recView, L.recIn, L.recTrans = t.scale, t.viewport, t.insets.in, t.transCanvas
 	dl := t.composite()
 	if partial && checkLayers {
 		t.checkPartial(L.cur)
@@ -477,7 +482,7 @@ func (p *painter) openLayer(kind layerKind, box *Box, space *scroller, lead, hoi
 	outl := p.outlining && kind == layerChunk
 	var l *layer
 	if up != nil && len(up.pool) > 0 {
-		l = up.take(kind, box, space, lead, hoist, outl)
+		l = up.take(kind, box, space, lead, hoist, outl, p.band)
 	}
 	if l == nil && kind == layerGroup {
 		l = p.adopt(box, space)
@@ -495,7 +500,7 @@ func (p *painter) openLayer(kind layerKind, box *Box, space *scroller, lead, hoi
 			box.glayer = l
 		}
 	}
-	l.parent, l.lead, l.hoist, l.up, l.outl = p.space, lead, hoist, up, outl
+	l.parent, l.lead, l.hoist, l.up, l.outl, l.band = p.space, lead, hoist, up, outl, p.band
 	l.upright = p.t.pr != nil && kind == layerGroup && box.parent.upright()
 	if up != nil {
 		up.kids = append(up.kids, l)

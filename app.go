@@ -218,6 +218,27 @@ type App struct {
 	// still animate; the class scroll-instant does the same for one
 	// element.
 	InstantScroll bool
+	// EdgeToEdge lays the content out under the bars of a phone's system
+	// and the cutouts of its screen, as viewport-fit=cover does in a
+	// browser. By default the content stays in the safe area between
+	// them, h-full, h-screen, fixed elements and the breakpoints are the
+	// safe area's, and only the backgrounds (colors, gradients, images)
+	// of the root and of the elements that cover it, such as a page and
+	// the scrim of a dialog, reach the edges of the screen. An app that
+	// draws there itself, as a header under the status bar, sets it and
+	// keeps its texts and buttons out of the bars with the classes
+	// pt-safe, pb-safe, px-safe and the others (p-*, m-*, top-*,
+	// inset-*), which are 0 without it and where nothing is over the
+	// window, as on a desktop:
+	//
+	//	tela.App{EdgeToEdge: true, Root: Photos()}
+	//
+	//	Header(Class("sticky top-0 bg-card pt-safe"), Text("Photos"))
+	//	Nav(Class("fixed inset-x-0 bottom-0 flex pb-safe-or-4"), tabs)
+	//
+	// pb-safe-or-4 is at least pb-4, and pb-safe-offset-4 adds pb-4. The
+	// on-screen keyboard makes the content shorter either way.
+	EdgeToEdge bool
 	// NativeMenus makes kit's ContextMenu and Menubar use the OS's menus
 	// where the platform has them, instead of drawing their own.
 	// It is the app's default for every menu, and every child
@@ -444,6 +465,7 @@ func (app App) options() core.Options {
 			RootClass:         app.RootClass,
 			ClassicScrollbars: app.ClassicScrollbars,
 			InstantScroll:     app.InstantScroll,
+			EdgeToEdge:        app.EdgeToEdge,
 			NativeMenus:       app.NativeMenus,
 			IgnoreTextScale:   app.IgnoreTextScale,
 			ThemeTransitions:  app.ThemeTransitions,

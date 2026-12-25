@@ -26,7 +26,7 @@ const (
 	flagWriteClip             // take the text for the clipboard
 	flagReadClip              // answer with the clipboard
 	flagClipTypes             // answer whether it has a text
-	flagEdge                  // take the color of the window's edges
+	flagBars                  // take the colors under the system's bars
 	flagLeave                 // go to the background: the app has nothing to go back to
 )
 
@@ -46,7 +46,7 @@ type hostState struct {
 	update textUpdate // the last one for the copy of the text field
 	taken  int32      // the number of the last one it took
 	clip   []uint16   // the text for the clipboard
-	edge   int32      // ARGB, 0 before the window has one
+	bars   [2]int32   // ARGB, what is under the bars at the top and at the bottom; 0 before the first frame
 
 	surface surfaceState
 
@@ -126,14 +126,25 @@ func Java_dev_telaui_Shim_poll(env, class unsafe.Pointer) int32 {
 	return f
 }
 
-// Java_dev_telaui_Shim_edge is the color of the window's edges, 0 before it
-// has one.
+// Java_dev_telaui_Shim_barColor is the color of the window under the bar at
+// the top, or the one at the bottom, 0 before the first frame.
 //
-//export Java_dev_telaui_Shim_edge
-func Java_dev_telaui_Shim_edge(env, class unsafe.Pointer) int32 {
+//export Java_dev_telaui_Shim_barColor
+func Java_dev_telaui_Shim_barColor(env, class unsafe.Pointer, bottom int32) int32 {
 	host.mu.Lock()
 	defer host.mu.Unlock()
-	return host.edge
+	return host.bars[bottom&1]
+}
+
+// Java_dev_telaui_Shim_insets has what the system's bars and the cutout
+// cover of the window along its edges, and the keyboard at the bottom, in
+// pixels.
+//
+//export Java_dev_telaui_Shim_insets
+func Java_dev_telaui_Shim_insets(env, class unsafe.Pointer, left, top, right, bottom, keyboard int32) {
+	host.post(func(b *Backend) {
+		b.insetsChanged(covered{left: left, top: top, right: right, bottom: bottom, keyboard: keyboard})
+	})
 }
 
 // Java_dev_telaui_Shim_field is the kind of the text field (inputField).

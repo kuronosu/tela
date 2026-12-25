@@ -447,8 +447,11 @@ func (h *Host) handle(w platform.Window, e platform.Event) {
 			t.SetViewport(gfx.Size{W: s.W, H: s.H})
 		}
 		t.SetScale(float32(e.Metrics.Scale))
+		v.setInsets(e.Metrics.Safe, e.Metrics.Keyboard)
 		v.notePlacement(e.Metrics.Size)
 		v.placementMoved()
+	case platform.InsetsEvent:
+		v.setInsets(e.Safe, e.Keyboard)
 	case platform.WindowStateEvent:
 		v.os, v.opening = e.State, false
 		if e.State.Minimized {
@@ -897,7 +900,8 @@ func (h *Host) frame(v *winView, now time.Duration) {
 	}
 	if !changed && !v.configured && !t.DebugPending() && !h.presentOwed(v) {
 		h.scheduleRasterTrim(v) // the frame that ends an animation may draw nothing new
-		return                  // nothing new to show
+		v.tellBarColors(noDamage)
+		return // nothing new to show
 	}
 	// The framebuffer keeps the previous frame: only the damage is
 	// rasterized (layer.go), and presented. The first Present after a
@@ -922,6 +926,7 @@ func (h *Host) frame(v *winView, now time.Duration) {
 	var damage []image.Rectangle
 	if !v.configured {
 		if d.Empty() && !h.presentOwed(v) {
+			v.tellBarColors(noDamage)
 			return // nothing visible changed
 		}
 		damage = d.Changed()
@@ -943,7 +948,7 @@ func (h *Host) frame(v *winView, now time.Duration) {
 	if shown {
 		v.presents++
 		t.texturesPresented()
-		v.tellEdgeColor()
+		v.tellBarColors(damage)
 	}
 }
 

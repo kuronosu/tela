@@ -41,6 +41,14 @@ type Metrics struct {
 	// Scale is the number of physical pixels per logical pixel (1, 2, or
 	// fractional such as 1.25). Always > 0 once delivered.
 	Scale float64
+	// Safe is how much of the window lies, along each edge, under the bars
+	// of the system, the home indicator and the cutouts of a phone's screen
+	// (insets.go). Zero on a desktop.
+	Safe Insets
+	// Keyboard is how much of the window's bottom the on-screen keyboard
+	// covers, 0 without one. It counts from the edge of the window, as
+	// Safe.Bottom does, so the two overlap.
+	Keyboard float32
 }
 
 // Physical returns the framebuffer size in physical pixels:
@@ -49,7 +57,11 @@ func (m Metrics) Physical() image.Point { return PhysicalSize(m.Size, m.Scale) }
 
 func (m Metrics) String() string {
 	p := m.Physical()
-	return fmt.Sprintf("%v@%gx (%dx%d px)", m.Size, m.Scale, p.X, p.Y)
+	s := fmt.Sprintf("%v@%gx (%dx%d px)", m.Size, m.Scale, p.X, p.Y)
+	if m.Safe != (Insets{}) || m.Keyboard != 0 {
+		s += fmt.Sprintf(" safe %v keyboard %g", m.Safe, m.Keyboard)
+	}
+	return s
 }
 
 // halfTolerance is how close to an exact .5 a product must be to be treated

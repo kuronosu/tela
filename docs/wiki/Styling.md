@@ -467,6 +467,43 @@ func Gallery() tela.Node {
 }
 ```
 
+## The safe area of a phone
+
+On a phone (experimental) the window is the whole screen, under the status bar,
+the cutouts, the home indicator and the keyboard. An app needs to do nothing:
+its content is laid out in the safe area between them, and `h-full`, `h-screen`,
+`fixed` and the breakpoints are the safe area's. Only the backgrounds (colors,
+gradients, images) of the root and of the elements that cover the safe area,
+such as a page or a dialog's scrim, are painted up to the edges of the screen.
+
+An app that puts something of its own under the bars, such as a colored header,
+sets `tela.App{EdgeToEdge: true}`, the `viewport-fit=cover` of a browser. Its
+content then takes the whole screen but the keyboard, and these classes (the names
+of the tailwindcss-safe-area plugin) keep texts and buttons out of the bars:
+
+| Classes | Value |
+|---|---|
+| `p-safe` `px-safe` `py-safe` `pt-safe` `pr-safe` `pb-safe` `pl-safe` `ps-safe` `pe-safe` | The inset of each side |
+| `m-safe` `mt-safe`... and `-mt-safe`... | The same for the margins |
+| `top-safe` `right-safe` `bottom-safe` `left-safe` `inset-safe` `inset-x-safe` `inset-y-safe` `start-safe` `end-safe` | The same for the position |
+| `pb-safe-or-4`, `top-safe-or-[20px]`... | The inset, or `4` when that is more |
+| `pb-safe-offset-4`, `mt-safe-offset-[20px]`... | The inset plus `4` |
+
+```go
+func Photos() tela.Node {
+	return Div(Class("flex h-full flex-col bg-background"),
+		Div(Class("bg-primary px-safe-or-4 pt-safe-offset-3 pb-3 text-primary-foreground"), Text("Photos")),
+		Div(Class("flex-1 overflow-y-auto px-safe-or-4"), Text("...")),
+		Div(Class("flex justify-around border-t px-safe pt-3 pb-safe-or-3"), Button(Text("Library")), Button(Text("Albums"))),
+	)
+}
+```
+
+Without `EdgeToEdge` and on desktops they are 0. While the keyboard is open the
+bottom inset is 0 too: the content already ends above it. In a browser the insets
+are those of `env(safe-area-inset-*)`. Test both with
+[`telatest.WithInsets`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#WithInsets).
+
 ## Right to left
 
 `Dir("rtl")` on an element lays it and its subtree out right to left, like

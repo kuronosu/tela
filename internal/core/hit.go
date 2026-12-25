@@ -91,6 +91,11 @@ func (t *Tree) hitTest(pt gfx.Point) (*Element, barHit) {
 	}
 	h.t, h.scale = t, float64(t.scale)
 	t.in.hitTests++
+	if t.banded() && !t.SafeArea().Contains(pt) {
+		// Nothing but backgrounds is painted there (insets.go).
+		h.box = rb
+		return hitTarget(rb), barHit{}
+	}
 	el := h.stacked(rb, pt)
 	bar := h.bar
 	h.bar = barHit{}

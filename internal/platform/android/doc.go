@@ -14,6 +14,11 @@
 // on it (surface_android.go): the CPU, or the GPU's swapchain with the build
 // tag telagpu, which build.sh sets (ADR-383).
 //
+// The surface is as large as the screen, under the system's bars. The Activity
+// tells what they cover of it, and the keyboard, on each frame of its movement
+// (the Metrics of the window, ADR-385), and Go tells the Activity what color
+// is under the bars, for their icons.
+//
 // The keyboard edits a copy of the text field that the Activity has, and Go
 // keeps the copy in step with the app's (textsync.go).
 //
@@ -24,8 +29,7 @@
 // tag cgobindings: Go's own runtime/cgo, no C source and no C compiler. See
 // build.sh.
 //
-// What is missing: accessibility, services of package desktop, insets as part
-// of the contract (the Activity keeps the content out of the system's bars),
-// passwords that the system fills in, handles and a menu for the selection,
-// images in the clipboard, and DNS.
+// What is missing: accessibility, services of package desktop, passwords that
+// the system fills in, handles and a menu for the selection, images in the
+// clipboard, and DNS.
 package android

@@ -3,7 +3,6 @@ package telatest
 import (
 	"sort"
 
-	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/semantics"
 )
 
@@ -85,8 +84,7 @@ func (a *App) Scrollables() []uint64 {
 	a.mustBeOpen()
 	a.settleQuery()
 	a.mustBeOpen()
-	vp := a.tree.Viewport()
-	view := gfx.Rect{X1: vp.W, Y1: vp.H}
+	view := a.tree.SafeArea()
 	type scroller struct {
 		id   semantics.NodeID
 		area float32

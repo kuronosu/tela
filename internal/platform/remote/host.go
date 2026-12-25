@@ -593,6 +593,16 @@ func (h *Host) windowEvent(rw *realWin, e platform.Event) {
 			h.syncState(rw, cw) // what it could not be told before its first ConfigureEvent
 		}
 		h.syncAlpha(rw) // reload.go: DWM's composition may have changed
+	case platform.InsetsEvent:
+		rw.metrics.Safe, rw.metrics.Keyboard = ev.Safe, ev.Keyboard
+		for _, cw := range rw.attached() {
+			if cw.sent.Scale > 0 { // else its first ConfigureEvent has them
+				cw.sent.Safe, cw.sent.Keyboard = ev.Safe, ev.Keyboard
+				cw.c.sendEvent(cw.id, ev)
+				cw.wantFrame = true
+			}
+		}
+		rw.w.RequestFrame()
 	case platform.WindowStateEvent:
 		// State, like metrics, goes to every child mapped onto the window
 		// (pending ones too), and is kept for the children that map onto

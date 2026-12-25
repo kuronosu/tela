@@ -184,6 +184,7 @@ const (
 	fnClamp
 	fnSum   // args[0] + args[1]
 	fnScale // args[0] * args[1].px
+	fnSafe  // the safe area's inset of side args[0].px (util_safe.go)
 )
 
 type lenFn struct {
@@ -294,6 +295,8 @@ func (l *lenExpr) eval(e *env) LP {
 		case fnClamp:
 			lo, mid, hi := f.args[0].eval(e).Px, f.args[1].eval(e).Px, f.args[2].eval(e).Px
 			return LP{Px: max(lo, min(mid, hi))}
+		case fnSafe:
+			return LP{Px: e.safeInset(int(f.args[0].px))}
 		}
 	}
 	px := l.px

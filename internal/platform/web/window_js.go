@@ -106,7 +106,7 @@ func (ws *windows) open(opts platform.WindowOptions) (*Window, error) {
 		setCSS(w.host, "inset", "0")
 		b.page.root.Call("insertBefore", w.host, b.page.last)
 		scale := pixelRatio()
-		m = platform.Metrics{Size: platform.LogicalSize(physical(b.page.size(), scale), scale), Scale: scale}
+		m = platform.Metrics{Size: platform.LogicalSize(physical(b.page.size(), scale), scale), Scale: scale, Safe: b.page.insets()}
 		w.observe()
 		ws.watchRatio()
 		if opts.Title != "" {
@@ -208,7 +208,7 @@ func (w *Window) observe() {
 				size = exact
 			}
 		}
-		w.b.loop.Reconfigure(w, platform.Metrics{Size: platform.LogicalSize(size, scale), Scale: scale})
+		w.b.loop.Reconfigure(w, platform.Metrics{Size: platform.LogicalSize(size, scale), Scale: scale, Safe: w.b.page.insets()})
 		w.b.pump()
 		return nil
 	})

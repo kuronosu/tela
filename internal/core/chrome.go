@@ -3,8 +3,6 @@ package core
 import (
 	"strings"
 
-	"github.com/kuronosu/tela/internal/gfx"
-	"github.com/kuronosu/tela/internal/layout"
 	"github.com/kuronosu/tela/internal/style"
 	"github.com/kuronosu/tela/internal/text"
 )
@@ -198,31 +196,6 @@ func (t *Tree) setChromeHeight(h float32) {
 	t.chrome.h = h
 	t.cx.Viewport = t.contentSize()
 	t.restyleAll()
-}
-
-// contentSize returns the logical size of the window's content area: the
-// viewport without the fallback title bar.
-func (t *Tree) contentSize() gfx.Size {
-	return gfx.Size{W: t.viewport.W, H: max(t.viewport.H-t.chrome.h, 0)}
-}
-
-// contentArea returns the content area in window coordinates: the window
-// below the fallback title bar.
-func (t *Tree) contentArea() gfx.Rect {
-	return gfx.Rect{Y0: min(t.chrome.h, t.viewport.H), X1: t.viewport.W, Y1: t.viewport.H}
-}
-
-// chromeBorder adds the bar's band to the root's layout style ls.
-func (t *Tree) chromeBorder(ls *layout.Style) {
-	h := t.chrome.h
-	if h <= 0 {
-		return
-	}
-	if b := ls.Border.Top; b.Unit == layout.UnitPx {
-		ls.Border.Top = layout.Px(b.Value + h)
-	} else {
-		ls.Border.Top = layout.Px(h)
-	}
 }
 
 // chromeStyle places the bar's box (computeStyle): fixed over the root's

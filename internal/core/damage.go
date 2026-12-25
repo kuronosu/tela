@@ -542,7 +542,7 @@ func (d *damager) continues(p, u *unit, dl *gfx.DisplayList) bool {
 }
 
 // runs returns the runs of commands of f in the chunks of candidate
-// spaces: for each command, its outermost enclosing chunk instance of a
+// spaces (but for the backgrounds in the bands, insets.go): for each command, its outermost enclosing chunk instance of a
 // candidate space; consecutive commands of the same space form a run.
 func (d *damager) runs(f *frame, cand map[*scroller]bool) []unit {
 	top := make([]int32, len(f.inst))
@@ -552,7 +552,7 @@ func (d *damager) runs(f *frame, cand map[*scroller]bool) []unit {
 		if in.parent >= 0 {
 			top[k] = top[in.parent]
 		}
-		if top[k] < 0 && in.layer.kind == layerChunk && cand[in.layer.space] {
+		if top[k] < 0 && in.layer.kind == layerChunk && in.layer.band == 0 && cand[in.layer.space] {
 			top[k] = int32(k)
 		}
 	}

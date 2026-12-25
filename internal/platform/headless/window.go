@@ -3,6 +3,7 @@ package headless
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"slices"
 	"time"
 
@@ -25,6 +26,7 @@ type Window struct {
 	unsaved  bool // SetUnsaved
 	cursor   platform.Cursor
 	os       platform.Metrics // the "OS" state: latest size/scale, maybe not delivered yet
+	bars     [2]color.NRGBA   // SetBarColors
 	refresh  time.Duration    // FrameEvent.Refresh (SetRefresh)
 	focused  bool
 	held     keyboard.Held // keys pressed and not released, for synthetic releases
@@ -60,7 +62,10 @@ type Window struct {
 	acc accessState
 }
 
-var _ platform.Window = (*Window)(nil)
+var (
+	_ platform.Window     = (*Window)(nil)
+	_ platform.BarColorer = (*Window)(nil)
+)
 
 // --- platform.Window ---
 
@@ -291,7 +296,7 @@ func (w *Window) Inject(e platform.Event) {
 	case nil:
 		panic("headless: Inject called with a nil event")
 	default:
-		panic(fmt.Sprintf("headless: Inject does not accept %T; use Resize/SetScale for ConfigureEvent, SetState for WindowStateEvent, RequestFrame and Backend.Advance for FrameEvent, Backend.Wake for WakeEvent, Backend.SetSettings for SettingsEvent, Backend.InjectApp for NotificationEvent, TrayEvent, ShortcutEvent, ShortcutStatusEvent, LaunchEvent, AppMenuEvent, QuitRequestedEvent and MediaSessionEvent, SetFocused and SetTextInput for IMESessionEvent, StartDrag and pointer events for DragDoneEvent", e))
+		panic(fmt.Sprintf("headless: Inject does not accept %T; use Resize/SetScale for ConfigureEvent, SetInsets for InsetsEvent, SetState for WindowStateEvent, RequestFrame and Backend.Advance for FrameEvent, Backend.Wake for WakeEvent, Backend.SetSettings for SettingsEvent, Backend.InjectApp for NotificationEvent, TrayEvent, ShortcutEvent, ShortcutStatusEvent, LaunchEvent, AppMenuEvent, QuitRequestedEvent and MediaSessionEvent, SetFocused and SetTextInput for IMESessionEvent, StartDrag and pointer events for DragDoneEvent", e))
 	}
 	w.b.mu.Lock()
 	if w.WindowState.Closed() {
@@ -388,6 +393,38 @@ func (w *Window) Resize(size platform.Size) {
 func (w *Window) SetScale(scale float64) {
 	platform.PhysicalSize(platform.Size{}, scale) // validates the scale
 	w.reconfigure(func(m *platform.Metrics) { m.Scale = scale })
+}
+
+// SetInsets simulates the bars of a phone, the cutouts of its screen (safe)
+// and its on-screen keyboard over the window (platform.Metrics). An
+// InsetsEvent is queued if they changed.
+func (w *Window) SetInsets(safe platform.Insets, keyboard float32) {
+	platform.CheckInsets("SetInsets", safe, keyboard)
+	b := w.b
+	b.mu.Lock()
+	if w.WindowState.Closed() || w.os.Safe == safe && w.os.Keyboard == keyboard {
+		b.mu.Unlock()
+		return
+	}
+	w.os.Safe, w.os.Keyboard = safe, keyboard
+	b.loop.Enqueue(w, platform.InsetsEvent{Safe: safe, Keyboard: keyboard})
+	b.mu.Unlock()
+	b.signal()
+}
+
+// BarColors returns the colors that the app told its window it has under the
+// bars at the top and at the bottom (platform.BarColorer).
+func (w *Window) BarColors() (top, bottom color.NRGBA) {
+	w.b.mu.Lock()
+	defer w.b.mu.Unlock()
+	return w.bars[0], w.bars[1]
+}
+
+// SetBarColors: see platform.BarColorer.
+func (w *Window) SetBarColors(top, bottom color.NRGBA) {
+	w.b.mu.Lock()
+	w.bars = [2]color.NRGBA{top, bottom}
+	w.b.mu.Unlock()
 }
 
 // SetRefresh simulates moving the window to a display with another refresh

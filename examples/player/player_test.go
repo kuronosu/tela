@@ -40,6 +40,13 @@ func mount(t *testing.T, w, h float32, root tela.Component, opts ...telatest.Opt
 // queue is the six pieces, as the app reads them from their tags.
 func queue() []*Track { return initialQueue() }
 
+// TestPhoneGolden is the player on a phone: its background goes under the
+// status bar and the home indicator, with no line where they start.
+func TestPhoneGolden(t *testing.T) {
+	a := mount(t, 390, 844, Preview(), telatest.WithInsets(telatest.Insets{Top: 47, Bottom: 34}), telatest.CheckDamage())
+	a.Golden("player_phone.png")
+}
+
 func TestNoDevMessages(t *testing.T) {
 	for _, s := range [][2]float32{{windowW, windowH}, {800, 600}, {700, 420}, {1600, 900}} {
 		mount(t, s[0], s[1], Player{})

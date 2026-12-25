@@ -184,6 +184,15 @@ func TestEveryEventForwarded(t *testing.T) {
 		t.Errorf("Backend.Settings() = %+v after the event, want %+v", got, s)
 	}
 
+	in := platform.InsetsEvent{Safe: platform.Insets{Top: 10, Bottom: 5}, Keyboard: 20}
+	hw.SetInsets(in.Safe, in.Keyboard)
+	expect("insets", in)
+	if m := w.Metrics(); m.Safe != in.Safe || m.Keyboard != in.Keyboard {
+		t.Errorf("Metrics %v after %+v", m, in)
+	}
+	hw.SetInsets(platform.Insets{}, 0)
+	expect("no insets", platform.InsetsEvent{})
+
 	hw.Resize(platform.Size{W: 90, H: 70})
 	expect("configure", platform.ConfigureEvent{Metrics: platform.Metrics{Size: platform.Size{W: 90, H: 70}, Scale: 1}})
 	fe := a.waitEvent("frame after configure", isType[platform.FrameEvent]).(platform.FrameEvent)

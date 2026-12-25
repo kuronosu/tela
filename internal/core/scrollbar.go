@@ -293,9 +293,11 @@ func (p *painter) barGeometry(bx *Box, g *boxGeom, geo *[2]barGeom) {
 	s.bars.overlay = !p.t.classicBars(bx.pcs)
 	p.t.barsActive(s)
 	pr := g.padding.Rect
-	if h := p.t.chrome.h; h > 0 && bx == p.t.rootBox {
-		// The root scrolls below the fallback title bar (chrome.go).
-		pr.Y0 = min(pr.Y0+h, pr.Y1)
+	if bx == p.t.rootBox {
+		// The root scrolls in the content area: below the fallback title bar
+		// (chrome.go), inside the insets (insets.go).
+		a, v := p.t.contentArea(), p.t.viewport
+		pr = pr.InsetEdges(a.X0, a.Y0, v.W-a.X1, v.H-a.Y1)
 	}
 	if pr.Empty() {
 		return

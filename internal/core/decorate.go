@@ -38,14 +38,18 @@ func (p *painter) paintSelf(bx *Box) {
 		p.stitch = pr.stitch[bx]
 		defer func() { p.stitch = nil }()
 	}
-	p.paintDecor(cs, &g, bx.ld.Layout().Padding, bx == p.t.rootBox, mask)
+	bg := g
+	if bx.edge != nil {
+		bg = p.bgGeom(bx) // insets.go
+	}
+	p.paintDecor(cs, &g, &bg, bx.ld.Layout().Padding, bx == p.t.rootBox, mask)
 }
 
 // paintDecor paints the decorations of a box with style cs and snapped
-// geometry g (paintSelf; the fragments of inline boxes, inline.go): pad
+// geometry g, bg for its background (paintSelf; the fragments of inline boxes, inline.go): pad
 // are its padding widths, root reports the root (whose background color is
 // the canvas), and mask returns the glyphs of background-clip: text.
-func (p *painter) paintDecor(cs *style.ComputedStyle, g *boxGeom, pad layout.Insets, root bool, mask func() *gfx.DisplayList) {
+func (p *painter) paintDecor(cs *style.ComputedStyle, g, bg *boxGeom, pad layout.Insets, root bool, mask func() *gfx.DisplayList) {
 	// Blink clips an outer shadow out of the box shrunk by one pixel when
 	// the background is opaque and covers the border box, so that the
 	// shadow reaches under the anti-aliased edge: the same shadow shape
@@ -62,7 +66,7 @@ func (p *painter) paintDecor(cs *style.ComputedStyle, g *boxGeom, pad layout.Ins
 				Blur: s.Blur, Spread: s.Spread + grow, Color: s.Color})
 		}
 	}
-	p.paintBackground(cs, g, pad, root, mask)
+	p.paintBackground(cs, bg, pad, root, mask)
 	if !g.padding.Rect.Empty() {
 		for i := len(cs.BoxShadows) - 1; i >= 0; i-- {
 			if s := &cs.BoxShadows[i]; s.Inset {

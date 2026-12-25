@@ -113,6 +113,8 @@ func (x *lenExpr) css(whole bool) (s string, pct float32) {
 			return "clamp(" + strings.Join(args, ", ") + ")", 0
 		case fnSum:
 			return args[0] + " + " + args[1], pcts[0] + pcts[1]
+		case fnSafe:
+			return safeCSS(int(f.args[0].px)), 0
 		}
 		k := f.args[1].px // fnScale
 		return "(" + args[0] + ") * " + cssNumber(k), float32(pcts[0] * k)

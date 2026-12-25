@@ -20,7 +20,8 @@ import (
 // module that requires github.com/kuronosu/tela (amends ADR-047). They
 // accept the options [Size], [Scale], [Dark], [ColorScheme], [ReducedMotion],
 // [HighContrast], [TextScale], [AccentColor],
-// [ClassicScrollbars], [InstantScroll], [RootClass], [Theme], [ClassAliases], [NoDev] (they run in
+// [ClassicScrollbars], [InstantScroll], [EdgeToEdge], [WithInsets],
+// [RootClass], [Theme], [ClassAliases], [NoDev] (they run in
 // dev mode by default, reporting dev errors and warnings on standard error)
 // and [Debug] (overlays are drawn into the image); the others concern
 // mounted apps and are ignored. A [tela.Preview] root's Theme and
@@ -91,6 +92,7 @@ func Render(root tela.Component, opts ...Option) (img *image.RGBA, err error) {
 		Scale:       float32(cfg.scale),
 		Transparent: cfg.win.transparent,
 		AsyncLimit:  cfg.timeout,
+		Safe:        cfg.insets.safe(), Keyboard: cfg.insets.Keyboard,
 	})
 	return img, nil
 }
@@ -142,6 +144,7 @@ func framed(root tela.Component, cfg config, size gfx.Size) *core.Tree {
 	t := core.NewTree(cc)
 	t.SetViewport(size)
 	t.SetScale(float32(cfg.scale))
+	t.SetInsets(cfg.insets.safe(), cfg.insets.Keyboard)
 	t.Mount(core.NodeOf(root))
 	t.Settle()
 	t.AwaitAsync(cfg.timeout)

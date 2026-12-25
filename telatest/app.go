@@ -154,6 +154,8 @@ func Mount(tb testing.TB, root tela.Component, opts ...Option) *App {
 	a.backend = headless.New(headless.Options{
 		Size:     size,
 		Scale:    cfg.scale,
+		Safe:     cfg.insets.safe(),
+		Keyboard: cfg.insets.Keyboard,
 		Screen:   cfg.screen,
 		Settings: cfg.systemSettings(),
 

@@ -125,23 +125,27 @@ func registerDisplayPosition(r *registry) {
 	}
 }
 
+// insetRoots are the roots of the inset classes.
+var insetRoots = []struct {
+	root string
+	mask sideMask
+}{
+	{"inset", sAll}, {"inset-x", sLeft | sRight}, {"inset-y", sTop | sBottom},
+	{"top", sTop}, {"right", sRight}, {"bottom", sBottom}, {"left", sLeft},
+	{"start", sStart}, {"end", sEnd}, {"inset-s", sStart}, {"inset-e", sEnd},
+	{"inset-bs", sTop}, {"inset-be", sBottom},
+}
+
 // registerInsets registers the inset classes and z-index.
 func registerInsets(r *registry) {
 	// Insets: top, right, bottom, left, inset, inset-x, inset-y, the
 	// logical inset-s, inset-e (and their older names start, end),
 	// inset-bs and inset-be.
 	insetOpts := dimAuto | dimFull | dimFrac | dimSpacing | dimNeg
-	for _, p := range []struct {
-		root string
-		mask sideMask
-	}{
-		{"inset", sAll}, {"inset-x", sLeft | sRight}, {"inset-y", sTop | sBottom},
-		{"top", sTop}, {"right", sRight}, {"bottom", sBottom}, {"left", sLeft},
-		{"start", sStart}, {"end", sEnd}, {"inset-s", sStart}, {"inset-e", sEnd},
-		{"inset-bs", sTop}, {"inset-be", sBottom},
-	} {
+	for _, p := range insetRoots {
 		mask := p.mask
 		r.dimUtil(p.root, insetOpts, axisX, func(e *env, d Dim) { setSides(&e.s.Inset, e.sides(mask), d) })
+		r.safeUtil(p.root, mask, true, func(e *env, m sideMask, d Dim) { setSides(&e.s.Inset, m, d) })
 	}
 
 	// z-index.
@@ -290,10 +294,12 @@ func registerSpacing(r *registry) {
 	for _, p := range sideRoots("p", "") {
 		mask := p.mask
 		r.dimUtil(p.root, dimSpacing, axisX, func(e *env, d Dim) { setSides(&e.s.Padding, e.sides(mask), d.LP) })
+		r.safeUtil(p.root, mask, false, func(e *env, m sideMask, d Dim) { setSides(&e.s.Padding, m, d.LP) })
 	}
 	for _, p := range sideRoots("m", "") {
 		mask := p.mask
 		r.dimUtil(p.root, dimAuto|dimSpacing|dimNeg, axisX, func(e *env, d Dim) { setSides(&e.s.Margin, e.sides(mask), d) })
+		r.safeUtil(p.root, mask, true, func(e *env, m sideMask, d Dim) { setSides(&e.s.Margin, m, d) })
 	}
 
 	// Gap.

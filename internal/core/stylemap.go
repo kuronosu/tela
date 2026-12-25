@@ -441,7 +441,7 @@ func (t *Tree) remapPhase() {
 func (t *Tree) rootLayoutStyle() layout.Style {
 	ls := mapLayoutStyle(t.rootBox, nil, false)
 	ls.Width, ls.Height = layout.Px(t.viewport.W), layout.Px(t.viewport.H)
-	t.chromeBorder(&ls) // the fallback title bar's band (chrome.go)
+	t.bandBorders(&ls) // the insets and the fallback title bar's band (insets.go)
 	keepGrid(&ls, &t.rootBox.ls)
 	return ls
 }
