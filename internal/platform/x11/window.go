@@ -346,6 +346,7 @@ func (w *Window) Close() {
 	}
 	w.closeChildren()
 	b := w.b
+	w.UnlockPointer()
 	b.dragWindowClosed(w)
 	b.endSessions(w)
 	b.imeWindowClosed(w)

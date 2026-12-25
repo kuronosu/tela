@@ -139,6 +139,8 @@ type Backend struct {
 	cm cmState
 	// ime is the XIM client (ime.go).
 	ime imeClient
+	// lock is the lock of the pointer (pointerlock.go).
+	lock pointerLock
 }
 
 // xevent is an event or an X error received by the pump.

@@ -554,6 +554,9 @@ func (w *Window) SetVisible(visible bool) {
 	if w.Closed() || w.visible == visible {
 		return
 	}
+	if !visible {
+		w.b.endLock(w)
+	}
 	w.visible = visible
 	switch {
 	case !visible && w.mapped:

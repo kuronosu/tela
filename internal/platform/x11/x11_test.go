@@ -360,6 +360,11 @@ func (r *recorder) HandleEvent(_ platform.Window, e platform.Event) {
 		s = "frame"
 	case platform.PointerEvent:
 		s = fmt.Sprintf("pointer %v %v,%v btn=%d held=%b mods=%b", e.Action, e.Pos.X, e.Pos.Y, e.Button, e.Buttons, e.Mods)
+		if e.Motion != (platform.Point{}) {
+			s += fmt.Sprintf(" motion %v,%v", e.Motion.X, e.Motion.Y)
+		}
+	case platform.PointerLockEvent:
+		s = fmt.Sprintf("locked %v", e.Locked)
 	case platform.ScrollEvent:
 		s = fmt.Sprintf("scroll %v,%v at %v,%v", e.Steps.X, e.Steps.Y, e.Pos.X, e.Pos.Y)
 		if e.Delta != (platform.Point{}) {

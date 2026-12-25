@@ -21,6 +21,10 @@
 // the core pointer events otherwise. Both go through the same helpers
 // (events.go), including the implicit-grab rules for leave.
 //
+// The lock of the pointer (pointerlock.go) is a grab with an invisible cursor
+// and a pointer kept near the middle of the window; its motion comes from
+// XInput2's raw events, or from the positions without XInput2.
+//
 // Keyboard (keyboard.go): core KeyPress/KeyRelease translated with a
 // keymap built from the core keyboard mapping (xkb.NewCoreKeymap) and the
 // same internal/xkb lookups, Compose and keyboard.Held as the Wayland

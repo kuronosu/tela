@@ -46,6 +46,13 @@ type dataServer interface {
 	grabPointer(win xproto.Window, c platform.Cursor) bool // a round trip
 	changeGrabCursor(c platform.Cursor)
 	ungrabPointerCore()
+	// lockPointer grabs the pointer for its lock, without a cursor
+	// (pointerlock.go; a round trip): the XInput2 master pointer device,
+	// with its raw events, or with 0 the core pointer. unlockPointer undoes
+	// it, and warpPointer moves the pointer to (x, y) in win.
+	lockPointer(win xproto.Window, device uint16) bool
+	unlockPointer(device uint16)
+	warpPointer(win xproto.Window, x, y int)
 	grabKeyboard(win xproto.Window) bool // a round trip
 	ungrabKeyboard()
 	// grabKey makes a passive grab of keycode kc with modifiers mods on

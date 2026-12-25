@@ -136,6 +136,7 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 	if w.Closed() || b.integ.drag != nil || w.pressed == 0 {
 		return platform.ErrNoGrab
 	}
+	b.endLock(w)
 	if w.pressDevice != 0 {
 		// The press holds an XInput2 implicit grab, and the server
 		// refuses a core grab while a grab of another type is active

@@ -171,6 +171,7 @@ type xiDevice struct {
 	// ScrollPhaseUpdate went out), nil when none.
 	gesture *Window
 	axes    []*scrollAxis
+	pos     [2]posAxis // x and y (pointerlock.go)
 }
 
 // scrollAxis is a scroll valuator of a device.
@@ -347,11 +348,11 @@ func parseXIDevices(r []byte) []*xiDevice {
 		d.name = string(r[off : off+nameLen])
 		d.smooth = touchpadName(d.name)
 		off += pad4(nameLen)
-		axes, size, ok := parseXIClasses(r[off:], nClasses)
+		axes, pos, size, ok := parseXIClasses(r[off:], nClasses)
 		if !ok {
 			break
 		}
-		d.axes = axes
+		d.axes, d.pos = axes, pos
 		off += size
 		devs = append(devs, d)
 	}
@@ -359,23 +360,26 @@ func parseXIDevices(r []byte) []*xiDevice {
 }
 
 // parseXIClasses decodes n device classes (XIQueryDevice, XI_DeviceChanged)
-// into the scroll axes, with the valuator values as their baselines. It
-// returns the bytes consumed; ok is false if the data is short.
-func parseXIClasses(data []byte, n int) (axes []*scrollAxis, size int, ok bool) {
+// into the scroll axes, with the valuator values as their baselines, and the
+// x and y axes. It returns the bytes consumed; ok is false if the data is short.
+func parseXIClasses(data []byte, n int) (axes []*scrollAxis, pos [2]posAxis, size int, ok bool) {
 	values := map[uint16]float64{}
 	off := 0
 	for range n {
 		if off+4 > len(data) {
-			return nil, 0, false
+			return nil, pos, 0, false
 		}
 		typ, length := le.Uint16(data[off:]), int(le.Uint16(data[off+2:]))*4
 		if length < 4 || off+length > len(data) {
-			return nil, 0, false
+			return nil, pos, 0, false
 		}
 		c := data[off : off+length]
 		switch {
 		case typ == xiValuatorClass && length >= 44:
 			values[le.Uint16(c[6:])] = fp3232(c[28:])
+			if n := le.Uint16(c[6:]); n < 2 {
+				pos[n] = posAxis{absolute: c[40] == xiModeAbsolute, span: fp3232(c[20:]) - fp3232(c[12:])}
+			}
 		case typ == xiScrollClass && length >= 24:
 			inc := fp3232(c[16:])
 			st := le.Uint16(c[8:])
@@ -388,7 +392,7 @@ func parseXIClasses(data []byte, n int) (axes []*scrollAxis, size int, ok bool) 
 	for _, a := range axes {
 		a.value, a.valid = values[a.number]
 	}
-	return axes, off, true
+	return axes, pos, off, true
 }
 
 // xiDeviceEvent is a decoded XI_Motion, XI_ButtonPress or XI_ButtonRelease.
@@ -501,6 +505,8 @@ func (b *Backend) xiEvent(raw []byte) {
 		default:
 			b.ptrButton(p, ev.detail, evtype == xiButtonPress)
 		}
+	case xiRawMotion:
+		b.xiRawEvent(raw)
 	case xiPinchBegin:
 		b.xi.pinch.Begin()
 	case xiPinchUpdate:
@@ -537,8 +543,8 @@ func (b *Backend) xiEvent(raw []byte) {
 		// header and describe the source device.
 		src := le.Uint16(raw[18:])
 		if d := b.xi.devices[src]; d != nil {
-			if axes, _, ok := parseXIClasses(raw[32:], int(le.Uint16(raw[16:]))); ok {
-				d.axes = axes
+			if axes, pos, _, ok := parseXIClasses(raw[32:], int(le.Uint16(raw[16:]))); ok {
+				d.axes, d.pos = axes, pos
 			}
 		}
 	case xiHierarchyChanged:
@@ -648,7 +654,11 @@ func (b *Backend) xiPinch(raw []byte) {
 		return
 	}
 	mods := b.kbd.mods(le.Uint32(raw[76:]) | le.Uint32(raw[80:]))
-	if e, ok := b.xi.pinch.To(w.posf(fp1616(raw[40:]), fp1616(raw[44:])), fp1616(raw[64:]), mods, b.scrollTime(le.Uint32(raw[12:]))); ok {
+	pos := w.posf(fp1616(raw[40:]), fp1616(raw[44:]))
+	if b.lock.has(w) {
+		pos = w.lastPos
+	}
+	if e, ok := b.xi.pinch.To(pos, fp1616(raw[64:]), mods, b.scrollTime(le.Uint32(raw[12:]))); ok {
 		b.enqueue(w, e)
 	}
 }
