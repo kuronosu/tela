@@ -172,7 +172,7 @@ The project's VM has no GPU, runs at scale 1 and draws square corners. Checks ma
 On Hyprland, a headless sway, GNOME or KDE.
 
 - [ ] Gamepads (ADR-407), by USB and Bluetooth: every button by its place, the rumble, a pad that goes and comes back, a button held while the focus comes back
-- [ ] A touch screen (ADR-410), never tried, on Wayland and on X11 (mutter, KWin, Xwayland): scroll and fling a list; select text by a long press and move its handles; a long press on an element with `OnContextMenu`; two fingers on `examples/whiteboard`; a mouse between touches; tap, double tap and drag a title bar that the app draws, and resize from an edge; a `Draggable` dropped in another app; a gesture of the compositor; a screen that is unplugged or turns
+- [ ] A touch screen (ADR-410), never tried, on Wayland, X11 (mutter, KWin, Xwayland) and Windows (`TestLiveTouch` first): fling a list; select text and move its handles; a long press with `OnContextMenu`; two fingers on `examples/whiteboard`; a mouse between touches; tap, double tap and drag a title bar that the app draws, resize from an edge; a `Draggable` dropped in another app; a gesture of the system; a screen that is unplugged or turns
 - [ ] Orca on `login`: lines, labels, errors and announcements (ADR-376)
 - [ ] Browser services on GNOME and KDE (ADR-375): the badge, a logout with unsaved changes, the location prompt
 - [ ] DevTools: `tela dev --devtools ./examples/hello` on Wayland and X11 (its window beside the app, picking and highlighting, the profiler, resizes down to 760x440), and `tela mcp --attach` on the same session

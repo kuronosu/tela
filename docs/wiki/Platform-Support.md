@@ -21,7 +21,7 @@ Tela by hand on one yet.
 | Mouse, touchpad, keyboard | Yes | Yes | Yes | Yes | Yes |
 | [Lock of the mouse](Events#games-and-cameras) | Yes | Yes | Yes | Yes | Yes |
 | [Gamepads](Events#gamepads) | Yes | Yes | Partly | Yes | Partly |
-| [Touch](Events#fingers) | Yes | Yes | Partly | No | Yes |
+| [Touch](Events#fingers) | Yes | Yes | Yes | No | Yes |
 | Input methods (Japanese, Chinese...) | Yes | Yes | Yes | Yes | Yes |
 | Clipboard: text, HTML, images, files | Yes | Yes | Yes | Yes | Partly |
 | Dropping files and data on the app | Yes | Yes | Yes | Yes | Yes |
@@ -42,8 +42,8 @@ Tela by hand on one yet.
   those that work as an Xbox one, four at most; a PlayStation or a Switch gamepad
   needs something like Steam Input. In a browser those that it knows, from the first
   button that the user presses, on pages over `https`.
-- **Touch:** new on Linux, and not yet tried on a real touch screen. X11 needs
-  XInput 2.2 (2012). On Windows a finger moves the pointer, as a mouse.
+- **Touch:** new on Linux and Windows, and not yet tried on a real touch screen.
+  X11 needs XInput 2.2 (2012). On Windows a pen moves the pointer, as a mouse.
 - **Clipboard in a browser:** the browser decides which types a page may read,
   and may ask the user.
 - **Dragging out:** in a browser `OnDrag`, which moves things inside the app,

@@ -74,7 +74,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `video.UseMediaSession`: a video in the system's media controls, with the media keys, as a sound has with `audio.UseMediaSession`. `examples/player` has both (ADR-408).
 - Shuffle and repeat in the system's media controls on Linux, Windows and macOS: `Shuffle` with `OnShuffle` and `Repeat` with `OnRepeat` in `audio.MediaSession`. In `telatest`, `App.SetMediaShuffle` and `App.SetMediaRepeat` (ADR-408).
 - `audio.Live` and `video.Live`: a source for a radio, a broadcast or a camera. `Pause` ends its connection, and `Play` opens another and plays what is on now (ADR-408).
-- Touch screens on Linux, on Wayland and on X11 with XInput 2.2: a finger scrolls, pans and clicks as in a browser, and is a pointer of its own in `OnPointerDown` and the others (ADR-410). It was no input at all on Wayland and a mouse on X11.
+- Touch screens on Windows and on Linux, on Wayland and on X11 with XInput 2.2: a finger scrolls, pans and clicks as in a browser, and is a pointer of its own in `OnPointerDown` and the others (ADR-410). It was no input at all on Wayland and a mouse on X11 and Windows.
 - A finger selects and edits text, in browsers too: a long press selects a word, two handles move the ends, a tap leaves a handle under the caret, and a menu has Cut, Copy, Paste and Select All (ADR-410).
 - A long press of a finger or a pen calls `OnContextMenu`, on an element without `OnLongPress`.
 - `audio.WithTags`: `audio.NewEncoder` and `audio.Record` write the title, artist, album, track and cover in the file; a WAV has no place for the cover (ADR-408).

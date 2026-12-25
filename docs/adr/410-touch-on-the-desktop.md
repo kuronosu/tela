@@ -5,7 +5,7 @@
 
 ## Decision
 
-- **A finger is a pointer of its own**, `PointerTouch`, on Wayland (`wl_touch`) and X11 (XInput 2.2), as in browsers. The mouse events that a system makes of it never reach the app. The contract for backends is "Touch screens" in `internal/platform`.
+- **A finger is a pointer of its own**, `PointerTouch`, on Wayland (`wl_touch`), X11 (XInput 2.2) and Windows (`WM_POINTER`), as in browsers. The mouse events that a system makes of it never reach the app. The contract for backends is "Touch screens" in `internal/platform`.
 - **Text, on every backend:** a long press selects a word, two handles drag the ends, a tap leaves a handle under the caret, and a menu has Cut, Copy, Paste and Select All. An element's own long press, links, buttons, draggables and `select-none` go before the selection.
 - **The focus and the caret of a touch wait for its release**, so a scroll moves neither.
 - **A long press opens the context menu** of an element with `OnContextMenu`.
