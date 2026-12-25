@@ -39,6 +39,7 @@ func registerClasses() error {
 		return c
 	}
 	registerText(register)
+	registerAccess(register)
 
 	call := func(name string, fn func()) def {
 		return def{Cmd: sel(name), Fn: func(objc.ID, objc.SEL, objc.ID) { fn() }}
@@ -85,6 +86,7 @@ func registerClasses() error {
 			}
 		}},
 		call("telaSettings:", func() { app.readSettings() }),
+		call("telaAccess:", func() { app.readAccess() }),
 		{Cmd: sel("telaTick:"), Fn: func(objc.ID, objc.SEL, objc.ID) { app.tick() }},
 		{Cmd: sel("telaKeyboard:"), Fn: func(self objc.ID, _ objc.SEL, note objc.ID) {
 			info := send(note, "userInfo")
@@ -105,7 +107,8 @@ func registerClasses() error {
 		return def{Cmd: sel(name), Fn: func(_ objc.ID, _ objc.SEL, touches, _ objc.ID) { app.touch(a, touches) }}
 	}
 	var view objc.Class
-	view = register("TelaView", "UIView", []string{"UITextInput"}, nil, append(append(textMethods(), menuMethods(func() objc.Class { return view })...),
+	methods := append(textMethods(), menuMethods(func() objc.Class { return view })...)
+	view = register("TelaView", "UIView", []string{"UITextInput"}, nil, append(append(methods, containerMethods()...),
 		touch("touchesBegan:withEvent:", platform.PointerDown),
 		touch("touchesMoved:withEvent:", platform.PointerMove),
 		touch("touchesEnded:withEvent:", platform.PointerUp),

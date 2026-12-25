@@ -37,8 +37,11 @@
 // (editmenu_ios.go, ADR-388), from iOS 16. The settings are the scheme, the
 // text size, reduced motion and high contrast (readSettings).
 //
+// VoiceOver goes through the elements that the view has for each stop
+// (access_ios.go, ADR-389).
+//
 // Missing: the media session, the magnifier of a selection, inline
-// predictions, images in the pasteboard, VoiceOver, UIScene, the accent color,
+// predictions, images in the pasteboard, UIScene, the accent color,
 // the other services of package desktop (file dialogs, notifications, secrets,
 // the location).
 package uikit

@@ -68,6 +68,7 @@ func load() error {
 	bind(&uiApplicationMain, ui, "UIApplicationMain")
 	bind(&reduceMotion, ui, "UIAccessibilityIsReduceMotionEnabled")
 	bind(&darkerColors, ui, "UIAccessibilityDarkerSystemColorsEnabled")
+	loadAccess(func(fn any, name string) { bind(fn, ui, name) })
 	bind(&cfDataCreate, cf, "CFDataCreate")
 	bind(&cfRelease, cf, "CFRelease")
 	bind(&cgProviderWithCF, cg, "CGDataProviderCreateWithCFData")

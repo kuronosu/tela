@@ -125,6 +125,15 @@ var labelDefaults = map[string]string{
 	// (UseUnsavedChanges).
 	"tela.session.awake":   "The app keeps the screen on",
 	"tela.session.unsaved": "There are unsaved changes",
+
+	// What Tela tells the screen reader of a phone.
+	"tela.access.mixed":     "Partially checked",
+	"tela.access.expanded":  "Expanded",
+	"tela.access.collapsed": "Collapsed",
+	"tela.access.busy":      "Busy",
+	"tela.access.required":  "Required",
+	"tela.access.invalid":   "Invalid",
+	"tela.access.menu":      "Show menu",
 }
 
 // LabelSource answers a label ID with the text in the app's language, or
