@@ -133,6 +133,12 @@ func TestLinkInAnotherTab(t *testing.T) {
 	if got := app.OpenedURLs(); !slices.Equal(got, []string{"/notes/3", "/notes/3"}) {
 		t.Errorf("opened %q", got)
 	}
+	app.Focus(three)
+	app.Press("ControlOrMeta+Enter")
+	app.Press("Shift+Enter")
+	if n := len(app.OpenedURLs()); n != 4 {
+		t.Errorf("%d tabs after Enter with a modifier, want 4", n)
+	}
 	expectURL(t, app, "/notes")
 	app.Click(three)
 	expectURL(t, app, "/notes/3")
@@ -140,6 +146,9 @@ func TestLinkInAnotherTab(t *testing.T) {
 	app = mountShell(t, nil, nil)
 	app.Click(telatest.ByRole("link", "Notes"), telatest.Modifiers("ControlOrMeta"))
 	app.ExpectText("Notes list")
+	app.Focus(telatest.ByRole("link", "Home"))
+	app.Press("Shift+Enter")
+	app.ExpectNoText("Notes list")
 	if got := app.OpenedURLs(); len(got) != 0 {
 		t.Errorf("a desktop app opened %q", got)
 	}

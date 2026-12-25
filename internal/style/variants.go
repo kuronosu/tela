@@ -73,6 +73,9 @@ const (
 	StateAriaCurrentDate
 	StateAriaCurrentTime
 	StateAriaCurrentTrue
+	// StateAriaCheckedMixed: AriaCheckedMixed, which aria-[checked=mixed]:
+	// tests (ADR-424); neither checked: nor aria-checked: matches it.
+	StateAriaCheckedMixed
 	// StateEnabled: an element that is not StateDisabled. Only group-enabled:
 	// and peer-enabled: test it, since without a group or a peer nothing is
 	// enabled; enabled: tests that StateDisabled is clear.
@@ -460,7 +463,8 @@ func parseWidthLength(th *Theme, s string) (float32, error) {
 // (the same as aria-checked:) for the aria states Tela has props for, and
 // aria-[sort=ascending]: and aria-[sort=descending]:, which test AriaSort,
 // and aria-[current=page]: (also step, location, date, time and true),
-// which test AriaCurrent. The value may be quoted (aria-[sort="ascending"]:), as in a CSS
+// which test AriaCurrent, and aria-[checked=mixed]:, which tests
+// AriaCheckedMixed. The value may be quoted (aria-[sort="ascending"]:), as in a CSS
 // attribute selector. The named ones (aria-checked:) are in
 // stateVariants. ok is false when name is not an arbitrary aria variant.
 func parseAriaVariant(name string) (c Condition, ok bool, err error) {

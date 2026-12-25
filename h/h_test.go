@@ -186,7 +186,7 @@ func TestProgrammerErrors(t *testing.T) {
 // with a user's names.
 func TestExportedNames(t *testing.T) {
 	want := []string{
-		"A", "Alt", "AnimateLayout", "AriaBusy", "AriaChecked", "AriaColCount", "AriaColIndex", "AriaColSpan", "AriaDescription", "AriaDisabled", "AriaExpanded", "AriaHidden", "AriaLabel",
+		"A", "Alt", "AnimateLayout", "AriaBusy", "AriaChecked", "AriaCheckedMixed", "AriaColCount", "AriaColIndex", "AriaColSpan", "AriaDescription", "AriaDisabled", "AriaExpanded", "AriaHidden", "AriaLabel",
 		"AriaLabelledBy", "AriaLevel", "AriaPressed", "AriaReadOnly", "AriaRequired", "AriaRowCount", "AriaRowIndex", "AriaRowSpan", "AriaSelected", "AriaValueMax", "AriaValueMin",
 		"AriaValueNow", "AriaValueText", "AutoComplete", "AutoFocus", "Bind", "BindValue", "Button", "Canvas", "Class",
 		"Code", "DefaultValue", "Dir", "Disabled", "Div", "Em", "Exit", "For", "Form", "Fragment", "H1", "H2", "H3", "H4", "H5",

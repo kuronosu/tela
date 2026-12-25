@@ -61,12 +61,19 @@ func TestCheckboxSelectAll(t *testing.T) {
 	t.Parallel()
 	a := mount(t, Stage{Page: "Checkbox"})
 	a.ExpectText("3 of 6 selected")
+	mixed := func() {
+		t.Helper()
+		if snap := a.AriaSnapshot(); !strings.Contains(snap, `checkbox "Select all" [checked=mixed]`) {
+			t.Errorf("the select all box is not mixed:\n%s", snap)
+		}
+	}
+	mixed()
 	a.Click(telatest.ByRole("checkbox", "Select all"))
 	a.ExpectText("6 of 6 selected")
 	a.Expect(telatest.ByRole("checkbox", "Select all"), telatest.Checked(true))
 	a.Click(telatest.ByRole("checkbox", "Desktop"))
 	a.ExpectText("5 of 6 selected")
-	a.Expect(telatest.ByRole("checkbox", "Select all"), telatest.Checked(false))
+	mixed()
 }
 
 func TestFieldErrorFollowsTheValue(t *testing.T) {

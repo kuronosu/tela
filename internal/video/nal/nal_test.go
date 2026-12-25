@@ -26,7 +26,7 @@ var boxes = []struct {
 	{"10 bits, scaling matrices", media.H264, "016e001effe1001b676e001ea6cd140a02ff97011000000300100000030320f162d16001000768e938f2cc00b0fdfafa00",
 		Params{Width: 640, Height: 360, BitDepth: 10, Reorder: 1}},
 	{"interlaced", media.H264, "0164001effe100186764001eacd940b424d8088000000300800000190f8a14cb01000668fba3cb22c0fdf8f800",
-		Params{Width: 720, Height: 576, BitDepth: 8, Reorder: 2}},
+		Params{Width: 720, Height: 576, BitDepth: 8, Reorder: 2, Interlaced: true}},
 	{"with buffering parameters", media.H264, "0164000dffe100246764000dacd941419f9f01100000030010000003032602001e840007a12930c01e28532c01000668ebe3cb22c0fdf8f800",
 		Params{Width: 320, Height: 180, BitDepth: 8, Reorder: 2}},
 	{"NVENC", media.H264, "01640015ffe1002467640015ac2ca505066c04400000fa000030d43800000c35000007a120bbca23e384b2c001000468eb8f2cfdf8f800",

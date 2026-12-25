@@ -104,3 +104,84 @@ func TestLinksInNewTabs(t *testing.T) {
 		})
 	}
 }
+
+// Enter with the modifiers of a click opens the link that has the focus, and only it.
+func TestEnterInNewTabs(t *testing.T) {
+	var r recorder
+	prevent := false
+	root := div(
+		Primitive(style.KindA, TabIndex(0), Href("/there"), Text("x"),
+			On("keydown", func(e KeyboardEvent) {
+				if KeyOpensTab(e) {
+					r.add("tab")
+				} else if e.Key == "Enter" {
+					r.add("here")
+				}
+				if prevent {
+					e.PreventDefault()
+				}
+			})),
+		button(TabIndex(0), Text("y"), On("keydown", func(e KeyboardEvent) {
+			if KeyOpensTab(e) {
+				r.add("tab")
+			}
+		})))
+	for _, c := range []struct {
+		name    string
+		mods    platform.Modifiers
+		tabs    int
+		desktop bool
+		repeat  bool
+		prevent bool
+		log     string
+		opens   int
+	}{
+		{name: "plain", tabs: 1, log: "here"},
+		{name: "ctrl", tabs: 1, mods: platform.ModCtrl, log: "tab", opens: 1},
+		{name: "shift", tabs: 1, mods: platform.ModShift, log: "tab", opens: 1},
+		{name: "alt", tabs: 1, mods: platform.ModCtrl | platform.ModAlt, log: "here"},
+		{name: "repeated", tabs: 1, mods: platform.ModCtrl, repeat: true, log: "here", opens: 1},
+		{name: "prevented", tabs: 1, mods: platform.ModCtrl, prevent: true, log: "tab"},
+		{name: "a button", tabs: 2, mods: platform.ModCtrl},
+		{name: "desktop", tabs: 1, mods: platform.ModCtrl, desktop: true, log: "here"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			o := headless.Options{Size: platform.Size{W: 400, H: 300}, History: "/"}
+			if c.desktop {
+				o.History = ""
+			}
+			b := headless.New(o)
+			h, err := NewHost(b, Options{Config: Config{Fonts: testFonts, Flavor: platform.FlavorLinux}, Root: root})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(h.stopTimer)
+			b.Drain(h)
+			w := h.Window().(*headless.Window)
+			w.SetFocused(true)
+			key := func(k platform.Key, code platform.KeyCode, m platform.Modifiers, repeat bool) {
+				w.Inject(platform.KeyEvent{Action: platform.KeyPress, Key: k, Code: code, Mods: m})
+				if repeat {
+					b.Drain(h)
+					r.reset()
+					w.Inject(platform.KeyEvent{Action: platform.KeyPress, Key: k, Code: code, Mods: m, Repeat: true})
+				}
+				w.Inject(platform.KeyEvent{Action: platform.KeyRelease, Key: k, Code: code, Mods: m})
+				b.Drain(h)
+			}
+			for range c.tabs {
+				key(platform.KeyTab, platform.CodeTab, 0, false)
+			}
+			r.reset()
+			prevent = c.prevent
+			key(platform.KeyEnter, platform.CodeEnter, c.mods, c.repeat)
+			prevent = false
+			if got := r.String(); got != c.log {
+				t.Errorf("handlers: %q, want %q", got, c.log)
+			}
+			if n := len(b.Opened()); n != c.opens {
+				t.Errorf("%d tabs, want %d", n, c.opens)
+			}
+		})
+	}
+}

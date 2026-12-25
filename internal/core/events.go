@@ -96,7 +96,7 @@ type eventState struct {
 	// noSelect: a pointerdown handler called NoTextSelection; keyMenu:
 	// the contextmenu event comes from the keyboard (textsel.go).
 	noSelect, keyMenu bool
-	// tab is the link that a click opens in another tab unless a handler
+	// tab is the link that a click or Enter opens in another tab unless a handler
 	// prevents it, and onLink that the handler that runs is that link's
 	// (newtab.go).
 	tab    *Element

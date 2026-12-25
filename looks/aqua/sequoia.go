@@ -124,7 +124,8 @@ func sequoiaControls(s *kit.Style) {
 
 	s.Checkbox.Root = "peer inline-flex size-[14px] shrink-0 items-center justify-center rounded-[4px] border border-input bg-field " + ctl +
 		" outline-none focus-visible:ring-[3px] focus-visible:ring-ring/45 disabled:opacity-40 " +
-		"checked:border-primary checked:bg-primary checked:text-primary-foreground"
+		"checked:border-primary checked:bg-primary checked:text-primary-foreground " +
+		"aria-[checked=mixed]:border-primary aria-[checked=mixed]:bg-primary aria-[checked=mixed]:text-primary-foreground"
 	s.Checkbox.Icon = "size-2.5 stroke-[3.5]"
 	r := &s.RadioGroup
 	r.Root = "grid gap-1 self-start"

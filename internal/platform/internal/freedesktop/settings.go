@@ -259,6 +259,17 @@ func unwrapVariant(v any) any {
 	}
 }
 
+// CursorTheme returns the cursor theme and size of GNOME's settings (cursor-theme
+// and cursor-size of org.gnome.desktop.interface), "" and 0 while they are
+// unknown: it does not read the portal, SystemSettings does.
+func (d *Desktop) CursorTheme() (theme string, size int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	theme, _ = d.settings.raw[settingKey{nsGnomeInterface, "cursor-theme"}].(string)
+	n, _ := number(d.settings.raw[settingKey{nsGnomeInterface, "cursor-size"}])
+	return theme, int(min(max(n, 0), 1<<10))
+}
+
 // settingsFrom derives the system settings from the portal's values (see
 // the comment at the top of the file). kdeFonts prefers KDE's font keys
 // to GNOME's (the desktop is KDE: isKDE).

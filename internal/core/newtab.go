@@ -8,8 +8,9 @@ import (
 // Links in new tabs (ADR-360).
 //
 // In a browser, a click on a link (an A with a Href) with the primary
-// modifier or Shift, and a middle click, are not the app's: they open the
-// address in a tab or a window of its own, and this page stays as it is.
+// modifier or Shift, Enter on it with them, and a middle click, are not the
+// app's: they open the address in a tab or a window of its own, and this page
+// stays as it is.
 // Everywhere else there is nothing to open one in, and they are clicks like
 // any other.
 //
@@ -69,6 +70,17 @@ func (t *Tree) tabLink(target *Element, mods platform.Modifiers) *Element {
 	return linkAt(target)
 }
 
+// enterLink returns the link that keydown e at target opens in another tab, or nil.
+func (t *Tree) enterLink(target *Element, e KeyboardEvent) *Element {
+	if e.Key != KeyValue(platform.KeyEnter) || e.Repeat || target != t.foc.el {
+		return nil
+	}
+	if link := t.tabLink(target, modsOf(e.Shift, e.Ctrl, e.Alt, e.Meta)); link == target {
+		return link
+	}
+	return nil
+}
+
 // openTab opens the address of link as a click with mods does. An address
 // the browser refuses (a scheme that runs code) opens nothing, as a link's
 // does.
@@ -117,6 +129,10 @@ func modsOf(shift, ctrl, alt, meta bool) (m platform.Modifiers) {
 // follow the link leaves it alone. False for the handlers of other elements.
 // For packages h and aria.
 func OpensTab(e MouseEvent) bool { return e.st != nil && e.st.onLink }
+
+// KeyOpensTab is OpensTab for an Enter on the link that has the focus. For
+// packages router and aria.
+func KeyOpensTab(e KeyboardEvent) bool { return e.st != nil && e.st.onLink }
 
 // PressOpensTab reports whether the click that press e of the element of r
 // begins will open that element, a link, in another tab. For package aria.

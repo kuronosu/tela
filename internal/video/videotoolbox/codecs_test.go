@@ -260,3 +260,16 @@ func TestStuckEnd(t *testing.T) {
 	close(f.stuck)
 	f.isFree(t)
 }
+
+// Interlaced H.264 has a session for each group of pictures that needs none before it.
+func TestInterlaced(t *testing.T) {
+	track, ps := shared(t, "h264-interlaced.mp4")
+	f := &fake{}
+	d := newDecoder(t, f, track)
+	n := len(decodeAll(t, d, ps))
+	if n != len(ps) || f.opened != 2 {
+		t.Errorf("%d frames of %d, %d sessions, want 2", n, len(ps), f.opened)
+	}
+	d.Close()
+	f.isFree(t)
+}

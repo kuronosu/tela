@@ -35,8 +35,10 @@ type Params struct {
 	// are shown after it.
 	Reorder   int
 	FullRange bool
-	Matrix    media.Matrix
-	cut       [2]int // the bits of the crop in the payload of its SPS, from its flag on
+	// Interlaced is whether an H.264 stream may have fields.
+	Interlaced bool
+	Matrix     media.Matrix
+	cut        [2]int // the bits of the crop in the payload of its SPS, from its flag on
 	// Profile, Level and Tier are those of VP8, VP9 and AV1 (package head), as a vpcC or
 	// an av1C has them. H.264 and H.265 have theirs in the Sets.
 	Profile, Level, Tier int
@@ -285,6 +287,7 @@ func (p *Params) h264(sps []byte) bool {
 		return false
 	}
 	frames := r.flag()
+	p.Interlaced = !frames
 	if !frames {
 		h *= 2
 		r.skip(1)

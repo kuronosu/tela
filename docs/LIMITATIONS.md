@@ -14,7 +14,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **File watcher on Windows:** on FAT, which keeps no change time, the poller and `tela mcp` miss a write that keeps the size and puts back the modification time.
 - **Browser services (ADR-370, ADR-375):** Linux has no `Share`. macOS answers a silent share service only at the next `Share`.
 - **Camera (ADR-409, ADR-411, ADR-413):** Linux has only V4L2: no laptop cameras that need libcamera, and no portal, so a Flatpak needs `--device=all`. Windows refuses one that gives only H.264 or RGB. Neither knows which side a camera looks at. A camera that is unplugged and comes back waits for `Open`.
-- **Cursors:** on Wayland without `wp_cursor_shape_manager_v1` the app never changes the cursor, nor hides it in a pointer lock.
+- **Cursors:** on X11 they are those of the core cursor font, not of the user's theme.
 - **Pointer lock (ADR-404):** on macOS and in some browsers the motion has the system's acceleration. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. When the system refuses a request later than a second, one made meanwhile is refused with it. `tela mcp` does not record the motion of a locked mouse.
 - **Touch (ADR-410):** on X11 a window that a finger drags by the app's own title bar does not snap, as in GTK. On the desktop a pen is a mouse. On Windows a field opens no touch keyboard.
 - **Gamepads (ADR-407):** on Linux one that does not follow the kernel's gamepad specification (some generic ones, a left Joy-Con alone) is missing or has its buttons elsewhere. On Windows only those of XInput, four at most: a PlayStation or a Switch pad needs something like Steam Input. On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
@@ -40,7 +40,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 - **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted. An `absolute` element in an atomic inline (a button) of a `relative` span is placed by the positioned box around the paragraph.
 - **Layout against Chromium:** a `min-h-*` over `h-fit` gives its height to a child in percent when the box is `absolute` or an item of a grid or a flex row. Too wide are a `w-min flex-wrap` row with an item whose basis passes its content, and a `w-min` grid with a canvas of `min-w-0`. A `block` field without a width fills its block. An `absolute` shrink-to-fit column with percentages has the wrong height. In text, a `Span`'s padding and margins in percent count as 0 (ADR-066), `w-min` and `w-max` of a box are ignored for a `w-fit` text, and a negative margin wider than its box pulls nothing.
-- **kit:** an `Input` whose `EndContent` is wider than 24 px or comes after an `IconEnd`, and an `Alert` whose `Action` is over 60 px, rebuild once after mount (ADR-263). A `Checkbox` has no indeterminate state, and a `Table` with `RowHeight` no `Sticky` columns.
+- **kit:** an `Input` whose `EndContent` is wider than 24 px or comes after an `IconEnd`, and an `Alert` whose `Action` is over 60 px, rebuild once after mount (ADR-263). A `Table` with `RowHeight` has no `Sticky` columns.
 - **SVG (ADR-095, ADR-329):** in CSS, ignored are `min()`, `max()` and `clamp()`, the `translate`, `scale` and `rotate` properties, gradients and images in the root's `background`, and a `mask` with more than one layer or with a gradient. Text past 2^19 characters is not drawn.
 - **Printing against Chromium (ADR-330, ADR-334):**
   - Text that overflows a row's item sideways is torn after a break: each item would need a list of its own.
@@ -72,17 +72,17 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Audio and video
 
 - **Audio (ADR-338 to ADR-340):**
-  - No WMA. Fedora's `ffmpeg-free` is untried (ADR-416).
+  - No WMA. Fedora's own `ffmpeg-free` (tried on Fedora 45) has no HEVC nor interlaced H.264, and in some H.264 a few pixels are off (OpenH264).
   - On macOS, HE-AAC that only the packets declare plays as plain AAC, without its highs.
 - **Video files (ADR-341):**
-  - On Windows, H.264 cropped at the left or top shows a few pixels off, and AV1 of 4K decodes some 50 pictures a second.
+  - On Windows, AV1 of 4K decodes some 50 pictures a second.
   - With `ffmpeg`, VP9 and AV1 whose size changes between key frames keep the first size. VP9 without a key frame shows nothing.
   - An MP4 whose codec or its configuration changes midway stops there. Of a fragmented one only the first edit counts. Without seeks no MP4 with `moov` after `mdat` plays.
   - `Duration` is 0 for a file that does not say it when its last fragments or clusters take over 1 MB (an MP4 without `mfra`, a live Matroska).
 
 ### Web
 
-- Ctrl+Enter on a link opens no new tab. A list's first frame is slow (0.15 s for 300 rows). Pages do not have the `tela.FontURL` fonts of files with `//go:build js`.
+- A list's first frame is slow (0.15 s for 300 rows). Pages do not have the `tela.FontURL` fonts of files with `//go:build js`.
 - Two tabs that rewrite one big file may keep the earlier one; a hidden tab that is killed can lose the last change of a file over 100 KB.
 - `h.Draggable` starts no drag; `OnDrag` works. Of a proxy's headers only `X-Forwarded-Proto` is read.
 - Sound uses the default output. 1080p video needs WebGPU and https.

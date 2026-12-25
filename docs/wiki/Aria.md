@@ -156,7 +156,7 @@ through it, a `Button` in a `Form` submits or resets by its `h.Type`, and a
 `Label` forwards to its control. A disabled or unmounted element ignores it.
 
 `UseToggleButton`, `UseCheckbox` and `UseSwitch` take `aria.ToggleOptions`
-(`Selected`, `DefaultSelected`, `OnChange`, the press callbacks `OnPress`,
+(`Selected`, `DefaultSelected`, `OnChange`, `Indeterminate`, the press callbacks `OnPress`,
 `OnPressStart`, `OnPressEnd`, `OnPressChange` and `OnPressUp`, `Disabled`,
 `ReadOnly`, `ID`, `Ref`) and return `Selected`, `Pressed`, `ID` and `Props`:
 
@@ -183,7 +183,13 @@ func Notifications() tela.Node {
   `aria-pressed:`. `checked:` matches an element whose `h.AriaChecked` is
   true, because Tela has no native checkbox.
 - `ReadOnly` keeps the control focusable and readable but not changeable
-  (`aria-readonly`). There is no indeterminate state.
+  (`aria-readonly`).
+- `Indeterminate` shows a checkbox as mixed (`aria-checked="mixed"`) whatever
+  its state: the "select all" box while only some are selected. It matches
+  `aria-[checked=mixed]:` and neither `checked:` nor `aria-checked:`, and it
+  does not change by itself: a press still asks for the opposite of the state.
+  `UseSwitch` and `UseToggleButton` ignore it. By hand,
+  `h.AriaCheckedMixed()` takes the place of `h.AriaChecked`.
 
 The aria snapshot shows them as Playwright does:
 

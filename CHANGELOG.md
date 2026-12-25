@@ -22,6 +22,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Added
 
+- An indeterminate checkbox, for "select all" with only some selected: `Indeterminate` in `kit.Checkbox` and in `aria.ToggleOptions` (read by `aria.UseCheckbox`) draws a dash and announces the box as mixed, `h.AriaCheckedMixed()` does it by hand, and the `aria-[checked=mixed]:` variant styles it (ADR-424).
 - Package `web`, one app with a client and a server (ADR-351): functions declared once (`web.Query`, `web.Mutation`, `web.Stream`) that run in process in a desktop app or a test, and over HTTP from a browser or, with `web.SetServer`, from a desktop client; the hooks `web.UseQuery` and `web.UseMutation` (shared answers, `StaleTime`, `Invalidates`, `Optimistic`); `web.Handler` and `web.ListenAndServe` for the functions and the built site, with cross-origin protection, limits, a Content-Security-Policy and compressed files; `web.Sessions` in an encrypted cookie; `web.Fetch`; `web.WithFakes` for tests. See the recipe `docs/llms/web.md`.
 - Web apps are drawn by the GPU, through WebGPU, in the browsers and on the machines that have it, without a build tag (ADR-354): the same frames as the CPU rasterizer's, which draws everywhere else, while the device opens and after one is lost. A page chooses with `telaOptions = { renderer: "cpu" }`. A site whose own server sends a Content-Security-Policy adds the hash of the renderer's script, which the browser's console names, to `script-src`; `web.Handler` has it already.
 - Web apps (ADR-350): `tela build -web` (or `GOOS=js GOARCH=wasm`) writes a folder for any static host, at any path of it: the page with a small loader, the program under a name with its hash, its brotli and gzip copies, a manifest and icons, from `App.Title`, `Description`, `RootClass` and `icon.svg`; it prints what a visitor downloads, and `-size` lists the largest packages. `tela run -web` serves the app on this machine, and `tela dev -web` reloads the page on every save with the state of the app kept, and shows build errors and crashes over it. `tela new`'s `.gitignore` leaves the folder out.
@@ -52,7 +53,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `router.Route.Prerender`: the parameters of the pages that `tela build -web` writes for a route such as `/posts/:slug`.
 - `web.TrustProxies`: the addresses of the proxies whose `X-Forwarded-Proto` the server believes.
 - `web.SubmitTo` makes an `h.Form` send its fields to a `web.Mutation`, also from a page without the program or with JavaScript off, with an anti-CSRF token in the form and in a cookie (ADR-420); `web.MutationResult.IsSuccess` (ADR-364).
-- In a browser, a click with Ctrl (Command on a Mac) or Shift, or with the middle button, opens a link in another tab or window (ADR-360).
+- In a browser, a click or Enter with Ctrl (Command on a Mac) or Shift, or the middle button, opens a link in another tab or window (ADR-360).
 - `tela.WindowState.Suspended`: the system shows nothing of the window now, as a hidden tab.
 - Package `audio` plays and records in a browser, over plain http too (ADR-366), and in an `AudioWorklet` where the page has one, so that a late page does not click (ADR-421): sound starts after the first click or key, and the microphone needs https or localhost. `audio.UseMediaSession` has the browser's media controls and the media keys.
 - Every text that `aria` and `kit` say by themselves can be translated with the built-in labels (`tela.Labels`): the color picker, the calendar, the date pickers, dialogs, comboboxes, the video controls (ADR-368).
@@ -296,6 +297,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `visible` and `invisible` on a `Span` inside a text follow CSS: a visible one in an invisible paragraph shows and takes the pointer, and an invisible one hides its text and underline too, not only its background.
 - A background or a mask of more than 4096 tiles is painted whole (a page of 8 px dots stopped partway), at a cost that does not grow with their number.
 - Documentation checked against the code: the README, the guides, `docs/llms.txt` and its recipes, the help of the `tela` command and the doc comments. Four samples of the Hooks guide panicked as they were written, and one of the Testing guide did not compile.
+- On a Wayland compositor without the cursor shape protocol, such as GNOME before 48 (Ubuntu 24.04), the cursor changes and hides, also in a pointer lock: it comes from the user's cursor theme.
 
 ## [0.14.16] - 2026-12-22
 

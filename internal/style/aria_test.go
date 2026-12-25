@@ -7,7 +7,7 @@ import (
 
 // TestAriaTable pins the aria table: each aria state flag is in exactly
 // one row, the rows cover the whole run of flags from StateAriaBusy to
-// StateAriaCurrentTrue, and the derived hint and vocabularies are the text
+// StateAriaCheckedMixed, and the derived hint and vocabularies are the text
 // the messages always had.
 func TestAriaTable(t *testing.T) {
 	var seen StateFlags
@@ -23,9 +23,9 @@ func TestAriaTable(t *testing.T) {
 		}
 		seen |= r.State
 	}
-	run := StateAriaCurrentTrue<<1 - StateAriaBusy
+	run := StateAriaCheckedMixed<<1 - StateAriaBusy
 	if seen != run || AriaStates != run {
-		t.Errorf("table flags %b, AriaStates %b; want the run %b from StateAriaBusy to StateAriaCurrentTrue", seen, AriaStates, run)
+		t.Errorf("table flags %b, AriaStates %b; want the run %b from StateAriaBusy to StateAriaCheckedMixed", seen, AriaStates, run)
 	}
 	if got := AriaTokens("sort"); len(got) != 4 || got[0] != "ascending" || got[3] != "none" {
 		t.Errorf("AriaTokens(sort) = %v", got)
@@ -41,7 +41,7 @@ func TestAriaTable(t *testing.T) {
 		!AriaTokenUnset("sort", "none") || !AriaTokenUnset("current", "false") || AriaTokenUnset("sort", "other") {
 		t.Error("AriaBoolState, AriaTokenState or AriaTokenUnset is wrong")
 	}
-	const wantHint = "the aria variants test the props AriaBusy, AriaChecked, AriaDisabled, AriaExpanded, AriaHidden, AriaInvalid, AriaPressed, AriaReadOnly, AriaRequired and AriaSelected when they are true: aria-busy:, aria-checked:, aria-disabled:, aria-expanded:, aria-hidden:, aria-invalid:, aria-pressed:, aria-readonly:, aria-required:, aria-selected:, AriaSort with aria-[sort=ascending]:, aria-[sort=descending]:, aria-[sort=other]: and aria-[sort=none]:, and AriaCurrent with aria-[current=page]:, aria-[current=step]:, aria-[current=location]:, aria-[current=date]:, aria-[current=time]: and aria-[current=true]: (also group-aria-checked: and peer-aria-[sort=ascending]:)"
+	const wantHint = "the aria variants test the props AriaBusy, AriaChecked, AriaDisabled, AriaExpanded, AriaHidden, AriaInvalid, AriaPressed, AriaReadOnly, AriaRequired and AriaSelected when they are true: aria-busy:, aria-checked:, aria-disabled:, aria-expanded:, aria-hidden:, aria-invalid:, aria-pressed:, aria-readonly:, aria-required:, aria-selected:, AriaCheckedMixed with aria-[checked=mixed]:, AriaSort with aria-[sort=ascending]:, aria-[sort=descending]:, aria-[sort=other]: and aria-[sort=none]:, and AriaCurrent with aria-[current=page]:, aria-[current=step]:, aria-[current=location]:, aria-[current=date]:, aria-[current=time]: and aria-[current=true]: (also group-aria-checked: and peer-aria-[sort=ascending]:)"
 	if ariaVariantHint != wantHint {
 		t.Errorf("ariaVariantHint = %q", ariaVariantHint)
 	}

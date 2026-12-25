@@ -59,6 +59,9 @@ type Backend struct {
 	shm         *protocols.WlShm
 	wm          *protocols.XdgWmBase
 	cursorShape *protocols.WpCursorShapeManagerV1
+	// cursors are the images shown without it (cursor.go); nil for one that
+	// could not be read.
+	cursors map[cursorKey]themeCursor
 	// gestures is nil without zwp_pointer_gestures_v1: then a touchpad's
 	// pinch does not reach the app (pinch.go).
 	gestures   *protocols.ZwpPointerGesturesV1
@@ -472,6 +475,7 @@ func (b *Backend) Run(h platform.Handler) error {
 		b.keyRepeats(now)
 		b.expireTransfers(now)
 		b.trimBuffers(now)
+		b.animateCursors(now)
 		b.dispatchDesktop()
 		b.dispatchAccess()
 		b.loop.Deliver(h)
@@ -493,6 +497,10 @@ func (b *Backend) Run(h platform.Handler) error {
 		// And the trim of a window's unused third buffer (shm.go).
 		if sd, ok := b.trimDeadline(); ok && (!timed || sd < deadline) {
 			deadline, timed = sd, true
+		}
+		// And the next frame of an animated cursor (cursor.go).
+		if cd, ok := b.cursorDeadline(); ok && (!timed || cd < deadline) {
+			deadline, timed = cd, true
 		}
 		// The text input changes of this iteration (the handler's
 		// SetTextInput calls, enter and leave) go out with one commit
@@ -612,6 +620,7 @@ func (b *Backend) release() {
 		for _, o := range b.outputs {
 			o.release()
 		}
+		b.releaseCursors()
 		if b.cursorShape != nil {
 			b.cursorShape.Destroy()
 		}

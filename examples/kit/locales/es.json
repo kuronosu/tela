@@ -365,7 +365,7 @@
     "card.storageUsed": "62 % de 10 GB usados",
     "card.unread": "Tienes 3 mensajes sin leer.",
     "checkbox.aListDemo": "Una lista",
-    "checkbox.aListNote": "La primera fila selecciona todos los elementos; su estado sigue al de los demás (todavía no hay estado indeterminado).",
+    "checkbox.aListNote": "La primera fila selecciona todos los elementos; mientras solo algunos estén seleccionados, su casilla muestra un guion (Indeterminate).",
     "checkbox.all": "Seleccionar todo",
     "checkbox.applications": "Aplicaciones",
     "checkbox.checked": "Marcada",

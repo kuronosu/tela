@@ -130,6 +130,13 @@ func AriaChecked(checked bool) Prop {
 	return ariaProp("AriaChecked", func(a *ariaProps) { a.checked = semantics.Of(checked) })
 }
 
+// AriaCheckedMixed sets the checked state of a checkbox to mixed
+// (aria-checked="mixed"): some of what it stands for is selected. It and
+// AriaChecked replace each other.
+func AriaCheckedMixed() Prop {
+	return ariaProp("AriaCheckedMixed", func(a *ariaProps) { a.checked = semantics.ToggleMixed })
+}
+
 // AriaPressed sets the pressed state of a toggle button (aria-pressed).
 func AriaPressed(pressed bool) Prop {
 	return ariaProp("AriaPressed", func(a *ariaProps) { a.pressed = semantics.Of(pressed) })

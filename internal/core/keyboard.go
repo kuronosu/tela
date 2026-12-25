@@ -231,7 +231,12 @@ func (t *Tree) HandleKey(e platform.KeyEvent) {
 	t.gameKey(e)
 	if e.Action == platform.KeyPress {
 		t.noteKey(e)
-		st := fire(t, evKeyDown, target, ke, true)
+		var st *eventState
+		link := t.enterLink(target, ke)
+		if link != nil {
+			st = &eventState{tab: link}
+		}
+		st = dispatchWith(t, evKeyDown, target, ke, true, true, st)
 		t.flushDiscrete()
 		if t.gameTakes(target, e.Code, ke) {
 			st.prevent()
@@ -242,6 +247,11 @@ func (t *Tree) HandleKey(e platform.KeyEvent) {
 			return // F10 moved to the menu bar (menubarkeys.go)
 		}
 		if !st.defaultPrevented() {
+			if link != nil {
+				t.inputUsed = true
+				t.openTab(link, e.Mods) // newtab.go
+				return
+			}
 			if ke.Key == KeyValue(platform.KeyEscape) && !ke.Repeat && t.escapeOverlay(ke, st) {
 				t.inputUsed = true
 				return // dismissed the top overlay (overlay.go)

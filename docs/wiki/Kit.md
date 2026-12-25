@@ -580,6 +580,7 @@ kit.Toggle{Variant: kit.Outline, Icon: lucide.Bold, AriaLabel: "Bold", Pressed: 
 kit.ToggleGroup[string]{AriaLabel: "View", DisallowEmptySelection: true, Value: &view, OnValueChange: setView.Set,
 	Items: []kit.ToggleGroupItem[string]{{Value: "list", Label: "List"}, {Value: "grid", Label: "Grid"}}}
 kit.Checkbox{Checked: &agree, OnCheckedChange: setAgree.Set, AriaLabel: "Accept the terms"}
+kit.Checkbox{Checked: &all, Indeterminate: some && !all, OnCheckedChange: selectAll, AriaLabel: "Select all"} // a dash while only some are
 kit.Switch{Checked: &wifi, OnCheckedChange: setWifi.Set, AriaLabel: "Wi-Fi"}
 kit.RadioGroup[string]{AriaLabel: "Plan", Value: &plan, OnValueChange: setPlan.Set,
 	Items: []kit.RadioItem[string]{{Value: "free", Label: "Free"}, {Value: "pro", Label: "Pro", Description: "For teams."}}}
@@ -927,7 +928,6 @@ drive the sidebar with the keyboard alone and assert its aria snapshot.
 
 ## Known gaps
 
-- **`Checkbox`** has no indeterminate state.
 - **`Select`** always opens below (or above) its trigger, as shadcn's `position="popper"`; no scroll buttons.
 - **`NumberInput`** has no format options (a currency, a percentage, a unit): write them in its label.
 - **`Toaster`** has no swipe to dismiss, no promise helper (show a `Loading` toast and replace it) and no rich colors.

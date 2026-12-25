@@ -94,7 +94,7 @@ func AriaCurrent(current string) Prop {
 // with its siblings), and what
 // checked: tests (an element whose AriaChecked is true: Tela has no
 // native checkbox, ADR-100). A mixed checkbox or pressed button is not
-// "true".
+// "true"; a mixed checkbox is what aria-[checked=mixed]: tests.
 func ariaStates(a *ariaProps) style.StateFlags {
 	if a == nil {
 		return 0
@@ -114,6 +114,7 @@ func ariaStates(a *ariaProps) style.StateFlags {
 		{a.readOnly == semantics.ToggleTrue, style.StateAriaReadOnly},
 		{a.required == semantics.ToggleTrue, style.StateAriaRequired},
 		{a.selected == semantics.ToggleTrue, style.StateAriaSelected},
+		{a.checked == semantics.ToggleMixed, style.StateAriaCheckedMixed},
 	} {
 		if f.on {
 			s |= f.flag

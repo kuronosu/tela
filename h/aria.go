@@ -20,7 +20,8 @@ import (
 // [aria-x="true"]; AriaSort("ascending") and AriaSort("descending") match
 // aria-[sort=ascending]: and aria-[sort=descending]:, and AriaCurrent("page")
 // (or step, location, date, time, true) matches aria-[current=page]: and
-// its siblings.
+// its siblings; AriaCheckedMixed() matches aria-[checked=mixed]: and not
+// aria-checked:.
 
 // Role sets the ARIA role of an element (WAI-ARIA 1.2), for components
 // built from divs: Role("switch"), Role("dialog"), Role("tab"). An unknown
@@ -81,6 +82,18 @@ func AriaHidden(hidden bool) tela.Prop { return core.AriaHidden(hidden) }
 //
 //	Div(Role("checkbox"), AriaChecked(done), TabIndex(0), Text("Done"))
 func AriaChecked(checked bool) tela.Prop { return core.AriaChecked(checked) }
+
+// AriaCheckedMixed sets the checked state of a checkbox to mixed
+// (aria-checked="mixed"), as the box of "select all" while only some are
+// selected. It and AriaChecked replace each other, so choose one of them:
+//
+//	state := AriaChecked(all)
+//	if some {
+//	    state = AriaCheckedMixed()
+//	}
+//	Button(Role("checkbox"), state, OnClick(toggleAll),
+//	    Class("size-4 border aria-checked:bg-primary aria-[checked=mixed]:bg-primary"))
+func AriaCheckedMixed() tela.Prop { return core.AriaCheckedMixed() }
 
 // AriaPressed makes a button a toggle button and sets whether it is
 // pressed.
