@@ -31,6 +31,10 @@ final class Services {
                 case "share":
                     Share.open(a, Integer.parseInt(r[1]), r[2], r[3], Arrays.asList(r).subList(4, r.length));
                     break;
+                case "seal":
+                case "unseal":
+                    Secrets.run(r[0].equals("seal"), Integer.parseInt(r[1]), r[2], r[3]);
+                    break;
                 default:
                     break;
             }

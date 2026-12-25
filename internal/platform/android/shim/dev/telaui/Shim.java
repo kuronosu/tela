@@ -37,6 +37,7 @@ final class Shim {
     static native int awake();
     static native int request();
     static native void shared(int id, int how);
+    static native void ciphered(int id, int how);
     static native void network(int online);
     static native void access(int on);
     static native int accessNode(int id);

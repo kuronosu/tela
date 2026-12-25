@@ -14,9 +14,11 @@ import (
 // A request is a text with its parts apart by NUL, the first of them what it
 // is. Keep in step with Services.java:
 //
-//	open   URI
-//	view   path
-//	share  id, title, text, paths...
+//	open    URI
+//	view    path
+//	share   id, title, text, paths...
+//	seal    id, what it is about, data (both in base 64)
+//	unseal  the same
 func request(parts ...string) []uint16 {
 	for i, p := range parts {
 		parts[i] = strings.ReplaceAll(p, "\x00", "")
