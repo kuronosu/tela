@@ -12,12 +12,12 @@ This page is generated from the doc comments of the package; the same text is on
 
 - [Overview](#overview)
 - [Variables](#variables)
-- [Functions](#functions): [`Autoplay`](#func-autoplay) · [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Loop`](#func-loop) · [`Muted`](#func-muted) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`UseMediaSession`](#func-usemediasession) · [`UsePlayer`](#func-useplayer)
+- [Functions](#functions): [`Autoplay`](#func-autoplay) · [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Live`](#func-live) · [`Loop`](#func-loop) · [`Muted`](#func-muted) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`UseMediaSession`](#func-usemediasession) · [`UsePlayer`](#func-useplayer)
 - [Types](#types)
   - [`type MediaSession`](#type-mediasession)
   - [`type Player`](#type-player): [`UsePlayer`](#func-useplayer) · [`Pause`](#func-player-pause) · [`Play`](#func-player-play) · [`Seek`](#func-player-seek) · [`SetMuted`](#func-player-setmuted) · [`SetVolume`](#func-player-setvolume) · [`State`](#func-player-state) · [`Texture`](#func-player-texture) · [`Time`](#func-player-time) · [`Toggle`](#func-player-toggle) · [`View`](#func-player-view)
   - [`type PlayerOption`](#type-playeroption): [`Autoplay`](#func-autoplay) · [`InitialVolume`](#func-initialvolume) · [`Loop`](#func-loop) · [`Muted`](#func-muted) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice)
-  - [`type Source`](#type-source): [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`IsZero`](#func-source-iszero) · [`String`](#func-source-string)
+  - [`type Source`](#type-source): [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`Live`](#func-live) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`IsZero`](#func-source-iszero) · [`String`](#func-source-string)
   - [`type State`](#type-state)
   - [`type Tags`](#type-tags)
 
@@ -59,7 +59,7 @@ The browser's decoders take about 8 to 16 ms of the page's main thread for each 
 
 ### Sources
 
-[`Path`](#func-path), [`FS`](#func-fs), [`File`](#func-file), [`Bytes`](#func-bytes) and [`Stream`](#func-stream) are those of package audio, and follow its rules. The format is recognized by the content. A [`Stream`](#func-stream) plays what the file allows without going back (WebM as a live encoder writes it, IVF, an MP4 whose index comes first), and does not seek.
+[`Path`](#func-path), [`FS`](#func-fs), [`File`](#func-file), [`Bytes`](#func-bytes), [`Stream`](#func-stream) and [`Live`](#func-live) are those of package audio, and follow its rules. The format is recognized by the content. A [`Stream`](#func-stream) plays what the file allows without going back (WebM as a live encoder writes it, IVF, an MP4 whose index comes first), and does not seek.
 
 ### The clock
 
@@ -263,7 +263,7 @@ Play plays from where it is, or from the start after the end. If there is no dat
 func (p *Player) Seek(seconds float64)
 ```
 
-Seek goes to a time, in seconds from the start: before it is the start, and past the end, the end. The frame of that time is shown, also while paused, and the sound starts with it. It does nothing to a [`Stream`](#func-stream).
+Seek goes to a time, in seconds from the start: before it is the start, and past the end, the end. The frame of that time is shown, also while paused, and the sound starts with it. It does nothing to a [`Stream`](#func-stream) or a [`Live`](#func-live).
 
 #### func (*Player) SetMuted
 
@@ -407,7 +407,7 @@ type Source struct {
 }
 ```
 
-Source is where a video comes from: [`Path`](#func-path), [`FS`](#func-fs), [`File`](#func-file), [`Bytes`](#func-bytes) or [`Stream`](#func-stream) makes one, as those of package audio do, and it follows their rules. It is a comparable value, so it can be a prop and a dependency, and one made again on every build from the same arguments is the same source: [`UsePlayer`](#func-useplayer) does not load it again.
+Source is where a video comes from: [`Path`](#func-path), [`FS`](#func-fs), [`File`](#func-file), [`Bytes`](#func-bytes), [`Stream`](#func-stream) or [`Live`](#func-live) makes one, as those of package audio do, and it follows their rules. It is a comparable value, so it can be a prop and a dependency, and one made again on every build from the same arguments is the same source: [`UsePlayer`](#func-useplayer) does not load it again.
 
 The format of its data is recognized by its content, not by its name: WebM, Matroska, MP4 and IVF. The zero Source is none: a player of it waits for another.
 
@@ -435,6 +435,14 @@ func File(path string) Source
 
 File is a file of the computer, such as one that the user chose with desktop.OpenFile.
 
+#### func Live
+
+```go
+func Live(key string, open func(ctx context.Context) (io.ReadCloser, error)) Source
+```
+
+Live is a [`Stream`](#func-stream) of what goes on without the player: a broadcast, a camera. Pause ends the connection, with the context done and the reader closed, and Play opens another, so that what is shown is what is on now and nothing is open while it is paused. Its last frame stays until the first of the next connection, whose time starts at 0, also where the stream says another, as one that is joined in its middle does. See audio.Live.
+
 #### func Path
 
 ```go
@@ -458,7 +466,7 @@ p := video.UsePlayer(video.Path("clips/intro.webm"))
 func Stream(key string, open func(ctx context.Context) (io.ReadCloser, error)) Source
 ```
 
-Stream is a video that is read once, forward, as it comes: a live stream of the network, the output of a program. open is called when it is first to be played, not before, on a goroutine of the player's, and again when it is played again after its end; the context is done, and the reader closed, when the player does not want it any more. key identifies the stream, as the key of an element does: the URL is a good one. See audio.Stream.
+Stream is a video that is read once, forward, as it comes: a film of the network, the output of a program. For a broadcast, use [`Live`](#func-live). open is called when it is first to be played, not before, on a goroutine of the player's, and again when it is played again after its end; the context is done, and the reader closed, when the player does not want it any more. key identifies the stream, as the key of an element does: the URL is a good one. See audio.Stream.
 
 Only a file that plays from its start without going back plays from a stream: WebM and Matroska as a live encoder writes them, IVF, and an MP4 whose index comes first (ffmpeg's -movflags +faststart, or a fragmented one). Another MP4 fails with an error that wraps [`ErrNotSeekable`](#variables). A player cannot seek in a stream, nor loop it.
 

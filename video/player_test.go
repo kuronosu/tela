@@ -1,6 +1,7 @@
 package video_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -8,7 +9,9 @@ import (
 	"io"
 	"math"
 	"os"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -380,6 +383,74 @@ func TestStream(t *testing.T) {
 	m.app.Advance(100 * ms)
 	if err := m.Err.Get(); !errors.Is(err, video.ErrNotSeekable) {
 		t.Errorf("an MP4 whose index is at its end, from a stream: %v", err)
+	}
+}
+
+// TestLive turns a broadcast off and on. Each connection joins it at an hour of
+// its own time, and starts at 0 for the player.
+func TestLive(t *testing.T) {
+	data, err := os.ReadFile(webm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Its one Cluster, whose Timestamp (E7, 1 byte) becomes 3 600 000 ms.
+	at := bytes.Index(data, []byte("\x1f\x43\xb6\x75\x65\x78\xe7\x81\x00"))
+	if at < 0 {
+		t.Fatal("the Cluster of the file")
+	}
+	data = slices.Concat(data[:at], []byte("\x1f\x43\xb6\x75\x65\x7a\xe7\x83\x36\xee\x80"), data[at+9:])
+	var opened, closed atomic.Int32
+	answer := make(chan struct{}, 2)
+	c := mount(t, video.Live("camera", func(ctx context.Context) (io.ReadCloser, error) {
+		opened.Add(1)
+		<-answer
+		context.AfterFunc(ctx, func() { closed.Add(1) })
+		return io.NopCloser(bytes.NewReader(data)), nil
+	}), nil)
+	expect := func(when string, o, end int32) {
+		t.Helper()
+		c.app.WaitFor(when+": the end of the connection", func() bool { return closed.Load() >= end })
+		if opened.Load() != o || closed.Load() != end {
+			t.Errorf("%s: %d connections, %d closed; want %d and %d", when, opened.Load(), closed.Load(), o, end)
+		}
+	}
+	answer <- struct{}{}
+	c.Play()
+	c.app.WaitFor("it plays", func() bool { return !c.Waiting.Get() })
+	c.app.Advance(1100 * ms)
+	c.expectFrame(t, "on", c.Time())
+	if now := c.Time(); now < 1000*ms || now > 1200*ms || !math.IsInf(c.Duration.Get(), 1) {
+		t.Errorf("on: at %v of %v", now, c.Duration.Get())
+	}
+	if got := onsets(c.app.Audio().Sounds()[0].Samples, 1); len(got) != 1 || got[0] < 450*ms || got[0] > 550*ms {
+		t.Errorf("the beeps are heard at %v", got)
+	}
+	c.Pause()
+	c.app.Advance(time.Second)
+	expect("off", 1, 1)
+	c.app.ExpectIdle()
+	last := c.shown(t)
+	if last < 10 {
+		t.Errorf("off: frame %d", last)
+	}
+
+	c.Play()
+	c.app.WaitFor("the connection", func() bool { return opened.Load() == 2 })
+	c.app.Advance(500 * ms)
+	if got := c.shown(t); got != last || !c.Waiting.Get() || c.VideoWidth.Get() != 64 {
+		t.Errorf("while it connects: frame %d, want %d; waiting %v", got, last, c.Waiting.Get())
+	}
+	answer <- struct{}{}
+	c.app.WaitFor("it plays again", func() bool { return !c.Waiting.Get() })
+	c.app.Advance(300 * ms)
+	if now := c.Time(); now < 200*ms || now > 400*ms {
+		t.Errorf("on again: at %v", now)
+	}
+	c.expectFrame(t, "on again", c.Time())
+	c.show.Set(false)
+	expect("unmounted", 2, 2)
+	if len(c.errs) > 0 {
+		t.Error(c.errs)
 	}
 }
 

@@ -50,7 +50,7 @@
 //
 // # Sources
 //
-// [Path], [FS], [File], [Bytes] and [Stream] are those of package audio, and
+// [Path], [FS], [File], [Bytes], [Stream] and [Live] are those of package audio, and
 // follow its rules. The format is recognized by the content. A [Stream] plays
 // what the file allows without going back (WebM as a live encoder writes it,
 // IVF, an MP4 whose index comes first), and does not seek.

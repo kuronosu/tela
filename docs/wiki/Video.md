@@ -85,10 +85,12 @@ AAC sound plays only in a browser too. A sound that is not decoded is left out
 with a dev warning, which says why, and the picture plays alone. Of several tracks of a kind, the default one plays.
 
 The sources are [those of audio](Audio#sources-and-formats): `video.Path`, `FS`,
-`File`, `Bytes` and `Stream(key, open)`. A `Stream` is read once: it plays WebM as a live encoder
+`File`, `Bytes`, `Stream(key, open)` and `Live(key, open)`. A `Stream` is read once: it plays WebM as a live encoder
 writes it, IVF, and an MP4 whose index comes first (ffmpeg's
 `-movflags +faststart`, or a fragmented one); another MP4 fails with
-`video.ErrNotSeekable`. A stream does not seek or loop.
+`video.ErrNotSeekable`. A stream does not seek or loop. A `Live`, for a broadcast or
+a camera, is a `Stream` whose connection `Pause` ends: `Play` opens another and
+shows what is on now, and the last frame stays until it comes.
 
 ## Media keys
 

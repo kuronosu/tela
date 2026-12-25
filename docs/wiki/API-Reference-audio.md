@@ -12,7 +12,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 - [Overview](#overview)
 - [Variables](#variables)
-- [Functions](#functions): [`Autoplay`](#func-autoplay) · [`Bits`](#func-bits) · [`Bytes`](#func-bytes) · [`Devices`](#func-devices) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Latency`](#func-latency) · [`Loop`](#func-loop) · [`Name`](#func-name) · [`NewDecoder`](#func-newdecoder) · [`NewEncoder`](#func-newencoder) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`Open`](#func-open) · [`OpenInput`](#func-openinput) · [`OpenOutput`](#func-openoutput) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Record`](#func-record) · [`Stream`](#func-stream) · [`UseDevices`](#func-usedevices) · [`UseMediaSession`](#func-usemediasession) · [`UsePlayer`](#func-useplayer)
+- [Functions](#functions): [`Autoplay`](#func-autoplay) · [`Bits`](#func-bits) · [`Bytes`](#func-bytes) · [`Devices`](#func-devices) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Latency`](#func-latency) · [`Live`](#func-live) · [`Loop`](#func-loop) · [`Name`](#func-name) · [`NewDecoder`](#func-newdecoder) · [`NewEncoder`](#func-newencoder) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`Open`](#func-open) · [`OpenInput`](#func-openinput) · [`OpenOutput`](#func-openoutput) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Record`](#func-record) · [`Stream`](#func-stream) · [`UseDevices`](#func-usedevices) · [`UseMediaSession`](#func-usemediasession) · [`UsePlayer`](#func-useplayer)
 - [Types](#types)
   - [`type Codec`](#type-codec): [`String`](#func-codec-string)
   - [`type Decoder`](#type-decoder): [`NewDecoder`](#func-newdecoder) · [`Open`](#func-open) · [`Close`](#func-decoder-close) · [`Duration`](#func-decoder-duration) · [`Format`](#func-decoder-format) · [`Read`](#func-decoder-read) · [`Seek`](#func-decoder-seek) · [`Tags`](#func-decoder-tags)
@@ -26,7 +26,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type Player`](#type-player): [`UsePlayer`](#func-useplayer) · [`Pause`](#func-player-pause) · [`Play`](#func-player-play) · [`Seek`](#func-player-seek) · [`SetMuted`](#func-player-setmuted) · [`SetVolume`](#func-player-setvolume) · [`Time`](#func-player-time) · [`Toggle`](#func-player-toggle)
   - [`type PlayerOption`](#type-playeroption): [`Autoplay`](#func-autoplay) · [`InitialVolume`](#func-initialvolume) · [`Latency`](#func-latency) · [`Loop`](#func-loop) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice)
   - [`type RepeatMode`](#type-repeatmode)
-  - [`type Source`](#type-source): [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`IsZero`](#func-source-iszero) · [`String`](#func-source-string)
+  - [`type Source`](#type-source): [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`Live`](#func-live) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`IsZero`](#func-source-iszero) · [`String`](#func-source-string)
   - [`type StreamOptions`](#type-streamoptions)
   - [`type Tags`](#type-tags)
 
@@ -36,7 +36,7 @@ Package audio plays and records sound: music and effects from files, samples mad
 
 ### Playing
 
-[`UsePlayer`](#func-useplayer) returns a player of a source, with the names and the rules of HTML's audio element. A source is a file of tela.Assets ([`Path`](#func-path)), of any file system ([`FS`](#func-fs)) or of the computer ([`File`](#func-file)), data in memory ([`Bytes`](#func-bytes)), or a stream that is read once, such as a network radio ([`Stream`](#func-stream)).
+[`UsePlayer`](#func-useplayer) returns a player of a source, with the names and the rules of HTML's audio element. A source is a file of tela.Assets ([`Path`](#func-path)), of any file system ([`FS`](#func-fs)) or of the computer ([`File`](#func-file)), data in memory ([`Bytes`](#func-bytes)), or a stream that is read once ([`Stream`](#func-stream)), or a radio ([`Live`](#func-live)).
 
 ```go
 func Song() tela.Node {
@@ -89,7 +89,7 @@ Pausing and seeking do not wait for what was buffered: it is replaced, and the c
 
 A page may sound once the user clicked, tapped or pressed a key in it. What plays before, with [`Autoplay`](#func-autoplay) for example, waits for that with its position still, and is not an error. The microphone needs a page over https or on localhost ([`ErrNoDevice`](#variables) elsewhere) and the user's permission ([`ErrPermission`](#variables)), and [`OpenInput`](#func-openinput) and [`Record`](#func-record) wait for the answer, so they go on a goroutine: in an event handler they would stop the page. A page plays on the browser's default output, and does not know the others.
 
-AAC plays with the browser's decoder: packet by packet on a page from https or localhost. Elsewhere, and in a browser without WebCodecs' AudioDecoder, a file is decoded whole when it is opened, which is for up to 256 MB of samples (11 minutes in stereo at 48 kHz) and not for a [`Stream`](#func-stream). A longer one, and a browser that has no AAC, are [`ErrUnsupported`](#variables), with the reason.
+AAC plays with the browser's decoder: packet by packet on a page from https or localhost. Elsewhere, and in a browser without WebCodecs' AudioDecoder, a file is decoded whole when it is opened, which is for up to 256 MB of samples (11 minutes in stereo at 48 kHz) and not for a [`Stream`](#func-stream) or a [`Live`](#func-live). A longer one, and a browser that has no AAC, are [`ErrUnsupported`](#variables), with the reason.
 
 ### What it costs
 
@@ -954,7 +954,7 @@ Play plays from where it is, or from the start after the end. If there is no dat
 func (p *Player) Seek(seconds float64)
 ```
 
-Seek goes to a time, in seconds from the start: before it is the start, and past the end, the end. It does nothing to a [`Stream`](#func-stream).
+Seek goes to a time, in seconds from the start: before it is the start, and past the end, the end. It does nothing to a [`Stream`](#func-stream) or a [`Live`](#func-live).
 
 #### func (*Player) SetMuted
 
@@ -1087,7 +1087,7 @@ type Source struct {
 }
 ```
 
-Source is where a sound comes from: [`Path`](#func-path), [`FS`](#func-fs), [`File`](#func-file), [`Bytes`](#func-bytes) or [`Stream`](#func-stream) makes one. It is a comparable value, so it can be a prop and a dependency, and one made again on every build from the same arguments is the same source: [`UsePlayer`](#func-useplayer) does not load it again.
+Source is where a sound comes from: [`Path`](#func-path), [`FS`](#func-fs), [`File`](#func-file), [`Bytes`](#func-bytes), [`Stream`](#func-stream) or [`Live`](#func-live) makes one. It is a comparable value, so it can be a prop and a dependency, and one made again on every build from the same arguments is the same source: [`UsePlayer`](#func-useplayer) does not load it again.
 
 The format of its data is recognized by its content, not by its name. The zero Source is none: a player of it waits for another.
 
@@ -1115,6 +1115,23 @@ func File(path string) Source
 
 File is a file of the computer, such as one that the user chose with desktop.OpenFile.
 
+#### func Live
+
+```go
+func Live(key string, open func(ctx context.Context) (io.ReadCloser, error)) Source
+```
+
+Live is a [`Stream`](#func-stream) of what goes on without the player: a radio, a camera. Pause ends the connection, with the context done and the reader closed, and Play opens another, so that what is heard is what is on now and nothing is open while it is paused.
+
+```go
+radio := audio.UsePlayer(audio.Live(url, func(ctx context.Context) (io.ReadCloser, error) {
+    ... // as the one of Stream
+}))
+h.Button(h.OnClick(radio.Toggle), h.Text("On / Off"))
+```
+
+Its time starts over at 0 with each connection. Its Tags stay while it is paused, until those of the next one come, and so does its media session ([`UseMediaSession`](#func-usemediasession)), whose keys turn it on again. If the connection ends by itself, it is the end of the sound, as that of a Stream.
+
 #### func Path
 
 ```go
@@ -1138,12 +1155,12 @@ p := audio.UsePlayer(audio.Path("sounds/intro.ogg"))
 func Stream(key string, open func(ctx context.Context) (io.ReadCloser, error)) Source
 ```
 
-Stream is a sound that is read once, forward, as it comes: a network radio, the output of a program. open is called when it is first to be played, not before, on a goroutine of the player's, and again when it is played again after its end. When the player does not want it any more the context is done and the reader is closed, also while it is being read, as the body of an HTTP response, a file or a pipe allows.
+Stream is a sound that is read once, forward, as it comes: a song of the network, the output of a program. For a radio, use [`Live`](#func-live). open is called when it is first to be played, not before, on a goroutine of the player's, and again when it is played again after its end. When the player does not want it any more the context is done and the reader is closed, also while it is being read, as the body of an HTTP response, a file or a pipe allows.
 
 key identifies the stream, as the key of an element does: two Streams with the same key are the same source, whatever their functions, of which the last one given is called. The URL is a good key.
 
 ```go
-radio := audio.Stream(url, func(ctx context.Context) (io.ReadCloser, error) {
+song := audio.Stream(url, func(ctx context.Context) (io.ReadCloser, error) {
     req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
     if err != nil {
         return nil, err
@@ -1162,16 +1179,7 @@ radio := audio.Stream(url, func(ctx context.Context) (io.ReadCloser, error) {
 
 A player cannot seek in one, and its duration is +Inf unless the data says it. Its reader need not return quickly: the player waits for it ([`Player`](#type-player).Waiting).
 
-Paused, it goes on later with what came next, late if it is live, as HTML's audio element does: a player cannot tell a radio from a long song. A button that turns a radio on and off gives and takes the source instead of pausing, which also ends the connection:
-
-```go
-on, setOn := tela.UseState(false)
-var src audio.Source // none
-if on {
-    src = radio
-}
-audio.UsePlayer(src, audio.Autoplay(true))
-```
+Paused, it stays open, and goes on later with what came next.
 
 #### func (Source) IsZero
 

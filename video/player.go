@@ -262,7 +262,7 @@ func (p *Player) Toggle() { p.sound.Toggle() }
 
 // Seek goes to a time, in seconds from the start: before it is the start, and
 // past the end, the end. The frame of that time is shown, also while paused,
-// and the sound starts with it. It does nothing to a [Stream].
+// and the sound starts with it. It does nothing to a [Stream] or a [Live].
 func (p *Player) Seek(seconds float64) { p.sound.Seek(seconds) }
 
 // SetVolume sets the volume of the sound, from 0 to 1.
@@ -294,6 +294,9 @@ func (e *engine) openSound(ctx context.Context, src any, open func() (io.ReadClo
 	if err != nil {
 		closer.Close()
 		return nil, nil, fail(err)
+	}
+	if link.Live(src) {
+		dmx = &fromNow{Demuxer: dmx}
 	}
 	s := &session{src: as, video: c.video}
 	var g *gate

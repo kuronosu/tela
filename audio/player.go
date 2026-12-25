@@ -240,7 +240,7 @@ func (p *Player) load(src Source, o playerOptions) {
 	if old.src.IsZero() && !src.IsZero() {
 		// What was asked before there was a source.
 		t.play = t.play || old.play
-		if src.kind != sourceStream {
+		if !src.streamed() {
 			t.goal = old.goal
 		}
 	}
@@ -250,7 +250,7 @@ func (p *Player) load(src Source, o playerOptions) {
 		p.volume, p.muted = s.Volume, s.Muted
 		if s.Source == src.identity() {
 			t.goal, t.play, t.ended = s.Time, !s.Paused, s.Ended
-			if src.kind == sourceStream {
+			if src.streamed() {
 				t.goal = 0
 			}
 		}
@@ -264,7 +264,7 @@ func (p *Player) load(src Source, o playerOptions) {
 	old.close(false)
 	p.changed()
 	var loading func()
-	if src.kind != sourceStream && !src.IsZero() {
+	if !src.streamed() && !src.IsZero() {
 		loading = p.owner.Load("the sound " + src.String())
 	}
 	t.start(loading)
@@ -358,7 +358,7 @@ func (p *Player) Toggle() {
 }
 
 // Seek goes to a time, in seconds from the start: before it is the start, and
-// past the end, the end. It does nothing to a [Stream].
+// past the end, the end. It does nothing to a [Stream] or a [Live].
 func (p *Player) Seek(seconds float64) {
 	if math.IsNaN(seconds) {
 		return

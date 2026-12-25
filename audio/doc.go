@@ -8,7 +8,7 @@
 // [UsePlayer] returns a player of a source, with the names and the rules of
 // HTML's audio element. A source is a file of tela.Assets ([Path]), of any
 // file system ([FS]) or of the computer ([File]), data in memory ([Bytes]), or a
-// stream that is read once, such as a network radio ([Stream]).
+// stream that is read once ([Stream]), or a radio ([Live]).
 //
 //	func Song() tela.Node {
 //	    p := audio.UsePlayer(audio.Path("sounds/intro.ogg"))
@@ -91,7 +91,7 @@
 // AAC plays with the browser's decoder: packet by packet on a page from
 // https or localhost. Elsewhere, and in a browser without WebCodecs' AudioDecoder,
 // a file is decoded whole when it is opened, which is for up to 256 MB of
-// samples (11 minutes in stereo at 48 kHz) and not for a [Stream]. A longer one,
+// samples (11 minutes in stereo at 48 kHz) and not for a [Stream] or a [Live]. A longer one,
 // and a browser that has no AAC, are [ErrUnsupported], with the reason.
 //
 // # What it costs

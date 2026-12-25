@@ -123,7 +123,8 @@ does not load it again.
 | `audio.FS(fsys, name)` | A file of any `fs.FS` (an `embed.FS`, `os.DirFS`) |
 | `audio.File(path)` | A file of the computer, such as one chosen with `desktop.OpenFile` |
 | `audio.Bytes(data)` | An encoded sound in memory |
-| `audio.Stream(key, open)` | A stream that is read once, such as a network radio; it opens at the first `Play`, cannot seek, and has an infinite `Duration` |
+| `audio.Stream(key, open)` | A stream that is read once, such as a song of the network; it opens at the first `Play`, cannot seek, and has an infinite `Duration` unless the data says it. Paused, it stays open |
+| `audio.Live(key, open)` | A `Stream` of what goes on without the player, such as a radio: `Pause` ends the connection, and `Play` opens another and plays what is on now, from time 0 |
 
 The format is recognized by the content: **WAV, FLAC, MP3** (and MPEG layers I
 and II), **Ogg Vorbis and Ogg Opus**. **AAC (`.m4a`, `.aac`) plays
@@ -307,9 +308,9 @@ The same code plays on a page, over http too. What is different:
 - **AAC plays**, as `.m4a` and `.aac`, with the browser's decoder: all of the
   player, and `audio.Open`, work as with the other formats. On a page from https
   or localhost it is decoded as it plays, whatever its length, a network radio
-  (`audio.Stream`) too. Over plain http, and in a browser without `AudioDecoder`
+  (`audio.Live`) too. Over plain http, and in a browser without `AudioDecoder`
   (Safari before 26), the file is decoded whole when it loads: up to 256 MB of
-  samples, 11 minutes in stereo at 48 kHz, and no `Stream`. Past that, and in a
+  samples, 11 minutes in stereo at 48 kHz, and no `Stream` nor `Live`. Past that, and in a
   browser without AAC, `Player.Err` says why (`audio.ErrUnsupported`). An `.aac`
   does not say how much silence its encoder put before the sound, about 25 to
   50 ms: use `.m4a` for a loop.

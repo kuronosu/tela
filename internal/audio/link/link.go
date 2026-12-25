@@ -1,7 +1,7 @@
 // Package link is what package video needs of package audio's player, which
 // it does not export (ADR-341): a video plays its sound on an audio.Player,
 // whose clock its frames follow, with a decoder of its own for the sound of
-// the container. Package audio sets With, Streamed and Muted in its init, and
+// the container. Package audio sets With, Streamed, Live and Muted in its init, and
 // the functions that reach a player when it makes its first one (before
 // audio.UsePlayer returns it), so that an app that imports package audio and
 // plays nothing does not link the player; their values are of its types, as
@@ -42,9 +42,10 @@ var (
 	// player does. It and the functions below but Muted are set by the first
 	// audio.UsePlayer.
 	Open func(src any, ctx context.Context, sys *system.System) (io.ReadCloser, error)
-	// Streamed reports whether an audio.Source is a Stream, which is read
-	// once.
-	Streamed func(src any) bool
+	// Streamed reports whether an audio.Source is a Stream or a Live, which
+	// is read once, and Live whether it is a Live, whose sound is opened again
+	// after a pause.
+	Streamed, Live func(src any) bool
 	// Time is the exact time of an *audio.Player, as Player.Time.
 	Time func(p any) time.Duration
 	// Playing reports whether an *audio.Player plays, or is about to.

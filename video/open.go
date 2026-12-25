@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/kuronosu/tela/internal/video/aac"
 	"github.com/kuronosu/tela/internal/video/container"
@@ -152,6 +153,32 @@ func (c closers) Close() error {
 	}
 	return err
 }
+
+// fromNow is the demuxer of a Live: its times count from its first packet, which
+// may be anywhere in a stream that is joined in its middle.
+type fromNow struct {
+	media.Demuxer
+	began bool
+	from  time.Duration
+}
+
+func (d *fromNow) ReadPacket() (media.Packet, error) {
+	p, err := d.Demuxer.ReadPacket()
+	if err != nil {
+		return p, err
+	}
+	if !d.began {
+		d.began, d.from = true, max(p.DTS, 0)
+	}
+	if p.PTS != media.Hidden {
+		p.PTS -= d.from
+	}
+	p.DTS -= d.from
+	return p, nil
+}
+
+// Duration is not that of what is left: 0, unknown.
+func (d *fromNow) Duration() time.Duration { return 0 }
 
 // feed takes the packets of the video of a stream, which the sound decoder
 // reads, to the engine. Once no reel takes them (close), it drops them: the

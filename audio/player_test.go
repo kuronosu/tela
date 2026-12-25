@@ -722,29 +722,173 @@ func TestStream(t *testing.T) {
 	}
 }
 
-// TestStreamOnAndOff turns a radio on and off as the doc of Stream says: it is
-// opened again each time, and closed.
-func TestStreamOnAndOff(t *testing.T) {
-	data := encoded(t, audio.FLAC, mono, sine(10*time.Second, 440))
-	var opened, closed atomic.Int32
-	radio := stream("radio", func(ctx context.Context) (io.Reader, error) {
-		opened.Add(1)
-		context.AfterFunc(ctx, func() { closed.Add(1) })
-		return bytes.NewReader(data), nil
+// station is a Live, which counts its connections. play gives the data of the
+// connection n, from 1.
+type station struct {
+	audio.Source
+	opened, closed atomic.Int32
+}
+
+func live(play func(ctx context.Context, n int) (io.Reader, error)) *station {
+	x := &station{}
+	x.Source = audio.Live("station", func(ctx context.Context) (io.ReadCloser, error) {
+		r, err := play(ctx, int(x.opened.Add(1)))
+		if err != nil {
+			return nil, err
+		}
+		return struct {
+			io.Reader
+			io.Closer
+		}{r, closing(func() { x.closed.Add(1) })}, nil
 	})
-	s := play(t, audio.Source{}, []audio.PlayerOption{audio.Autoplay(true)})
-	for i := range int32(2) {
-		s.setSrc.Set(radio)
-		s.app.Advance(500 * time.Millisecond)
-		if at := s.CurrentTime.Get(); s.Paused.Get() || at < 0.4 || at > 0.5 { // from its start
-			t.Errorf("on: at %v, paused %v", at, s.Paused.Get())
+	return x
+}
+
+type closing func()
+
+func (f closing) Close() error { f(); return nil }
+
+func (x *station) expect(t testing.TB, app *telatest.App, when string, opened, closed int32) {
+	t.Helper()
+	app.WaitFor(when+": the end of the connection", func() bool { return x.closed.Load() >= closed })
+	if o, c := x.opened.Load(), x.closed.Load(); o != opened || c != closed {
+		t.Errorf("%s: %d connections, %d closed; want %d and %d", when, o, c, opened, closed)
+	}
+}
+
+// TestLive turns a radio off and on: each time is another connection, from 0,
+// and there is none while it is off.
+func TestLive(t *testing.T) {
+	down := errors.New("503 Service Unavailable")
+	radio := live(func(_ context.Context, n int) (io.Reader, error) {
+		if n == 3 {
+			return nil, down
 		}
-		s.setSrc.Set(audio.Source{})
-		s.app.Advance(500 * time.Millisecond)
-		s.app.WaitFor("the end of the connection", func() bool { return closed.Load() == i+1 })
-		if opened.Load() != i+1 {
-			t.Errorf("opened %d times, want %d", opened.Load(), i+1)
+		return bytes.NewReader(titled(t, fmt.Sprint("Song ", n))), nil // 2 s
+	})
+	if radio.Source == stream("station", nil2) {
+		t.Error("a Stream with the same key is the same source")
+	}
+	s := play(t, radio.Source, nil)
+	s.settle()
+	radio.expect(t, s.app, "mounted", 0, 0)
+	s.Play()
+	s.app.Advance(500 * time.Millisecond)
+	s.expect(t, "on", 0.5, false, false, false)
+	s.Seek(0.1)
+	s.expect(t, "Seek does nothing", 0.5, false, false, false)
+
+	s.Pause()
+	s.app.Advance(time.Second)
+	radio.expect(t, s.app, "off", 1, 1)
+	s.app.ExpectIdle()
+	if now := s.CurrentTime.Get(); !s.Paused.Get() || s.Err.Get() != nil || now < 0.5 || now > 0.55 || s.Tags.Get().Title != "Song 1" {
+		t.Errorf("off: at %v, paused %v, %q, %v", now, s.Paused.Get(), s.Tags.Get().Title, s.Err.Get())
+	}
+
+	s.Play()
+	s.app.Advance(300 * time.Millisecond)
+	s.expect(t, "on again", 0.3, false, false, false)
+	if got := s.Tags.Get().Title; got != "Song 2" {
+		t.Errorf("the title is %q", got)
+	}
+	radio.expect(t, s.app, "on again", 2, 1)
+	s.app.Advance(3 * time.Second)
+	if s.ended != 1 || !s.Ended.Get() || !s.Paused.Get() {
+		t.Errorf("it ended by itself: %d, ended %v, paused %v", s.ended, s.Ended.Get(), s.Paused.Get())
+	}
+	radio.expect(t, s.app, "it ended by itself", 2, 2)
+	if d, at := step(s.heard(t)); d > 0.04 { // the song has one of 0.0392
+		t.Errorf("a click: a step of %.3f at sample %d", d, at)
+	}
+
+	s.Play()
+	s.settle()
+	if err := s.Err.Get(); !errors.Is(err, down) || !s.Paused.Get() {
+		t.Errorf("down: %v, paused %v", err, s.Paused.Get())
+	}
+	s.Play()
+	s.app.Advance(100 * time.Millisecond)
+	s.expect(t, "up", 0.1, false, false, false)
+	if err := s.Err.Get(); err != nil {
+		t.Errorf("up: %v", err)
+	}
+	s.show.Set(false)
+	radio.expect(t, s.app, "unmounted", 4, 3)
+	s.app.ExpectIdle()
+}
+
+// TestLiveIsNow turns a radio off and on at once: nothing of the connection
+// before is heard after the cut, whatever was buffered of it.
+func TestLiveIsNow(t *testing.T) {
+	level := func(v float32) []byte {
+		s := make([]float32, 48000*4)
+		for i := range s {
+			s[i] = v
 		}
+		return encoded(t, audio.WAV, mono, s)
+	}
+	first, then := level(0.5), level(-0.5)
+	radio := live(func(_ context.Context, n int) (io.Reader, error) {
+		if n == 1 {
+			return bytes.NewReader(first), nil
+		}
+		return bytes.NewReader(then), nil
+	})
+	s := play(t, radio.Source, []audio.PlayerOption{audio.Autoplay(true)})
+	s.app.Advance(500 * time.Millisecond)
+	s.Pause()
+	s.Play()
+	s.app.Advance(100 * time.Millisecond)
+	n := len(s.heard(t))
+	s.app.Advance(3 * time.Second)
+	for i, v := range s.heard(t)[n:] {
+		if math.Abs(float64(v)+0.5) > 1e-4 {
+			t.Fatalf("sample %d after the cut is %v", i, v)
+		}
+	}
+	radio.expect(t, s.app, "at once", 2, 1)
+	smooth(t, "off and on", s.heard(t))
+}
+
+// TestLiveHangsUp turns it off while its open and its reader wait: the context
+// is done, the reader closed, and it is not an error.
+func TestLiveHangsUp(t *testing.T) {
+	tone := encoded(t, audio.WAV, mono, sine(time.Second, 440))
+	var pipes [2]*io.PipeReader
+	radio := live(func(ctx context.Context, n int) (io.Reader, error) {
+		if n == 1 {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		r, w := io.Pipe()
+		go w.Write(tone)
+		context.AfterFunc(ctx, func() { r.Close() })
+		pipes[n-2] = r
+		return r, nil
+	})
+	s := play(t, radio.Source, nil)
+	s.Play()
+	s.app.WaitFor("the first connection", func() bool { return radio.opened.Load() == 1 })
+	s.expect(t, "it opens", 0, false, false, true)
+	s.Pause()
+	s.app.ExpectIdle()
+	s.expect(t, "off", 0, true, false, false)
+
+	for n := range int32(2) {
+		s.Play()
+		s.app.WaitFor("it plays", func() bool { return !s.Waiting.Get() })
+		s.app.Advance(500 * time.Millisecond)
+		s.Pause() // its reader waits for more
+		radio.expect(t, s.app, "off", n+2, n+1)
+		if _, err := pipes[n].Read(make([]byte, 1)); err != io.ErrClosedPipe {
+			t.Errorf("the reader of connection %d: %v", n+2, err)
+		}
+		s.app.ExpectIdle()
+	}
+	s.settle()
+	if err := s.Err.Get(); err != nil || len(s.errs) > 0 {
+		t.Errorf("Err %v, %v", err, s.errs)
 	}
 }
 

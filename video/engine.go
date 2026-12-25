@@ -273,7 +273,7 @@ func (e *engine) step() (stay bool) {
 	}
 	r := e.r
 	if r != nil && (r.gen != gen || r.renew && r.session != sess) {
-		e.drop(true)
+		e.drop(r.gen != gen) // the frame of the same source stays until the next
 		r = nil
 	}
 	if src.IsZero() {
@@ -289,6 +289,7 @@ func (e *engine) step() (stay bool) {
 		e.gate.setOpen(r.none)
 	}
 	if r.none {
+		e.blank()
 		e.loaded(gen)
 		return false
 	}
@@ -648,12 +649,17 @@ func (e *engine) drop(clear bool) {
 		r.free()
 	}
 	if clear {
-		if e.showing {
-			e.showing = false
-			e.tex.SubmitImage(image.NewRGBA(image.Rect(0, 0, 1, 1)), nil)
-		}
+		e.blank()
 		e.width.Set(0)
 		e.height.Set(0)
+	}
+}
+
+// blank takes the frame off the texture.
+func (e *engine) blank() {
+	if e.showing {
+		e.showing = false
+		e.tex.SubmitImage(image.NewRGBA(image.Rect(0, 0, 1, 1)), nil)
 	}
 }
 

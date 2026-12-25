@@ -36,7 +36,7 @@ func Song() tela.Node {
 
 **HTML's rules.** A new source loads paused unless `audio.Autoplay(true)`; the volume stays. `Play` before data plays when there is; at the end it starts over; `Seek` goes to the nearest place there is. `audio.Loop(true)`, `OnEnded(f)`, `OnError(f)`, `OutputDevice(id)`, `Name(s)` and `Latency(d)` are the other options. `Waiting`: it should play and has no data yet.
 
-**Sources** (comparable, so a prop or a dependency): `audio.Path(name)` (a file of `tela.Assets`), `audio.FS(fsys, name)` (an `embed.FS`), `audio.File(path)` (a file of the user's, from `desktop.OpenFile`), `audio.Bytes(data)`, `audio.Stream(key, open)` (read once, no seeking). The format comes from the content: **WAV, FLAC, MP3, Ogg Vorbis and Opus play; AAC/M4A only in a browser** (over plain http, files up to 11 minutes); on a desktop AAC, and WMA always, are `audio.ErrUnsupported` in `Player.Err`: convert them. `audio.Open(src)` gives the tags and the samples of a file without playing it.
+**Sources** (comparable, so a prop or a dependency): `audio.Path(name)` (a file of `tela.Assets`), `audio.FS(fsys, name)` (an `embed.FS`), `audio.File(path)` (a file of the user's, from `desktop.OpenFile`), `audio.Bytes(data)`, `audio.Stream(key, open)` (read once, no seeking), `audio.Live(key, open)` (a radio: `Pause` hangs up, `Play` connects again). The format comes from the content: **WAV, FLAC, MP3, Ogg Vorbis and Opus play; AAC/M4A only in a browser** (over plain http, files up to 11 minutes); on a desktop AAC, and WMA always, are `audio.ErrUnsupported` in `Player.Err`: convert them. `audio.Open(src)` gives the tags and the samples of a file without playing it.
 
 **A queue, the media keys and now playing.** A queue plays in an effect, so it starts silent. Count the turns: the same song twice in a row is the same source, which neither loads again nor runs `Autoplay`. The session is one hook per player, in any component:
 
@@ -74,11 +74,11 @@ func useSession(p *audio.Player, cover []byte, next, previous func()) {
 
 It costs nothing while the sound plays. Play, pause, stop, seeks (for a sound that ends), volume and raising the main window need no code. With several sessions, `video.UseMediaSession`'s too, the player that started last is shown.
 
-**Samples.** `audio.OpenOutput(audio.StreamOptions{Format: audio.Format{Rate: 48000, Channels: 1}}, func(samples []float32) {...})` calls the function on its own goroutine to fill the whole slice (interleaved, zeroed first). It must not wait, lock or allocate; tell it things with an atomic; ramp levels over milliseconds or it clicks. `Start` it, and `Close` it at the end. Open it in a `tela.UseGo` that ends on `ctx.Done()`. `audio.OpenInput` gives the microphone's samples to a function.
+**Samples.** `audio.OpenOutput(audio.StreamOptions{Format: audio.Format{Rate: 48000, Channels: 1}}, func(samples []float32) {...})` calls the function on its own goroutine to fill the slice (interleaved, zeroed). It must not wait, lock or allocate; tell it things with an atomic; ramp levels over milliseconds or it clicks. `Start` it, and `Close` it at the end. Open it in a `tela.UseGo` that ends on `ctx.Done()`. `audio.OpenInput` gives the microphone's samples to a function.
 
-**Recording.** `audio.Record(ctx, w, audio.FLAC, audio.StreamOptions{})` in a `tela.UseGo` keyed on the recording state; it ends and finishes the file when `ctx` ends. `errors.Is(err, audio.ErrPermission)`: the user allows the microphone in the system's settings (Windows: Privacy and security, Microphone). On macOS the app declares why, or the first use ends the process: `tela.App{Services: tela.Services{Microphone: "Record voice notes"}}`.
+**Recording.** `audio.Record(ctx, w, audio.FLAC, audio.StreamOptions{})` in a `tela.UseGo` keyed on the recording state; it ends and finishes the file when `ctx` ends. `errors.Is(err, audio.ErrPermission)`: the user allows it in the system's settings (Windows: Privacy and security, Microphone). On macOS the app declares why, or the first use ends the process: `tela.App{Services: tela.Services{Microphone: "Record voice notes"}}`.
 
-**Devices.** `audio.UseDevices()` lists speakers and microphones (`ID`, `Name`, `Input`, `Default`) and builds again when they change; `audio.Devices()` once. Players and streams with no device follow the default one. `audio.ErrNoDevice`: nothing to play on; say so.
+**Devices.** `audio.UseDevices()` lists speakers and microphones (`ID`, `Name`, `Input`, `Default`) and builds again when they change; `audio.Devices()` once. Without one, it is the default. `audio.ErrNoDevice`: nothing to play on.
 
 **Testing.** Every mounted app has a fake speaker and microphone on its clock; nothing is heard outside.
 

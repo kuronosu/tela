@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"os"
 	"slices"
@@ -274,6 +275,27 @@ func TestMediaSessionModes(t *testing.T) {
 	r := session(t, src, audio.MediaSession{Shuffle: true, Repeat: audio.RepeatOne})
 	if m := r.app.MediaSession(); m.Shuffle || m.Repeat != "off" || slices.Contains(m.Actions, "setshuffle") || slices.Contains(m.Actions, "setrepeat") {
 		t.Errorf("session %+v", m)
+	}
+}
+
+// The session of a radio that is off stays, and its keys turn it on.
+func TestMediaSessionOfALive(t *testing.T) {
+	radio := live(func(_ context.Context, n int) (io.Reader, error) {
+		return bytes.NewReader(titled(t, fmt.Sprint("Song ", n))), nil
+	})
+	r := session(t, radio.Source, audio.MediaSession{})
+	r.Play()
+	r.app.Advance(500 * time.Millisecond)
+	r.app.SendMediaAction("pause")
+	r.app.Advance(time.Second)
+	if m := r.app.MediaSession(); m == nil || m.State != "paused" || m.Title != "Song 1" {
+		t.Errorf("off: %+v", m)
+	}
+	radio.expect(t, r.app, "off", 1, 1)
+	r.app.SendMediaAction("play")
+	r.app.Advance(500 * time.Millisecond)
+	if m := r.app.MediaSession(); m == nil || m.State != "playing" || m.Title != "Song 2" || m.Position != 500*time.Millisecond {
+		t.Errorf("on: %+v", m)
 	}
 }
 

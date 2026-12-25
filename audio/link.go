@@ -25,7 +25,8 @@ func init() {
 		s.maker = m
 		return s
 	}
-	link.Streamed = func(src any) bool { return src.(Source).kind == sourceStream }
+	link.Streamed = func(src any) bool { return src.(Source).streamed() }
+	link.Live = func(src any) bool { return src.(Source).kind == sourceLive }
 	link.Muted = func(muted bool) any {
 		return PlayerOption(func(o *playerOptions) { o.muted = muted })
 	}

@@ -85,7 +85,7 @@ func openSource(ctx context.Context, sys *system.System, src Source) (*Decoder, 
 				return nil, fmt.Errorf("%s: opening %v: %w", m.Name, src, err)
 			}
 			return r, nil
-		}, src.kind == sourceStream)
+		}, src.streamed())
 		if err != nil {
 			return nil, err
 		}

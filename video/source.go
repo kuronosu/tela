@@ -9,8 +9,8 @@ import (
 	"github.com/kuronosu/tela/audio"
 )
 
-// Source is where a video comes from: [Path], [FS], [File], [Bytes] or
-// [Stream] makes one, as those of package audio do, and it follows their
+// Source is where a video comes from: [Path], [FS], [File], [Bytes], [Stream]
+// or [Live] makes one, as those of package audio do, and it follows their
 // rules. It is a comparable value, so it can be a prop and a dependency, and
 // one made again on every build from the same arguments is the same source:
 // [UsePlayer] does not load it again.
@@ -51,8 +51,8 @@ func File(path string) Source { return Source{audio.File(path)} }
 // the slice afterwards.
 func Bytes(data []byte) Source { return Source{audio.Bytes(data)} }
 
-// Stream is a video that is read once, forward, as it comes: a live stream of
-// the network, the output of a program. open is called when it is first to be
+// Stream is a video that is read once, forward, as it comes: a film of the
+// network, the output of a program. For a broadcast, use [Live]. open is called when it is first to be
 // played, not before, on a goroutine of the player's, and again when it is
 // played again after its end; the context is done, and the reader closed, when
 // the player does not want it any more. key identifies the stream, as the key
@@ -68,6 +68,19 @@ func Stream(key string, open func(ctx context.Context) (io.ReadCloser, error)) S
 		panic(fmt.Sprintf("video.Stream(%q, nil): pass the function that opens the stream, such as one that makes an HTTP request with its context and returns the body", key))
 	}
 	return Source{audio.Stream(key, open)}
+}
+
+// Live is a [Stream] of what goes on without the player: a broadcast, a
+// camera. Pause ends the connection, with the context done and the reader
+// closed, and Play opens another, so that what is shown is what is on now and
+// nothing is open while it is paused. Its last frame stays until the first of
+// the next connection, whose time starts at 0, also where the stream says
+// another, as one that is joined in its middle does. See audio.Live.
+func Live(key string, open func(ctx context.Context) (io.ReadCloser, error)) Source {
+	if open == nil {
+		panic(fmt.Sprintf("video.Live(%q, nil): pass the function that opens the connection, such as one that makes an HTTP request with its context and returns the body", key))
+	}
+	return Source{audio.Live(key, open)}
 }
 
 // IsZero reports whether s is the zero Source, which is no video.
