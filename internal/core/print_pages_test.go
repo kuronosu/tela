@@ -125,6 +125,48 @@ func TestPrintAbsoluteInSplitBox(t *testing.T) {
 	})
 }
 
+// A line of an absolute box that a page's end would tear goes to the next page,
+// so its content may go on after its container: at the top of the pages that
+// follow, or of one added for it. In a container that clips, with content in
+// flow, it is cut where the page ends instead.
+func TestPrintAbsolutePastItsBox(t *testing.T) {
+	col := func(classes string) Node {
+		kids := []Child{Class("absolute top-0 w-[100px] " + classes)}
+		for i := range 21 {
+			kids = append(kids, block("28", []string{"bg-[#ff0000]", "bg-[#00ff00]", "bg-[#0000ff]"}[i%3]))
+		}
+		return div(kids...)
+	}
+	const (
+		p1 = "350: 0-28 ff0000, 28-56 00ff00, 252-280 ff0000, 280-300 c0c0c0"
+		p2 = "350: 0-28 00ff00, 28-56 0000ff, 252-280 00ff00, "
+	)
+	after, box := block("120", "bg-[#ff00ff]"), "relative h-[590px] bg-[#c0c0c0]"
+	checkPrintScenes(t, []printScene{
+		{"a page for it", div(div(Class(box), col("right-0"))), [][]string{
+			{p1}, {p2 + "280-290 c0c0c0, 290-300 ffffff"}, {"1: 0-300 ffffff", "350: 0-28 0000ff, 28-300 ffffff"},
+		}},
+		{"over what follows", div(div(Class(box), col("right-0")), after), [][]string{
+			{p1}, {p2 + "280-290 c0c0c0, 290-300 ffffff"}, {"1: 0-120 ff00ff, 120-300 ffffff", "350: 0-28 0000ff, 28-120 ff00ff, 120-300 ffffff"},
+		}},
+		{"under a positioned box", div(div(Class(box), col("right-0")), div(Class("relative"), after)), [][]string{
+			{p1}, {p2 + "280-290 c0c0c0, 290-300 ffffff"}, {"350: 0-120 ff00ff, 120-300 ffffff"},
+		}},
+		{"in a box that clips", div(div(Class("overflow-hidden "+box), col("right-0")), after), [][]string{
+			{p1}, {p2 + "280-290 c0c0c0, 290-300 ffffff"}, {"350: 0-28 0000ff, 28-120 ff00ff, 120-300 ffffff"},
+		}},
+		{"in an item of a row", div(div(Class("flex bg-[#800080]"), div(Class("flex-1"), block("100", "bg-[#008080]")), div(Class("flex-1 "+box), col("right-0"))), after), [][]string{
+			{p1}, {p2 + "280-290 c0c0c0, 290-300 ffffff"}, {"1: 0-120 ff00ff, 120-300 ffffff", "350: 0-28 0000ff, 28-120 ff00ff, 120-300 ffffff"},
+		}},
+		{"in the room below its box", div(div(Class("relative h-[560px] bg-[#c0c0c0]"), col("right-0 h-[560px]")), after), [][]string{
+			{p1}, {"1: 0-260 c0c0c0, 260-300 ffffff", p2 + "280-300 ffffff"}, {"350: 0-28 0000ff, 28-120 ff00ff, 120-300 ffffff"},
+		}},
+		{"cut in a box that clips", div(div(Class("overflow-hidden "+box), block("590"), col("right-0"))), [][]string{
+			{"350: 0-28 ff0000, 252-280 ff0000, 280-300 00ff00"}, {"350: 0-8 00ff00, 8-36 0000ff, 260-288 0000ff, 288-290 c0c0c0, 290-300 ffffff"},
+		}},
+	})
+}
+
 // A forced break in an item of a row ends the page for the row: the boxes
 // around it, and the stretched items beside, fill it.
 func TestPrintForcedBreaksInRow(t *testing.T) {
