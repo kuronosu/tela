@@ -118,7 +118,7 @@ func TestPortalsStackInMountOrder(t *testing.T) {
 func TestPortalIsNoSibling(t *testing.T) {
 	step := func(open bool) func() Node {
 		return func() Node {
-			kids := []Child{Key("list"), Class("space-y-4 divide-y-2 divide-red-500"),
+			kids := []Child{Key("list"), Class("space-y-2 divide-y-2 divide-red-500"),
 				div(Key("a"), Class("h-6")), div(Key("b"), Class("h-6 last:h-10"))}
 			if open {
 				kids = append(kids, Portal(div(Class("h-5"))))
@@ -135,7 +135,7 @@ func TestPortalIsNoSibling(t *testing.T) {
 	for i := range 2 {
 		set(i)
 		tr.Frame()
-		wantRect(t, mustFind(t, tr, "list"), 0, 0, 200, 24+16+40)
+		wantRect(t, mustFind(t, tr, "list"), 0, 0, 200, 24+8+40)
 	}
 	if b := tr.portals[0].box.ld.Layout(); b.Border.Bottom != 0 || b.Size.H != 200 {
 		t.Errorf("the layer of the Portal is %g high with a line of %g, want the window's 200", b.Size.H, b.Border.Bottom)
