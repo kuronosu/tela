@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela/audio"
+	"github.com/kuronosu/tela/internal/audio/device/webaudio/worklet"
 	"github.com/kuronosu/tela/internal/testutil/chromium"
 )
 
@@ -45,7 +46,10 @@ type browser struct {
 	t *testing.T
 }
 
-func launch(t *testing.T) browser {
+// launch opens the player on the page of another computer over http, where
+// browsers have less than on localhost, or on a secure one that has the
+// worklet of package audio.
+func launch(t *testing.T, secure bool) browser {
 	t.Helper()
 	if os.Getenv("TELA_LIVE") != "1" {
 		t.Skip("set TELA_LIVE=1 to run in a Chromium")
@@ -67,23 +71,26 @@ func launch(t *testing.T) browser {
 		}
 		return b
 	}
-	// The page of another computer over http, where browsers have less than on
-	// localhost.
 	p := browser{chromium.Launch(t, chromium.Options{Width: 1280, Height: 800, Flags: []string{"--host-resolver-rules=MAP tela.test 127.0.0.1"}}), t}
 	p.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": tapScript}, nil)
 	site := chromium.Serve(t, map[string][]byte{
 		"app.wasm":     read(out),
 		"wasm_exec.js": read(filepath.Join(strings.TrimSpace(string(root)), "lib", "wasm", "wasm_exec.js")),
+		"worklet.js":   worklet.Script,
 		"inter.ttf":    read(filepath.Join("..", "..", "internal", "assets", "fonts", "inter", "InterVariable.ttf")),
 	}, []byte(`<!doctype html><html lang="en"><title>player</title><style>html,body{margin:0;height:100%}</style><body><script src="/wasm_exec.js"></script><script>
+window.telaWorklet = "/worklet.js"
 window.telaFonts = { files: { Inter: [{ url: "/inter.ttf" }] }, get: path => fetch(path).then(r => r.arrayBuffer()) }
 const go = new Go()
 WebAssembly.instantiateStreaming(fetch("/app.wasm"), go.importObject).then(r => go.run(r.instance))
 </script></body></html>`))
-	p.Open(strings.Replace(site, "127.0.0.1", "tela.test", 1))
-	var secure bool
-	if p.Eval("isSecureContext", &secure); secure {
-		t.Fatal("the page is a secure one")
+	if !secure {
+		site = strings.Replace(site, "127.0.0.1", "tela.test", 1)
+	}
+	p.Open(site)
+	var is bool
+	if p.Eval("isSecureContext", &is); is != secure {
+		t.Fatalf("the page is a secure one: %v", is)
 	}
 	p.Wait(`document.querySelector("#tela-root [aria-label=Play]")`, 30*time.Second)
 	return p
@@ -207,7 +214,12 @@ func (p browser) plays(name string, near, volume float64) {
 // TestLiveBrowser plays in a browser, and checks what its sound graph gives
 // the speakers.
 func TestLiveBrowser(t *testing.T) {
-	p := launch(t)
+	t.Run("http", func(t *testing.T) { playThrough(launch(t, false)) })
+	t.Run("worklet", func(t *testing.T) { playThrough(launch(t, true)) })
+}
+
+func playThrough(p browser) {
+	t := p.t
 	p.press("Play")
 	p.Wait(`tap() && tap().samples[0] !== 0`, 10*time.Second)
 	time.Sleep(time.Second)
@@ -255,7 +267,7 @@ func TestLiveBrowser(t *testing.T) {
 // TestLiveHidden goes from one piece to the next in a tab that nobody sees,
 // which gets no frames.
 func TestLiveHidden(t *testing.T) {
-	p := launch(t)
+	p := launch(t, false)
 	p.press("Play")
 	p.Wait(`tap() && tap().samples[0] !== 0`, 10*time.Second)
 	p.slide("Seek", 0.9)
