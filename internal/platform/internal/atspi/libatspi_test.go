@@ -26,7 +26,7 @@ from gi.repository import Atspi, GLib
 desk = Atspi.get_desktop(0)
 app = [a for a in (desk.get_child_at_index(i) for i in range(desk.get_child_count())) if a and a.get_name() == sys.argv[1]][0]
 frame = app.get_child_at_index(0)
-p, p2, area, plain, slider = (frame.get_child_at_index(i) for i in range(5))
+p, p2, area, plain, slider, table, link = (frame.get_child_at_index(i) for i in range(7))
 G, W = Atspi.TextGranularity, Atspi.CoordType.WINDOW
 for g, o in ((G.LINE, 12), (G.LINE, 20), (G.WORD, 11)):
     r = Atspi.Text.get_string_at_offset(p, o, g)
@@ -43,14 +43,23 @@ print('locale', p.get_object_locale())
 def relations(o):
     return ' '.join('%s:%s' % (r.get_relation_type().value_nick, r.get_target(0).get_name()) for r in o.get_relation_set())
 print('relations', relations(slider))
-slider.get_attributes()  # libatspi keeps them until attributes-changed
+T, C = Atspi.Table, Atspi.TableCell
+cell = T.get_accessible_at(table, 1, 1)
+print('table', T.get_n_rows(table), T.get_n_columns(table), T.get_caption(table).get_name(), T.get_summary(table), table.get_attributes()['rowcount'])
+print('cell', cell.get_name(), *map(int, C.get_position(cell)), *C.get_row_column_span(cell), C.get_table(cell) == table,
+    [h.get_name() for h in C.get_column_header_cells(cell)], [h.get_name() for h in C.get_row_header_cells(cell)])
+print('extents', *map(int, T.get_row_column_extents_at_index(table, 3)), T.get_index_at(table, 1, 1), T.get_selected_rows(table))
+print('link', Atspi.Hyperlink.get_uri(link.get_hyperlink(), 0))
+E = Atspi.EditableText
+print('edit', E.copy_text(area, 0, 2), E.cut_text(area, 0, 1), E.paste_text(area, 1), E.delete_text(area, 1, 2))
+print('valuetext', slider.get_attributes().get('valuetext'))  # libatspi keeps them until attributes-changed
 Atspi.Value.set_current_value(slider, 72.5)
 def cb(e):
     if e.type.startswith('object:text-selection-changed'):
         r = Atspi.Text.get_selection(e.source, 0)
         print('selected', Atspi.Text.get_n_selections(e.source), r.start_offset, r.end_offset, flush=True)
     else:
-        print(e.type, relations(e.source), flush=True)
+        print(e.type, relations(e.source), e.source.get_attributes().get('valuetext'), flush=True)
 l = Atspi.EventListener.new(cb)
 l.register('object:text-selection-changed')
 l.register('object:attributes-changed')
@@ -62,13 +71,17 @@ Atspi.event_main()
 // TestLibatspiText checks what TestBridgeLines and its neighbors do through
 // libatspi, the library Orca uses, with at-spi2-core's own registry.
 func TestLibatspiText(t *testing.T) {
-	py, err := exec.LookPath("python3")
-	if err != nil {
-		t.Log("python3 is not installed: libatspi not checked")
-		return
+	// The first python3 may be one of a version manager, without the
+	// system's modules.
+	py := ""
+	for _, p := range []string{"python3", "/usr/bin/python3"} {
+		if exec.Command(p, "-I", "-c", "import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi").Run() == nil {
+			py = p
+			break
+		}
 	}
-	if out, err := exec.Command(py, "-I", "-c", "import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi").CombinedOutput(); err != nil {
-		t.Logf("python3 has no gi Atspi: libatspi not checked (%s)", strings.TrimSpace(string(out)))
+	if py == "" {
+		t.Log("no python3 with gi Atspi: libatspi not checked")
 		return
 	}
 	addr := realRegistry(t)
@@ -91,6 +104,15 @@ func TestLibatspiText(t *testing.T) {
 	slider.Actions = platform.AccessActionsOf(platform.AccessActionSetNumber)
 	slider.LabelledBy = []platform.AccessID{10}
 	u.Nodes = append(u.Nodes, slider)
+	area := &u.Nodes[slices.IndexFunc(u.Nodes, func(n platform.AccessNode) bool { return n.ID == 9 })]
+	area.Actions = platform.AccessActionsOf(platform.AccessActionCut, platform.AccessActionCopy, platform.AccessActionPaste, platform.AccessActionDelete)
+	table := el(40, "table", "People", 41, 42, 45)
+	table.RowCount = 1000
+	link := el(48, "link", "Home")
+	link.URL = "https://example.com/"
+	u.Nodes[0].Children = append(u.Nodes[0].Children, 40, 48)
+	u.Nodes = append(u.Nodes, table, el(41, "caption", "Everyone"), el(42, "row", "", 43, 44), el(43, "columnheader", "Name"), el(44, "columnheader", "Mail"),
+		el(45, "row", "", 46, 47), el(46, "rowheader", "Ana"), el(47, "cell", "ana@x.co"), link)
 	replaceTree(t, w, u)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -127,20 +149,27 @@ func TestLibatspiText(t *testing.T) {
 	}
 	want := []string{
 		"The quick brown |0|16", "fox jumps|16|25", "brown |10|16", "blank ''|3|3", "extents 0 20 30 20", "offset 16",
-		"run 0 10 400 10.5 en-US", "run 10 19 700 11.3 es-CO", "locale en_US", "relations labelled-by:one two", "ready",
+		"run 0 10 400 10.5 en-US", "run 10 19 700 11.3 es-CO", "locale en_US", "relations labelled-by:one two",
+		"table 2 2 Everyone None 1000", "cell ana@x.co 1 1 1 1 1 1 1 True ['Mail'] ['Ana']", "extents 1 1 1 1 1 0 3 []",
+		"link https://example.com/", "edit True True True True", "valuetext None", "ready",
 	}
 	if got := read("ready"); !slices.Equal(got, want) {
 		t.Errorf("libatspi reads\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	for i, act := range []platform.AccessAction{platform.AccessActionCopy, platform.AccessActionCut, platform.AccessActionPaste, platform.AccessActionDelete} {
+		h.expect(platform.AccessActionEvent{Node: 9, Action: act, HasSelection: true,
+			Selection: [...]platform.AccessSelection{{Anchor: 0, Focus: 2}, {Anchor: 0, Focus: 1}, {Anchor: 1, Focus: 1}, {Anchor: 1, Focus: 2}}[i]})
 	}
 	if d := h.next("the value"); d.e != (platform.AccessActionEvent{Node: 11, Action: platform.AccessActionSetNumber, Number: 72.5}) {
 		t.Errorf("setting the value sent %+v", d.e)
 	}
 	slider.LabelledBy = nil
 	slider.DescribedBy = 7
+	slider.Value = "Loud"
 	w.Update(platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{slider},
 		Selection: platform.AccessTextRange{Anchor: platform.AccessTextPosition{Node: 3, Offset: 4}, Focus: platform.AccessTextPosition{Node: 5, Offset: 5}}})
 	got := read("selected")
-	if !slices.Contains(got, "object:attributes-changed described-by:") || got[len(got)-1] != "selected 1 4 15" {
+	if !slices.Contains(got, "object:attributes-changed described-by: Loud") || got[len(got)-1] != "selected 1 4 15" {
 		t.Errorf("libatspi delivered %q", got)
 	}
 	cmd.Process.Kill()

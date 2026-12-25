@@ -51,6 +51,8 @@ type view struct {
 	// refs holds the reverse of the nodes' relations (relations.go): for
 	// each node named by the relations of exposed nodes, who names it.
 	refs idmap.Map[[]backref]
+	// tables holds where the cells of the tables asked for are (table.go).
+	tables *tableCache
 }
 
 // vnode is an exposed node. It is immutable once its view is published.
@@ -116,7 +118,7 @@ func buildView(t *platform.AccessTree) *view {
 }
 
 func newViewBuilder(t *platform.AccessTree, old *view) *viewBuilder {
-	b := &viewBuilder{v: &view{tree: t}, old: old, isNew: map[platform.AccessID]bool{}}
+	b := &viewBuilder{v: &view{tree: t, tables: &tableCache{}}, old: old, isNew: map[platform.AccessID]bool{}}
 	if old != nil {
 		b.nodes = idmap.NewBuilder(old.nodes)
 		b.refs = idmap.NewBuilder(old.refs)
@@ -233,10 +235,15 @@ func updateView(old *view, t *platform.AccessTree, changed, removed []platform.A
 	// and its ancestors up to the first that does not pass (passes). The
 	// topmost of each such chain is computed again.
 	var tops []platform.AccessID
+	placed := true // every cell of every table is where it was
 	for _, id := range changed {
 		n, in := t.Node(id)
 		if !in {
 			continue
+		}
+		// A node that came or went changes the children of another.
+		if o, was := old.tree.Node(id); was && !(samePlaces(o, n) && slices.Equal(o.Children, n.Children)) {
+			placed = false
 		}
 		if n.Ignored() {
 			b.related = append(b.related, id) // the texts exposed in its place
@@ -268,6 +275,9 @@ func updateView(old *view, t *platform.AccessTree, changed, removed []platform.A
 		depths[id] = d
 	}
 	slices.SortStableFunc(tops, func(a, c platform.AccessID) int { return depths[a] - depths[c] })
+	if placed {
+		b.v.tables = old.tables
+	}
 	root, _ := t.Node(t.Root())
 	b.v.root = old.root
 	for _, id := range tops {

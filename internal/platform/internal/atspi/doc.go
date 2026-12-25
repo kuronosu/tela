@@ -80,9 +80,16 @@
 //     selected ones those of its groups and rows too. Each method asks for
 //     the action of the item or the container that says the same, and for the
 //     item's default action where it has none.
+//   - Table and TableCell: a table, grid or treegrid and its cells (table.go):
+//     positions count what is in the tree, attributes the whole table.
+//   - Hyperlink: a link's URL.
 //
 // There is no Hypertext: a paragraph with a link has a label for each text
-// and the link as children, in order, and no text of its own.
+// and the link as children, in order, and no text of its own. Chromium gives
+// the paragraph a text with U+FFFC in the link's place, but only Orca's web
+// script, which it loads for the browser engines, puts the link's words back;
+// the default one, which reads Tela, drops the character, and the words with
+// it.
 //
 // Roles follow W3C Core-AAM 1.2 (roles.go); a protected field is a
 // password text. A query on a node that is gone answers

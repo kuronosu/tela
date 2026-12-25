@@ -31,9 +31,15 @@ import (
 //   - object:text-changed:delete and insert for a text that changed (the
 //     smallest replaced span), object:text-caret-moved and
 //     object:text-selection-changed for a field's caret and selection;
-//   - object:attributes-changed for the nodes whose relations changed
-//     (relations.go), and object:text-selection-changed for the texts
-//     whose part of the static text selection did;
+//   - object:attributes-changed, before the rest, for the nodes whose
+//     attributes or relations changed (attributes.go, relations.go), and
+//     object:text-selection-changed for the texts whose part of the static
+//     text selection did;
+//   - object:row-reordered on the table of a column header whose sort
+//     changed, column-reordered for a row header's, as Chromium;
+//   - object:selection-changed on the container of the items whose
+//     selected state changed, after the focus: Orca has nothing to add then
+//     about the item that has it;
 //   - object:active-descendant-changed when aria-activedescendant moves;
 //   - object:bounds-changed, only when an AT registered for it (it would
 //     follow every scroll);
@@ -130,7 +136,6 @@ func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, ch viewChanges, full 
 		// children.
 		var walk func(x *vnode)
 		walk = func(x *vnode) {
-			visit(x)
 			ch.touched = append(ch.touched, x.n.ID)
 			for _, id := range x.children {
 				if c := nv.get(id); c != nil {
@@ -140,18 +145,19 @@ func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, ch viewChanges, full 
 		}
 		walk(nv.root)
 		ch.moved = true
-	} else {
-		for _, id := range ch.touched {
-			if x := cur.node(id); x != nil {
-				visit(x)
-			}
-		}
 	}
 	if b.wk.listeners.wants("object:attributeschanged") {
-		for _, id := range nv.relationsChanged(ov, ch) {
-			// Without a name: all of them. libatspi reads the data as a
-			// string.
+		// Before the other events of a node: Orca reads valuetext when the
+		// value changes.
+		for _, id := range nv.attributesChanged(ov, ch) {
+			// Once for a node, without a name: libatspi forgets them all. It
+			// reads the data as a string.
 			b.emit(w.objectPath(nv.get(id)), eventObjectIface, "AttributesChanged", "", 0, 0, dbus.MakeVariant(""))
+		}
+	}
+	for _, id := range ch.touched {
+		if x := cur.node(id); x != nil {
+			visit(x)
 		}
 	}
 	if b.wk.listeners.wants("object:textselectionchanged") {
@@ -159,7 +165,52 @@ func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, ch viewChanges, full 
 			b.emit(w.objectPath(nv.get(id)), eventObjectIface, "TextSelectionChanged", "", 0, 0, noData)
 		}
 	}
+	b.sortEvents(w, ov, nv, ch)
 	b.focusEvents(w, old, cur)
+	b.selectionEvents(w, ov, nv, ch)
+}
+
+// sortEvents reports the tables that are sorted another way, once each.
+func (b *Bridge) sortEvents(w *Window, ov, nv *view, ch viewChanges) {
+	type sorted struct {
+		table  platform.AccessID
+		member string
+	}
+	var sent []sorted
+	for _, id := range ch.touched {
+		o, x := ov.get(id), nv.get(id)
+		if o == nil || x == nil || o.n.Sort == x.n.Sort || !isHeader(x.n.Role) {
+			continue
+		}
+		s := sorted{nv.tableOf(x.n), "RowReordered"}
+		if x.n.Role == "rowheader" {
+			s.member = "ColumnReordered"
+		}
+		if t := nv.get(s.table); t != nil && !slices.Contains(sent, s) {
+			sent = append(sent, s)
+			b.emit(w.objectPath(t), eventObjectIface, s.member, "", 0, 0, noData)
+		}
+	}
+}
+
+// selectionEvents reports the containers with items that are selected now, or
+// not anymore, once each.
+func (b *Bridge) selectionEvents(w *Window, ov, nv *view, ch viewChanges) {
+	var sent []platform.AccessID
+	for _, id := range ch.touched {
+		o, x := ov.get(id), nv.get(id)
+		if o == nil || x == nil || (o.n.Selected == platform.ToggleTrue) == (x.n.Selected == platform.ToggleTrue) {
+			continue
+		}
+		c := nv.get(x.parent)
+		for c != nil && !selectionContainer(c.n) {
+			c = nv.get(c.parent)
+		}
+		if c != nil && !slices.Contains(sent, c.n.ID) {
+			sent = append(sent, c.n.ID)
+			b.emit(w.objectPath(c), eventObjectIface, "SelectionChanged", "", 0, 0, noData)
+		}
+	}
 }
 
 // nodeEvents reports the changes of node o (old) into x (new).

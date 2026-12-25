@@ -99,9 +99,9 @@ var ariaRoles = map[string]uint32{
 
 // atspiRole returns the AT-SPI role of n: the frame for the root, a label
 // for a text, else the role of its ARIA role, with Core-AAM's
-// exceptions: a protected text field is a password text, a button with
-// aria-pressed a toggle button and one that opens a menu a push button
-// menu. An unknown role is ROLE_UNKNOWN.
+// exceptions: a form with a name is a landmark, a protected text field a
+// password text, a button with aria-pressed a toggle button and one that
+// opens a menu a push button menu. An unknown role is ROLE_UNKNOWN.
 func atspiRole(n *platform.AccessNode) uint32 {
 	switch n.Kind {
 	case platform.AccessRoot:
@@ -110,6 +110,10 @@ func atspiRole(n *platform.AccessNode) uint32 {
 		return roleLabel
 	}
 	switch n.Role {
+	case "form":
+		if n.Name != "" {
+			return roleLandmark
+		}
 	case "textbox", "searchbox":
 		if n.Has(platform.AccessProtected) {
 			return rolePasswordText
@@ -297,6 +301,12 @@ func nodeStates(w *snapshot, v *vnode) stateSet {
 	if n.Has(platform.AccessMultiSelectable) {
 		s.set(stateMultiselectable)
 	}
+	if n.Current != "" && n.Current != "false" {
+		s.set(stateActive)
+	}
+	if n.Role == "progressbar" && !n.Range.HasNow {
+		s.set(stateIndeterminate)
+	}
 	switch n.Orientation {
 	case "horizontal":
 		s.set(stateHorizontal)
@@ -332,8 +342,8 @@ func intersects(a, b platform.Rect) bool {
 	return a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H
 }
 
-// nodeAttributes returns the object attributes of n (GetAttributes):
-// what Chromium and Firefox report for the same ARIA data, which Orca
+// nodeAttributes returns the object attributes of n but its place in a table
+// (view.attributes): what Chromium and Firefox report for the same ARIA data, which Orca
 // reads (xml-roles for landmarks, the container-live family for live
 // regions, level, posinset and setsize for items).
 func nodeAttributes(t *platform.AccessTree, n *platform.AccessNode) map[string]string {
@@ -350,12 +360,6 @@ func nodeAttributes(t *platform.AccessTree, n *platform.AccessNode) map[string]s
 	}
 	if n.SetSize > 0 {
 		a["setsize"] = strconv.Itoa(n.SetSize)
-	}
-	if n.RowCount != 0 {
-		a["rowcount"] = strconv.Itoa(n.RowCount)
-	}
-	if n.RowIndex > 0 {
-		a["rowindex"] = strconv.Itoa(n.RowIndex)
 	}
 	if n.Placeholder != "" {
 		a["placeholder-text"] = n.Placeholder

@@ -287,6 +287,15 @@ func (c *call) interfaces() []string {
 	if selectionContainer(n) {
 		out = append(out, ifaceSelection)
 	}
+	if isTable(n) {
+		out = append(out, ifaceTable)
+	}
+	if c.isCell() {
+		out = append(out, ifaceTableCell)
+	}
+	if isLink(n) {
+		out = append(out, ifaceHyperlink)
+	}
 	return out
 }
 
@@ -329,6 +338,12 @@ func (c *call) dispatch(ifc, name string) ([]any, error) {
 			f = c.editableText
 		case ifaceSelection:
 			f = c.selection
+		case ifaceTable:
+			f = c.table
+		case ifaceTableCell:
+			f = c.tableCell
+		case ifaceHyperlink:
+			f = c.hyperlink
 		case ifaceCache:
 			f = c.cache
 		}
@@ -510,6 +525,13 @@ func (c *call) props(ifc string) (map[string]dbus.Variant, error) {
 		}, nil
 	case ifaceSelection:
 		return map[string]dbus.Variant{"NSelectedChildren": mv(int32(len(c.selected())))}, nil
+	case ifaceTable:
+		return c.tableProps(), nil
+	case ifaceTableCell:
+		return c.cellProps(), nil
+	case ifaceHyperlink:
+		// No offsets: the parent has no text that the link is in (doc.go).
+		return map[string]dbus.Variant{"NAnchors": mv(int32(1)), "StartIndex": mv(int32(-1)), "EndIndex": mv(int32(-1))}, nil
 	}
 	return map[string]dbus.Variant{}, nil
 }
@@ -640,7 +662,7 @@ func (c *call) accessible(name string) ([]any, error) {
 		if app {
 			return []any{map[string]string{"toolkit": "Tela"}}, nil
 		}
-		return []any{nodeAttributes(c.s.view.tree, c.v.n)}, nil
+		return []any{c.s.view.attributes(c.v.n)}, nil
 	case "GetApplication":
 		return []any{c.b.appRef()}, nil
 	case "GetInterfaces":
@@ -1119,9 +1141,10 @@ func (c *call) selected() []*vnode {
 
 // selectItem asks for item x to be selected: added to the others where
 // several can be, else in their place. An item without an action of its own
-// for it is clicked, but not the selected one, which that may undo.
+// for it is clicked, but not the selected one, which that may undo, nor one
+// that cannot be selected, such as a menu item, which that would activate.
 func (c *call) selectItem(x *vnode) bool {
-	if x == nil {
+	if x == nil || x.n.Selected == platform.ToggleUnset && x.n.Role != "radio" {
 		return false
 	}
 	if isSelected(x) {
@@ -1224,6 +1247,34 @@ func (c *call) refOrNull(x *vnode) ref {
 		return c.b.nullRef()
 	}
 	return c.b.ref(c.w, x)
+}
+
+// --- org.a11y.atspi.Hyperlink ---
+
+func isLink(n *platform.AccessNode) bool { return n.Kind == platform.AccessElement && n.Role == "link" }
+
+// hyperlink says where a link leads: one anchor, the link itself.
+func (c *call) hyperlink(name string) ([]any, error) {
+	if name == "IsValid" {
+		return []any{true}, nil
+	}
+	i, err := c.int(0)
+	if err != nil {
+		return nil, err
+	}
+	switch name {
+	case "GetObject":
+		if i != 0 {
+			return []any{c.b.nullRef()}, nil
+		}
+		return []any{c.b.ref(c.w, c.v)}, nil
+	case "GetURI":
+		if i != 0 {
+			return []any{""}, nil
+		}
+		return []any{c.v.n.URL}, nil
+	}
+	return nil, unknownMethod(ifaceHyperlink, name)
 }
 
 // --- org.a11y.atspi.Cache ---

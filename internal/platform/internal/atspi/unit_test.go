@@ -34,6 +34,8 @@ func TestRoleMapping(t *testing.T) {
 		{platform.AccessNode{Role: "tab"}, rolePageTab},
 		{platform.AccessNode{Role: "tabpanel"}, roleScrollPane},
 		{platform.AccessNode{Role: "navigation"}, roleLandmark},
+		{platform.AccessNode{Role: "form"}, roleForm},
+		{platform.AccessNode{Role: "form", Name: "Sign in"}, roleLandmark},
 		{platform.AccessNode{Role: "generic"}, roleSection},
 		{platform.AccessNode{Role: "meter"}, roleLevelBar},
 		{platform.AccessNode{Role: "status"}, roleStatusBar},
@@ -58,7 +60,10 @@ func TestRoleMapping(t *testing.T) {
 
 func TestStateMapping(t *testing.T) {
 	tree, _, err := (*platform.AccessTree)(nil).Apply(&platform.AccessUpdate{Root: 1, Focus: 2, Nodes: []platform.AccessNode{
-		{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2, 3, 4, 5}, Bounds: platform.Rect{W: 100, H: 100}},
+		{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2, 3, 4, 5, 6, 7, 8}, Bounds: platform.Rect{W: 100, H: 100}},
+		{ID: 6, Role: "link", Current: "page"},
+		{ID: 7, Role: "progressbar", Current: "false"},
+		{ID: 8, Role: "progressbar", Range: platform.AccessRange{Now: 1, HasNow: true}},
 		{ID: 2, Role: "checkbox", Checked: platform.ToggleMixed, States: platform.AccessFocusable | platform.AccessFocused | platform.AccessRequired | platform.AccessInvalid,
 			Bounds: platform.Rect{X: 1, Y: 1, W: 10, H: 10}},
 		{ID: 3, Role: "button", Pressed: platform.ToggleTrue, Expanded: platform.ToggleFalse, HasPopup: "menu", States: platform.AccessDisabled,
@@ -90,6 +95,9 @@ func TestStateMapping(t *testing.T) {
 		[]int{stateEnabled, stateSensitive, stateExpanded, stateShowing, stateFocused})
 	check(4, []int{stateMultiLine, stateReadOnly, stateSelectableText}, []int{stateEditable, stateSingleLine})
 	check(5, []int{stateSelectable, stateSelected}, nil)
+	check(6, []int{stateActive}, nil)
+	check(7, []int{stateIndeterminate}, []int{stateActive})
+	check(8, nil, []int{stateIndeterminate, stateActive})
 	check(1, []int{stateEnabled, stateShowing, stateResizable}, []int{stateActive})
 	s.active = true
 	check(1, []int{stateActive}, nil)
