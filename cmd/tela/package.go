@@ -31,10 +31,10 @@ const packageUsage = `Usage:
 	             [-codesign-identity ID] [-notary-profile profile]
 	             [-msix-publisher DN] [-appinstaller-url URL] [-cert-file f]
 	             [-cert-password-file f] [-cert-sha1 hash] [-timestamp-url URL]
-	             [-console] [-tags list] [-ldflags flags] [-gcflags flags]
-	             [-trimpath] [-v] [pkg]
-	tela package -web [-static] [-offline[=false]] [-os list] [-arch list]
-	             [-o dir] [-version V] [-icon file] [-name NAME] [pkg]
+	             [-console] [-codecs] [-tags list] [-ldflags flags]
+	             [-gcflags flags] [-trimpath] [-v] [pkg]
+	tela package -web [-static] [-offline[=false]] [-codecs] [-os list]
+	             [-arch list] [-o dir] [-version V] [-icon file] [-name NAME] [pkg]
 
 Builds the program of a package main (default ".") for each target, as tela
 build does, and writes its packages, from any machine, without other tools.
@@ -255,6 +255,7 @@ func parsePackageArgs(args []string) (packageOptions, error) {
 	fs.BoolVar(&o.build.Web, "web", false, "")
 	fs.Var(&o.build.Static, "static", "")
 	fs.Var(&o.build.Offline, "offline", "")
+	fs.BoolVar(&o.build.Codecs, "codecs", false, "")
 	fs.StringVar(&formats, "format", "", "")
 	fs.StringVar(&oses, "os", "", "")
 	fs.StringVar(&arches, "arch", "", "")
@@ -492,7 +493,7 @@ func planPackages(goBin string, opts packageOptions, log io.Writer) ([]packagePl
 				}
 				o.Env = []string{"GOOS=darwin", "GOARCH=arm64"}
 			}
-			bt, err := resolveBuildTarget(goBin, o, "package")
+			bt, err := resolveBuildTarget(goBin, &o, "package")
 			if err != nil {
 				return nil, fmt.Errorf("%s: %v", t, err)
 			}

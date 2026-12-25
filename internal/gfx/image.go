@@ -6,6 +6,8 @@ import (
 	"image/draw"
 	"sync"
 	"sync/atomic"
+
+	"github.com/kuronosu/tela/internal/orient"
 )
 
 // Sampling selects how DrawImage reads source pixels when scaling or
@@ -76,6 +78,32 @@ func NewImage(src image.Image) *Image {
 	}
 	dst := &image.RGBA{Pix: img.pix, Stride: 4 * img.w, Rect: image.Rect(0, 0, img.w, img.h)}
 	draw.Draw(dst, dst.Rect, src, b.Min, draw.Src)
+	return img
+}
+
+// NewTurnedImage is NewImage for a picture that is shown turned by t. It is
+// turned some rows at a time as they are converted, so a photo takes the memory
+// of one image, not of two.
+func NewTurnedImage(src image.Image, t orient.Turn) *Image {
+	if t == (orient.Turn{}) {
+		return NewImage(src)
+	}
+	const rows = 64
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	img := &Image{id: nextImageID.Add(1)}
+	img.w, img.h = t.Size(w, h)
+	img.pix = make([]byte, 4*w*h)
+	switch src.(type) {
+	case *image.YCbCr, *image.Gray, *image.Gray16, *image.CMYK:
+		img.opaque, img.known = true, true
+	}
+	band := image.NewRGBA(image.Rect(0, 0, w, min(rows, h)))
+	for y := 0; y < h; y += rows {
+		n := min(rows, h-y)
+		draw.Draw(band, image.Rect(0, 0, w, n), src, image.Pt(b.Min.X, b.Min.Y+y), draw.Src)
+		t.CopyRows(img.pix, 4*img.w, band.Pix, band.Stride, w, h, 4, y, y+n)
+	}
 	return img
 }
 

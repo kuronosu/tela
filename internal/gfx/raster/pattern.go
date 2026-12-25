@@ -164,6 +164,15 @@ func (s *patternShader) shadeUnit(x, y int, dst []uint8) {
 		return
 	}
 	row := s.pix[4*iy*s.w : 4*(iy+1)*s.w]
+	if s.repX {
+		// A tile, then what is written already, twice as long each time.
+		k := copy(dst, row[4*tile(u, s.w, true):])
+		k += copy(dst[k:min(len(row), len(dst))], row)
+		for k < len(dst) {
+			k += copy(dst[k:], dst[:k])
+		}
+		return
+	}
 	for len(dst) > 0 {
 		k := tile(u, s.w, s.repX)
 		if k >= 0 {
@@ -206,12 +215,31 @@ func (r *Renderer) patternFor(p gfx.ImagePattern) shader {
 	s.ua, s.ub, s.uc = inv.compose(float64(pinv.a*kx), float64(pinv.c*kx), float64(pinv.e*kx))
 	s.va, s.vb, s.vc = inv.compose(float64(pinv.b*ky), float64(pinv.d*ky), float64(pinv.f*ky))
 	if s.ub == 0 && s.va == 0 {
-		s.ua, s.uc = unitMapping(s.ua, s.uc, 0, unitSpan(s.w, s.repX))
-		s.vb, s.vc = unitMapping(s.vb, s.vc, 0, unitSpan(s.h, s.repY))
+		s.ua, s.uc = patternMapping(s.ua, s.uc, s.w, s.repX, nearest)
+		s.vb, s.vc = patternMapping(s.vb, s.vc, s.h, s.repY, nearest)
 		s.unit = s.ua == 1 && s.vb == 1 && s.uc == math.Trunc(s.uc) && s.vc == math.Trunc(s.vc) &&
 			math.Abs(s.uc) < coordMax && math.Abs(s.vc) < coordMax
 	}
 	return s
+}
+
+// nearestMapping is unitMapping for nearest sampling, which takes one pixel
+// of the image for each of the device's at a scale of 1 wherever they lie.
+func nearestMapping(a, c, span float64) (float64, float64) {
+	if !(math.Abs(a-1)*span < 1.0/1024) {
+		return a, c
+	}
+	return 1, math.Floor(c + 0.5 + 1.0/(1<<20)) // as shadeSpan rounds
+}
+
+// patternMapping returns the mapping u = a*X + c of device coordinates to
+// those of a pattern along one axis, of n pixels, or the whole-pixel
+// translation it stands for.
+func patternMapping(a, c float64, n int, repeat, nearest bool) (float64, float64) {
+	if nearest {
+		return nearestMapping(a, c, unitSpan(n, repeat))
+	}
+	return unitMapping(a, c, 0, unitSpan(n, repeat))
 }
 
 // unitSpan returns the source interval over which a pattern's mapping must
@@ -303,7 +331,8 @@ func TileImage(p gfx.ListPattern, m gfx.Affine) (ip gfx.ImagePattern, ok bool) {
 	// that is only translated, exactly), they are taken as they are, as
 	// tiny-skia does: a fractional offset moves the tile by under half a
 	// pixel rather than blurring every edge in it.
-	if d := m.Mul(ip.Transform); d[0] == 1 && d[3] == 1 && d[1] == 0 && d[2] == 0 {
+	// The scale may be a rounding error of the transforms away from 1.
+	if d := m.Mul(ip.Transform); math.Abs(float64(d[0])-1) < 1.0/(1<<20) && math.Abs(float64(d[3])-1) < 1.0/(1<<20) && d[1] == 0 && d[2] == 0 {
 		// A sample that falls on a pixel's edge takes the pixel after it,
 		// as tiny-skia's exact arithmetic does: the tile is moved by a
 		// small bias that the rounding errors of the transforms cannot

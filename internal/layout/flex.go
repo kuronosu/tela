@@ -553,6 +553,11 @@ func (e *Engine) flexBaseSizes(n Node, c *flexConsts, avail availSize, items []f
 
 		crossParent := c.nodeInner.cross(dir)
 		childParent := sizeFromCross(dir, crossParent)
+		if it.st.Padding.hasPercent() {
+			// Of the width in a row too. The other items are measured once
+			// for every width.
+			childParent.w = c.nodeInner.w
+		}
 
 		// Min/max sizes transferred through the aspect ratio limit the
 		// available space (csswg-drafts#10997).

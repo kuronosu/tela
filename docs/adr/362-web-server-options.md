@@ -1,7 +1,7 @@
 # ADR-362: Trusted proxies, the visitor's language, prerendered routes
 
 - **Date:** 2026-12-23
-- **Status:** Proposed, the owner reviews (extends ADR-351, ADR-352, ADR-355)
+- **Status:** Accepted by the owner. Extends ADR-351, ADR-352, ADR-355.
 
 ## Decision
 

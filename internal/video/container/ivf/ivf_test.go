@@ -176,40 +176,6 @@ func TestUnknownCodec(t *testing.T) {
 	}
 }
 
-func TestKey(t *testing.T) {
-	// VP9: frame_marker 10, profile 0, show_existing 0, frame_type 0 = key.
-	if !ivf.IsKey(media.VP9, []byte{0x82, 0x49, 0x83}) {
-		t.Error("a VP9 key frame")
-	}
-	if ivf.IsKey(media.VP9, []byte{0x86}) { // frame_type 1
-		t.Error("a VP9 inter frame")
-	}
-	if ivf.IsKey(media.VP9, []byte{0x88}) { // show_existing_frame
-		t.Error("a VP9 shown frame")
-	}
-	if !ivf.IsKey(media.VP9, []byte{0xb1, 0x00}) { // profile 3, reserved bit, key
-		t.Error("a VP9 profile 3 key frame")
-	}
-	// AV1: a temporal delimiter, then a frame header: show_existing 0,
-	// frame_type 00, show_frame 1.
-	td := []byte{0x12, 0x00}
-	key := append(td, 0x32, 0x01, 0x10)
-	inter := append(td, 0x32, 0x01, 0x30)
-	if !ivf.IsKey(media.AV1, key) || ivf.IsKey(media.AV1, inter) {
-		t.Error("AV1 frame types")
-	}
-	// A still picture: reduced_still_picture_header.
-	still := append(td, 0x0a, 0x01, 0x18, 0x32, 0x01, 0xff)
-	if !ivf.IsKey(media.AV1, still) {
-		t.Error("an AV1 still picture")
-	}
-	for _, c := range []media.Codec{media.VP8, media.VP9, media.AV1, media.Opus} {
-		if ivf.IsKey(c, nil) {
-			t.Errorf("%v: nothing is a key frame", c)
-		}
-	}
-}
-
 // TestFFprobe compares a file made by
 //
 //	ffmpeg -f lavfi -i testsrc=size=64x48:rate=10:duration=2 -c:v libaom-av1 -cpu-used 8 -g 5 -b:v 50k av1.ivf

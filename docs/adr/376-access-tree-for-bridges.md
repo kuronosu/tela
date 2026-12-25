@@ -1,7 +1,7 @@
 # ADR-376: What the accessibility tree gives the bridges
 
 - **Date:** 2026-12-24
-- **Status:** Proposed, the owner reviews. Extends ADR-246 and ADR-277.
+- **Status:** Accepted by the owner. Extends ADR-246 and ADR-277.
 
 ## Decision
 

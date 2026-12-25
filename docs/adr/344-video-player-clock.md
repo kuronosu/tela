@@ -1,7 +1,7 @@
 # ADR-344: The video player's clock
 
 - **Date:** 2026-12-19
-- **Status:** Accepted (written by the main session from the player's implementation; the owner reviews). Details ADR-341's player.
+- **Status:** Accepted by the owner. Details ADR-341's player.
 
 ## Decision
 

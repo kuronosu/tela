@@ -214,7 +214,7 @@ func (tr *Transport) Open() {
 			return
 		}
 		tr.Add(paths)
-	}, desktop.Title("Add music and video"), desktop.Filter("Music and video", "*.mp3", "*.ogg", "*.opus", "*.flac", "*.wav", "*.webm", "*.mkv", "*.mp4", "*.ivf"))
+	}, desktop.Title("Add music and video"), desktop.Filter("Music and video", "*.mp3", "*.ogg", "*.opus", "*.flac", "*.wav", "*.m4a", "*.aac", "*.webm", "*.mkv", "*.mp4", "*.m4v", "*.mov", "*.ivf"))
 	if err != nil {
 		tr.Notice.Set("Could not open the files: " + err.Error() + ". Drop them on the window instead.")
 	}

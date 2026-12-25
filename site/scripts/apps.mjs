@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../public/', import.meta.url));
 const types = {
 	'.html': 'text/html; charset=utf-8',
+	'.js': 'text/javascript; charset=utf-8',
 	'.json': 'application/json',
 	'.png': 'image/png',
 	'.svg': 'image/svg+xml',

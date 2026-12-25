@@ -204,7 +204,7 @@ func runNew(args []string, stdout, stderr io.Writer) int {
 	if !*skipDeps {
 		if err := fetchDeps(dir, stderr); err != nil {
 			fmt.Fprintf(stderr, "tela new: the app was created, but its dependencies were not added: %v\n"+
-				"run these in %s once the problem is fixed:\n\n\tgo get %s@latest\n\tgo mod tidy\n", err, shown, telaModule)
+				"run these in %s once the problem is fixed:\n\n\tgo get %s\n\tgo mod tidy\n", err, shown, telaQuery())
 			return 1
 		}
 	}
@@ -216,7 +216,7 @@ func runNew(args []string, stdout, stderr io.Writer) int {
 	intro := "\ngo to the app and start it with live reload:\n\n"
 	if *skipDeps {
 		intro = "\nadd the dependencies, then start it with live reload:\n\n"
-		steps = append(steps, "go get "+telaModule+"@latest", "go mod tidy")
+		steps = append(steps, "go get "+telaQuery(), "go mod tidy")
 	}
 	if *tmplName == "web" {
 		steps = append(steps, "tela dev -web")
@@ -369,7 +369,7 @@ func fetchDeps(dir string, stderr io.Writer) error {
 		return errors.New("the go command is not in PATH")
 	}
 	for _, args := range [][]string{
-		{"get", telaModule + "@" + telaVersion(debug.ReadBuildInfo())},
+		{"get", telaQuery()},
 		{"mod", "tidy"},
 	} {
 		cmd := exec.Command("go", args...)
@@ -382,6 +382,9 @@ func fetchDeps(dir string, stderr io.Writer) error {
 	}
 	return nil
 }
+
+// telaQuery is the tela module at the version that the app requires, for go get.
+func telaQuery() string { return telaModule + "@" + telaVersion(debug.ReadBuildInfo()) }
 
 // telaVersion is the version of the tela module to require: the one this
 // binary was built from when it is a release or a pseudo-version, "latest"

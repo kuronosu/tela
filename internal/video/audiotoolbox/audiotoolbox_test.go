@@ -214,10 +214,17 @@ func TestSamples(t *testing.T) {
 	}
 }
 
-// A packet that macOS does not take is silence: another converter goes on.
+// A packet that macOS does not take goes to another converter, after the one before it.
+// If that one does not take it either, it is silence, and a third goes on.
 func TestDamaged(t *testing.T) {
+	const bad = 'b'<<24 | 'a'<<16 | 'd'<<8 | 'a'
+	t.Run("once", func(t *testing.T) { testDamaged(t, map[int]int32{4: bad}, 0, 2) })
+	t.Run("twice", func(t *testing.T) { testDamaged(t, map[int]int32{4: bad, 6: bad}, 1, 3) })
+}
+
+func testDamaged(t *testing.T, fail map[int]int32, lost, made int) {
 	track, ps := chirp(t)
-	f := &fake{fail: map[int]int32{4: 'b'<<24 | 'a'<<16 | 'd'<<8 | 'a'}}
+	f := &fake{fail: fail}
 	f.set(t)
 	d, err := aac.New(track)
 	if err != nil {
@@ -231,7 +238,7 @@ func TestDamaged(t *testing.T) {
 		}
 		blocks += len(b)
 	}
-	if blocks != len(ps)-1 || f.made != 2 {
+	if blocks != len(ps)-lost || f.made != made {
 		t.Errorf("%d blocks of %d packets, %d converters", blocks, len(ps), f.made)
 	}
 	d.Close()

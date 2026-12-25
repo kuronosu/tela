@@ -8,14 +8,15 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/orient"
 )
 
 func init() { browserDecode = decodeInBrowser }
 
 // decodeInBrowser decodes an image with createImageBitmap, which every page has,
 // secure or not, and takes its pixels from a canvas some rows at a time, so that
-// the page's thread is not held for more than 2 or 3 ms.
-func decodeInBrowser(data []byte, mime string, w, h int) (img *gfx.Image, err error) {
+// the page's thread is not held for more than 2 or 3 ms. The canvas turns them.
+func decodeInBrowser(data []byte, mime string, w, h int, turn orient.Turn) (img *gfx.Image, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			e, ok := r.(js.Error)
@@ -40,30 +41,61 @@ func decodeInBrowser(data []byte, mime string, w, h int) (img *gfx.Image, err er
 	if bw, bh := bitmap.Get("width").Int(), bitmap.Get("height").Int(); bw != w || bh != h {
 		return nil, fmt.Errorf("the browser decodes %dx%d of %dx%d", bw, bh, w, h)
 	}
-	rows := min(max(150_000/w, 1), h)
-	c := canvas2D(w, rows)
+	tw, th := turn.Size(w, h)
+	rows := min(max(150_000/tw, 1), th)
+	c := canvas2D(tw, rows)
+	c.Set("imageSmoothingEnabled", false)
+	m := canvasTurn(turn, tw, th)
 	// A message comes sooner than a timer, also in a tab that is not shown.
-	turn := g.Get("MessageChannel").New()
+	channel := g.Get("MessageChannel").New()
 	next := make(chan struct{}, 1)
 	on := js.FuncOf(func(js.Value, []js.Value) any { next <- struct{}{}; return nil })
 	defer on.Release()
-	turn.Get("port1").Set("onmessage", on)
-	defer turn.Get("port1").Call("close")
+	channel.Get("port1").Set("onmessage", on)
+	defer channel.Get("port1").Call("close")
 
-	pix, opaque := make([]byte, 4*w*h), true
-	for y := 0; y < h; y += rows {
-		n := min(rows, h-y)
-		c.Call("clearRect", 0, 0, w, rows)
-		c.Call("drawImage", bitmap, 0, y, w, n, 0, 0, w, n)
-		part := pix[4*w*y : 4*w*(y+n)]
-		if js.CopyBytesToGo(part, c.Call("getImageData", 0, 0, w, n).Get("data")) != len(part) {
+	pix, opaque := make([]byte, 4*tw*th), true
+	for y := 0; y < th; y += rows {
+		n := min(rows, th-y)
+		c.Call("setTransform", 1, 0, 0, 1, 0, 0)
+		c.Call("clearRect", 0, 0, tw, rows)
+		// The part of the bitmap that these rows show.
+		at := y
+		if turn.FlipY {
+			at = th - y - n
+		}
+		sx, sy, sw, sh := 0, at, w, n
+		if turn.Swap {
+			sx, sy, sw, sh = at, 0, n, h
+		}
+		c.Call("setTransform", m[0], m[1], m[2], m[3], m[4], m[5]-y)
+		c.Call("drawImage", bitmap, sx, sy, sw, sh, sx, sy, sw, sh)
+		part := pix[4*tw*y : 4*tw*(y+n)]
+		if js.CopyBytesToGo(part, c.Call("getImageData", 0, 0, tw, n).Get("data")) != len(part) {
 			return nil, errors.New("pixels are missing")
 		}
 		opaque = premultiply(part) && opaque
-		turn.Get("port2").Call("postMessage", 0)
+		channel.Get("port2").Call("postMessage", 0)
 		<-next
 	}
-	return gfx.NewImageNoCopy(w, h, pix, opaque), nil
+	return gfx.NewImageNoCopy(tw, th, pix, opaque), nil
+}
+
+// canvasTurn is the matrix of a canvas that turns a picture to one of w x h.
+func canvasTurn(t orient.Turn, w, h int) (m [6]int) {
+	x, y := 1, 1
+	if t.FlipX {
+		x, m[4] = -1, w
+	}
+	if t.FlipY {
+		y, m[5] = -1, h
+	}
+	if t.Swap {
+		m[1], m[2] = y, x
+	} else {
+		m[0], m[3] = x, y
+	}
+	return m
 }
 
 // premultiply does it to pixels, and reports whether they are all opaque.

@@ -578,9 +578,9 @@ func (b *markupBuilder) primitive(el *Element, comp string) *MarkupNode {
 		ID: d.id, Href: d.href, TestID: d.testID, Tab: int(d.tabIndex), HasTab: d.hasTab, AutoFocus: d.autoFocus,
 		Disabled: d.disabled, Inert: d.inert, Draggable: d.draggable}
 	b.of[el] = n
-	n.States = ariaStates(d.aria)
+	n.States = ariaStates(d.aria) | style.StateEnabled
 	if d.disabled {
-		n.States |= style.StateDisabled
+		n.States ^= style.StateDisabled | style.StateEnabled
 	}
 	if d.disabled || !n.Kind.IsTextField() || d.fp != nil && d.fp.readOnly {
 		n.States |= style.StateReadOnly

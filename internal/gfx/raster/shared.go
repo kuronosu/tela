@@ -130,8 +130,9 @@ func MapPattern(p gfx.ImagePattern, m gfx.Affine) (s Pattern, ok bool) {
 	s.UA, s.UB, s.UC = inv.compose(float64(pinv.a*kx), float64(pinv.c*kx), float64(pinv.e*kx))
 	s.VA, s.VB, s.VC = inv.compose(float64(pinv.b*ky), float64(pinv.d*ky), float64(pinv.f*ky))
 	if s.UB == 0 && s.VA == 0 {
-		s.UA, s.UC = unitMapping(s.UA, s.UC, 0, unitSpan(w, p.Repeat.X()))
-		s.VB, s.VC = unitMapping(s.VB, s.VC, 0, unitSpan(h, p.Repeat.Y()))
+		nearest := p.Sampling == gfx.SampleNearest
+		s.UA, s.UC = patternMapping(s.UA, s.UC, w, p.Repeat.X(), nearest)
+		s.VB, s.VC = patternMapping(s.VB, s.VC, h, p.Repeat.Y(), nearest)
 	}
 	return s, true
 }

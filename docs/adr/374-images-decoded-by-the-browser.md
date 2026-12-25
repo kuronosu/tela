@@ -1,7 +1,7 @@
 # ADR-374: Images that the browser decodes
 
 - **Date:** 2026-12-24
-- **Status:** Proposed (the owner approved the work; reviews the behavior). Extends ADR-098 and ADR-350.
+- **Status:** Accepted by the owner. Extends ADR-098 and ADR-350.
 
 ## Decision
 

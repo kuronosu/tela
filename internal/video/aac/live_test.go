@@ -40,7 +40,8 @@ func TestLiveAAC(t *testing.T) {
 	}
 	for name, pkg := range map[string]string{"audio.wasm": "../../../audio", "video.wasm": "../../../video"} {
 		out := filepath.Join(t.TempDir(), name)
-		cmd := exec.Command("go", "test", "-c", "-o", out, pkg)
+		// With Tela's video decoders, for the picture of a page that is not secure.
+		cmd := exec.Command("go", "test", "-c", "-tags=telacodecs", "-o", out, pkg)
 		cmd.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0")
 		if b, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("go test -c: %v\n%s", err, b)

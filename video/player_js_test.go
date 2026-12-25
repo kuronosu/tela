@@ -47,6 +47,21 @@ func TestBrowserH264(t *testing.T) {
 	c.app.ExpectIdle()
 }
 
+// TestBrowserTurned plays a video to be turned with the browser's decoder, by the
+// same test as TestBrowserH264.
+func TestBrowserTurned(t *testing.T) {
+	r, err := http.Get(js.Global().Get("location").Get("origin").String() + "/turned.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := io.ReadAll(r.Body)
+	r.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectTurned(t, b, 350*time.Millisecond)
+}
+
 // TestBrowserAACPlayer plays H.264 with AAC: the picture follows the sound,
 // around the loop and after a seek. It runs by TestLiveAAC of
 // internal/video/aac.

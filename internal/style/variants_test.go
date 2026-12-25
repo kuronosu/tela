@@ -88,6 +88,8 @@ func TestVariantParsing(t *testing.T) {
 		{"group-hover", Condition{Group: StateHover}},
 		{"group-focus-visible", Condition{Group: StateFocusVisible}},
 		{"peer-checked", Condition{Peer: StateChecked}},
+		{"group-enabled", Condition{Group: StateEnabled}},
+		{"peer-enabled", Condition{Peer: StateEnabled}},
 		{"dark", Condition{Dark: true}},
 		{"motion-reduce", Condition{MotionReduce: true}},
 		{"motion-safe", Condition{MotionSafe: true}},

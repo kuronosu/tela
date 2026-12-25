@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela/internal/testutil/chromium"
+	"github.com/kuronosu/tela/internal/webdist"
 )
 
 // The live tests run this package's tests for the browser in a headless
@@ -24,8 +25,31 @@ const free = "--autoplay-policy=no-user-gesture-required"
 
 var testWasm []byte
 
-// run starts a page that runs the tests of a pattern.
-func run(t *testing.T, tests string, flags ...string) *chromium.Page {
+// each runs a test on a page that has the worklet, and on one that does not.
+func each(t *testing.T, f func(t *testing.T, script string)) {
+	t.Run("worklet", func(t *testing.T) { f(t, script) })
+	t.Run("nodes", func(t *testing.T) { f(t, "") })
+}
+
+// script is for a page with the worklet.
+const script = `window.telaWorklet = "/worklet.js"`
+
+// run starts a page with a script that runs the tests of a pattern.
+func run(t *testing.T, script, tests string, flags ...string) *chromium.Page {
+	t.Helper()
+	return open(t, serve(t, "", script, tests), flags...)
+}
+
+func open(t *testing.T, url string, flags ...string) *chromium.Page {
+	t.Helper()
+	p := chromium.Launch(t, chromium.Options{Flags: flags})
+	p.Open(url)
+	return p
+}
+
+// serve returns the address of such a page, with more for its head. It skips a
+// test that is not to open a browser.
+func serve(t *testing.T, head, script, tests string) string {
 	t.Helper()
 	if os.Getenv("TELA_LIVE") != "1" {
 		t.Skip("set TELA_LIVE=1 to run in a Chromium")
@@ -51,14 +75,12 @@ func run(t *testing.T, tests string, flags ...string) *chromium.Page {
 	if err != nil {
 		t.Fatal(err)
 	}
-	index := `<!doctype html><title>test</title><script src="/wasm_exec.js"></script><script>
+	index := `<!doctype html><title>test</title>` + head + `<script src="/wasm_exec.js"></script><script>` + script + `
 const go = new Go(); go.argv = ["test", "-test.v", "-test.run=` + tests + `"]
 go.exit = code => { window.exitCode = code }
 WebAssembly.instantiateStreaming(fetch("/app.wasm"), go.importObject).then(r => go.run(r.instance))
 </script>`
-	p := chromium.Launch(t, chromium.Options{Flags: flags})
-	p.Open(chromium.Serve(t, map[string][]byte{"app.wasm": testWasm, "wasm_exec.js": support}, []byte(index)))
-	return p
+	return chromium.Serve(t, map[string][]byte{"app.wasm": testWasm, "wasm_exec.js": support, "worklet.js": webdist.Site{Audio: true}.ProgramFiles()[0].Data}, []byte(index))
 }
 
 // passed waits for the end of the tests of a page.
@@ -81,34 +103,57 @@ func passed(t *testing.T, p *chromium.Page) {
 var microphone = []string{free, "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"}
 
 func TestLiveContract(t *testing.T) {
-	passed(t, run(t, "TestContract|TestSeams|TestBusy|TestRates|TestGain|TestRest|TestCapture", microphone...))
+	each(t, func(t *testing.T, script string) {
+		passed(t, run(t, script, "TestContract|TestSeams|TestPlace|TestBusy|TestRates|TestGain|TestRest|TestCapture", microphone...))
+	})
 }
 
 // A hidden page goes on.
 func TestLiveHidden(t *testing.T) {
-	p := run(t, "TestHidden", free)
-	p.Wait("window.playing", 20*time.Second)
-	// Another tab in front, and Chromium's own throttling of the timers.
-	p.Call("Emulation.setFocusEmulationEnabled", map[string]any{"enabled": false}, nil)
-	p.Call("Target.createTarget", map[string]any{"url": "about:blank"}, nil)
-	p.Wait("document.hidden", 5*time.Second)
-	passed(t, p)
+	each(t, func(t *testing.T, script string) {
+		p := run(t, script, "TestHidden", free)
+		p.Wait("window.playing", 20*time.Second)
+		// Another tab in front, and Chromium's own throttling of the timers.
+		p.Call("Emulation.setFocusEmulationEnabled", map[string]any{"enabled": false}, nil)
+		p.Call("Target.createTarget", map[string]any{"url": "about:blank"}, nil)
+		p.Wait("document.hidden", 5*time.Second)
+		passed(t, p)
+	})
 }
 
 // With the browser's own policy a page is silent until the user does something
 // in it.
 func TestLiveGesture(t *testing.T) {
-	p := run(t, "TestGesture")
-	// Not p.Wait, whose Eval is a gesture for the browser.
-	for start := time.Now(); !slices.Contains(p.Console(), "waiting"); time.Sleep(20 * time.Millisecond) {
-		if time.Since(start) > 20*time.Second {
-			t.Fatalf("the test does not start: %q", p.Console())
+	each(t, func(t *testing.T, script string) {
+		p := run(t, script, "TestGesture")
+		// Not p.Wait, whose Eval is a gesture for the browser.
+		for start := time.Now(); !slices.Contains(p.Console(), "waiting"); time.Sleep(20 * time.Millisecond) {
+			if time.Since(start) > 20*time.Second {
+				t.Fatalf("the test does not start: %q", p.Console())
+			}
 		}
-	}
-	p.Click(100, 100)
-	passed(t, p)
+		p.Click(100, 100)
+		passed(t, p)
+	})
 }
 
 func TestLiveRefused(t *testing.T) {
-	passed(t, run(t, "TestRefused", "--deny-permission-prompts"))
+	passed(t, run(t, "", "TestRefused", "--deny-permission-prompts"))
+}
+
+// What only a page with the worklet does.
+func TestLiveWorklet(t *testing.T) {
+	passed(t, run(t, script, "TestProcessor|TestHandover|TestLate|TestBroken|TestNoScript|TestOtherScript|TestOldBrowser", microphone...))
+}
+
+// A page over http has no worklets.
+func TestLiveInsecure(t *testing.T) {
+	url := strings.Replace(serve(t, "", script, "TestInsecure"), "127.0.0.1", "tela.test", 1)
+	passed(t, open(t, url, free, "--host-resolver-rules=MAP tela.test 127.0.0.1"))
+}
+
+// A page whose policy refuses the script.
+func TestLivePolicy(t *testing.T) {
+	const policy = `<meta http-equiv="Content-Security-Policy" content="script-src 'unsafe-inline' 'wasm-unsafe-eval' *:*/wasm_exec.js">`
+	passed(t, open(t, serve(t, policy, script, "TestPolicy"), free))
 }

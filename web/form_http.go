@@ -46,6 +46,10 @@ func (h *handler) serveForm(w *clientWriter, r *http.Request, name string) {
 		return
 	}
 
+	if e == nil && !isTokenOf(sent.token, h.formSecret(r)) {
+		e = Errorf(Forbidden, "This was not sent: the page was too old, or the browser keeps no cookies. Send it again.")
+	}
+
 	x := newPageExchange(r)
 	if e == nil {
 		out, err := h.callForm(r, x, d, run, sent.Fields)
@@ -120,7 +124,7 @@ func readForm(w *clientWriter, r *http.Request) (d *decl, sent *sentForm, _ *Err
 	key, ok := strings.CutPrefix(strings.TrimSuffix(string(first), "&"), core.FormKey+"=")
 	key, err := url.QueryUnescape(key)
 	parts := strings.Split(key, ":")
-	if !ok || err != nil || len(parts) != 3 {
+	if !ok || err != nil || len(parts) < 3 || len(parts) > 4 {
 		return nil, nil, Errorf(Invalid, "This is not a form of a page of this server.")
 	}
 	at, err := strconv.Atoi(parts[2])
@@ -128,6 +132,9 @@ func readForm(w *clientWriter, r *http.Request) (d *decl, sent *sentForm, _ *Err
 		return nil, nil, Errorf(Unimplemented, "This server does not take this form; the page may be of another version of it.")
 	}
 	sent = &sentForm{SentForm: core.SentForm{Key: parts[0] + ":" + parts[1], At: at}}
+	if len(parts) == 4 {
+		sent.token = parts[3]
+	}
 	var b []byte
 	if r.ContentLength <= d.maxRequest+int64(len(first)) {
 		b, err = io.ReadAll(http.MaxBytesReader(w.ResponseWriter, body{in, r.Body}, d.maxRequest))

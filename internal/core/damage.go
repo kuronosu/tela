@@ -986,9 +986,16 @@ func (d *damager) moved(u *unit, own, a, b gfx.Rect) bool {
 // shiftExact reports whether a command paints the same pixels moved by a
 // whole number of device pixels when its coordinates move by them (the
 // rasterizer maps device coordinates exactly, but gradients, images and
-// transformed content go through a float inverse).
+// transformed content go through a float inverse). A pattern of whole device
+// pixels is copied, not resampled (raster.TileImage).
 func (d *damager) shiftExact(c gfx.Command) bool {
-	solid := func(p gfx.Paint) bool { _, ok := p.(gfx.Color); return ok }
+	solid := func(p gfx.Paint) bool {
+		if p, ok := p.(gfx.ListPattern); ok {
+			return d.wholePattern(p)
+		}
+		_, ok := p.(gfx.Color)
+		return ok
+	}
 	switch c := c.(type) {
 	case gfx.FillRect:
 		return solid(c.Paint)
@@ -1016,6 +1023,17 @@ func (d *damager) shiftExact(c gfx.Command) bool {
 		return true
 	}
 	return false
+}
+
+// wholePattern reports whether the tiles of p start on device pixels and
+// span whole ones, as the blocks of a background do (bgtiles.go).
+func (d *damager) wholePattern(p gfx.ListPattern) bool {
+	if p.Tile == nil || !d.intTranslation(p.Transform) {
+		return false
+	}
+	w, h := p.Tile.Size()
+	whole := func(v float64) bool { return v >= 1 && math.Abs(v-math.Round(v)) <= v/(1<<21) }
+	return whole(float64(w)*d.scale) && whole(float64(h)*d.scale)
 }
 
 // match marks the matched elements of the two sequences.

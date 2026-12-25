@@ -361,7 +361,7 @@ elsewhere (a transform, scrolled content) also has `bounds`, which is what
 ## tela dev
 
 ```text
-tela dev [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-v] [pkg [args...]]
+tela dev [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-codecs] [-v] [pkg [args...]]
 ```
 
 Runs the app and reloads it every time you save, in the same window and with
@@ -501,7 +501,7 @@ your call.
 ### In the browser
 
 ```bash
-tela dev -web [-addr host:port] [-no-open] [--preview NAME] [--no-state] [-v] [pkg]
+tela dev -web [-addr host:port] [-no-open] [-codecs] [--preview NAME] [--no-state] [-v] [pkg]
 ```
 
 With `-web` the app runs in a page that `tela dev` serves on this machine. A save
@@ -1060,6 +1060,7 @@ declaration does not declare.
 | `-version V` | The app's version (`1.2.3`, `1.2.3-rc.1`), written into the program; default: the module's version |
 | `-icon file` | (build) The icon of a bundle or a Windows program, instead of `icon.svg` or `icon.png` in the package's folder |
 | `-console` | (build) A Windows program keeps the console subsystem instead of the GUI one |
+| `-codecs` | Tela's own decoders of VP8, VP9 and AV1 in the program too, for where the platform has none ([Video](Video#telas-decoders)); `tela dev` and `tela package` take it as well |
 | `-tags list`, `-ldflags f`, `-gcflags f`, `-trimpath` | Passed to `go build`; tela adds `-X` for the version and, for a Windows GUI program, `-H=windowsgui` to `-ldflags` (yours wins for `-H`); no `teladev` tag, no stripping |
 | `-v` | Say where the ID and the name came from, the icon (and, for `run`, where the bundle is) |
 
@@ -1112,6 +1113,7 @@ serves, at its root or in a folder below it: every address in it is relative.
 | `404.html` | The page without a screen: static hosts such as GitHub Pages show it for an address that is no file, which is what a screen inside the app is. On a site without a program, the page of the route `*` |
 | `app.<hash>.wasm` | The program. Its name changes with its content, so a host may send it with `Cache-Control: public, max-age=31536000, immutable`; the other files need `no-cache` |
 | `app.<hash>.wasm.br`, `.gz` | The program compressed, for hosts that send such copies |
+| `tela.<hash>.js` | For an app that plays or records sound: what does it on the browser's sound thread ([more](Audio#in-a-browser)) |
 | `tela.<hash>.ttf`, `.png`, ... | The fonts, which the pages and the program share, and the images that the pages show |
 | `manifest.webmanifest`, `icon.svg`, `icon-192.png`, `icon-512.png` | What a browser needs to install the app; the icons only when the package has one |
 
@@ -1162,6 +1164,11 @@ to your network, such as a phone. Without an `-addr` of the network, a request
 for a host that is not `localhost` is refused, as in `tela dev -web`: a page of
 another site could give a name of its own to your computer and read the app. It
 opens the browser when it runs in a terminal, unless `-no-open`.
+
+**Video** plays with the browser's decoders, which it has on https and on
+localhost. `-codecs` puts Tela's own in the program too (about 0.5 MB
+compressed), for pages without https and browsers without WebCodecs
+([Video](Video#in-a-browser)). The app's server is built without it.
 
 #### Simple pages
 
@@ -1258,8 +1265,8 @@ tela package -os windows -arch amd64,arm64 \
 ```
 
 Builds the program of a package `main` as `tela build` does (the same flags:
-`-id`, `-name`, `-version`, `-icon`, `-console`, `-tags`, `-ldflags`, `-gcflags`,
-`-trimpath`, `-v`) for every `-os` with every `-arch` (default: the `GOOS` and
+`-id`, `-name`, `-version`, `-icon`, `-console`, `-codecs`, `-tags`, `-ldflags`,
+`-gcflags`, `-trimpath`, `-v`) for every `-os` with every `-arch` (default: the `GOOS` and
 `GOARCH` of the environment), then writes its packages into `-o` (default
 `./dist`), named `<name>-<version>-<os>-<arch>.<ext>` as
 [`tela update manifest`](Updates) reads them. `<name>` is the last part of the

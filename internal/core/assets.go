@@ -19,6 +19,7 @@ import (
 	"golang.org/x/image/webp"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/orient"
 )
 
 // Background images (ADR-079).
@@ -377,6 +378,16 @@ func decodeImage(data []byte) (image.Image, error) {
 		return webp.Decode(r)
 	}
 	return nil, errors.New("unknown format; Tela decodes PNG, JPEG, GIF, WebP and SVG")
+}
+
+// decodeUpright is decodeImage for what is shown: turned as the Exif data of a
+// photo says (ADR-423).
+func decodeUpright(data []byte) (*gfx.Image, error) {
+	img, err := decodeImage(data)
+	if err != nil {
+		return nil, err
+	}
+	return gfx.NewTurnedImage(img, orient.OfImage(data)), nil
 }
 
 // describeFS names a file system for error messages: its type, and its

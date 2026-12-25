@@ -245,6 +245,56 @@ func TestWriteFonts(t *testing.T) {
 	}
 }
 
+// The script of the sound is there for a program that has some, under a name
+// with its hash, and the page says it.
+func TestWriteAudio(t *testing.T) {
+	dir := t.TempDir()
+	s := Site{Title: "App", NoFiles: true, Offline: true}
+	scripts := func() []string {
+		return slices.DeleteFunc(names(t, dir), func(n string) bool { return !strings.HasSuffix(n, ".js") || n == WorkerName })
+	}
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	for _, s.Audio = range []bool{false, true, false} {
+		if _, err := s.Write(dir, []byte("program"), ""); err != nil {
+			t.Fatal(err)
+		}
+		got := scripts()
+		if !s.Audio {
+			if len(got) != 0 || strings.Contains(read(PageName), "telaWorklet") {
+				t.Errorf("a site without sound has the script: %v", got)
+			}
+			continue
+		}
+		if len(got) != 1 || !builtFile.MatchString(got[0]) {
+			t.Fatalf("the scripts are %v", got)
+		}
+		for _, page := range []string{PageName, NotFoundName} {
+			if !strings.Contains(read(page), `telaWorklet="`+got[0]+`";`) {
+				t.Errorf("%s does not name the script", page)
+			}
+		}
+		if !strings.Contains(read(WorkerName), got[0]) {
+			t.Error("the worker does not keep the script")
+		}
+		js := read(got[0])
+		if !strings.Contains(js, "registerProcessor('tela-output',class extends AudioWorkletProcessor{") || strings.Contains(js, "//") {
+			t.Errorf("the script is\n%s", js)
+		}
+		t.Logf("%d bytes, %d compressed", len(js), len(Gzip([]byte(js))))
+		w := httptest.NewRecorder()
+		Files(dir).ServeHTTP(w, httptest.NewRequest("GET", "/"+got[0], nil))
+		if h := w.Result().Header; !strings.HasPrefix(h.Get("Content-Type"), "text/javascript") || !strings.Contains(h.Get("Cache-Control"), "immutable") {
+			t.Errorf("%v", h)
+		}
+	}
+}
+
 func TestWriteBrotli(t *testing.T) {
 	brotli, err := exec.LookPath("brotli")
 	if err != nil {

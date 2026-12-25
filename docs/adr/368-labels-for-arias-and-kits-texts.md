@@ -1,7 +1,7 @@
 # ADR-368: Built-in labels for every text aria and kit say
 
 - **Date:** 2026-12-23
-- **Status:** Proposed, the owner reviews. Extends ADR-251.
+- **Status:** Accepted by the owner. Extends ADR-251.
 
 ## Decision
 

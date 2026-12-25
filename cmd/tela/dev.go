@@ -29,8 +29,8 @@ func init() {
 
 const devUsage = `Usage:
 
-	tela dev [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-v] [pkg [args...]]
-	tela dev -web [-addr host:port] [-no-open] [--preview NAME] [--no-state] [-v] [pkg]
+	tela dev [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-codecs] [-v] [pkg [args...]]
+	tela dev -web [-addr host:port] [-no-open] [-codecs] [--preview NAME] [--no-state] [-v] [pkg]
 
 Runs a package's app in a window that never closes, rebuilds it in the
 background when its sources change and swaps the running process for the
@@ -124,6 +124,8 @@ Flags:
 	               every network of this machine (default: localhost and the
 	               first free port from 8080)
 	-no-open       with -web, only print the address
+	-codecs        Tela's own video decoders in the program too (see "tela help
+	               build")
 
 Keys (when standard input is a terminal):
 
@@ -152,6 +154,8 @@ type devOptions struct {
 	Web    bool
 	Addr   string
 	NoOpen bool
+	// Codecs is that of tela build.
+	Codecs bool
 
 	noTerminal bool      // tests: leave standard input alone
 	keys       chan rune // tests of -web: the keys, in place of the terminal's
@@ -175,6 +179,7 @@ func parseDevArgs(args []string) (devOptions, error) {
 	fs.BoolVar(&o.Verbose, "v", false, "")
 	fs.BoolVar(&o.Verbose, "verbose", false, "")
 	fs.BoolVar(&o.Web, "web", false, "")
+	fs.BoolVar(&o.Codecs, "codecs", false, "")
 	registerServe(fs, &o.Addr, &o.NoOpen)
 	var rest []string
 	if i := slices.Index(args, "--"); i >= 0 {

@@ -104,7 +104,7 @@ func registerUnsupported(r *registry) {
 	for _, k := range []string{"float", "clear"} {
 		r.unsupported[k] = flexOrGrid
 	}
-	r.unsupported["table"] = "tables are not supported; build the layout with grid (the kit Table component will be built on it)"
+	r.unsupported["table"] = "tables are not supported; use the kit Table component, or build the layout with grid"
 	r.unsupported["inline-table"] = r.unsupported["table"]
 	r.unsupported["list-item"] = "list items are not supported; use regular nodes"
 	r.unsupported["list"] = "list styling is not supported; use regular nodes"
@@ -112,7 +112,7 @@ func registerUnsupported(r *registry) {
 	r.unsupported["space-x-reverse"] = "space-*-reverse is not supported; use flex-row-reverse or flex-col-reverse"
 	r.unsupported["space-y-reverse"] = r.unsupported["space-x-reverse"]
 	r.unsupported["columns"] = "multi-column layout is not supported; use grid"
-	r.unsupported["hyphens"] = "hyphenation is not supported yet"
+	r.unsupported["hyphens"] = "only hyphens-none, hyphens-manual and hyphens-auto are supported"
 	r.unsupported["indent"] = "text-indent is not supported yet; use padding"
 	r.unsupported["align"] = "only align-baseline, align-top, align-middle, align-bottom, align-text-top and align-text-bottom are supported (on inline-block, inline-flex and inline images in text); use flex alignment (items-center) otherwise"
 	r.unsupported["accent"] = "accent-color is not supported; style the control with classes"

@@ -1,6 +1,9 @@
-// Package videotoolbox decodes H.264 and H.265 with macOS' VideoToolbox, as a driver
-// of package sysdec (ADR-415). Nothing of it is loaded until a track is opened. On
-// other systems the package is all but the calls of macOS (system), for its tests.
+// Package videotoolbox decodes H.264, H.265, VP9 and AV1 with macOS' VideoToolbox, as a
+// driver of package sysdec (ADR-415, ADR-422). macOS has a decoder of VP9 since version
+// 11, that of AV1 is in the hardware of some Macs, and there is none of VP8.
+//
+// Nothing of it is loaded until a track is opened. On other systems the package is all but
+// the calls of macOS (system), for its tests.
 package videotoolbox
 
 import (
@@ -11,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kuronosu/tela/internal/video/head"
 	"github.com/kuronosu/tela/internal/video/media"
 	"github.com/kuronosu/tela/internal/video/nal"
 	"github.com/kuronosu/tela/internal/video/planes"
@@ -22,6 +26,11 @@ type ref uintptr
 
 // system is the calls of macOS. The tests have one that counts what is held.
 type system interface {
+	// register asks for the decoders of VP9 and AV1, which a program has only then. It
+	// reports false for a macOS that is older than that.
+	register() (bool, error)
+	// hardware reports whether this Mac has hardware that decodes a codec.
+	hardware(media.Codec) bool
 	// describe returns the description of a stream, held: of its Box, or of its Sets
 	// if there is none.
 	describe(sysdec.Stream) (ref, error)
@@ -132,7 +141,34 @@ func gone(err error) bool {
 }
 
 func driver(sys system) sysdec.Driver {
-	return sysdec.Driver{Gone: gone, Open: func(s sysdec.Stream) (sysdec.Codec, error) { return open(sys, s) }}
+	register := sync.OnceValues(sys.register)
+	return sysdec.Driver{Gone: gone, Open: func(s sysdec.Stream) (sysdec.Codec, error) {
+		switch s.Codec {
+		case media.H264, media.HEVC:
+			return open(sys, s)
+		case media.VP9, media.AV1:
+			if ok, err := register(); err != nil {
+				return nil, err
+			} else if !ok {
+				return nil, media.ErrPlatform{Why: fmt.Sprintf("this version of macOS has no decoder of %v", s.Codec)}
+			}
+			c, err := open(sys, s)
+			// Whatever the status says, a Mac without the hardware just has none.
+			if err != nil && !sys.hardware(s.Codec) {
+				return nil, none(s.Codec)
+			}
+			return c, err
+		}
+		return nil, noVP8
+	}}
+}
+
+// noVP8 is the error of every Mac.
+var noVP8 = media.ErrPlatform{Why: "macOS has no decoder of VP8"}
+
+// none is the error of a Mac without a decoder that others have.
+func none(c media.Codec) error {
+	return media.ErrPlatform{Why: fmt.Sprintf("this Mac has no decoder of %v", c)}
 }
 
 // inFlight is how many packets macOS may work on when Decode returns: more than one,
@@ -175,10 +211,13 @@ type decoder struct {
 	pool            planes.Pool
 	last            uintptr // the number of the last packet
 	wake            chan struct{}
+	hidden          [][]byte // packets of VP9 that wait for the one that is shown
 
 	mu    sync.Mutex
 	queue []*packet // whose pictures were not returned, in order
 	heard bool      // something came since the start, or since a Reset
+	// owed are the packets that the session took and did not call out for.
+	owed map[uintptr]bool
 }
 
 // packet is one that macOS has, or had.
@@ -200,7 +239,7 @@ var decoders struct {
 }
 
 func open(sys system, s sysdec.Stream) (sysdec.Codec, error) {
-	d := &decoder{sys: sys, file: s, now: s, fresh: true, wake: make(chan struct{}, 1)}
+	d := &decoder{sys: sys, file: s, now: s, fresh: true, wake: make(chan struct{}, 1), owed: map[uintptr]bool{}}
 	decoders.Lock()
 	decoders.last++
 	d.id = decoders.last
@@ -209,8 +248,17 @@ func open(sys system, s sysdec.Stream) (sysdec.Codec, error) {
 	}
 	decoders.all[d.id] = d
 	decoders.Unlock()
-	if len(s.Sets) == 0 {
+	if d.units() && len(s.Sets) == 0 {
 		return d, nil // they are in the packets (avc3, hev1)
+	}
+	if s.Codec == media.AV1 && s.Box == nil {
+		// A session needs the sequence header. The key frame has it, and sysdec makes
+		// another decoder with it.
+		if !sys.hardware(s.Codec) {
+			d.Close()
+			return nil, none(s.Codec)
+		}
+		return d, nil
 	}
 	format, err := sys.describe(s)
 	if err == nil {
@@ -223,6 +271,9 @@ func open(sys system, s sysdec.Stream) (sysdec.Codec, error) {
 	return d, nil
 }
 
+// units reports whether the packets are of NAL units.
+func (d *decoder) units() bool { return d.file.Codec == media.H264 || d.file.Codec == media.HEVC }
+
 // start makes the session of a description, which it takes.
 func (d *decoder) start(format ref) (err error) {
 	d.format = format
@@ -231,26 +282,60 @@ func (d *decoder) start(format ref) (err error) {
 }
 
 // stop ends the session.
+//
+// On Macs with Intel, a frame of VP9 that fails may not be called out for, and then the
+// end of its session waits for ever: one that owes something ends on a goroutine of its
+// own.
 func (d *decoder) stop() {
-	if d.session != 0 {
-		d.sys.invalidate(d.session)
-		d.sys.release(d.session)
-	}
-	if d.format != 0 {
-		d.sys.release(d.format)
-	}
+	d.mu.Lock()
+	owes := len(d.owed) > 0
+	clear(d.owed)
+	d.mu.Unlock()
+	session, format := d.session, d.format
 	d.session, d.format = 0, 0
+	end := func() {
+		if session != 0 {
+			d.sys.invalidate(session)
+			d.sys.release(session)
+		}
+		if format != 0 {
+			d.sys.release(format)
+		}
+	}
+	if owes && d.file.Codec == media.VP9 {
+		go end()
+	} else {
+		end()
+	}
 }
 
-func (d *decoder) Decode(at int64, data []byte) ([]sysdec.Picture, error) {
-	before, err := d.follow(data)
+func (d *decoder) Decode(at int64, data []byte) (before []sysdec.Picture, err error) {
+	if d.units() {
+		before, err = d.follow(data)
+	} else if d.session == 0 {
+		err = errors.New("the packet does not have the parameters")
+	}
 	if err != nil {
 		return before, err
+	}
+	if d.file.Codec == media.VP9 {
+		// macOS wants a frame that is not shown in one superframe with the next that is.
+		if !head.Shown(media.VP9, data) {
+			d.hidden = append(d.hidden, bytes.Clone(data))
+			return nil, nil
+		}
+		if len(d.hidden) > 0 {
+			data = head.Join(append(d.hidden, data)...)
+			if d.hidden = nil; data == nil {
+				return nil, errors.New("a picture of too many frames")
+			}
+		}
 	}
 	d.last++
 	n := d.last
 	d.mu.Lock()
 	d.queue = append(d.queue, &packet{n: n, at: at, params: d.now.Params})
+	d.owed[n] = true
 	d.mu.Unlock()
 	if err := d.sys.decode(d.session, d.format, n, data); err != nil {
 		d.done(n, 0, err)
@@ -363,6 +448,7 @@ func came(id, n uintptr, image ref, code int32) {
 // done keeps what came of a packet, unless a Reset or the end came before.
 func (d *decoder) done(n uintptr, image ref, err error) {
 	d.mu.Lock()
+	delete(d.owed, n)
 	i := slices.IndexFunc(d.queue, func(p *packet) bool { return p.n == n && !p.done })
 	if i >= 0 {
 		if image != 0 {
@@ -471,6 +557,10 @@ func (d *decoder) wait(working int, all bool) error {
 	}
 }
 
+// block is what a coded size may be a multiple of. A picture of VP9 or AV1 larger than its
+// key frame by less has something around it, and any other is of a frame of its own size.
+const block = 16
+
 // copy copies the picture of a packet.
 func (d *decoder) copy(p *packet) (sysdec.Picture, error) {
 	picture := sysdec.Picture{At: p.at}
@@ -481,6 +571,9 @@ func (d *decoder) copy(p *packet) (sysdec.Picture, error) {
 		}
 		m := &picture.Frame
 		m.Width, m.Height = min(p.params.Width, have.width), min(p.params.Height, have.height)
+		if left, top := have.width-p.params.Width, have.height-p.params.Height; !d.units() && (min(left, top) < 0 || max(left, top) >= block) {
+			m.Width, m.Height = have.width, have.height
+		}
 		raw := planes.Raw{Depth: 8, Y: have.planes[0], YStride: have.stride[0], U: have.planes[1], UStride: have.stride[1]}
 		if have.format == video10 || have.format == full10 {
 			raw.Depth = 10
@@ -509,7 +602,7 @@ func corner(p nal.Params, width, height int) (left, top int) {
 // Flush waits as take does, and not in VTDecompressionSessionWaitForAsynchronousFrames,
 // which has no limit.
 func (d *decoder) Flush() ([]sysdec.Picture, error) {
-	d.fresh = true
+	d.fresh, d.hidden = true, nil
 	if d.session == 0 {
 		return nil, nil
 	}
@@ -518,7 +611,7 @@ func (d *decoder) Flush() ([]sysdec.Picture, error) {
 }
 
 func (d *decoder) Reset() error {
-	d.fresh = true
+	d.fresh, d.hidden = true, nil
 	d.mu.Lock()
 	queue := d.queue
 	d.queue, d.heard = nil, false

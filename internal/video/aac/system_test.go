@@ -19,13 +19,15 @@ import (
 type fakeCodec struct {
 	numbers map[string]int
 	bad     map[int]bool // the packets that it fails at
+	once    map[int]bool // those that only the first Codec fails at
 	kept    []float32
 	open    *int
 }
 
 func (c *fakeCodec) Decode(b []byte) ([]float32, error) {
 	n, ok := c.numbers[string(b)]
-	if !ok || c.bad[n] {
+	if !ok || c.bad[n] || c.once[n] {
+		delete(c.once, n)
 		return nil, errors.New("damaged")
 	}
 	out := c.kept
@@ -144,8 +146,8 @@ func TestSystemDamaged(t *testing.T) {
 	if err != nil || len(blocks) != 1 {
 		t.Fatalf("Flush: %d blocks, %v", len(blocks), err)
 	}
-	// The packet before it was in the codec still.
-	if got = append(got, blocks[0].Samples[0]); !slices.Equal(got, []float32{0, 3, 4}) || made != 2 {
+	// The packet before it was in the codec still, and in the one that had both again.
+	if got = append(got, blocks[0].Samples[0]); !slices.Equal(got, []float32{0, 3, 4}) || made != 3 {
 		t.Errorf("the packets %v came, of %d codecs", got, made)
 	}
 	n := 0
@@ -158,6 +160,81 @@ func TestSystemDamaged(t *testing.T) {
 	d.Close()
 	if open != 0 {
 		t.Errorf("%d codecs are open", open)
+	}
+}
+
+// lateCodec is one that keeps the last frames of what it has, and says which packets it
+// had.
+type lateCodec struct {
+	fakeCodec
+	late int
+	had  *[]int
+}
+
+func (c *lateCodec) Decode(b []byte) ([]float32, error) {
+	*c.had = append(*c.had, c.numbers[string(b)])
+	before, err := c.fakeCodec.Decode(b)
+	if err != nil {
+		return nil, err
+	}
+	all := append(before, c.kept...)
+	n := max(len(all)-2*c.late, 0)
+	c.kept = append([]float32(nil), all[n:]...)
+	return all[:n], nil
+}
+
+// A packet that a codec fails at once loses no sound: another has it again, after the
+// one before it.
+func TestSystemAgain(t *testing.T) {
+	defer SetSystem(nil)
+	numbers := map[string]int{"0": 0, "1": 1, "2": 2, "3": 3, "4": 4}
+	at := func(frames int) time.Duration { return time.Duration(frames) * time.Second / 44100 }
+	for _, late := range []int{0, 300, 1024, 1500} {
+		for fail := range 5 {
+			open, once := 0, map[int]bool{fail: true}
+			var had [][]int
+			SetSystem(func(Params) (Codec, error) {
+				open++
+				had = append(had, nil)
+				return &lateCodec{fakeCodec{numbers: numbers, once: once, open: &open}, late, &had[len(had)-1]}, nil
+			})
+			d, err := New(media.Track{Codec: media.AAC, CodecPrivate: []byte{0x12, 0x10}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			next := 0
+			add := func(blocks []Block, err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, b := range blocks {
+					if off := b.At - at(next); off < -time.Microsecond || off > time.Microsecond {
+						t.Fatalf("late %d, failing at %d: a block at %v, want %v", late, fail, b.At, at(next))
+					}
+					for i := 0; i < len(b.Samples); i += 2 {
+						if n := int(b.Samples[i])*frame + int(b.Samples[i+1]); n != next {
+							t.Fatalf("late %d, failing at %d: the frame %d comes for the %d", late, fail, n, next)
+						}
+						next++
+					}
+				}
+			}
+			for i, data := range []string{"0", "1", "2", "3", "4"} {
+				add(d.Decode(media.Packet{PTS: at(i * frame), Data: []byte(data)}))
+			}
+			add(d.Flush())
+			if next != 5*frame {
+				t.Errorf("late %d, failing at %d: %d frames", late, fail, next)
+			}
+			if len(had) != 2 || fail > 0 && (len(had[1]) == 0 || had[1][0] >= fail) {
+				t.Errorf("late %d, failing at %d: the codecs had %v", late, fail, had)
+			}
+			d.Close()
+			if open != 0 {
+				t.Errorf("%d codecs are open", open)
+			}
+		}
 	}
 }
 

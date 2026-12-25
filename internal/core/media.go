@@ -27,7 +27,8 @@ import (
 // (SrcBytes) or a file of any fs.FS (SrcFS). An Icon (style.KindSVG)
 // takes the text of an SVG document (IconSrc). The format is detected by
 // content: PNG, JPEG, GIF (its first frame) and WebP are decoded into a
-// gfx.Image; SVG is parsed into an svg.Doc and stays vector. The images
+// gfx.Image, turned as Exif data says (ADR-423); SVG is parsed into an svg.Doc
+// and stays vector. The images
 // a document refers to are its data: URLs and, for a document read from a
 // file system (SrcPath, SrcFS), the files of that file system relative to
 // its path (ADR-323); a document given as bytes or text resolves only
@@ -267,11 +268,11 @@ func decodeAsset(data []byte, fsys fs.FS, name string) (*imageAsset, error) {
 	if a := decodeLater(data, name); a != nil {
 		return a, nil
 	}
-	img, err := decodeImage(data)
+	img, err := decodeUpright(data)
 	if err != nil {
 		return nil, err
 	}
-	return rasterAsset(gfx.NewImage(img)), nil
+	return rasterAsset(img), nil
 }
 
 // isSVG reports whether data looks like an XML document: after a byte

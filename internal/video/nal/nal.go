@@ -35,6 +35,9 @@ type Params struct {
 	Reorder   int
 	FullRange bool
 	Matrix    media.Matrix
+	// Profile, Level and Tier are those of VP8, VP9 and AV1 (package head), as a vpcC or
+	// an av1C has them. H.264 and H.265 have theirs in the Sets.
+	Profile, Level, Tier int
 }
 
 // Parse reads the CodecPrivate of an H.264 or H.265 track, an avcC or hvcC box. A

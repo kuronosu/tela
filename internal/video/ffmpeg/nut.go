@@ -45,8 +45,9 @@ type nut struct {
 	shift uint
 	last  int64
 
-	// Of a track of sound.
+	// Of a track of sound, and of one of video.
 	rate, channels int
+	width, height  int
 }
 
 // nutCode is what the first byte of a frame stands for.
@@ -329,6 +330,9 @@ func (n *nut) track(f *field) {
 	if n.base >= len(n.bases) || n.shift > 16 {
 		f.bad = true
 		return
+	}
+	if class == 0 {
+		n.width, n.height = int(min(f.v(), 1<<16)), int(min(f.v(), 1<<16))
 	}
 	if class == 1 {
 		num, den := f.v(), f.v()

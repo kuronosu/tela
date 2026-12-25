@@ -1,7 +1,7 @@
 # ADR-359: A smooth zoom: `tela.ScaleFn` and `will-change-transform`
 
 - **Date:** 2026-12-23
-- **Status:** Proposed (the owner asked for a smooth zoom on 2026-12-23; reviews the shape). Refines ADR-061 and ADR-275; amends ADR-028: the framebuffer is not the only raster cache while such a box moves.
+- **Status:** Accepted by the owner. Refines ADR-061 and ADR-275; amends ADR-028: the framebuffer is not the only raster cache while such a box moves.
 
 ## Decision
 

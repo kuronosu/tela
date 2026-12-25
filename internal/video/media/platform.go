@@ -3,13 +3,14 @@ package media
 import (
 	"errors"
 	"fmt"
+	"runtime"
 )
 
 // Platform is the decoders of the platform that the program runs on, such as
 // those of a browser (internal/video/webcodecs, ADR-367) or those of a desktop
-// (sysdec, ADR-415), which decode only what Tela does not. They come before the
-// registered ones, which take over when one of them fails. Its methods may
-// block their goroutine: they are not for the UI thread.
+// (sysdec, ADR-415). They come before the registered ones, which take over when
+// one of them fails (ADR-422). Its methods may block their goroutine: they are
+// not for the UI thread.
 type Platform interface {
 	// Supports returns nil when the platform decodes the track, and else an
 	// ErrPlatform that says why not.
@@ -19,6 +20,10 @@ type Platform interface {
 }
 
 var platform Platform
+
+// inBrowser is whether the program is one for a browser, where the import of
+// Tela's decoders does not put them in (ADR-422).
+var inBrowser = runtime.GOOS == "js"
 
 // SetPlatform gives the decoders of the platform, from an init.
 func SetPlatform(p Platform) {
@@ -58,9 +63,17 @@ func Check(t Track) error {
 	}
 	switch t.Codec {
 	case VP8, VP9, AV1:
-		return ErrNotRegistered{t.Codec}
+		return notRegistered(t.Codec, err)
 	}
 	return err
+}
+
+// notRegistered is the error of a codec of Tela's that the platform does not
+// decode, with err.
+func notRegistered(c Codec, err error) error {
+	var no ErrPlatform
+	errors.As(err, &no)
+	return ErrNotRegistered{Codec: c, Why: no.Why}
 }
 
 // DecoderFor makes the decoder of a track: the platform's, with the registered
@@ -69,8 +82,10 @@ func DecoderFor(t Track) (Decoder, error) {
 	mu.RLock()
 	own, p := registry[t.Codec], platform
 	mu.RUnlock()
+	var err error
 	if p != nil && t.Codec != CodecUnknown {
-		if d, err := p.New(t); err == nil {
+		var d Decoder
+		if d, err = p.New(t); err == nil {
 			if own == nil {
 				return d, nil
 			}
@@ -80,7 +95,7 @@ func DecoderFor(t Track) (Decoder, error) {
 		}
 	}
 	if own == nil {
-		return nil, ErrNotRegistered{t.Codec}
+		return nil, notRegistered(t.Codec, err)
 	}
 	return own(t)
 }

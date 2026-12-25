@@ -108,7 +108,7 @@ func TestUseStreamManyEvents(t *testing.T) {
 	builds, at, got := 0, map[int]int{}, []int(nil)
 	app := telatest.Mount(t, web.WithFakes(tela.C(func() tela.Node {
 		builds++
-		s := web.UseStream(watch, "a", func(n int) { got, at[n] = append(got, n), builds })
+		s := web.UseStream(watch, "a", nil, func(n int) { got, at[n] = append(got, n), builds })
 		return Div(Text(showStream(s)), Button(OnClick(func() {
 			for i := range 101 { // while no frame can run
 				w.events(i)

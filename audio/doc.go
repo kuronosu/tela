@@ -71,9 +71,11 @@
 // and goes up if the machine does not keep up. A player asks for 100 ms, which
 // wakes the computer less.
 //
-// In a browser the sound shares its thread with the app, so it is given ahead:
-// 80 ms to an Output that asks for the lowest latency, and half a second to a
-// player, which a long frame does not cut.
+// In a browser the samples come from the app's own thread, so they are given
+// ahead: 80 ms to an Output that asks for the lowest latency, and half a second
+// to a player, which a long frame does not cut. They play in an AudioWorklet
+// where the browser and the page have it, and in the other nodes of Web Audio
+// elsewhere, where a change of volume is heard 60 ms later and not 10.
 //
 // Pausing and seeking do not wait for what was buffered: it is replaced, and the
 // change is heard 30 to 40 ms later on all of them, plus what the device takes,

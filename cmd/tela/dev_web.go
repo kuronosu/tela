@@ -109,7 +109,8 @@ func devWebMain(goBin string, opts devOptions, stdout, stderr io.Writer) (int, e
 	}
 	temp := buildTempEnv(tmp, target.gotmpdir)
 	b.env = append(b.env, temp...)
-	h := *b // without the page's environment: its target and its experiments
+	h := *b // without the page's environment, its target and its experiments, nor its tags
+	h.goflags = target.hostFlags
 	h.outDir, h.env = filepath.Join(tmp, "server"), slices.Concat(goEnv(), hostPlatform(), temp)
 	siteDir := filepath.Join(tmp, "site")
 	for _, dir := range []string{h.outDir, siteDir} {
@@ -300,7 +301,7 @@ func (d *webDev) withServer(deps []listedPackage) ([]listedPackage, error) {
 		return deps, nil
 	}
 	t := *d.target
-	t.env = hostPlatform()
+	t.env, t.goflags = hostPlatform(), t.hostFlags
 	more, err := listDepPackages(d.goBin, &t)
 	at := map[string]int{}
 	for i, p := range deps {
@@ -519,7 +520,7 @@ func (d *webDev) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	for _, f := range site.FontFiles() {
+	for _, f := range site.ProgramFiles() {
 		if path.Clean("/"+r.URL.Path) == "/"+f.Name {
 			send(f.Type, f.Data)
 			return

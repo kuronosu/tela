@@ -9,18 +9,18 @@
 //	tela lint     [-json] [-tests] [-fix] [packages]
 //	tela check    [--preview NAME] [--size WxH] [--rules LIST] [--disable LIST] [-json] <pkg>
 //	tela verify   [--preview NAME] [--size WxH] [--widths LIST] [--text-scale N] [--lang TAG] [--rules LIST] [--disable LIST] [-json] <pkg>
-//	tela dev      [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-v] [pkg [args...]]
-//	tela dev -web [-addr host:port] [-no-open] [--preview NAME] [--no-state] [-v] [pkg]
+//	tela dev      [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-codecs] [-v] [pkg [args...]]
+//	tela dev -web [-addr host:port] [-no-open] [-codecs] [--preview NAME] [--no-state] [-v] [pkg]
 //	tela devtools [-addr ADDRESS]
 //	tela mcp      [--size WxH] [--scale N] [--dark] [--preview NAME] [-v] [pkg]
 //	tela mcp --attach [-v] [addr]
 //	tela lsp      [-v]
-//	tela build    [-o path] [-id ID] [-name NAME] [-version V] [-icon file] [-console] [-tags list] [-ldflags f] [-gcflags f] [-trimpath] [-v] [pkg]
-//	tela build -web [-static] [-offline] [-server os/arch|none] [-size] [-o path] [-name NAME] [-version V] [-icon file] [build flags] [pkg]
-//	tela run      [-id ID] [-name NAME] [-version V] [-tags list] [-ldflags f] [-gcflags f] [-trimpath] [-v] [pkg [args...]]
+//	tela build    [-o path] [-id ID] [-name NAME] [-version V] [-icon file] [-console] [-codecs] [-tags list] [-ldflags f] [-gcflags f] [-trimpath] [-v] [pkg]
+//	tela build -web [-static] [-offline] [-codecs] [-server os/arch|none] [-size] [-o path] [-name NAME] [-version V] [-icon file] [build flags] [pkg]
+//	tela run      [-id ID] [-name NAME] [-version V] [-codecs] [-tags list] [-ldflags f] [-gcflags f] [-trimpath] [-v] [pkg [args...]]
 //	tela run -web [-addr host:port] [-no-open] [build flags] [pkg]
 //	tela package  [-format list] [-os list] [-arch list] [-o dir] [-version V] [-icon file] [-sign] [-sign-cmd cmd] [build flags] [pkg]
-//	tela package -web [-static] [-offline] [-os list] [-arch list] [-o dir] [-version V] [-icon file] [-name NAME] [pkg]
+//	tela package -web [-static] [-offline] [-codecs] [-os list] [-arch list] [-o dir] [-version V] [-icon file] [-name NAME] [pkg]
 //	tela icons gen -pkg <name> [-o outdir] [flags] <dir>
 //	tela new      [-module path] [-template name] [-skip-deps] <dir>
 //	tela update   keygen|sign|manifest [flags]

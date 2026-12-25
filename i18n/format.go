@@ -85,7 +85,7 @@ type locData struct {
 	numbersOnce sync.Once
 }
 
-var locCache sync.Map // string (as given) -> *locData
+var locCache sync.Map // string (as given, and as the tag writes itself) -> *locData
 
 // forTag returns the data of a locale tag; the tag must be valid.
 func forTag(tag string) (*locData, error) {
@@ -96,7 +96,8 @@ func forTag(tag string) (*locData, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%q is not a BCP 47 language tag (%v); use a tag such as \"en\", \"es-MX\" or \"pt-BR\"", tag, err)
 	}
-	d := newLoc(t)
+	// One for each locale, however its tag is written: Formatters are compared.
+	d, _ := locCache.LoadOrStore(t.String(), newLoc(t))
 	actual, _ := locCache.LoadOrStore(tag, d)
 	return actual.(*locData), nil
 }

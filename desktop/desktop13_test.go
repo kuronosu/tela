@@ -689,6 +689,17 @@ func TestRegistrationInApp(t *testing.T) {
 	if s, _ := desktop.RegistrationStatus(doc); !s.Default {
 		t.Errorf("status after MakeDefault %+v", s)
 	}
+	held := desktop.FileType(".list", "application/x-notes-list", "Notes list")
+	app.HoldAssociation(held, "org.other.Editor")
+	if _, err := desktop.MakeDefault(held, forApp); !errors.Is(err, desktop.ErrAssociationTaken) {
+		t.Errorf("MakeDefault of a held type: %v", err)
+	}
+	if r, err := desktop.MakeDefault(held, forApp, desktop.Replace()); r != desktop.DefaultSet || err != nil {
+		t.Errorf("MakeDefault with Replace = %v, %v", r, err)
+	}
+	if changed, err := desktop.Unregister(held); !changed || err != nil {
+		t.Errorf("Unregister = %v, %v", changed, err)
+	}
 	if changed, err := desktop.Unregister(notes); !changed || err != nil {
 		t.Errorf("Unregister = %v, %v", changed, err)
 	}

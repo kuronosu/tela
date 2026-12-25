@@ -175,6 +175,7 @@ type Tree struct {
 	layoutCS style.ComputedStyle
 	// ringScratch holds the paths painter.ringPath builds (decorate.go).
 	ringScratch [2]gfx.Path
+	bgTiles     []bgTile // blocks of background tiles in use (bgtiles.go)
 	// parser compiles the classes: parserBase (the theme's and the class
 	// aliases') at the text scale textScale (theme.go, env.go).
 	parser     *style.Parser

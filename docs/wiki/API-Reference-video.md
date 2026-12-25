@@ -45,19 +45,35 @@ func Trailer() tela.Node {
 }
 ```
 
-The decoders are not linked unless the app imports them: video/vp8, video/vp9 and video/av1, or video/codecs for the three.
+VP8, VP9, AV1, H.264, HEVC and AAC play with the decoders of the platform, with nothing to import: in a browser its own (see below); on Windows those of the system, with the free "VP9 Video Extensions" and "AV1 Video Extension" of the Microsoft Store, which many PCs already have, "HEVC Video Extensions" for HEVC and, on an N edition, the Media Feature Pack; on Linux the ffmpeg program, 4.4 or later, if it is installed (each video is a process of it, and an app that opens no such file runs none); on macOS VP9, on Apple silicon and many Macs with Intel, AV1 only on a Mac with hardware for it (M3 or later), and not VP8.
+
+Tela has decoders of VP8, VP9 and AV1 of its own, as a fallback for where the platform has none, which a program does not have unless it asks:
+
+```sh
+tela build -codecs
+```
+
+also in tela run, dev and package, which sets the build tag telacodecs; or, on a desktop, the import of video/codecs, or of video/vp8, video/vp9 or video/av1 for one alone:
 
 ```go
 import _ "github.com/kuronosu/tela/video/codecs"
 ```
 
-H.264, HEVC and AAC need no import: they play with the decoders of the system, on Windows, on Linux, on macOS and in a browser. Windows has those of H.264, of 8 bits, and AAC, an N edition with its Media Feature Pack, and that of HEVC with "HEVC Video Extensions" from the Microsoft Store. On Linux the ffmpeg program decodes, 4.4 or later, if it is installed: each video is a process of it, and an app that opens no such file runs none.
+Ask for them when an app must play VP8, VP9 or AV1 on a Linux without ffmpeg or a Windows without the extensions. H.264, HEVC and AAC have none.
 
-A file of a codec that is not imported, or that the system does not decode, sets Err with an error that says what is missing and wraps [`ErrUnsupported`](#variables). A sound that is not decoded is left out, with a dev warning, and the picture plays alone. Of several tracks of a kind, the default one plays, else the first.
+A file of a codec that the program has no decoder for sets Err with an error that says what is missing and wraps [`ErrUnsupported`](#variables). A sound that is not decoded is left out, with a dev warning, and the picture plays alone. Of several tracks of a kind, the default one plays, else the first.
 
 ### In a browser
 
-A program for a browser decodes with the browser's own decoders, through WebCodecs, whatever the app imported: VP8, VP9 and AV1, and H.264 and HEVC in MP4 and Matroska where the browser says that it has them (most have H.264; an open-source Chromium may not). A browser gives them only to a secure page, one from https or localhost. On another, and when the browser's decoder fails, the imported decoders play VP8, VP9 and AV1, and H.264 sets Err with the reason. AAC sound plays there too, and is left out where the browser gives no AudioDecoder. So import them there too, for pages over plain http; they do not reach 1080p in WebAssembly.
+A program for a browser decodes with the browser's own decoders, through WebCodecs, whatever the app imported: VP8, VP9 and AV1, and H.264 and HEVC in MP4 and Matroska where the browser says that it has them (most have H.264; an open-source Chromium may not). A browser gives them only to a secure page, one from https or localhost: on another a video sets Err with the reason. AAC sound plays there too, and is left out where the browser gives no AudioDecoder.
+
+Tela's decoders are in the program only when it is built with
+
+```sh
+tela build -web -codecs
+```
+
+though the app imports them. They then play VP8, VP9 and AV1 where the browser does not, and take over when its decoder fails; they do not reach 1080p in WebAssembly.
 
 The browser's decoders take about 8 to 16 ms of the page's main thread for each 1080p frame when WebGPU draws the app. Without WebGPU the picture is converted and scaled by the CPU rasterizer, which takes about 90 ms for a 1080p frame: show smaller videos there.
 
@@ -83,7 +99,7 @@ video.UseMediaSession(v, video.MediaSession{Title: "Trailer"})
 
 A paused player runs nothing: no goroutine, no timer, no frame, but one that has no picture of its place yet asks for it now and then while the system has no decoder. One that plays decodes up to 200 ms of frames ahead (8 at most, about 25 MB at 1080p) on one goroutine, which the decoders of VP9 and AV1 spread over half of GOMAXPROCS (at most 4 and 8), so that a key frame that takes longer than an interval to decode does not make the next ones late; a timer submits each to the texture when its time comes, with no copy: the planes go to the GPU, or to the CPU rasterizer's conversion. A file that can seek is read twice, by the sound and by the picture.
 
-A 1080p VP9 video at 30 frames a second, in a 1280x720 window, takes about half of one core of a desktop CPU with the GPU renderer, and one and a half with the CPU rasterizer, which converts and scales every frame.
+A 1080p VP9 video at 30 frames a second, in a 1280x720 window, with Tela's decoder, takes about half of one core of a desktop CPU with the GPU renderer, and one and a half with the CPU rasterizer, which converts and scales every frame.
 
 ### tela dev and tests
 
@@ -111,10 +127,10 @@ var (
     // ErrFormat: the data is not a video in a format this package reads
     // (WebM, Matroska, MP4, IVF), or is damaged.
     ErrFormat = media.ErrFormat
-    // ErrUnsupported: the data is a video with a codec or a feature this
-    // package does not have, such as H.264 where the system does not decode it, or
-    // whose decoder the app did not import (video/vp8, video/vp9, video/av1,
-    // or video/codecs for the three).
+    // ErrUnsupported: the data is a video with a codec or a feature that
+    // neither the platform nor the program decodes, such as VP9 on a Linux
+    // without ffmpeg in a program without Tela's decoders (tela build -codecs,
+    // or video/codecs).
     ErrUnsupported = media.ErrUnsupported
     // ErrNotSeekable: a [Stream] of a file that cannot be played without
     // going back, such as an MP4 whose index is at its end.
@@ -214,13 +230,13 @@ type Player struct {
     // video plays at the same pace.
     Muted *tela.Value[bool]
     // VideoWidth and VideoHeight are the size of its picture, in pixels, as
-    // it is meant to be shown: 0 until it is known, and for a file without
-    // video.
+    // it is meant to be shown, turned as the file says: 0 until it is known, and
+    // for a file without video.
     VideoWidth, VideoHeight *tela.Value[int]
     // Tags is what the file says about itself: its title.
     Tags *tela.Value[Tags]
     // Err is why it does not play, nil if nothing failed: the source cannot be
-    // opened, its codec is not supported or not imported. Play tries again.
+    // opened, or nothing decodes its codec. Play tries again.
     Err *tela.Value[error]
     // contains filtered or unexported fields
 }

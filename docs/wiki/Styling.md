@@ -160,7 +160,8 @@ down) and at least two stops from [`tela.Stop`](https://pkg.go.dev/github.com/ku
 [`tela.StopAt`](https://pkg.go.dev/github.com/kuronosu/tela#StopAt) (a percentage of the gradient line). Colors interpolate in Oklab,
 like Tailwind v4.
 
-The same goes for `bg-linear-*` with a direction or an angle, `bg-conic-*` with an angle and `bg-radial`. A gradient you write as CSS text
+The same goes for `bg-linear-*` with a direction or an angle, `bg-radial`, and `bg-conic` with or without an angle, unless `/srgb`
+follows (`bg-linear-to-r/srgb`, `bg-radial/srgb`). A gradient you write as CSS text
 (`bg-[linear-gradient(...)]`, `bg-linear-[to_right,#f00,#00f]`) interpolates in sRGB, as CSS does, unless it says
 `in oklab` (`bg-[linear-gradient(to_right_in_oklab,#f00,#00f)]`). Other color spaces (`in oklch`, `in hsl`) are not supported.
 
@@ -186,7 +187,7 @@ func Hero() tela.Node {
 Paths are relative to the root of the file system (`/img/hero.jpg` and
 `./img/hero.jpg` are the same file). Several `Assets` calls are searched in
 the order they were made. PNG, JPEG, GIF (first frame) and WebP are decoded
-when first used and kept while an element shows them. A missing file paints nothing and is reported in dev mode
+when first used, turned as their Exif data says, and kept while an element shows them. A missing file paints nothing and is reported in dev mode
 with the path and the registered file systems. For an image you already
 decoded, use `Style(tela.BgImage(img))`; the background classes apply to it
 too. Sizes (`bg-cover`, `bg-contain`, `bg-auto`, `bg-[length:96px_auto]`),
@@ -305,11 +306,11 @@ Variants combine (`dark:md:hover:bg-slate-700`); every part must hold.
 
 | Kind | Variants |
 |---|---|
-| State | `hover:` `active:` `focus:` `focus-visible:` `focus-within:` `disabled:` `enabled:` `checked:` (an element whose `AriaChecked` is true, such as a checkbox or switch made with the [`aria`](Aria) hooks; also `group-checked:` and `peer-checked:`) |
+| State | `hover:` `active:` `focus:` `focus-visible:` `focus-within:` `disabled:` `enabled:` `checked:` (an element whose `AriaChecked` is true, such as a checkbox or switch made with the [`aria`](Aria) hooks) |
 | ARIA | `aria-busy:` `aria-checked:` `aria-disabled:` `aria-expanded:` `aria-hidden:` `aria-invalid:` `aria-pressed:` `aria-readonly:` `aria-required:` `aria-selected:`: they match when the element's `AriaBusy(true)`, `AriaChecked(true)`... prop is set (Tailwind's `[aria-x="true"]`), not an implicit state; `aria-[checked=true]:` is `aria-checked:`; `aria-[sort=ascending]:`, `aria-[sort=descending]:`, `aria-[sort=other]:` and `aria-[sort=none]:` match `AriaSort`; `aria-[current=page]:` (also `step`, `location`, `date`, `time`, `true`) matches `AriaCurrent`; other arbitrary selectors such as `aria-[sort=sideways]:` are not supported |
 | Structure | `first:` `last:` `only:` `odd:` `even:`: the element's place among its own siblings, as in CSS. If you wrap each item in a `Div` only to give it a key, the item is the first and last child of its wrapper: key the item itself with `Key(...)` or `tela.WithKey` (which adds no element), or put the variant on the wrapper |
 | Text fields | `read-only:` `placeholder-shown:` `invalid:` `placeholder:` (style the placeholder text) `selection:` (style the selected text) |
-| Ancestors and siblings | `group-hover:` and the other state variants but `enabled:` after `group-`, on a descendant of an element with the class `group`; `peer-*` for the following siblings of an element with the class `peer` (named groups and peers are not supported) |
+| Ancestors and siblings | `group-hover:` and the other state variants after `group-` (`group-checked:`, `group-enabled:`), on a descendant of an element with the class `group`; `peer-*` for the following siblings of an element with the class `peer` (named groups and peers are not supported) |
 | Environment | `dark:` `motion-reduce:` `motion-safe:` `contrast-more:` (the system asks for high contrast; see [below](#high-contrast-and-the-text-scale)), `pointer-coarse:` `pointer-fine:` `any-pointer-coarse:` `any-pointer-fine:` (a finger or a mouse; see [below](#fingers-and-mice)), `print:` (laid out on pages by `tela.ExportPDF` or `desktop.Print`: see [Printing and PDF](Windows-and-Desktop#printing-and-pdf)) and the breakpoints `sm:` `md:` `lg:` `xl:` `2xl:` (window width at least), `max-sm:` … `max-2xl:` (window width below the breakpoint), `min-[600px]:` and `max-[40rem]:` (px, rem or em); they stack: `md:max-xl:flex-row` applies from 768 to 1279 px |
 | Entrance | `starting:`: the style an element that appears starts from (see [Animation](Animation)) |
 | Direction | `rtl:` `ltr:`: the element's direction, set with [`Dir`](https://pkg.go.dev/github.com/kuronosu/tela/h#Dir) on it or an ancestor (see [Right to left](#right-to-left)) |

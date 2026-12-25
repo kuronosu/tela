@@ -222,7 +222,7 @@ func TestBuildServer(t *testing.T) {
 	dir := bundleModule(t, map[string]string{"served/app.go": servedApp["app.go"], "served/server.go": servedApp["server.go"]})
 	t.Chdir(dir)
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"build", "-web", "-server", runtime.GOOS + "/" + runtime.GOARCH, "-o", serverName, "./served"}, &stdout, &stderr); code != 0 {
+	if code := run([]string{"build", "-web", "-codecs", "-server", runtime.GOOS + "/" + runtime.GOARCH, "-o", serverName, "./served"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("code %d\n%s", code, stderr.String())
 	}
 	if !strings.Contains(stderr.String(), serverName+" -addr :8080") {
@@ -232,8 +232,8 @@ func TestBuildServer(t *testing.T) {
 		t.Errorf("the package's folder has %v", entries)
 	}
 
-	if b, err := os.ReadFile(serverName); err != nil || bytes.Contains(b, simdBuild) {
-		t.Errorf("the server is built with the page's experiments (%v)", err)
+	if b, err := os.ReadFile(serverName); err != nil || bytes.Contains(b, simdBuild) || bytes.Contains(b, codecsBuild) {
+		t.Errorf("the server is built with the page's experiments or tags (%v)", err)
 	}
 
 	s, err := startServer(filepath.Join(dir, serverName), dir, io.Discard) // which has no site of its own
@@ -284,6 +284,9 @@ func TestBuildServer(t *testing.T) {
 		res, body := get("/"+program, "Accept-Encoding", enc)
 		if enc == "identity" && strings.Contains(body, string(simdBuild)) != (simdEnv(runtime.Version(), "") != nil) {
 			t.Errorf("vector instructions in the page's program: %v", strings.Contains(body, string(simdBuild)))
+		}
+		if enc == "identity" && !strings.Contains(body, string(codecsBuild)) {
+			t.Error("-codecs does not reach the page's program")
 		}
 		if res.StatusCode != 200 || res.Header.Get("Content-Type") != "application/wasm" || enc == "identity" && !strings.HasPrefix(body, "\x00asm") || enc == "gzip" && !strings.HasPrefix(body, "\x1f\x8b") {
 			t.Errorf("%s as %s: %d %v", program, enc, res.StatusCode, res.Header)

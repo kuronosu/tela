@@ -12,20 +12,19 @@ import (
 	"github.com/kuronosu/tela/internal/audio/pcm"
 )
 
-// input captures a microphone with a ScriptProcessorNode. An AudioWorklet
-// would keep what comes during a frame of the app that is longer than its
-// buffer, which this loses and counts; but its script has to come from an
-// address that the page's Content-Security-Policy allows, and web.Handler's
-// allows only the site's own files.
+// input captures a microphone with a processor of the worklet, whose messages
+// wait for a page that is late, or with a ScriptProcessorNode where there is no
+// worklet. That one loses, and counts, what comes during a frame of the app that
+// is longer than its buffer.
 type input struct {
 	g      *graph
 	cfg    device.Config
 	format pcm.Format
-	size   int      // the frames of an event
 	tracks js.Value // the MediaStream
 	source js.Value
-	proc   js.Value
-	got    js.Func
+	got    js.Func // an event of the ScriptProcessorNode
+	sent   js.Func // a message of the processor
+	failed js.Func // the processor's error
 	gone   js.Func
 
 	ctl    sync.Mutex
@@ -37,6 +36,9 @@ type input struct {
 	wake chan struct{}
 
 	mu      sync.Mutex
+	node    js.Value // what captures while it runs
+	worklet bool     // it is an AudioWorkletNode
+	size    int      // the frames of an event or a message
 	running bool
 	known   bool
 	queue   [][]float32
@@ -46,11 +48,25 @@ type input struct {
 	stats   device.Stats
 }
 
-// queued is how many events may wait for Process.
-const queued = 32
+// queued is how many frames may wait for Process.
+const queued = 32 * 4096
 
-// eventSize is the frames of an event: a power of two that the browser takes.
-// Without a latency asked for it is what a page of an app keeps up with.
+// workletReady is how long an input waits for the worklet: its first use may
+// be the first of the page's sound.
+const workletReady = time.Second
+
+// messageSize is the frames of a message of the worklet: without a latency
+// asked for, few enough that the messages cost the page nothing.
+func messageSize(f pcm.Format, latency time.Duration) int {
+	if latency <= 0 {
+		latency = 20 * time.Millisecond
+	}
+	return int(f.Frames(min(max(latency, 5*time.Millisecond), 500*time.Millisecond)))
+}
+
+// eventSize is the frames of an event of a ScriptProcessorNode: a power of two
+// that the browser takes. Without a latency asked for it is what a page of an app
+// keeps up with.
 func eventSize(f pcm.Format, latency time.Duration) int {
 	want := int64(4096)
 	if latency > 0 {
@@ -112,15 +128,21 @@ func (d *Driver) OpenInput(cfg device.Config) (device.Stream, error) {
 		return nil, refusal(a.v, cfg.Device)
 	}
 	d.findMicrophones() // they have names now
-	s := &input{g: g, cfg: cfg, format: f, size: eventSize(f, cfg.Latency), tracks: a.v, wake: make(chan struct{}, 1), clock: device.NewClock(f.Rate)}
+	s := &input{g: g, cfg: cfg, format: f, tracks: a.v, wake: make(chan struct{}, 1), clock: device.NewClock(f.Rate)}
 	if err := try(func() {
 		s.source = g.ctx.Call("createMediaStreamSource", a.v)
-		s.proc = g.ctx.Call("createScriptProcessor", s.size, f.Channels, 1)
 	}); err != nil {
 		s.release()
 		return nil, fmt.Errorf("%w: this browser does not capture at %d Hz: %w", pcm.ErrUnsupported, f.Rate, err)
 	}
-	s.got = js.FuncOf(func(_ js.Value, args []js.Value) any { s.captured(args[0]); return nil })
+	select {
+	case <-g.loaded:
+	case <-time.After(workletReady):
+	}
+	s.pick()
+	s.got = js.FuncOf(func(_ js.Value, args []js.Value) any { s.event(args[0]); return nil })
+	s.sent = js.FuncOf(func(_ js.Value, args []js.Value) any { s.message(args[0].Get("data")); return nil })
+	s.failed = js.FuncOf(func(js.Value, []js.Value) any { go s.lose(); return nil })
 	s.gone = js.FuncOf(func(js.Value, []js.Value) any {
 		go s.fail(fmt.Errorf("%w: the microphone went away, or the user took back the permission", device.ErrNoDevice))
 		return nil
@@ -183,11 +205,76 @@ func (d *Driver) findMicrophones() {
 	})
 }
 
-// captured takes the samples of an event.
-func (s *input) captured(e js.Value) {
+// pick chooses between the worklet and a ScriptProcessorNode.
+func (s *input) pick() {
+	worklet := s.g.hasWorklet()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.worklet, s.size = worklet, eventSize(s.format, s.cfg.Latency)
+	if worklet {
+		s.size = messageSize(s.format, s.cfg.Latency)
+	}
+}
+
+// connect captures from now on. ctl is held.
+func (s *input) connect() {
+	s.pick()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.worklet {
+		s.node = s.g.processor("tela-input", map[string]any{"channelCount": s.format.Channels, "channelCountMode": "explicit",
+			"processorOptions": map[string]any{"frames": s.size, "channels": s.format.Channels}}, s.sent, s.failed)
+		if s.node.IsUndefined() {
+			s.worklet, s.size = false, eventSize(s.format, s.cfg.Latency)
+		}
+	}
+	if !s.worklet {
+		s.node = s.g.ctx.Call("createScriptProcessor", s.size, s.format.Channels, 1)
+		s.node.Set("onaudioprocess", s.got)
+	}
+	s.source.Call("connect", s.node)
+	s.node.Call("connect", s.g.ctx.Get("destination")) // silence: else it does not run
+}
+
+// disconnect ends what connect began. ctl is held.
+func (s *input) disconnect() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.source.Call("disconnect")
+	if s.worklet {
+		end(s.node)
+	} else {
+		s.node.Set("onaudioprocess", nil)
+		s.node.Call("disconnect")
+	}
+}
+
+// lose goes on with a ScriptProcessorNode after an error of the processor.
+func (s *input) lose() {
+	s.g.broken()
+	s.ctl.Lock()
+	defer s.ctl.Unlock()
+	if s.stop == nil {
+		return
+	}
+	s.disconnect()
+	s.connect()
+}
+
+// message takes the samples of a message of the processor.
+func (s *input) message(buffer js.Value) {
+	samples := make([]float32, buffer.Get("byteLength").Int()/4)
+	js.CopyBytesToGo(unsafe.Slice((*byte)(unsafe.Pointer(&samples[0])), len(samples)*4), global.Get("Uint8Array").New(buffer))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.captured(samples)
+}
+
+// event takes the samples of an event of a ScriptProcessorNode.
+func (s *input) event(e js.Value) {
 	b := e.Get("inputBuffer")
 	at := e.Get("playbackTime").Float()
-	n, ch := s.size, s.format.Channels
+	n, ch := b.Get("length").Int(), s.format.Channels
 	samples := make([]float32, n*ch)
 	one := make([]float32, n)
 	raw := unsafe.Slice((*byte)(unsafe.Pointer(&one[0])), n*4)
@@ -200,15 +287,22 @@ func (s *input) captured(e js.Value) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.running {
-		return
-	}
 	size := float64(n) / float64(s.format.Rate)
-	if s.due > 0 && at > s.due+size/2 || len(s.queue) >= queued {
+	if s.running && s.due > 0 && at > s.due+size/2 {
 		s.stats.Underruns++ // the page was late for some, which are lost
 	}
 	s.due = at + size
-	if len(s.queue) >= queued {
+	s.captured(samples)
+}
+
+// captured gives samples to the worker. mu is held.
+func (s *input) captured(samples []float32) {
+	if !s.running {
+		return
+	}
+	n := len(samples) / s.format.Channels
+	if len(s.queue)*n >= queued { // they are all of a size
+		s.stats.Underruns++
 		return
 	}
 	s.queue = append(s.queue, samples)
@@ -285,9 +379,7 @@ func (s *input) Start() error {
 	s.mu.Unlock()
 	s.stop, s.done = make(chan struct{}), make(chan struct{})
 	go s.work(s.stop, s.done)
-	s.proc.Set("onaudioprocess", s.got)
-	s.source.Call("connect", s.proc)
-	s.proc.Call("connect", s.g.ctx.Get("destination")) // silence: else it does not run
+	s.connect()
 	s.g.join(s)
 	return nil
 }
@@ -308,9 +400,7 @@ func (s *input) halt() {
 	if s.stop == nil {
 		return
 	}
-	s.proc.Set("onaudioprocess", nil)
-	s.source.Call("disconnect")
-	s.proc.Call("disconnect")
+	s.disconnect()
 	s.mu.Lock()
 	s.running = false
 	s.clock.Hold(time.Now())
@@ -344,7 +434,14 @@ func (s *input) Position() (int64, time.Time, bool) {
 }
 
 // Latency implements device.Stream.
-func (s *input) Latency() time.Duration { return 2 * s.format.Duration(int64(s.size)) }
+func (s *input) Latency() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.worklet {
+		return s.format.Duration(int64(s.size) + s.g.burst)
+	}
+	return 2 * s.format.Duration(int64(s.size)) // one is filled while the other is read
+}
 
 // Stats implements device.Stream.
 func (s *input) Stats() device.Stats {
@@ -388,6 +485,8 @@ func (s *input) Close() error {
 	s.track().Call("removeEventListener", "ended", s.gone)
 	s.release()
 	s.got.Release()
+	s.sent.Release()
+	s.failed.Release()
 	s.gone.Release()
 	s.g.d.forget(s)
 	return nil

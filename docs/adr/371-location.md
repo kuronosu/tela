@@ -1,7 +1,7 @@
 # ADR-371: The device's location
 
 - **Date:** 2026-12-23
-- **Status:** Proposed, the owner reviews
+- **Status:** Accepted by the owner.
 
 ## Decision
 

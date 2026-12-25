@@ -28,6 +28,11 @@ func TestGradientInterpolationSpace(t *testing.T) {
 		{"bg-radial from-red-500 to-blue-500", ok, 180, CornerNone},
 		{"bg-conic from-red-500 to-blue-500", ok, 180, CornerNone},
 		{"bg-linear-to-r/srgb from-red-500 to-blue-500", sr, 90, CornerNone},
+		{"bg-radial/srgb from-red-500 to-blue-500", sr, 180, CornerNone},
+		{"bg-radial/oklab from-red-500 to-blue-500", ok, 180, CornerNone},
+		{"bg-conic/srgb from-red-500 to-blue-500", sr, 180, CornerNone},
+		{"bg-conic/oklab from-red-500 to-blue-500", ok, 180, CornerNone},
+		{"bg-conic-180/srgb from-red-500 to-blue-500", sr, 180, CornerNone},
 		{"bg-linear-to-r/oklab from-red-500 to-blue-500", ok, 90, CornerNone},
 
 		// Arbitrary utilities: CSS's default, sRGB (what Tailwind emits).
@@ -128,6 +133,10 @@ func TestGradientInterpolationErrors(t *testing.T) {
 		{"bg-linear-[in_oklab_nonsense,#f00,#00f]", false, "nonsense"},
 		{"bg-linear-[to_right_in_oklab,#f00,#00f]/srgb", false, "contradicts"},
 		{"mask-[linear-gradient(in_oklch,black,transparent)]", true, "oklch"},
+		{"bg-radial/oklch", true, "/srgb"},
+		{"bg-conic/longer", true, "/srgb"},
+		{"bg-conic/nowhere", false, "/nowhere"},
+		{"bg-radial/", false, "/srgb"},
 	}
 	for _, tt := range tests {
 		c := Compile(tt.class)
@@ -150,5 +159,24 @@ func TestGradientInterpolationErrors(t *testing.T) {
 		if !strings.Contains(reason, tt.mention) {
 			t.Errorf("%q: reason %q does not mention %q", tt.class, reason, tt.mention)
 		}
+	}
+}
+
+// A modifier right after the name of a class is for the gradients alone.
+func TestBareModifier(t *testing.T) {
+	seen := map[string]bool{}
+	for _, u := range reg.order {
+		if u.bareMod {
+			seen[u.root] = true
+			continue
+		}
+		for _, mod := range []string{"/50", "/srgb", "/oklab", "/[50%]", "/none", "/"} {
+			if c := Compile(u.root + mod); c.Err == nil {
+				t.Errorf("%s%s is a class", u.root, mod)
+			}
+		}
+	}
+	if len(seen) != 2 || !seen["bg-radial"] || !seen["bg-conic"] {
+		t.Errorf("classes that take one: %v", seen)
 	}
 }

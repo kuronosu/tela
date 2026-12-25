@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/style"
 )
 
 // Inline boxes and atomic inlines (inline.go, structure.go): box
@@ -306,6 +307,53 @@ func TestFieldLines(t *testing.T) {
 	for key, want := range map[string]float32{"lone": 36, "text": 84} {
 		if h := keyed(tr, key).box.ld.Layout().Size.H; h != want {
 			t.Errorf("%s: %g high, want %g", key, h, want)
+		}
+	}
+}
+
+// TestInlinePercent checks that percentages of the boxes in a paragraph refer
+// to its width, whatever its text takes of it, in its height too. The numbers
+// are Chromium 159's.
+func TestInlinePercent(t *testing.T) {
+	box := Key("box")
+	ab := func(c Child) []Child { return []Child{Text("a "), c, Text(" b")} }
+	padded := func() []Child { return ab(span(box, Class("inline-block py-[10%] pl-[10%]"), Text("abc"))) }
+	square := image.NewRGBA(image.Rect(0, 0, 24, 24))
+	for _, c := range []struct {
+		name, in, class string // the parent's classes and the paragraph's
+		content         []Child
+		w, h            float32 // the paragraph's
+		box             [4]float32
+	}{
+		{"inline-block", "", "", []Child{span(box, Class("inline-block ml-[10%] pl-[10%]"), Text("abc")), span(Class("inline-block"), Text("next"))}, 400, 24, [4]float32{40, 0, 67.67, 24}},
+		{"margin at the end", "", "", ab(span(box, Class("inline-block mr-[10%]"), Text("abc"))), 400, 24, [4]float32{13.36, 0, 27.67, 24}},
+		{"padding above and below", "", "", ab(span(box, Class("inline-block py-[10%]"), Text("abc"))), 400, 104, [4]float32{13.36, 0, 27.67, 104}},
+		{"margin above and below", "", "", ab(button(box, Class("my-[10%]"), Text("OK"))), 400, 104, [4]float32{13.36, 40, 22.89, 24}},
+		{"input", "", "", ab(input(box, Class("mr-[10%] pl-[10%]"))), 400, 24, [4]float32{13.36, 0, 288, 24}},
+		{"textarea", "", "", ab(Primitive(style.KindTextarea, box, Class("w-[30%] p-[5%]"))), 400, 94, [4]float32{13.36, 0, 120, 88}},
+		{"button", "", "", ab(button(box, Class("w-full px-[10%]"), Text("OK"))), 400, 72, [4]float32{0, 24, 400, 24}},
+		{"image", "", "", ab(img(box, Class("inline-block w-[100px] m-[5%]"), Src(square))), 400, 140, [4]float32{33.36, 20, 100, 100}},
+		{"inline-flex", "", "", ab(span(box, Class("inline-flex min-w-[40%] pl-[10%]"), Text("abc"))), 400, 24, [4]float32{13.36, 0, 160, 24}},
+		{"inline-grid", "", "", ab(span(box, Class("inline-grid max-w-[20%] p-[5%]"), Text("one two"))), 400, 88, [4]float32{13.36, 0, 80, 88}},
+		{"lines", "", "w-[150px]", []Child{Text("some words "), span(box, Class("inline-block ml-[10%] pt-[10%]"), Text("abc")), Text(" and some more after it")}, 150, 87, [4]float32{110.88, 0, 27.67, 39}},
+		{"flex item", "flex", "", padded(), 55.19, 59.03, [4]float32{13.36, 0, 33.19, 35.03}},
+		{"grid item", "grid grid-cols-2", "", padded(), 200, 64, [4]float32{13.36, 0, 47.67, 64}},
+		{"fit-content", "", "w-fit", padded(), 55.19, 59.03, [4]float32{13.36, 0, 33.19, 35.03}},
+		{"min width", "", "w-fit min-w-[300px]", padded(), 300, 84, [4]float32{13.36, 0, 57.67, 84}},
+		{"min width in a column", "flex flex-col items-start", "min-w-[300px]", padded(), 300, 84, [4]float32{13.36, 0, 57.67, 84}},
+		{"min width, absolute", "relative", "absolute min-w-[300px]", padded(), 300, 84, [4]float32{13.36, 0, 57.67, 84}},
+	} {
+		para := p(append([]Child{Key("p"), Class(c.class)}, c.content...)...)
+		tr := newTestTree(t, 400, 300, div(Class("w-[400px]"), div(Class(c.in), para, div(Text("after")))), nil)
+		tr.Frame()
+		size, l := keyed(tr, "p").box.ld.Layout().Size, keyed(tr, "box").box.ld.Layout()
+		got := [6]float32{size.W, size.H, l.Location.X, l.Location.Y, l.Size.W, l.Size.H}
+		want := [6]float32{c.w, c.h, c.box[0], c.box[1], c.box[2], c.box[3]}
+		for i := range got {
+			if d := got[i] - want[i]; d < -0.05 || d > 0.05 {
+				t.Errorf("%s: the paragraph's size and the box's rectangle are %.2f, want %.2f", c.name, got, want)
+				break
+			}
 		}
 	}
 }

@@ -25,7 +25,7 @@ func need(t *testing.T, codecs ...media.Codec) {
 }
 
 func TestVideo(t *testing.T) {
-	need(t, media.H264, media.HEVC)
+	need(t, media.H264, media.HEVC, media.VP8, media.VP9, media.AV1)
 	t.Parallel()
 	sysdectest.Damages = 6 // each one starts processes
 	sysdectest.Run(t, Video(), "../sysdec/testdata", func(sysdectest.Clip, error) string { return "" })

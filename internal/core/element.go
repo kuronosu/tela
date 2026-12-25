@@ -692,6 +692,7 @@ func (t *Tree) mount(parent *Element, e *flatEntry) *Element {
 	case nodeElement:
 		el.kind = elemPrimitive
 		el.box = newBox(t, el, d.elem)
+		el.istate = style.StateEnabled
 		if d.disabled {
 			el.istate = style.StateDisabled
 		}

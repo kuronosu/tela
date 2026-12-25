@@ -126,10 +126,13 @@ func formApp() tela.App {
 	)}}
 }
 
-// sendForm sends a form as a browser does.
+// formVisitor is the cookie of a visitor whose pages are for the token of it.
+const formVisitor = "tela-form=AAAAAAAAAAAAAAAAAAAAAA"
+
+// sendForm sends a form as the browser of formVisitor does.
 func sendForm(h http.Handler, path, body string, headers ...string) *httptest.ResponseRecorder {
 	return send(h, "POST "+path, body, append([]string{"Host", "localhost", "Origin", "http://localhost", "Sec-Fetch-Site", "same-origin",
-		"Content-Type", "application/x-www-form-urlencoded"}, headers...)...)
+		"Content-Type", "application/x-www-form-urlencoded", "Cookie", formVisitor}, headers...)...)
 }
 
 func TestFormPage(t *testing.T) {
@@ -152,10 +155,10 @@ func TestFormPage(t *testing.T) {
 }
 
 // formKey returns the field of the nth form of a function in a page, which says
-// what the form is, as a browser sends it.
+// what the form is, as the browser of formVisitor sends it.
 func formKey(t *testing.T, h http.Handler, path, name string, n int) string {
 	t.Helper()
-	page := get(h, path).Body.String()
+	page := get(h, path, "Cookie", formVisitor).Body.String()
 	all := regexp.MustCompile(`name="_tela" value="(`+regexp.QuoteMeta(name)+`:[^"]*)"`).FindAllStringSubmatch(page, -1)
 	if n >= len(all) {
 		t.Fatalf("%s has %d forms of %s, want one more than %d:\n%s", path, len(all), name, n, brief(page))
@@ -178,20 +181,23 @@ func TestFormWorks(t *testing.T) {
 		t.Errorf("the session is not there:\n%s", brief(s))
 	}
 	// Without a Navigate: the same page, by a GET.
-	w = sendForm(h, "/welcome?age=33", formKey(t, h, "/welcome", "formtest.leave", 0), "Cookie", cookie)
+	w = sendForm(h, "/welcome?age=33", formKey(t, h, "/welcome", "formtest.leave", 0), "Cookie", cookie+"; "+formVisitor)
 	if w.Code != 303 || w.Header().Get("Location") != "/welcome?age=33" || !strings.Contains(w.Header().Get("Set-Cookie"), "Max-Age=0") {
 		t.Errorf("%d %v", w.Code, w.Header())
 	}
 	// A page that is kept is made again.
-	first := get(h, "/kept").Body.String()
+	kept := func() string {
+		return regexp.MustCompile(`calls \d+`).FindString(get(h, "/kept").Body.String())
+	}
+	first := kept()
 	formCalls.Add(1)
-	if again := get(h, "/kept").Body.String(); again != first {
+	if again := kept(); again != first {
 		t.Error("the page is not kept, so the test shows nothing")
 	}
 	if w := sendForm(h, "/kept", formKey(t, h, "/kept", "formtest.leave", 0)); w.Code != 303 || w.Header().Get("Location") != "/kept" {
 		t.Errorf("%d %v", w.Code, w.Header())
 	}
-	if again := get(h, "/kept").Body.String(); again == first {
+	if again := kept(); again == first {
 		t.Error("the page after the form is an old one")
 	}
 	// Under a path.
@@ -269,7 +275,7 @@ func TestFormRefused(t *testing.T) {
 		{"not a form of a page", "/", "email=ana%40b.c", nil, 400},
 		{"an unknown function", "/", "_tela=formtest.nothing%3A0%3A0", nil, 404},
 		{"a query", "/", "_tela=formtest.who%3A0%3A0", nil, 404},
-		{"no flat request", "/", "_tela=formtest.tags%3A0%3A0&Tags=a", nil, 400},
+		{"no flat request", "/", "_tela=formtest.tags%3A0%3A0" + joinKey[strings.LastIndex(joinKey, "%3A"):] + "&Tags=a", nil, 400},
 		{"half an escape", "/", joinKey + "&email=%4", nil, 400},
 		{"too large", "/", big, nil, 413},
 		{"a long name", "/", "_tela=" + strings.Repeat("a", 1000) + "&email=ana%40b.c", nil, 400},
@@ -286,8 +292,11 @@ func TestFormRefused(t *testing.T) {
 	if w := sendForm(h, "/", big); !strings.Contains(w.Body.String(), "Sorry: the request of formtest.join is over its limit") {
 		t.Errorf("the page does not say that it is too large:\n%s", brief(w.Body.String()))
 	}
-	if w := sendForm(h, "/", good, "Sec-Fetch-Site", "cross-site", "Origin", "https://friend.example"); w.Code != 303 {
-		t.Errorf("a trusted origin: %d", w.Code)
+	// The name that a proxy gives this server: the cookie is there, and is asked for.
+	for cookie, want := range map[string]int{"__Host-" + formVisitor: 303, "": 403} {
+		if w := sendForm(h, "/", good, "Sec-Fetch-Site", "cross-site", "Origin", "https://friend.example", "Cookie", cookie); w.Code != want {
+			t.Errorf("a trusted origin with the cookie %q: %d, want %d", cookie, w.Code, want)
+		}
 	}
 	// A server without pages takes none.
 	if w := sendForm(web.Handler(web.Site(blogSite(t))), "/", good); w.Code != 405 {
@@ -430,16 +439,13 @@ func TestSubmitToNumberMissing(t *testing.T) {
 	app.Press("Enter")
 
 	h := web.Handler(web.Pages(tela.App{Root: root}))
-	s := send(h, "GET /", "").Body.String()
+	s := get(h, "/").Body.String()
 	if !strings.Contains(s, `name="age" step="any" type="number"`) {
 		t.Errorf("no field for a number in\n%s", brief(s))
 	}
-	key := regexp.MustCompile(`name="_tela" value="([^"]*)"`).FindStringSubmatch(s)
-	if key == nil {
-		t.Fatalf("no key in\n%s", brief(s))
-	}
+	key := formKey(t, h, "/", "test.guest", 0)
 	for _, text := range []string{"0", ""} {
-		sendForm(h, "/", url.Values{"_tela": {key[1]}, "age": {text}}.Encode())
+		sendForm(h, "/", key+"&age="+text)
 	}
 	if len(got) != 4 || got[0] == nil || *got[0] != 0 || got[1] != nil || got[2] == nil || *got[2] != 0 || got[3] != nil {
 		t.Errorf("the handler got %v, want 0, nil, 0, nil", got)
@@ -499,7 +505,7 @@ func TestFormInChromium(t *testing.T) {
 	}
 	s := httptest.NewServer(web.Handler(web.Site(blogSite(t)), web.Pages(formApp())))
 	defer s.Close()
-	p := chromium.Launch(t, chromium.Options{})
+	p := chromium.Launch(t, chromium.Options{Flags: []string{"--host-resolver-rules=MAP tela.test 127.0.0.1"}})
 	p.Call("Emulation.setScriptExecutionDisabled", map[string]any{"value": true}, nil)
 	click := func(id string) {
 		t.Helper()
@@ -507,8 +513,20 @@ func TestFormInChromium(t *testing.T) {
 		p.Eval(`(() => { const r = document.getElementById("`+id+`").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`, &at)
 		p.Click(at[0], at[1])
 	}
-	for _, path := range []string{"/", "/both"} { // the second has a program, which does not run
-		p.Open(s.URL + path)
+	for _, at := range []string{
+		s.URL + "/", s.URL + "/both", // the second has a program, which does not run
+		strings.Replace(s.URL, "127.0.0.1", "tela.test", 1) + "/", // http in a network, for the browser
+	} {
+		p.Open(at)
+		click("email")
+		p.Commit("ana@b.c")
+		p.Call("Network.clearBrowserCookies", nil, nil)
+		click("join")
+		p.Wait(`document.getElementById("error")?.textContent.startsWith("Sorry: This was not sent") && document.getElementById("email").value == "ana@b.c"`, 10*time.Second)
+		click("join") // as it says
+		p.Wait(`location.pathname == "/welcome"`, 10*time.Second)
+
+		p.Open(at)
 		click("email")
 		p.Commit(`<b>"ana"&`)
 		click("age")
@@ -526,7 +544,11 @@ func TestFormInChromium(t *testing.T) {
 		p.Wait(`location.pathname == "/welcome" && document.getElementById("who")`, 10*time.Second)
 		var text string
 		p.Eval(`document.getElementById("who").textContent`, &text)
-		if !regexp.MustCompile(`^Welcome <.*@b\.c.*> 33$`).MatchString(text) {
+		want := `^Welcome <.*@b\.c.*> 33$`
+		if strings.Contains(at, "tela.test") {
+			want = `^Welcome <> 33$` // a session is for https
+		}
+		if !regexp.MustCompile(want).MatchString(text) {
 			t.Errorf("the page says %q", text)
 		}
 		click("leave")

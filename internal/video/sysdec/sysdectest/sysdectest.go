@@ -1,4 +1,4 @@
-// Package sysdectest tests the decoders of H.264 and H.265 of a system, the same way
+// Package sysdectest tests the decoders of video of a system, the same way
 // on all of them, with the clips of internal/video/sysdec/testdata. Only tests import
 // it.
 package sysdectest
@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -34,7 +35,7 @@ type Clip struct {
 	MD5                   string
 }
 
-// Clips are the files. The last one changes its size at the packet Change.
+// Clips are the files. Those of sizes change theirs at the packet Change.
 var Clips = []Clip{
 	{"h264-baseline.mp4", media.H264, 130, 74, 24, 8, media.MatrixBT601, true, "d1c41b4bcc9be470b60dc90a6ef904a8"},
 	{"h264-high.mp4", media.H264, 130, 74, 24, 8, 0, false, "f276b38f73ba60a9f4dbc9a5c62fc292"},
@@ -44,15 +45,31 @@ var Clips = []Clip{
 	{"h265-main.mp4", media.HEVC, 130, 74, 24, 8, media.MatrixBT709, false, "ee80cc04c2958f0fa2711b2b68ced7a9"},
 	{"h265-corner.mp4", media.HEVC, 124, 70, 24, 8, media.MatrixBT709, false, "2c6add5115cdc572ac89d097b5c9b499"},
 	{"h265-main10.mp4", media.HEVC, 130, 74, 24, 10, 0, false, "2b081e4789d2a252851604297434950b"},
+	{"h264-turned.mp4", media.H264, 130, 74, 8, 8, media.MatrixBT601, true, "a35a6673ab91df20fba815194e303d11"}, // by who shows it, not by the decoder
 	{"h264-sizes.mp4", media.H264, 130, 74, 16, 8, media.MatrixBT601, true, "0837270e6ca3477834510e33dd4f43c5"},
+	{"vp8.webm", media.VP8, 131, 75, 24, 8, media.MatrixBT601, false, "1184391157f35d42460cb36a550c85fd"}, // 2 of its 26 packets are not shown
+	{"vp8-sizes.webm", media.VP8, 131, 75, 16, 8, media.MatrixBT601, false, "6d2cc2e6e72f20759b8858b1f6fbc091"},
+	{"vp9.webm", media.VP9, 131, 75, 24, 8, media.MatrixBT709, true, "d29b84a15503e0e370ab12be8a7d1b0e"}, // with superframes
+	{"vp9-10bit.mp4", media.VP9, 131, 75, 24, 10, 0, false, "6ba6d8b1814accc0850e75536430669c"},
+	{"vp9-sizes.webm", media.VP9, 131, 75, 16, 8, 0, false, "707fee5f7dca2fd18bbd760deb0e1bce"},
+	{"av1.mp4", media.AV1, 131, 75, 24, 8, media.MatrixBT709, false, "20d12da4373da82c39d0f1720aaf2f2a"}, // its sequence header is only in the box
+	{"av1-10bit.webm", media.AV1, 131, 75, 24, 10, 0, false, "52f4d8cf5472eda09aa3005443c9c1b0"},         // with frames that are shown later
+	{"av1-sizes.webm", media.AV1, 131, 75, 16, 8, 0, false, "3774183093104f2920d7af491c8270a1"},
 }
 
 // Damages is how many ways of damage each clip gets. A test of decoders that take long to
 // start sets fewer.
 var Damages uint64 = 40
 
-// Change is the packet where the last clip goes on in 98x66, without colors.
+// Change is the packet where a clip of sizes goes on in 98x66, that of H.264 without
+// colors.
 const Change = 8
+
+func (c Clip) sizes() bool { return strings.Contains(c.File, "-sizes.") }
+
+// moves is whether the packets, and not the track, have the parameters after Change,
+// so that no seek goes past it.
+func (c Clip) moves() bool { return c.sizes() && c.Codec == media.H264 }
 
 // Read returns the video of a file and its packets.
 func Read(t testing.TB, path string) (media.Track, []media.Packet) {
@@ -100,7 +117,7 @@ func Run(t *testing.T, p media.Platform, dir string, skip func(Clip, error) stri
 			s := &suite{t, p, c, track, ps}
 			t.Run("frames", s.frames)
 			t.Run("seek", s.seek)
-			if c.File == Clips[len(Clips)-1].File {
+			if c.moves() {
 				t.Run("back over a change", s.back)
 			}
 			t.Run("lost packets", s.lost)
@@ -136,8 +153,11 @@ func (s *suite) frames(t *testing.T) {
 		h, n := md5.New(), 0
 		codectest.Decode(t, d, s.ps, func(f media.Frame) {
 			w, height, matrix, full := c.Width, c.Height, c.Matrix, c.FullRange
-			if c.File == Clips[len(Clips)-1].File && n >= Change {
-				w, height, matrix, full = 98, 66, 0, false
+			if c.sizes() && n >= Change {
+				w, height = 98, 66
+				if c.Codec == media.H264 {
+					matrix, full = 0, false
+				}
 			}
 			if f.Width != w || f.Height != height || f.BitDepth != c.Depth || f.Chroma != media.Chroma420 || f.Matrix != matrix || f.FullRange != full {
 				t.Errorf("frame %d is of %dx%d in %d bits, chroma %d, matrix %d, full range %v", n, f.Width, f.Height, f.BitDepth, f.Chroma, f.Matrix, f.FullRange)
@@ -169,8 +189,8 @@ func (s *suite) seek(t *testing.T) {
 		if !p.Key {
 			continue
 		}
-		if s.clip.File == Clips[len(Clips)-1].File && i > 0 {
-			break // its packets, not its track, have the parameters of the rest
+		if s.clip.moves() && i > 0 {
+			break
 		}
 		for _, q := range s.ps[:3] {
 			frames, err := d.Decode(q)
@@ -306,6 +326,9 @@ func (s *suite) survives(t *testing.T, want map[time.Duration]string, change fun
 		}
 	}
 	for _, p := range s.ps {
+		if want[p.PTS] == "" {
+			continue // not shown
+		}
 		if h, ok := got[p.PTS+2*length]; !ok {
 			t.Errorf("the frame of %v, long after it, did not come", p.PTS)
 		} else if h != want[p.PTS] {

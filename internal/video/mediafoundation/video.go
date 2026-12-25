@@ -4,16 +4,24 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/kuronosu/tela/internal/video/head"
 	"github.com/kuronosu/tela/internal/video/media"
 	"github.com/kuronosu/tela/internal/video/planes"
 	"github.com/kuronosu/tela/internal/video/sysdec"
 )
+
+// maxVP9 is the largest side of a picture that the decoder of VP9 gives. It takes the
+// packets of larger ones, says nothing, and gives none.
+const maxVP9 = 16384
 
 // newVideo returns the decoders of video of a system.
 func newVideo(open func(sysdec.Stream) (transform, error)) sysdec.Driver {
 	return sysdec.Driver{AnnexB: true, Sorted: true, Open: func(s sysdec.Stream) (sysdec.Codec, error) {
 		if s.Codec == media.H264 && s.BitDepth != 8 {
 			return nil, media.ErrPlatform{Why: fmt.Sprintf("Windows has no decoder for H.264 of %d bits", s.BitDepth)}
+		}
+		if s.Codec == media.VP9 && max(s.Width, s.Height) > maxVP9 {
+			return nil, media.ErrPlatform{Why: fmt.Sprintf("Windows has no decoder for VP9 of more than %d pixels a side", maxVP9)}
 		}
 		t, err := open(s)
 		if err != nil {
@@ -28,10 +36,15 @@ type video struct {
 	t      transform
 	stream sysdec.Stream
 	pool   planes.Pool
+	last   int64 // the time of the last packet
 }
 
 func (v *video) Decode(at int64, data []byte) (out []sysdec.Picture, err error) {
+	v.last = at
 	err = feed(v.t, data, at, v.into(&out))
+	if c := v.stream.Codec; err == nil && len(out) == 0 && (c == media.VP8 || c == media.VP9) && head.Shown(c, data) {
+		err = errNone
+	}
 	return out, err
 }
 
@@ -53,6 +66,11 @@ func (v *video) into(out *[]sysdec.Picture) func(output) error {
 		mem, pitch, top, err := o.lock()
 		if err != nil {
 			return err
+		}
+		if at == 0 && v.stream.Codec == media.VP8 {
+			// Windows' decoder loses the time of the first picture of a size. It keeps
+			// none for later, so that it is of the last packet.
+			at = v.last
 		}
 		p := sysdec.Picture{At: at}
 		f := v.t.format()
@@ -84,6 +102,10 @@ func (v *video) crop(f format) area {
 	}
 	return area{0, 0, f.width, f.height}
 }
+
+// errNone is the failure of the decoder of VP8 and VP9, which keeps no picture for later
+// and says nothing of a packet that it cannot decode.
+var errNone = errors.New("no picture came of a frame")
 
 var errSmall = errors.New("a picture that is larger than its memory")
 

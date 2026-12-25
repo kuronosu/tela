@@ -11,6 +11,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/audio/device"
 	"github.com/kuronosu/tela/internal/audio/device/devicetest"
+	"github.com/kuronosu/tela/internal/audio/device/webaudio/worklet"
 	"github.com/kuronosu/tela/internal/audio/pcm"
 )
 
@@ -21,13 +22,15 @@ type recorder struct {
 	onMsg js.Func
 
 	mu     sync.Mutex
+	from   int64 // the context's frame of the first
 	heard  []float32
 	synced chan struct{}
 }
 
-const worklet = `registerProcessor("recorder", class extends AudioWorkletProcessor {
+const recorderJS = `registerProcessor("recorder", class extends AudioWorkletProcessor {
 	constructor() { super(); this.port.onmessage = () => this.port.postMessage(null) }
 	process([input]) {
+		this.port.postMessage(currentFrame)
 		const n = 128, out = new Float32Array(2 * n)
 		if (input.length) for (let i = 0; i < n; i++) { out[2*i] = input[0][i]; out[2*i+1] = input[input.length > 1 ? 1 : 0][i] }
 		this.port.postMessage(out)
@@ -65,6 +68,14 @@ func record(t testing.TB) func(d *Driver, rate int) *recorder {
 			data := args[0].Get("data")
 			if data.IsNull() {
 				r.synced <- struct{}{}
+				return nil
+			}
+			if data.Type() == js.TypeNumber {
+				r.mu.Lock()
+				// Chromium may run it once before it begins in earnest, and
+				// tell it the frame of the last time (see worklet.js).
+				r.from = max(r.from, int64(data.Int()-len(r.heard)/2))
+				r.mu.Unlock()
 				return nil
 			}
 			var b [256 * 4]byte
@@ -107,16 +118,31 @@ func open(t testing.TB, rates ...int) (*Driver, func(d *Driver, rate int) *recor
 	}
 	t.Cleanup(func() { d.Close() })
 	rec := record(t)
-	url := "data:text/javascript;charset=utf-8," + global.Call("encodeURIComponent", worklet).String()
-	wait(t, d.main.ctx.Get("audioWorklet").Call("addModule", url))
+	recordable(t, d.main)
 	for _, r := range rates {
 		g, err := d.graph(r)
 		if err != nil {
 			t.Fatal(err)
 		}
-		wait(t, g.ctx.Get("audioWorklet").Call("addModule", url))
+		recordable(t, g)
 	}
 	return d, rec
+}
+
+// recordable waits until a context has the recorder, and the driver's own
+// processors if the page has them.
+func recordable(t testing.TB, g *graph) {
+	t.Helper()
+	wait(t, g.ctx.Get("audioWorklet").Call("addModule", module(recorderJS)))
+	<-g.loaded
+	if want := global.Get(worklet.Global).Truthy(); g.hasWorklet() != want {
+		t.Fatalf("it plays in a worklet: %v; the page has one: %v", !want, want)
+	}
+}
+
+// module is the address of a script.
+func module(js string) string {
+	return "data:text/javascript;charset=utf-8," + global.Call("encodeURIComponent", js).String()
 }
 
 func sleep(d time.Duration) { time.Sleep(d) }
@@ -230,6 +256,42 @@ func TestSeams(t *testing.T) {
 	smooth(t, rec(d, 48000).get(), time.Second)
 	if st := s.Stats(); st.Underruns != 0 {
 		t.Errorf("%+v", st)
+	}
+}
+
+// What is heard in a frame of the context is what the driver says of it, also
+// after a cut: the position, which a video follows, comes from there.
+func TestPlace(t *testing.T) {
+	d, rec := open(t)
+	n := 0
+	s, err := d.OpenOutput(device.Config{Cuts: true, Process: func(b []float32) {
+		for i := range b {
+			if i%2 == 0 {
+				n++
+			}
+			b[i] = float32(n)
+		}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Start()
+	for range 2 {
+		sleep(700 * time.Millisecond)
+		o := s.(*output)
+		o.mu.Lock()
+		o.prune(time.Now())
+		b := o.blocks[0]
+		o.mu.Unlock()
+		sleep(100 * time.Millisecond)
+		r := rec(d, 48000)
+		h := r.get()
+		for _, i := range []int64{0, b.n - 1} {
+			if v := h[2*(b.at+i-r.from)]; v != float32(b.frame+i+1) {
+				t.Errorf("in the context's frame %d it plays %v, not %d", b.at+i, v, b.frame+i+1)
+			}
+		}
+		s.(device.Cutter).Cut(func(int64) {})
 	}
 }
 

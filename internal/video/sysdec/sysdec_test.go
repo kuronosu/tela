@@ -465,7 +465,9 @@ func TestUnsupported(t *testing.T) {
 		{&fake{noOpen: errBroken}, track, "video: this computer has no decoder for H.264 of 64x48 in 8 bits (broken)"},
 		{&fake{noOpen: fmt.Errorf("opening: %w", advice)}, track, "video: install it"},
 		{&fake{}, media.Track{Codec: media.H264}, "video: the file does not say the parameters of its H.264 track"},
-		{&fake{}, media.Track{Codec: media.VP8, Width: 8, Height: 8}, "video: this computer has no decoder for VP8"},
+		{&fake{noOpen: errBroken}, media.Track{Codec: media.VP8, Width: 8, Height: 8}, "video: this computer has no decoder for VP8 of 8x8 in 8 bits (broken)"},
+		{&fake{}, media.Track{Codec: media.VP9}, "video: the file does not say the size of its VP9 track"},
+		{&fake{}, media.Track{Codec: media.Opus, Width: 8, Height: 8}, "video: this computer has no decoder for Opus"},
 	} {
 		if err := c.f.driver().Platform().Supports(c.track); fmt.Sprint(err) != c.want || !errors.Is(err, media.ErrUnsupported) {
 			t.Errorf("%v\nwant %s", err, c.want)

@@ -23,6 +23,9 @@ func TestParseDevArgs(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(o, want) {
 		t.Errorf("flags: %+v, %v; want %+v", o, err, want)
 	}
+	if o, err := parseDevArgs([]string{"-codecs"}); err != nil || !reflect.DeepEqual(o, devOptions{Pkg: ".", Codecs: true}) {
+		t.Errorf("-codecs: %+v, %v", o, err)
+	}
 	if o, err := parseDevArgs([]string{"--debug"}); err != nil || !reflect.DeepEqual(o, devOptions{Pkg: ".", Debug: true}) {
 		t.Errorf("--debug: %+v, %v", o, err)
 	}

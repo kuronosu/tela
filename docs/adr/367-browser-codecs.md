@@ -1,7 +1,7 @@
 # ADR-367: A browser's codecs
 
 - **Date:** 2026-12-23
-- **Status:** Proposed, the owner reviews (that a browser's codecs are used through WebCodecs: the owner's decision of 2026-12-23). Amends ADR-341.
+- **Status:** Accepted by the owner, but for Tela's own decoders, which a build asks for (ADR-422). Amends ADR-341.
 
 ## Decision
 

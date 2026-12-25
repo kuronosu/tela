@@ -110,6 +110,18 @@ func inlineHeightChanged(st *Style, a, b *input) bool {
 	return inlineHeight(st, a) != inlineHeight(st, b)
 }
 
+// readWidth reports whether the size of a child can change with the width of
+// its line though it fits in it: one with a percentage of that width.
+func (a *Atoms) readWidth() bool {
+	for i := range a.items {
+		s := a.n.LayoutChild(i).LayoutStyle()
+		if s.Margin.hasPercent() || !s.keepsInset() || !s.Width.isOwn() || !s.MinWidth.isOwn() || !s.MaxWidth.isOwn() || s.NoNaturalSize {
+			return true
+		}
+	}
+	return false
+}
+
 // Intrinsic returns the min-content and max-content contributions of
 // child i: its margin box widths (percentage margins count as zero).
 func (a *Atoms) Intrinsic(i int) (minW, maxW float32) {
@@ -224,19 +236,13 @@ func (a *Atoms) Place(i int, x, y float32) {
 // content box with the children laid out and placed.
 func (e *Engine) inline(n Node, ic InlineContainer, st *Style, in input) output {
 	a := &Atoms{e: e, n: n, height: inlineHeight(st, &in), items: make([]atomItem, n.LayoutChildCount())} // perf: reuse
-	fills := false
 	for i := range a.items {
-		c := n.LayoutChild(i)
-		c.LayoutData().parent = n
-		fills = fills || c.LayoutStyle().NoNaturalSize
+		n.LayoutChild(i).LayoutData().parent = n
 	}
-	out := e.leafMeasure(n, st, in, func(known optSize, avail availSize) measured {
-		if fills && in.run == performLayout && in.known.w.ok && !known.w.ok {
-			// The content is wider than its contributions say: an image
-			// without a natural size takes the width of its line.
-			known.w = avail.w.opt()
-		}
-		return e.measureInline(ic, a, known, avail)
+	out := e.leafMeasure(n, st, in, func(known optSize, avail availSize, settled bool) measured {
+		m := e.measureInline(ic, a, known, avail, settled)
+		m.readsWidth = a.readWidth()
+		return m
 	})
 	if in.run != performLayout {
 		return out
@@ -281,11 +287,12 @@ func (e *Engine) inline(n Node, ic InlineContainer, st *Style, in input) output 
 }
 
 // measureInline calls MeasureInline like measure calls Measure.
-func (e *Engine) measureInline(ic InlineContainer, a *Atoms, known optSize, avail availSize) measured {
+func (e *Engine) measureInline(ic InlineContainer, a *Atoms, known optSize, avail availSize, settled bool) measured {
 	in := MeasureInput{
 		Width: known.w.v, HasWidth: known.w.ok,
 		Height: known.h.v, HasHeight: known.h.ok,
 		AvailableWidth: avail.w, AvailableHeight: avail.h,
+		Final: settled,
 	}
 	if in.AvailableWidth.Kind == Definite && !(in.AvailableWidth.Value > 0) {
 		in.AvailableWidth.Value = 0

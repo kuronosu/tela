@@ -72,8 +72,8 @@ func move(a *telatest.App) {
 	},
 	{
 		ID:     "web-func-call",
-		Since:  "v0.14.18",
-		Note:   "the functions that web.Query, web.Mutation, web.Stream and web.Socket declare are called themselves since v0.14.18, ListNotes(ctx, req), and have no method Call",
+		Since:  "v0.15.0",
+		Note:   "the functions that web.Query, web.Mutation, web.Stream and web.Socket declare are called themselves since v0.15.0, ListNotes(ctx, req), and have no method Call",
 		Custom: webFuncCall,
 		Example: Example{
 			Old: `package example
@@ -160,8 +160,8 @@ func both(ctx context.Context) error {
 	},
 	{
 		ID:     "kit-text-fields",
-		Since:  "v0.14.18",
-		Note:   "the Title and Description of kit's Card, Alert, Dialog and AlertDialog, AlertDialog's Cancel and Action, TitleBar.Title and Separator.Caption are strings since v0.14.18; TitleContent, DescriptionContent... take a component",
+		Since:  "v0.15.0",
+		Note:   "the Title and Description of kit's Card, Alert, Dialog and AlertDialog, AlertDialog's Cancel and Action, TitleBar.Title and Separator.Caption are strings since v0.15.0; TitleContent, DescriptionContent... take a component",
 		Custom: kitTextField,
 		Example: Example{
 			Old: `package example
@@ -220,8 +220,8 @@ func card(name string, n int, note tela.Component) tela.Node {
 	},
 	{
 		ID:     "media-session-player",
-		Since:  "v0.14.18",
-		Note:   "audio.MediaSession has no Player since v0.14.18: the player is the first argument, audio.UseMediaSession(player, audio.MediaSession{Title: title})",
+		Since:  "v0.15.0",
+		Note:   "audio.MediaSession has no Player since v0.15.0: the player is the first argument, audio.UseMediaSession(player, audio.MediaSession{Title: title})",
 		Custom: mediaSessionPlayer,
 		Example: Example{
 			Old: `package example

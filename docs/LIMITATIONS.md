@@ -19,7 +19,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Touch (ADR-410):** on X11 a window that a finger drags by the app's own title bar does not snap, as in GTK. On the desktop a pen is a mouse. On Windows a field opens no touch keyboard.
 - **Gamepads (ADR-407):** on Linux one that does not follow the kernel's gamepad specification (some generic ones, a left Joy-Con alone) is missing or has its buttons elsewhere. On Windows only those of XInput, four at most: a PlayStation or a Switch pad needs something like Steam Input. On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
 - **AT-SPI (ADR-387):** no Hypertext: Orca drops U+FFFC with the link's words. Announcements need Orca 45. On Wayland the extents on the screen are those in the window. No screen reader, on any system, can select the app's text outside fields.
-- **NSAccessibility (ADR-376):** role descriptions are in English where AppKit has none; `AXFontName` has the family; no `AXColumn` elements, no scroll bars, no scroll by an amount. The client of CI's test runs inside the app, not outside as VoiceOver does.
+- **NSAccessibility (ADR-376):** role descriptions are in English where AppKit has none; `AXFontName` has the family; no `AXColumn` elements, no scroll bars, no scroll by an amount. CI's client runs inside the app.
 - **UI Automation (ADR-387):** two scrolls that a client asks for before the app answers the first count from the same offset. A client that asks for the window's text after an update has it made again (17 ms for 10,000 texts, off the UI thread).
 - **Packaging and updates (ADR-295, ADR-296):**
   - Delta updates are not written: a manifest's `patches` is read and ignored.
@@ -34,16 +34,14 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Selection (ADR-271):**
   - The copy is plain text only, and an app cannot cancel the drag of a selection.
   - A selection that covers more than 256 rows of a `VirtualList` is cleared when the row of one of its ends unmounts. One with both ends outside the list copies only the rows that are mounted.
-- **i18n (ADR-266):** plural rules are CLDR 32's, from x/text, so Icelandic and Macedonian pick other compact and currency-name forms than ICU for some numbers, and a message never takes the `many` form of 1,000,000 in Spanish, French, Italian, Portuguese and Catalan. Compact percentages use the locale's percent pattern (ICU the percent unit's, which differs in a dozen languages). Currency names and compact patterns cover the 113 generated locales, and a currency that ended before 2020 shows its code. Skeletons have no rounding increments, cash digits, integer width, units, per mille, nor options after `scientific/`.
+- **i18n (ADR-266):** plural rules are CLDR 32's, from x/text, so Icelandic and Macedonian pick other compact and currency-name forms than ICU for some numbers, and a message never takes the `many` form of 1,000,000 in Spanish, French, Italian, Portuguese and Catalan. Compact percentages use the locale's percent pattern (ICU the percent unit's, which differs in a dozen languages). A currency that ended before 2020 shows its code. Skeletons have no rounding increments, cash digits, integer width, units, per mille, nor options after `scientific/`.
 
 ### Layout, drawing and input
 
 - **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted. An `absolute` element in an atomic inline (a button) of a `relative` span is placed by the positioned box around the paragraph.
-- **Layout against Chromium:** a `min-h-*` over `h-fit` gives its height to a child in percent when the box is `absolute` or an item of a grid or a flex row. A `w-min flex-wrap` row is too wide with an item whose basis is larger than its content. A canvas with `min-w-0` widens a `w-min` grid. A `block` field without a width fills its block. A margin or padding in percent of a field or an `inline-block` counts from its own content's width, so what follows can overlap it.
-- **Backgrounds:** a layer that repeats over 4096 times is painted only in its first tiles: 16 px dots stop at half of a 1920x1080 window.
-- **Images:** the Exif orientation is ignored, so a phone's photo may show on its side.
+- **Layout against Chromium:** a `min-h-*` over `h-fit` gives its height to a child in percent when the box is `absolute` or an item of a grid or a flex row. Too wide are a `w-min flex-wrap` row with an item whose basis passes its content, and a `w-min` grid with a canvas of `min-w-0`. A `block` field without a width fills its block. An `absolute` shrink-to-fit column with percentages has the wrong height. In text, a `Span`'s padding and margins in percent count as 0 (ADR-066), `w-min` and `w-max` of a box are ignored for a `w-fit` text, and a negative margin wider than its box pulls nothing.
 - **kit:** an `Input` whose `EndContent` is wider than 24 px or comes after an `IconEnd`, and an `Alert` whose `Action` is over 60 px, rebuild once after mount (ADR-263). A `Checkbox` has no indeterminate state, and a `Table` with `RowHeight` no `Sticky` columns.
-- **SVG (ADR-095, ADR-329):** in CSS, ignored are `min()`, `max()` and `clamp()`, the `translate`, `scale` and `rotate` properties, gradients and images in the root's `background`, and a `mask` with more than one layer or with a gradient (Chromium draws them). Text past 2^19 characters is not drawn.
+- **SVG (ADR-095, ADR-329):** in CSS, ignored are `min()`, `max()` and `clamp()`, the `translate`, `scale` and `rotate` properties, gradients and images in the root's `background`, and a `mask` with more than one layer or with a gradient. Text past 2^19 characters is not drawn.
 - **Printing against Chromium (ADR-330, ADR-334):**
   - Text that overflows a row's item sideways is torn after a break: each item would need a list of its own.
   - An absolute box that sticks out of its containing block is kept whole, which can end the page earlier; Chromium cuts it.
@@ -77,9 +75,9 @@ A phase that works in the area, or an application that needs one, moves it into 
   - No WMA. Fedora's `ffmpeg-free` is untried (ADR-416).
   - On macOS, HE-AAC that only the packets declare plays as plain AAC, without its highs.
 - **Video files (ADR-341):**
-  - On Windows, H.264 cropped at the left or top shows a few pixels off.
-  - The rotation that a file asks for is ignored: a video recorded upright on a phone shows on its side.
-  - An MP4 whose codec changes midway, or the configuration of its H.264, HEVC, AAC or Vorbis, stops there. Of a fragmented one only the first edit counts. A source that cannot seek plays no MP4 with `moov` after `mdat`.
+  - On Windows, H.264 cropped at the left or top shows a few pixels off, and AV1 of 4K decodes some 50 pictures a second.
+  - With `ffmpeg`, VP9 and AV1 whose size changes between key frames keep the first size. VP9 without a key frame shows nothing.
+  - An MP4 whose codec or its configuration changes midway stops there. Of a fragmented one only the first edit counts. Without seeks no MP4 with `moov` after `mdat` plays.
   - `Duration` is 0 for a file that does not say it when its last fragments or clusters take over 1 MB (an MP4 without `mfra`, a live Matroska).
 
 ### Web
@@ -87,15 +85,15 @@ A phase that works in the area, or an application that needs one, moves it into 
 - Ctrl+Enter on a link opens no new tab. A list's first frame is slow (0.15 s for 300 rows). Pages do not have the `tela.FontURL` fonts of files with `//go:build js`.
 - Two tabs that rewrite one big file may keep the earlier one; a hidden tab that is killed can lose the last change of a file over 100 KB.
 - `h.Draggable` starts no drag; `OnDrag` works. Of a proxy's headers only `X-Forwarded-Proto` is read.
-- Sound uses the default output, and recording loses samples in frames over 85 ms. 1080p video needs WebGPU and https.
+- Sound uses the default output. 1080p video needs WebGPU and https.
 - In a server's pages `i18n.T` and Tela's own labels keep the server's language; `i18n.UseLocale` gives the visitor's. Forms without the program have no checkbox, select or files. Offline, an app with a server opens only the program's page.
 
 ### Tools and tests
 
 - **`tela dev` on Windows:** AF_UNIX sometimes misses that the other side ended, so a receive starts again every 250 ms.
-- **`tela mcp --attach` (ADR-308):** `test` cannot replay the app's state from before the recording: it mounts a fresh screen. The recording ends at an action that fails part-way, or on a window with another's title. `film` is timed by the wall clock. An action on an app that draws without end waits 5 s for it to stop.
+- **`tela mcp --attach` (ADR-308):** `test` cannot replay the app's state from before the recording: it mounts a fresh screen. The recording ends at an action that fails part-way, or on a window with another's title. `film` uses the wall clock. An action waits 5 s for an app that draws without end.
 - **`telatest`:** while a sound plays, only real time limits a wait.
-- **Codec tests:** the test vectors of the video codecs (65 files) and of Opus are read from `~/.cache/tela/{vp8,vp9,av1,opus}-vectors` and skipped without them, and a job of CI fetches them (ADR-386).
+- **Codec tests** skip the test vectors missing from `~/.cache/tela/{vp8,vp9,av1,opus}-vectors`; a CI job fetches them (ADR-386).
 
 ## Live checks (not blocking)
 
@@ -104,7 +102,7 @@ They need hardware or a desktop the project lacks. Each list runs in one session
 ### Every system
 
 - [ ] Browser services (ADR-375): the badge, a logout with unsaved changes (on Windows with the window in the tray too), on a Mac the share sheet, the location prompt, the screen kept on, the network that goes and comes back
-- [ ] H.264, HEVC and AAC (ADR-415, ADR-416): an MP4 of a phone at 4K, with seeks and a pause; sleep in the middle; on Windows without the HEVC extension, and an N edition; on a Mac, where they never ran, `TELA_LIVE=1 go test -count=1 -v -run LiveDecoders ./internal/video/videotoolbox` first
+- [ ] The decoders of Windows and Linux (ADR-415, ADR-416, ADR-422): an MP4 of a phone at 4K, with seeks and a pause; sleep in the middle; on Windows without the Store's extensions, and an N edition
 - [ ] Sound and video: `examples/player` on speakers and over Bluetooth, at 44.1 and 48 kHz (clicks, latency), in fullscreen (`kit.Video` too); a device unplugged or changed while it plays, sleep; the system's media controls and keys, with shuffle and repeat. On a Mac, the microphone's prompt from the bundle and from the Terminal; on Windows, `IAudioClient3`'s short periods, a denied microphone, Windows 10; on Linux, GNOME, KDE, `playerctl`, PulseAudio on real hardware
 - [ ] Gamepads (ADR-407), by cable and Bluetooth: every button by its place, on a Nintendo pad too, and Home, Menu and Options with and without the focus; a quick press, one held while the focus comes back; the rumble; a pad that goes and comes back, or is there before the first `Pad`, also under `tela dev`. On a Mac, where they never ran, `go test -v ./internal/gamepad/gamecontroller` with a pad connected first; on Windows, never run with a pad, an Xbox pad's dongle and Guide (with the Game Bar), which motor is the low one, both stopped by Alt+Tab and at exit, the CPU that polling takes; in Chromium, Firefox and Safari
 - [ ] Saved positions on a screen that is gone open inside the visible frame: titled, frameless and maximized, a second screen left of or above the first, mixed DPI, the Windows taskbar at the top or left
@@ -137,6 +135,7 @@ This session gates v1.0's "macOS supported".
 - [ ] Printing (ADR-327): the sheet and the app-modal panel, the paper and orientation it returns
 - [ ] `tela dev`: a vibrancy backdrop shows through (ADR-310)
 - [ ] Textures: `examples/texture`, frames of Metal textures and CVPixelBuffer pools, `Refresh` on ProMotion and at 59.94 Hz
+- [ ] H.264, HEVC, VP9, AV1 and AAC, never run: `TELA_LIVE=1 go test ./internal/video/videotoolbox ./internal/video/audiotoolbox`; an MP4 of a phone at 4K, with seeks; sleep in the middle of a video
 - [ ] Camera (ADR-413), never run: `TELA_LIVE=1 go test -count=1 -v -run LiveCamera ./internal/camera/device/avf`; the prompt from a bundle, Terminal and an editor; the light goes out; unplugging, sleep, a closed lid, an iPhone
 
 ### Windows on real hardware

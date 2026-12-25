@@ -5,9 +5,11 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
 	"github.com/kuronosu/tela/audio"
+	"github.com/kuronosu/tela/camera"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/oauth"
+	"github.com/kuronosu/tela/video"
 )
 
 // A struct component: its Build is the owner of its hooks.
@@ -238,6 +240,8 @@ func OAuth(cond bool) tela.Node {
 func Audio(cond bool) tela.Node {
 	if cond {
 		audio.UsePlayer(audio.Path("a.ogg")) // want hooks `hook audio.UsePlayer is called conditionally`
+		video.UsePlayer(video.File("a.mp4")) // want hooks `hook video.UsePlayer is called conditionally`
+		camera.UseDevices()                  // want hooks `hook camera.UseDevices is called conditionally`
 	}
 	return Div()
 }

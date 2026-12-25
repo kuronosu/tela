@@ -335,7 +335,7 @@ func TestSilentVideo(t *testing.T) {
 func TestUnsupported(t *testing.T) {
 	for _, c := range []struct{ path, want string }{
 		{h264, "H.264 is not supported"},
-		{vp8, `no decoder for VP8: import _ "github.com/kuronosu/tela/video/vp8"`},
+		{vp8, `import _ "github.com/kuronosu/tela/video/codecs" or build with tela build -codecs`},
 	} {
 		t.Run(c.path, func(t *testing.T) {
 			v := mount(t, file(t, c.path), nil)

@@ -1,7 +1,7 @@
 # ADR-351: Package web
 
 - **Date:** 2026-12-23
-- **Status:** Proposed (layer 3 of ADR-350; the owner reviews)
+- **Status:** Accepted by the owner (layer 3 of ADR-350).
 
 ## Decision
 

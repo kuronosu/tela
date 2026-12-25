@@ -33,12 +33,12 @@ func TestMain(m *testing.M) {
 
 func fake(what string) {
 	if os.Args[len(os.Args)-1] == "-decoders" {
-		version, list := "61. 19.101", " VFS..D h264 H.264\n V....D hevc HEVC\n A....D aac AAC\n"
+		version, list := "61. 19.101", " VFS..D h264 H.264\n V....D hevc HEVC\n VFS..D vp8 VP8\n V....D av1 AV1\n V..... libaom-av1 AV1\n V..... libdav1d AV1\n A....D aac AAC\n"
 		switch what {
 		case "old":
 			version = "58. 91.100"
 		case "partial":
-			list = " V..... libopenh264 H.264\n A..... libfdk_aac AAC\n"
+			list = " V..... libopenh264 H.264\n A..... libfdk_aac AAC\n V..... libvpx VP8\n V..... libvpx-vp9 VP9\n V....D av1 AV1\n"
 		case "broken":
 			fmt.Fprintln(os.Stderr, "error while loading shared libraries")
 			os.Exit(127)
@@ -92,6 +92,12 @@ func TestProgram(t *testing.T) {
 		{"partial", "without a decoder of H.265", media.HEVC, ""},
 		{"partial", "", media.H264, "libopenh264"},
 		{"partial", "", media.AAC, "libfdk_aac"},
+		{"partial", "", media.VP8, "libvpx"},
+		{"partial", "", media.VP9, "libvpx-vp9"},
+		{"partial", "with a GPU or not at all: install one built with libdav1d", media.AV1, ""},
+		{"none", "install ffmpeg", media.VP9, ""},
+		{"whole", "", media.VP8, "vp8"},
+		{"whole", "", media.AV1, "libdav1d"},
 		{"whole", "", media.H264, "h264"},
 		{"whole", "", media.HEVC, "hevc"},
 	} {
@@ -242,7 +248,8 @@ func TestKilled(t *testing.T) {
 // A picture of another size than the parameters say is no picture.
 func TestWrongSize(t *testing.T) {
 	v := &video{sent: []sent{{at: 7, width: 4, height: 4}, {at: 8, width: 4, height: 4}}}
-	all, err := v.pictures([]output{{7, make([]byte, 24)}, {8, make([]byte, 25)}}, nil)
+	v.stream.Codec = media.H264
+	all, err := v.pictures([]output{{at: 7, data: make([]byte, 24)}, {at: 8, data: make([]byte, 25)}}, nil)
 	if len(all) != 1 || err == nil {
 		t.Errorf("%d pictures, %v", len(all), err)
 	}

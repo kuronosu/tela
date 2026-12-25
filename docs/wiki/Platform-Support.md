@@ -133,22 +133,27 @@ Wayland and X11 are the same here, except where a note says so.
 | Recording | Yes | Yes | Yes | Yes |
 | Media keys and "now playing" | Yes | Yes | Yes | Yes |
 | Shuffle and repeat in "now playing" | Yes | Yes | Yes | No |
-| [Video](Video): VP8, VP9, AV1 | Yes | Yes | Yes | Yes |
+| [Video](Video): VP8, VP9, AV1 | Partly | Partly | Partly | Partly |
 | H.264, HEVC | Partly | Partly | Partly | Partly |
 | [Camera](Camera) | Yes | Yes | Partly | Yes |
 
 - **On Linux** the camera needs a `/dev/video*` that the user may open, as those of USB
   have. Some laptops' cameras need libcamera, which Tela does not use, and Flatpak
-  gives an app none without `--device=all`. AAC, H.264 and HEVC play with the
-  [`ffmpeg` program](Video#on-linux), 4.4 or later, if it is installed.
-- **On Windows** the privacy settings may keep the camera from an app. HEVC needs "HEVC
-  Video Extensions" from the Microsoft Store, and an N edition its Media Feature Pack for
-  the camera, AAC and H.264.
-- **On macOS** the camera, AAC, H.264 and HEVC were never tried on a Mac: the code is
-  written from Apple's documentation.
+  gives an app none without `--device=all`. VP8, VP9, AV1, AAC, H.264 and HEVC play
+  with the [`ffmpeg` program](Video#on-linux), 4.4 or later, if it is installed.
+- **On Windows** the privacy settings may keep the camera from an app. VP8, VP9 and AV1
+  need the free "VP9 Video Extensions" and "AV1 Video Extension" of the Microsoft Store,
+  which many PCs already have, and HEVC its "HEVC Video Extensions". An N edition needs
+  its Media Feature Pack for the camera, AAC and H.264.
+- **On macOS** VP9 plays from version 11 on, on Apple silicon and on many Macs with
+  Intel, AV1 only on a Mac with hardware for it (M3 or later), and VP8 does not. The
+  camera and the system's decoders were never tried on a Mac: the code is written from
+  Apple's documentation.
 - **In a browser** sound starts after the user clicks or presses a key, the
-  microphone and the camera need `https`, and AAC, H.264 and HEVC play where the
-  browser has a decoder for them.
+  microphone and the camera need `https`, and video needs `https` or localhost. AAC,
+  H.264 and HEVC play where the browser has a decoder for them.
+- **[`tela build -codecs`](Video#telas-decoders)** puts Tela's own decoders of VP8, VP9
+  and AV1 in the program, for where the platform has none.
 
 ## Shipping
 

@@ -810,12 +810,17 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 	default:
 		w = min(maxW, max(minW, in.AvailableWidth.Value))
 	}
+	// The width of the lines, which percentages of the boxes refer to.
+	lineW := w
+	if in.Final && !in.HasWidth {
+		lineW = in.AvailableWidth.Value
+	}
 	full, moved := a.Full(), false
 	// perf: every request breaks the lines again (the boxes' sizes depend
 	// on the width).
-	oneLine := w >= maxW
+	oneLine := lineW >= maxW
 	for i, bi := range p.atomBox {
-		s := a.Size(i, w)
+		s := a.Size(i, lineW)
 		p.setAtom(bi, s)
 		// A width in percent, which its contribution does not know, can
 		// make a box wider here (a w-full field in text).
@@ -842,13 +847,13 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 	if oneLine && !full {
 		p.breakAt(t, float32(math.Inf(1)))
 	} else {
-		p.breakAt(t, w)
+		p.breakAt(t, lineW)
 	}
 	if full {
-		l.AlignTo(w)
-		p.alignedAt = w
+		l.AlignTo(lineW)
+		p.alignedAt = lineW
 		p.setHeight(a.Height())
-		p.offsetInlines(w)
+		p.offsetInlines(lineW)
 		for i, bi := range p.atomBox {
 			r, ok := l.BoxRect(bi)
 			if ok {

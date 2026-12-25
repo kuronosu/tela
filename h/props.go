@@ -129,8 +129,9 @@ func Src(img image.Image) tela.Prop {
 // roots (a leading "/" or "./" is ignored, ".." is not allowed). The file
 // is decoded when first shown and cached while an element shows it; its
 // format is recognized by its content: PNG, JPEG, GIF (the
-// first frame), WebP or SVG. A missing or undecodable file shows nothing
-// and is reported once in the dev log.
+// first frame), WebP or SVG. A photo is turned as its Exif data says, as in
+// browsers. A missing or undecodable file shows nothing and is reported once
+// in the dev log.
 //
 //	//go:embed img
 //	var images embed.FS

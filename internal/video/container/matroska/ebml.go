@@ -45,6 +45,11 @@ const (
 	idDisplayH    = 0x54BA
 	idDisplayUnit = 0x54B2
 	idFrameRate   = 0x2383E3
+	idProjection  = 0x7670
+	idProjType    = 0x7671
+	idProjYaw     = 0x7673
+	idProjPitch   = 0x7674
+	idProjRoll    = 0x7675
 	idAudio       = 0xE1
 	idSampleRate  = 0xB5
 	idChannels    = 0x9F

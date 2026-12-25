@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Percentages of the padding of a flex item refer to the width of the container, in its base size and its minimum size too</title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 400px;">
+  <div style="display: flex;"><div style="padding-right: 10%;">HH&#8203;HH</div><div>HHHH</div></div>
+  <div style="display: flex;"><div style="padding: 0 10%;"><div>HH&#8203;HH</div></div><div>HHHH</div></div>
+  <div style="display: flex;"><div style="display: flex; padding: 5%;"><div style="padding-left: 10%;">HH&#8203;HH</div><div>HH</div></div><div>HHHH</div></div>
+  <div style="display: flex;"><div style="display: grid; padding-left: 10%; margin-left: 5%;"><div>HH&#8203;HH</div></div><div>HHHH</div></div>
+  <div style="display: flex;"><div style="padding-left: 10%; max-width: 60px;">HH&#8203;HH&#8203;HH</div><div>HHHH</div></div>
+  <div style="display: flex;"><div style="padding-left: 10%; overflow: hidden;">HH&#8203;HH&#8203;HH</div><div style="flex-shrink: 0; width: 330px;"></div></div>
+  <div style="display: flex; width: 100px;"><div style="padding: 0 10%;">HH&#8203;HH&#8203;HH</div><div style="padding: 0 20%;">HH&#8203;HH&#8203;HH</div></div>
+  <div style="display: flex; width: 100px;"><div style="padding: 0 60%;">HH&#8203;HH</div><div>HHHH</div></div>
+  <div style="display: flex; width: 200px;"><div style="padding-left: 10%; flex-grow: 1;">HH&#8203;HH</div><div style="flex-grow: 1;">HHHH</div></div>
+  <div style="display: flex; width: 100px; flex-wrap: wrap;"><div style="padding-left: 30%;">HH&#8203;HH</div><div style="padding-right: 30%;">HHHH</div></div>
+  <div style="display: flex; width: fit-content;"><div style="padding: 0 10%;">HH&#8203;HH</div><div>HHHH</div></div>
+  <div style="display: flex; width: min-content;"><div style="padding: 0 10%;">HH&#8203;HH</div><div>HHHH</div></div>
+  <div style="display: flex; width: 200px; height: 60px; align-items: flex-start;"><div style="padding: 10%; width: max-content;">HH&#8203;HH</div><div style="padding: 10%; width: min-content;">HH&#8203;HH</div></div>
+  <div style="display: flex; width: 200px; flex-direction: column; align-items: flex-start;"><div style="padding: 10%;">HH&#8203;HH</div><div>HHHH</div></div>
+</div>
+
+</body>
+</html>

@@ -1,7 +1,7 @@
 # ADR-341: Video
 
 - **Date:** 2026-12-19
-- **Status:** Accepted (the codecs, the dependencies and the scope: the owner's decisions of 2026-12-19; the package's shape: proposed, the owner reviews). Amends §2, §5; amends ADR-315's "NV12 goes to Audio and video".
+- **Status:** Accepted by the owner. Amends §2, §5; amends ADR-315's "NV12 goes to Audio and video".
 
 ## Decision
 

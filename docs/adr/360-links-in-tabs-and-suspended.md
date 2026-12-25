@@ -1,7 +1,7 @@
 # ADR-360: Links in other tabs, and suspended windows
 
 - **Date:** 2026-12-23
-- **Status:** Proposed, the owner reviews (extends ADR-350, amends ADR-233)
+- **Status:** Accepted by the owner. Extends ADR-350, amends ADR-233.
 
 ## Decision
 

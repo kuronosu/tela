@@ -1,7 +1,7 @@
 // Package media holds the types that the pieces of video share (ADR-341):
 // what a container says about its tracks, the packets it gives, the frames
-// a decoder returns and the registry of decoders. It imports nothing from
-// Tela, so containers, decoders and the player stay apart.
+// a decoder returns and the registry of decoders. It imports only a leaf package
+// of Tela's, so containers, decoders and the player stay apart.
 package media
 
 import (
@@ -10,6 +10,8 @@ import (
 	"io"
 	"sync"
 	"time"
+
+	"github.com/kuronosu/tela/internal/orient"
 )
 
 // Codec names what a track holds.
@@ -84,6 +86,9 @@ type Track struct {
 	Width, Height               int
 	DisplayWidth, DisplayHeight int
 	FrameRate                   float64
+	// Turn is how the frames are turned to be shown, as a phone writes what it
+	// films upright. The sizes above, and the frames of a decoder, are before it.
+	Turn orient.Turn
 
 	// Audio: the sample rate and the number of channels.
 	SampleRate int
@@ -259,23 +264,35 @@ func Register(c Codec, f NewDecoder) {
 	registry[c] = f
 }
 
-// ErrNotRegistered is an error that names the import that a codec needs.
-type ErrNotRegistered struct{ Codec Codec }
+// Registered is whether the program has Tela's decoder of a codec.
+func Registered(c Codec) bool {
+	mu.RLock()
+	defer mu.RUnlock()
+	return registry[c] != nil
+}
+
+// ErrNotRegistered is a codec of Tela's that neither the platform nor a decoder
+// of the program plays. It names what it takes to have Tela's.
+type ErrNotRegistered struct {
+	Codec Codec
+	// Why is why the platform does not decode it, "" when it does not say.
+	Why string
+}
 
 func (e ErrNotRegistered) Error() string {
-	var pkg string
 	switch e.Codec {
-	case VP8:
-		pkg = "video/vp8"
-	case VP9:
-		pkg = "video/vp9"
-	case AV1:
-		pkg = "video/av1"
-	}
-	if pkg == "" {
+	case VP8, VP9, AV1:
+	default:
 		return fmt.Sprintf("video: no decoder for %v", e.Codec)
 	}
-	return fmt.Sprintf("video: no decoder for %v: import _ \"github.com/kuronosu/tela/%s\" (or video/codecs)", e.Codec, pkg)
+	add := `import _ "github.com/kuronosu/tela/video/codecs" or build with tela build -codecs`
+	if inBrowser {
+		add = "build with tela build -web -codecs"
+	}
+	if e.Why == "" {
+		return fmt.Sprintf("video: no decoder for %v: to add Tela's, %s", e.Codec, add)
+	}
+	return fmt.Sprintf("video: no decoder for %v: %s. To add Tela's, %s", e.Codec, e.Why, add)
 }
 
 func (e ErrNotRegistered) Is(target error) bool { return target == ErrUnsupported }

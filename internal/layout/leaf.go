@@ -10,14 +10,15 @@ func (e *Engine) leaf(n Node, st *Style, in input) output {
 	if st.Replaced {
 		return e.leafReplaced(n, st, in)
 	}
-	return e.leafMeasure(n, st, in, func(known optSize, avail availSize) measured {
+	return e.leafMeasure(n, st, in, func(known optSize, avail availSize, _ bool) measured {
 		return e.measure(n, known, avail, in.run == performLayout)
 	})
 }
 
 // leafMeasure is leaf with the content box measured by measure (Measure,
-// or MeasureInline for inline containers, inline.go).
-func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known optSize, avail availSize) measured) output {
+// or MeasureInline for inline containers, inline.go); settled tells it that
+// the available width is the width of the content box.
+func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known optSize, avail availSize, settled bool) measured) output {
 	known, parent, avail := in.known, in.parent, in.avail
 
 	// Percentage padding and borders resolve against the containing
@@ -84,7 +85,7 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 	if in.run != performLayout {
 		measureKnown = known.maybeSubF(cbi.sum()).maybeMaxF(size{})
 	}
-	m := measure(measureKnown, availSize{aw, ah})
+	m := measure(measureKnown, availSize{aw, ah}, nodeSize.w.ok)
 
 	settled := known.or(nodeSize)
 	// The content of a leaf that is a flex row or a grid stands for one
@@ -95,8 +96,14 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 		// lines are those of the box's width, not those of the content's
 		// (Taffy keeps the latter; Chromium does not).
 		over := m.w
-		m = measure(optSize{w: some(fmax(0, w-cbi.hsum())), h: measureKnown.h}, availSize{aw, ah})
+		m = measure(optSize{w: some(fmax(0, w-cbi.hsum())), h: measureKnown.h}, availSize{aw, ah}, true)
 		m.w = over
+	} else if minW := st.MinWidth.resolveSize(parent.w).or0(); m.readsWidth && !settled.w.ok && minW > m.w+cbi.hsum()+overflowEpsilon {
+		// Its min width makes the box wider than its content, here or, in
+		// contentSize mode, in the parent, which asks no more.
+		content := m.w
+		m = measure(optSize{w: some(minW - cbi.hsum()), h: measureKnown.h}, availSize{aw, ah}, true)
+		m.w = content
 	}
 	clamped := settled.unwrapOr(size{m.w + cbi.hsum(), m.h + cbi.vsum()}).maybeClamp(nodeMin, nodeMax)
 	sz := size{clamped.w, clamped.h}
@@ -105,7 +112,7 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 		// A flex row's content height is measured at its max-content
 		// width (ratioHeight): a leaf here stands for a row whose content
 		// is one anonymous item.
-		mc := measure(optSize{}, availSize{MaxContentConstraint, ah})
+		mc := measure(optSize{}, availSize{MaxContentConstraint, ah}, false)
 		sz.h = fmax(ratioMin.v, fclampOpt(mc.h+cbi.vsum(), nodeMin.h, nodeMax.h))
 	case ratioMin.ok:
 		sz.h = fmax(sz.h, ratioMin.v)
@@ -168,6 +175,7 @@ type measured struct {
 	content     float32 // what align-content moves, when hasContent
 	hasContent  bool
 	clipped     bool
+	readsWidth  bool // a wider box can change the content (Atoms.readWidth)
 }
 
 // measure asks a leaf for its content size. Known dimensions are passed

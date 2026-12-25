@@ -63,8 +63,12 @@ import (
 //     of the result: say thanks in another screen. To load it again sends
 //     nothing twice.
 //
-// Such a form comes from a page of this server only, or of one in
-// [TrustOrigins], as every call.
+// Such a form comes from a page of this server only: the browser says so, and
+// the form has a token that a cookie of the visitor has too. Without it, as
+// after the cookies were deleted, the function is not called, and the page comes
+// again with a [Forbidden] error that says to send it again. The token is each
+// visitor's, so no cache on the way keeps a page with such a form, whatever its
+// Head.MaxAge; the server does.
 func SubmitTo[Req, Resp any](to MutationResult[Req, Resp]) tela.Prop {
 	m := to.m
 	if m == nil {
@@ -132,8 +136,9 @@ func formKey(name, at string) string { return name + ":" + at }
 // or out.
 type sentForm struct {
 	core.SentForm
-	out []byte
-	err error
+	token string // of the page that it was in
+	out   []byte
+	err   error
 	// taken says that a UseMutation has it.
 	taken bool
 }

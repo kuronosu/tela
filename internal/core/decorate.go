@@ -2,6 +2,7 @@ package core
 
 import (
 	"math"
+	"weak"
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/layout"
@@ -256,15 +257,16 @@ func borderObscuresEdge(cs *style.ComputedStyle, g *boxGeom) bool {
 	return true
 }
 
-// maxBgTiles bounds the tiles of one background layer.
-const maxBgTiles = 4096
-
 // bgAxis is the tiling of a background layer along one axis: tiles of
 // size, the first at start, every period, over [from, to) tiles.
 type bgAxis struct {
 	size, start, period float32
 	from, to            int
 }
+
+// manyTiles reports whether tilings ax × ay have too many tiles to paint them
+// one by one (bgtiles.go).
+func manyTiles(ax, ay bgAxis) bool { return (ax.to-ax.from)*(ay.to-ay.from) > maxBgTiles }
 
 // paintBgLayer paints one background image layer whose positioning area
 // is area, clipped to clip (CSS Backgrounds 3 sections 3.6 to 3.9): the
@@ -318,15 +320,16 @@ func (p *painter) paintBgLayer(l *style.BackgroundLayer, area gfx.Rect, clip gfx
 	}
 	cb := clip.Rect
 	ax, ay := p.bgAxes(l, area, cb, tw, th, img != nil)
-	if (ax.to-ax.from)*(ay.to-ay.from) > maxBgTiles {
-		if p.t.dev {
-			p.t.warnOnce("bg-tiles", func() string {
-				return "tela: a background layer has too many tiles; only the first ones are painted"
-			})
-		}
-	}
 	if img != nil {
 		p.paintImageTiles(img, ax, ay, clip)
+		return
+	}
+	if manyTiles(ax, ay) {
+		p.repeatTiles(ax, ay, clip, false, bgTileKey{}, l.Gradient, func(tile gfx.Rect) {
+			p.b.PushClipRect(tile)
+			p.b.FillRect(tile.Outset(1), l.Gradient.Paint(tile)) // cut by the clip alone
+			p.b.PopClip()
+		})
 		return
 	}
 	p.eachTile(ax, ay, cb, false, func(tile gfx.Rect) {
@@ -372,12 +375,11 @@ func (p *painter) bgAxes(l *style.BackgroundLayer, area, cb gfx.Rect, tw, th flo
 }
 
 // eachTile calls draw with the tiles of tilings ax × ay that meet cb, row
-// by row, the first maxBgTiles of them. snapped snaps the edges of every
-// tile to device pixels (skipping those left empty).
+// by row. snapped snaps the edges of every tile to device pixels (skipping
+// those left empty).
 func (p *painter) eachTile(ax, ay bgAxis, cb gfx.Rect, snapped bool, draw func(tile gfx.Rect)) {
-	tiles := 0
 	for j := ay.from; j < ay.to; j++ {
-		for i := ax.from; i < ax.to && tiles < maxBgTiles; i++ {
+		for i := ax.from; i < ax.to; i++ {
 			tx, ty := ax.start+float32(float32(i)*ax.period), ay.start+float32(float32(j)*ay.period)
 			tile := gfx.Rect{X0: tx, Y0: ty, X1: tx + ax.size, Y1: ty + ay.size}
 			if snapped {
@@ -389,7 +391,6 @@ func (p *painter) eachTile(ax, ay bgAxis, cb gfx.Rect, snapped bool, draw func(t
 			if !tile.Intersects(cb) {
 				continue
 			}
-			tiles++
 			draw(tile)
 		}
 	}
@@ -411,9 +412,14 @@ func (p *painter) paintBgDoc(l *style.BackgroundLayer, doc *svg.Doc, area gfx.Re
 	}
 	cb := clip.Rect
 	ax, ay := p.bgAxes(l, area, cb, tw, th, true)
-	p.pushClipRRect(clip)
 	list := doc.Record(svg.Options{CurrentColor: gfx.Black, Fonts: p.t.fonts, FontsGen: p.t.fontsGen})
-	p.eachTile(ax, ay, cb, true, func(tile gfx.Rect) { doc.DrawRecorded(p.b, tile, list) })
+	draw := func(tile gfx.Rect) { doc.DrawRecorded(p.b, tile, list) }
+	if manyTiles(ax, ay) {
+		p.repeatTiles(ax, ay, clip, true, bgTileKey{doc: weak.Make(doc), fontsGen: p.t.fontsGen}, nil, draw)
+		return
+	}
+	p.pushClipRRect(clip)
+	p.eachTile(ax, ay, cb, true, draw)
 	p.b.PopClip()
 }
 
@@ -484,8 +490,9 @@ func bgTiling(mode style.BackgroundRepeat, t, a0, a float32, pos style.LP, c0, c
 		ax.start = a0
 		ax.period = t + (a-float32(float32(n)*t))/float32(n-1)
 	}
-	ax.from = int(math.Floor(float64((c0 - ax.start) / ax.period)))
-	ax.to = int(math.Ceil(float64((c1 - ax.start) / ax.period)))
+	const far = 1 << 30 // so that the tiles of both axes fit an int
+	ax.from = int(min(max(math.Floor(float64((c0-ax.start)/ax.period)), -far), far))
+	ax.to = int(min(max(math.Ceil(float64((c1-ax.start)/ax.period)), -far), far))
 	return ax
 }
 
@@ -503,8 +510,13 @@ func (p *painter) paintImageTiles(img *gfx.Image, ax, ay bgAxis, clip gfx.RRect)
 			src = img.Level(n)
 		}
 	}
+	draw := func(tile gfx.Rect) { p.b.DrawImage(src, gfx.Rect{}, tile, gfx.SampleLinear) }
+	if manyTiles(ax, ay) {
+		p.repeatTiles(ax, ay, clip, true, bgTileKey{img: src.ID()}, nil, draw)
+		return
+	}
 	p.pushClipRRect(clip)
-	p.eachTile(ax, ay, clip.Rect, true, func(tile gfx.Rect) { p.b.DrawImage(src, gfx.Rect{}, tile, gfx.SampleLinear) })
+	p.eachTile(ax, ay, clip.Rect, true, draw)
 	p.b.PopClip()
 }
 

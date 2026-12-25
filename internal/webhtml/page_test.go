@@ -1,8 +1,10 @@
 package webhtml_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"image/jpeg"
 	"regexp"
 	"slices"
 	"strings"
@@ -92,6 +94,29 @@ func TestRules(t *testing.T) {
 		got = strings.TrimSpace(strings.TrimSuffix(got, ".t1{padding:7px}"))
 		if want := ".t0{" + tt.want + "}"; got != want && !(tt.want == "" && got == ".t0{padding:7px}") {
 			t.Errorf("%q:\n got %s\nwant %s", tt.classes, got, want)
+		}
+	}
+}
+
+// TestGroupEnabled: whether a group or a peer is disabled is known when the
+// page is made, so group-enabled: and peer-enabled: leave no selector.
+func TestGroupEnabled(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		node tela.Node
+		want bool
+	}{
+		{"no group", Div(Div(Class("group-enabled:p-4 peer-enabled:p-4"))), false},
+		{"group", Div(Class("group"), Div(Class("group-enabled:p-4"))), true},
+		{"disabled group", Div(Class("group"), Disabled(true), Div(Class("group-enabled:p-4"))), false},
+		{"disabled group in one that is not", Div(Class("group"), Div(Class("group"), Disabled(true), Div(Class("group-enabled:p-4")))), true},
+		{"peer", Div(Input(Class("peer")), Div(Class("peer-enabled:p-4"))), true},
+		{"disabled peer", Div(Input(Class("peer"), Disabled(true)), Div(Class("peer-enabled:p-4"))), false},
+		{"a later peer", Div(Div(Class("peer-enabled:p-4")), Input(Class("peer"))), false},
+	} {
+		p := render(t, webhtml.Options{}, "", tela.C(func() tela.Node { return tt.node }))
+		if got := strings.Contains(rulesOf(p), "{padding:1rem}"); got != tt.want {
+			t.Errorf("%s: applies %v, want %v in\n%s", tt.name, got, tt.want, rulesOf(p))
 		}
 	}
 }
@@ -336,6 +361,23 @@ func TestRouter(t *testing.T) {
 		}
 		if got := regexp.MustCompile(` class="[^"]*"`).ReplaceAllString(p.Body, ""); !strings.HasPrefix(got, want) {
 			t.Errorf("%s: got %s, want %s", path, got, want)
+		}
+	}
+}
+
+// TestPhotoTurned: a browser turns a photo, and keeps the place of the turned one.
+func TestPhotoTurned(t *testing.T) {
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, photo(), nil); err != nil {
+		t.Fatal(err)
+	}
+	data := []byte("\xff\xd8\xff\xe1\x00\x22Exif\x00\x00MM\x00\x2a\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00\x00\x00\x00\x00" + b.String()[2:])
+	p := render(t, webhtml.Options{}, "/a", tela.C(func() tela.Node {
+		return Div(Img(SrcBytes(data), Alt("Photo")), Img(SrcBytes(data), Alt("Tinted"), Tint(tela.Hex("#f00"))))
+	}))
+	for _, alt := range []string{"Photo", "Tinted"} {
+		if want := `alt="` + alt + `" width="90" height="160"`; !strings.Contains(p.Body, want) {
+			t.Errorf("no %s in\n%s", want, p.Body)
 		}
 	}
 }

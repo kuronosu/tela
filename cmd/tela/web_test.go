@@ -29,6 +29,9 @@ import (
 // simdBuild is what the build information of a program says of simdEnv.
 var simdBuild = []byte("build\tGOEXPERIMENT=simd\n")
 
+// codecsBuild is what it says of -codecs.
+var codecsBuild = []byte("build\t-tags=" + codecsTag + "\n")
+
 // The vector instructions are on for Go 1.27 alone, unless the user says no.
 func TestSimdEnv(t *testing.T) {
 	for _, tc := range []struct{ version, experiments, want string }{
@@ -50,29 +53,65 @@ func TestSimdEnv(t *testing.T) {
 	}
 }
 
-// The page of an app has them, and its server, built with the same options for
-// another target, does not.
+// The page of an app has them, and the tags of -codecs, and its server, built with
+// the same options for another target, does not.
 func TestSimdEnvOfServer(t *testing.T) {
-	o := buildOptions{Env: webEnv, simd: []string{"GOEXPERIMENT=simd"}}
-	if env := o.env(); !slices.Contains(env, "GOEXPERIMENT=simd") {
-		t.Error("the page is built without")
+	o := buildOptions{Env: webEnv, simd: []string{"GOEXPERIMENT=simd"}, Tags: "a", tagsWithCodecs: "a,telacodecs"}
+	if env := o.env(); !slices.Contains(env, "GOEXPERIMENT=simd") || o.tags() != "a,telacodecs" {
+		t.Errorf("the page is built without, or with the tags %q", o.tags())
 	}
-	o.Env = slices.Concat(o.Env, hostPlatform())
-	if env := o.env(); slices.Contains(env, "GOEXPERIMENT=simd") {
-		t.Error("the server is built with them")
+	o = o.forServer(hostPlatform()...)
+	if env := o.env(); slices.Contains(env, "GOEXPERIMENT=simd") || o.tags() != "a" {
+		t.Errorf("the server is built with them, or with the tags %q", o.tags())
+	}
+}
+
+// -codecs adds its tag to those of the user, once.
+func TestCodecTags(t *testing.T) {
+	for _, tc := range []struct{ tags, goflags, want string }{
+		{"", "", "telacodecs"},
+		{"a,b", "", "a,b,telacodecs"},
+		{"a b", "", "a,b,telacodecs"},
+		{"telacodecs,a", "", "telacodecs,a"},
+		{"", "-mod=mod -tags=c", "c,telacodecs"},
+		{"a", "-tags=c", "a,telacodecs"}, // as in the go command
+	} {
+		if got := codecTags(tc.tags, tc.goflags); got != tc.want {
+			t.Errorf("-tags %q, GOFLAGS=%q: %q, want %q", tc.tags, tc.goflags, got, tc.want)
+		}
+	}
+}
+
+// The program of tela dev -codecs has the tag, and so does the page of tela dev
+// -web -codecs, but not the app's server.
+func TestDevCodecs(t *testing.T) {
+	skipShort(t)
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("the go command is not in PATH")
+	}
+	t.Setenv("GOFLAGS", "-tags=a")
+	for _, web := range []bool{false, true} {
+		target, err := resolveDevTarget(goBin, devOptions{Pkg: "../../examples/hello", Web: web, Codecs: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if app, server := devTags(target.goflags), devTags(target.hostFlags); app != "teladev,a,telacodecs" || server != "teladev,a" {
+			t.Errorf("-web %v: the tags of the app are %q, those of its server %q", web, app, server)
+		}
 	}
 }
 
 func TestParseWebArgs(t *testing.T) {
-	o, err := parseBuildArgs([]string{"-web", "-size", "-o", "out", "./app"})
-	if err != nil || !o.Web || !o.Size || o.Out != "out" || !reflect.DeepEqual(o.Env, webEnv) {
+	o, err := parseBuildArgs([]string{"-web", "-size", "-codecs", "-o", "out", "./app"})
+	if err != nil || !o.Web || !o.Size || !o.Codecs || o.Out != "out" || !reflect.DeepEqual(o.Env, webEnv) {
 		t.Errorf("build: %+v, %v", o, err)
 	}
-	if o, err = parseRunArgs([]string{"-web", "-addr", ":9000", "-no-open", "./app"}); err != nil || !o.Web || o.Addr != ":9000" || !o.NoOpen || !reflect.DeepEqual(o.Env, webEnv) {
+	if o, err = parseRunArgs([]string{"-web", "-addr", ":9000", "-no-open", "-codecs", "./app"}); err != nil || !o.Web || !o.Codecs || o.Addr != ":9000" || !o.NoOpen || !reflect.DeepEqual(o.Env, webEnv) {
 		t.Errorf("run: %+v, %v", o, err)
 	}
-	d, err := parseDevArgs([]string{"-web", "--preview", "A", "--no-state", "./app"})
-	if err != nil || !d.Web || d.Preview != "A" || !d.NoState {
+	d, err := parseDevArgs([]string{"-web", "--preview", "A", "--no-state", "-codecs", "./app"})
+	if err != nil || !d.Web || !d.Codecs || d.Preview != "A" || !d.NoState {
 		t.Errorf("dev: %+v, %v", d, err)
 	}
 	for _, tc := range []struct {
@@ -479,8 +518,8 @@ func TestBuildWeb(t *testing.T) {
 	if err != nil || program == "" {
 		t.Fatalf("the site has %v: %v", entries, err)
 	}
-	if b, err := os.ReadFile(filepath.Join(site, program)); err != nil || bytes.Contains(b, simdBuild) != (simdEnv(runtime.Version(), "") != nil) {
-		t.Errorf("vector instructions in the program: %v, %v", bytes.Contains(b, simdBuild), err)
+	if b, err := os.ReadFile(filepath.Join(site, program)); err != nil || bytes.Contains(b, simdBuild) != (simdEnv(runtime.Version(), "") != nil) || bytes.Contains(b, codecsBuild) {
+		t.Errorf("vector instructions in the program: %v, the tag of -codecs: %v, %v", bytes.Contains(b, simdBuild), bytes.Contains(b, codecsBuild), err)
 	}
 	for _, want := range []string{program, "<title>Web App</title>", "For the test", "icon.svg", `content="dark"`, "html { background: #0f172b }"} {
 		if !bytes.Contains(page, []byte(want)) {

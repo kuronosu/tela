@@ -84,11 +84,19 @@ type decoder struct {
 	config config
 	c      Codec // nil after a failure, until the next packet
 
-	times []time.Duration // of the packets whose samples did not all come
-	given int             // how many frames of the first one did
-	lost  int             // the packets that failed since the last sound
+	before packet   // the last one whose samples all came
+	queue  []packet // those whose samples did not
+	given  int      // how many frames of the first one c gave
+	lost   int      // the packets that failed since the last sound
 
 	closed bool
+}
+
+// packet is one that the Codec has.
+type packet struct {
+	at   time.Duration
+	data []byte
+	came int // how many frames of it are given: more than its Codec's in again
 }
 
 func (d *decoder) Decode(p media.Packet) ([]Block, error) {
@@ -102,14 +110,49 @@ func (d *decoder) Decode(p media.Packet) ([]Block, error) {
 		}
 		d.c = c
 	}
-	d.times = append(d.times, p.PTS)
-	samples, err := d.c.Decode(p.Data)
-	blocks := d.blocks(samples)
+	blocks, err := d.decode(packet{at: p.PTS, data: p.Data})
+	if err != nil {
+		var more []Block
+		more, err = d.again()
+		blocks = append(blocks, more...)
+	}
 	if err != nil {
 		_, err = d.failed(err)
 	}
 	return blocks, err
 }
+
+func (d *decoder) decode(p packet) ([]Block, error) {
+	d.queue = append(d.queue, p)
+	samples, err := d.c.Decode(p.data)
+	return d.blocks(samples), err
+}
+
+// again gives another Codec the packets that the one that failed had, for a system may
+// fail at one that is good, as an iPhone did (darwin.WithoutSignals). The one before them
+// is for its state, without which the sound after it is not right.
+func (d *decoder) again() (out []Block, err error) {
+	d.c.Close()
+	if d.c, _, err = openCodec(d.track); err != nil {
+		d.c = nil
+		return nil, err
+	}
+	all := d.queue
+	if d.before.data != nil {
+		all = append([]packet{d.before}, all...)
+	}
+	d.forget()
+	for _, p := range all {
+		blocks, err := d.decode(p)
+		if out = append(out, blocks...); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// forget is for a Codec that has no packets.
+func (d *decoder) forget() { d.before, d.queue, d.given = packet{}, nil, 0 }
 
 // failed goes on with another Codec, for the system may have taken this one,
 // and what it had is silence.
@@ -118,7 +161,7 @@ func (d *decoder) failed(err error) ([]Block, error) {
 		d.c.Close()
 		d.c = nil
 	}
-	d.times, d.given = d.times[:0], 0
+	d.forget()
 	if d.lost++; d.lost > failures {
 		return nil, fmt.Errorf("%w: the AAC decoder of this computer: %w", media.ErrFormat, err)
 	}
@@ -134,15 +177,19 @@ func (d *decoder) blocks(samples []float32) (out []Block) {
 	rate, channels := d.c.Format()
 	// The replication of HE-AAC doubles the rate and the frames.
 	each := max(frame*rate/d.config.coreRate, 1)
-	for len(samples) >= channels && len(d.times) > 0 {
+	for len(samples) >= channels && len(d.queue) > 0 {
+		p := &d.queue[0]
 		n := min(each-d.given, len(samples)/channels)
-		out = append(out, Block{
-			At:   d.times[0] + time.Duration(d.given)*time.Second/time.Duration(rate),
-			Rate: rate, Channels: channels, Samples: append([]float32(nil), samples[:n*channels]...),
-		})
+		if old := max(p.came-d.given, 0); old < n {
+			p.came = d.given + n
+			out = append(out, Block{
+				At:   p.at + time.Duration(d.given+old)*time.Second/time.Duration(rate),
+				Rate: rate, Channels: channels, Samples: append([]float32(nil), samples[old*channels:n*channels]...),
+			})
+		}
 		samples = samples[n*channels:]
 		if d.given += n; d.given >= each {
-			d.times, d.given = d.times[1:], 0
+			d.before, d.queue, d.given = *p, d.queue[1:], 0
 		}
 	}
 	return out
@@ -157,12 +204,13 @@ func (d *decoder) Flush() ([]Block, error) {
 	if err != nil {
 		_, err = d.failed(err)
 	}
-	d.times, d.given = d.times[:0], 0
+	d.forget()
 	return blocks, err
 }
 
 func (d *decoder) Reset() {
-	d.times, d.given, d.lost = d.times[:0], 0, 0
+	d.forget()
+	d.lost = 0
 	if d.c != nil {
 		d.c.Reset()
 	}

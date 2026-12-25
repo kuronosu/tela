@@ -51,6 +51,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `kit.UseMarkdown`: the headings of a document, for a table of contents, and `ScrollTo` one of them: `kit.Markdown{Doc: doc}`. `MarkdownStyle` has `FootnoteRef` and `Footnotes` (ADR-412).
 - `oauth.Config.Issuer`: the endpoints that the server publishes (RFC 8414, OpenID Connect Discovery) in place of written ones, and the issuer of every redirect checked. `oauthtest` publishes its own (ADR-412).
 - Tailwind's `pointer-coarse:`, `pointer-fine:`, `any-pointer-coarse:` and `any-pointer-fine:`, for larger targets where the user points with a finger, on every system and in the pages of a site, and `tela.UseCoarsePointer` for another layout. They follow the devices while the app runs. In tests, `telatest.CoarsePointer` and `App.SetCoarsePointer`; in `tela mcp`, `prefer {"coarsePointer": true}` (ADR-414).
+- `bg-radial/srgb`, `bg-radial/oklab`, `bg-conic/srgb` and `bg-conic/oklab`, as Tailwind has them.
+- Tailwind's `group-enabled:` and `peer-enabled:`: a group, or a previous peer, that is not disabled.
 - `h.AriaColCount`, `h.AriaColIndex`, `h.AriaColSpan` and `h.AriaRowSpan`, for the tables and grids that an app builds itself (ADR-412).
 - A program that tests an app from outside finds an element by its `h.ID`: the AutomationId on Windows, the AXIdentifier on macOS, the AccessibleId and the attribute `id` on Linux. An ID of `tela.UseID` is not one (ADR-412).
 - `telatest`: `App.SetAccessKeyCues`, the system's setting to always underline the access keys of the menus, and `App.PrimarySelection`, the text of Linux's primary selection (ADR-412).
@@ -97,6 +99,9 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Changed
 
+- A page with a form of `web.SubmitTo` has an anti-CSRF token, in the form and in a cookie, and is `private` to caches whatever its `web.Head.MaxAge`; a form sent without it comes back with an error and what was typed (ADR-420).
+- In a browser, sound plays and is recorded in an `AudioWorklet` where the page has one, and as before elsewhere: a change of volume is heard at once, a late page does not click, and a long frame loses nothing of the microphone (ADR-421).
+- `video` plays VP8, VP9 and AV1 too with the platform's decoders, and a program has Tela's own only as a fallback that it asks for: `-codecs` of `tela build`, `run`, `dev` and `package` (the build tag `telacodecs`) on every system, with no change in the app, or on a desktop the import of `video/codecs`. A web program no longer has them for the import alone. Where a video has no decoder, its error says what to install or how to add Tela's (ADR-422).
 - An `Input` that appears with text and takes the focus from `AutoFocus` or `ElementRef.Focus` has the caret at the end of it, as with React in a browser: it was at the start, where that of a `Textarea` stays (ADR-412).
 - The focus and the caret of a finger move when it goes up and not when it comes down, so a scroll that begins on a field leaves them where they were. `OnFocus` and `OnBlur` run then (ADR-410).
 - A finger that comes down ends the hover of the mouse until the mouse moves.
@@ -118,8 +123,17 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Fixed
 
+- `desktop.MakeDefault` with `desktop.Replace()` takes over what another application holds; it failed with `ErrAssociationTaken`.
+- `web.UseStream` with a nil function did panic at the first event.
+- `i18n.For("es_MX")` and `i18n.For("es-MX")` are the same `Formatter`, as its documentation says.
+- `update.Check` in a browser is `ErrNotInstalled`, which there is nothing to show of; it was an error of its own.
+- `tela lint` warns of a hook of `video` or `camera` that is called conditionally.
+- `tela version -h` prints its help, and `tela new` names the version that the app requires when its dependencies have to be added by hand. The app that it makes passes `tela check`: its button shows the focus of the keyboard.
+- `github.com/kuronosu/tela/looks` and `.../icons/lucide` require a version of Tela that exists.
 - Security, `oauth`: `Session.Client` sent the access token to another host when a redirect of the API led there and that host redirected again, within itself. It concerns the apps whose API, or something behind it, redirects to hosts that others control: who controls one could take the token. A chain of redirects that leaves the API's host no longer carries it, not even when it comes back.
 - Security, `oauth`: a user who signed out at the moment that the token was being refreshed was signed in again at the next start of the app: the refresh stored its tokens after `SignOut` had deleted them. It concerns whoever shares a computer account, in any app with a refresh token. Now nothing is left, and what the server answers to such a refresh after the sign-out is revoked too.
+- A photo of a phone is no longer on its side: `Img`, `bg-[url()]`, `mask-[url()]` and the images of an SVG are turned as the Exif data of a JPEG or a PNG says, as in a browser, and have the size of the turned image. What an app decodes itself stays as it is (ADR-423).
+- A video of a phone is no longer on its side, whatever decodes it: it is turned as its MP4 or Matroska file says. `VideoWidth` and `VideoHeight` are those of the turned picture (ADR-423).
 - `oauth`: the window no longer stops when a component with `UseSession` goes while the system asks the user to unlock the stored tokens.
 - `web`: a `web.Stream` of a desktop client is no longer cut each time that the `Timeout` of the `http.Client` of `web.HTTPClient` passes, as a `web.Socket` was not.
 - The update banner of the guide, of `update.UseUpdate`'s doc and of the recipe `app` panicked until there was an update: it read the version inside an `If`. Who copied it should copy it again.
@@ -188,6 +202,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `justify-self-*` and `self-*` place an `absolute` or `fixed` box, as in a browser: `absolute inset-0 justify-self-center self-center` centers it at the size of its content, where it filled the space and stayed at the top left, and in a block without insets they align it where it would be in flow.
 - An `Img` of an SVG with only a `viewBox` in a `Row` or a box that fits its content has the size of a browser's: with `min-w-0` it leaves the others their room and shrinks from the width there is, its padding keeps its proportions, and it adds no width of its own to the box around it.
 - A `relative` or `sticky` `Span` is drawn, and takes the pointer, over the blocks after its paragraph and among the other positioned boxes by its `z-index`, as in Chromium: it was under any later box. Its `top-1/2` and other vertical insets in percent work inside a box with a height.
+- Text with an `inline-block`, a button, a field or an image whose padding, margin or width is in percent has the height of its lines: they were counted as if the text were only as wide as its content, so what comes after covered it (`py-[10%]`) or an empty line was left (`mr-[10%]`).
+- An item of a `Row` with horizontal padding in percent has room for it: its text was wrapped into the width without the padding.
 - An `inline-block` in the text of a box with a height takes its percentage height (`h-1/2`), and an `absolute` element after a last line break in text is under the last line, not at its end.
 - A `Span`, or another inline element, whose content starts to hold a block shows it, and goes back to its line of text when it holds none. The block did not appear, and later the element stayed on a line of its own, until something else built its parent again.
 - A box with text, buttons and blocks that becomes a `flex` or `grid` container takes the buttons as items only: its text kept them too, so they were drawn twice.
@@ -223,6 +239,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Videos and MP4 sound: a file with several edits, or several sample entries, plays whole; seeks in a fragmented MP4 read only the fragments around the place when it has an index; its `Duration` is known without one; and the sound of a file no longer reads its picture too.
 - A Matroska or WebM file goes on at its next cluster after damage, and one without a duration, such as a live recording, tells it.
 - `visible` and `invisible` on a `Span` inside a text follow CSS: a visible one in an invisible paragraph shows and takes the pointer, and an invisible one hides its text and underline too, not only its background.
+- A background or a mask of more than 4096 tiles is painted whole (a page of 8 px dots stopped partway), at a cost that does not grow with their number.
 - Documentation checked against the code: the README, the guides, `docs/llms.txt` and its recipes, the help of the `tela` command and the doc comments. Four samples of the Hooks guide panicked as they were written, and one of the Testing guide did not compile.
 
 ## [0.14.17] - 2026-12-24

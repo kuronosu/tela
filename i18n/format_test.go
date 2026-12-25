@@ -212,6 +212,9 @@ func TestForInvalidTag(t *testing.T) {
 }
 
 func TestUnderscoreTags(t *testing.T) {
+	if For("es_MX") != For("es-MX") || For("ES-mx") != For("es-MX") || For("es") == For("es-MX") {
+		t.Error("the Formatters of a locale are not the same, however its tag is written")
+	}
 	if got := For("es_MX").Locale(); got != "es-MX" {
 		t.Errorf("Locale = %q", got)
 	}

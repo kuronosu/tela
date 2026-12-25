@@ -30,11 +30,10 @@ func packageWeb(goBin string, opts packageOptions, log io.Writer) ([]pkgfmt.Outp
 	if err := checkWebFlags(o); err != nil {
 		return nil, err
 	}
-	t, err := resolveBuildTarget(goBin, o, "package")
+	t, err := resolveBuildTarget(goBin, &o, "package")
 	if err != nil {
 		return nil, err
 	}
-	o.simd = t.simd
 	src, err := readAppSource(t.pkg, t.deps)
 	if err != nil {
 		return nil, err

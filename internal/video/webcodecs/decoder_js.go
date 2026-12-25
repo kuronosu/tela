@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela/internal/video/codec"
+	"github.com/kuronosu/tela/internal/video/head"
 	"github.com/kuronosu/tela/internal/video/media"
+	"github.com/kuronosu/tela/internal/video/nal"
 	"github.com/kuronosu/tela/internal/video/planes"
 )
 
@@ -269,8 +271,8 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 	}
 	if d.key && d.track.Codec == media.VP9 && len(d.track.CodecPrivate) == 0 {
 		// The file does not say the profile, but the frame does.
-		if profile, depth, ok := vp9Key(p.Data); ok {
-			if name := vp9String(d.track, profile, depth); name != d.codec {
+		if q, ok := head.Key(media.VP9, nal.Params{}, p.Data, nil); ok {
+			if name := vp9String(d.track, q); name != d.codec {
 				d.codec = name
 				d.shut()
 			}
@@ -367,14 +369,15 @@ func (d *decoder) take() (frames []media.Frame, err error) {
 // failure ends the VideoDecoder, which failed with err. The next key frame
 // makes another: a browser takes back the decoder of a page that was hidden
 // for long, a file may be damaged in one place, and a decoder of the graphics
-// card, or its frames, may fail where that of software does not.
+// card, or its frames, may fail where that of software does not. That one is
+// tried when none of Tela's takes over (media.DecoderFor).
 func (d *decoder) failure(frames []media.Frame, err error) ([]media.Frame, error) {
 	again := false
 	var e js.Error
 	switch {
 	case errors.As(err, &e) && e.Value.Get("name").String() == "QuotaExceededError":
 		again = d.alive
-	case !d.soft && (d.track.Codec == media.H264 || d.track.Codec == media.HEVC):
+	case !d.soft && !media.Registered(d.track.Codec):
 		d.soft, again = true, true
 	}
 	d.alive = false

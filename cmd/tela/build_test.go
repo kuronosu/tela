@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"debug/buildinfo"
 	"errors"
 	"flag"
 	"fmt"
@@ -27,6 +28,7 @@ func TestParseBuildArgs(t *testing.T) {
 		{[]string{"-o", "dist", "-id", "com.example.a", "-name", "A B", "./x"}, buildOptions{Pkg: "./x", Out: "dist", ID: "com.example.a", Name: "A B"}},
 		{[]string{"./x", "-tags", "a,b", "-ldflags=-s -w", "-gcflags", "-N", "-trimpath", "-v"}, buildOptions{Pkg: "./x", Tags: "a,b", Ldflags: "-s -w", Gcflags: "-N", Trimpath: true, Verbose: true}},
 		{[]string{"--verbose", "--o=a.app"}, buildOptions{Pkg: ".", Out: "a.app", Verbose: true}},
+		{[]string{"-codecs", "./x"}, buildOptions{Pkg: "./x", Codecs: true}},
 	} {
 		got, err := parseBuildArgs(tc.args)
 		if err != nil {
@@ -70,6 +72,7 @@ func TestParseRunArgs(t *testing.T) {
 		{[]string{"-id", "a.b", "./app", "-v", "--size=3", "x"}, buildOptions{Pkg: "./app", ID: "a.b", Args: []string{"-v", "--size=3", "x"}}},
 		{[]string{"-v", "-tags", "t", ".", "--", "y"}, buildOptions{Pkg: ".", Tags: "t", Verbose: true, Args: []string{"--", "y"}}},
 		{[]string{"--", "./app", "z"}, buildOptions{Pkg: "./app", Args: []string{"z"}}},
+		{[]string{"-codecs", "./app"}, buildOptions{Pkg: "./app", Codecs: true}},
 	} {
 		got, err := parseRunArgs(tc.args)
 		if err != nil {
@@ -89,7 +92,7 @@ func TestParseRunArgs(t *testing.T) {
 }
 
 func TestBuildHelp(t *testing.T) {
-	for _, cmd := range []string{"build", "run"} {
+	for _, cmd := range []string{"build", "run", "version"} {
 		var out, errOut bytes.Buffer
 		if code := run([]string{"help", cmd}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "tela "+cmd) {
 			t.Errorf("help %s: code %d, %q", cmd, code, out.String())
@@ -465,6 +468,92 @@ func main() { tela.Main(tela.App{Title: "No ID"}) }
 	}
 	if st, err := os.Stat(plain); err != nil || st.IsDir() {
 		t.Errorf("plain executable: %v", err)
+	}
+}
+
+// -codecs adds its tag to the user's in the program of every desktop system, in
+// those of tela build, run and package.
+func TestBuildCodecs(t *testing.T) {
+	skipShort(t)
+	dir := packagingModule(t, map[string]string{"app/main.go": `package main
+
+import (
+	"fmt"
+	"runtime/debug"
+
+	"github.com/kuronosu/tela"
+)
+
+var App = tela.App{Title: "App", AppID: "dev.example.app"}
+
+func main() {
+	info, _ := debug.ReadBuildInfo()
+	for _, s := range info.Settings {
+		if s.Key == "-tags" {
+			fmt.Println("tags", s.Value)
+		}
+	}
+	tela.Main(App)
+}
+`})
+	t.Chdir(dir)
+	t.Setenv("GOFLAGS", "-tags=a")
+	cache := t.TempDir()
+	defer func(f func() (string, error)) { userCacheDir = f }(userCacheDir)
+	userCacheDir = func() (string, error) { return cache, nil }
+	tela := func(args ...string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != 0 {
+			t.Fatalf("%v: code %d\n%s", args, code, stderr.String())
+		}
+		return stdout.String()
+	}
+	tags := func(program []byte, want string) {
+		t.Helper()
+		info, err := buildinfo.Read(bytes.NewReader(program))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, s := range info.Settings {
+			if s.Key == "-tags" {
+				got = s.Value
+			}
+		}
+		if got != want {
+			t.Errorf("the tags of the program are %q, want %q", got, want)
+		}
+	}
+	file := func(path string) []byte {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+
+	if out := tela("run", "-codecs", "./app"); !strings.Contains(out, "tags a,telacodecs") {
+		t.Errorf("tela run -codecs: %q", out)
+	}
+	tela("package", "-codecs", "-os", "linux", "-arch", "amd64,arm64", "-format", "deb", "-version", "1.0.0", "-o", "dist", "./app")
+	for _, arch := range []string{"amd64", "arm64"} {
+		_, _, _, contents := readDeb(t, filepath.Join("dist", "app-1.0.0-linux-"+arch+".deb"))
+		tags(contents["./usr/bin/app"], "a,telacodecs")
+	}
+	for goos, program := range map[string]string{"linux": "out", "windows": "out.exe", "darwin": "App.app/Contents/MacOS/App"} {
+		setTarget(t, goos, "amd64")
+		out := filepath.Join(dir, goos, program)
+		if goos == "darwin" {
+			out = filepath.Join(dir, goos)
+		} else if err := os.Mkdir(filepath.Join(dir, goos), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		tela("build", "-codecs", "-o", out, "./app")
+		tags(file(filepath.Join(dir, goos, program)), "a,telacodecs")
+		tela("build", "-o", out, "./app")
+		tags(file(filepath.Join(dir, goos, program)), "a")
 	}
 }
 

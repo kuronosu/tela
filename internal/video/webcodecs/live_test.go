@@ -34,14 +34,19 @@ func TestLiveDecoder(t *testing.T) {
 		"av1.mp4":      "../../../video/testdata/ramp-av1-opus.mp4",
 		"av1.ivf":      "../container/ivf/testdata/av1.ivf",
 		"h264.mp4":     "../../../video/testdata/h264.mp4",
+		"turned.mp4":   "../sysdec/testdata/h264-turned.mp4",
 	} {
 		if files[name], err = os.ReadFile(path); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for name, pkg := range map[string]string{"decoder.wasm": ".", "player.wasm": "../../../video"} {
+	for name, args := range map[string][]string{
+		"decoder.wasm": {"-tags=telacodecs", "."}, // with Tela's decoders
+		"alone.wasm":   {"."},
+		"player.wasm":  {"../../../video"},
+	} {
 		out := filepath.Join(t.TempDir(), name)
-		cmd := exec.Command("go", "test", "-c", "-o", out, pkg)
+		cmd := exec.Command("go", append([]string{"test", "-c", "-o", out}, args...)...)
 		cmd.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0")
 		if b, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("go test -c: %v\n%s", err, b)
@@ -61,6 +66,9 @@ WebAssembly.instantiateStreaming(fetch("/" + file), go.importObject).then(r => g
 	for _, c := range []struct{ name, url, pass string }{
 		{"decoder", site + "/#decoder.wasm/.", "TestSameFrames"},
 		{"player", site + "/#player.wasm/^TestBrowserH264", "TestBrowserH264"},
+		{"alone", site + "/#alone.wasm/TestSoftware|NoWebCodecs", "TestSoftware"},
+		{"alone insecure", insecure + "/#alone.wasm/NoWebCodecs", "TestNoWebCodecs"},
+		{"turned", site + "/#player.wasm/^TestBrowserTurned", "TestBrowserTurned"},
 		{"insecure", insecure + "/#decoder.wasm/NoWebCodecs", "TestNoWebCodecs"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

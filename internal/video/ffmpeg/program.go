@@ -1,4 +1,4 @@
-// Package ffmpeg decodes H.264, HEVC and AAC on Linux with the ffmpeg program that is
+// Package ffmpeg decodes H.264, HEVC, VP8, VP9, AV1 and AAC on Linux with the ffmpeg program that is
 // installed (ADR-416). Linux has no decoder of the system, and a library in C would make
 // every program of Tela a dynamic one, so each decoder is a process that reads packets
 // from a pipe and writes pictures or samples to another. It gets nothing else: no file, no
@@ -21,10 +21,13 @@ import (
 )
 
 // decoders are those of each codec that are used, the best one first. The others that an
-// ffmpeg may have are for one kind of hardware each.
+// ffmpeg may have are for one kind of hardware each, and so is its own of AV1.
 var decoders = map[media.Codec][]string{
 	media.H264: {"h264", "libopenh264"},
 	media.HEVC: {"hevc"},
+	media.VP8:  {"vp8", "libvpx"},
+	media.VP9:  {"vp9", "libvpx-vp9"},
+	media.AV1:  {"libdav1d", "libaom-av1"},
 	media.AAC:  {"aac", "libfdk_aac"},
 }
 
@@ -47,7 +50,7 @@ var installed struct {
 func find() (*program, error) {
 	path, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		return nil, media.ErrPlatform{Why: "install ffmpeg, which plays H.264, HEVC and AAC on Linux"}
+		return nil, media.ErrPlatform{Why: "install ffmpeg, which plays H.264, HEVC, VP8, VP9, AV1 and AAC on Linux"}
 	}
 	installed.Lock()
 	defer installed.Unlock()
@@ -103,6 +106,9 @@ func decoder(c media.Codec) (*program, string, error) {
 		if p.has[name] {
 			return p, name, nil
 		}
+	}
+	if c == media.AV1 {
+		return nil, "", media.ErrPlatform{Why: "the ffmpeg that is installed decodes AV1 with a GPU or not at all: install one built with libdav1d"}
 	}
 	return nil, "", media.ErrPlatform{Why: fmt.Sprintf("the ffmpeg that is installed was built without a decoder of %v: install a complete one (Fedora's is in RPM Fusion)", c)}
 }

@@ -3,7 +3,7 @@ module github.com/kuronosu/tela/looks
 go 1.27
 
 require (
-	github.com/kuronosu/tela v0.12.6
+	github.com/kuronosu/tela v0.15.0
 	golang.org/x/sys v0.46.0
 )
 
