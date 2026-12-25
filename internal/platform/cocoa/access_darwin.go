@@ -363,8 +363,8 @@ func axStrConst(name, value string) darwin.ID {
 }
 
 // element returns the object that stands for node id: the view for the
-// root, else the node's element, made on first use. Safe from any
-// thread.
+// root, else the node's element, made on first use, nil for a node that is
+// gone. Safe from any thread.
 func (w *Window) element(id platform.AccessID) darwin.ID {
 	v := w.acc.tree.Load()
 	if v == nil || id == 0 || id == v.root() {
@@ -378,7 +378,10 @@ func (w *Window) element(id platform.AccessID) darwin.ID {
 		return 0
 	}
 	w.acc.mu.Lock()
-	if other, ok := w.acc.elems[id]; ok || w.acc.closed.Load() {
+	// The tree again: SetAccessibility stores the new one before it looks here
+	// for the elements to kill, so one of a node that is gone would stay.
+	v = w.acc.tree.Load()
+	if other, ok := w.acc.elems[id]; ok || w.acc.closed.Load() || v == nil || !v.exposed(id) {
 		// Another thread made it meanwhile, or the window closed.
 		w.acc.mu.Unlock()
 		darwin.Release(e)
@@ -388,10 +391,10 @@ func (w *Window) element(id platform.AccessID) darwin.ID {
 		w.acc.elems = map[platform.AccessID]darwin.ID{}
 	}
 	w.acc.elems[id] = e
-	w.acc.mu.Unlock()
 	axElems.Lock()
 	axElems.m[e] = &axElem{w: w, id: id}
 	axElems.Unlock()
+	w.acc.mu.Unlock()
 	return e
 }
 
