@@ -220,7 +220,7 @@ func TestBindValueOfAField(t *testing.T) {
 		text, n = tela.UseValue("a"), tela.UseValue(note{"b", "c"})
 		return Div(Input(AriaLabel("text"), BindValue(text)),
 			Textarea(AriaLabel("body"), BindValue(n.Field(func(n *note) *string { return &n.Body }))))
-	}, telatest.Size(300, 200))
+	}, telatest.Size(300, 200), telatest.PlatformKeys("linux")) // End moves the caret
 	app.Focus(telatest.ByRole("textbox", "text"))
 	app.Press("End")
 	app.Type("1")

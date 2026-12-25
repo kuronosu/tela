@@ -30,6 +30,18 @@ jobs:
       - name: Diagnosis
         if: success() || failure()
         run: go test -count=1 -v -timeout 10m -run 'Diagnose' ./internal/video/videotoolbox
+      - name: What failed in CI
+        if: success() || failure()
+        run: |
+          bad=0
+          run() { echo "#### $*"; go test -count=1 -v -timeout 10m "$@" > /tmp/out.txt 2>&1 || { bad=1; echo "FAILED"; }; grep -vE '^=== ' /tmp/out.txt | cut -c1-400 | tail -90; }
+          run ./internal/watch
+          run -run 'PointerLock|MouseLock' ./internal/platform/cocoa
+          run ./internal/gamepad/gamecontroller
+          run -run TestDevEndToEndCocoa ./cmd/tela
+          run -run '/Video' ./examples/kit
+          run -run 'NumberInput|Form|BindValue|FirstFocusCaret|FieldRTL|Touch' ./kit ./h ./internal/core ./telatest
+          exit $bad
       - name: The decoders
         if: success() || failure()
         env:
@@ -39,7 +51,7 @@ jobs:
           go test -c -o /tmp/live.test ./internal/video/videotoolbox
           cd internal/video/videotoolbox
           bad=0
-          for k in video/h264; do
+          for k in video/vp9 video/h264; do
             f=/tmp/$(basename $k).txt; start=$(date +%s); code=0
             /tmp/live.test -test.v -test.timeout 9m -test.run "LiveDecoders/$k" > $f 2>&1 || code=$?
             echo "#### $k exit $code in $(($(date +%s) - start)) s"

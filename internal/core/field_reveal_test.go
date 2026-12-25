@@ -24,7 +24,7 @@ import (
 func revealHarness(t *testing.T, root, then Node, w, h float32) *inputHarness {
 	t.Helper()
 	b := headless.New(headless.Options{Size: platform.Size{W: w, H: h}})
-	host, err := NewHost(b, Options{Config: Config{Fonts: testFonts}, Root: root})
+	host, err := NewHost(b, Options{Config: Config{Fonts: testFonts, Flavor: testFlavor}, Root: root})
 	if err != nil {
 		t.Fatal(err)
 	}

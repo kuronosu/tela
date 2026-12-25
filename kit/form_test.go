@@ -86,7 +86,7 @@ func openSignUp(t testing.TB) *signUpForm {
 			kit.Button{Type: "button", Text: "Other", OnClick: func() { s.other++ }},
 			kit.Button{Type: "submit", Text: "Send"},
 		)
-	}, telatest.Theme(kit.Theme()), telatest.Size(420, 900))
+	}, telatest.Theme(kit.Theme()), telatest.Size(420, 900), telatest.PlatformKeys("linux")) // End moves the caret
 	return s
 }
 
@@ -129,7 +129,7 @@ func TestFormShowsWhenLeft(t *testing.T) {
 	s.Press("End")
 	s.Type("@telaui.dev")
 	s.shows(t, "made right")
-	s.Press("Control+a")
+	s.Press("ControlOrMeta+a")
 	s.Press("Backspace")
 	s.shows(t, "made wrong again", "bad email")
 }
@@ -518,7 +518,7 @@ func TestFormTwoControls(t *testing.T) {
 			kit.Button{Type: "button", Text: "Other"})
 	}, telatest.Theme(kit.Theme()))
 	app.Click(telatest.ByRole("spinbutton", "Number"))
-	app.Press("Control+a")
+	app.Press("ControlOrMeta+a")
 	app.Type("80")
 	app.Press("Tab")
 	app.ExpectFocused(telatest.ByRole("slider", "Slider"))

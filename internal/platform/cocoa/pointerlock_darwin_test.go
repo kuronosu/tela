@@ -87,13 +87,18 @@ func TestPointerLock(t *testing.T) {
 		t.Errorf("the pointer is back at %v, want %v", after, before)
 	}
 	var got []string
+	locked := false
 	for _, e := range s.events {
 		switch e := e.(type) {
 		case platform.PointerLockEvent:
+			locked = e.Locked
 			got = append(got, fmt.Sprint("lock ", e.Locked))
 		case platform.FocusEvent:
 			got = append(got, fmt.Sprint("focus ", e.Focused))
 		case platform.PointerEvent:
+			if !locked && (e.Action == platform.PointerEnter || e.Action == platform.PointerLeave) {
+				continue // AppKit's own, of the pointer that was over the window and went back
+			}
 			got = append(got, fmt.Sprintf("%s by %g,%g", pointerString(e), e.Motion.X, e.Motion.Y))
 		}
 	}

@@ -242,6 +242,57 @@ func TestLostCodecs(t *testing.T) {
 	}
 }
 
+// A seek in VP9 or AV1 ends no session.
+func TestSeekKeeps(t *testing.T) {
+	for _, file := range []string{"vp9.webm", "av1.mp4"} {
+		track, ps := shared(t, file)
+		f := &fake{parts: map[media.Codec]bool{media.VP9: true, media.AV1: true}}
+		d := newDecoder(t, f, track)
+		times(decodeAll(t, d, ps)) // the first key frame may have another one made
+		opened := f.opened
+		for i := range 5 {
+			for _, p := range ps[:2+i] {
+				frames, err := d.Decode(p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				times(frames)
+			}
+			d.Reset()
+		}
+		if got := times(decodeAll(t, d, ps)); !slices.Equal(got, shown(ps)) {
+			t.Errorf("%s: after the seeks, %v", file, got)
+		}
+		if f.opened != opened {
+			t.Errorf("%s: %d more sessions", file, f.opened-opened)
+		}
+		d.Close()
+		f.isFree(t)
+	}
+}
+
+// The end of a session of VP9 takes long: Close does not wait for it, and the next one
+// that is opened, of any codec, does.
+func TestSlowEnd(t *testing.T) {
+	track, ps := shared(t, "vp9.webm")
+	other, more := clip(t)
+	f := &fake{slow: 200 * time.Millisecond}
+	for range 2 {
+		d := newDecoder(t, f, track)
+		times(decodeAll(t, d, ps))
+		start := time.Now()
+		d.Close()
+		if took := time.Since(start); took >= f.slow {
+			t.Errorf("Close took %v", took)
+		}
+	}
+	d := newDecoder(t, f, other)
+	f.slow = 0
+	times(decodeAll(t, d, more))
+	d.Close()
+	f.isFree(t)
+}
+
 // A session of VP9 that forgot a packet may never end: nobody waits for it.
 func TestStuckEnd(t *testing.T) {
 	track, ps := shared(t, "vp9.webm")

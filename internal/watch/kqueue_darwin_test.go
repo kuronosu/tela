@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // Past the open file limit, kqueue polls a file instead of holding a
@@ -64,4 +66,38 @@ func TestKqueueDescriptorLimit(t *testing.T) {
 	if len(k.polled) != 0 || k.pollStop != nil {
 		t.Errorf("after Close: %d polled files, poll running %v", len(k.polled), k.pollStop != nil)
 	}
+}
+
+// What reading a file changes of it (its access time, an extended attribute) is
+// no change: tela dev would build again for each file that its build reads. A
+// new mode or modification time is one.
+func TestKqueueReadIsNoChange(t *testing.T) {
+	h := newHarness(t, false, Options{})
+	h.write("a.go", "package a")
+	h.expect("a new file", []string{"a.go"})
+	h.absent("settle", 150*time.Millisecond)
+	path := h.path("a.go")
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, time.Now().Add(-time.Hour), fi.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Setxattr(path, "dev.telaui.test", []byte("x"), 0); err != nil {
+		t.Fatal(err)
+	}
+	h.quiet("another access time and an extended attribute", 300*time.Millisecond)
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.expect("another mode", []string{"a.go"})
+	h.absent("settle", 150*time.Millisecond)
+	if err := os.Chtimes(path, time.Time{}, fi.ModTime().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	h.expect("another modification time", []string{"a.go"})
+	h.absent("settle", 150*time.Millisecond)
+	rewriteUnseen(t, path, "package b")
+	h.expect("a write with the same size and time", []string{"a.go"})
 }

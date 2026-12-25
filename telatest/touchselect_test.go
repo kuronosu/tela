@@ -27,7 +27,7 @@ func words(s string) []tela.Child {
 
 func mountTouch(t *testing.T, build func() tela.Node, opts ...telatest.Option) *telatest.App {
 	t.Helper()
-	opts = append([]telatest.Option{telatest.Size(402, 640), telatest.CheckDamage()}, opts...)
+	opts = append([]telatest.Option{telatest.Size(402, 640), telatest.CheckDamage(), telatest.PlatformKeys("linux")}, opts...)
 	return telatest.Mount(t, tela.C(build), opts...)
 }
 

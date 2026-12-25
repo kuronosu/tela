@@ -133,7 +133,7 @@ func TestFormListErrorsFollowTheRow(t *testing.T) {
 	t.Parallel()
 	s := openOrder(t, threeLines())
 	s.Click(box("Product 2"))
-	s.Press("Control+a")
+	s.Press("ControlOrMeta+a")
 	s.Type("bad")
 	s.invalid(t, "typing")
 	s.Press("Tab")
@@ -638,7 +638,7 @@ func TestFormListInAList(t *testing.T) {
 	s.is(t, "open", "a( a1[x] a2[]) b( b1[y z] b2[w] b3[])")
 	builds := s.builds
 	s.Click(box("Note 1.0"))
-	s.Press("Control+a")
+	s.Press("ControlOrMeta+a")
 	s.Type("bad")
 	if s.builds != builds {
 		t.Errorf("typing built the rows %d times", s.builds-builds)
