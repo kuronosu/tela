@@ -297,13 +297,21 @@ The same code plays on a page, over http too. What is different:
   the volume are heard at once all the same. An `Output` starts with 80 ms ahead,
   and takes more each time the page was late; ask for more with
   `StreamOptions.Latency` if a gap is worse than a delay.
+- **The browser's sound thread.** On a page over https or on localhost the
+  samples go to an `AudioWorklet`: a change of volume is heard at once, a gap
+  fades out and in rather than click, and the microphone loses nothing during a
+  long frame. Its script is the file `tela.<hash>.js`, which the `tela` command
+  puts beside a program with sound. Over http, in an older browser, without that
+  file or under a `Content-Security-Policy` of your own that refuses it
+  (`script-src 'self'` allows it), the sound plays with the other nodes of Web
+  Audio, and there is nothing to handle.
 - **A tab in the background** goes on playing, and goes to the next song.
 - **The microphone** needs a page over https or on localhost: elsewhere browsers
   have none, and the error, an `audio.ErrNoDevice`, says so. When the user
   refuses it is `audio.ErrPermission`. `Record` and `OpenInput` wait for the
   answer: call them on a goroutine (`tela.UseGo`), never in an event handler,
-  which would stop the page. A frame longer than some 85 ms loses samples, which
-  `Input.Overruns` counts; a longer `Latency` allows longer frames.
+  which would stop the page. Without the worklet a frame longer than some 85 ms loses
+  samples, which `Input.Overruns` counts; a longer `Latency` allows longer frames.
 - **Devices.** A page plays on the browser's default output, the only one that
   `UseDevices` lists. The microphones come without their names until the user
   allows one.

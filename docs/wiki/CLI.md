@@ -1110,6 +1110,7 @@ serves, at its root or in a folder below it: every address in it is relative.
 | `404.html` | The page without a screen: static hosts such as GitHub Pages show it for an address that is no file, which is what a screen inside the app is. On a site without a program, the page of the route `*` |
 | `app.<hash>.wasm` | The program. Its name changes with its content, so a host may send it with `Cache-Control: public, max-age=31536000, immutable`; the other files need `no-cache` |
 | `app.<hash>.wasm.br`, `.gz` | The program compressed, for hosts that send such copies |
+| `tela.<hash>.js` | For an app that plays or records sound: what does it on the browser's sound thread ([more](Audio#in-a-browser)) |
 | `tela.<hash>.ttf`, `.png`, ... | The fonts, which the pages and the program share, and the images that the pages show |
 | `manifest.webmanifest`, `icon.svg`, `icon-192.png`, `icon-512.png` | What a browser needs to install the app; the icons only when the package has one |
 
