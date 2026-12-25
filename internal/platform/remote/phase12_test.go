@@ -601,6 +601,8 @@ func TestNotificationLinksAcrossSwap(t *testing.T) {
 		{platform.NotificationEvent{ID: n2, Kind: platform.NotificationActionInvoked, Action: "2"}, ""},
 		{platform.NotificationEvent{ID: n2, Kind: platform.NotificationActivated}, ""},
 		{platform.NotificationEvent{ID: n3, Kind: platform.NotificationActivated}, ""},
+		// Of an earlier run, whose n1 was another notification.
+		{platform.NotificationEvent{ID: n1, Kind: platform.NotificationActivated, Earlier: true}, ""},
 	} {
 		p.hb.InjectApp(tc.ev)
 		if tc.link == "" {

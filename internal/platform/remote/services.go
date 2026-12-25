@@ -420,7 +420,7 @@ type hostNote struct {
 // process (ADR-400). Any other event is ne itself.
 func (h *Host) noteEvent(c *Child, ne platform.NotificationEvent) platform.Event {
 	hn := h.notes[ne.ID]
-	if hn == nil || hn.claims[c] {
+	if hn == nil || ne.Earlier || hn.claims[c] { // Earlier: the ID is another run's
 		return ne
 	}
 	link := ""
