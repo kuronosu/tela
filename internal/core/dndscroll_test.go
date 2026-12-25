@@ -2,9 +2,12 @@ package core
 
 import (
 	"fmt"
+	"math"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
 )
 
@@ -145,6 +148,12 @@ func TestDragAutoscrollNested(t *testing.T) {
 			for i := 0; i < 200 && x.windows()[0].FrameRequested(); i++ {
 				frame()
 			}
+			// The outer list moves its own content under the drag, which
+			// scrolls it from there on: a new delay.
+			wait(200 * time.Millisecond)
+			for i := 0; i < 200 && x.windows()[0].FrameRequested(); i++ {
+				frame()
+			}
 			wantOut := float32(0)
 			if atEdge {
 				wantOut = out.max.Y
@@ -226,5 +235,129 @@ func TestDragAutoscrollFindsTheContainer(t *testing.T) {
 			x.b.CancelDrag()
 			wait(0)
 		})
+	}
+}
+
+// Content that an autoscroll moves under a drag that rests is hit again at
+// once: the row under the drag gets its events, the window answers for it
+// and the drop caret of a field shows, all without another drag event.
+func TestDragAutoscrollRetargets(t *testing.T) {
+	l := &dndLog{}
+	accept := On("dragover", func(e DragEvent) { e.PreventDefault() })
+	rows := []Child{Key("list"), Class("h-[200px] w-[200px] overflow-y-auto"),
+		div(l.target("a", Class("h-[200px]"))...),
+		div(append(l.target("b", Class("h-[40px]")), div(Class("h-full"), accept))...),
+		input(Key("in"), Class("block h-[260px] w-full"), DefaultValue("short"))}
+	x, w, wait, frame := dragScrollHarness(t, div(rows...))
+	tr := x.h.Tree()
+	s := scr(t, tr, "list")
+	r := windowRect(s.box)
+	w.Inject(move(r.X0+40, r.Y1-5))
+	wait(0)
+	if got := l.take(); got != "enter:a over:a" {
+		t.Fatalf("at the drag's move: %q", got)
+	}
+	hw := x.windows()[0]
+	if e, _ := hw.DropAnswer(); e != platform.DropNone {
+		t.Fatalf("the first row accepts: %v", e)
+	}
+	wait(200 * time.Millisecond)
+	for range 3 { // 16 px each: b is under the drag after the first
+		frame()
+	}
+	if got := l.take(); !strings.HasPrefix(got, "enter:b leave:a over:b") {
+		t.Errorf("after the scroll moved b under the drag: %q", got)
+	}
+	if e, _ := hw.DropAnswer(); e != platform.DropCopy {
+		t.Errorf("b accepts the drag, the window answers %v", e)
+	}
+	for i := 0; i < 100 && hw.FrameRequested(); i++ {
+		frame()
+	}
+	if s.pos.Y != s.max.Y {
+		t.Errorf("scrolled to %v of %v", s.pos.Y, s.max.Y)
+	}
+	if c, ok := tr.dropCaret(fieldOf(t, tr, "in")); !ok || c.Offset == 0 {
+		t.Errorf("drop caret %v %v in the field that came under the drag", c, ok)
+	}
+	x.b.CancelDrag()
+	wait(0)
+}
+
+// Near the edge of a list an Input whose text overflows scrolls the list,
+// as one whose text fits does (Chromium), and near its own right edge its
+// text too.
+func TestDragAutoscrollInputInAList(t *testing.T) {
+	const long = "The quick brown fox jumps over the lazy dog, again and again and again"
+	root := div(append([]Child{Key("list"), Class("h-[200px] w-[200px] overflow-y-auto")},
+		div(Class("h-[160px]")), input(Key("in"), Class("block h-[600px] w-full"), DefaultValue(long)))...)
+	for _, side := range []bool{false, true} {
+		x, w, wait, frame := dragScrollHarness(t, root)
+		tr := x.h.Tree()
+		s, f := scr(t, tr, "list"), fieldOf(t, tr, "in")
+		r := windowRect(s.box)
+		at := r.Center().X
+		if side {
+			at = r.X1 - 17 // beside the scrollbar
+		}
+		w.Inject(move(at, r.Y1-5))
+		wait(0)
+		wait(200 * time.Millisecond)
+		y, tx := s.pos.Y, f.scrollX
+		frame()
+		if s.pos.Y != y+16 {
+			t.Errorf("side %v: a step scrolled the list %v, want 16", side, s.pos.Y-y)
+		}
+		if moved := f.scrollX != tx; moved != side {
+			t.Errorf("side %v: the text scrolled from %v to %v", side, tx, f.scrollX)
+		}
+		x.b.CancelDrag()
+		wait(0)
+	}
+}
+
+// The point a step reveals moves on the window as the content does, through
+// the transforms: a list turned a quarter turn scrolls on the window's
+// horizontal axis.
+func TestDragAutoscrollThroughTransforms(t *testing.T) {
+	x, _, wait, _ := dragScrollHarness(t, div(Class("p-8"),
+		div(append([]Child{Key("list"), Class("h-[200px] w-[200px] rotate-90 scale-50 overflow-y-auto")}, dragRows("r", 20)...)...)))
+	wait(0)
+	tr := x.h.Tree()
+	got := tr.onWindow(keyed(tr, "list").box, gfx.Point{Y: 10})
+	if math.Abs(float64(got.X+5)) > 1e-4 || math.Abs(float64(got.Y)) > 1e-4 {
+		t.Errorf("10 px down the turned list are %v on the window, want (-5, 0)", got)
+	}
+	x.b.CancelDrag()
+}
+
+// An inner list drawn at half size moves its content by half its step on the
+// window: at its extent's last 10 px the point of the step goes back 5, not
+// 10, and is still past the outer list's edge.
+func TestDragAutoscrollScaledInnerList(t *testing.T) {
+	inner := append([]Child{Key("inner"), Class("h-[200px] w-[200px] origin-top-left scale-50 shrink-0 overflow-y-auto")}, dragRows("i", 10)...)
+	x, w, wait, _ := dragScrollHarness(t, div(Key("outer"), Class("flex flex-col h-[100px] w-[200px] overflow-y-auto"), div(inner...), div(Class("h-[400px] shrink-0"))))
+	tr := x.h.Tree()
+	in, out := scr(t, tr, "inner"), scr(t, tr, "outer")
+	tr.scrollDirect(in, gfx.Point{Y: in.max.Y - 10})
+	wait(0)
+	w.Inject(move(50, 95)) // the point is at 115, 16 px past the edge
+	wait(0)
+	if tr.dnd.asS != in {
+		t.Fatalf("the drag autoscrolls %v, want the inner list", tr.dnd.asS)
+	}
+	tr.dragAutoscrollStep(true)
+	if in.pos.Y != in.max.Y || out.pos.Y != 11 {
+		t.Errorf("inner %v of %v, outer %v: want the inner at its end and the outer moved by the 11 px left", in.pos.Y, in.max.Y, out.pos.Y)
+	}
+	x.b.CancelDrag()
+}
+
+// An Input narrower than its default width is not overflow of the box
+// around it, which would scroll sideways.
+func TestInputIsNoOverflow(t *testing.T) {
+	x := newWinHarness(t, Options{Root: div(Key("list"), Class("h-[200px] w-[200px] overflow-auto"), input(Class("w-full h-4"), DefaultValue("short")))})
+	if s := scr(t, x.h.Tree(), "list"); s.max != (gfx.Point{}) {
+		t.Errorf("the box around an Input that fits scrolls by %v", s.max)
 	}
 }

@@ -139,6 +139,9 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 		shift = blockContentOffset(sz.h-cbi.vsum()-h, st.AlignContent)
 		of.b += shift
 	}
+	if m.clipped {
+		of = rect{}
+	}
 
 	var baseline opt
 	if m.hasBaseline {
@@ -164,6 +167,7 @@ type measured struct {
 	hasLast     bool
 	content     float32 // what align-content moves, when hasContent
 	hasContent  bool
+	clipped     bool
 }
 
 // measure asks a leaf for its content size. Known dimensions are passed
@@ -190,7 +194,7 @@ func (e *Engine) measure(n Node, known optSize, avail availSize, final bool) mea
 	}
 	e.measureCalls++
 	r := m.Measure(in)
-	out := measured{w: r.Width, h: r.Height, base: r.Baseline, hasBaseline: r.HasBaseline, last: r.LastBaseline, hasLast: r.HasLastBaseline, content: r.ContentHeight, hasContent: r.HasContentHeight}
+	out := measured{w: r.Width, h: r.Height, base: r.Baseline, hasBaseline: r.HasBaseline, last: r.LastBaseline, hasLast: r.HasLastBaseline, content: r.ContentHeight, hasContent: r.HasContentHeight, clipped: r.Clipped}
 	if known.w.ok {
 		out.w = known.w.v
 	}

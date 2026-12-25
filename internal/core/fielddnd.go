@@ -75,7 +75,9 @@ import (
 // pointer toward the edge into view (LayoutBox::Autoscroll: a 1 px
 // square, to the edge if needed), so a pointer d px inside the edge
 // scrolls 20 - d px a frame toward the start, 21 - d toward the end. An
-// Input scrolls horizontally, a Textarea on both axes as far as its
+// Input scrolls horizontally (Chromium's, whose inner editor the user
+// cannot scroll, does not), and the containers around it scroll as if its
+// text fitted; a Textarea scrolls on both axes as far as its
 // extents go (vertically when its lines wrap). The drop caret follows the
 // text that comes under the pointer. Frames run only while a step moves
 // the field: the delay is a deadline (NextDeadline), not frames. Over a

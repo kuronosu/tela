@@ -1193,6 +1193,7 @@ func (f *field) measure(in layout.MeasureInput) layout.Measurement {
 		m.ContentHeight, m.HasContentHeight = f.textHeight(cs, w), true
 	}
 	if !f.multi {
+		m.Clipped = true
 		// The line is centered in the content box: in a full layout the
 		// available height is the final content box.
 		h := m.Height

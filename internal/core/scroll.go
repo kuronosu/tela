@@ -1710,6 +1710,7 @@ func (t *Tree) scrollAfterFrame() {
 	if t.scr.moved {
 		t.scr.moved = false
 		t.rehover()
+		t.redrag()
 	}
 	pending := false
 	for i := len(t.scr.sets[setEvent]) - 1; i >= 0; i-- {

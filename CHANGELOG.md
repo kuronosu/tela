@@ -116,6 +116,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `tela update manifest` keeps the fields of a manifest that it does not know, but those of an artifact whose file changed, and the `patches` of a file given again unchanged.
 - `update`: a Windows zip install whose update or rollback was killed halfway, which kept files of two versions, is put back by the next start of the app or the next `Apply`.
 - `update.Check` removes the downloads of other releases that were never applied, a day after them; they stayed in the cache.
+- A drag that rests near the edge of a list, which scrolls it, goes over the rows that come under it: they get `OnDragEnter`, `OnDragOver` and `OnDragLeave`, the cursor says whether they take it, and a field shows its drop caret, without moving the pointer. Over an `Input` with long text near the edge of a list, the list scrolls too.
+- An `Input` narrower than its default width no longer makes the box around it scroll sideways.
 
 ## [0.14.17] - 2026-12-24
 

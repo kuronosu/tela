@@ -41,8 +41,8 @@ import (
 //     deadline (NextDeadline).
 //
 // The element under the drag, and with it the autoscrollable, follow the
-// platform's drag events: content that scrolls under a resting drag is hit
-// again at the next one.
+// platform's drag events and the content that scrolls under a resting drag
+// (redrag, dnd.go).
 
 // Chromium's autoscroll of a drag and drop (AutoscrollController,
 // LayoutBox::CalculateAutoscrollDirection).
@@ -62,11 +62,20 @@ func (t *Tree) dragAutoscrollTo(now time.Duration) {
 	t.scr.now = max(t.scr.now, now)
 	f, s := t.dragAutoscrollable(d.target)
 	var off gfx.Point
-	switch {
-	case f != nil:
-		off = t.fieldAutoscrollDir(f, d.pos)
-	case s != nil:
+	if s != nil {
 		off = autoscrollBand(scrollingBox(s.box), t.boxPoint(s.box, d.pos))
+	}
+	if f != nil {
+		// Over an Input the container's band counts too: Chromium does not
+		// autoscroll an Input at all, so there the container scrolls.
+		switch o := t.fieldAutoscrollDir(f, d.pos); {
+		case f.multi:
+			off, s = o, nil
+		case o.X != 0:
+			off.X, s = o.X, nil
+		default:
+			f = nil
+		}
 	}
 	if off == (gfx.Point{}) {
 		d.as, d.asS = nil, nil
@@ -82,27 +91,31 @@ func (t *Tree) dragAutoscrollTo(now time.Duration) {
 }
 
 // dragAutoscrollable returns what a drag over target autoscrolls: target's
-// text field when its text overflows, or the scroll container of the
-// nearest box up the box tree that the user can scroll and whose content
-// overflows (see the comment at the top of dndscroll.go); nil and nil for
-// none.
+// text field when its text overflows, and unless that is a Textarea the
+// scroll container of the nearest box up the box tree that the user can
+// scroll and whose content overflows (see the comment at the top of
+// dndscroll.go); nil and nil for none.
 func (t *Tree) dragAutoscrollable(target *Element) (*field, *scroller) {
 	if target == nil || !target.mounted {
 		return nil, nil
 	}
-	if f := textField(target); f != nil && f.alive() && f.fieldOverflows() {
+	f := textField(target)
+	switch {
+	case f == nil || !f.alive() || !f.fieldOverflows():
+		f = nil
+	case f.multi:
 		return f, nil
 	}
 	for b := t.geomBox(target); b != nil; b = b.parent {
 		// A field's own scroller is the field's (above).
 		if s := b.scr; s != nil && b.fld == nil && b.pcs != nil && userOverflows(s) {
-			return nil, s
+			return f, s
 		}
 		if b == t.rootBox || fixedToWindow(b, containingBlock(b)) {
 			break
 		}
 	}
-	return nil, nil
+	return f, nil
 }
 
 // userOverflows reports whether the user can scroll s in an axis its
@@ -166,12 +179,12 @@ func (t *Tree) dragAutoscrollStep(apply bool) bool {
 		}
 		if ok {
 			// The text at the point moves with the field.
+			by := gfx.Point{X: x - f.scrollX}
 			if f.multi {
 				s := f.bx.scr
-				q = q.Sub(s.flip(p).Sub(s.flip(s.pos)))
-			} else {
-				q.X -= x - f.scrollX
+				by = s.flip(p).Sub(s.flip(s.pos))
 			}
+			q = q.Sub(t.onWindow(f.bx, by))
 		}
 		if ok && apply {
 			if f.multi {
@@ -197,7 +210,7 @@ func (t *Tree) dragAutoscrollStep(apply bool) bool {
 // in bx's scroll container when self is set, then in those of bx's
 // containing-block chain, up to a box fixed to the window (Chromium's
 // ScrollRectToVisible from LayoutBox::Autoscroll). q moves with the
-// content each container scrolls (transforms between them are ignored).
+// content each container scrolls, through the container's transforms.
 // With apply unset it only looks. It reports whether a container moves.
 func (t *Tree) autoscrollChain(bx *Box, self bool, q gfx.Point, apply bool) bool {
 	moved := false
@@ -205,7 +218,7 @@ func (t *Tree) autoscrollChain(bx *Box, self bool, q gfx.Point, apply bool) bool
 		if s := b.scr; s != nil && (self || b != bx) && (s.userX || s.userY) && b.pcs != nil {
 			if to := t.autoscrollTarget(s, q); to != s.pos {
 				moved = true
-				q = q.Sub(s.flip(to).Sub(s.flip(s.pos)))
+				q = q.Sub(t.onWindow(b, s.flip(to).Sub(s.flip(s.pos))))
 				if apply {
 					t.scrollDirect(s, to)
 				}
@@ -218,6 +231,12 @@ func (t *Tree) autoscrollChain(bx *Box, self bool, q gfx.Point, apply bool) bool
 		b = cb
 	}
 	return moved
+}
+
+// onWindow returns the vector v of bx's coordinates as it is on the window,
+// through the transforms of bx and its ancestors.
+func (t *Tree) onWindow(bx *Box, v gfx.Point) gfx.Point {
+	return t.transformMatrix(bx, t.semOrigin(bx)).ApplyVec(v)
 }
 
 // autoscrollTarget returns the offset of s that brings the 1 px square at

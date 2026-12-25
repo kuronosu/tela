@@ -54,6 +54,22 @@ func TestXdndTarget(t *testing.T) {
 	if got, w := g.x.take(), "msg XdndStatus to=600 win=600 [7 3 0 0 XdndActionCopy]"; got != w {
 		t.Errorf("status = %q, want %q", got, w)
 	}
+	// Content that moves under the pointer changes the answer without a
+	// position: one more status, and none for the same answer.
+	for _, c := range []struct {
+		effect platform.DropEffect
+		want   string
+	}{
+		{platform.DropNone, "msg XdndStatus to=600 win=600 [7 2 0 0 None]"},
+		{platform.DropNone, ""},
+		{platform.DropCopy, "msg XdndStatus to=600 win=600 [7 3 0 0 XdndActionCopy]"},
+	} {
+		g.w.SetDropEffect(c.effect, want...)
+		g.pass()
+		if got := g.x.take(); got != c.want {
+			t.Errorf("a new answer %v sent %q, want %q", c.effect, got, c.want)
+		}
+	}
 	// The same position: no event, but a status.
 	if got := g.position(130, 70, a.xdndActionCopy); got != "" {
 		t.Errorf("repeated position delivered %q", got)
