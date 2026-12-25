@@ -35,15 +35,8 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 		preferred, _, _ = e.ratioSizes(n, st, parent)
 	}
 
-	// A vertical scrollbar takes space on the inline-end side.
 	gutter := st.scrollbarGutter()
-	cbi := pb
-	cbi.b += gutter.y
-	if rtl {
-		cbi.l += gutter.x
-	} else {
-		cbi.r += gutter.x
-	}
+	cbi := pb.add(st.gutterEdges())
 	scrolls := st.isScrollContainer()
 
 	alignContent := st.AlignContent
@@ -269,13 +262,7 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 		absOf = absOf.union(overflowContribution(cl, final, out.overflow, cst, scrolls))
 	}
 	if cb && escapes {
-		in := border
-		in.b += gutter.y
-		if rtl {
-			in.l += gutter.x
-		} else {
-			in.r += gutter.x
-		}
+		in := border.add(st.gutterEdges())
 		absOf = absOf.union(e.layoutEscaped(n, borderBox.sub(in.sum()), point{in.l, in.t}, dir, scrolls))
 		escapes = false
 	}

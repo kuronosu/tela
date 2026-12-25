@@ -426,6 +426,16 @@ func (s *Style) scrollbarGutter() point {
 	return g
 }
 
+// gutterEdges returns scrollbarGutter as edges: a vertical scrollbar is on the
+// inline-end side.
+func (s *Style) gutterEdges() rect {
+	g := s.scrollbarGutter()
+	if s.Direction == RTL {
+		return rect{l: g.x, b: g.y}
+	}
+	return rect{r: g.x, b: g.y}
+}
+
 func (s *Style) size() dimSize    { return dimSize{s.Width, s.Height} }
 func (s *Style) minSize() dimSize { return dimSize{s.MinWidth, s.MinHeight} }
 func (s *Style) maxSize() dimSize { return dimSize{s.MaxWidth, s.MaxHeight} }

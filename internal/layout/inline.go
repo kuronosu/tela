@@ -272,13 +272,7 @@ func (e *Engine) inline(n Node, ic InlineContainer, st *Style, in input) output 
 	if escapes && st.absContainer(n.LayoutData().parent == nil) {
 		// The absolutely positioned boxes in the children whose containing
 		// block is n. It has no child that is one.
-		in := border
-		in.b += g.y
-		if st.Direction == RTL {
-			in.l += g.x
-		} else {
-			in.r += g.x
-		}
+		in := border.add(st.gutterEdges())
 		out.overflow = out.overflow.union(e.layoutEscaped(n, out.size.sub(in.sum()), point{in.l, in.t}, st.Direction, st.isScrollContainer()))
 		escapes = false
 	}

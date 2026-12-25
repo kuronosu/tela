@@ -66,12 +66,7 @@ func (e *Engine) blockInner(n Node, st *Style, in input) output {
 	dir := st.Direction
 	scrolls := st.isScrollContainer()
 
-	// A vertical scrollbar takes space on the inline-end side.
-	g := st.scrollbarGutter()
-	gutter := rect{r: g.x, b: g.y}
-	if dir == RTL {
-		gutter = rect{l: g.x, b: g.y}
-	}
+	gutter := st.gutterEdges()
 	pb := padding.add(border)
 	pbSize := pb.sum()
 	cbi := pb.add(gutter)

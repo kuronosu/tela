@@ -56,14 +56,7 @@ func (e *Engine) fixedPass(n Node, st *Style, in input, out output) output {
 	// The containing block is n's padding box (without the scrollbar
 	// gutters), as for absolutely positioned children.
 	pw := in.parent.w.unwrapOr(out.size.w)
-	inset := st.Border.resolveOrZero(some(pw))
-	g := st.scrollbarGutter()
-	inset.b += g.y
-	if st.Direction == RTL {
-		inset.l += g.x
-	} else {
-		inset.r += g.x
-	}
+	inset := st.Border.resolveOrZero(some(pw)).add(st.gutterEdges())
 	area := out.size.sub(inset.sum())
 	areaOffset := point{inset.l, inset.t}
 	var of rect

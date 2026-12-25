@@ -281,16 +281,8 @@ func flexConstants(st *Style, known optSize, knownDefinite boolSize, sizing sizi
 		alignContent = AlignStretch
 	}
 
-	// A node that scrolls vertically reserves horizontal space for its
-	// scrollbar, on the inline-end side.
 	gutter := st.scrollbarGutter()
-	cbi := padding.add(border)
-	cbi.b += gutter.y
-	if st.Direction == RTL {
-		cbi.l += gutter.x
-	} else {
-		cbi.r += gutter.x
-	}
+	cbi := padding.add(border).add(st.gutterEdges())
 
 	inner := known.maybeSubF(cbi.sum())
 	knownMainDefinite := knownDefinite.w

@@ -53,13 +53,7 @@ func (s *Style) isPlainRow() bool {
 // inlineInset returns what the padding, the border and the scrollbar gutter
 // of a node with style s (keepsInset) take of its width.
 func (s *Style) inlineInset() float32 {
-	in := s.Padding.resolveOrZero(none).add(s.Border.resolveOrZero(none))
-	if g := s.scrollbarGutter().x; s.Direction == RTL {
-		in.l += g
-	} else {
-		in.r += g
-	}
-	return in.hsum()
+	return s.Padding.resolveOrZero(none).add(s.Border.resolveOrZero(none)).add(s.gutterEdges()).hsum()
 }
 
 // inWidth returns the result of in, for a plain row with style st in a known
