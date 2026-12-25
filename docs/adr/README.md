@@ -418,3 +418,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [421](421-audio-worklet.md) | 2026-12-25 | Audio in a browser through an `AudioWorklet` where the page has one, and the nodes of Web Audio elsewhere; its script `tela.<hash>.js` in a site | amends 366 |
 | [422](422-own-video-decoders-as-a-fallback.md) | 2026-12-25 | `video` plays with the platform's decoders, VP8, VP9 and AV1 too; Tela's are a fallback that `tela build -codecs` (the tag `telacodecs`) adds on every system, or the import on a desktop | amends 341, 367, 415, 416 |
 | [423](423-orientation-of-photos-and-videos.md) | 2026-12-25 | Photos turned by their Exif orientation and videos by the matrix of their file, as in browsers; `internal/orient` | amends 98, 341, 374 |
+| [424](424-an-indeterminate-checkbox.md) | 2026-12-25 | An indeterminate checkbox: `Indeterminate` (aria, kit), `h.AriaCheckedMixed` and the `aria-[checked=mixed]:` variant | extends 97, 100, 171 |

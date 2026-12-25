@@ -1317,6 +1317,11 @@ type Checkbox struct {
     Checked *bool
     // DefaultChecked is the initial state of an uncontrolled checkbox.
     DefaultChecked bool
+    // Indeterminate shows a dash in the box and announces it as mixed,
+    // whatever Checked says (aria's ToggleOptions.Indeterminate). It does
+    // not change by itself: a click or Space still calls OnCheckedChange
+    // with the opposite of Checked.
+    Indeterminate bool
     // OnCheckedChange is called with the next state when the user toggles
     // the checkbox. For a controlled checkbox it is how the change is asked
     // for.
@@ -1335,7 +1340,8 @@ type Checkbox struct {
     ID string
     // AriaLabel names a checkbox that has no label of its own.
     AriaLabel string
-    // Icon replaces the check mark (Lucide's check).
+    // Icon replaces the check mark (Lucide's check), not the dash of an
+    // indeterminate box.
     Icon tela.Icon
     // Class is added after the recipe's classes; IndicatorClass and
     // IconClass do the same for their parts.
@@ -1362,7 +1368,11 @@ kit.Field{Orientation: kit.Horizontal, Label: "Accept the terms",
     Children: kit.Checkbox{DefaultChecked: true}}
 ```
 
-The indeterminate state is not supported (aria has none yet).
+Indeterminate is for a "select all" box while only some are selected:
+
+```go
+kit.Checkbox{Checked: &all, Indeterminate: some && !all, OnCheckedChange: selectAll}
+```
 
 **Example**
 
@@ -1407,9 +1417,10 @@ type CheckboxStyle struct {
     // as a browser draws the content of a button (Tela's button centers it
     // horizontally only).
     Root string
-    // Indicator holds the check mark and is only there while checked.
+    // Indicator holds the check mark and is only there while checked or
+    // indeterminate.
     Indicator string
-    // Icon is the check mark.
+    // Icon is the check mark, or the dash of an indeterminate box.
     Icon string
 }
 ```
