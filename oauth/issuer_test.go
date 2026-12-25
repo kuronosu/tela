@@ -235,21 +235,26 @@ func ownEndpoints(c *oauth.Config) {
 	c.AuthURL, c.TokenURL = self+"/authorize", self+"/token"
 }
 
-// A document that could not be read is asked for again.
+// A document that the server did not give now is asked for again, and meanwhile
+// a sign-out says that it revoked nothing.
 func TestIssuerAgain(t *testing.T) {
 	w := newWorld(t)
 	var down atomic.Bool
 	down.Store(true)
 	w.cfg.HTTPClient = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
 		if down.Load() {
-			return nil, context.DeadlineExceeded
+			return &http.Response{StatusCode: http.StatusTooManyRequests, Body: http.NoBody, Request: r}, nil
 		}
 		return http.DefaultTransport.RoundTrip(r)
 	})}
-	w.cfg.Issuer, w.cfg.AuthURL = w.srv.URL, ""
+	w.cfg.Issuer, w.cfg.AuthURL, w.cfg.RevokeURL = w.srv.URL, "", ""
+	w.app.SetStoredSecret(w.cfg.SecretName, mustJSON(oauth.Token{AccessToken: "at"}))
 	s := w.session()
 	if err := bg(func() error { return s.SignIn(ctx(t)) }); err == nil {
-		t.Error("signed in with no server")
+		t.Error("signed in with no endpoint")
+	}
+	if err := bg(func() error { return s.SignOut(ctx(t)) }); err == nil || !strings.Contains(err.Error(), "HTTP 429") {
+		t.Errorf("SignOut: %v, want the server's 429", err)
 	}
 	down.Store(false)
 	if err := bg(func() error { return s.SignIn(ctx(t)) }); err != nil {
@@ -268,17 +273,19 @@ func TestIssuerSharedWait(t *testing.T) {
 				return nil, r.Context().Err()
 			})}}
 		app.SetStoredSecret(cfg.SecretName, mustJSON(oauth.Token{AccessToken: "at"}))
-		done := make(chan time.Duration)
-		begin := time.Now()
-		for _, limit := range []time.Duration{time.Minute, time.Minute, 3 * time.Second} {
-			s := oauth.New(cfg)
+		sessions := []*oauth.Session{oauth.New(cfg), oauth.New(cfg), oauth.New(cfg)}
+		for _, s := range sessions { // before one deletes the token
 			if in, err := call(func() (bool, error) { return s.SignedIn(t.Context()) }); !in {
 				t.Fatal(err)
 			}
+		}
+		done := make(chan time.Duration)
+		begin := time.Now()
+		for i, limit := range []time.Duration{time.Minute, time.Minute, 3 * time.Second} {
 			go func() {
 				c, cancel := context.WithTimeout(t.Context(), limit)
 				defer cancel()
-				if err := s.SignOut(c); err == nil {
+				if err := sessions[i].SignOut(c); err == nil {
 					t.Error("SignOut says that it revoked the token")
 				}
 				done <- time.Since(begin)

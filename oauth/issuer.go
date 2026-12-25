@@ -68,7 +68,7 @@ func (s *Session) metadata(ctx context.Context) *serverMetadata {
 }
 
 // fetchMetadata reads the document at address. The error is an errUnpublished
-// when the server answered with something else.
+// when the server has none there, or something else.
 func (s *Session) fetchMetadata(ctx context.Context, address string) (*serverMetadata, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
@@ -80,11 +80,12 @@ func (s *Session) fetchMetadata(ctx context.Context, address string) (*serverMet
 		return nil, unwrapURL(err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		if resp.StatusCode >= 500 {
-			return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
-		}
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound, http.StatusGone:
 		return nil, errUnpublished(fmt.Sprintf("HTTP %d", resp.StatusCode))
+	default: // such as a 429: it does not say what the server has
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
 	if err != nil {
