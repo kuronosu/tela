@@ -24,6 +24,13 @@ import (
 // skipped when dbus-daemon is not installed.
 func privateBus(t *testing.T) string {
 	t.Helper()
+	return privateBusWith(t, nil)
+}
+
+// privateBusWith is privateBus with services that the bus can start: each
+// name's command.
+func privateBusWith(t *testing.T, services map[string]string) string {
+	t.Helper()
 	exe, err := exec.LookPath("dbus-daemon")
 	if err != nil {
 		t.Skip("dbus-daemon is not installed; the D-Bus tests need it")
@@ -34,12 +41,19 @@ func privateBus(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
+	for name, command := range services {
+		service := "[D-BUS Service]\nName=" + name + "\nExec=" + command + "\n"
+		if err := os.WriteFile(filepath.Join(dir, name+".service"), []byte(service), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	conf := filepath.Join(dir, "bus.conf")
 	err = os.WriteFile(conf, []byte(fmt.Sprintf(`<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
 <busconfig>
   <type>session</type>
-  <listen>unix:dir=%s</listen>
+  <listen>unix:dir=%[1]s</listen>
+  <servicedir>%[1]s</servicedir>
   <auth>EXTERNAL</auth>
   <policy context="default">
     <allow send_destination="*" eavesdrop="true"/>

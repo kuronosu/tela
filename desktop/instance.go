@@ -33,16 +33,13 @@ type Launch struct {
 	// AtStart reports a launch that came with this process's start: the
 	// LaunchStart one, and a LaunchOpened that names the files or links
 	// the user opened to start the app. On macOS Launch Services hands
-	// them just after the start; elsewhere a LaunchOpened that
-	// arrives before the main window first shows is marked: on
-	// Linux the org.freedesktop.Application Open call of a D-Bus
-	// activation. On Windows and Linux a file or link the app was started
+	// them just after the start, and on Linux D-Bus does, with the
+	// org.freedesktop.Application Open call that it activated the app
+	// for. On Windows and Linux a file or link the app was started
 	// with is normally on its command line, so in the LaunchStart launch.
 	// A LaunchForwarded launch, another process's start, never is. An app
 	// that restores its last session at start can skip it when such a
-	// launch names what to open. An app started hidden (a tray app) shows
-	// nothing at first, so outside macOS its LaunchOpened launches are not
-	// marked.
+	// launch names what to open.
 	AtStart bool
 	// AtLogin reports, on the LaunchStart launch, that the desktop started
 	// the app because the user logged in ([SetStartAtLogin]): an app that

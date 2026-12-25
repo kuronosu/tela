@@ -766,7 +766,8 @@
 // resize cursors over the handles. The remote protocol is unchanged.
 //
 // Contract v11 (ADR-259) adds [LaunchEvent].AtStart (Cocoa: links and
-// files Launch Services hands the app before it finished launching),
+// files Launch Services hands the app before it finished launching; Linux:
+// the call that D-Bus activated the app for),
 // [MenuItem].AccessKey (the app's own access key in Win32 menus, marked
 // in the label or appended as "(&F)"; [CheckAccessKey]) and
 // [AssociationStatus].Role (the role the app is registered with); Win32

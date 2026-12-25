@@ -61,10 +61,11 @@ type LaunchEvent struct {
 	Source LaunchSource
 	// AtStart marks a LaunchOpened that started the process: the OS
 	// started the app to open these links or files (contract v11,
-	// ADR-259). Only Cocoa knows (application:openURLs: before
-	// applicationDidFinishLaunching:); the others always leave it false,
-	// and core marks a LaunchOpened that arrives before the main window's
-	// first commit itself (ADR-262).
+	// ADR-259). Cocoa knows (application:openURLs: before
+	// applicationDidFinishLaunching:), and so does Linux (the call that
+	// D-Bus held until the app had its name); the others always leave it
+	// false, and core marks a LaunchOpened that arrives before the main
+	// window's first commit itself (ADR-262).
 	AtStart bool
 }
 

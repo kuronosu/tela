@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/godbus/dbus/v5"
 
@@ -40,6 +41,10 @@ import (
 //     D-Bus service file that DBusActivatable needs (package assoc writes
 //     .desktop files only); the interface answers when the app runs.
 //
+// The call that started the process (D-Bus activation) has AtStart: the bus
+// holds it until the name has an owner, and activationFence tells it from
+// the calls that come later.
+//
 // A second process finds the name taken, calls Launch on its owner with
 // its own platform.Launch (the caller gives CurrentLaunch, whose Token is
 // XDG_ACTIVATION_TOKEN or DESKTOP_STARTUP_ID), closes its connection and
@@ -70,11 +75,12 @@ func (d *Desktop) ClaimInstance(appID string, launch platform.Launch) (bool, err
 	name := instanceBusName(appID)
 	path := busNamePath(name)
 	for range 3 {
-		conn, err := d.dial()
+		fence := &activationFence{}
+		conn, err := d.dial(dbus.WithIncomingInterceptor(fence.incoming))
 		if err != nil {
 			return false, err
 		}
-		if err := d.exportInstance(conn, path); err != nil {
+		if err := d.exportInstance(conn, path, fence); err != nil {
 			conn.Close()
 			return false, fmt.Errorf("freedesktop: ClaimInstance: cannot export the launch method: %w", err)
 		}
@@ -88,6 +94,7 @@ func (d *Desktop) ClaimInstance(appID string, launch platform.Launch) (bool, err
 				d.instances.conns = map[string]*dbus.Conn{}
 			}
 			d.instances.conns[appID] = conn
+			fence.raise(conn)
 			return true, nil
 		}
 		err = forwardLaunch(conn, name, path, launch)
@@ -100,6 +107,72 @@ func (d *Desktop) ClaimInstance(appID string, launch platform.Launch) (bool, err
 		}
 	}
 	return false, fmt.Errorf("freedesktop: ClaimInstance: the owner of the bus name %s keeps going away", name)
+}
+
+// activationFence tells which calls came with the process's start: those
+// that D-Bus held until the app had its name. The bus sends them as it gives
+// the name, before it reads the connection's next message, so they are the
+// ones that arrive before the reply to a call made right after the claim
+// (raise). It needs no DBUS_STARTER_ADDRESS, which a bus that starts
+// services through systemd does not set and the children of a service
+// inherit.
+//
+// incoming runs on the connection's reader, in the order of the bus; the
+// methods run later, each on a goroutine of its own, and ask atStart.
+type activationFence struct {
+	mu             sync.Mutex
+	raised, passed bool
+	held           map[heldCall]bool
+}
+
+// heldCall identifies a method call of the bus.
+type heldCall struct {
+	sender string
+	serial uint32
+}
+
+func callOf(msg *dbus.Message) heldCall {
+	sender, _ := msg.Headers[dbus.FieldSender].Value().(string)
+	return heldCall{sender, msg.Serial()}
+}
+
+// incoming sees every message before it is handled.
+func (f *activationFence) incoming(msg *dbus.Message) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch msg.Type {
+	case dbus.TypeMethodCall:
+		if iface, _ := msg.Headers[dbus.FieldInterface].Value().(string); !f.passed && iface == ifaceApplication {
+			if f.held == nil {
+				f.held = map[heldCall]bool{}
+			}
+			f.held[callOf(msg)] = true
+		}
+	case dbus.TypeMethodReply, dbus.TypeError:
+		// The claim has no other call left to be answered.
+		if f.raised {
+			f.passed = true
+		}
+	}
+}
+
+// raise asks the bus anything, without waiting for it: its answer ends the
+// start. Called once the name is owned.
+func (f *activationFence) raise(conn *dbus.Conn) {
+	f.mu.Lock()
+	f.raised = true
+	f.mu.Unlock()
+	conn.BusObject().Go(busIface+".GetId", 0, make(chan *dbus.Call, 1))
+}
+
+// atStart reports, once, whether msg came with the start.
+func (f *activationFence) atStart(msg *dbus.Message) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := callOf(msg)
+	held := f.held[c]
+	delete(f.held, c)
+	return held
 }
 
 // closeInstances releases the bus names. UI thread, from Close.
@@ -142,27 +215,27 @@ func ownerGone(err error) bool {
 
 // exportInstance exports the Launch method and org.freedesktop.Application
 // at path; incoming calls run on godbus goroutines and queue LaunchEvents.
-func (d *Desktop) exportInstance(conn *dbus.Conn, path dbus.ObjectPath) error {
-	launch := func(l platform.Launch, src platform.LaunchSource) {
+func (d *Desktop) exportInstance(conn *dbus.Conn, path dbus.ObjectPath, fence *activationFence) error {
+	launch := func(l platform.Launch, src platform.LaunchSource, atStart bool) {
 		if len(l.Args) == 0 {
 			l.Args = nil
 		}
-		d.push(item{ev: platform.LaunchEvent{Launch: l, Source: src}})
+		d.push(item{ev: platform.LaunchEvent{Launch: l, Source: src, AtStart: atStart}})
 	}
 	if err := conn.ExportMethodTable(map[string]any{
 		"Launch": func(args []string, dir, token string) *dbus.Error {
-			launch(platform.Launch{Args: args, Dir: dir, Token: token}, platform.LaunchForwarded)
+			launch(platform.Launch{Args: args, Dir: dir, Token: token}, platform.LaunchForwarded, false)
 			return nil
 		},
 	}, path, ifaceInstance); err != nil {
 		return err
 	}
 	if err := conn.ExportMethodTable(map[string]any{
-		"Activate": func(data map[string]dbus.Variant) *dbus.Error {
-			launch(platform.Launch{Token: platformDataToken(data)}, platform.LaunchOpened)
+		"Activate": func(msg dbus.Message, data map[string]dbus.Variant) *dbus.Error {
+			launch(platform.Launch{Token: platformDataToken(data)}, platform.LaunchOpened, fence.atStart(&msg))
 			return nil
 		},
-		"Open": func(uris []string, data map[string]dbus.Variant) *dbus.Error {
+		"Open": func(msg dbus.Message, uris []string, data map[string]dbus.Variant) *dbus.Error {
 			args := make([]string, len(uris))
 			for i, u := range uris {
 				args[i] = u
@@ -170,7 +243,7 @@ func (d *Desktop) exportInstance(conn *dbus.Conn, path dbus.ObjectPath) error {
 					args[i] = p
 				}
 			}
-			launch(platform.Launch{Args: args, Token: platformDataToken(data)}, platform.LaunchOpened)
+			launch(platform.Launch{Args: args, Token: platformDataToken(data)}, platform.LaunchOpened, fence.atStart(&msg))
 			return nil
 		},
 		"ActivateAction": func(action string, _ []dbus.Variant, _ map[string]dbus.Variant) *dbus.Error {
