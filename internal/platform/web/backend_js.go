@@ -34,6 +34,7 @@ type Backend struct {
 
 	page    page
 	windows windows
+	lock    pointerLock
 	ls      listeners
 
 	raf        js.Func
@@ -87,8 +88,9 @@ func New() (platform.Backend, error) {
 		Refresh: func(*Window) time.Duration { return b.meter.value },
 	})
 	b.raf = js.FuncOf(func(_ js.Value, args []js.Value) any { b.animationFrame(args[0].Float()); return nil })
-	b.windows.b, b.clip.b, b.services.b = b, b, b
+	b.windows.b, b.lock.b, b.clip.b, b.services.b = b, b, b, b
 	b.page.listen(b)
+	b.lock.listen()
 	b.settings.init(b)
 	b.clip.init()
 	b.persist.init()
@@ -283,6 +285,9 @@ func (b *Backend) animationFrame(ms float64) {
 // visibility pauses the windows of a page nobody sees.
 func (b *Backend) visibility() {
 	b.windows.suspended = document.Get("visibilityState").String() == "hidden"
+	if b.windows.suspended {
+		b.lock.end(true)
+	}
 	for _, w := range b.loop.Windows() {
 		w.updateState()
 	}

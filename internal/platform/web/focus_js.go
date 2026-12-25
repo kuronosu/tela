@@ -123,6 +123,9 @@ func (w *Window) setFocused(on bool) {
 		if ws.focused == w {
 			ws.focused = nil
 		}
+		if w.b.lock.w == w {
+			w.b.lock.end(true)
+		}
 		for _, r := range w.held.ReleaseAll(w.b.Now()) {
 			w.b.loop.Enqueue(w, r)
 		}

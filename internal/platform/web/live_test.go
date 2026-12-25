@@ -83,7 +83,7 @@ WebAssembly.instantiateStreaming(fetch("/app.wasm"), go.importObject).then(r => 
 }
 
 // pageTests are the tests of the files *_js_test.go, which run in a page.
-var pageTests = []string{"TestConformance", "TestReleases", "TestSlowFrames", "TestMediaSession", "TestShare", "TestKeepAwake", "TestNetwork", "TestBadge"}
+var pageTests = []string{"TestConformance", "TestReleases", "TestSlowFrames", "TestMediaSession", "TestShare", "TestKeepAwake", "TestNetwork", "TestBadge", "TestPointerLock"}
 
 func TestLiveConformance(t *testing.T) {
 	live(t)
@@ -1119,4 +1119,62 @@ func TestLiveServices(t *testing.T) {
 	a.expect("state.awake", "<nil>")
 	a.click("news")
 	a.expect(`locks.map(l => l.type + " " + l.released)`, "screen true")
+}
+
+// Chromium's own lock, which needs a gesture and has the user's Escape.
+func TestLivePointerLock(t *testing.T) {
+	live(t)
+	files, index := sitePage(t, buildWasm(t, "build", "./testdata/lock"), "", "", `["lock"]`)
+	p := chromium.Launch(t, chromium.Options{})
+	p.Open(chromium.Serve(t, files, index))
+	// Page.Eval is a gesture.
+	eval := func(js string) string {
+		t.Helper()
+		var r struct{ Result struct{ Value string } }
+		p.Call("Runtime.evaluate", map[string]any{"expression": "String(" + js + ")", "returnByValue": true}, &r)
+		return r.Result.Value
+	}
+	expect := func(what, want string) {
+		t.Helper()
+		got := ""
+		for end := time.Now().Add(3 * time.Second); got != want && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			got = eval(`window.log?.join(" | ")`)
+		}
+		if got != want {
+			t.Errorf("%s gave\n%s, want\n%s", what, got, want)
+		}
+		eval("log.length = 0")
+	}
+	expect("the start", "focus true")
+	p.Move(100, 80)
+	expect("a move", "enter 100,80 by 0,0 | move 100,80 by 0,0")
+	eval("ask()")
+	expect("asking without a gesture", "lock false")
+	p.Down(100, 80, "left")
+	expect("a press", "down 100,80 by 0,0 | lock true")
+	p.Move(110, 95)
+	p.Up(110, 95, "left")
+	p.Move(90, 95)
+	p.Wheel(90, 95, 0, 120, 0)
+	p.Press(chromium.Letter('a'), 0)
+	expect("the lock", "move 100,80 by 10,15 | up 100,80 by 0,0 | move 100,80 by -20,0 | wheel 100,80 by 1 | key a")
+	p.Press(chromium.Escape, 0)
+	expect("Escape", "lock false")
+	eval("ask()")
+	expect("asking right after Escape", "lock false")
+	time.Sleep(1300 * time.Millisecond) // Chromium's wait
+	eval("ask()")
+	expect("asking later", "lock true")
+	p.Press(chromium.Letter('u'), 0)
+	expect("giving it back", "key u")
+	if el := eval("document.pointerLockElement"); el != "null" {
+		t.Errorf("given back, %s has the lock", el)
+	}
+	eval("ask()")
+	expect("asking again", "lock true")
+	eval("document.activeElement.blur()")
+	expect("losing the focus", "lock false | focus false")
+	if es := p.Errors(); len(es) > 0 {
+		t.Errorf("the page threw %q", es)
+	}
 }

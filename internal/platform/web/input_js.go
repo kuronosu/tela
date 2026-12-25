@@ -16,6 +16,7 @@ type pointers struct {
 	// page, and are not the app's until they are released.
 	buttons map[int]platform.Buttons
 	shown   platform.Cursor
+	at      platform.Point // the mouse's last place
 	// caption is a press in a caption or resize region, by the pointer
 	// captionID: the frame's.
 	caption   bool
@@ -151,6 +152,9 @@ func (w *Window) pointer(e js.Value, a platform.PointerAction, b platform.Pointe
 	case "pen":
 		ev.Kind, ev.ID = platform.PointerPen, platform.PointerID(e.Get("pointerId").Int())
 	}
+	if ev.Kind == platform.PointerMouse && w.b.lock.mouse(w, e, &ev) {
+		return
+	}
 	w.b.loop.QueuePointer(w, ev)
 }
 
@@ -172,7 +176,7 @@ func (w *Window) pointerDown(e js.Value) {
 		w.sharePage()
 	}
 	w.takeFocus()
-	if w.framePress(e, at, btn) {
+	if !w.b.lock.locks(w) && w.framePress(e, at, btn) {
 		w.b.pump()
 		return
 	}
@@ -373,6 +377,9 @@ func (w *Window) wheel(e js.Value) {
 	d.DX, d.DY = e.Get("deltaX").Float(), e.Get("deltaY").Float()
 	d.LegacyX, d.LegacyY = number(e.Get("wheelDeltaX"), math.NaN()), number(e.Get("wheelDeltaY"), math.NaN())
 	ev := platform.ScrollEvent{Pos: eventPoint(e, "offsetX", "offsetY"), Mods: eventMods(e), Time: w.b.eventTime(e)}
+	if w.b.lock.locks(w) {
+		ev.Pos = w.b.lock.at
+	}
 	ev.Steps, ev.Delta = d.split()
 	w.b.loop.Enqueue(w, ev)
 	w.b.pump()

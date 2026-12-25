@@ -392,6 +392,7 @@ func (w *Window) Close() {
 	}
 	ws := &w.b.windows
 	w.SetUnsaved(false)
+	w.UnlockPointer()
 	w.b.loop.Remove(w)
 	w.ls.release()
 	w.ptr.ls.release()

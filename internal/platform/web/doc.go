@@ -83,6 +83,21 @@
 // but the function keys and Tab, every wheel event without Ctrl and every
 // finger.
 //
+// # Pointer lock
+//
+// The browser's (pointerlock_js.go, ADR-404), with the window's own element as
+// its target. It takes a click or a key of the last seconds. The browser ends
+// it at Escape, which gives the app no key, and Chromium refuses another one
+// for about a second after that. A page in a frame of another needs
+// sandbox="allow-pointer-lock" when the frame has a sandbox.
+//
+// The motion is asked for without acceleration, and with it where the browser
+// says that the system has no other. Its unit is the browser's own and is
+// passed on: browsers do not agree on it, and a page cannot tell. Chromium's
+// source has the mouse's counts without acceleration and, with it, logical
+// pixels of the screen, whatever the zoom of the page. Firefox and Safari were
+// not looked at.
+//
 // # Text
 //
 // While a text field has focus, the DOM focus is on a hidden input (a
