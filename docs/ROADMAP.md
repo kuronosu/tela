@@ -12,7 +12,7 @@
 ## Current status
 
 - **Done:** phases 1–35. The latest version prepared is `v0.14.17` (phase 35, Web, and what followed it); the tag does not exist yet. Work after it is in `Unreleased` of the changelog. Versions follow ADR-208.
-- **In progress:** everything open here and in the limitations, on the branch `pending`, by the owner's decision of 2026-12-24: what users notice (done, but `kit.NumberInput`), accessibility, the other limitations, Game input, touch and the camera on desktops, a smaller binary, and last the system's codecs (H.264, HEVC and AAC on Windows, macOS and Linux, in that order).
+- **In progress:** everything open here and in the limitations, on the branch `pending`, by the owner's decision of 2026-12-24: what users notice (done), accessibility, the other limitations, Game input, touch and the camera on desktops, a smaller binary, and last the system's codecs (H.264, HEVC and AAC on Windows, macOS and Linux, in that order).
 - **Next step:** the accessibility gaps.
 
 ### Waits for the owner
@@ -25,7 +25,7 @@
 
 ### Less to write
 
-- [ ] `kit.NumberInput[int]{Bind: qty, Min: 1, Max: 99, Step: 1}`: arrow keys, buttons that repeat and the format of the language. The owner picked its looks: chevrons at the end by default; a minus and a plus at the sides, or both at the end, as other choices, for touch
+- [x] `kit.NumberInput` (ADR-388)
 
 ### Refactors not started
 
@@ -125,7 +125,7 @@ Out of scope for now, but kept open: a decision to add the platform items needs 
 - **More browser APIs**, when an app needs them: push notifications (a page that is closed; needs a server and the service worker of `-offline`), passkeys (WebAuthn, beside `web.Sessions`), long computations off the page's thread (Go has one there; a Go program per worker starts in about 25 ms, takes 27 MB, needs no headers, and four divide a computation by 3.9 and a CPU frame by 3.1; what Tela could give them by itself is little: with WebGPU the page's thread has no drawing left to divide, on the CPU it is 40 to 70% of a frame; Go's own threads are a prototype, `GOWASM=threads`, golang/go#83098)
 - **ALSA without a sound server, and PipeWire's own protocol:** added to `internal/audio/device` when something needs them; PipeWire is reached through its PulseAudio server meanwhile
 - **Android / iOS:** touch, virtual keyboard, app lifecycle, safe areas
-- **Touch input on the desktop** (ADR-265, ADR-267): no desktop backend reports `PointerTouch` (Wayland's `wl_touch` is not bound, Win32 and X11 deliver touches as emulated mouse input), so there is no touch text selection (long press, handles) and no long-press drag of a selection with a touch `StartDrag` (Wayland `start_drag` with the touch-down serial)
+- **Touch input on the desktop** (ADR-265, ADR-267): no desktop backend reports `PointerTouch` (Wayland's `wl_touch` is not bound, Win32 and X11 deliver touches as emulated mouse input), so there is no touch text selection (long press, handles) and no long-press drag of a selection with a touch `StartDrag` (Wayland `start_drag` with the touch-down serial). The larger buttons of `kit.NumberInput` go by the width of the window: they should go by the pointer
 - **Embedded web content:** a webview or HTML component (contradicts "no webview", ADR-001)
 - **A smaller binary** (sizes stripped; an app with `kit` is 16.5 MB on Linux). `examples/kit/link_linux_test.go` checks that nothing makes the linker keep every method. What is left, by size:
   - **SVG as an option**: 0.66 MB of the 15.6 of a hello on Linux, 0.71 on Windows, 1.3 of 22.5 in a browser. `tela.Icon` (so all of `kit`), SVG images and backgrounds, a canvas's `Icon` and the glyphs of OpenType SVG fonts need it, and all reach it through `internal/core` or an `init`. It can become optional as image formats are in Go, with a registration made by `tela.Icon` and an import for SVG files; an app that shows a file without the import would see nothing, so it needs an ADR.
