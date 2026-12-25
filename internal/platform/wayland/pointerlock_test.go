@@ -192,13 +192,14 @@ func TestPointerUnlockBeforeTheAnswer(t *testing.T) {
 	r := newLockRig(t, lockGlobalList())
 	id := r.ask()
 	r.ui(func() {
+		r.fc.send(id, 0) // before the requests of this call go out
 		r.w.UnlockPointer()
 		r.w.LockPointer()
 	})
-	r.fc.send(id, 0)
-	r.noEvent(20 * time.Millisecond)
-	r.fc.send(r.fc.id("zwp_locked_pointer_v1"), 0)
+	q := r.fc.until("zwp_pointer_constraints_v1.lock_pointer")
+	r.fc.send(q[len(q)-1].u(0), 0)
 	r.wantLock(true)
+	r.noEvent(20 * time.Millisecond)
 }
 
 // What ends the lock, and in which order the app hears of it.
