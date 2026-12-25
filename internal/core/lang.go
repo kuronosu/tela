@@ -225,10 +225,26 @@ func chosenLang() string {
 	return ""
 }
 
+// rootLang returns the language of t's root: in a child window, that of the
+// nearest LangProvider above its Window element, else DefaultLang.
+func (t *Tree) rootLang() string {
+	for p := t.outer; p != nil; {
+		if l := providedLang(p); l != "" {
+			return l
+		}
+		if p.parent == nil {
+			p = p.tree.outer
+			continue
+		}
+		p = p.parent
+	}
+	return DefaultLang()
+}
+
 // syncLang brings the root language of t and of its child windows' trees
-// to DefaultLang, restyling everything when it changed.
+// to rootLang, restyling everything when it changed.
 func (t *Tree) syncLang() {
-	if l := DefaultLang(); l != t.cx.Lang {
+	if l := t.rootLang(); l != t.cx.Lang {
 		t.cx.Lang = l
 		t.restyleAll()
 	}
@@ -267,17 +283,24 @@ func styleLang(el *Element) string {
 		return l
 	}
 	for p := el.parent; p != nil && p.kind != elemPrimitive; p = p.parent {
-		if p.prov != nil && p.comp.ctx == langContext {
-			if l, _ := p.prov.value.(string); l != "" {
-				return l
-			}
+		if l := providedLang(p); l != "" {
+			return l
 		}
 	}
 	return ""
 }
 
+// providedLang returns the tag of el when it is a LangProvider, else "".
+func providedLang(el *Element) string {
+	if el.prov == nil || el.comp.ctx != langContext {
+		return ""
+	}
+	l, _ := el.prov.value.(string)
+	return l
+}
+
 // langProviderChanged restyles the first primitives below the
-// LangProvider el, whose tag changed.
+// LangProvider el, whose tag changed, and the windows that may be below it.
 func (t *Tree) langProviderChanged(el *Element) {
 	var walk func(e *Element)
 	walk = func(e *Element) {
@@ -290,4 +313,9 @@ func (t *Tree) langProviderChanged(el *Element) {
 		}
 	}
 	walk(el)
+	for _, w := range t.wins {
+		if v := w.view; v != nil {
+			v.tree.syncLang()
+		}
+	}
 }

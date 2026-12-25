@@ -796,3 +796,36 @@ func TestWindowSpecChecks(t *testing.T) {
 		t.Errorf("panic %q", msg)
 	}
 }
+
+// The language of a LangProvider (i18n.Provider) above a Window is that of the
+// window's root, also when it changes; a window without one keeps the default.
+func TestChildWindowLang(t *testing.T) {
+	var setLang Setter[string]
+	x := newWinHarness(t, Options{Root: Component(func() Node {
+		l, set := UseState("ja")
+		setLang = set
+		body := func() Node {
+			return win(ChildWindowSpec{WindowSpec: WindowSpec{Title: "in"}, Root: div(p(Key("p"), Text("直")))})
+		}
+		return div(LangProvider(l, div(Lang("ko"), body())), win(ChildWindowSpec{WindowSpec: WindowSpec{Title: "out"}, Root: div()}))
+	})})
+	langs := func() (out []string) {
+		for _, w := range x.h.views[1:] {
+			out = append(out, w.tree.rootBox.cs.Text.Language)
+		}
+		return out
+	}
+	if got := langs(); len(got) != 2 || got[0] != "ja" || got[1] != DefaultLang() {
+		t.Fatalf("the windows' languages are %q, want ja and the default", got)
+	}
+	setLang.Set("zh-Hans")
+	x.drain()
+	if got := langs(); got[0] != "zh-Hans" || got[1] != DefaultLang() {
+		t.Errorf("after the provider's change: %q", got)
+	}
+	setLang.Set("")
+	x.drain()
+	if got := langs(); got[0] != DefaultLang() {
+		t.Errorf("after the provider's tag is empty: %q", got)
+	}
+}

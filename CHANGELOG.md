@@ -93,6 +93,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `space-x-*` between the inline elements of a paragraph is a margin, as in Tailwind: the negative ones work, it goes on the side where an element with `Dir` ends, elements without a space between them no longer break apart, and it works in a span too. A class that changes it is applied again.
 - `hyphens-auto`: a word that spans split breaks as in a browser, each part in its own language and never between two parts, and the hyphen is selected with the letter before it.
 - Two elements with `Dir` side by side and nothing between them are in the order of the text around them.
+- The language of an `i18n.Provider` above a `Window` reaches that window: its CJK font, glyph forms and hyphenation.
 - `examples/notes`: with Caps Lock on, Ctrl+D no longer deletes the open note, as only Ctrl+Shift+D should.
 - `kit.Textarea{Rows: n}` is n lines tall and scrolls, as its documentation says; `Rows` did nothing. Leave `Rows` out for a field that grows with its text.
 - `examples/dashboard`, also a template of `tela new`: deleting a task frees its place, so the board no longer says that it is full after twelve new ones, and a new task for a full column says so and is no longer announced as created.

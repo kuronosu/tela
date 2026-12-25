@@ -715,6 +715,7 @@ func (t *Tree) openWindow(s *windowSlot) {
 	}
 	ct.trk = t.trk
 	ct.outer = s.el
+	ct.cx.Lang = ct.rootLang()
 	ct.anim.driven = true
 	v := h.newView(win, ct, s, &spec.WindowSpec, wo)
 	v.parent, v.modal = pv, wo.Modal

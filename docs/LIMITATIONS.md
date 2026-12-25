@@ -24,7 +24,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 - **Lines (ADR-273):** `decoration-from-font` is `decoration-auto`, a tenth of the font size, not the thickness of the font.
 - **Hyphenation (ADR-270):** a word does not break inside a ligature (`of-fice` in Source Serif 4, where ffi is one glyph), but at its other points; Chromium shapes both halves again. There is no German dictionary: Chromium's patterns (hyph-utf8's de-1996, MIT license) are about 70 KB compressed.
-- **Fonts (ADR-269):** the system font index counts a variable font at its default weight. A child window's root ignores the language of an `i18n.Provider` above its `Window`. An installed CJK family with full coverage wins over one of the language's region, so some Japanese is drawn in a Chinese font. Synthesis uses the @font-face rule for system fonts too, and color fonts are never slanted.
+- **Fonts (ADR-269):** the system font index counts a variable font at its default weight. An installed CJK family with full coverage wins over one of the language's region, so some Japanese is drawn in a Chinese font. Synthesis uses the @font-face rule for system fonts too, and color fonts are never slanted.
 - **Font memory (ADR-279):** go-text gets the full glyf and gvar of a variable font without HVAR or GPOS lookups, and of any font with kerx. A CFF CJK collection takes about 198 MiB of heap in go-text's parser. COLR glyphs that use the foreground color get the alpha of a translucent text color twice (to check against Chromium).
 - **Selection (ADR-271):**
   - The copy is plain text only, and an app cannot cancel the drag of a selection.
