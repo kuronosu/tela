@@ -35,9 +35,16 @@ func TestAlertActionRoomFollowsTheAction(t *testing.T) {
 		t.Errorf("the description ends %v px before the action, want at least 8", discard.X-right)
 	}
 
-	// An action that fits keeps shadcn's pe-18 alone.
-	small := telatest.Mount(t, h.Div(h.Class("w-96"), kit.Alert{Title: "x",
-		Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Text: "Restart"}}))
-	small.ExpectCount(telatest.ByClass("pe-18"), 1)
-	small.ExpectCount(telatest.ByClass("pe-[72px]"), 0)
+	// An action that fits leaves shadcn's 72 px, with and without an icon.
+	for _, icon := range []tela.Icon{{}, iconInfo} {
+		small := telatest.Mount(t, h.Div(h.Class("w-96"), kit.Alert{Icon: icon, TitleContent: h.Div(h.TestID("title"), h.Text("x")), Props: h.TestID("alert"),
+			Action: kit.Button{Size: kit.IconXs, Variant: kit.Outline, Icon: iconX, AriaLabel: "Dismiss"}}))
+		root, title := small.Bounds(telatest.ByTestID("alert")), small.Bounds(telatest.ByTestID("title"))
+		if got := root.X + root.Width - (title.X + title.Width); got != 73 {
+			t.Errorf("the title ends %v px before the edge, want 72 and the 1 px border", got)
+		}
+		if root.Height != 46 {
+			t.Errorf("the alert is %v px tall, want 46: the action adds nothing", root.Height)
+		}
+	}
 }

@@ -60,13 +60,14 @@ const (
 
 // Allocations per steady frame, measured 2026-11-17 at 1440x900 (the
 // scroll at 1440x720), rasterization of the damage included, in the
-// bench rig (bench_test.go), which runs a frame as core.Host does.
+// bench rig (bench_test.go), which runs a frame as core.Host does. Measured
+// again 2026-12-26: kit.Table is isolated, and paints as one piece.
 const (
 	// A sweep of the pointer up and down four rows of the latest orders.
-	hoverAllocsPerFrame = 1276
+	hoverAllocsPerFrame = 1171
 	// Four wheel steps of 40 px down the overview's main pane and four
 	// back up.
-	scrollAllocsPerFrame = 484
+	scrollAllocsPerFrame = 284
 )
 
 // Row names of the latest orders: the first two of the table.

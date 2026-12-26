@@ -36,13 +36,13 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 - **Positioned spans (ADR-268):** in an `absolute` box on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted. An `absolute` element in an atomic inline (a button) of a `relative` span is placed by the positioned box around the paragraph.
 - **Layout against Chromium:** a `gap-y` in percent of a flex box as tall as its content counts (0 in Chromium), and columns that an item of a `w-max` grid spans can be too wide. A `w-min` text with a `Span` whose end margin is negative can be wider.
-- **kit:** an `Input` whose `EndContent` is wider than 24 px or comes after an `IconEnd`, and an `Alert` whose `Action` is over 60 px, rebuild once after mount (ADR-263). A `Table` with `RowHeight` has no `Sticky` columns.
+- **kit:** an `Input` whose `EndContent` is wider than 24 px or comes after an `IconEnd` rebuilds once after mount (ADR-263, ADR-445).
 - **SVG (ADR-095, ADR-435):** in CSS, gradients interpolate in sRGB or Oklab only, and `image-set()` is not read. By design, text past 2^19 characters is not drawn: files come from anywhere.
 - **Printing against Chromium (ADR-330, ADR-334):**
   - What overflows a row's item sideways is torn only from an item with a broken row in it, or when it is positioned.
   - In a PDF, a viewer that anti-aliases can show a line between items that touch, and where the parts of a split box meet if it is translucent or a shadow or long line crosses there.
   - After a break, a box with a height of its own keeps what the break left of it empty; Chromium counts the page's end as used.
-- **Markdown (ADR-298):** `kit.Markdown` builds the blocks out of view.
+- **Markdown (ADR-298):** `kit.Markdown` builds the blocks out of view: a first frame of 15 ms with 100, 0.8 s with 5000 (ADR-445).
 
 ### Performance
 

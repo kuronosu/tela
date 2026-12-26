@@ -25,8 +25,6 @@ func (a RetryAlert) Build() tela.Node {
 	}
 	return kit.Alert{
 		Variant: kit.Destructive, Icon: icons.CircleAlert, Title: a.Title, Description: a.Description,
-		// The action is wider than the 72 px the alert keeps for one button.
-		Class: "pe-36",
 		Action: Div(Class("flex items-center gap-1"),
 			SaveButton{Variant: kit.Outline, Size: kit.Xs, Label: a.Retry},
 			kit.Button{Variant: kit.Ghost, Size: kit.IconXs, Icon: icons.X, AriaLabel: a.Dismiss, OnClick: func() { setOpen.Set(false) }}),
@@ -62,7 +60,7 @@ func alertPage() tela.Node {
 			kit.Alert{Variant: kit.Info, Role: "status", Icon: icons.Info, Title: tr("alert.status", "The service will be down on Sunday"), Description: tr("alert.statusText", "From 02:00 to 03:00 UTC, for maintenance.")},
 			kit.Alert{Role: "note", Icon: icons.Info, Title: tr("alert.note", "Drafts are saved every minute.")},
 		),
-		demo(tr("alert.withAnActionDemo", "With an action"), tr("alert.withAnActionNote", "Action sits at the top end corner (shadcn's AlertAction): a button for the next step, as here, or a few. The alert keeps 72 px free at its end for it; a wider action needs a padding, as the next demo's \"pe-36\"."), col,
+		demo(tr("alert.withAnActionDemo", "With an action"), tr("alert.withAnActionNote", "Action sits at the top end corner (shadcn's AlertAction): a button for the next step, as here, or a few. The alert keeps 72 px free at its end for it, or more for a wider one, as in the next demo."), col,
 			kit.Alert{Variant: kit.Info, Icon: icons.Info, Title: tr("alert.update", "A new version is available"),
 				Description: tr("alert.updateText", "Restart to install it."),
 				Action:      kit.Button{Variant: kit.Outline, Size: kit.Xs, Text: tr("alert.restart", "Restart")}},

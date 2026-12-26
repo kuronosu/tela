@@ -800,8 +800,8 @@ props these components are made of, and what each platform does are in
 ### Data
 
 `Tabs`, `Table`. A `Table[T]` shows rows of any type through columns, sorts by a
-header (`aria-sort`, Enter and Space) and keeps its header and leading columns in
-place when it scrolls.
+header (`aria-sort`, Enter and Space) and keeps in place its header, and its first
+and last columns that are `Sticky`, when it scrolls.
 
 ```go
 kit.Tabs[string]{DefaultValue: new("account"), Tabs: []kit.Tab[string]{
@@ -826,7 +826,9 @@ handler: events from the row's cells reach it).
 A table builds every row. For thousands of them give `RowHeight`, the height of
 each row (37 in the default style), and a height to the table (`Class: "h-96"`):
 only the rows in view exist. The `Width` of its columns is then in px or `fr`, since
-they cannot follow their content, and none can be `Sticky`.
+they cannot follow their content. Its footer and caption stay in view below the
+rows; with `Sticky` columns they come after the last row, as in a table without
+`RowHeight`.
 
 ### Dates and color
 
@@ -937,5 +939,5 @@ drive the sidebar with the keyboard alone and assert its aria snapshot.
 - **`NumberInput`** has no format options (a currency, a percentage, a unit): write them in its label.
 - **`Toaster`** has no swipe to dismiss, no promise helper (show a `Loading` toast and replace it) and no rich colors.
 - **Dates**: no time of day and no typed date segments; `Calendar` has no year and month dropdowns, week numbers or multiple-date mode.
-- **`Table`**: no column resizing or editing, and no selection of its own: `Selected` marks the rows you say (`aria-selected`), and you handle the clicks (`RowProps`). It is virtual only when `RowHeight` is set (fixed row height, no `Sticky` columns).
+- **`Table`**: no column resizing or editing, and no selection of its own: `Selected` marks the rows you say (`aria-selected`), and you handle the clicks (`RowProps`). It is virtual only when `RowHeight` is set (fixed row height).
 - There is no `tela add <component>` to copy a component's source into your project (shadcn's model); customize by recipes.
