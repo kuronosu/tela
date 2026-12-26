@@ -5,10 +5,7 @@
 
 package layout
 
-import (
-	"math"
-	"sort"
-)
+import "sort"
 
 // flexItem holds the intermediate results of the flexbox algorithm for one
 // item.
@@ -187,6 +184,9 @@ func (e *Engine) flexPreliminary(n Node, st *Style, in input) output {
 		c.pctInner.w = c.nodeInner.w
 		// Percentage gaps resolve against the new main size.
 		c.gap.setMain(c.dir, st.gap().main(c.dir).resolveSpacing(some(c.innerContainer.main(c.dir))).or0())
+		if c.isWrap && c.isRow {
+			lines = collectFlexLines(&c, avail, items)
+		}
 	}
 
 	// 9.7. Resolve the flexible lengths.
@@ -764,14 +764,16 @@ func (e *Engine) flexBaseSizes(n Node, c *flexConsts, avail availSize, items []f
 }
 
 // collectFlexLines collects the items into lines (9.3.5). Wrapping needs
-// space that is limited: the size of the container, the one it has for its
-// width, or its max size.
+// space that is limited: the size of the container or its max height. A row
+// whose width is not known yet has it from all its items, and then wraps.
 func collectFlexLines(c *flexConsts, avail availSize, items []flexItem) []flexLine {
-	if !c.isWrap {
+	if !c.isWrap || c.isRow && !c.nodeInner.w.ok {
 		return []flexLine{{items: items}}
 	}
 	mainAvail := avail.main(c.dir)
-	if !c.hasDefiniteMain {
+	if c.isRow {
+		mainAvail = DefiniteSpace(c.nodeInner.w.v)
+	} else if !c.hasDefiniteMain {
 		// The limits of the container are then those that items wrap against.
 		cbi := c.cbi.mainSum(c.dir)
 		if max := c.maxSize.main(c.dir); max.ok {
@@ -781,17 +783,8 @@ func collectFlexLines(c *flexConsts, avail availSize, items []flexItem) []flexLi
 			mainAvail.Value = fmax(mainAvail.Value, min.v-cbi)
 		}
 	}
-	switch mainAvail.Kind {
-	case MaxContentSpace:
-		// Under a max-content constraint items never wrap.
+	if mainAvail.Kind != Definite {
 		return []flexLine{{items: items}}
-	case MinContentSpace:
-		// Under a min-content constraint every item has its own line.
-		lines := make([]flexLine, len(items))
-		for i := range items {
-			lines[i] = flexLine{items: items[i : i+1]}
-		}
-		return lines
 	}
 	// The size of a container that its items gave has them in one line,
 	// whatever the rounding of the sums.
@@ -846,38 +839,11 @@ func (e *Engine) flexContainerMainSize(n Node, avail availSize, lines []flexLine
 	dir := c.dir
 	mainCbi := c.cbi.mainSum(dir)
 
-	itemMainLength := func(it *flexItem) float32 {
-		pb := it.padding.mainSum(dir) + it.border.mainSum(dir)
-		length := fmaxOpt(it.flexBasis, it.minSize.main(dir))
-		if c.isRow {
-			length = it.st.contribution(length, pb, avail.w.subF(it.margin.hsum()))
-		}
-		return fmax(length+it.margin.mainSum(dir), pb)
-	}
-	longestLine := func() float32 {
-		longest := float32(math.Inf(-1))
-		for i := range lines {
-			var total float32
-			for j := range lines[i].items {
-				total += itemMainLength(&lines[i].items[j])
-			}
-			longest = fmax(longest, total+sumGaps(c.gap.main(dir), len(lines[i].items)))
-		}
-		if len(lines) == 0 {
-			return 0
-		}
-		return longest
-	}
-
 	var outer float32
 	if o := c.nodeOuter.main(dir); o.ok {
 		outer = o.v
 	} else {
 		switch a := avail.main(dir); {
-		case c.isRow && a.Kind != MinContentSpace && len(lines) > 1:
-			// The items wrapped, so the row takes the width that they did not
-			// fit in: the available one, or its max width.
-			outer = fmax(longestLine(), a.opt().unwrapOr(inf)) + mainCbi
 		case a.Kind == Definite:
 			// fit-content: min(max-content, max(min-content, available)).
 			// Taffy uses the sum of the flex bases here, which ignores the
@@ -887,8 +853,6 @@ func (e *Engine) flexContainerMainSize(n Node, avail availSize, lines []flexLine
 				minContent := e.flexIntrinsicMainSize(n, avail.withMain(dir, MinContentConstraint), lines, c) + mainCbi
 				outer = fmax(minContent, availOuter)
 			}
-		case a.Kind == MinContentSpace && c.isWrap:
-			outer = longestLine() + mainCbi
 		default:
 			outer = e.flexIntrinsicMainSize(n, avail, lines, c) + mainCbi
 		}
@@ -906,9 +870,11 @@ func (e *Engine) flexContainerMainSize(n Node, avail availSize, lines []flexLine
 // contributions (9.9.1). They are Blink's: an item of a column counts with
 // its hypothetical height, as a column of indefinite height lays it out, and
 // one of a row with its min- or max-content contribution (rowContribution).
+// The min-content width of a row that wraps is the largest of them.
 func (e *Engine) flexIntrinsicMainSize(n Node, avail availSize, lines []flexLine, c *flexConsts) float32 {
 	dir := c.dir
 	var mainSize float32
+	ownLines := c.isRow && c.isWrap && avail.w.Kind == MinContentSpace
 	for li := range lines {
 		line := &lines[li]
 		var sum float32
@@ -924,7 +890,14 @@ func (e *Engine) flexIntrinsicMainSize(n Node, avail availSize, lines []flexLine
 			}
 			it.outerTarget.setMain(dir, size)
 			it.target.setMain(dir, size)
+			if ownLines {
+				mainSize = fmax(mainSize, size)
+				continue
+			}
 			sum += size
+		}
+		if ownLines {
+			break
 		}
 		mainSize = fmax(mainSize, sum+sumGaps(c.gap.main(dir), len(line.items)))
 	}
@@ -953,6 +926,9 @@ func (e *Engine) rowContribution(n Node, avail availSize, c *flexConsts, it *fle
 		w = e.rowContentContribution(n, avail, c, it)
 	}
 	w = fmax(fclampOpt(w, it.minSize.w, it.maxSize.w), pb)
+	if c.isWrap && avail.w.Kind == MinContentSpace {
+		return w // whatever its basis: it has a line of its own
+	}
 	if it.basisDefinite && (w > it.flexBasis && it.flexGrow == 0 || w < it.flexBasis && it.flexShrink == 0) {
 		// An item that cannot flex to it keeps its hypothetical size.
 		w = it.hypoInner.w

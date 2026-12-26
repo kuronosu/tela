@@ -282,6 +282,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - A `flex-wrap` box with padding or a border that is as wide as its content (`w-fit`, `inline-flex`, `self-*`) takes the width there is once its items wrap, as in a browser: it was narrower by its padding. Its items wrap within its `max-w-*` less its padding too.
 - A box as tall as its content with a `min-h-*` no longer gives that height to children in percent (`h-full`, `h-1/2`, `top-1/2`) when it is `absolute` or an item of a `Grid` or a `Row`, as in a browser. `h-fit` with `aspect-*` has the height of the ratio, and an `absolute` `h-fit` box its content's width.
 - In a `Grid` with rows in percent whose height is a `min-h-*` or a `max-h-*`, images and `aspect-*` boxes with a height in percent have that of their row.
+- A `flex-wrap` row sized by its content takes the width of its items' content, not of their `basis-*`, as in a browser: `w-min` is as wide as the widest item, and items wider than the row shrink to it before they wrap.
 - On Linux an app that starts hidden gets `Launch.AtStart` for the link or file that D-Bus started it to open.
 - `tela mcp`, and `tela dev` where it polls, see a write that keeps a file's size and puts back its modification time.
 - On Linux a window resized from its own edges or from `h.WindowResize` stops while its handles can still be grabbed, as on Windows and macOS; a card in a wide transparent margin could shrink past them.
