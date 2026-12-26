@@ -327,3 +327,35 @@ func TestNoAllocs(t *testing.T) {
 		t.Errorf("%v allocations per Render", n)
 	}
 }
+
+// With Options.SnapRects, rectangles that share an edge inside a pixel meet at
+// a whole one, filled or clipped to, in every band; one thinner than a pixel
+// is not lost.
+func TestSnapRects(t *testing.T) {
+	b := gfx.NewBuilder()
+	black := gfx.RGB8(0, 0, 0)
+	b.FillRect(gfx.Rect{X1: 10.5, Y1: 100.5}, black)
+	b.PushClipRect(gfx.Rect{X0: 10.5, X1: 40, Y1: 100.5})
+	b.FillRect(gfx.Rect{X1: 40, Y1: 200}, black)
+	b.PopClip()
+	b.FillRect(gfx.Rect{Y0: 100.5, X1: 40, Y1: 200}, black)
+	b.FillRect(gfx.Rect{X0: 50, Y0: 0.2, X1: 60, Y1: 0.4}, black)
+	dl := b.Finish()
+	for _, workers := range []int{1, 4} {
+		img := image.NewRGBA(image.Rect(0, 0, 64, 200))
+		Clear(img, img.Rect, gfx.RGB8(255, 255, 255))
+		r := NewRenderer()
+		r.tune.bandRows, r.tune.minPixels = 16, 1
+		r.Render(img, dl, Options{Workers: workers, SnapRects: true})
+		for y := range 200 {
+			for x := range 40 {
+				if c := pixel(img, x, y); c != (color.RGBA{A: 255}) {
+					t.Fatalf("%d workers: (%d,%d) is %v, want black", workers, x, y, c)
+				}
+			}
+		}
+		if c := pixel(img, 55, 0); c.R > 230 {
+			t.Errorf("%d workers: the thin line is %v", workers, c)
+		}
+	}
+}

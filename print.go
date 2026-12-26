@@ -407,7 +407,7 @@ func (d *Document) DrawPage(page int, dpi float64, dst *image.RGBA) {
 		panic(fmt.Sprintf("tela: Document.DrawPage(%d): the document has pages 0 to %d", page, len(d.pages)-1))
 	}
 	d.pagePixels(dpi) // checks dpi
-	raster.Render(dst, d.pages[page].List, raster.Options{Scale: float32(dpi / 96)})
+	raster.Render(dst, d.pages[page].List, raster.Options{Scale: float32(dpi / 96), SnapRects: true})
 }
 
 // pagePixels returns the size of a page in device pixels at dpi.

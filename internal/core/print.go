@@ -210,7 +210,10 @@ import (
 //
 // Where two strips meet inside a device pixel, each covers a part of it and
 // the paper shows between them. The innermost box around the row paints that
-// edge again (seam), when it is opaque and no item paints there.
+// edge again (seam), when it is opaque and no item paints there. Where a part
+// meets the fill below it, the opaque box that both paint is painted before
+// them (under). That is for PDFs: an image of a page has no such edges
+// (raster.Options.SnapRects).
 // The last page is clipped at the end of its content area, not at the
 // document's end: the ink of its boxes below the end (a shadow, an
 // outline) shows, as in Chromium.
@@ -3014,12 +3017,12 @@ func (g *pageGeom) chain(f *pageFlow, j int) []int {
 // document y plus base), levels the rows the part being collected is an
 // item of, outermost first.
 type pageEmit struct {
-	t                         *Tree
-	g                         *pageGeom
-	c                         *pageCut
-	base                      float32
-	parts, fill, seams, bands []printSlice
-	levels                    []emitLevel
+	t                                 *Tree
+	g                                 *pageGeom
+	c                                 *pageCut
+	base                              float32
+	unders, parts, fill, seams, bands []printSlice
+	levels                            []emitLevel
 }
 
 // emitLevel is a row a part is in: the flow of the row, the shift of its
@@ -3034,9 +3037,9 @@ type emitLevel struct {
 // pageParts returns the slices of the document page c shows (see
 // "Painting" at the top of print.go): the parts of its flows, each the
 // document's chunks clipped and shifted, the fills below them, each a list
-// (fillList), the edges between strips (seam), and the bands of the headers
-// and footers they repeat, drawn over the fills: first with the fills, rest
-// without them, never nil.
+// (fillList), what is painted again at the edges between them (under, seam),
+// and the bands of the headers and footers they repeat, drawn over the fills:
+// first with the fills, rest without them, never nil.
 func (t *Tree) pageParts(c *pageCut) (first, rest []printSlice) {
 	if c.flow == nil {
 		return []printSlice{}, []printSlice{}
@@ -3049,7 +3052,7 @@ func (t *Tree) pageParts(c *pageCut) (first, rest []printSlice) {
 	e.over()
 	rest = append(append([]printSlice{}, e.parts...), e.bands...)
 	if first = rest; len(e.fill)+len(e.seams) > 0 {
-		first = slices.Concat(e.parts, e.fill, e.seams, e.bands)
+		first = slices.Concat(e.unders, e.parts, e.fill, e.seams, e.bands)
 	}
 	return first, rest
 }
@@ -3187,6 +3190,21 @@ func (e *pageEmit) row(fc *flowCut, rc *rowCut, x0, x1, top, bottom, dy, move fl
 		sx0 = sx1
 	}
 	e.levels = e.levels[:len(e.levels)-1]
+}
+
+// under adds, below the parts, the boxes of a fill, frags (shifted by base),
+// at the edge between its part and it, in r: an edge inside a pixel would
+// let the paper show between the two clips. Only in the outermost of the boxes
+// that is opaque: the part and the fill, painted over it, paint that box too.
+func (e *pageEmit) under(frags []pageFrag, r gfx.Rect, base float32) {
+	i := slices.IndexFunc(frags, func(f pageFrag) bool { return f.bx != nil && !f.ink && opaque(f.bx, f.bx) })
+	if i < 0 || slices.ContainsFunc(frags[i:], func(f pageFrag) bool { d := e.g.decor[f.bx]; return f.over != nil || d != nil && d.spill }) {
+		return
+	}
+	if u := frags[i].bx.u; r.X0 < u.X1 && r.X1 > u.X0 && r.Y0 < r.Y1 {
+		r.X0, r.X1 = max(r.X0, u.X0), min(r.X1, u.X1)
+		e.unders = append(e.unders, printSlice{clip: r, dy: base - e.base, list: e.t.fillList(e.c.page, frags, nil, 0)})
+	}
 }
 
 // seam paints the boxes around the rows again over the edge between the
@@ -3406,6 +3424,9 @@ func (e *pageEmit) fills(fc *flowCut, x0, x1, y0, y1, dy float32, src *printSour
 		return
 	}
 	e.fill = append(e.fill, printSlice{clip: gfx.Rect{X0: x0, Y0: y0, X1: x1, Y1: y1}, dy: base - e.base, list: e.t.fillList(e.c.page, frags, src, dy-base), src: src})
+	if fc != nil {
+		e.under(frags, gfx.Rect{X0: x0, Y0: max(y0-1.5, fc.at), X1: x1, Y1: min(y0+1.5, y1)}, base)
+	}
 }
 
 // fillList paints frags (a fill, see pageFrag) for page page, in the

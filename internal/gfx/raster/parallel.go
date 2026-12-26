@@ -63,9 +63,10 @@ type parallel struct {
 	wg     sync.WaitGroup
 	ph     *phaser // a phased render: one band per goroutine, with barriers
 	// from and snap are the Render's Options.From and snapshot (see
-	// Renderer.from).
-	from int
-	snap *Snapshot
+	// Renderer.from), snapRects its Options.SnapRects.
+	from      int
+	snapRects bool
+	snap      *Snapshot
 
 	// For phased renders: the Renderer that computes the barrier filters
 	// and the pool it uses, kept for later frames.
@@ -147,7 +148,7 @@ func (r *Renderer) renderParallel(dst *image.RGBA, dl *gfx.DisplayList, s float3
 		p.workers = append(p.workers, w)
 	}
 	p.dst, p.dl, p.scale, p.area, p.rows, p.nbands = dst, dl, s, area, rows, int32(nbands)
-	p.glyphs, p.strk, p.from, p.snap, p.dest = r.glyphs, r.strk, r.from, r.snap, r.dest
+	p.glyphs, p.strk, p.from, p.snapRects, p.snap, p.dest = r.glyphs, r.strk, r.from, r.snapRects, r.snap, r.dest
 	p.next.Store(0)
 	p.failed.Store(false)
 	p.pval, p.pset = nil, false
@@ -215,8 +216,8 @@ func (p *parallel) bands(r *Renderer) {
 		}
 	}()
 	area := p.area
-	r.glyphs, r.strk, r.from, r.snap, r.dest = p.glyphs, p.strk, p.from, p.snap, p.dest
-	defer func() { r.from, r.snap = 0, nil }()
+	r.glyphs, r.strk, r.from, r.snapRects, r.snap, r.dest = p.glyphs, p.strk, p.from, p.snapRects, p.snap, p.dest
+	defer func() { r.from, r.snapRects, r.snap = 0, false, nil }()
 	root := gfx.Scale(p.scale, p.scale)
 	for !p.failed.Load() {
 		b := p.next.Add(1) - 1
@@ -285,7 +286,7 @@ func (r *Renderer) renderPhased(dst *image.RGBA, dl *gfx.DisplayList, s float32,
 	}
 	p.pool.n = workers
 	p.dst, p.dl, p.scale, p.area, p.nbands = dst, dl, s, area, int32(workers)
-	p.glyphs, p.strk, p.from, p.snap, p.dest = r.glyphs, r.strk, r.from, r.snap, r.dest
+	p.glyphs, p.strk, p.from, p.snapRects, p.snap, p.dest = r.glyphs, r.strk, r.from, r.snapRects, r.snap, r.dest
 	p.failed.Store(false)
 	p.pval, p.pset = nil, false
 	p.ph = newPhaser(bfs, workers, p.comp, p.pool, dst, area)
@@ -316,12 +317,12 @@ func (r *Renderer) renderPhased(dst *image.RGBA, dl *gfx.DisplayList, s float32,
 // phaseBand renders band k of a phased render with r.
 func (p *parallel) phaseBand(r *Renderer, k int) {
 	defer func() {
-		r.ph, r.from, r.snap = nil, 0, nil
+		r.ph, r.from, r.snapRects, r.snap = nil, 0, false, nil
 		if v := recover(); v != nil {
 			p.fail(v)
 		}
 	}()
-	r.from, r.snap = p.from, p.snap
+	r.from, r.snapRects, r.snap = p.from, p.snapRects, p.snap
 	area, n := p.area, int(p.nbands)
 	y0 := area.Min.Y + k*area.Dy()/n
 	y1 := area.Min.Y + (k+1)*area.Dy()/n

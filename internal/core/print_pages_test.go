@@ -235,29 +235,50 @@ func TestPrintBesideRepeatedHeader(t *testing.T) {
 	})
 }
 
-// The strips of a row's items leave no line of the container's paper between
-// them at the resolutions where an edge is inside a pixel, neither beside the
-// items nor in the fill below them.
-func TestPrintRowSeamsAtPrinterResolutions(t *testing.T) {
+// The parts of a page leave no line between them at the resolutions where
+// their edges are inside a pixel: neither the strips of a row's items, that
+// touch or in a translucent container, nor a part and the fill below it. Nor
+// in an opaque container with anti-aliased edges, as a viewer draws a PDF.
+func TestPrintSeamsAtPrinterResolutions(t *testing.T) {
 	k := func() Node { return block("120", "mx-[10px] bg-[#ff00ff]") }
-	col := func() Node { return div(Class("flex-1"), k(), k(), k()) }
-	pages := paginate(t, 400, 300, div(Class("bg-[#ffffff]"), block("101", "bg-[#cccccc]"),
-		div(Class("flex items-start bg-[#202020]"), col(), col(), col())))
-	if len(pages) != 2 {
-		t.Fatalf("%d pages, want 2", len(pages))
-	}
-	for _, dpi := range []float32{96, 125, 150, 200, 300} {
-		s := dpi / 96
-		for i, pg := range pages {
-			img := image.NewRGBA(image.Rect(0, 0, int(400*s), int(300*s)))
-			raster.Render(img, pg.List, raster.Options{Scale: s, Workers: 1})
-			// Between the items, and in the first page below them too.
-			for _, r := range [][3]float32{{125, 142, 150}, {258, 275, 150}, {0, 400, 260}}[:3-i] {
-				for x := int(r[0] * s); x < int(r[1]*s); x++ {
-					if c := img.RGBAAt(x, int(r[2]*s)); c.R != 0x20 || c.G != 0x20 || c.B != 0x20 {
-						t.Errorf("%v dpi, page %d: (%d,%d) is %v", dpi, i+1, x, int(r[2]*s), c)
-						break
+	col := func(bg string) Node { return div(Class("flex-1 "+bg), k(), k(), k()) }
+	for _, s := range []struct {
+		name, row, item string
+		snap            bool
+	}{
+		{"opaque", "bg-[#202020]", "", true}, {"translucent", "bg-[#202020]/50", "", true}, {"items that touch", "", "bg-[#202020]", true},
+		{"anti-aliased", "bg-[#202020]", "", false},
+	} {
+		pages := paginate(t, 400, 300, div(block("101", "bg-[#cccccc]"),
+			div(Class("flex items-start "+s.row), col(s.item), col(s.item), col(s.item))))
+		if len(pages) != 2 {
+			t.Fatalf("%s: %d pages, want 2", s.name, len(pages))
+		}
+		for _, dpi := range []float32{96, 125, 150, 200, 300} {
+			sc := dpi / 96
+			for i, pg := range pages {
+				img := image.NewRGBA(image.Rect(0, 0, int(400*sc), int(300*sc)))
+				raster.Render(img, pg.List, raster.Options{Scale: sc, Workers: 1, SnapRects: s.snap})
+				same := func(x0, y0, x1, y1 float32) {
+					r := image.Rect(int(x0*sc), int(y0*sc), int(x1*sc), int(y1*sc))
+					want := img.RGBAAt(r.Min.X, r.Min.Y)
+					if want.R > 0xa0 {
+						t.Errorf("%s, %v dpi, page %d: %v at %v, want the background", s.name, dpi, i+1, want, r.Min)
 					}
+					for y := r.Min.Y; y < r.Max.Y; y++ {
+						for x := r.Min.X; x < r.Max.X; x++ {
+							if c := img.RGBAAt(x, y); c != want {
+								t.Errorf("%s, %v dpi, page %d: (%d,%d) is %v, want %v as around it", s.name, dpi, i+1, x, y, c, want)
+								return
+							}
+						}
+					}
+				}
+				same(125, 110, 142, 220) // between the items
+				same(258, 110, 275, 220)
+				if i == 0 {
+					same(2, 104, 8, 300) // the part and the fill, beside the blocks
+					same(0, 224, 400, 300)
 				}
 			}
 		}
