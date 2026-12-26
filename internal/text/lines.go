@@ -467,7 +467,7 @@ func (l *Layout) faceBox(f *Face, size float32) (over, under float32) {
 // boxExtents returns how far a baseline-relative inline box extends above
 // and below the baseline; ps is the style of its span.
 func boxExtents(b *InlineBox, ps *styleInfo) (over, under float32) {
-	h := max(0, b.Height)
+	h := b.Height
 	switch b.Align {
 	case BoxMiddle:
 		return h/2 + ps.xHeight/2, h/2 - ps.xHeight/2

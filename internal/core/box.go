@@ -612,7 +612,7 @@ func (p *paragraph) prepare(t *Tree, w float32) {
 		return
 	}
 	const eps = 1.0 / 1024 // text's fitting tolerance
-	if maxW := p.lay.MaxContentWidth(); p.brokeAt >= maxW && w+eps >= maxW {
+	if maxW := p.lay.UnbrokenWidth(); p.brokeAt >= maxW && w+eps >= maxW {
 		if p.alignedAt != w { // lines broken at +Inf stay aligned at w across paints
 			p.lay.AlignTo(w)
 			p.alignedAt = w
@@ -732,8 +732,8 @@ func (p *paragraph) inkRect(c gfx.Point) gfx.Rect {
 		r := gfx.Rect{X0: 0, Y0: 0, X1: l.Width(), Y1: l.Height()}
 		for i := range l.NumLines() {
 			ln := l.Line(i)
-			r.X0 = min(r.X0, ln.X)
-			r.X1 = max(r.X1, ln.X+ln.Width+ln.Hanging)
+			x0, x1 := l.LineExtent(i)
+			r.X0, r.X1 = min(r.X0, x0), max(r.X1, x1)
 			r.Y1 = max(r.Y1, ln.Top+ln.Height)
 		}
 		p.ink, p.inkAt = r.Outset(2*p.em+1+p.relOff), key
@@ -761,13 +761,18 @@ func (p *paragraph) measure(t *Tree, in layout.MeasureInput) layout.Measurement 
 		// CSS fit-content: min(max-content, max(min-content, available)).
 		w = min(maxW, max(minW, in.AvailableWidth.Value))
 	}
-	if w >= maxW {
-		// Every width at or above max-content gives the same lines.
-		if p.brokeAt < maxW {
+	// The width of the lines.
+	lineW := w
+	if in.Final && !in.HasWidth && in.AvailableWidth.Kind == layout.Definite {
+		lineW = max(w, in.AvailableWidth.Value)
+	}
+	if one := l.UnbrokenWidth(); lineW >= one {
+		// Every width from there on gives the same lines.
+		if p.brokeAt < one {
 			p.breakAt(t, float32(math.Inf(1)))
 		}
 	} else {
-		p.breakAt(t, w)
+		p.breakAt(t, lineW)
 	}
 	m := layout.Measurement{Width: w, Height: l.Height()}
 	if in.HasHeight {
@@ -818,7 +823,7 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 	full, moved := a.Full(), false
 	// perf: every request breaks the lines again (the boxes' sizes depend
 	// on the width).
-	oneLine := lineW >= maxW
+	oneLine := lineW >= l.UnbrokenWidth()
 	for i, bi := range p.atomBox {
 		s := a.Size(i, lineW)
 		p.setAtom(bi, s)

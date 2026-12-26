@@ -37,6 +37,11 @@ func (l *Layout) MinContentWidth() float32 { l.intrinsic(); return l.minContent 
 // breaking only at forced breaks.
 func (l *Layout) MaxContentWidth() float32 { l.intrinsic(); return l.maxContent }
 
+// UnbrokenWidth returns the width from which the lines only break at forced
+// breaks: MaxContentWidth, or more when content that passes it is pulled back
+// by a negative margin after it.
+func (l *Layout) UnbrokenWidth() float32 { l.intrinsic(); return l.unbroken }
+
 // Text returns the source text.
 func (l *Layout) Text() string { return l.src }
 
@@ -85,6 +90,22 @@ func (l *Layout) Line(i int) Line {
 		X: ln.x, Width: ln.width, Hanging: ln.hang, Break: ln.reason, Ellipsis: ln.ellipsis >= 0,
 		Hyphen: ln.hyphen >= 0, HyphenX: ln.hyx,
 	}
+}
+
+// LineExtent returns the left and right edges of the content of line i with
+// its hanging white space: those of X, Width and Hanging, or further out
+// where a negative margin pulls some of it.
+func (l *Layout) LineExtent(i int) (x0, x1 float32) {
+	ln := &l.lines[i]
+	x0, x1 = ln.x, ln.x+ln.width+ln.hang
+	if l.pulls {
+		for c := ln.c0; c < ln.c1; c++ {
+			if l.cline[c] == int32(i) {
+				x0, x1 = min(x0, l.cx[c]), max(x1, l.cx[c]+l.cadv[c])
+			}
+		}
+	}
+	return x0, x1
 }
 
 // clusterText returns the source offset where cluster i starts (or the end
@@ -294,7 +315,7 @@ func (l *Layout) BoxRect(i int) (gfx.Rect, bool) {
 	}
 	b := &l.boxes[i]
 	ln := &l.lines[l.cline[c]]
-	h := max(0, b.Height)
+	h := b.Height
 	var top float32
 	switch b.Align {
 	case BoxTop:

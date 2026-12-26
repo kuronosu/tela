@@ -177,7 +177,7 @@ func (l *Layout) breakLine(start int32, limit float32, minContent bool, sizes bo
 	wrap := l.para.WhiteSpace.wraps()
 	emergency := wrap && (l.para.OverflowWrap == OverflowWrapAnywhere || (l.para.OverflowWrap == OverflowWrapBreakWord && !minContent))
 	ext := l.ext
-	x := float32(0)
+	x, peak := float32(0), float32(0)
 	opp, emg := int32(-1), int32(-1)
 	for i := start; i < n; i++ {
 		c := &cl[i]
@@ -186,12 +186,14 @@ func (l *Layout) breakLine(start int32, limit float32, minContent bool, sizes bo
 			if c.flags&cfMustBefore != 0 {
 				return i, BreakForced, false, over
 			}
-			if x > 0 {
-				if c.flags&cfSoftBefore != 0 {
-					opp = i
-				} else if emergency {
-					emg = i
+			if c.flags&cfSoftBefore != 0 {
+				if minContent && l.pulls {
+					// Each part counts, also after one that pulls it back.
+					return i, BreakSoft, l.softHyphenBefore(i), over
 				}
+				opp = i
+			} else if emergency && x > 0 {
+				emg = i
 			}
 		}
 		a := c.adv
@@ -209,7 +211,10 @@ func (l *Layout) breakLine(start int32, limit float32, minContent bool, sizes bo
 			e = ext[i]
 		}
 		nx := x + a + e
-		if nx <= limit || a+e <= 0 || (l.hangable(c.flags) && (x+e <= limit || e <= 0)) {
+		// What passed the limit is not pulled back into it by what follows
+		// with a negative margin, nor content by its own end margin.
+		peak = max(peak, nx+l.pullAt(i))
+		if peak <= limit || a+e == 0 && c.flags&(cfBox|cfTag) != cfBox || (l.hangable(c.flags) && (x+e <= limit || e <= 0)) {
 			x = nx
 			continue
 		}

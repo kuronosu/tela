@@ -101,6 +101,15 @@ func (l *Layout) extAt(i int32) float32 {
 	return l.ext[i]
 }
 
+// pullAt returns how much of extAt(i) is the negative end margins of inlines,
+// as a positive width.
+func (l *Layout) pullAt(i int32) float32 {
+	if l.pull == nil {
+		return 0
+	}
+	return l.pull[i]
+}
+
 // addPlaceholders inserts the placeholder boxes of the inlines that have
 // no character left after white-space processing, no box and no inline
 // inside, where their content would be: after what comes before them in
@@ -250,6 +259,7 @@ func (l *Layout) setupInlines(p *Paragraph, tags []int32) {
 		}
 		d.c0, d.c1 = -1, -1
 		edges = edges || d.left != 0 || d.right != 0
+		l.pulls = l.pulls || d.left < 0 || d.right < 0
 	}
 
 	n := len(l.clusters)
@@ -299,6 +309,12 @@ func (l *Layout) setupInlines(p *Paragraph, tags []int32) {
 			if d := &l.inlines[i]; d.c0 >= 0 {
 				l.ext[d.c0] += d.sIn
 				l.ext[d.c1-1] += d.eIn
+				if d.eIn < 0 {
+					if l.pull == nil {
+						l.pull = make([]float32, n)
+					}
+					l.pull[d.c1-1] -= d.eIn
+				}
 			}
 		}
 		// After a forced break that ends the text, an empty inline with
@@ -570,7 +586,8 @@ func (l *Layout) positionInlines(li int) {
 
 // SetBoxSize changes the size of inline box i (an index into
 // Paragraph.Boxes) without shaping again: its width, height and descent
-// (InlineBox). BreakLines must follow before anything else is read from
+// (InlineBox), negative ones for a margin box whose margins are larger than
+// its box, which pulls what follows it. BreakLines must follow before anything else is read from
 // the layout. CSS atomic inlines (inline-blocks), whose size depends on
 // the available width, are laid out this way; SetBoxIntrinsic gives their
 // intrinsic widths.
@@ -578,12 +595,13 @@ func (l *Layout) SetBoxSize(i int, width, height, descent float32) {
 	if i < 0 || i >= l.nboxes || l.boxes[i].Anchor {
 		return
 	}
-	width, height, descent = max(finiteOr0(width), 0), max(finiteOr0(height), 0), finiteOr0(descent)
+	width, height, descent = finiteOr0(width), finiteOr0(height), finiteOr0(descent)
 	b := &l.boxes[i]
 	if b.Width != width && l.boxMin == nil {
 		// The intrinsic widths used the box's width.
 		l.minContent, l.maxContent = float32(math.NaN()), float32(math.NaN())
 	}
+	l.pulls = l.pulls || width < 0
 	b.Width, b.Height, b.Descent = width, height, descent
 	if c := l.boxClus[i]; c >= 0 {
 		l.clusters[c].adv = width
@@ -597,7 +615,7 @@ func (l *Layout) SetBoxIntrinsic(i int, minWidth, maxWidth float32) {
 	if i < 0 || i >= l.nboxes || l.boxes[i].Anchor {
 		return
 	}
-	minWidth, maxWidth = max(finiteOr0(minWidth), 0), max(finiteOr0(maxWidth), 0)
+	minWidth, maxWidth = finiteOr0(minWidth), finiteOr0(maxWidth)
 	if l.boxMin == nil {
 		l.boxMin = make([]float32, l.nboxes)
 		l.boxMax = make([]float32, l.nboxes)
@@ -607,6 +625,7 @@ func (l *Layout) SetBoxIntrinsic(i int, minWidth, maxWidth float32) {
 	} else if l.boxMin[i] == minWidth && l.boxMax[i] == maxWidth {
 		return
 	}
+	l.pulls = l.pulls || minWidth < 0 || maxWidth < 0
 	l.boxMin[i], l.boxMax[i] = minWidth, maxWidth
 	l.minContent, l.maxContent = float32(math.NaN()), float32(math.NaN())
 }
@@ -615,7 +634,19 @@ func (l *Layout) SetBoxIntrinsic(i int, minWidth, maxWidth float32) {
 func (l *Layout) intrinsic() {
 	if math.IsNaN(float64(l.minContent)) || math.IsNaN(float64(l.maxContent)) {
 		l.minContent = l.measure(0, true)
-		l.maxContent = l.measure(float32(math.Inf(1)), false)
+		// Negative margins can make the whole narrower than a part of it.
+		l.maxContent = max(l.measure(float32(math.Inf(1)), false), l.minContent)
+		l.unbroken = l.maxContent
+		if l.pulls {
+			var x float32
+			for i := range l.clusters {
+				if l.clusters[i].flags&cfMustBefore != 0 {
+					x = 0
+				}
+				x += l.clusterWidth(int32(i), x, boxMax, nil)
+				l.unbroken = max(l.unbroken, x+l.pullAt(int32(i)))
+			}
+		}
 	}
 }
 

@@ -536,3 +536,33 @@ func TestInlineSizingKeywords(t *testing.T) {
 		c.check(t)
 	}
 }
+
+// TestInlineNegativeMargins: a margin larger than its box pulls what follows,
+// and counts in the widths of the text, whose parts it does not hide.
+func TestInlineNegativeMargins(t *testing.T) {
+	box := Key("box")
+	next := func(class string) []Child { // the box is what follows
+		return []Child{Text("aaaaaaaa"), span(Class("inline-block w-5 "+class), Text("xx")), span(box, Class("inline-block"), Text("next"))}
+	}
+	own := func(class string) []Child {
+		return []Child{Text("aaaa"), span(box, Class("inline-block size-5 "+class)), Text("next")}
+	}
+	for _, c := range []inlineCase{
+		{"left", "", next("-ml-10"), 400, 24, [][4]float32{{51.25, 0, 32.42, 24}}},
+		{"right", "", next("-mr-10"), 400, 24, [][4]float32{{51.25, 0, 32.42, 24}}},
+		{"left in w-fit", "w-fit", next("-ml-10"), 83.67, 24, [][4]float32{{51.25, 0, 32.42, 24}}},
+		{"left in w-min", "w-min", next("-ml-10"), 71.25, 48, [][4]float32{{0, 24, 32.42, 24}}},
+		{"top", "", own("-mt-10"), 400, 24, [][4]float32{{35.63, -2, 20, 20}}},
+		{"bottom", "", own("-mb-10"), 400, 24, [][4]float32{{35.63, 38, 20, 20}}},
+		{"first, before a word that does not fit", "w-5", []Child{span(Class("inline-block w-[10px] -ml-[30px]")), span(box, Text("longword"))},
+			20, 48, [][4]float32{{0, 26, 70, 20}}},
+		{"first, in w-min", "w-min", []Child{span(Class("inline-block w-[10px] -ml-[30px]")), span(box, Text("longword"))},
+			70, 24, [][4]float32{{-20, 2, 70, 20}}},
+		{"of an inline element, before its text", "w-5", []Child{span(Class("-ml-[90px]"), Text("aa ")), span(box, Text("longword"))},
+			20, 24, [][4]float32{{-67.73, 2, 70, 20}}},
+		{"of an inline element, after text that does not fit", "w-5", []Child{span(Class("-mr-[90px]"), Text("aa ")), span(box, Text("longword"))},
+			20, 48, [][4]float32{{0, 26, 70, 20}}},
+	} {
+		c.check(t)
+	}
+}

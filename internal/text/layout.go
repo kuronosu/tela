@@ -69,6 +69,8 @@ type Layout struct {
 	inlines []inlineData
 	cin     []int32
 	ext     []float32
+	pull    []float32 // pullAt; nil without negative end edges
+	pulls   bool      // an inline edge or a box has a negative width
 	frags   []fragData
 	istyle  int     // style index of Paragraph.Inlines[0]
 	fseen   []int32 // scratch of buildFrags
@@ -112,7 +114,7 @@ type Layout struct {
 	// made by the first paint that needs one.
 	inkHits atomic.Pointer[glyphSlots[inkKept]]
 
-	minContent, maxContent float32 // NaN until computed
+	minContent, maxContent, unbroken float32 // NaN until computed
 }
 
 // styleInfo is the resolved form of a TextStyle.
