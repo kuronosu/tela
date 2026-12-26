@@ -111,6 +111,7 @@ func (s *sentForm) read(p *multipart.Part, keep bool, left, memory *int64) error
 		_, err := io.Copy(io.Discard, p)
 		return err
 	}
+	*left -= int64(len(name) + len(file)) // each may have megabytes too
 	if file == "" {
 		b, err := io.ReadAll(io.LimitReader(p, max(*left, filesInMemory)+1))
 		if *left -= int64(len(b)); err == nil && *left >= -filesInMemory {

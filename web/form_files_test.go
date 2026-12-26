@@ -145,6 +145,8 @@ func TestFormFiles(t *testing.T) {
 		{"an error", []part{{"photo", "1", big}, {"icon", "", "square"}}, 400, fmt.Sprintf("|1(01234 %d <nil>)|%s|square", len(big), none), `<option value="square" selected>`},
 		{"too large", []part{{"photo", "1", big}, {"log", "2", big}, {"what", "", "typed"}}, 413, "nothing", `value="typed"`},
 		{"one too large", []part{{"what", "", "typed"}, {"photo", "1", big + big}, {"log", "2", "1"}}, 413, "nothing", `value="typed"`},
+		{"a long name", []part{{"what", "", "typed"}, {"x" + big + big, "", ""}}, 413, "nothing", `value="typed"`},
+		{"a long name of a file", []part{{"what", "", "typed"}, {"x", big + big, ""}}, 413, "nothing", `value="typed"`},
 		{"a text for a file", []part{{"photo", "", "x"}}, 400, "nothing", "photo is not a file"},
 		{"a file for a text", []part{{"what", "x", "x"}}, 400, "nothing", "what takes no file"},
 	} {
