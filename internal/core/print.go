@@ -3646,7 +3646,7 @@ func (t *Tree) fillList(page int, frags []pageFrag, src *printSource, dy float32
 		pops := p.pushEffects(bx)
 		b := p.b
 		d := t.pr.geom.decor[bx]
-		spill := d != nil && d.spill
+		spill := d != nil && d.spill && src != nil // (without src nothing goes on from a part)
 		if spill {
 			p.b = gfx.NewBuilder()
 		}
