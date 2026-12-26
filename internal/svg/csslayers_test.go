@@ -286,6 +286,8 @@ func TestGradientStops(t *testing.T) {
 		"radial-gradient(circle 0px, #000, #fff)":                       "solid 1",
 		"conic-gradient(#000 -90deg, #fff 270deg)":                      "conic 0:0.25 0.75:1 1:1",
 		"repeating-conic-gradient(#000, #fff 50%)":                      "conic 0:0 0.5:1 0.5:0 1:1",
+		// So far that a span more is the same number.
+		"repeating-radial-gradient(circle 9.313225746154785e-10px, #000 -536870912px, #fff calc(6400% - 536870912px))": "r0 repeat 0:0 1:1",
 	} {
 		a, repeat, err := parseLayerGradient(s, layerEnv{})
 		if err != nil {
