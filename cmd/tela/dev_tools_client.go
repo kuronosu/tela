@@ -340,6 +340,12 @@ func (c *toolsClient) Changing(ctx context.Context, window uint32) (bool, error)
 	return r.Changing, err
 }
 
+// MoveBy moves the pointer by dx, dy from where this client left it, as the
+// motion of a locked mouse too.
+func (c *toolsClient) MoveBy(ctx context.Context, window uint32, dx, dy float32) error {
+	return c.call(ctx, "pointer", map[string]any{"window": window, "action": "move", "dx": dx, "dy": dy}, nil)
+}
+
 // Logs returns the entries after since and the last sequence number.
 func (c *toolsClient) Logs(ctx context.Context, since uint64) ([]toolsLogEntry, uint64, error) {
 	var r struct {

@@ -55,6 +55,7 @@ type attachConn interface {
 	Hit(ctx context.Context, window uint32, x, y float32, target core.ElementID) (toolsHit, error)
 	Reveal(ctx context.Context, window uint32, id core.ElementID) (toolsReveal, error)
 	Pointer(ctx context.Context, window uint32, action string, x, y float32, button string) error
+	MoveBy(ctx context.Context, window uint32, dx, dy float32) error
 	Click(ctx context.Context, window uint32, x, y float32) error
 	Clicks(ctx context.Context, window uint32, x, y float32, button string, count int) error
 	Scroll(ctx context.Context, window uint32, x, y, dx, dy float32) error

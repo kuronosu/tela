@@ -101,8 +101,8 @@ var attachDefs = func() []attachToolDef {
 			act("Click"), append(append(elementProps("element"), point...),
 				schemaProp{"button", "string", `"left" (default) or "right"`, []string{"left", "right"}},
 				schemaProp{"double", "boolean", "Double-click", nil}), (*attachSession).toolClick),
-		def("hover", `Move the pointer over an element (or to x, y), so its hover: styles and tooltips apply, and return the new snapshot. Example: {"ref": "e3"}`,
-			act("Hover"), append(elementProps("element"), point...), (*attachSession).toolHover),
+		def("hover", `Move the pointer over an element (or to x, y), so its hover: styles and tooltips apply, and return the new snapshot. With dx, dy instead, move the mouse by that much: the motion an element that has it locked (RequestPointerLock) gets; press Escape releases it. Example: {"ref": "e3"} or {"dx": 40}`,
+			act("Hover"), append(append(elementProps("element"), point...), moveBy...), (*attachSession).toolHover),
 		def("fill", `Replace the text of a text field the way a person does: click it, select all, type the text (OnChange fires for each character); submit: true presses Enter afterwards. Returns the new snapshot. Example: {"ref": "e7", "text": "ana@example.com"}`,
 			act("Fill a field"), append(elementProps("field"),
 				schemaProp{"text", "string", "The new value", nil},
@@ -866,11 +866,18 @@ func (s *attachSession) toolHover(ctx context.Context, args json.RawMessage) mcp
 	var a struct {
 		attachArgs
 		elementArgs
-		X *float64 `json:"x"`
-		Y *float64 `json:"y"`
+		X  *float64 `json:"x"`
+		Y  *float64 `json:"y"`
+		DX float64  `json:"dx"`
+		DY float64  `json:"dy"`
 	}
 	if err := decodeArgs(args, &a); err != nil {
 		o.fail(err.Error())
+		return o.result()
+	}
+	by := a.DX != 0 || a.DY != 0
+	if by && (a.given() || a.X != nil || a.Y != nil) {
+		o.fail(errMoveBy)
 		return o.result()
 	}
 	if !s.begin(ctx, &o) {
@@ -879,7 +886,17 @@ func (s *attachSession) toolHover(ctx context.Context, args json.RawMessage) mcp
 	var w toolsWindow
 	var x, y float32
 	var desc string
-	req := mcpReq{Op: "hover"}
+	req := mcpReq{Op: "hover", DX: a.DX, DY: a.DY}
+	if by {
+		w, err := s.window(ctx, a.Window)
+		if err != nil {
+			o.fail(err.Error())
+			return o.result()
+		}
+		return s.act(ctx, &o, w, fmt.Sprintf("Moved the mouse by (%g, %g).", a.DX, a.DY), req, func() error {
+			return s.conn.MoveBy(ctx, w.ID, float32(a.DX), float32(a.DY))
+		})
+	}
 	if !a.given() && a.X != nil && a.Y != nil {
 		var err error
 		if w, err = s.window(ctx, a.Window); err == nil {

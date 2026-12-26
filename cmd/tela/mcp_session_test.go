@@ -233,3 +233,47 @@ func TestMCPTestToolFiles(t *testing.T) {
 		t.Errorf("an edit made while the test ran was swallowed:\n%s", r.text)
 	}
 }
+
+// hover with dx and dy is the motion of a locked mouse (ADR-404), which
+// the test tool writes as app.MouseMoveBy.
+func TestMCPLockedMouse(t *testing.T) {
+	skipShort(t)
+	dir := mcpAppModule(t)
+	screen := `package mcpapp
+
+import (
+	"github.com/kuronosu/tela"
+	. "github.com/kuronosu/tela/h"
+)
+
+func init() { Previews["Look"] = tela.Preview{Root: tela.C(look)} }
+
+// look turns by the motion of the mouse it locks.
+func look() tela.Node {
+	view := tela.UseElementRef()
+	yaw, setYaw := tela.UseState(0.0)
+	return Div(Class("p-4"),
+		Div(Ref(view), Role("img"), AriaLabel("Level"), Class("size-24 bg-stone-300"),
+			OnClick(func() { view.RequestPointerLock() }),
+			OnMouseMove(func(e tela.MouseEvent) { setYaw.Set(yaw + float64(e.MovementX)) })),
+		P(Textf("Yaw: %g", yaw)))
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "app", "look.go"), []byte(screen), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	c := startMCP(t, "go", mcpOptions{Pkg: "./app", Preview: "Look", W: 480, H: 320, Scale: 1})
+	c.request("initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "test", "version": "1"}})
+	if r := c.tool("click", map[string]any{"role": "img", "name": "Level"}); r.isError {
+		t.Fatalf("click:\n%s", r.text)
+	}
+	r := c.tool("hover", map[string]any{"dx": 40})
+	if r.isError || !strings.Contains(r.text, "Moved the mouse by (40, 0).") || !strings.Contains(r.text, "Yaw: 40") {
+		t.Fatalf("hover by dx:\n%s", r.text)
+	}
+	r = c.tool("test", map[string]any{"name": "look"})
+	if r.isError || !strings.Contains(r.text, "TestLook passes") || !strings.Contains(r.text, "app.MouseMoveBy(40, 0)") {
+		t.Fatalf("test:\n%s", r.text)
+	}
+}

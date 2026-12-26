@@ -307,7 +307,9 @@ func stepLines(st mcpStep, seg *mcpSegment) (lines []string, usesTime, usesTela 
 			}
 		}
 	case "hover":
-		if r.At != nil {
+		if r.DX != 0 || r.DY != 0 {
+			lines = append(lines, fmt.Sprintf("app.MouseMoveBy(%s, %s)", fnum(r.DX), fnum(r.DY)))
+		} else if r.At != nil {
 			lines = append(lines, fmt.Sprintf("app.MouseMove(%s, %s)", fnum(r.At.X), fnum(r.At.Y)))
 		} else if r.Loc != nil {
 			lines = append(lines, fmt.Sprintf("app.Hover(%s)", loc(r.Loc)))

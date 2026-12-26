@@ -149,6 +149,11 @@ func TestAttachEndToEnd(t *testing.T) {
 	}
 	e.expect(mark, "devapp: counter", "devapp: counter n=2 pkg=2")
 
+	// A motion from where the pointer was left, as a locked mouse's.
+	if r = c.tool("hover", map[string]any{"dx": 5, "dy": 5}); r.isError || !strings.Contains(r.text, "Moved the mouse by (5, 5).") {
+		t.Errorf("hover by a distance:\n%s", r.text)
+	}
+
 	// Not available here.
 	if r = c.tool("resize", map[string]any{"width": 300, "height": 200}); !r.isError || !strings.Contains(r.text, "not available while attached") {
 		t.Errorf("resize:\n%s", r.text)

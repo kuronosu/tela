@@ -283,6 +283,13 @@ func (f *fakeApp) Changing(context.Context, uint32) (bool, error) {
 	return f.changing, nil
 }
 
+func (f *fakeApp) MoveBy(_ context.Context, win uint32, dx, dy float32) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.note("move %d by %g,%g", win, dx, dy)
+	return nil
+}
+
 func (f *fakeApp) Logs(_ context.Context, since uint64) ([]toolsLogEntry, uint64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -501,6 +508,15 @@ func TestAttachClickFillAndSettle(t *testing.T) {
 
 	text = s.mustTool(t, "hover", `{"ref": "e1"}`)
 	wantIn(t, "hover", text, "The pointer is over button")
+	// A motion, which a locked mouse gets.
+	wantIn(t, "hover by", s.mustTool(t, "hover", `{"dx": 40, "dy": -5}`), "Moved the mouse by (40, -5).")
+	wantIn(t, "hover by", app.called(), "move 1 by 40,-5")
+	if st := s.rec.segs[0].steps; st[len(st)-1].req.DX != 40 {
+		t.Errorf("the motion is not recorded: %+v", st[len(st)-1].req)
+	}
+	if text, res := s.tool(t, "hover", `{"dx": 40, "ref": "e1"}`); !res.IsError || !strings.Contains(text, "without an element") {
+		t.Errorf("a motion and an element: %v %s", res.IsError, text)
+	}
 	wantIn(t, "hover call", app.called(), "pointer 1 move 60,70")
 
 	text = s.mustTool(t, "scroll", `{"dy": 120}`)

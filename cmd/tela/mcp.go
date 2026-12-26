@@ -1205,8 +1205,8 @@ func mcpToolDefs(previews []string) []mcpToolDef {
 			act("Click"), append(append(elementProps("element"), point...),
 				schemaProp{"button", "string", `"left" (default) or "right"`, []string{"left", "right"}},
 				schemaProp{"double", "boolean", "Double-click", nil}), (*mcpSession).toolClick),
-		def("hover", `Move the pointer over an element (or to x, y), so its hover: styles and tooltips apply, and return the new snapshot. Example: {"ref": "e3"}`,
-			act("Hover"), append(elementProps("element"), point...), (*mcpSession).toolHover),
+		def("hover", `Move the pointer over an element (or to x, y), so its hover: styles and tooltips apply, and return the new snapshot. With dx, dy instead, move the mouse by that much: the motion an element that has it locked (RequestPointerLock) gets; press Escape releases it. Example: {"ref": "e3"} or {"dx": 40}`,
+			act("Hover"), append(append(elementProps("element"), point...), moveBy...), (*mcpSession).toolHover),
 		def("fill", `Replace the text of a text field (h.Input, h.Textarea) as one edit (OnChange fires once) and return the new snapshot; submit: true presses Enter afterwards. Example: {"ref": "e7", "text": "ana@example.com"}`,
 			act("Fill a field"), append(elementProps("field"),
 				schemaProp{"text", "string", "The new value", nil},
@@ -1422,21 +1422,39 @@ func (s *mcpSession) toolClick(ctx context.Context, args json.RawMessage) mcpRes
 	return s.action(ctx, &o, req, verb+" "+desc+".")
 }
 
+// moveBy are hover's arguments of a motion, which both servers take.
+var moveBy = []schemaProp{
+	{"dx", "number", "Instead of an element or a point: horizontal motion of the mouse in logical pixels (positive: right)", nil},
+	{"dy", "number", "Vertical motion of the mouse in logical pixels (positive: down)", nil},
+}
+
+const errMoveBy = `dx and dy move the mouse from where it is: give them without an element or x and y`
+
 func (s *mcpSession) toolHover(ctx context.Context, args json.RawMessage) mcpResult {
 	var o mcpOut
 	var a struct {
 		elementArgs
-		X *float64 `json:"x"`
-		Y *float64 `json:"y"`
+		X  *float64 `json:"x"`
+		Y  *float64 `json:"y"`
+		DX float64  `json:"dx"`
+		DY float64  `json:"dy"`
 	}
 	if err := decodeArgs(args, &a); err != nil {
 		o.fail(err.Error())
 		return o.result()
 	}
+	by := a.DX != 0 || a.DY != 0
+	if by && (a.given() || a.X != nil || a.Y != nil) {
+		o.fail(errMoveBy)
+		return o.result()
+	}
 	if !s.begin(ctx, &o) {
 		return o.result()
 	}
-	req := mcpReq{Op: "hover"}
+	req := mcpReq{Op: "hover", DX: a.DX, DY: a.DY}
+	if by {
+		return s.action(ctx, &o, req, fmt.Sprintf("Moved the mouse by (%g, %g).", a.DX, a.DY))
+	}
 	var desc string
 	if !a.given() && a.X != nil && a.Y != nil {
 		req.At = &mcpPoint{*a.X, *a.Y}

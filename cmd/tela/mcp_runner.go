@@ -1055,7 +1055,13 @@ func (s *telaMCPSession) do(req telaMCPReq, rep *telaMCPReply) {
 			panic(telaMCPFail{"click needs an element or x and y"})
 		}
 	case "hover":
-		if req.At != nil {
+		if req.DX != 0 || req.DY != 0 {
+			m, ok := any(app).(interface{ MouseMoveBy(dx, dy float32) })
+			if !ok {
+				panic(telaMCPFail{"this version of tela cannot move the mouse by a distance; update tela"})
+			}
+			m.MouseMoveBy(float32(req.DX), float32(req.DY))
+		} else if req.At != nil {
 			app.MouseMove(float32(req.At.X), float32(req.At.Y))
 		} else {
 			app.Hover(need("hover", req.Loc))

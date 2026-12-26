@@ -741,7 +741,7 @@ services are not reachable through the tools yet.
 | `snapshot` | The aria snapshot (the YAML of `tela inspect`), each element that can be acted on marked `[ref=eN]` |
 | `screenshot` | A PNG of the window, or of one element (`ref`) with an 8 px margin |
 | `click` | Clicks an element, or a point (`x`, `y`); `button: "right"`, `double: true` |
-| `hover` | Moves the pointer over an element |
+| `hover` | Moves the pointer over an element, or a point (`x`, `y`); with `dx`, `dy` moves the mouse by that much, the motion that an element which has it locked gets |
 | `fill` | Replaces the text of a field; `submit: true` presses Enter after |
 | `press` | Presses a key or combo in Playwright's syntax (`Enter`, `Shift+Tab`, `Control+a`), on the focused element or on one it focuses first |
 | `scroll` | Scrolls the wheel over an element by `dx`, `dy`; without an element, at a point (`x`, `y`) or over the largest scroll container that can move that way; the answer says when nothing moved |
