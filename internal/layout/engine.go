@@ -28,36 +28,37 @@ func (e *Engine) Compute(root Node, width, height AvailableSpace) {
 // relayoutBoundaries lays out again the dirty relayout boundaries that the
 // root pass did not reach, from their previous input. It returns true if a
 // boundary's result changed in a way that its ancestors see (its size, its
-// baseline or hoisted absolutely positioned descendants); its parent is
+// baselines or hoisted absolutely positioned descendants); its parent is
 // then marked dirty and the root pass must run again.
 func (e *Engine) relayoutBoundaries() bool {
 	again := false
 	for len(e.pending) > 0 {
-		n := e.pending[len(e.pending)-1]
+		b := e.pending[len(e.pending)-1]
 		e.pending = e.pending[:len(e.pending)-1]
+		n := b.node
 		d := n.LayoutData()
-		if !d.needLayout {
-			continue
+		switch {
+		case !d.needLayout:
+			// An ancestor laid it out for one request: the boxes between
+			// them keep the results of others, from its old baselines.
+			if d.lastOut.firstBaseline == b.first && d.lastOut.lastBaseline == b.last {
+				continue
+			}
+		case d.hasLast:
+			d.needLayout = false
+			old := d.lastOut
+			out := e.layout(n, d.last)
+			// The parent placed n with its old output; n's own layout keeps
+			// its location and size and takes the new overflow.
+			d.unrounded.ScrollableOverflow = out.overflow.toGfx()
+			if out.size == old.size && out.firstBaseline == b.first && out.lastBaseline == b.last && out.contentShift == old.contentShift &&
+				!out.escapes && !old.escapes && !out.escapesFixed && !old.escapesFixed {
+				continue
+			}
 		}
 		d.needLayout = false
-		if !d.hasLast {
-			e.markParentDirty(n)
-			again = true
-			continue
-		}
-		if _, ok := d.cache.get(&d.last); ok {
-			continue // laid out by an ancestor in the root pass
-		}
-		old := d.lastOut
-		out := e.layout(n, d.last)
-		// The parent placed n with its old output; n's own layout keeps
-		// its location and size and takes the new overflow.
-		d.unrounded.ScrollableOverflow = out.overflow.toGfx()
-		if out.size != old.size || out.firstBaseline != old.firstBaseline || out.contentShift != old.contentShift || out.escapes || old.escapes ||
-			out.escapesFixed || old.escapesFixed {
-			e.markParentDirty(n)
-			again = true
-		}
+		e.markParentDirty(n)
+		again = true
 	}
 	return again
 }
@@ -267,7 +268,7 @@ func (e *Engine) markDirty(n Node) {
 			// (its baseline), relayoutBoundaries goes on from here.
 			if !d.needLayout {
 				d.needLayout = true
-				e.pending = append(e.pending, n)
+				e.pending = append(e.pending, dirtyBoundary{n, d.lastOut.firstBaseline, d.lastOut.lastBaseline})
 			}
 			return
 		}

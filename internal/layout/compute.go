@@ -109,7 +109,7 @@ func outerSize(s size) output { return output{size: s} }
 // per-depth buffers kept here would remove most allocations of a cold
 // layout.
 type Engine struct {
-	pending []Node // dirty relayout boundaries
+	pending []dirtyBoundary
 	content []Node // nodes passed to MarkContent since the last Compute
 	// checks holds, by their depth, the containers to be checked
 	// (settleContent).
@@ -137,6 +137,13 @@ type Engine struct {
 	// Statistics for tests: Measure calls and uncached layout runs.
 	measureCalls int
 	runs         int
+}
+
+// dirtyBoundary is a dirty relayout boundary with the baselines that its
+// ancestors know.
+type dirtyBoundary struct {
+	node        Node
+	first, last opt
 }
 
 // Runs returns the number of layout algorithm runs since the Engine was

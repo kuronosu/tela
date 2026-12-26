@@ -132,3 +132,35 @@ func TestContentOfLinesAndBoxes(t *testing.T) {
 		tr.Frame()
 	}
 }
+
+// TestBoundaryBaselineChanges changes the baselines of a box of fixed size
+// that clips. The boxes around it may lay it out again for one request while
+// they keep the results of others, and an inline-block takes its last one.
+func TestBoundaryBaselineChanges(t *testing.T) {
+	pick := func(n int, a, b string) Child { return Class([]string{a, b}[n]) }
+	for name, tree := range map[string]func(n int) Node{
+		"laid out by an ancestor": func(n int) Node {
+			return div(Class("grid grid-flow-col items-baseline"),
+				p(div(Class("grid size-8 overflow-hidden"), p(), span(pick(n, "", "p-1")))),
+				div(Class("col-span-2"), pick(n, "tracking-wide", ""), Text("extraordinary")))
+		},
+		"last baseline": func(n int) Node {
+			return p(Text("x "), span(Class("inline-block size-20"),
+				div(Class("size-20 overflow-hidden"), div(Text("a")), div(pick(n, "p-2", ""), Text("b")))))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var set Setter[int]
+			tr := newTestTree(t, 300, 200, Component(func() Node {
+				n, s := UseState(0)
+				set = s
+				return div(tree(n))
+			}), nil)
+			tr.Frame()
+			for _, n := range []int{1, 0} {
+				set.Set(n)
+				tr.Frame()
+			}
+		})
+	}
+}
