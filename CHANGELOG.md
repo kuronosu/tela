@@ -54,6 +54,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - `Sessions.SignedIn`: a test calls a handler as someone who signed in.
 - `tela build -web` lists the pages that need the program, and why, for an app with a server too.
 - `tela build -web -offline`: the web app opens with no network, and takes up a new build at the next load; `-offline=false` removes it (ADR-365).
+- Delta updates (ADR-434): `tela update manifest -patches 3` makes patches from the last three versions of an AppImage, a Windows zip and a macOS bundle, and `update` downloads one instead of the whole file, 1.5 MB instead of 27 for a commit of `examples/notes`. Versions of an app built with an older Tela download the whole file.
 - `tela package -web`: one zip of the site, or of the app's server.
 - Pages that a server makes are in the visitor's language (`Accept-Language`) when the app has it, and an app in a browser tries all the languages of the visitor (ADR-362).
 - `router.Route.Prerender`: the parameters of the pages that `tela build -web` writes for a route such as `/posts/:slug`.
@@ -291,7 +292,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - A button, a link or another control painted over the band of an `h.WindowResize`, or over an `h.WindowDrag`, that it is not in takes the press, as one in an `h.Portal` did: it resized or moved the window. `h.WindowNoDrag` does the same for any other element.
 - A program that an AppImage app started, such as the browser of a link, no longer keeps the version it came from in the cache.
 - `tela update manifest` keeps the fields of a manifest that it does not know, but those of an artifact whose file changed, and the `patches` of a file given again unchanged.
-- `update`: a Windows zip install whose update or rollback was killed halfway, which kept files of two versions, is put back by the next start of the app or the next `Apply`.
+- `update`: a Windows zip install whose update or rollback was killed halfway, which kept files of two versions, is put back by the next start of the app or the next `Apply`; the folder has a program to start at every moment, but on a volume without hard links (FAT) between two renames.
 - `update.Check` removes the downloads of other releases that were never applied, a day after them; they stayed in the cache.
 - A drag that rests near the edge of a list, which scrolls it, goes over the rows that come under it: they get `OnDragEnter`, `OnDragOver` and `OnDragLeave`, the cursor says whether they take it, and a field shows its drop caret, without moving the pointer. Over an `Input` with long text near the edge of a list, the list scrolls too.
 - An `Input` narrower than its default width no longer makes the box around it scroll sideways.

@@ -25,14 +25,15 @@ const HealthyStarts = 2
 //     system has one); the old one stays in .<Name>.app.update.
 //   - zip: the Windows folder's entries listed by the old and new
 //     MarkerName files are moved into the folder's .update folder and the
-//     new ones moved in, the program last. Windows lets a running
-//     executable be renamed, not replaced, which is what this does. A
-//     rename that fails partway (a file another process holds open) puts
-//     the folder back as it was, and Apply returns its error; when putting
-//     it back fails too, or the process is killed partway, the next start
-//     of the app (tela.Run) or the next Apply does it, or finishes if only
-//     that was left. Killed between the last two renames, the folder has no
-//     program to start: the old one is in .update/old.
+//     new ones moved in, the program last and in one step: a hard link keeps
+//     the old one, which Windows then lets another file replace while it
+//     runs. A rename that fails partway (a file another process holds open)
+//     puts the folder back as it was, and Apply returns its error; when
+//     putting it back fails too, or the process is killed partway, the next
+//     start of the app (tela.Run) or the next Apply does it, or finishes if
+//     the new program is in. On a volume without hard links (FAT) the program
+//     takes two renames: killed between them, the folder has none to start,
+//     and the old one is in .update/old.
 //
 // The new copy is unpacked in the cache folder and renamed into place,
 // or copied next to the install first when the cache is on another

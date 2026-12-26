@@ -2,7 +2,10 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kuronosu/tela/internal/delta"
 	"github.com/kuronosu/tela/update"
 )
 
@@ -228,6 +232,63 @@ func TestUpdateManifestFolder(t *testing.T) {
 	}
 }
 
+// TestUpdateManifestPatches makes patches from the last versions whose files are
+// still there, for the formats that update themselves.
+func TestUpdateManifestPatches(t *testing.T) {
+	dir := t.TempDir()
+	r := rand.New(rand.NewPCG(1, 1))
+	noise := make([]byte, 40000)
+	for i := range noise {
+		noise[i] = byte(r.Uint32())
+	}
+	code := string(noise)
+	names := map[string]string{}
+	for _, v := range []string{"1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"} {
+		names[v] = "notes-" + v + "-linux-amd64.AppImage"
+		writeFile(t, filepath.Join(dir, "dist", names[v]), v+code)
+		writeFile(t, filepath.Join(dir, "dist", "notes-"+v+"-linux-amd64.deb"), v+code)
+	}
+	manifest := func(v string, more ...string) string {
+		t.Helper()
+		status, out := telaIn(t, dir, append([]string{"update", "manifest", "-m", "dist/manifest.json", "-app-id", "a.b", "-version", v,
+			"-base-url", "https://cdn.example.com/a b", "dist/" + names[v], "dist/notes-" + v + "-linux-amd64.deb"}, more...)...)
+		if status != 0 {
+			t.Fatalf("manifest: %d %s", status, out)
+		}
+		return out
+	}
+	for _, v := range []string{"1.4.0", "1.0.0", "1.1.0", "1.2.0"} { // a later one is there already
+		manifest(v)
+	}
+	writeFile(t, filepath.Join(dir, "dist", names["1.1.0"]), "another build")
+	out := manifest("1.3.0", "-patches", "2")
+	if !strings.Contains(out, "no patch from 1.1.0 for "+names["1.3.0"]) || strings.Contains(out, "1.0.0") || strings.Contains(out, ".deb.from") {
+		t.Errorf("the output:\n%s", out)
+	}
+	artifacts := func() []update.Artifact {
+		m := readManifest(t, filepath.Join(dir, "dist", "manifest.json"))
+		return m.Channels["stable"][1].Artifacts // after 1.4.0
+	}
+	as := artifacts()
+	if len(as) != 2 || len(as[0].Patches) != 1 || len(as[1].Patches) != 0 {
+		t.Fatalf("the artifacts: %+v", as)
+	}
+	p, name := as[0].Patches[0], names["1.3.0"]+".from-1.2.0.patch"
+	data := readFileBytes(t, filepath.Join(dir, "dist", name))
+	sum := sha256.Sum256(data)
+	if p.From != "1.2.0" || p.Kind != delta.Kind || p.URL != "https://cdn.example.com/a%20b/"+name || p.Size != int64(len(data)) || p.SHA256 != hex.EncodeToString(sum[:]) || p.Size > 1000 {
+		t.Errorf("the patch: %+v", p)
+	}
+	old := readFileBytes(t, filepath.Join(dir, "dist", names["1.2.0"]))
+	if sum := sha256.Sum256(old); p.FromSHA256 != hex.EncodeToString(sum[:]) {
+		t.Errorf("the patch is from %s", p.FromSHA256)
+	}
+	// A run without -patches keeps them, and the folder's may be given whole.
+	if out := manifest("1.3.0", "dist/"+name); !strings.Contains(out, name+": not a package") || len(artifacts()[0].Patches) != 1 {
+		t.Errorf("a second run: %+v\n%s", artifacts()[0], out)
+	}
+}
+
 func TestUpdateUsageErrors(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "notes-1.2.0-plan9-amd64.zip"), "x")
@@ -244,6 +305,7 @@ func TestUpdateUsageErrors(t *testing.T) {
 		{"update", "manifest", "-app-id", "a.b", "-version", "1.2.0", "notes-1.3.0-linux-amd64.AppImage"}, // version
 		{"update", "manifest", "-app-id", "a.b", "-version", "1.2.0", "release.zip"},                      // no target in the name
 		{"update", "manifest", "-app-id", "a.b", "-expires", "soon"},
+		{"update", "manifest", "-app-id", "a.b", "-patches", "-1"},
 		{"update", "sign", "manifest.json"}, // no key
 	} {
 		if code, out := telaIn(t, dir, args...); code != 2 {

@@ -27,7 +27,7 @@ import (
 // update URL and key given to notes's own variables by -ldflags -X (the key
 // made by tela update keygen), the manifest is made from the folder by
 // tela update manifest and signed by tela update sign, and an httptest
-// server serves it. Version 1.0.0 is installed and started: notes itself,
+// server serves it, with a patch from 1.0.0. Version 1.0.0 is installed and started: notes itself,
 // on the headless backend (TELA_BACKEND=headless, the backend's own
 // switch, so it opens no window and touches none of the desktop's
 // services). Its update.UseUpdate checks, downloads and applies 1.1.0;
@@ -43,11 +43,17 @@ func TestNotesAppImageUpdate(t *testing.T) {
 	// The server, first: its URL goes into the programs.
 	pub := filepath.Join(dir, "pub")
 	os.MkdirAll(pub, 0o755)
-	var manifestGets atomic.Int32
+	var manifestGets, patchGets, wholeGets atomic.Int32
 	files := http.FileServer(http.Dir(pub))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/manifest.json" {
 			manifestGets.Add(1)
+		}
+		if strings.HasSuffix(r.URL.Path, ".patch") {
+			patchGets.Add(1)
+		}
+		if strings.HasSuffix(r.URL.Path, ".AppImage") {
+			wholeGets.Add(1)
 		}
 		files.ServeHTTP(w, r)
 	}))
@@ -72,10 +78,14 @@ func TestNotesAppImageUpdate(t *testing.T) {
 	v2 := pack("1.1.0", pub)
 	t.Chdir(dir)
 	pubFiles, _ := filepath.Glob(filepath.Join("pub", "*"))
-	if code, out := telaIn(t, dir, append([]string{"update", "manifest", "-m", "pub/manifest.json", "-app-id", "dev.telaui.notes", "-version", "1.1.0"}, pubFiles...)...); code != 0 {
-		t.Fatalf("tela update manifest: %d\n%s", code, out)
-	} else if !strings.Contains(out, "skipped pub/notes-1.0.0-") {
-		t.Errorf("tela update manifest did not skip 1.0.0's file:\n%s", out)
+	for _, v := range []string{"1.0.0", "1.1.0"} {
+		if code, out := telaIn(t, dir, append([]string{"update", "manifest", "-m", "pub/manifest.json", "-app-id", "dev.telaui.notes", "-version", v, "-patches", "1"}, pubFiles...)...); code != 0 {
+			t.Fatalf("tela update manifest: %d\n%s", code, out)
+		} else if v == "1.1.0" && (!strings.Contains(out, "skipped pub/notes-1.0.0-") || !strings.Contains(out, "wrote pub/"+filepath.Base(v2)+".from-1.0.0.patch")) {
+			t.Errorf("tela update manifest did not skip 1.0.0's file, or made no patch from it:\n%s", out)
+		} else {
+			t.Log(out)
+		}
 	}
 	if code, out := telaIn(t, dir, "update", "sign", "-key", "notes.key", "pub/manifest.json"); code != 0 {
 		t.Fatalf("tela update sign: %d\n%s", code, out)
@@ -167,6 +177,9 @@ func TestNotesAppImageUpdate(t *testing.T) {
 	if !bytes.Equal(readFileBytes(t, inst), newBytes) {
 		t.Fatal("the AppImage was not replaced by 1.1.0's")
 	}
+	if patchGets.Load() != 1 || wholeGets.Load() != 0 {
+		t.Errorf("the patch was fetched %d times, and a whole AppImage %d", patchGets.Load(), wholeGets.Load())
+	}
 	if st, err := os.Stat(inst); err != nil || st.Mode().Perm()&0o100 == 0 {
 		t.Errorf("the new AppImage is not executable: %v %v", st.Mode(), err)
 	}
@@ -193,13 +206,4 @@ func TestNotesAppImageUpdate(t *testing.T) {
 	if !bytes.Equal(readFileBytes(t, inst), newBytes) {
 		t.Error("1.1.0 was rolled back")
 	}
-}
-
-func readFileBytes(t *testing.T, p string) []byte {
-	t.Helper()
-	b, err := os.ReadFile(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
 }

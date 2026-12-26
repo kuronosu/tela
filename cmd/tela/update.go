@@ -95,6 +95,14 @@ files that are not packages (the manifest, .sig, .entitlements,
 says so. A file of a package's extension whose name does not say its
 target is an error.
 
+-patches makes them for .AppImage, and the zips of windows and darwin, from
+the files of older versions that are still in the folder of the new one, or in
+the manifest's. Each is written next to the new file, as
+<file>.from-<version>.patch, to upload with it, when it is less than half its
+size. One takes up to a minute, and a gigabyte of memory. Package with the Go
+version of the releases before it: another one may compress otherwise, and
+then the clients download the whole file.
+
 Flags:
 
 	-m file           the manifest (default manifest.json)
@@ -107,6 +115,8 @@ Flags:
 	-activation a     next-start (default), app or now
 	-min-version v    the lowest version that may update to it directly
 	-base-url url     the URL of the files' folder, when not the manifest's
+	-patches n        also make patches from the last n versions before it, for
+	                  clients to download instead of the whole file (default 0)
 	-expires d        how long the manifest stays valid (default 90d; 36h,
 	                  2160h, 30d)
 	-end-of-support v versions below v can no longer update, with
@@ -325,6 +335,7 @@ type manifestOptions struct {
 	rollout                                               float64
 	activation, minVersion, baseURL, expires              string
 	eosBelow, eosMessage, eosURL                          string
+	patches                                               int
 	keys                                                  multiFlag
 	set                                                   map[string]bool
 	files                                                 []string
@@ -346,6 +357,7 @@ func updateManifest(args []string, stdout io.Writer) error {
 		f.StringVar(&o.activation, "activation", "", "")
 		f.StringVar(&o.minVersion, "min-version", "", "")
 		f.StringVar(&o.baseURL, "base-url", "", "")
+		f.IntVar(&o.patches, "patches", 0, "")
 		f.StringVar(&o.expires, "expires", o.expires, "")
 		f.StringVar(&o.eosBelow, "end-of-support", "", "")
 		f.StringVar(&o.eosMessage, "end-of-support-message", "", "")
@@ -358,12 +370,15 @@ func updateManifest(args []string, stdout io.Writer) error {
 	o.set = map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { o.set[f.Name] = true })
 	o.files = pos
-	m, skipped, err := buildManifest(o, time.Now().UTC().Truncate(time.Second))
+	m, skipped, made, err := buildManifest(o, time.Now().UTC().Truncate(time.Second))
 	if err != nil {
 		return err
 	}
 	for _, s := range skipped {
 		fmt.Fprintln(stdout, "skipped "+s)
+	}
+	for _, s := range made {
+		fmt.Fprintln(stdout, s)
 	}
 	data, err := m.Encode()
 	if err != nil {
@@ -397,52 +412,55 @@ func updateManifest(args []string, stdout io.Writer) error {
 
 // buildManifest reads the manifest at o.path (or starts one) and applies
 // o at time now. It returns the files it left out, each with the reason
-// (see notArtifact).
-func buildManifest(o manifestOptions, now time.Time) (*update.Manifest, []string, error) {
-	m := &update.Manifest{Schema: update.Schema, Channels: map[string][]update.Release{}}
+// (see notArtifact), and what it says of the patches it made.
+func buildManifest(o manifestOptions, now time.Time) (m *update.Manifest, skipped, made []string, err error) {
+	m = &update.Manifest{Schema: update.Schema, Channels: map[string][]update.Release{}}
 	if data, err := os.ReadFile(o.path); err == nil {
 		m = &update.Manifest{}
 		if err := json.Unmarshal(data, m); err != nil {
-			return nil, nil, fmt.Errorf("%s: %v", o.path, err)
+			return nil, nil, nil, fmt.Errorf("%s: %v", o.path, err)
 		}
 		if m.Schema != update.Schema {
-			return nil, nil, fmt.Errorf("%s has schema %d; this tela writes schema %d", o.path, m.Schema, update.Schema)
+			return nil, nil, nil, fmt.Errorf("%s has schema %d; this tela writes schema %d", o.path, m.Schema, update.Schema)
 		}
 		if m.Channels == nil {
 			m.Channels = map[string][]update.Release{}
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if o.appID != "" {
 		if m.AppID != "" && m.AppID != o.appID {
-			return nil, nil, usagef("-app-id %s, but %s is the manifest of %s", o.appID, o.path, m.AppID)
+			return nil, nil, nil, usagef("-app-id %s, but %s is the manifest of %s", o.appID, o.path, m.AppID)
 		}
 		m.AppID = o.appID
 	}
 	if m.AppID == "" {
-		return nil, nil, usagef("a new manifest needs -app-id (the app's tela.App.AppID)")
+		return nil, nil, nil, usagef("a new manifest needs -app-id (the app's tela.App.AppID)")
 	}
 	valid, err := parseDays(o.expires)
 	if err != nil {
-		return nil, nil, usagef("-expires: %v", err)
+		return nil, nil, nil, usagef("-expires: %v", err)
 	}
 	m.Published, m.Expires = now, now.Add(valid)
 	if o.eosBelow != "" {
 		if _, err := update.CompareVersions(o.eosBelow, o.eosBelow); err != nil {
-			return nil, nil, usagef("-end-of-support: %v", err)
+			return nil, nil, nil, usagef("-end-of-support: %v", err)
 		}
 		m.EndOfSupport = &update.EndOfSupport{Below: o.eosBelow, Message: o.eosMessage, URL: o.eosURL}
 	}
 
+	if o.patches < 0 {
+		return nil, nil, nil, usagef("-patches %d: give the number of versions", o.patches)
+	}
 	if o.version == "" {
 		if len(o.files) > 0 {
-			return nil, nil, usagef("files without -version")
+			return nil, nil, nil, usagef("files without -version")
 		}
-		return m, nil, nil
+		return m, nil, nil, nil
 	}
 	if _, err := update.CompareVersions(o.version, o.version); err != nil {
-		return nil, nil, usagef("-version: %v", err)
+		return nil, nil, nil, usagef("-version: %v", err)
 	}
 	o.version = strings.TrimPrefix(o.version, "v")
 	rs := m.Channels[o.channel]
@@ -460,14 +478,14 @@ func buildManifest(o manifestOptions, now time.Time) (*update.Manifest, []string
 	if o.set["date"] {
 		d, err := time.Parse(time.RFC3339, o.date)
 		if err != nil {
-			return nil, nil, usagef("-date: %v", err)
+			return nil, nil, nil, usagef("-date: %v", err)
 		}
 		r.Date = d
 	}
 	if o.set["notes-file"] {
 		b, err := os.ReadFile(o.notesFile)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		r.Notes = strings.TrimSpace(string(b))
 	} else if o.set["notes"] {
@@ -475,7 +493,7 @@ func buildManifest(o manifestOptions, now time.Time) (*update.Manifest, []string
 	}
 	if o.set["rollout"] || isNew {
 		if !(o.rollout >= 0 && o.rollout <= 1) {
-			return nil, nil, usagef("-rollout %v: use a share from 0 to 1", o.rollout)
+			return nil, nil, nil, usagef("-rollout %v: use a share from 0 to 1", o.rollout)
 		}
 		x := o.rollout
 		r.Rollout = &x
@@ -485,23 +503,22 @@ func buildManifest(o manifestOptions, now time.Time) (*update.Manifest, []string
 		case update.ActivateNextStart, update.ActivateByApp, update.ActivateNow:
 			r.Activation = a
 		default:
-			return nil, nil, usagef("-activation %q: use next-start, app or now", o.activation)
+			return nil, nil, nil, usagef("-activation %q: use next-start, app or now", o.activation)
 		}
 	}
 	if o.set["min-version"] {
 		if o.minVersion != "" {
 			if _, err := update.CompareVersions(o.minVersion, o.minVersion); err != nil {
-				return nil, nil, usagef("-min-version: %v", err)
+				return nil, nil, nil, usagef("-min-version: %v", err)
 			}
 		}
 		r.MinVersion = o.minVersion
 	}
-	var skipped []string
 	used := 0
 	for _, f := range o.files {
 		why, err := notArtifact(f, o.version)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		if why != "" {
 			skipped = append(skipped, f+": "+why)
@@ -510,7 +527,20 @@ func buildManifest(o manifestOptions, now time.Time) (*update.Manifest, []string
 		used++
 		a, err := artifactOf(f, o.version, o.baseURL)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
+		}
+		if o.patches > 0 {
+			// A universal macOS program's are those from its older ones.
+			like := a
+			if a.Arch == "universal" {
+				like.Arch = "arm64"
+			}
+			path, _, _ := strings.Cut(f, "=")
+			patches, lines, err := makePatches(path, like, o.version, o.baseURL, rs, o.patches, o.path)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			a.Patches, made = patches, append(made, lines...)
 		}
 		// A universal macOS program serves both of macOS's architectures:
 		// clients match their GOARCH.
@@ -524,7 +554,7 @@ func buildManifest(o manifestOptions, now time.Time) (*update.Manifest, []string
 			replaced := false
 			for i := range r.Artifacts {
 				if x := &r.Artifacts[i]; x.OS == a.OS && x.Arch == a.Arch && x.Format == a.Format {
-					if strings.EqualFold(x.SHA256, a.SHA256) {
+					if strings.EqualFold(x.SHA256, a.SHA256) && len(a.Patches) == 0 {
 						a.Patches = x.Patches // they make this very file
 					}
 					r.Artifacts[i], replaced = a, true
@@ -536,10 +566,10 @@ func buildManifest(o manifestOptions, now time.Time) (*update.Manifest, []string
 		}
 	}
 	if used == 0 && len(o.files) > 0 {
-		return nil, nil, usagef("none of the files is a package of version %s:\n\t%s", o.version, strings.Join(skipped, "\n\t"))
+		return nil, nil, nil, usagef("none of the files is a package of version %s:\n\t%s", o.version, strings.Join(skipped, "\n\t"))
 	}
 	m.Channels[o.channel] = rs
-	return m, skipped, nil
+	return m, skipped, made, nil
 }
 
 // packageExts are the extensions of the files tela package writes as
@@ -631,16 +661,20 @@ func artifactOf(arg, version, baseURL string) (update.Artifact, error) {
 		return a, err
 	}
 	a.Size, a.SHA256 = n, hex.EncodeToString(h.Sum(nil))
-	name := filepath.Base(path)
-	a.URL = url.PathEscape(name)
-	if baseURL != "" {
-		u, err := url.JoinPath(baseURL, name)
-		if err != nil {
-			return a, usagef("-base-url: %v", err)
-		}
-		a.URL = u
+	a.URL, err = artifactURL(filepath.Base(path), baseURL)
+	return a, err
+}
+
+// artifactURL returns the URL of the file name, under baseURL when there is one.
+func artifactURL(name, baseURL string) (string, error) {
+	if baseURL == "" {
+		return url.PathEscape(name), nil
 	}
-	return a, nil
+	u, err := url.JoinPath(baseURL, name)
+	if err != nil {
+		return "", usagef("-base-url: %v", err)
+	}
+	return u, nil
 }
 
 // targetOfName reads os, arch and format from a file name of tela

@@ -158,7 +158,7 @@ platform → gfx → text → svg → canvas → style → layout → {anim, ges
 ```
 
 - `platform` does not know `gfx`; it receives an `*image.RGBA` framebuffer and damage rects.
-- Leaf packages that import nothing from Tela (`internal/fmath`, `internal/utf16x`, `internal/editdist`, `internal/plist` (ADR-227), `internal/appver` (ADR-294), `internal/darwin`, macOS over purego (ADR-222), `internal/vk`, Vulkan (ADR-281), `internal/mfapi`, Media Foundation (ADR-411), `internal/watch`, the file watcher (ADR-253, ADR-259), `internal/wire` (ADR-351), `internal/gfm`, `form` and `internal/ws`, WebSockets (ADR-357)) may be imported by every layer, `platform` included (ADR-189).
+- Leaf packages that import nothing from Tela (`internal/fmath`, `internal/utf16x`, `internal/editdist`, `internal/delta`, `internal/plist` (ADR-227), `internal/appver` (ADR-294), `internal/darwin`, macOS over purego (ADR-222), `internal/vk`, Vulkan (ADR-281), `internal/mfapi`, Media Foundation (ADR-411), `internal/watch`, the file watcher (ADR-253, ADR-259), `internal/wire` (ADR-351), `internal/gfm`, `form` and `internal/ws`, WebSockets (ADR-357)) may be imported by every layer, `platform` included (ADR-189).
 - `layout` does not know `core`; it works on a layout-node interface that `core` implements.
 - **Public API:** `tela`, `h`, `desktop`, `audio` (ADR-338), `video` (ADR-341), `camera` (ADR-372), `update`, `router`, `oauth` (ADR-298), `web` (ADR-351), `form`, `i18n`, `aria`, `kit`, `telatest`, `cmd/tela`.
 - `internal/{audio,video,camera,gamepad}/…` (ADR-338, ADR-341, ADR-407) import only leaf packages; `core` reads `gamepad`.
