@@ -881,7 +881,7 @@ files in the browser's storage for its address:
   once the app writes one because of something the user did (a cache, a log and
   the state folder do not count): Firefox asks the user, the others decide by
   themselves. Two tabs share the files, and the last
-  write wins.
+  change wins.
 
 ## Testing
 

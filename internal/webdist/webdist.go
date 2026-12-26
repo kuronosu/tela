@@ -417,9 +417,19 @@ func stripJS(src []byte) []byte {
 // jsSpaces is a string, which stays, or punctuation with the spaces beside it.
 var jsSpaces = regexp.MustCompile("('[^'\n]*'|\"[^\"\n]*\"|`[^`]*`)| ?([=(){}\\[\\],;:!?|&<>*]+) ?")
 
-// tightJS is stripJS without the spaces beside punctuation too. It is for a
-// script of Tela's that is written for it: comments on lines of their own, and
-// no quotes or such spaces in a regular expression.
+// jsBreaks is a line break that ends no statement, and jsSemicolon the one
+// before a closing brace, which says nothing.
+var (
+	jsBreaks    = regexp.MustCompile("([;{,(\\[])\n")
+	jsSemicolon = regexp.MustCompile(";\n?}")
+)
+
+// tightJS is stripJS without the spaces beside punctuation too, nor the line
+// breaks and semicolons that say nothing. It is for a script of Tela's that is
+// written for it: comments on lines of their own, no quotes or such spaces in a
+// regular expression, no string of several lines or with ";}", and no empty
+// statement before a brace.
 func tightJS(src []byte) []byte {
-	return jsSpaces.ReplaceAll(stripJS(src), []byte("$1$2"))
+	b := jsSpaces.ReplaceAll(stripJS(src), []byte("$1$2"))
+	return jsSemicolon.ReplaceAll(jsBreaks.ReplaceAll(b, []byte("$1")), []byte("}"))
 }

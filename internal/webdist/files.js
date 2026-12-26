@@ -7,7 +7,7 @@
 //
 // The app's tabs share the database, each with a tree of its own: a tab writes
 // only the files it changed and tells the others, which read them. The last
-// to write a file has it, whole.
+// change of a file has it, whole.
 //
 // telaFiles.open() loads the tree kept for the app's folder of the site and
 // says when the program may start. mount, save and send are for the dialogs
@@ -105,11 +105,12 @@ window.telaFiles = (() => {
 	// changes all the time waits for its turn (10 MB a second), and all of
 	// them for a slow database; not when the page may be ending or the program
 	// asked for the disk (strict). A page that nobody sees may end without a
-	// word: what is not large, up to 100 KB, never waits there. A file with a
-	// new name goes with the change that takes out the old one.
+	// word: what is not large, up to 100 KB, never waits there, and what is
+	// waits only while the file is on its way. A file with a new name goes with
+	// the change that takes out the old one.
 	const flush = () => {
 		const at = Date.now(), hidden = document.hidden;
-		const paths = new Map([...dirty].filter(([p]) => strict || !(peek(p)?.next > at + (hidden && 10))));
+		const paths = new Map([...dirty].filter(([p]) => strict || !(peek(p)?.next > at + (hidden && 10) && (!hidden || sending.has(p)))));
 		if (paths.size < dirty.size) timer ||= setTimeout(() => flush(timer = 0), 99);
 		if (!db || !paths.size || !strict && !hidden && busy > 3) return;
 		const all = store('readwrite', { durability: strict || 'default' });
@@ -163,6 +164,8 @@ window.telaFiles = (() => {
 		if (!all) return;
 		const get = (v, p) => all.get(p).onsuccess = (e) => {
 			const r = e.target.result, f = [p, r];
+			// A later change is above every version seen, whatever the clock.
+			if (r?.v > stamp) stamp = r.v;
 			if (peek(p)?.v == r?.v) return;
 			got.push(f);
 			all.getAll(pieces(p)).onsuccess = (e) => f[2] = e.target.result;
@@ -179,6 +182,8 @@ window.telaFiles = (() => {
 		const take = ([p, r, parts]) => {
 			// The last one to write a file has it: this tab, if it did after.
 			if (sending.has(p) || dirty.get(p) > (r?.v || paths?.get(p) || 0)) return;
+			// A tab that waited its turn wrote over this newer one: again.
+			if (peek(p)?.v > r?.v) return changed(p);
 			dirty.delete(p);
 			try {
 				let n = look(p);
