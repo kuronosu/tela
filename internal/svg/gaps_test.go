@@ -153,6 +153,37 @@ func TestTransformsAsChromium(t *testing.T) {
 		{`style="transform-box:fill-box;transform-origin:center" transform="rotate(30)"`, gfx.Affine{.866, .5, -.5, .866, 25.359, -14.641}},
 		{`style="transform-box:fill-box;transform-origin:right bottom" transform="scale(2)"`, gfx.Affine{2, 0, 0, 2, -60, -50}},
 		{`transform-box="fill-box" transform-origin="center" transform="rotate(30)"`, gfx.Affine{.866, .5, -.5, .866, 38.397, -43.301}},
+		// translate, rotate and scale, before transform.
+		{`style="translate:10px"`, gfx.Affine{1, 0, 0, 1, 10, 0}},
+		{`style="translate:10% 20%"`, gfx.Affine{1, 0, 0, 1, 20, 20}},
+		{`style="translate:10% 20% 5px"`, gfx.Affine{1, 0, 0, 1, 20, 20}},
+		{`style="translate:10px, 20px"`, gfx.Affine{1, 0, 0, 1, 0, 0}},
+		{`style="translate:0 5px"`, gfx.Affine{1, 0, 0, 1, 0, 5}},
+		{`style="translate:3 5px" transform="translate(7)"`, gfx.Affine{1, 0, 0, 1, 7, 0}},
+		{`style="translate:min(1em, 50%) calc(10% + 1px);font-size:20px"`, gfx.Affine{1, 0, 0, 1, 20, 11}},
+		{`style="rotate:90deg"`, gfx.Affine{0, 1, -1, 0, 0, 0}},
+		{`style="rotate:.25turn z"`, gfx.Affine{0, 1, -1, 0, 0, 0}},
+		{`style="rotate:60deg x"`, gfx.Affine{1, 0, 0, 0.5, 0, 0}},
+		{`style="rotate:Y 60deg"`, gfx.Affine{0.5, 0, 0, 1, 0, 0}},
+		{`style="rotate:0 0 2 90deg"`, gfx.Affine{0, 1, -1, 0, 0, 0}},
+		{`style="rotate:90deg 0 0 -1"`, gfx.Affine{0, -1, 1, 0, 0, 0}},
+		{`style="rotate:90"`, gfx.Affine{1, 0, 0, 1, 0, 0}},
+		{`style="scale:2"`, gfx.Affine{2, 0, 0, 2, 0, 0}},
+		{`style="scale:50% 3"`, gfx.Affine{0.5, 0, 0, 3, 0, 0}},
+		{`style="scale:2 3 4"`, gfx.Affine{2, 0, 0, 3, 0, 0}},
+		{`style="scale:2px"`, gfx.Affine{1, 0, 0, 1, 0, 0}},
+		{`style="scale:2;scale:none"`, gfx.Affine{1, 0, 0, 1, 0, 0}},
+		{`style="scale:2;scale:none foo"`, gfx.Affine{2, 0, 0, 2, 0, 0}},
+		{`style="translate:10px;rotate:90deg;scale:2 3;transform:translateX(5px)"`, gfx.Affine{0, 2, -3, 0, 10, 10}},
+		{`style="transform:translateX(5px);scale:2 3;rotate:90deg;translate:10px"`, gfx.Affine{0, 2, -3, 0, 10, 10}},
+		{`style="translate:10px;scale:2" transform="translate(5)"`, gfx.Affine{2, 0, 0, 2, 20, 0}},
+		{`style="translate:10px;scale:2;transform:none" transform="translate(5)"`, gfx.Affine{2, 0, 0, 2, 10, 0}},
+		{`style="translate:10px;rotate:30deg;scale:2 3;transform-origin:center"`, gfx.Affine{1.732, 1, -1.5, 2.598, 11.795, -179.904}},
+		{`style="translate:50%;rotate:30deg;scale:2 3;transform-origin:center;transform-box:fill-box"`, gfx.Affine{1.732, 1, -1.5, 2.598, 50.718, -103.923}},
+		{`style="translate:50% 10%;scale:2;transform:rotate(30deg);transform-origin:right 25%;transform-box:fill-box"`, gfx.Affine{1.732, 1, -1, 1.732, 11.077, -83.622}},
+		{`style="rotate:x 60deg;transform:rotateX(60deg)"`, gfx.Affine{1, 0, 0, -0.5, 0, 0}},
+		{`style="translate:0 0 20px;rotate:y 60deg;transform:translateZ(20px)"`, gfx.Affine{0.5, 0, 0, 1, 17.321, 0}},
+		{`translate="10px" rotate="90deg" scale="2"`, gfx.Affine{1, 0, 0, 1, 0, 0}},
 	}
 	check := func(body string, want gfx.Affine) {
 		d := mustParse(t, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -20 200 100">`+body+`</svg>`)
@@ -175,6 +206,7 @@ func TestTransformsAsChromium(t *testing.T) {
 	}
 	center := ` style="transform-box:fill-box;transform-origin:center" transform="rotate(30)"`
 	check(`<g`+center+`><rect x="20" y="30" width="40" height="20"/><circle cx="80" cy="60" r="5"/></g>`, gfx.Affine{.866, .5, -.5, .866, 30.784, -19.886})
+	check(`<g style="rotate:30deg;transform-box:fill-box;transform-origin:center"><rect x="20" y="30" width="40" height="20"/><circle cx="80" cy="60" r="5"/></g>`, gfx.Affine{.866, .5, -.5, .866, 30.784, -19.886})
 	check(`<defs><rect id="r" width="40" height="20"/></defs><use href="#r"`+center+`/>`, gfx.Affine{.866, .5, -.5, .866, 7.679, -8.66})
 }
 

@@ -29,8 +29,8 @@
 // and textPath with every text property resvg supports (text.go);
 // opacity, fill-opacity, stroke-opacity; fill, stroke and every stroke
 // property (pathLength scales dashes); transform, also on the root and in
-// CSS (3D functions too, flattened), about transform-origin
-// (transform.go); mix-blend-mode and isolation; calc(), min(), max()
+// CSS (3D functions too, flattened), after translate, rotate and scale,
+// about transform-origin (transform.go); mix-blend-mode and isolation; calc(), min(), max()
 // and clamp() in lengths, angles and numbers (calc.go);
 // the geometry properties of CSS, the color of the root's background
 // (cssgeom.go); display and visibility; presentation attributes, the style
@@ -244,7 +244,7 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 	if d.hasViewBox {
 		c.rootRect = d.viewBox
 	}
-	if ct, ok := ownTransform(root); ok && (ct.fns != nil || ct.t != gfx.Identity) {
+	if ct, ok := ownTransform(root, rd); ok && (ct.fns != nil || ct.t != gfx.Identity) {
 		// usvg: the root's origin is resolved against its size, and is
 		// 50% 50% by default (CSS's initial value; other elements have
 		// no layout box, so theirs is 0 0).

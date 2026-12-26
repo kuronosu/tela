@@ -83,7 +83,7 @@ func isProp(name string) bool {
 
 // extraProps are the CSS properties outside propNames and textPropNames
 // that declareAny records.
-var extraProps = map[string]bool{"transform": true, "transform-origin": true, "transform-box": true, "mask-mode": true, "background-color": true,
+var extraProps = map[string]bool{"transform": true, "translate": true, "rotate": true, "scale": true, "transform-origin": true, "transform-box": true, "mask-mode": true, "background-color": true,
 	"background": true, "mask-image": true,
 	"mix-blend-mode": true, "isolation": true}
 

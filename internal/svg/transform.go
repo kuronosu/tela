@@ -64,7 +64,7 @@ func originIn(o [3]length, vp viewport, f fonts) origin {
 // returns the bounding box of e in its own space, or is nil where
 // transform-box is ignored.
 func elemTransform(e *element, vp viewport, f fonts, box func() (gfx.Rect, bool)) (gfx.Affine, bool) {
-	t, ok := ownTransform(e)
+	t, ok := ownTransform(e, declsOf(e))
 	if !ok {
 		return gfx.Identity, false
 	}
@@ -97,8 +97,8 @@ func (c *conv) paintTransform(chain []*element, name string, vp viewport) (gfx.A
 
 // ownTransform returns the transform declared for e: in CSS, else in its
 // transform attribute. An invalid value counts as none.
-func ownTransform(e *element) (cssTransform, bool) {
-	if d := declsOf(e); d.hasCSSTransform {
+func ownTransform(e *element, d *decls) (cssTransform, bool) {
+	if d.hasCSSTransform {
 		return d.cssTransform, true
 	}
 	if v, ok := e.attr("transform"); ok {
@@ -199,14 +199,13 @@ func parseCSSTransform(s string) (cssTransform, bool) {
 	if strings.EqualFold(s, "none") {
 		return none, true
 	}
-	var m cssTransform
-	relative := false
+	var fns []cssFn
 	for i := skipSpace(s, 0); i < len(s); i = skipSpace(s, i) {
 		j := i
 		for j < len(s) && (s[j] >= 'a' && s[j] <= 'z' || s[j] >= 'A' && s[j] <= 'Z' || s[j] == '3') {
 			j++
 		}
-		if j >= len(s) || s[j] != '(' || len(m.fns) >= maxTransformFns {
+		if j >= len(s) || s[j] != '(' || len(fns) >= maxTransformFns {
 			return none, false
 		}
 		fn := cssFn{name: strings.ToLower(s[i:j])}
@@ -227,18 +226,123 @@ func parseCSSTransform(s string) (cssTransform, bool) {
 		if !fn.valid() {
 			return none, false
 		}
-		relative = relative || fn.relative()
-		m.solid = m.solid || fn.solid()
-		m.fns = append(m.fns, fn)
+		fns = append(fns, fn)
 	}
-	if len(m.fns) == 0 {
-		return none, true
+	return transformFns(fns)
+}
+
+// transformFns returns the transform of a list of functions; ok is false if it
+// is not finite.
+func transformFns(fns []cssFn) (m cssTransform, ok bool) {
+	if len(fns) == 0 {
+		return cssTransform{t: gfx.Identity}, true
+	}
+	relative := false
+	m.fns = fns
+	for i := range fns {
+		relative = relative || fns[i].relative()
+		m.solid = m.solid || fns[i].solid()
 	}
 	m.t = m.about(origin{}, viewport{}, fonts{defaultFontSize, defaultFontSize})
 	if !relative && !m.solid {
 		m.fns = nil
 	}
 	return m, m.t.IsFinite()
+}
+
+// The properties translate, rotate and scale (CSS Transforms 2, section 5),
+// which apply in this order before transform, about the same origin. As in
+// Chromium they apply also before the transform attribute, but not to a
+// gradientTransform nor a patternTransform.
+const (
+	moveTranslate = iota
+	moveRotate
+	moveScale
+)
+
+// parseMove parses the value of one of them as a transform function, without a
+// name for none.
+func parseMove(prop int, value string) (cssFn, bool) {
+	value = strings.TrimSpace(value)
+	if strings.EqualFold(value, "none") {
+		return cssFn{}, true
+	}
+	var args []cssArg
+	axis := -1 // a letter in the place of the axis of a rotation
+	for i, t := range splitTop(value, cssSpace) {
+		if k := strings.Index("xyz", strings.ToLower(t)); prop == moveRotate && len(t) == 1 && k >= 0 && axis < 0 && i < 2 {
+			axis = k
+			continue
+		}
+		a, end, ok := scanArg(t, 0)
+		if !ok || end != len(t) || len(args) == 4 {
+			return cssFn{}, false
+		}
+		if prop == moveTranslate && a.kind == calcNumber && (a.v != 0 || isCalc(t, 0)) {
+			return cssFn{}, false
+		}
+		args = append(args, a)
+	}
+	fn := cssFn{args: args}
+	switch n := len(args); {
+	case n == 0:
+		return cssFn{}, false
+	case prop == moveTranslate:
+		fn.name = "translate"
+		if n == 3 {
+			fn.name = "translate3d"
+		}
+	case prop == moveScale:
+		fn.name = "scale"
+		if n == 3 {
+			fn.name = "scale3d"
+		}
+	default:
+		if args[0].kind == calcAngle { // the axis may come first or last
+			fn.args = append(args[1:n:n], args[0])
+		}
+		if fn.args[n-1].kind != calcAngle {
+			return cssFn{}, false
+		}
+		switch {
+		case n == 1 && (axis < 0 || axis == 2):
+			fn.name = "rotate"
+		case n == 1:
+			fn.name = [...]string{"rotatex", "rotatey"}[axis]
+		case axis < 0:
+			fn.name = "rotate3d"
+		}
+	}
+	return fn, fn.valid()
+}
+
+// applyMoves puts the properties of parseMove before the transform of e.
+func (d *decls) applyMoves(e *element) {
+	if d.moves == nil {
+		return
+	}
+	var fns []cssFn
+	for _, f := range d.moves {
+		if f.name != "" {
+			fns = append(fns, f)
+		}
+	}
+	if len(fns) == 0 {
+		return
+	}
+	t, _ := ownTransform(e, d)
+	if t.fns != nil {
+		fns = append(fns, t.fns...)
+	} else if t.t != gfx.Identity {
+		m := cssFn{name: "matrix", args: make([]cssArg, 6)}
+		for i, v := range t.t {
+			m.args[i].v = v
+		}
+		fns = append(fns, m)
+	}
+	if t, ok := transformFns(fns); ok {
+		d.cssTransform, d.hasCSSTransform = t, true
+	}
 }
 
 // maxTransformFns bounds the functions of a transform list.

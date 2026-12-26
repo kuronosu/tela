@@ -283,7 +283,7 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 	savedM := c.m
 	defer func() { c.m = savedM }()
 	if e.tag != "svg" { // viewportNode does it
-		if t, ok := ownTransform(e); ok {
+		if t, ok := ownTransform(e, declsOf(e)); ok {
 			c.m = c.m.Mul(t.t)
 			c.addWork(16 * len(t.fns))
 		}
@@ -537,7 +537,7 @@ func (c *conv) viewportNode(src, e *element, st *style, vp viewport, use *elemen
 	}
 	savedM := c.m
 	if e.tag == "svg" {
-		if t, ok := ownTransform(e); ok {
+		if t, ok := ownTransform(e, declsOf(e)); ok {
 			c.m = c.m.Mul(t.t)
 		}
 	}

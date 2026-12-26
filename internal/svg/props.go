@@ -160,6 +160,7 @@ type decls struct {
 	// transform-origin and transform-box.
 	cssTransform    cssTransform
 	hasCSSTransform bool
+	moves           *[3]cssFn // nil: none
 	origin          [3]length
 	hasOrigin       bool
 	fillBox         bool // transform-box
@@ -228,6 +229,7 @@ func declsOf(e *element) *decls {
 			})
 		}
 	}
+	d.applyMoves(e)
 	e.decl = d
 	return d
 }
@@ -266,6 +268,14 @@ func (d *decls) declareExtra(name, value string) {
 	case "transform":
 		if t, ok := parseCSSTransform(value); ok {
 			d.cssTransform, d.hasCSSTransform = t, true
+		}
+	case "translate", "rotate", "scale":
+		p := map[string]int{"translate": moveTranslate, "rotate": moveRotate, "scale": moveScale}[name]
+		if fn, ok := parseMove(p, value); ok {
+			if d.moves == nil {
+				d.moves = new([3]cssFn)
+			}
+			d.moves[p] = fn
 		}
 	case "transform-origin":
 		if o, ok := parseTransformOrigin(value); ok {
