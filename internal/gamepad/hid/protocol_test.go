@@ -274,4 +274,10 @@ func TestSwitchCalibration(t *testing.T) {
 	if v := l.x.value(2750); v != .5 {
 		t.Errorf("half of the way is %g", v)
 	}
+	// Damaged: a center so near the end that a part of it is nothing.
+	for v, want := range []float32{-1, 0, 1} {
+		if got := newAxis(1, 0, 0xFFF).value(v); got != want {
+			t.Errorf("%d around a center of 1 is %g, want %g", v, got, want)
+		}
+	}
 }
