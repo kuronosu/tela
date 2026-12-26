@@ -2,11 +2,13 @@ package platform
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"runtime"
 	"slices"
 	"strings"
+	"unicode/utf16"
 )
 
 // Well-known MIME types of [Data] (ADR-210). Backends map them onto each
@@ -267,6 +269,26 @@ func ParseURIList(b []byte) []string {
 		out = append(out, line)
 	}
 	return out
+}
+
+// DecodeHTML returns the HTML that another application of a Linux desktop
+// gives as text/html in UTF-8, without a byte order mark: Chromium gives
+// it on X11 in UTF-16 with one.
+func DecodeHTML(b []byte) []byte {
+	var order binary.ByteOrder
+	switch {
+	case bytes.HasPrefix(b, []byte{0xff, 0xfe}):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(b, []byte{0xfe, 0xff}):
+		order = binary.BigEndian
+	default:
+		return bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
+	}
+	u := make([]uint16, 0, len(b)/2)
+	for i := 2; i+1 < len(b); i += 2 {
+		u = append(u, order.Uint16(b[i:]))
+	}
+	return []byte(string(utf16.Decode(u)))
 }
 
 // GnomeCopiedFiles encodes uris as the x-special/gnome-copied-files

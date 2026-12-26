@@ -140,12 +140,14 @@ func pickTarget(offered []string, mime string) (string, bool) {
 // decodeTarget turns the bytes read from target (a property of type
 // typeName) into the Data type mime: text in STRING or COMPOUND_TEXT is
 // Latin-1 (COMPOUND_TEXT's ASCII part; its ISO 2022 escapes are not
-// decoded), gnome-copied-files becomes a URI list.
+// decoded), HTML becomes UTF-8 and gnome-copied-files a URI list.
 func decodeTarget(mime, target, typeName string, data []byte) []byte {
 	switch {
 	case mime == platform.MIMEText && (typeName == "STRING" || typeName == "COMPOUND_TEXT" ||
 		target == "STRING" && typeName != "UTF8_STRING"):
 		return fromLatin1(data)
+	case mime == platform.MIMEHTML:
+		return platform.DecodeHTML(data)
 	case mime == platform.MIMEURIList && target == "x-special/gnome-copied-files":
 		if uris, _, ok := platform.ParseGnomeCopiedFiles(data); ok {
 			return platform.URIList(uris)

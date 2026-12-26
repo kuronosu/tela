@@ -312,12 +312,14 @@ func targetFor(targets []string, mime string) string {
 }
 
 // convertRead turns the bytes received from target into the Data type
-// mime: text as UTF-8 (decodeText), x-special/gnome-copied-files as a
+// mime: text and HTML as UTF-8 (decodeText, DecodeHTML), x-special/gnome-copied-files as a
 // text/uri-list; others as they are.
 func convertRead(mime, target string, data []byte) []byte {
 	switch {
 	case mime == platform.MIMEText:
 		return []byte(decodeText(data, target))
+	case mime == platform.MIMEHTML:
+		return platform.DecodeHTML(data)
 	case mime == platform.MIMEURIList && target == mimeGnomeCopiedFiles:
 		uris, _, ok := platform.ParseGnomeCopiedFiles(data)
 		if !ok {

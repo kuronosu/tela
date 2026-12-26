@@ -79,6 +79,12 @@ func TestTargetsNormalizeAndPick(t *testing.T) {
 		[]byte("cut\nfile:///a\nfile:///b")); string(got) != "file:///a\r\nfile:///b\r\n" {
 		t.Errorf("gnome-copied-files decode = %q", got)
 	}
+	// Chromium's is in UTF-16.
+	for _, html := range []string{"\xff\xfe<\x00b\x00>\x00\xe9\x00=\xd8\x00\xde", "\xfe\xff\x00<\x00b\x00>\x00\xe9\xd8=\xde\x00", "\xef\xbb\xbf<b>é😀", "<b>é😀"} {
+		if got := decodeTarget(platform.MIMEHTML, "text/html", "text/html", []byte(html)); string(got) != "<b>é😀" {
+			t.Errorf("HTML decode of %q = %q", html, got)
+		}
+	}
 }
 
 // request is a SelectionRequest of the CLIPBOARD from window 500.
