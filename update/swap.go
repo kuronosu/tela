@@ -100,12 +100,21 @@ func replace(dir, src, n, aside string) error {
 		if renameOver(dir, src, n) == nil {
 			return nil
 		}
-		os.Remove(aside)
+		drop(aside)
 	}
 	if err := rename(dst, aside); err != nil {
 		return err
 	}
 	return rename(src, dst)
+}
+
+// drop removes the link p of a file that has another one. A system that does not
+// put a file over a program that runs may not delete a link of it either, and
+// then it gets another name, for the next Apply to delete.
+func drop(p string) {
+	if os.Remove(p) != nil {
+		os.Rename(p, p+".link")
+	}
 }
 
 // sameFile reports whether a and b are links of one file.
@@ -194,10 +203,10 @@ func (s *swap) undo(in *install) error {
 		switch {
 		case s.program(n) && slices.Contains(s.Out, n):
 			if sameFile(path, kept) {
-				os.Remove(kept) // do was between the steps of replace
+				drop(kept) // do was between the steps of replace
 			} else if exists(kept) { // else it never went out, or is back
 				if sameFile(path, next) {
-					os.Remove(next) // and here an undo was
+					drop(next) // and here an undo was
 				}
 				err = replace(in.path, kept, n, next)
 			}

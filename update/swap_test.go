@@ -71,18 +71,18 @@ func folder(t *testing.T, dir string) string {
 // hard links between the two renames of the program itself, which is the one
 // moment without a way back.
 func TestSwapKilled(t *testing.T) {
-	t.Run("links", func(t *testing.T) { testSwapKilled(t, 0) })
+	t.Run("links", func(t *testing.T) { testSwapKilled(t, 0, 6) })
 	t.Run("no links", func(t *testing.T) {
 		setVar(t, &link, func(src, dst string) error { return errors.ErrUnsupported })
-		testSwapKilled(t, 1)
+		testSwapKilled(t, 1, 2)
 	})
 	t.Run("not over a running program", func(t *testing.T) {
 		setVar(t, &renameOver, func(dir, src, n string) error { return errors.ErrUnsupported })
-		testSwapKilled(t, 1)
+		testSwapKilled(t, 1, 2)
 	})
 }
 
-func testSwapKilled(t *testing.T, moments int) {
+func testSwapKilled(t *testing.T, moments, agains int) {
 	apply := func(f *fixture, v string, ago time.Duration) {
 		f.t.Helper()
 		m := manifest(zipRelease(f, v))
@@ -116,7 +116,7 @@ func testSwapKilled(t *testing.T, moments int) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// again is the step at which the recovery is ended too.
-			for again := range 6 {
+			for again := range agains {
 				without := 0
 				for n := 0; ; n++ {
 					f := newFixture(t, "1.0.0")

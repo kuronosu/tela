@@ -162,7 +162,9 @@ func (h *header) readOld(w io.Writer, open func(string) (io.ReadCloser, error)) 
 	if len(names) == 0 {
 		names = []string{""}
 	}
-	var r io.Reader = &files{names: names, open: open}
+	in := &files{names: names, open: open}
+	defer in.Close() // nothing reads the last one to its end
+	var r io.Reader = in
 	for _, parts := range h.Old {
 		r = &unpacker{r: bufio.NewReaderSize(r, 64<<10), parts: parts}
 	}
@@ -208,6 +210,14 @@ func (f *files) Read(b []byte) (int, error) {
 			return n, err
 		}
 	}
+}
+
+// Close closes the file that is open.
+func (f *files) Close() error {
+	if f.f == nil {
+		return nil
+	}
+	return f.f.Close()
 }
 
 // unpacker reads what is packed in r as parts say.

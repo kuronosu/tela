@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math/rand/v2"
 	"slices"
@@ -87,16 +88,28 @@ func zipOf(t *testing.T, entries ...entry) []byte {
 	return buf.Bytes()
 }
 
+// opened counts the files that apply has open.
+var opened int
+
+type counted struct{ io.Reader }
+
+func (counted) Close() error { opened--; return nil }
+
 // apply applies patch to the files (one named "" is a package that is one).
 func apply(patch []byte, files map[string][]byte) ([]byte, error) {
 	var out bytes.Buffer
+	opened = 0
 	err := Apply(&out, bytes.NewReader(patch), int64(len(patch)), &memory{}, func(name string) (io.ReadCloser, error) {
 		b, ok := files[name]
 		if !ok {
 			return nil, errors.New("no file " + name)
 		}
-		return io.NopCloser(bytes.NewReader(b)), nil
+		opened++
+		return counted{bytes.NewReader(b)}, nil
 	})
+	if opened != 0 {
+		err = fmt.Errorf("%d files are still open, and %v", opened, err)
+	}
 	return out.Bytes(), err
 }
 
@@ -142,7 +155,7 @@ func TestPatchFolder(t *testing.T) {
 		{"notes.exe": exe, "lib/a.dll": dll[1:]},
 		{"notes.exe": exe},
 	} {
-		if got, err := apply(patch, files); err == nil || len(got) != 0 {
+		if got, err := apply(patch, files); err == nil || opened != 0 || len(got) != 0 {
 			t.Errorf("other files: %v, and %d bytes", err, len(got))
 		}
 	}
@@ -236,8 +249,8 @@ func TestHostilePatches(t *testing.T) {
 		"another old size":    deflated(head(func(h *header) { h.OldSize = 5 }), step(4, 3, 2), make([]byte, 3), []byte("er")),
 		"a longer old file":   deflated(head(func(h *header) { h.Old[0][0].Size, h.OldSize = 5, 5 }), step(0, 3, 2), make([]byte, 3), []byte("er")),
 	} {
-		if got, err := apply(patch, files); err == nil {
-			t.Errorf("%s makes %q", name, got)
+		if got, err := apply(patch, files); err == nil || opened != 0 {
+			t.Errorf("%s makes %q, %v", name, got, err)
 		}
 	}
 }
