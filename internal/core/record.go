@@ -228,8 +228,8 @@ func deferredLayer(bx *Box) bool {
 }
 
 // styleBits are what placing a box reads of its styles, cached on the box
-// for its paint and computed styles (Box.sbFor): the box's fields are at
-// hand, the styles' are not.
+// for its paint and computed styles (Box.bits), which never change once they
+// are the box's: the box's fields are at hand, the styles' are not.
 type styleBits struct {
 	pcs, cs *style.ComputedStyle
 	flags   uint8
@@ -250,26 +250,31 @@ const (
 func (bx *Box) bits() *styleBits {
 	sb := &bx.sb
 	if sb.pcs != bx.pcs || sb.cs != bx.cs {
-		cs := bx.pcs
-		f := uint8(0)
-		if cs.Position != style.PositionStatic {
-			f |= sbPositioned
-		}
-		if cs.ZIndex.Explicit {
-			f |= sbZ
-		}
-		if stacksByStyle(cs) {
-			f |= sbStacks
-		}
-		if clipsOverflow(cs) {
-			f |= sbClips
-		}
-		if containsByStyle(bx.cs) {
-			f |= sbContains
-		}
-		*sb = styleBits{pcs: bx.pcs, cs: bx.cs, flags: f, z: cs.ZIndex.Value, pos: cs.Position}
+		*sb = bitsOf(bx.pcs, bx.cs)
 	}
 	return sb
+}
+
+// bitsOf returns the style bits of a box with paint style pcs and computed
+// style cs.
+func bitsOf(pcs, cs *style.ComputedStyle) styleBits {
+	f := uint8(0)
+	if pcs.Position != style.PositionStatic {
+		f |= sbPositioned
+	}
+	if pcs.ZIndex.Explicit {
+		f |= sbZ
+	}
+	if stacksByStyle(pcs) {
+		f |= sbStacks
+	}
+	if clipsOverflow(pcs) {
+		f |= sbClips
+	}
+	if containsByStyle(cs) {
+		f |= sbContains
+	}
+	return styleBits{pcs: pcs, cs: cs, flags: f, z: pcs.ZIndex.Value, pos: pcs.Position}
 }
 
 // inputsIn returns the inputs of placed box bx.

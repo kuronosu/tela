@@ -184,13 +184,9 @@ func layoutActive(bx *Box) bool { return bx.lanim != nil && bx.lanim.active }
 
 // wantsLayoutAnim reports whether the element of bx asks for a layout
 // animation.
-func (t *Tree) wantsLayoutAnim(bx *Box) bool {
-	if bx.el == nil || bx == t.rootBox || bx.el.node.d == nil {
-		return false
-	}
-	d := bx.el.node.d
-	return d.animLayout || d.layoutID != ""
-}
+func (t *Tree) wantsLayoutAnim(bx *Box) bool { return bx.wantsLanim && bx != t.rootBox }
+
+func (d *desc) wantsLayoutAnim() bool { return d.animLayout || d.layoutID != "" }
 
 // syncLayoutAnim creates, updates or drops the layout animation state of
 // bx for its element's props.

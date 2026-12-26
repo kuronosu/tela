@@ -42,18 +42,111 @@ const (
 // has no geometry of its own (inPara), and a display: contents primitive
 // lifts its children into its parent.
 type Box struct {
-	tree *Tree
-	el   *Element // nil for anonymous boxes
+	// What the place of a box reads of each of its children (paint.go:
+	// aggKids) comes first, together: the thousands of cells of a table are
+	// not in the processor's caches, and each line of memory read of them
+	// costs more than what is done with it.
+
+	// Partial places (place.go): placeDirty marks the box for the next
+	// place, dirtyBelow a box below it; placeDeep is the place in which
+	// its whole subtree is placed; placedKids and placedCB are its
+	// children and whether it contained positioned boxes at its last
+	// place; listed says which list of the sticky boxes and floating
+	// elements it is in.
+	placeDirty, dirtyBelow bool
+	placedCB               bool
+	listed                 uint8
+	hasListed              bool // a listed box is below it
+	// hiddenAtom reports an atomic inline that its paragraph's
+	// text-overflow or line-clamp hides: it is not painted nor hit.
+	hiddenAtom bool
+	// hasPart reports positioned or stacking descendants (painter.collect
+	// skips subtrees without them).
+	hasPart bool
+	// blendDesc reports descendants with a mix-blend-mode in the box's
+	// stacking context scope (not inside nested stacking contexts): a
+	// stacking context with them is an isolated group (cssfx.go).
+	blendDesc bool
+	// Outlines (paint.go, "Outlines"): oitem reports that the box paints
+	// an outline, which its outline root paints after its in-flow
+	// content when the box is painted in flow, ioutl that its inline
+	// elements do (a paragraph that does not clip), and outl that a
+	// descendant painted in flow by the same outline root is either:
+	// decided when the box is placed (a style that starts or stops
+	// painting an outline places the boxes again, anim.go).
+	oitem, ioutl, outl bool
+	// grp reports that the box's painting is recorded apart, in a group
+	// of its own (record.go, "Groups"); wt is the weight of its painting
+	// (the boxes it paints in its list outside groups, a drawing as two,
+	// and for a stacking context the participants it paints), and parts
+	// how many participants of its enclosing stacking context are below
+	// it, both as of its last place and at most groupMin.
+	grp       bool
+	wt, parts uint16
+	placeDeep uint64
+	parent    *Box // layout parent; nil for the root and boxes not in the tree
+	cs        *style.ComputedStyle
+	// Paint pass scratch state (painter.place): the paint-phase style and
+	// the unsnapped border box where it is painted (u: its layout
+	// position without the scroll offsets, in the coordinates of the
+	// scroll space it is painted in; see layer.go). space is that scroll
+	// space: the nearest scroll container with a content layer on the
+	// box's containing-block chain (nil for the window).
+	pcs *style.ComputedStyle
+	sb  styleBits
+	// anim holds the running transitions and keyframe animation of the box
+	// (anim.go); nil when none.
+	anim *boxAnim
+	// lanim is the layout animation state of a box whose element has
+	// AnimateLayout or LayoutID (layoutanim.go); nil otherwise.
+	lanim *layoutAnim
+	// flt is the state of a floating element (floating.go): its own scroll
+	// space, its Place function and its size limits; nil for other boxes.
+	flt   *floatState
+	space *scroller
+	// ink contains what the box paints in flow (painter.paintFlow: its
+	// decorations, content, scrollbars and outline, and its in-flow
+	// descendants, or the scrollport of a scroller's content layer), in u
+	// coordinates: layers skip boxes whose ink misses their interest rect
+	// (layer.go).
+	ink gfx.Rect
+	// hitBounds contains everything the box and its descendants paint
+	// that can be hit (their border boxes, transformed), in the
+	// coordinates of its scroll space, after the box's own transform
+	// (hitSub before it): a hit test skips a subtree whose bounds miss
+	// the point (hit.go).
+	hitBounds, hitSub gfx.Rect
+
+	u          gfx.Rect
+	tree       *Tree
+	el         *Element // nil for anonymous boxes
+	placedKids kidsRef
+	// kidIdx is the box's index in its parent's children; runs holds the
+	// sums of the children of a box with more than aggChunk (paint.go:
+	// aggChunks).
+	kidIdx int32
+	// wantsLanim reports that the element asks for a layout animation
+	// (layoutanim.go).
+	wantsLanim bool
+	kind       style.Kind
+	mode       boxMode
+	runs       *kidRuns
+	kids       []*Box // layout children
+	para       *paragraph
+	// scr is the scroll state of a scroll container (scroll.go).
+	scr *scroller
+	// stick is the scroll space of a sticky box (sticky.go), nil until it
+	// is first painted sticky; the box is in it when space == stick.
+	stick *scroller
+
+	ls layout.Style
+	ld layout.Data
+
 	// owner is the primitive whose box structure created this box: el,
 	// or the enclosing primitive of an anonymous box.
 	owner *Element
-	kind  style.Kind
+	anon  []*Box // anonymous boxes of this box's structure, reused between passes
 
-	parent *Box   // layout parent; nil for the root and boxes not in the tree
-	kids   []*Box // layout children
-	anon   []*Box // anonymous boxes of this box's structure, reused between passes
-
-	cs       *style.ComputedStyle
 	anonFrom *style.ComputedStyle // anonymous boxes: the owner's style cs inherits from
 	// anonLines: an anonymous paragraph box that holds all the in-flow
 	// content of its owner takes the owner's text-overflow and line-clamp.
@@ -67,12 +160,6 @@ type Box struct {
 	// relayoutQueued: in Tree.relayoutQ. needsPaint: in Tree.paintQ.
 	relayoutQueued bool
 	needsPaint     bool
-
-	ls layout.Style
-	ld layout.Data
-
-	mode boxMode
-	para *paragraph
 
 	// Img and Icon: a raster image (from Src, SrcImage or a decoded
 	// source) and the source given by SrcPath, SrcBytes, SrcFS or an
@@ -118,50 +205,12 @@ type Box struct {
 	anchorOff int32
 	anchorBox int32
 	anchorCB  int32
-	// hiddenAtom reports an atomic inline that its paragraph's
-	// text-overflow or line-clamp hides: it is not painted nor hit.
-	hiddenAtom bool
 	// selTint reports an image that the static selection covers (textsel.go).
 	selTint bool
 
-	// Paint pass scratch state (painter.place): the paint-phase style and
-	// the unsnapped border box where it is painted (u: its layout
-	// position without the scroll offsets, in the coordinates of the
-	// scroll space it is painted in; see layer.go). space is that scroll
-	// space: the nearest scroll container with a content layer on the
-	// box's containing-block chain (nil for the window).
-	pcs   *style.ComputedStyle
-	u     gfx.Rect
-	space *scroller
-	// hitBounds contains everything the box and its descendants paint
-	// that can be hit (their border boxes, transformed), in the
-	// coordinates of its scroll space, after the box's own transform
-	// (hitSub before it): a hit test skips a subtree whose bounds miss
-	// the point (hit.go).
-	hitBounds, hitSub gfx.Rect
-	// ink contains what the box paints in flow (painter.paintFlow: its
-	// decorations, content, scrollbars and outline, and its in-flow
-	// descendants, or the scrollport of a scroller's content layer), in u
-	// coordinates: layers skip boxes whose ink misses their interest rect
-	// (layer.go). hasPart reports positioned or stacking descendants
-	// (painter.collect skips subtrees without them).
-	ink     gfx.Rect
-	hasPart bool
 	// ilay reports a paragraph whose positioned inline elements are
 	// painted by its stacking context (inline.go, "Painting").
 	ilay bool
-	// Outlines (paint.go, "Outlines"): oitem reports that the box paints
-	// an outline, which its outline root paints after its in-flow
-	// content when the box is painted in flow, ioutl that its inline
-	// elements do (a paragraph that does not clip), and outl that a
-	// descendant painted in flow by the same outline root is either:
-	// decided when the box is placed (a style that starts or stops
-	// painting an outline places the boxes again, anim.go).
-	oitem, ioutl, outl bool
-	// blendDesc reports descendants with a mix-blend-mode in the box's
-	// stacking context scope (not inside nested stacking contexts): a
-	// stacking context with them is an isolated group (cssfx.go).
-	blendDesc bool
 	// layerSC reports whether the box is a layer of its own (a stacking
 	// context with paint-phase deferred props, layer.go) at the last full
 	// recording.
@@ -176,15 +225,6 @@ type Box struct {
 	rout          paintOut
 	rinAt, routAt uint64
 	rinN, routN   int32
-	sb            styleBits
-	// grp reports that the box's painting is recorded apart, in a group
-	// of its own (record.go, "Groups"); wt is the weight of its painting
-	// (the boxes it paints in its list outside groups, a drawing as two,
-	// and for a stacking context the participants it paints), and parts
-	// how many participants of its enclosing stacking context are below
-	// it, both as of its last place and at most groupMin.
-	grp       bool
-	wt, parts uint16
 	// glayer is the box's group layer, nil when it has none (adopt);
 	// rcol is what a stacking context that collects its participants
 	// through it read (kdep), rcolAt and rcolN as for rin.
@@ -193,25 +233,11 @@ type Box struct {
 	rcolAt uint64
 	rcolN  int32
 
-	// anim holds the running transitions and keyframe animation of the box
-	// (anim.go); nil when none.
-	anim *boxAnim
-	// lanim is the layout animation state of a box whose element has
-	// AnimateLayout or LayoutID (layoutanim.go); nil otherwise.
-	lanim *layoutAnim
 	// pic is the picture kept of a box with will-change-transform while its
 	// transform changes (picture.go).
 	pic *boxPicture
-	// scr is the scroll state of a scroll container (scroll.go).
-	scr *scroller
 	// portal marks the box of a Portal: a portal layer (portal.go).
 	portal bool
-	// stick is the scroll space of a sticky box (sticky.go), nil until it
-	// is first painted sticky; the box is in it when space == stick.
-	stick *scroller
-	// flt is the state of a floating element (floating.go): its own scroll
-	// space, its Place function and its size limits; nil for other boxes.
-	flt *floatState
 	// fld is the state of a text field (field.go).
 	fld *field
 
@@ -230,24 +256,6 @@ type Box struct {
 	// mappedAt is Tree.remapGen when its layout style was last mapped.
 	remapQueued, remapSelf bool
 	mappedAt               uint64
-
-	// Partial places (place.go): placeDirty marks the box for the next
-	// place, dirtyBelow a box below it; placeDeep is the place in which
-	// its whole subtree is placed; placedKids and placedCB are its
-	// children and whether it contained positioned boxes at its last
-	// place; listed says which list of the sticky boxes and floating
-	// elements it is in.
-	placeDirty, dirtyBelow bool
-	placeDeep              uint64
-	placedKids             kidsRef
-	placedCB               bool
-	listed                 uint8
-	hasListed              bool // a listed box is below it
-	// kidIdx is the box's index in its parent's children; runs holds the
-	// sums of the children of a box with more than aggChunk (paint.go:
-	// aggChunks).
-	kidIdx int32
-	runs   *kidRuns
 }
 
 func newBox(t *Tree, el *Element, kind style.Kind) *Box {

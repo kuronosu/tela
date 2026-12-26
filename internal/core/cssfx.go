@@ -142,7 +142,7 @@ func polygonContains(poly []gfx.Point, rule gfx.FillRule, pt gfx.Point) bool {
 // context scope, blends with that stacking context: it has a blend mode,
 // or it is not a stacking context and has such a descendant.
 func blendsIn(k *Box) bool {
-	return k.pcs.MixBlendMode != gfx.SrcOver || (k.blendDesc && !stacking(k))
+	return k.bits().flags&sbStacks != 0 && k.pcs.MixBlendMode != gfx.SrcOver || k.blendDesc && !stacking(k)
 }
 
 // textMask returns the mask of background-clip: text for box bx: the
