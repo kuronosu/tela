@@ -133,6 +133,7 @@ type dataOffer struct {
 	mimes   []string
 	actions protocols.WlDataDeviceManagerDndAction // source_actions
 	action  protocols.WlDataDeviceManagerDndAction // action
+	acted   bool                                   // an action event came (Hyprland sends none)
 }
 
 // dataSource is one of our wl_data_sources (a selection or a drag): the
@@ -215,7 +216,7 @@ func (d *dataDevice) onDataOffer(e protocols.WlDataDeviceDataOfferEvent) {
 		o.actions = a.SourceActions
 		d.sourceActionsChanged(o)
 	})
-	e.Id.SetActionHandler(func(a protocols.WlDataOfferActionEvent) { o.action = a.DndAction })
+	e.Id.SetActionHandler(func(a protocols.WlDataOfferActionEvent) { o.action, o.acted = a.DndAction, true })
 	d.offers[e.Id] = o
 }
 

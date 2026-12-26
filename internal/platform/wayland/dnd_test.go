@@ -749,3 +749,77 @@ func TestActivateWithToken(t *testing.T) {
 	})
 	h.fc.quiet(30*time.Millisecond, "xdg_activation_v1.activate")
 }
+
+// TestDragWithoutActions is Hyprland's drag: no action events. A drop is
+// finished as any other, and the source tells the effect of its own window,
+// or for another app's the one that is allowed, copy among several.
+func TestDragWithoutActions(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		allowed, want platform.DropEffect
+		own           bool
+	}{
+		{"another app, copy or move", platform.DropCopy | platform.DropMove, platform.DropCopy, false},
+		{"another app, move", platform.DropMove, platform.DropMove, false},
+		{"own window", platform.DropCopy | platform.DropMove, platform.DropMove, true},
+		{"own window refuses", platform.DropCopy | platform.DropMove, platform.DropNone, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, append(standardGlobals(1), fakeGlobal{iface: "wl_data_device_manager", version: 3}))
+			started := make(chan error, 1)
+			h.onEvent = func(w platform.Window, e platform.Event) {
+				switch e := e.(type) {
+				case platform.PointerEvent:
+					if e.Action == platform.PointerDown {
+						started <- w.StartDrag(platform.DragOptions{Data: platform.Data{{Type: platform.MIMEText, Bytes: []byte("own")}}, Allowed: c.allowed})
+					}
+				case platform.DragEvent:
+					switch e.Action {
+					case platform.DragEnter:
+						w.SetDropEffect(platform.DropMove, platform.MIMEText)
+					case platform.DragDrop:
+						w.SetDropEffect(c.want)
+					}
+				}
+			}
+			openWindow(t, h, platform.WindowOptions{}, 100, 100, 1)
+			ptr, surface, dev := h.fc.id("wl_pointer"), h.fc.id("wl_surface"), h.fc.id("wl_data_device")
+			h.fc.sendRaw(cat(
+				event(ptr, ptrEnter, uint32(30), surface, 5.0, 5.0), event(ptr, ptrFrame),
+				event(ptr, ptrButton, uint32(31), uint32(0), uint32(btnLeft), uint32(1)), event(ptr, ptrFrame),
+			))
+			if err := <-started; err != nil {
+				t.Fatal(err)
+			}
+			reqs := h.fc.until("wl_data_device.start_drag")
+			src := h.fc.id("wl_data_source")
+			end := event(src, dsDndFinished)
+			if c.own {
+				var offered []string
+				for _, r := range reqs {
+					if r.is("wl_data_source.offer") {
+						offered = append(offered, r.args[0].(string))
+					}
+				}
+				msg, offer := h.fc.dragOfferMsg(dev, actCopy|actMove, offered...)
+				h.fc.sendRaw(cat(msg, event(dev, ddEnter, uint32(50), surface, 5.0, 5.0, offer)))
+				h.fc.until("wl_data_offer.set_actions")
+				h.fc.sendRaw(cat(event(dev, ddDrop), event(dev, ddLeave)))
+				reqs := h.fc.until("wl_data_offer.destroy")
+				if _, i := find(reqs, "wl_data_offer.finish"); (i >= 0) != (c.want != platform.DropNone) {
+					t.Errorf("requests %v after a drop with %v", names(reqs), c.want)
+				}
+				end = event(src, dsCancelled) // nobody received the data
+			}
+			h.fc.sendRaw(end)
+			for {
+				if e, ok := h.event().ev.(platform.DragDoneEvent); ok {
+					if e.Effect != c.want {
+						t.Errorf("DragDoneEvent %v, want %v", e.Effect, c.want)
+					}
+					return
+				}
+			}
+		})
+	}
+}

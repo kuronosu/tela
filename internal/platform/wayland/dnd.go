@@ -53,6 +53,12 @@ import (
 //     with a PointerEnter when the drag ends.
 //   - Our own drags are recognized on the target side by the source's
 //     marker type (FromApp), and their data is read from memory.
+//   - Hyprland (0.57) sends no action event, neither to the offer nor to
+//     the source, and cancels a drag whose data nobody received, such as
+//     our own. A drop says that an action was agreed on (the others send
+//     none without it), so it is finished all the same; the effect of a
+//     drop on our own window is the window's (dragSource.own), and that of
+//     another app's is agreedEffect's.
 
 // dropAnswer is the app's answer to a drag session (SetDropEffect).
 type dropAnswer struct {
@@ -341,7 +347,10 @@ func (b *Backend) finishDrop(s *dndSession, atDrop platform.DropEffect) {
 	if s.w.Closed() {
 		final = platform.DropNone
 	}
-	if o.wl.Version() >= 3 && final != platform.DropNone && o.action != 0 {
+	if s.fromApp && b.drag != nil && o.has(b.drag.src.marker) {
+		b.drag.own, b.drag.dropped = final, true
+	}
+	if o.wl.Version() >= 3 && final != platform.DropNone && (o.action != 0 || !o.acted) {
 		if a := dndActions(final); a != dndActions(atDrop) {
 			o.wl.SetActions(a, a)
 		}
@@ -401,8 +410,14 @@ type dragSource struct {
 	w    *Window
 	seat *seat
 	// action is the latest action the compositor negotiated (the
-	// source's action event), reported by dnd_finished.
+	// source's action event), reported by dnd_finished; acted, that one
+	// came.
 	action protocols.WlDataDeviceManagerDndAction
+	acted  bool
+	// allowed is DragOptions.Allowed, and own the effect of the drop on a
+	// window of ours, once dropped.
+	allowed, own platform.DropEffect
+	dropped      bool
 
 	// The icon: its surface, viewport (fractional scales) and buffer,
 	// the surface's logical size and the hotspot in surface coordinates.
@@ -451,13 +466,13 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 	if d.wl.Version() < 3 {
 		return fmt.Errorf("wayland: drag and drop needs wl_data_device_manager version 3, the compositor has %d: %w", d.wl.Version(), platform.ErrUnsupported)
 	}
-	ds := &dragSource{w: w, seat: s}
+	ds := &dragSource{w: w, seat: s, allowed: opts.Allowed}
 	ds.src = b.newDataSource(opts.Data.Clone())
 	ds.src.wl.SetActions(dndActions(opts.Allowed)) // before start_drag (the protocol's rule)
-	ds.src.wl.SetActionHandler(func(e protocols.WlDataSourceActionEvent) { ds.action = e.DndAction })
+	ds.src.wl.SetActionHandler(func(e protocols.WlDataSourceActionEvent) { ds.action, ds.acted = e.DndAction, true })
 	ds.src.wl.SetCancelledHandler(func(protocols.WlDataSourceCancelledEvent) { b.endDrag(ds, platform.DropNone) })
 	ds.src.wl.SetDndFinishedHandler(func(protocols.WlDataSourceDndFinishedEvent) {
-		b.endDrag(ds, dropEffects(ds.action))
+		b.endDrag(ds, ds.agreedEffect())
 	})
 	// dnd_drop_performed needs nothing: the source stays alive until
 	// dnd_finished or cancelled, which follow it.
@@ -474,14 +489,31 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 	return nil
 }
 
+// agreedEffect is the effect of a drag that a target finished. A compositor
+// that tells no action leaves it to be guessed: the one effect the app
+// allows, or copy among several, after which the app keeps what it has.
+func (ds *dragSource) agreedEffect() platform.DropEffect {
+	switch {
+	case ds.acted:
+		return dropEffects(ds.action)
+	case ds.allowed.Has(platform.DropCopy):
+		return platform.DropCopy
+	}
+	return ds.allowed & platform.DropMove
+}
+
 // endDrag ends our drag: the source and icon are destroyed, the source
-// window gets DragDoneEvent, and a pointer still taken (no leave came) is
-// given back with PointerEnter.
+// window gets DragDoneEvent, with the effect of our own window if the drop
+// was there, and a pointer still taken (no leave came) is given back with
+// PointerEnter.
 func (b *Backend) endDrag(ds *dragSource, effect platform.DropEffect) {
 	if b.drag != ds {
 		return
 	}
 	b.drag = nil
+	if ds.dropped {
+		effect = ds.own
+	}
 	if !ds.src.wl.Destroyed() {
 		ds.src.wl.Destroy()
 	}
