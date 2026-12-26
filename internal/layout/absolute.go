@@ -173,22 +173,14 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 	// A height from the content (auto) is not definite for the box's own
 	// content (percentages inside it do not resolve against it, a column
 	// wraps at its max height): the box sizes itself again in that axis.
-	// A fit-content width is definite (css-sizing-3).
-	definite := boolSize{true, known.h.ok}
-	var final size
-	if known.bothSet() {
-		final = size{known.w.v, known.h.v}
-	} else {
-		m := e.measureChildSizeBoth(p, c, known, areaOpts, avail, contentSize)
-		if !known.w.ok && maxSize.w.ok && m.w > maxSize.w.v {
-			// A word wider than the max width: the height is that of the
-			// lines at the max width.
-			m.h = e.measureChildSizeBoth(p, c, optSize{maxSize.w, known.h}, areaOpts, avail, contentSize).h
-		}
-		final = known.unwrapOr(m)
+	// A fit-content width is definite (css-sizing-3), so the height is the
+	// one of this last layout, where percentages refer to that width.
+	if !known.w.ok {
+		known.w = some(e.measureChildSize(p, c, known, areaOpts, avail, contentSize, horizontal))
 	}
-	final = final.maybeClamp(minSize, maxSize)
-	out := e.performChildLayout(p, c, contentKnown(final, definite), areaOpts, avail, contentSize)
+	known = known.maybeClamp(minSize, maxSize)
+	out := e.performChildLayout(p, c, known, areaOpts, avail, contentSize)
+	final := size{known.w.v, fclampOpt(known.h.unwrapOr(out.size.h), minSize.h, maxSize.h)}
 
 	// Auto margins share the free space only in an axis with both insets
 	// (CSS 2 10.3.7 and 10.6.4).
@@ -495,18 +487,4 @@ func crossModeFor(k Align, crossIsRTL, crossReversed bool) alignMode {
 	default: // flex-start, stretch
 		return startEnd(!crossReversed)
 	}
-}
-
-// contentKnown returns the known dimensions of the final layout of an
-// absolutely positioned box: the axes whose size did not come from the
-// content.
-func contentKnown(final size, definite boolSize) optSize {
-	var k optSize
-	if definite.w {
-		k.w = some(final.w)
-	}
-	if definite.h {
-		k.h = some(final.h)
-	}
-	return k
 }

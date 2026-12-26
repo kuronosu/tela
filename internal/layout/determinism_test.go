@@ -125,7 +125,12 @@ import (
 //
 // Recorded again for the block text fields, which no longer fill their block:
 // only their new case (block_field_width).
-const wantLayoutDigest uint64 = 0x4f322820b106fd02
+//
+// Recorded again for the absolute boxes sized by their content, whose height is
+// that of the content at their width: their new case (absolute_percent_content)
+// and 8 of the 200 random trees; every Taffy fixture and earlier case hashes as
+// before.
+const wantLayoutDigest uint64 = 0x6bd113f0562f3f42
 
 // layoutDigest hashes the layouts of the Taffy
 // fixtures, Tela's cases and random trees with fractional sizes.
