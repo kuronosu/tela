@@ -88,6 +88,7 @@ import (
 // (semantics.go: ClickNode, FocusNode, FillNode for set value, SetNumberNode,
 // IncrementNode, DecrementNode, ExpandNode, CollapseNode,
 // ScrollNodeIntoView, ScrollNodeBy, SetTextSelectionNode, ShowMenuNode;
+// accesstext.go: selectAccessRange for the text outside fields;
 // accessedit.go: EditTextNode for the clipboard, SelectNode for a list),
 // then the updates are applied as after a discrete event (input); the
 // outcome reaches the bridge as the next update. An action on a node that
@@ -992,6 +993,9 @@ func (t *Tree) accessAction(e platform.AccessActionEvent) error {
 	case platform.AccessActionScrollBy:
 		return t.ScrollNodeBy(id, e.DX, e.DY)
 	case platform.AccessActionSetSelection:
+		if t.root != nil && t.liveElement(id) == t.root {
+			return t.selectAccessRange(e.Range)
+		}
 		return t.SetTextSelectionNode(id, e.Selection.Anchor, e.Selection.Focus)
 	case platform.AccessActionShowMenu:
 		return t.ShowMenuNode(id)

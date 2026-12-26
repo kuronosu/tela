@@ -1206,6 +1206,22 @@ func (v *axTree) textSelection(n *platform.AccessNode) (loc, length int, ok bool
 	return loc, length, true
 }
 
+// selectText returns the action that selects length UTF-16 units of n's text
+// from loc: in a field, or in the text outside fields with the root's action.
+func (v *axTree) selectText(n *platform.AccessNode, loc, length int) platform.AccessActionEvent {
+	s, _ := axText(n)
+	from, to := u16ToCP(s, loc), u16ToCP(s, loc+length)
+	e := platform.AccessActionEvent{Node: n.ID, Action: platform.AccessActionSetSelection}
+	if n.Kind != platform.AccessText {
+		e.Selection = platform.AccessSelection{Anchor: from, Focus: to}
+		return e
+	}
+	e.Node = v.tree.Root()
+	e.Range = platform.AccessTextRange{Anchor: platform.AccessTextPosition{Node: n.ID, Offset: from},
+		Focus: platform.AccessTextPosition{Node: n.ID, Offset: to}}
+	return e
+}
+
 // u16Range returns the UTF-16 range of the code points from start to end of
 // s.
 func u16Range(s string, start, end int) (loc, n int) {
@@ -1454,6 +1470,10 @@ func axAllows(v *axTree, n *platform.AccessNode, sel string) (allowed, known boo
 	case axSelSetValue:
 		return takesValue(n), true
 	case axSelSetSelectedRange:
+		if n.Kind == platform.AccessText {
+			root, ok := v.tree.Node(v.tree.Root())
+			return ok && root.Actions.Has(platform.AccessActionSetSelection), true
+		}
 		return isText && has(platform.AccessActionSetSelection), true
 	case axSelSetExpanded, axSelSetDisclosed:
 		if sel == axSelSetDisclosed && !v.outlineRow(n) {

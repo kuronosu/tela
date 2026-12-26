@@ -418,12 +418,14 @@ func (c *call) ints(n int) ([]int, error) {
 
 // --- actions ---
 
-// request posts an AT's request on the call's node to the UI thread.
+// request posts an AT's request on the call's node, or e's, to the UI thread.
 func (c *call) request(e platform.AccessActionEvent) bool {
 	if c.v == nil || c.v.n.ID == 0 {
 		return false
 	}
-	e.Node = c.v.n.ID
+	if e.Node == 0 {
+		e.Node = c.v.n.ID
+	}
 	if platform.CheckAccessActionEvent(e) != "" {
 		return false
 	}
@@ -922,6 +924,9 @@ func (c *call) text(name string) ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if !textField(c.v.n) {
+			return []any{false}, nil // no caret
+		}
 		o = min(max(o, 0), n)
 		return []any{c.setSelection(o, o)}, nil
 	case "GetNSelections":
@@ -958,8 +963,11 @@ func (c *call) text(name string) ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if i != 0 || !c.v.n.HasSelection {
-			return []any{false}, nil // a static text has no action for it
+		if s, e, ok := c.textSelection(); i != 0 || !ok || s == e && !c.v.n.HasSelection {
+			return []any{false}, nil
+		}
+		if !c.v.n.HasSelection {
+			return []any{c.selectStatic(platform.AccessTextRange{})}, nil
 		}
 		f := clampOffset(c.v.n.Selection.Focus, n)
 		return []any{c.setSelection(f, f)}, nil
@@ -1024,12 +1032,25 @@ func (c *call) textSelection() (start, end int, ok bool) {
 	return c.s.view.selectedRange(c.v)
 }
 
+// setSelection selects between two offsets of the text: in a field, or in the
+// text of the app, which has one selection in all of the window.
 func (c *call) setSelection(anchor, focus int) bool {
+	if !textField(c.v.n) {
+		r, ok := c.s.view.textRange(c.v, anchor, focus)
+		return ok && c.selectStatic(r)
+	}
 	if !c.v.n.Actions.Has(platform.AccessActionSetSelection) {
 		return false
 	}
 	return c.request(platform.AccessActionEvent{Action: platform.AccessActionSetSelection,
 		Selection: platform.AccessSelection{Anchor: anchor, Focus: focus}})
+}
+
+// selectStatic makes r the selection of the text outside fields.
+func (c *call) selectStatic(r platform.AccessTextRange) bool {
+	root := c.s.root()
+	return root != nil && root.n.Actions.Has(platform.AccessActionSetSelection) &&
+		c.request(platform.AccessActionEvent{Node: root.n.ID, Action: platform.AccessActionSetSelection, Range: r})
 }
 
 // --- org.a11y.atspi.EditableText ---

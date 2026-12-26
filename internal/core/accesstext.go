@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"image/color"
 	"math"
 	"slices"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/semantics"
 	"github.com/kuronosu/tela/internal/style"
 	"github.com/kuronosu/tela/internal/text"
 )
@@ -194,6 +196,52 @@ func (t *Tree) accessSelection() platform.AccessTextRange {
 		return platform.AccessTextRange{}
 	}
 	return r
+}
+
+// selectAccessRange selects the text outside fields from r.Anchor to r.Focus,
+// as a drag of the pointer would, or nothing when r is zero. An end that is not
+// in text that can be selected (selectableBox: user-select none, inert), or in
+// the selection root of the other (a dialog and the content under it), is an
+// error and changes nothing.
+func (t *Tree) selectAccessRange(r platform.AccessTextRange) error {
+	if r == (platform.AccessTextRange{}) {
+		t.clearSel()
+		return nil
+	}
+	a, err := t.accessSelPos(r.Anchor)
+	if err != nil {
+		return err
+	}
+	f, err := t.accessSelPos(r.Focus)
+	if err != nil {
+		return err
+	}
+	root := t.selRoot(a.bx)
+	if root == nil || t.selRoot(f.bx) != root {
+		return fmt.Errorf("%w: a selection from text %d to %d, in another layer", ErrNoAction, r.Anchor.Node, r.Focus.Node)
+	}
+	if t.cmpPos(a, f) <= 0 {
+		a, f = t.expandAll(a, f)
+	} else {
+		f, a = t.expandAll(f, a)
+	}
+	t.tsel.unit = selChar
+	t.setSel(root, a, f)
+	t.putPrimary()
+	return nil
+}
+
+// accessSelPos is the reverse of accessPosition.
+func (t *Tree) accessSelPos(p platform.AccessTextPosition) (selPos, error) {
+	el := t.liveElement(semantics.NodeID(p.Node))
+	if el == nil {
+		return selPos{}, fmt.Errorf("%w: text %d", ErrNodeGone, p.Node)
+	}
+	bx := el.paraBox
+	if el.kind != elemText || !t.semLaidOut(bx) || !selectableBox(bx) || int(el.paraOff)+len(el.text) > len(bx.para.lay.Text()) {
+		return selPos{}, fmt.Errorf("%w: the text of node %d cannot be selected", ErrNoAction, p.Node)
+	}
+	return clampPos(selPos{bx, text.Cursor{Offset: int(el.paraOff) + byteOffset(el.text, p.Offset)}}), nil
 }
 
 // accessPosition returns the text node and the code point of p, zero when

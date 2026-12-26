@@ -371,6 +371,46 @@ func TestUIATextRebase(t *testing.T) {
 	}
 }
 
+// TestUIASelectRange: a range of a document selects in the field it is in, or
+// the text outside fields with the root's action.
+func TestUIASelectRange(t *testing.T) {
+	u := docTree()
+	at := func(id platform.AccessID, off int) platform.AccessTextPosition {
+		return platform.AccessTextPosition{Node: id, Offset: off}
+	}
+	for _, can := range []bool{true, false} {
+		if can {
+			u.Nodes[0].Actions = platform.AccessActionsOf(platform.AccessActionSetSelection)
+		} else {
+			u.Nodes[0].Actions = 0
+		}
+		s := newUIASnapshot(applyTree(t, nil, u))
+		doc := viewOf(t, s, 2)
+		for _, c := range []struct {
+			r    uiaTextRange
+			want platform.AccessTextRange
+		}{
+			{uiaTextRange{6, 11}, platform.AccessTextRange{Anchor: at(4, 6), Focus: at(6, 2)}},  // "world"
+			{uiaTextRange{0, 9}, platform.AccessTextRange{Anchor: at(4, 0), Focus: at(4, 9)}},   // a whole text
+			{uiaTextRange{9, 25}, platform.AccessTextRange{Anchor: at(6, 0), Focus: at(9, 1)}},  // into the button
+			{uiaTextRange{20, 24}, platform.AccessTextRange{Anchor: at(7, 1), Focus: at(7, 4)}}, // with the break
+			{uiaTextRange{12, 12}, platform.AccessTextRange{Anchor: at(6, 3), Focus: at(6, 3)}}, // a caret
+		} {
+			want := platform.AccessActionEvent{Node: 1, Action: platform.AccessActionSetSelection, Range: c.want}
+			if e, ok := s.selectRange(doc, c.r); ok != can || ok && e != want {
+				t.Errorf("%v: %+v, %v; want %+v, %v", c.r, e, ok, want, can)
+			}
+		}
+		if e, ok := s.selectRange(doc, uiaTextRange{30, 31}); !ok ||
+			e != (platform.AccessActionEvent{Node: 10, Action: platform.AccessActionSetSelection, Selection: platform.AccessSelection{Anchor: 1, Focus: 2}}) {
+			t.Errorf("in the field: %+v, %v", e, ok)
+		}
+		if e, ok := s.selectRange(doc, uiaTextRange{20, 31}); ok {
+			t.Errorf("from a text into the field: %+v", e)
+		}
+	}
+}
+
 // lazyText is a layout that must not be computed.
 type lazyText struct{ t *testing.T }
 

@@ -66,7 +66,7 @@
 //     steps.
 //   - Text: text fields (their value, the caret and selection from the
 //     field), texts and the elements that fold their text (view.go), with
-//     what is selected of them, which an AT can read but not set;
+//     what is selected of them, which an AT sets with the root's action;
 //     granularities in text.go; visual lines, extents, the offset at a
 //     point and the runs of attributes in textlayout.go, from the layouts
 //     and styles of the tree. Without a layout, a line is a paragraph and

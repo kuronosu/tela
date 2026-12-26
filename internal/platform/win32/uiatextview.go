@@ -630,6 +630,34 @@ func (t *uiaUnitText) findAttribute(id int32, want uiaVal, r uiaTextRange, backw
 
 // --- selection and elements ---
 
+// selectRange returns the action that selects r of t: in the field that holds
+// all of it, or from a text to another. ok is false where there is none, as for
+// a range from a text into a field.
+func (s *uiaSnapshot) selectRange(t *uiaUnitText, r uiaTextRange) (e platform.AccessActionEvent, ok bool) {
+	i := t.pieceAt(r.start, false)
+	if i < 0 {
+		return e, false
+	}
+	p, q := &t.pieces[i], &t.pieces[i]
+	n := p.node
+	if n.Kind == platform.AccessText {
+		n, _ = s.tree.Node(s.tree.Root())
+		q = &t.pieces[max(t.pieceAt(r.end, true), i)]
+	}
+	e = platform.AccessActionEvent{Node: n.ID, Action: platform.AccessActionSetSelection}
+	switch from, to := t.cpIn(p, r.start), t.cpIn(q, r.end); {
+	case !n.Actions.Has(e.Action):
+		return e, false
+	case n != p.node:
+		e.Range = platform.AccessTextRange{Anchor: platform.AccessTextPosition{Node: p.node.ID, Offset: from},
+			Focus: platform.AccessTextPosition{Node: q.node.ID, Offset: to}}
+		return e, q.node.Kind == platform.AccessText
+	default:
+		e.Selection = platform.AccessSelection{Anchor: from, Focus: to}
+		return e, r.start >= p.start && r.end <= p.end
+	}
+}
+
 // selection returns the selection of the element with the text t: a
 // field's, or the part of the static text selected that is in t, or in a
 // document that of the field with the focus. ok is false without one.

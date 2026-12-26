@@ -516,7 +516,14 @@ func TestUIATextThroughVtables(t *testing.T) {
 		t.Errorf("rectangles %v", got)
 	}
 	if hr := uiaCall(*sel, 16); hr != uiaEInvalidOperation {
-		t.Errorf("Select on static text = %#x", hr)
+		t.Errorf("Select on static text, without the root's action = %#x", hr)
+	}
+	root := u.Nodes[0]
+	root.Actions = platform.AccessActionsOf(platform.AccessActionSetSelection)
+	b.apply(&platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{root}, Selection: u.Selection})
+	hr := uiaCall(*sel, 16)
+	if acts := b.takeActions(); hr != sOK || !slices.Equal(acts, []platform.AccessActionEvent{{Node: 1, Action: platform.AccessActionSetSelection, Range: u.Selection}}) {
+		t.Errorf("Select on static text = %#x with %+v", hr, acts)
 	}
 	// Lines, as they wrap.
 	moved := new(int32)

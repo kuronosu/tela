@@ -302,7 +302,8 @@ func TestBridgeLocale(t *testing.T) {
 }
 
 // TestBridgeStaticSelection: each text says what of it is selected, changes
-// reach the texts whose part changed alone, and an AT cannot set it.
+// reach the texts whose part changed alone, and an AT sets it with the root's
+// action.
 func TestBridgeStaticSelection(t *testing.T) {
 	h, w, a := showText(t)
 	a.drain()
@@ -364,17 +365,35 @@ func TestBridgeStaticSelection(t *testing.T) {
 	}
 	check("an edit before it", 2, 18, 23)
 
-	for _, m := range []struct {
-		name string
-		args []any
-	}{{"AddSelection", []any{int32(0), int32(2)}}, {"SetSelection", []any{int32(0), int32(0), int32(2)}},
-		{"RemoveSelection", []any{int32(0)}}, {"SetCaretOffset", []any{int32(1)}}} {
-		ok := true
-		a.must(p, ifaceText+"."+m.name, m.args, &ok)
-		if ok {
-			t.Errorf("%s on a static text answered true", m.name)
+	ask := func(path dbus.ObjectPath, want bool, name string, args ...any) {
+		t.Helper()
+		ok := !want
+		a.must(path, ifaceText+"."+name, args, &ok)
+		if ok != want {
+			t.Errorf("%s%v on a static text answered %v", name, args, ok)
 		}
 	}
+	ask(p, false, "SetSelection", int32(0), int32(0), int32(2)) // the root has no action for it
+	root := textTree().Nodes[0]
+	root.Actions = platform.AccessActionsOf(platform.AccessActionCopy, platform.AccessActionSetSelection)
+	selected(platform.AccessTextRange{Anchor: at(8, 5), Focus: at(6, 1)}, root)
+	h.b.Dispatch()
+	h.events = nil // the title's
+	sets := func(anchor, focus platform.AccessTextPosition) {
+		t.Helper()
+		h.expect(platform.AccessActionEvent{Node: 1, Action: platform.AccessActionSetSelection, Range: platform.AccessTextRange{Anchor: anchor, Focus: focus}})
+	}
+	ask(p, true, "SetSelection", int32(0), int32(8), int32(17)) // "brown fox", a text of its own
+	sets(at(5, 0), at(5, 9))
+	ask(p, true, "AddSelection", int32(20), int32(3))
+	sets(at(6, 3), at(3, 3))
+	ask(p, true, "SetSelection", int32(0), int32(-2), int32(90))
+	sets(at(3, 0), at(6, 6))
+	ask(p, false, "SetSelection", int32(1), int32(0), int32(2))
+	ask(p, false, "SetCaretOffset", int32(1))
+	ask(p, true, "RemoveSelection", int32(0))
+	sets(platform.AccessTextPosition{}, platform.AccessTextPosition{})
+	ask(pathOf(w, 10), false, "RemoveSelection", int32(0)) // nothing of it is selected
 	if got := selected(platform.AccessTextRange{}); !slices.Equal(got, []dbus.ObjectPath{p, p2}) {
 		t.Errorf("cleared: events of %v", got)
 	}

@@ -622,7 +622,7 @@
 //     Attributed strings have the font, the colors, underline,
 //     strikethrough and the language: the font's name is its family, as the
 //     tree has no PostScript name. A text in the selection of the static
-//     text answers its part of it.
+//     text answers its part of it, and setting it selects in that text.
 //   - Actions, queued as AccessActionEvents: press (default action),
 //     increment, decrement, show menu, setting the focus, a text field's
 //     value and selection, the number of a slider, spinbutton or splitter

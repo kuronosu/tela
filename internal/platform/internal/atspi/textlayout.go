@@ -416,6 +416,35 @@ func (v *view) selectedRanges() func(platform.AccessID) (start, end int, ok bool
 	}
 }
 
+// textRange returns the range of texts from character anchor to character focus
+// of the text of x, either first; ok is false where it has no text.
+func (v *view) textRange(x *vnode, anchor, focus int) (r platform.AccessTextRange, ok bool) {
+	ps := v.pieces(x)
+	if len(ps) == 0 {
+		return r, false
+	}
+	// Where two texts meet, the first character is of the one that starts
+	// there, the last of the one that ends.
+	first, last := ps[0], ps[len(ps)-1]
+	from, to := min(anchor, focus), max(anchor, focus)
+	for _, p := range ps {
+		if p.start <= from {
+			first = p
+		}
+		if p.start < to {
+			last = p
+		}
+	}
+	at := func(p piece, o int) platform.AccessTextPosition {
+		return platform.AccessTextPosition{Node: p.n.ID, Offset: min(max(o-p.start, 0), p.count)}
+	}
+	r = platform.AccessTextRange{Anchor: at(first, from), Focus: at(last, to)}
+	if anchor > focus {
+		r.Anchor, r.Focus = r.Focus, r.Anchor
+	}
+	return r, true
+}
+
 // eachTextBetween calls f with the text nodes of the tree from node a to
 // node b, both included, in tree order; a and b in either order. It calls it
 // with none when one is not in the tree.
