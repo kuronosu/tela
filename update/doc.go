@@ -47,7 +47,8 @@
 //
 // # Delta updates
 //
-// The manifest format has room for patches from older versions of each
-// artifact ([Patch]). Tela downloads full artifacts only, and ignores
-// patches.
+// tela update manifest -patches 3 makes, for each file of the release, patches
+// from the last three versions ([Patch]). [Update.Download] fetches one instead
+// of the whole file when there is one for the installed version, and checks the
+// SHA-256 of what it makes as that of a download.
 package update
