@@ -164,3 +164,19 @@ func TestBoundaryBaselineChanges(t *testing.T) {
 		})
 	}
 }
+
+// TestGridPercentRowRechecked changes the items of a grid that is measured
+// in several sizes: its 50% row is that of each when they are measured again.
+func TestGridPercentRowRechecked(t *testing.T) {
+	var set Setter[int]
+	tr := newTestTree(t, 300, 200, Component(func() Node {
+		n, s := UseState(0)
+		set = s
+		return div(Class("grid"), div(Class("grid grid-rows-[50%_auto] aspect-video max-h-12"),
+			div(Class([]string{"", "border"}[n])), span(p(Class([]string{"", "aspect-video"}[n]))),
+			p(Class("aspect-square"), div(Class([]string{"", "aspect-square mb-2"}[n])))))
+	}), nil)
+	tr.Frame()
+	set.Set(1)
+	tr.Frame()
+}

@@ -590,10 +590,10 @@ func (ts *trackSizer) size(r *trackResult, sameAreas bool) bool {
 	keyed := r.ok && sameAreas && (!r.ran || ts.set.version == r.version)
 	if keyed {
 		setAlignAdj(ts.other, r.adj)
+		for i := range ts.tracks {
+			ts.tracks[i].base = r.base[i] // recheck reads the fixed ones
+		}
 		if !r.ran || !ts.recheck() {
-			for i := range ts.tracks {
-				ts.tracks[i].base = r.base[i]
-			}
 			return true
 		}
 	}
