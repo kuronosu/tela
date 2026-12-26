@@ -94,9 +94,11 @@ type Backend struct {
 	randr randrState
 
 	// UI-thread state.
-	scale    float64
-	windows  map[xproto.Window]*Window
-	cursors  map[platform.Cursor]xproto.Cursor
+	scale   float64
+	windows map[xproto.Window]*Window
+	cursors map[platform.Cursor]xproto.Cursor
+	// theme is the user's cursors (cursor.go).
+	theme    cursorTheme
 	cursorFt xproto.Font // core "cursor" font; 0 if unavailable
 	fontOK   bool        // cursorFt was opened successfully
 	timer    *time.Timer
@@ -240,10 +242,11 @@ func newBackend(conn *xgb.Conn) (*Backend, error) {
 	b.readSupported()
 	b.maxRequest = maxRequestBytes(conn, setup)
 	b.bigRequests = b.maxRequest > int(setup.MaximumRequestLength)*4
-	b.scale = b.readScale()
+	db := b.readResources()
+	b.scale, b.theme.resources = scaleFromResources(db), cursorFromResources(db)
 
 	// PropertyChange on the root window reports RESOURCE_MANAGER changes
-	// (Xft.dpi) and _NET_SUPPORTED (a new window manager). Other root
+	// (Xft.dpi, Xcursor) and _NET_SUPPORTED (a new window manager). Other root
 	// properties change too (_NET_ACTIVE_WINDOW on every focus change)
 	// and are filtered in translate.
 	xproto.ChangeWindowAttributes(conn, b.root, xproto.CwEventMask, []uint32{xproto.EventMaskPropertyChange})
@@ -362,8 +365,8 @@ func (b *Backend) signal() {
 // Settings returns the system settings from the XDG desktop portal (read
 // on the first call, or before it by auto.Prefetch; changes arrive as
 // SettingsEvents), shared with Wayland in
-// internal/platform/internal/freedesktop. Zero without a portal (XSETTINGS
-// is not read), but for the pointers, which are the server's devices.
+// internal/platform/internal/freedesktop. Zero without a portal (of XSETTINGS
+// only the cursors are read), but for the pointers, which are the server's devices.
 func (b *Backend) Settings() platform.SystemSettings {
 	b.Desktop()
 	b.desktop.SetPointers(b.pointers)
@@ -538,21 +541,23 @@ func (b *Backend) enqueue(w *Window, e platform.Event) {
 // one ConfigureEvent with the latest values, and none if nothing changed.
 func (b *Backend) queueConfigure(w *Window) { b.loop.Reconfigure(w, w.osMetrics()) }
 
-// readScale returns Xft.dpi / 96 from the root window's RESOURCE_MANAGER,
-// or 1 if it is unset or unusable.
-func (b *Backend) readScale() float64 {
+// readResources returns the root window's RESOURCE_MANAGER, "" if it is unset.
+func (b *Backend) readResources() string {
 	r, err := xproto.GetProperty(b.conn, false, b.root, xproto.AtomResourceManager, xproto.AtomString, 0, 1<<16).Reply()
 	if err != nil || r == nil || r.Format != 8 {
-		return 1
+		return ""
 	}
-	return scaleFromResources(string(r.Value))
+	return string(r.Value)
 }
 
-// updateScale re-reads Xft.dpi after RESOURCE_MANAGER changed, and
+// updateResources re-reads the resources after RESOURCE_MANAGER changed, and
 // reconfigures every window if the scale changed. The physical size of the
 // windows is kept; their logical size changes.
-func (b *Backend) updateScale() {
-	s := b.readScale()
+func (b *Backend) updateResources() {
+	db := b.readResources()
+	defer b.updateCursors()
+	b.theme.resources = cursorFromResources(db)
+	s := scaleFromResources(db)
 	if s == b.scale {
 		return
 	}

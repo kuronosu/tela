@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"image"
 	"math"
-	"os"
 	"slices"
-	"strconv"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -31,12 +29,6 @@ import (
 //     not use one either, gdk_wayland_device_update_surface_cursor).
 //   - The scale is the cursor surface's own, not the window's, which may be on
 //     two outputs.
-
-const (
-	maxCursorSize = 256
-	// minCursorDelay bounds how often an animated cursor wakes the loop.
-	minCursorDelay = 10 * time.Millisecond
-)
 
 // cursorKey is what a loaded cursor depends on.
 type cursorKey struct {
@@ -199,19 +191,7 @@ func (b *Backend) cursorTheme() (theme string, size int) {
 	if b.desktop != nil {
 		theme, size = b.desktop.CursorTheme()
 	}
-	if t := os.Getenv("XCURSOR_THEME"); t != "" {
-		theme = t
-	}
-	if n, err := strconv.Atoi(os.Getenv("XCURSOR_SIZE")); err == nil && n > 0 {
-		size = n
-	}
-	if theme == "" {
-		theme = xcursor.DefaultTheme
-	}
-	if size <= 0 {
-		size = xcursor.DefaultSize
-	}
-	return theme, min(size, maxCursorSize)
+	return xcursor.User(theme, size)
 }
 
 // themeCursor returns c at the scale, or the default cursor if the theme does
@@ -238,9 +218,6 @@ func (b *Backend) themeCursor(c platform.Cursor, scale int) themeCursor {
 
 // newThemeCursor puts the images in buffers of one pool.
 func (b *Backend) newThemeCursor(images []xcursor.Image, size, scale int) (themeCursor, error) {
-	if !slices.ContainsFunc(images, func(img xcursor.Image) bool { return img.Delay > 0 }) {
-		images = images[:1]
-	}
 	var data []byte
 	offsets := make([]int, len(images))
 	tc := make(themeCursor, len(images))
@@ -286,7 +263,7 @@ func placeCursor(img xcursor.Image, size, scale int) cursorFrame {
 		size:  image.Pt(up(img.Width), up(img.Height)),
 		scale: int32(n),
 		hot:   image.Pt(img.HotX/n, img.HotY/n),
-		delay: max(img.Delay, minCursorDelay),
+		delay: img.Delay,
 	}
 }
 
