@@ -252,6 +252,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - A box that is left 0 pixels wide no longer keeps the background of the `Span` that was in it.
 - A frame that scrolls and clips something, or scrolls a layer with a field that stays in place, draws all that changed.
 - What changes behind an opaque panel on a `backdrop-blur-*` overlay changes in the blur around the panel.
+- An element that goes in or out of a group (the one of a `z-*`, an `opacity-*` or a filter), and one with a `backdrop-*` in a blurred element or in one that is clipped, is drawn whole after a change: a part of it could stay as it was.
 - `divide-*` draws no line after text that is beside elements, only after elements, as in Tailwind.
 - An `absolute` element without insets follows a change of its display between block and inline, and is no longer placed at a later text when a `Span` without content is before it.
 - `ElementRef.Bounds` of an element that was shown and is hidden is zero, as it says.
@@ -289,13 +290,13 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - An `Img` of an SVG with only a `viewBox` in a `Row` or a box that fits its content has the size of a browser's: with `min-w-0` it leaves the others their room and shrinks from the width there is, its padding keeps its proportions, and it adds no width of its own to the box around it.
 - A `relative` or `sticky` `Span` is drawn, and takes the pointer, over the blocks after its paragraph and among the other positioned boxes by its `z-index`, as in Chromium: it was under any later box. It is so in print and PDF too, except in an `absolute` box. Its `top-1/2` and other vertical insets in percent work inside a box with a height.
 - The `opacity`, the filters, the backdrop filters and the `mix-blend-*` of a `Span`, or of another inline element, are drawn, over all its lines and with what is in it, and `transition-opacity` and `animate-pulse` work on it: they did nothing.
-- An `absolute` element in a button, or in an `inline-block`, of a `relative` `Span` is placed in the span, as in a browser: it was placed in the positioned box around the paragraph. A paragraph that clips what overflows it clips such elements too.
+- An `absolute` element in a button, or in an `inline-block`, of a `relative` `Span` is placed in the span, as in a browser: it was placed in the positioned box around the paragraph. A paragraph that clips what overflows it clips such elements too. An `absolute` element in a `Span` follows a change of the span's padding.
 - Text with an `inline-block`, a button, a field or an image whose padding, margin or width is in percent has the height of its lines: they were counted as if the text were only as wide as its content, so what comes after covered it (`py-[10%]`) or an empty line was left (`mr-[10%]`).
 - An item of a `Row` with horizontal padding in percent has room for it: its text was wrapped into the width without the padding.
 - An `inline-block` in the text of a box with a height takes its percentage height (`h-1/2`), and an `absolute` element after a last line break in text is under the last line, not at its end.
 - A `Span`, or another inline element, whose content starts to hold a block shows it, and goes back to its line of text when it holds none. The block did not appear, and later the element stayed on a line of its own, until something else built its parent again.
 - A box with text, buttons and blocks that becomes a `flex` or `grid` container takes the buttons as items only: its text kept them too, so they were drawn twice.
-- Text beside an `inline-block` moves when only the baseline of what is in it changes. One whose text is all in a flex or grid box sits on its baseline.
+- Text beside an `inline-block` moves when only the baseline of what is in it changes, also inside a box of a fixed size that clips, and a paragraph has its height when its text and that of the boxes on its lines change at once. One whose text is all in a flex or grid box sits on its baseline.
 - A `Span` that takes a shadow, an outline or a `relative` offset while its line is out of view is drawn where those reach into view.
 - A negative `outline-offset` past half of its box leaves a small outline in the middle, as in a browser, in place of one that grows out of the box.
 - A menu, or any floating element, limited to the room there is ends at the window's edge at a scale such as 150%: it could end a pixel past it.
