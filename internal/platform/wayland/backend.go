@@ -5,6 +5,7 @@ package wayland
 import (
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -107,6 +108,10 @@ type Backend struct {
 
 	seats   []*seat
 	outputs []*output
+
+	// hyprland: the compositor has protocols of its own that only Hyprland
+	// has (see toplevelStates.untold).
+	hyprland bool
 
 	// loop holds the open windows (creation order), the event queue, the
 	// wake/quit flags and the frame pacing state shared with the other
@@ -253,6 +258,7 @@ func chooseFormat(formats map[protocols.WlShmFormat]bool) protocols.WlShmFormat 
 }
 
 func (b *Backend) onGlobal(e protocols.WlRegistryGlobalEvent) {
+	b.hyprland = b.hyprland || strings.HasPrefix(e.Interface, "hyprland_")
 	switch e.Interface {
 	case protocols.WlCompositorInterfaceName:
 		if b.compositor == nil {

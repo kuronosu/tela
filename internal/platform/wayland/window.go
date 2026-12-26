@@ -167,7 +167,7 @@ func (b *Backend) NewWindow(opts platform.WindowOptions) (platform.Window, error
 	}
 	w.ctl.parent = parent
 	w.ctl.hidden = opts.Hidden
-	w.ctl.wantMax, w.ctl.wantFull = opts.Maximized, opts.Fullscreen
+	w.ctl.wantMax, w.ctl.wantFull, w.ctl.maxFrom = opts.Maximized, opts.Fullscreen, size
 	w.scale = 1
 	if b.canScale() {
 		w.scale = float64(b.maxOutputScale())
@@ -231,6 +231,9 @@ func (w *Window) createRole() {
 	w.toplevel.SetConfigureHandler(func(e protocols.XdgToplevelConfigureEvent) {
 		w.pendingW, w.pendingH = e.Width, e.Height
 		w.pendingStates = decodeStates(e.States)
+		if b.hyprland {
+			w.pendingStates = w.pendingStates.untold(w.maximizedByAsking(image.Pt(int(e.Width), int(e.Height))))
+		}
 	})
 	w.toplevel.SetCloseHandler(func(protocols.XdgToplevelCloseEvent) {
 		// A close before the first configure would be the window's first

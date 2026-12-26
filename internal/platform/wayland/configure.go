@@ -14,6 +14,9 @@ import (
 // toplevelStates is the decoded state array of xdg_toplevel.configure.
 type toplevelStates struct {
 	maximized, fullscreen, resizing, activated, suspended bool
+	// imposed: the window is said to be maximized and tiled on every side by
+	// a compositor that says so of all, floating ones too (untold).
+	imposed bool
 	// tiled holds the edges the window is tiled against (tiled_left,
 	// tiled_right, tiled_top, tiled_bottom), as the bits of the matching
 	// resize edges: GTK neither resizes from nor shadows a tiled edge.
@@ -47,11 +50,24 @@ func decodeStates(raw []byte) toplevelStates {
 	return s
 }
 
+// untold is what Hyprland's states tell: it calls every window maximized and
+// tiled on its four edges, whatever it is, for apps to draw no frame. An app
+// that believed it would have no resize edges, show the button that restores
+// and open maximized the next time. The size is the compositor's; maximized
+// is what the window makes out by itself (Window.maximizedByAsking).
+func (s toplevelStates) untold(maximized bool) toplevelStates {
+	s.imposed = s.maximized || s.tiled != 0
+	s.maximized, s.tiled = maximized && !s.resizing, 0
+	return s
+}
+
 // constrained reports whether the compositor dictates the size: maximized
 // and fullscreen sizes must be obeyed (xdg_toplevel raises
 // invalid_surface_state for a larger maximized buffer) and tiled windows
 // are expected to fill their tile. Otherwise the size is a suggestion.
-func (s toplevelStates) constrained() bool { return s.maximized || s.fullscreen || s.tiled != 0 }
+func (s toplevelStates) constrained() bool {
+	return s.maximized || s.fullscreen || s.tiled != 0 || s.imposed
+}
 
 // sizeChoice is the size bookkeeping of a toplevel, in logical pixels.
 type sizeChoice struct {

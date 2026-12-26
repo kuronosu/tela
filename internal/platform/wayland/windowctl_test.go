@@ -247,6 +247,60 @@ func TestWindowStateRequests(t *testing.T) {
 	h.fc.until("xdg_toplevel.set_maximized")
 }
 
+// Hyprland says that every window is maximized and tiled on its four edges.
+// It is neither for the app, which keeps its resize edges and takes the size.
+func TestHyprlandStates(t *testing.T) {
+	all := []protocols.XdgToplevelState{protocols.XdgToplevelStateTiledLeft, protocols.XdgToplevelStateTiledRight, protocols.XdgToplevelStateTiledTop,
+		protocols.XdgToplevelStateTiledBottom, protocols.XdgToplevelStateMaximized, protocols.XdgToplevelStateActivated}
+	for _, hyprland := range []bool{false, true} {
+		globals := standardGlobals(1)
+		if hyprland {
+			globals = append(globals, fakeGlobal{iface: "hyprland_global_shortcuts_manager_v1", version: 1})
+		}
+		h := newHarness(t, globals)
+		presentFrames(h)
+		w, _ := openCtl(t, h, platform.WindowOptions{Frameless: true, Size: platform.Size{W: 400, H: 300}}, 500, 200, 1, all...)
+		if ce := expect[platform.ConfigureEvent](h); ce.Size != (platform.Size{W: 500, H: 200}) {
+			t.Errorf("hyprland %v: ConfigureEvent = %v, want the compositor's size", hyprland, ce.Metrics)
+		}
+		expectState(t, h, platform.WindowState{Maximized: !hyprland, ClientSideDecorations: true})
+		expect[platform.FocusEvent](h)
+		expect[platform.FrameEvent](h)
+		h.fc.until("wl_surface.commit")
+		h.ui(func() {
+			if got := w.resizeEdgeAt(platform.Point{X: 499, Y: 100}); (got == platform.EdgeRight) != hyprland {
+				t.Errorf("hyprland %v: the edge at the right = %v", hyprland, got)
+			}
+		})
+		if !hyprland {
+			continue
+		}
+
+		// A request is granted with another size, and undone with the old one.
+		maximized := func(asked string, width, height int32, want bool) {
+			t.Helper()
+			if asked != "" {
+				h.ui(func() { w.SetMaximized(asked == "set_maximized") })
+				h.fc.until("xdg_toplevel." + asked)
+			}
+			h.configure(width, height, 2, all...)
+			h.fc.until("xdg_surface.ack_configure")
+			h.ui(func() {
+				if got := w.State().Maximized; got != want {
+					t.Errorf("%dx%d after %q: maximized = %v", width, height, asked, got)
+				}
+			})
+		}
+		maximized("set_maximized", 500, 200, false) // refused
+		maximized("", 510, 200, false)
+		maximized("set_maximized", 1590, 860, true)
+		maximized("", 1590, 860, true)
+		maximized("unset_maximized", 510, 200, false)
+		maximized("set_maximized", 1590, 860, true)
+		maximized("", 510, 200, false) // the user restored it
+	}
+}
+
 func TestDecorationModes(t *testing.T) {
 	h := newHarness(t, standardGlobals(1))
 	presentFrames(h)

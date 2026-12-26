@@ -33,6 +33,8 @@ type windowCtl struct {
 	// (whichever came last); they are asked again when the window is
 	// shown after being hidden.
 	wantMax, wantFull bool
+	// maxFrom is the size the window had when it asked to be maximized.
+	maxFrom image.Point
 
 	// Visibility. hidden is the app's choice (SetVisible,
 	// WindowOptions.Hidden). unmapped: the mapped window was hidden, so a
@@ -321,6 +323,9 @@ func (w *Window) SetMaximized(maximized bool) {
 		return
 	}
 	w.ctl.wantMax = maximized
+	if maximized {
+		w.ctl.maxFrom = w.surfaceSize
+	}
 	if w.ctl.unmapped {
 		return // sendToplevelState asks at the next show
 	}
@@ -329,6 +334,14 @@ func (w *Window) SetMaximized(maximized bool) {
 	} else {
 		w.toplevel.UnsetMaximized()
 	}
+}
+
+// maximizedByAsking reports whether a configure of size leaves the window
+// maximized where the states do not say it (toplevelStates.untold): it asked,
+// and has another size than before. A window that the user maximizes with the
+// compositor's keys does not know it.
+func (w *Window) maximizedByAsking(size image.Point) bool {
+	return w.ctl.wantMax && size != (image.Point{}) && size != w.ctl.maxFrom
 }
 
 // SetFullscreen asks for fullscreen on the output the compositor picks
@@ -643,6 +656,7 @@ func xdgEdge(e platform.Edge) protocols.XdgToplevelResizeEdge {
 // as it lasts the minimum is platform.ResizeMinSize: without it a card in a
 // wide transparent margin shrinks past its own handles.
 func (w *Window) startResize(s *seat, serial uint32, e platform.Edge) {
+	w.ctl.wantMax = false // not maximized, whatever it asked
 	size := platform.Size{W: float32(w.surfaceSize.X), H: float32(w.surfaceSize.Y)}
 	w.setResizeFloor(ceilPoint(platform.ResizeMinSize(sizeOf(w.sizes.min), size, w.ctl.regions)))
 	w.toplevel.Resize(s.wl, serial, xdgEdge(e))
