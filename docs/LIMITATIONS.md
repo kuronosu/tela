@@ -40,8 +40,8 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **kit:** an `Input` whose `EndContent` is wider than 24 px or comes after an `IconEnd`, and an `Alert` whose `Action` is over 60 px, rebuild once after mount (ADR-263). A `Table` with `RowHeight` has no `Sticky` columns.
 - **SVG (ADR-095, ADR-329):** in CSS, ignored are `min()`, `max()` and `clamp()`, the `translate`, `scale` and `rotate` properties, gradients and images in the root's `background`, and a `mask` with more than one layer or with a gradient. Text past 2^19 characters is not drawn.
 - **Printing against Chromium (ADR-330, ADR-334):**
-  - What overflows a row's item sideways is torn after a break only from an item with a broken row in it, or when it is positioned.
-  - In a PDF, a viewer that anti-aliases can show a line where the parts of a split translucent box meet, or between items that touch.
+  - What overflows a row's item sideways is torn only from an item with a broken row in it, or when it is positioned.
+  - In a PDF, a viewer that anti-aliases can show a line between items that touch, and where the parts of a split box meet if it is translucent or a shadow or long line crosses there.
   - After a break, a box with a height of its own keeps what the break left of it empty; Chromium counts the page's end as used.
 - **Markdown, OAuth (ADR-298):** `kit.Markdown` builds the blocks out of view. `oauth` has no DPoP.
 

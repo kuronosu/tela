@@ -8,7 +8,7 @@
 - **Absolute boxes** never move where a page ends, also when they stick out of the box they are placed in: the pages cut them, before that box too, and pages are added for what is left. One placed in the root by its insets counts from the top of the first page, the pages stitched together.
 - **An item of a broken row that paints past its strip** (a line, a shadow) is a list of its own, which the strips beside draw where the item is.
 - **A stretched item** is, after a break, as tall as what its fragments leave of the row's height, or as its content.
-- **Images of pages** (`Document.DrawPage`, so Windows' printing) round the edges of upright rectangles to whole pixels (`raster.Options.SnapRects`): two that meet share the pixel edge at any resolution. A PDF does not know the pixels: there an opaque split box is painted under the edge between its parts.
+- **Images of pages** (`Document.DrawPage`, so Windows' printing) round the edges of upright rectangles to whole pixels (`raster.Options.SnapRects`): two that meet share the pixel edge at any resolution. A PDF does not know the pixels: there an opaque split box is painted under the edge between its parts, unless a shadow or an item that overflows crosses it (a faint line can stay).
 
 ## Why
 
