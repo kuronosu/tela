@@ -380,7 +380,7 @@ func (p *painter) place(bx *Box, parent *Box) {
 	if ink != bx.ink && !p.ref {
 		t.lay.recull = true // the lists check what they culled (record.go)
 	}
-	bx.ilay = bx.mode == modeParagraph && bx.para != nil && bx.para.lay != nil && len(bx.para.posInl) > 0 && t.pr == nil
+	bx.ilay = bx.mode == modeParagraph && bx.para != nil && bx.para.lay != nil && len(bx.para.posInl) > 0 && (t.pr == nil || inlineLayersOnPages(bx))
 	if bx.ilay {
 		bx.para.noteLayers()
 		part = true

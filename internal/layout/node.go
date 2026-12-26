@@ -107,6 +107,9 @@ type Measurement struct {
 	// content (a textarea, as high as its rows); else it is Height.
 	ContentHeight    float32
 	HasContentHeight bool
+	// ReadsWidth is set when the content would not be the same in a wider
+	// box that it fits in (percentages of the width).
+	ReadsWidth bool
 	// Clipped is set for a node that never shows more than its box (an
 	// input, whose text and default width may be larger): it has no
 	// scrollable overflow.

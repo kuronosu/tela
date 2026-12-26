@@ -138,8 +138,15 @@ func (a *Atoms) Intrinsic(i int) (minW, maxW float32) {
 		minW, maxW = known.w.v, known.w.v
 	} else {
 		known.h = none
-		minW = a.e.measureChildSize(a.n, c, known, optSize{}, availSize{MinContentConstraint, MinContentConstraint}, inherentSize, horizontal)
-		maxW = a.e.measureChildSize(a.n, c, known, optSize{}, availSize{MaxContentConstraint, MaxContentConstraint}, inherentSize, horizontal)
+		measure := func(space AvailableSpace) float32 {
+			return a.e.measureChildSize(a.n, c, known, optSize{}, availSize{space, space}, inherentSize, horizontal)
+		}
+		if k, space, _ := resolveSizingKeyword(st.Width, none, none); k == keywordMeasure {
+			minW = measure(space) // w-min, w-max: the same in both
+			maxW = minW
+		} else {
+			minW, maxW = measure(MinContentConstraint), measure(MaxContentConstraint)
+		}
 	}
 	return st.contribution(minW, pb.w, MinContentConstraint) + margin, maxW + margin
 }
@@ -241,7 +248,7 @@ func (e *Engine) inline(n Node, ic InlineContainer, st *Style, in input) output 
 	}
 	out := e.leafMeasure(n, st, in, func(known optSize, avail availSize, settled bool) measured {
 		m := e.measureInline(ic, a, known, avail, settled)
-		m.readsWidth = a.readWidth()
+		m.readsWidth = m.readsWidth || a.readWidth()
 		return m
 	})
 	if in.run != performLayout {
@@ -302,7 +309,7 @@ func (e *Engine) measureInline(ic InlineContainer, a *Atoms, known optSize, avai
 	}
 	e.measureCalls++
 	r := ic.MeasureInline(in, a)
-	out := measured{w: r.Width, h: r.Height, base: r.Baseline, hasBaseline: r.HasBaseline, last: r.LastBaseline, hasLast: r.HasLastBaseline}
+	out := measured{w: r.Width, h: r.Height, base: r.Baseline, hasBaseline: r.HasBaseline, last: r.LastBaseline, hasLast: r.HasLastBaseline, readsWidth: r.ReadsWidth}
 	if known.w.ok {
 		out.w = known.w.v
 	}

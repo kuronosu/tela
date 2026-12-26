@@ -69,6 +69,10 @@ type Layout struct {
 	inlines []inlineData
 	cin     []int32
 	ext     []float32
+	pull    []float32 // pullAt; nil without negative end edges
+	pulls   bool      // an inline edge or a box has a negative width
+	percent bool      // an inline has edges in percent (Inline.Percent)
+	extOld  bool      // ext and pull are not those of the inlines' edges
 	frags   []fragData
 	istyle  int     // style index of Paragraph.Inlines[0]
 	fseen   []int32 // scratch of buildFrags
