@@ -98,17 +98,20 @@ func (i FileInput) Build() tela.Node {
 		filters[j] = platform.FileFilter(f)
 	}
 	c.Accept = platform.AcceptList(filters)
-	ask := func() {
-		fail := func(err error) {
-			if err != nil {
-				setProblem.Set(err.Error())
-			}
+	answer := func(chosen string, err error) {
+		switch {
+		case err != nil:
+			setProblem.Set(err.Error())
+		case chosen != "":
+			choose(chosen)
+		default: // canceled: the file from before stays
+			setProblem.Set("")
 		}
-		fail(desktop.OpenFile(func(chosen string, err error) {
-			if fail(err); chosen != "" {
-				choose(chosen)
-			}
-		}, desktop.Filters(i.Filters...)))
+	}
+	ask := func() {
+		if err := desktop.OpenFile(answer, desktop.Filters(i.Filters...)); err != nil {
+			answer("", err)
+		}
 	}
 	kids := []tela.Child{cls(s.Root, i.Class), core.ChoiceProps(c, h.OnClick(ask), h.Type("button"), h.Disabled(i.Disabled)), i.Props, choiceName(i.Name)}
 	kids = append(kids, field...)

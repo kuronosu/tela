@@ -5677,9 +5677,9 @@ type TableStyle struct {
     HeadSticky, HeadStickyColumn string
     // StickyColumn is added to the body cells of a sticky column, with an
     // opaque background so that the cells that scroll under it do not show;
-    // StickyColumnHover keeps it opaque on a hovered row (a translucent
-    // bg-muted/50 would show them), StickyColumnSelected on a selected
-    // one and StickyColumnFooter in the footer.
+    // StickyColumnHover keeps it opaque on a hovered row, the footer's too (a
+    // translucent bg-muted/50 would show them), StickyColumnSelected on a
+    // selected one and StickyColumnFooter in the footer.
     StickyColumn, StickyColumnHover, StickyColumnSelected, StickyColumnFooter string
     // Caption is the caption (shadcn's caption-bottom: below the rows).
     Caption string

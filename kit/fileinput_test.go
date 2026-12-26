@@ -41,4 +41,15 @@ func TestFileInput(t *testing.T) {
 	app.AnswerFileDialog()
 	app.Expect(button("Photo, b c.png"), telatest.Disabled(false))
 	app.Expect(button("Choose file No file chosen"), telatest.Disabled(true))
+
+	// An error of the system goes away with the next dialog, canceled or not.
+	app.Unsupported(telatest.FileDialogs)
+	app.Click(button("Photo, b c.png"))
+	if app.Count(button("Photo, b c.png")) != 0 {
+		t.Error("the field does not say that there is no dialog")
+	}
+	app.Unsupported()
+	app.Press("Enter")
+	app.AnswerFileDialog()
+	app.Expect(button("Photo, b c.png"), telatest.Focused(true))
 }

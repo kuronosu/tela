@@ -1170,7 +1170,7 @@
     "table.total": "المجموع",
     "table.unpaid": "غير مدفوعة",
     "table.uses": "الاستخدامات",
-    "table.view": "عرض {id}",
+    "table.view": "عرض \u2068{id}\u2069",
     "tabs.account": "الحساب",
     "tabs.accountDemo": "الحساب",
     "tabs.accountNote": "⁦Tabs⁩ في كل لوحة منها نموذج، كما في مثال shadcn. لا تُبنى إلا اللوحة المحددة.",
