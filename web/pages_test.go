@@ -198,10 +198,14 @@ func blog() tela.App {
 // blogSite is what tela build -web writes for the blog.
 func blogSite(t testing.TB) fstest.MapFS {
 	t.Helper()
-	dir := t.TempDir()
-	s := webdist.Site{Title: "Tea & Co", Served: true, WasmExec: []byte("// exec\nglobalThis.Go = class {};\n"),
+	return writtenSite(t, webdist.Site{Title: "Tea & Co", Served: true, WasmExec: []byte("// exec\nglobalThis.Go = class {};\n"),
 		Routes: []string{"/", "/posts/:slug", "/me"},
-		Icons:  []webdist.Icon{{Name: "icon-32.png", Type: "image/png", Size: 32, Data: []byte("png")}}}
+		Icons:  []webdist.Icon{{Name: "icon-32.png", Type: "image/png", Size: 32, Data: []byte("png")}}})
+}
+
+func writtenSite(t testing.TB, s webdist.Site) fstest.MapFS {
+	t.Helper()
+	dir := t.TempDir()
 	if _, err := s.Write(dir, []byte("\x00asm program"), ""); err != nil {
 		t.Fatal(err)
 	}
