@@ -509,7 +509,7 @@ func (c *call) props(ifc string) (map[string]dbus.Variant, error) {
 		name, desc, parent, count := c.b.appName, "", c.b.desktopRef(), int32(len(c.b.liveWindows()))
 		id := ""
 		if c.v != nil {
-			name, desc, parent, count = c.nodeName(), c.v.description(), c.parentRef(), int32(len(c.v.children))
+			name, desc, parent, count = c.nodeName(), c.s.view.description(c.v), c.parentRef(), int32(len(c.v.children))
 			id = c.v.n.AutomationID
 		}
 		return map[string]dbus.Variant{

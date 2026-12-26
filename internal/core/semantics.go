@@ -634,7 +634,9 @@ func (t *Tree) semRelations(el *Element, n *semantics.Node) {
 	if a == nil {
 		return
 	}
-	n.DescribedBy = t.semRef(a.describedBy)
+	if a.desc == "" { // else the description is not its
+		n.DescribedBy = t.semRef(a.describedBy)
+	}
 	if a.w != nil && n.Has(semantics.StateInvalid) {
 		n.ErrorMessage = t.semRef(a.w.errorMsg)
 	}

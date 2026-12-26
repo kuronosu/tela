@@ -104,6 +104,25 @@ func TestBridgeRelations(t *testing.T) {
 	if d := description(4); d != "" {
 		t.Errorf("described by the message: description %q", d)
 	}
+	// Orca reads no error-message relation of a switch: its description stays.
+	field.Role = "switch"
+	changed(platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{field}})
+	check("a switch", 4, rels{relationLabelledBy: {node(3)}, relationDescribedBy: {node(99)}, relationErrorMessage: {node(99)}})
+	if d := description(4); d != "Not an address" {
+		t.Errorf("a switch described by the message: description %q", d)
+	}
+	// Nor is there a relation with a message that the tree does not expose.
+	field.Role, field.DescribedBy, field.ErrorMessage = "textbox", 98, 98
+	changed(platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{field}})
+	if d := description(4); d != "Not an address" {
+		t.Errorf("described by a hidden message: description %q", d)
+	}
+	// A description of its own, beside the error.
+	field.DescribedBy, field.ErrorMessage, field.Description = 0, 99, "At least 8 characters"
+	changed(platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{field}})
+	if d := description(4); d != "At least 8 characters" {
+		t.Errorf("a description of its own and an error: %q", d)
+	}
 	// A tooltip that says its button's name.
 	button.Description = button.Name
 	changed(platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{button}})

@@ -481,24 +481,42 @@ func (x *vnode) name() string {
 	return x.n.Name
 }
 
-// description returns the accessible description of x, "" when it says what
-// the AT says already: the name (the tooltip of an icon button), or the
-// message of an error, which the error-message relation gives. Orca reads each
-// change of a description, and would say these twice.
-func (x *vnode) description() string {
-	if x.n.Description == x.name() || x.n.ErrorMessage != 0 && describedBy(x.n) == 0 {
+// description returns the accessible description of x, "" when the AT says it
+// already: the name (the tooltip of an icon button), or the message of an
+// error, which the error-message relation gives. Orca reads each change of a
+// description, and would say these twice.
+func (v *view) description(x *vnode) string {
+	if x.n.Description == x.name() {
 		return ""
+	}
+	if x.n.DescribedBy != 0 && describedBy(x.n) == 0 {
+		related := false
+		v.eachExposed(x.n.ErrorMessage, func(platform.AccessID) { related = true })
+		if related {
+			return ""
+		}
 	}
 	return x.n.Description
 }
 
 // describedBy returns the node that describes n, 0 when it is the message of
-// its error too (see vnode.description).
+// its error and the AT reads it as such (see view.description).
 func describedBy(n *platform.AccessNode) platform.AccessID {
-	if n.DescribedBy == n.ErrorMessage {
+	if n.DescribedBy == n.ErrorMessage && n.DescribedBy != 0 && errorRead(atspiRole(n)) {
 		return 0
 	}
 	return n.DescribedBy
+}
+
+// errorRead reports whether Orca (51) reads the error-message relation of an
+// invalid element with role. Of the others, as a switch or the button of a
+// date picker, it reads the description only.
+func errorRead(role uint32) bool {
+	switch role {
+	case roleCheckBox, roleComboBox, roleEntry, rolePasswordText, roleSpinButton, roleTableCell:
+		return true
+	}
+	return false
 }
 
 // hit returns the deepest exposed node under x whose bounds hold the

@@ -38,6 +38,7 @@ func TestSemanticsRelations(t *testing.T) {
 		p(AttachRef(err), Text("Not an address")),
 		label(Text("Name"), input()),
 		label(For("zip"), Text("Zip")), input(ID("zip"), AriaLabel("Postal code")),
+		button(AriaDescription("Own"), AriaDescribedBy(help), Text("Described")),
 		button(Text("Plain")),
 	))
 	id := func(r ElementRef) semantics.NodeID { return semantics.NodeID(r.r.el.semID) }
@@ -64,6 +65,7 @@ func TestSemanticsRelations(t *testing.T) {
 	check("textbox", "Name", labels[1:2], 0, 0)
 	check("textbox", "Postal code", nil, 0, 0) // named by its aria-label
 	check("button", "Plain", nil, 0, 0)
+	check("button", "Described", nil, 0, 0) // by its aria-description
 	invalid(true)
 	tr.Frame()
 	check("textbox", "Email", labels[:1], id(help), id(err))
