@@ -220,8 +220,7 @@ func (s *state) chain(d *locData) []*catalog {
 
 // currentLoc returns the data of the current locale.
 func currentLoc() *locData {
-	l := current().locale
-	d, err := forTag(l)
+	d, err := forTag(Locale())
 	if err != nil {
 		d, _ = forTag("en")
 	}
@@ -234,7 +233,18 @@ func currentLoc() *locData {
 // string, not an x/text type, so that apps do not depend on that module.
 // Components should use [UseLocale], which also rebuilds them when the
 // locale changes.
-func Locale() string { return current().locale }
+//
+// While a component is built for a page that a server makes (web.Pages), and in
+// what a canvas of it draws, it is the visitor's, as UseLocale's is; so are the
+// messages of [T] and what the Format functions write. It is the server's in
+// everything else that runs there: a goroutine, a function of package web, a
+// text that a package variable holds.
+func Locale() string {
+	if l := core.PageLocale(); l != "" {
+		return l
+	}
+	return current().locale
+}
 
 // Locales returns the locales of the loaded catalogs, in load order.
 func Locales() []string { return append([]string(nil), current().order...) }

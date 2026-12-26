@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"reflect"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/kuronosu/tela/internal/gfx"
@@ -216,6 +217,22 @@ func (o Owner) MarkupLocale() string {
 		return ""
 	}
 	return o.t.markup.locale
+}
+
+// pageLocale is the locale of the page whose build phase runs, nil for none:
+// one at a time, since a build phase holds buildMu.
+var pageLocale atomic.Pointer[string]
+
+// PageLocale returns the locale of the visitor when the caller runs in the
+// build of a page, or in what a canvas of it draws, and "" elsewhere: for what
+// takes no Owner, such as i18n.T. Another goroutine, while the page is built,
+// is told apart by its stack, which nothing looks at but then. Any goroutine.
+func PageLocale() string {
+	l := pageLocale.Load()
+	if l == nil || !onStack(buildFramePC) {
+		return ""
+	}
+	return *l
 }
 
 // Markup reports whether the app is only a page being made (BuildMarkup),

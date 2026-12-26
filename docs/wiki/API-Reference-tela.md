@@ -4958,7 +4958,7 @@ FontURL returns the font of files that a web page fetches when text first needs 
 
 Until a file arrives, text is drawn with the next font that has its characters, or keeps its place without them, and is laid out again then; a page's first frame waits for the fonts of its text up to a second. FontURL is for web builds only: on another system [`Run`](#func-run) returns an error.
 
-Pages made ahead of the program (tela build -web, web.Pages) are made by the app as built for another system: they name the fonts of that App. Those of FontURL count there, and are read from the package's folder or the site for their weights; an App whose other build has no such font (a //go:build js file alone declares it) has pages without it. Give that build the same files with [`FontData`](#func-fontdata), or, in an app for the web only, this FontURL.
+Pages made ahead of the program (tela build -web, web.Pages) are made by the app as built for another system: they name the fonts of that App. Those of FontURL count there, and are read from the package's folder or the site for their weights; an App whose other build has no such font (a //go:build js file alone declares it) has pages without it, which tela build -web says. Give that build the same files with [`FontData`](#func-fontdata), or, in an app for the web only, this FontURL.
 
 ```go
 //go:build js

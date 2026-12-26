@@ -289,9 +289,12 @@ compresses, it does not know that rule: let the server do it.
 
 With catalogs of package `i18n`, a page that the server makes is in the
 visitor's language: the first of the request's `Accept-Language` that the app
-has, else its fallback. `i18n.UseT` and `UseLocale` follow it, and a kept page
+has, else its fallback. All of `i18n` follows it while a component is built,
+`i18n.T` and `FormatDate` as the hooks, and so do Tela's own labels. A kept page
 is kept for each language apart. `i18n.SetLocale` or an `i18n.Provider` wins.
-`i18n.T`, which is no hook, keeps the server's language.
+What runs outside a build has the server's language: the functions of
+`web.Query`, a goroutine, and a text made once, in a package variable or in
+`main`.
 
 A static site has no server to make pages, so a route with parameters lists
 the pages that `tela build -web` writes for it:
@@ -759,6 +762,10 @@ web.SetServer(server.URL, web.HTTPClient(&http.Client{Jar: jar}))
   your own (`web.Handle`).
 - The color scheme of a page is the app's. With `dark:` classes a page follows
   the visitor's.
+- A browser runs the program several times slower than a desktop, on one
+  processor. Show a list of hundreds of rows with `h.VirtualList`, which builds
+  those in view: the first frame of 300 rows of three texts takes about 0.05 s
+  instead of 0.22.
 - The server builds components one at a time, about 0.4 ms for a page of text and
   27 ms for a full dashboard, so a `Build` must not wait for anything: that is
   what a query is for. Give what is the same for everyone a `MaxAge`.

@@ -3,11 +3,14 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/build"
 	"go/parser"
 	"go/token"
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -85,13 +88,42 @@ func importsPath(p listedPackage, path string) bool {
 	return len(p.Imports) == 0 // listed without its imports: look at the files
 }
 
-// fontCalls reads the files of p: whether it makes fonts of its own, and the
-// files beside it that its calls of tela.FontURL name.
-func fontCalls(p listedPackage) (own bool, files []webdist.Font, err error) {
-	for _, name := range p.GoFiles {
-		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(p.Dir, name), nil, parser.SkipObjectResolution)
+// fontCall is a call that makes a font of an app.
+type fontCall struct {
+	*ast.CallExpr
+	name string // "FontURL"
+	at   token.Position
+}
+
+// family returns the family that the call names, "" when it is no literal.
+func (c fontCall) family() string {
+	i := 0
+	if c.name == "FontFS" {
+		i = 1
+	}
+	if i >= len(c.Args) {
+		return ""
+	}
+	return literal(c.Args[i])
+}
+
+// literal returns the text of a string literal, "" for anything else.
+func literal(x ast.Expr) string {
+	if lit, ok := x.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+		s, _ := strconv.Unquote(lit.Value)
+		return s
+	}
+	return ""
+}
+
+// readFontCalls returns the calls of tela.FontData, FontFS and FontURL in the
+// files of the folder dir.
+func readFontCalls(dir string, files []string) (calls []fontCall, err error) {
+	for _, name := range files {
+		set := token.NewFileSet()
+		f, err := parser.ParseFile(set, filepath.Join(dir, name), nil, parser.SkipObjectResolution)
 		if err != nil {
-			return false, nil, fmt.Errorf("reading %s: %v", name, err)
+			return nil, fmt.Errorf("reading %s: %v", name, err)
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
@@ -105,28 +137,85 @@ func fontCalls(p listedPackage) (own bool, files []webdist.Font, err error) {
 			case *ast.Ident:
 				fun = f.Name // import . "tela"
 			}
-			switch fun {
-			case "FontData", "FontFS":
-				own = true
-			case "FontURL":
-				own = true
-				for _, arg := range call.Args[min(1, len(call.Args)):] {
-					lit, ok := arg.(*ast.BasicLit)
-					if !ok || lit.Kind != token.STRING {
-						continue
-					}
-					url, _ := strconv.Unquote(lit.Value)
-					if url == "" || strings.Contains(url, ":") || path.Clean(url) != url || !filepath.IsLocal(url) {
-						continue // of another host, or outside the site
-					}
-					// A file that is not there is the app's to put in the site.
-					if data, err := os.ReadFile(filepath.Join(p.Dir, filepath.FromSlash(url))); err == nil {
-						files = append(files, webdist.Font{Name: url, Data: data})
-					}
-				}
+			if fun == "FontData" || fun == "FontFS" || fun == "FontURL" {
+				calls = append(calls, fontCall{call, fun, set.Position(call.Pos())})
 			}
 			return true
 		})
 	}
-	return own, files, nil
+	return calls, nil
+}
+
+// fontCalls reads the files of p: whether it makes fonts of its own, and the
+// files beside it that its calls of tela.FontURL name.
+func fontCalls(p listedPackage) (own bool, files []webdist.Font, err error) {
+	calls, err := readFontCalls(p.Dir, p.GoFiles)
+	for _, c := range calls {
+		if c.name != "FontURL" {
+			continue
+		}
+		for _, arg := range c.Args[min(1, len(c.Args)):] {
+			url := literal(arg)
+			if url == "" || strings.Contains(url, ":") || path.Clean(url) != url || !filepath.IsLocal(url) {
+				continue // of another host, or outside the site
+			}
+			// A file that is not there is the app's to put in the site.
+			if data, err := os.ReadFile(filepath.Join(p.Dir, filepath.FromSlash(url))); err == nil {
+				files = append(files, webdist.Font{Name: url, Data: data})
+			}
+		}
+	}
+	return len(calls) > 0, files, err
+}
+
+// fontsOnlyInProgram says which fonts of tela.FontURL the pages of t do not
+// have: the app as built for this system makes them, and has no file with a
+// //go:build js. tags are those of the build. It is silent about a font whose
+// name either build does not write as a literal.
+func fontsOnlyInProgram(t *buildTarget, tags []string) ([]string, error) {
+	here := build.Default
+	here.GOOS, here.GOARCH, here.CgoEnabled, here.BuildTags = runtime.GOOS, runtime.GOARCH, false, tags
+	var only []fontCall
+	have := map[string]bool{} // the families of the build for this system
+	for _, p := range append([]listedPackage{t.pkg}, ownPackages(t)...) {
+		if !importsPath(p, telaImportPath) {
+			continue
+		}
+		all, err := filepath.Glob(filepath.Join(p.Dir, "*.go"))
+		if err != nil {
+			return nil, err
+		}
+		var both []string
+		for _, f := range all {
+			name := filepath.Base(f)
+			if strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			if ok, err := here.MatchFile(p.Dir, name); err != nil {
+				return nil, err
+			} else if ok {
+				both = append(both, name)
+			}
+		}
+		calls, err := readFontCalls(p.Dir, both)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range calls {
+			have[strings.ToLower(c.family())] = true
+		}
+		calls, err = readFontCalls(p.Dir, slices.DeleteFunc(slices.Clone(p.GoFiles), func(f string) bool { return slices.Contains(both, f) }))
+		if err != nil {
+			return nil, err
+		}
+		only = append(only, calls...)
+	}
+	var out []string
+	for _, c := range only {
+		if f := c.family(); c.name == "FontURL" && f != "" && !have[strings.ToLower(f)] && !have[""] {
+			out = append(out, fmt.Sprintf("%s:%d: the pages that visitors get before the program, or without it, do not have the font %q: the app as built for %s makes them, and this file is not in it. "+
+				"In an app for the web only, call tela.FontURL in a file without the build tag; else give that build the font with tela.FontData", filepath.Base(c.at.Filename), c.at.Line, f, runtime.GOOS))
+		}
+	}
+	return out, nil
 }

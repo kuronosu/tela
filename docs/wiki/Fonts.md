@@ -158,6 +158,12 @@ var fonts = []tela.Font{
 }
 ```
 
+The [pages](Web-Apps#pages) that a visitor gets before the program are made by
+the app as built for another system. They have the fonts of its `App`: give that
+build the same family with `FontData`, in a file with `//go:build !js`, or, in an
+app for the web only, leave the build tag out. `tela build -web` says which fonts
+they lack.
+
 A relative address is a file of the package's folder, which `tela build -web`
 copies. The files are TrueType, OpenType or WOFF, not WOFF2, and another host must
 allow the page to read them (CORS). Characters that no font covers (Chinese,

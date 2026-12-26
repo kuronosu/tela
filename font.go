@@ -102,7 +102,7 @@ func FontFS(fsys fs.FS, family string, patterns ...string) Font {
 // app as built for another system: they name the fonts of that App. Those of
 // FontURL count there, and are read from the package's folder or the site for
 // their weights; an App whose other build has no such font (a //go:build js
-// file alone declares it) has pages without it. Give that build the same files
+// file alone declares it) has pages without it, which tela build -web says. Give that build the same files
 // with [FontData], or, in an app for the web only, this FontURL.
 //
 //	//go:build js

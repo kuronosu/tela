@@ -76,11 +76,11 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### Web
 
-- A list's first frame is slow (0.15 s for 300 rows). Pages do not have the `tela.FontURL` fonts of files with `//go:build js`.
+- The first frame of 300 rows takes 0.15 s before it is drawn: half is shaping their text and a third layout. `h.VirtualList` builds only those in view.
 - Two tabs that rewrite one big file may keep the earlier one; a hidden tab that is killed can lose the last change of a file over 100 KB.
 - A drag takes out of the page only what is text, and one file of up to 32 MB in the browsers that take it (`DownloadURL`: Chromium's); another tab of the app gets no files or images. One of a finger or a pen stays in the page.
 - Sound uses the default output. 1080p video needs WebGPU and https.
-- In a server's pages `i18n.T` and Tela's own labels keep the server's language; `i18n.UseLocale` gives the visitor's. In a form without the program the list of a select has icons only where the browser has `appearance: base-select` (not in Firefox). Offline, a page that reads something of the visitor opens as the program's page.
+- A server's page of an app with fewer than two catalogs has its numbers and dates in the server's locale until the program runs. In a form without the program the list of a select has icons only where the browser has `appearance: base-select` (not in Firefox). Offline, a page that reads something of the visitor opens as the program's page.
 
 ### Tools and tests
 

@@ -253,6 +253,43 @@ var x = tela.FontURL("Lora", "fonts/Lora.ttf", "fonts/missing.ttf", "../out.ttf"
 	}
 }
 
+func TestFontsOnlyInProgram(t *testing.T) {
+	const js, other = "//go:build js\n\n", "//go:build !js\n\n"
+	const head = "package main\nimport \"github.com/kuronosu/tela\"\n"
+	const lora = "var fonts = []tela.Font{\n\ttela.FontURL(\"Lora\", \"Lora.ttf\").Serif(),\n}\n"
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"a build tag":         {map[string]string{"fonts.go": js + head + lora}, `fonts.go:6: the pages`},
+		"a file name":         {map[string]string{"fonts_js.go": head + lora}, `fonts_js.go:4: the pages`},
+		"no tag":              {map[string]string{"fonts.go": head + lora}, ""},
+		"both":                {map[string]string{"a.go": js + head + lora, "b.go": other + head + `var fonts = []tela.Font{tela.FontData("lora", nil)}`}, ""},
+		"both, of a folder":   {map[string]string{"a.go": js + head + lora, "b.go": other + head + `var fonts = []tela.Font{tela.FontFS(nil, "Lora", "*.ttf")}`}, ""},
+		"another font there":  {map[string]string{"a.go": js + head + lora, "b.go": other + head + `var fonts = []tela.Font{tela.FontData("Geist", nil)}`}, `a.go:6: the pages`},
+		"a name not literal":  {map[string]string{"a.go": js + head + lora, "b.go": other + head + `var fonts = []tela.Font{tela.FontData(name, nil)}`}, ""},
+		"in a test, no build": {map[string]string{"a.go": js + head + lora, "b_test.go": head + `var x = tela.FontData("Lora", nil)`}, `a.go:6: the pages`},
+	} {
+		dir := t.TempDir()
+		p := listedPackage{ImportPath: "app", Dir: dir, Imports: []string{telaImportPath}}
+		for file, src := range tc.files {
+			if err := os.WriteFile(filepath.Join(dir, file), []byte(src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(src, other) && !strings.HasSuffix(file, "_test.go") {
+				p.GoFiles = append(p.GoFiles, file)
+			}
+		}
+		got, err := fontsOnlyInProgram(&buildTarget{pkg: p}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text := strings.Join(got, "\n"); !strings.HasPrefix(text, tc.want) || (text == "") != (tc.want == "") || len(got) > 1 {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
 func TestByteSize(t *testing.T) {
 	for n, want := range map[int64]string{12: "12 B", 6100: "6.1 kB", 23671022: "23.67 MB"} {
 		if got := byteSize(n); got != want {
