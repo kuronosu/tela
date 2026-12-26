@@ -747,7 +747,7 @@ func (pc *primConv) image(fe *element, sub gfx.Rect) gfx.FilterOp {
 	if sub.X0 != 0 || sub.Y0 != 0 {
 		wrap.t, wrap.hasT = gfx.Translate(sub.X0, sub.Y0), true
 	}
-	list := record(&wrap, &Options{}, c.defaultRootColor, c.defaultRootColor)
+	list := record(&wrap, c.listOptions(), c.defaultRootColor, c.defaultRootColor)
 	if list.Len() == 0 {
 		return gfx.FeFlood{}
 	}
@@ -775,7 +775,7 @@ func (pc *primConv) imageFile(fe *element, href string, sub gfx.Rect) gfx.Filter
 	if sub.X0 != 0 || sub.Y0 != 0 {
 		n = node{kind: kindGroup, opacity: 1, children: []node{n}, t: gfx.Translate(sub.X0, sub.Y0), hasT: true}
 	}
-	list := record(&n, &Options{}, pc.c.defaultRootColor, pc.c.defaultRootColor)
+	list := record(&n, pc.c.listOptions(), pc.c.defaultRootColor, pc.c.defaultRootColor)
 	if list.Len() == 0 {
 		return gfx.FeFlood{}
 	}

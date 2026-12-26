@@ -162,9 +162,11 @@ const maxRepeated = 4096
 func (s stops) repeated(span, lo, hi float64) stops {
 	first := s[0].off
 	from, to := math.Floor((lo-first)/span), math.Ceil((hi-first)/span)
-	to = min(to, from+max(maxRepeated/float64(len(s)), 2))
-	var out stops
-	for k := from; k < to; k++ {
+	// (At least one: past 2^53 spans, to can be from.)
+	n := int(min(max(to-from, 1), max(maxRepeated/float64(len(s)), 2)))
+	out := make(stops, 0, n*len(s))
+	for i := range n {
+		k := from + float64(i)
 		for _, x := range s {
 			out = append(out, stop{x.off + float64(k*span), x.color})
 		}

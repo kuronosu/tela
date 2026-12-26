@@ -282,7 +282,7 @@ func (c *conv) maskFor(id string, bbox gfx.Rect, hasBBox bool, vp viewport) (res
 	if c.err != nil {
 		return nil, false
 	}
-	res.list = record(&res.content, &Options{}, c.defaultRootColor, c.defaultRootColor)
+	res.list = record(&res.content, c.listOptions(), c.defaultRootColor, c.defaultRootColor)
 	if res.list.Len() == 0 {
 		return nil, false
 	}
@@ -407,7 +407,7 @@ func (c *conv) masksFor(st *style, n *node, root bool, bbox gfx.Rect, hasBBox bo
 	}
 	res.content.layers += 2
 	if !m.root {
-		res.list = (&drawer{opts: &Options{}, rc: c.defaultRootColor, defaultRC: c.defaultRootColor}).cssMaskList(m, gfx.Rect{}, gfx.Identity)
+		res.list = (&drawer{opts: c.listOptions(), rc: c.defaultRootColor, defaultRC: c.defaultRootColor}).cssMaskList(m, gfx.Rect{}, gfx.Identity)
 		if res.list.Len() == 0 {
 			return nil, false
 		}
@@ -477,14 +477,14 @@ func (dr *drawer) cssMaskList(m *cssMask, dst gfx.Rect, t gfx.Affine) *gfx.Displ
 	// A group, which the operators need to be drawn whole.
 	b.PushLayer(1, gfx.SrcOver)
 	for i := range m.layers {
-		l := &m.layers[i]
+		l := m.layers[i]
 		if l.op != gfx.SrcOver {
 			b.PushLayer(1, l.op)
 		}
 		switch {
 		case l.img:
 			if m.root {
-				l = &maskLayer{i: l.i, luminance: l.luminance, origin: dst, clip: dst}
+				l.origin, l.clip = dst, dst
 			}
 			if !l.luminance {
 				sub.layer(m.set, l.i, l.origin, l.clip)

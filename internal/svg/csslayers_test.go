@@ -2,11 +2,13 @@ package svg
 
 import (
 	"fmt"
+	"image"
 	"math"
 	"strings"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/gfx/raster"
 )
 
 // TestLayerDeclarations: which declarations Chromium 159 takes
@@ -245,12 +247,66 @@ func TestMaskLayers(t *testing.T) {
 	}
 }
 
+// alphaAt draws src at 100 x 100 px and returns the alpha of the pixel (x, y).
+func alphaAt(t *testing.T, src string, x, y int) uint8 {
+	t.Helper()
+	b := gfx.NewBuilder()
+	mustParse(t, src).Draw(b, gfx.Rect{X1: 100, Y1: 100}, Options{CurrentColor: gfx.Black, Fonts: stdFonts()})
+	img := image.NewRGBA(image.Rect(0, 0, 100, 100))
+	raster.Render(img, b.Finish(), raster.Options{Scale: 1})
+	return img.RGBAAt(x, y).A
+}
+
+// TestRootMaskComposite: the operators of a mask of the root, whose top layer
+// covers the left half and the other one all of it.
+func TestRootMaskComposite(t *testing.T) {
+	for op, want := range map[string][2]uint8{"add": {255, 255}, "subtract": {0, 0}, "intersect": {255, 0}, "exclude": {0, 255}} {
+		src := rootSVG("mask:linear-gradient(to right, #000 50%, transparent 50%) "+op+", linear-gradient(#000)", `<rect width="50" height="50"/>`)
+		if got := [2]uint8{alphaAt(t, src, 25, 50), alphaAt(t, src, 75, 50)}; got != want {
+			t.Errorf("%s: %v, want %v", op, got, want)
+		}
+	}
+}
+
+// TestTextOfImagesInLists: the text of an SVG image is drawn wherever the
+// image is recorded beforehand.
+func TestTextOfImagesInLists(t *testing.T) {
+	url := svgURL(`<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><text x="-20" y="50" font-size="90">M</text></svg>`)
+	image := `<image width="50" height="50" href="` + url + `"/>`
+	for name, body := range map[string]string{
+		"image":      image,
+		"mask-image": `<rect width="50" height="50" style="mask-image:url(&quot;` + url + `&quot;)"/>`,
+		"mask":       `<mask id="m" style="mask-type:alpha">` + image + `</mask><rect width="50" height="50" mask="url(#m)"/>`,
+		"pattern":    `<pattern id="p" width="1" height="1">` + image + `</pattern><rect width="50" height="50" fill="url(#p)"/>`,
+	} {
+		n := 0
+		for y := 5; y < 100; y += 10 {
+			for x := 5; x < 100; x += 10 {
+				if alphaAt(t, rootSVG("", body), x, y) > 0 {
+					n++
+				}
+			}
+		}
+		if n == 0 {
+			t.Errorf("%s: no text", name)
+		}
+	}
+}
+
 // TestLayerBudget: what asks for too much is refused, not drawn for long.
 func TestLayerBudget(t *testing.T) {
 	big := "linear-gradient(red, blue)" + strings.Repeat(", linear-gradient(red, blue)", maxCSSLayers-1)
 	body := strings.Repeat(`<rect width="100" height="100" style="mask:`+big+`"/>`, 20)
 	if _, err := Parse([]byte(svgDoc(body))); err != ErrTooComplex {
 		t.Errorf("%d masks: %v", 20*maxCSSLayers, err)
+	}
+	many := `<style>rect{mask:` + big + `}</style>` + strings.Repeat(`<rect width="1" height="1"/>`, 2000)
+	if _, err := Parse([]byte(svgDoc(many))); err != ErrTooComplex {
+		t.Errorf("%d masks of a unit: %v", 2000*maxCSSLayers, err)
+	}
+	stops := `<style>rect{mask:repeating-conic-gradient(red, blue 1e-3deg)}</style>` + strings.Repeat(`<rect width="1" height="1"/>`, 2000)
+	if _, err := Parse([]byte(svgDoc(stops))); err != ErrTooComplex {
+		t.Errorf("2000 masks with thousands of stops: %v", err)
 	}
 	// Tiny tiles and huge numbers are drawn at once.
 	for _, l := range []string{
@@ -286,6 +342,8 @@ func TestGradientStops(t *testing.T) {
 		"radial-gradient(circle 0px, #000, #fff)":                       "solid 1",
 		"conic-gradient(#000 -90deg, #fff 270deg)":                      "conic 0:0.25 0.75:1 1:1",
 		"repeating-conic-gradient(#000, #fff 50%)":                      "conic 0:0 0.5:1 0.5:0 1:1",
+		// So far that a span more is the same number.
+		"repeating-radial-gradient(circle 9.313225746154785e-10px, #000 -536870912px, #fff calc(6400% - 536870912px))": "r0 repeat 0:0 1:1",
 	} {
 		a, repeat, err := parseLayerGradient(s, layerEnv{})
 		if err != nil {

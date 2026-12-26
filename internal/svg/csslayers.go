@@ -630,18 +630,55 @@ func (s *layerSet) tiling(i int, origin, clip gfx.Rect) (t layerTiling, ok bool)
 	return t, true
 }
 
+// layerWork is the work of a layer (budget.go) without its text and stops:
+// most of it is recording it.
+const layerWork = 8 * elemWork
+
 // charge charges painting layer i.
 func (s *layerSet) charge(c *conv, i int, origin, clip gfx.Rect) {
-	c.addWork(4 * byteWork * len(s.l[lImage][i]))
+	if !c.addWork(layerWork + 4*byteWork*len(s.l[lImage][i])) {
+		return
+	}
 	t, ok := s.tiling(i, origin, clip)
 	if !ok {
 		return
 	}
 	c.charge(cost{paint: 4 * c.cover(clip.Width(), clip.Height())}, 1)
-	if d := s.imgs[i]; d != nil && d.doc != nil {
-		in := &imageNode{data: d, t: gfx.Scale(t.img[0]/d.w, t.img[1]/d.h)}
-		c.chargeImage(in)
+	if t.ax[0].To-t.ax[0].From > 1 || t.ax[1].To-t.ax[1].From > 1 {
+		c.charge(cost{paint: c.pages(t.ax[0].Period, t.ax[1].Period, maxTilePages)}, 1) // the tile's own pixels
 	}
+	d := s.imgs[i]
+	if d == nil {
+		// A repeated gradient of a few bytes may have thousands of stops.
+		n := stopsOf(s.gradient(i, gfx.Rect{X1: t.img[0], Y1: t.img[1]}, s.color))
+		c.addWork(64 * n)
+		c.charge(cost{paint: 0.003 * float64(n)}, 1)
+	} else if d.doc != nil {
+		c.chargeImage(&imageNode{data: d, t: gfx.Scale(t.img[0]/d.w, t.img[1]/d.h)})
+	}
+}
+
+// stopsOf returns how many stops the gradient p has.
+func stopsOf(p gfx.Paint) int {
+	switch p := p.(type) {
+	case gfx.LinearGradient:
+		return len(p.Stops)
+	case gfx.RadialGradient:
+		return len(p.Stops)
+	case gfx.ConicGradient:
+		return len(p.Stops)
+	}
+	return 0
+}
+
+// gradient returns the paint of layer i, a gradient, in r.
+func (s *layerSet) gradient(i int, r gfx.Rect, current gfx.Color) gfx.Paint {
+	v := layerEnv{box: [2]float32{r.Width(), r.Height()}, fonts: s.fonts, color: current}
+	a, repeat, err := parseLayerGradient(s.l[lImage][i], v)
+	if err != nil {
+		return gfx.Transparent // (a declaration keeps none)
+	}
+	return a.Paint(r, repeat)
 }
 
 // layer paints layer i, positioned in origin and cut to clip.
@@ -705,13 +742,11 @@ func (dr *drawer) layerImage(s *layerSet, i int, r gfx.Rect) {
 		}
 		return
 	}
-	v := layerEnv{box: [2]float32{r.Width(), r.Height()}, fonts: s.fonts, color: s.color}
+	current := s.color
 	if s.deps&fromRootColor != 0 {
-		v.color = dr.rc
+		current = dr.rc
 	}
-	if a, repeat, err := parseLayerGradient(s.l[lImage][i], v); err == nil {
-		dr.b.FillRect(r, a.Paint(r, repeat))
-	}
+	dr.b.FillRect(r, s.gradient(i, r, current))
 }
 
 // background resolves the background of the root, nil for none.

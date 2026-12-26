@@ -167,6 +167,22 @@ func TestPrintAbsolutePastItsBox(t *testing.T) {
 	})
 }
 
+// The fill of a page draws a box with a filter also where no part of the
+// document goes on into it: at the edge of an opaque box, and beside a header.
+func TestPrintFilterInFill(t *testing.T) {
+	for _, s := range []printScene{
+		{"above a split box", div(div(Class("blur-sm h-[2px]")), div(Class("bg-[#ff0000]"), block("20"), block("300"))), [][]string{
+			{"100: 0-2 ffffff, 2-300 ff0000"}, {"100: 0-300 ff0000"},
+		}},
+		{"around a header", div(Class("drop-shadow-xl"), div(Class("grid grid-cols-2"), div(),
+			div(div(Class("table-header-group"), block("20", "bg-[#00ff00]")), block("200", "bg-[#0000ff]"), block("200", "bg-[#0000ff]")))), [][]string{
+			{"300: 0-20 00ff00, 20-220 0000ff"}, {"300: 0-20 00ff00, 20-220 0000ff"},
+		}},
+	} {
+		t.Run(s.name, func(t *testing.T) { checkPrintScenes(t, []printScene{s}) })
+	}
+}
+
 // An absolute box does not break the pages around it by its break values, and
 // a forced break in it breaks its content.
 func TestPrintAbsoluteBreakValues(t *testing.T) {
