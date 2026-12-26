@@ -135,7 +135,8 @@ func (a *Atoms) Intrinsic(i int) (minW, maxW float32) {
 		minW = a.e.replacedSize(c, st, pb, optSize{}, replacedAxis{}, replacedAxis{}).w
 		maxW = minW
 	} else if known.w.ok {
-		minW, maxW = known.w.v, known.w.v
+		minW = fmax(known.w.v, pb.w)
+		maxW = minW
 	} else {
 		known.h = none
 		measure := func(space AvailableSpace) float32 {
