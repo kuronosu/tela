@@ -189,6 +189,42 @@ func TestGradientRampCache(t *testing.T) {
 	}
 }
 
+// A ramp of thousands of segments finds the one of t as one of a few does, and
+// the cache does not keep many of them.
+func TestGradientManyStops(t *testing.T) {
+	stops := func(n int, c gfx.Color) []gfx.GradientStop {
+		var st []gfx.GradientStop
+		for i := range n + 1 {
+			st = append(st, gfx.GradientStop{Offset: float32(i) / float32(n), Color: c}, gfx.GradientStop{Offset: float32(i) / float32(n), Color: gfx.White})
+		}
+		return st
+	}
+	rp := newRamp(stops(1000, gfx.Black), gfx.InterpSRGB)
+	for i := range 5000 {
+		v := float64(i) / 5000
+		k := 0
+		for k+1 < len(rp.segs) && v >= rp.segs[k+1].o0 {
+			k++
+		}
+		if got := rp.place(v); got/rampSize != k || rp.entry(got) != rp.at(v) {
+			t.Fatalf("%v is in segment %d, want %d", v, got/rampSize, k)
+		}
+	}
+	var c rampCache
+	for i := range 40 {
+		c.get(stops(4000, gfx.RGB8(uint8(i), 0, 0)), gfx.InterpSRGB)
+		n := 0
+		for _, e := range c.entries {
+			if e != nil {
+				n += len(e.segs)
+			}
+		}
+		if n != c.segs || n > maxRampSegs {
+			t.Fatalf("%d gradients: %d segments, counted as %d", i+1, n, c.segs)
+		}
+	}
+}
+
 // Out-of-gamut stops (Tailwind colors in extended sRGB) are interpolated
 // unclipped and each pixel is clipped, in both color spaces. The wanted
 // colors are Chromium 152's pixels at x = 32, 96, 160 and 224 of a 256 px
