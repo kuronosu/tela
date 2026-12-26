@@ -116,7 +116,7 @@ func TestLiveFiles(t *testing.T) {
 	p.expect("state.log", "1")
 	p.expect("state.tmp", "")
 
-	time.Sleep(300 * time.Millisecond) // the write of this visit
+	p.saved() // the write of this visit
 	// Another tab: a setting changed in one is seen in the other.
 	p.Eval(`document.body.append(Object.assign(document.createElement("iframe"), {src: "/", id: "tab", style: "position:fixed;right:0;bottom:0;width:300px;height:360px"}))`, nil)
 	p.Wait(`window.tab && tab.contentWindow.state?.theme == "dark"`, 20*time.Second)
@@ -228,7 +228,7 @@ func TestLiveFiles(t *testing.T) {
 	p.row(6)
 	p.expect("state.fill", "false ok")
 
-	time.Sleep(500 * time.Millisecond) // a large file takes a moment to be kept
+	p.saved() // a large file takes a moment to be kept
 	// A crash, told to the next start.
 	if es := p.Errors(); len(es) > 0 {
 		t.Errorf("the page threw %q", es)
@@ -252,6 +252,7 @@ func TestLiveFilesSlowDatabase(t *testing.T) {
 	p.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `if (localStorage.slow) {
 		const open = IDBFactory.prototype.open
 		IDBFactory.prototype.open = function (...a) {
+			if (window.answer) return open.apply(this, a) // the test's (saved)
 			const q = open.apply(this, a), r = { get result() { return q.result } }
 			q.onupgradeneeded = e => r.onupgradeneeded(e)
 			q.onsuccess = e => { window.answer = () => r.onsuccess(e) }
@@ -273,7 +274,7 @@ func TestLiveFilesSlowDatabase(t *testing.T) {
 	p.row(5)
 	p.expect("state.theme", "dark")
 	write(`text("/home/web/old", "1"); text("/home/web/removed", "1"); fs.mkdir("/home/web/folder", 0o700, no); text("/home/web/folder/in", "1"); text("/home/web/changed", "1")`)
-	time.Sleep(500 * time.Millisecond)
+	p.saved()
 	reload("localStorage.slow = 1")
 	p.expect("state.theme", "light") // it had to start without them
 	p.expect("state.visits", "0")
@@ -289,7 +290,7 @@ func TestLiveFilesSlowDatabase(t *testing.T) {
 		}
 	}
 	check()
-	time.Sleep(500 * time.Millisecond)
+	p.saved()
 	reload("delete localStorage.slow")
 	p.expect("state.theme", "dark")
 	p.expect("state.visits", "1") // as the visit that knew of none wrote

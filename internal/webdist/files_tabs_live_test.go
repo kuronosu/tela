@@ -35,6 +35,20 @@ func openTab(t *testing.T, p *chromium.Page, url string) filesPage {
 	return filesPage{p, t}
 }
 
+// saved waits until the browser's database has what the page sent it: it makes a
+// transaction after the others.
+func (p filesPage) saved() {
+	p.t.Helper()
+	p.Eval(`(async () => {
+		const q = indexedDB.open("files:" + new URL(".", document.baseURI))
+		await new Promise((ok, no) => { q.onsuccess = ok; q.onerror = no })
+		const tx = q.result.transaction("f")
+		tx.objectStore("f").count()
+		await new Promise((ok, no) => { tx.oncomplete = ok; tx.onabort = no })
+		q.result.close()
+	})()`, nil)
+}
+
 // TestLiveFilesKilled ends a page right after it wrote, from its next turn on,
 // in ways that tell it nothing or little: what it wrote is there.
 func TestLiveFilesKilled(t *testing.T) {
@@ -42,21 +56,22 @@ func TestLiveFilesKilled(t *testing.T) {
 	p := chromium.Launch(t, chromium.Options{})
 	for _, tc := range []struct {
 		name string
-		end  func(tab filesPage)
+		end  func(tab filesPage, kill func())
 	}{
-		{"killed", func(tab filesPage) { tab.Crash() }},
-		{"closed", func(tab filesPage) { tab.Call("Page.close", nil, nil) }},
-		{"reloaded", func(tab filesPage) { tab.Eval("location.reload()", nil) }},
+		{"killed", func(_ filesPage, kill func()) { kill() }},
+		{"closed", func(tab filesPage, _ func()) { tab.Call("Page.close", nil, nil) }},
+		{"reloaded", func(tab filesPage, _ func()) { tab.Eval("location.reload()", nil) }},
 	} {
 		tab := openTab(t, p.NewTab(), url)
 		tab.Eval(`write("/home/web/gone", "1"); write("/home/web/old", "1"); 0`, nil)
-		time.Sleep(200 * time.Millisecond)
+		tab.saved()
+		kill := tab.Killer()
 		tab.Eval(`for (const n of [10, 60000, 60001]) write("/home/web/" + n, new Uint8Array(n).fill(65))
 			call("unlink", "/home/web/gone"); call("rename", "/home/web/old", "/home/web/new")
 			const log = open("/home/web/log", 1 | 64 | 1024); put(log, "1"); 0`, nil)
 		tab.Eval(`put(log, "2"); 0`, nil) // while the first is on its way
 		tab.Eval(`write("/home/web/3000000", new Uint8Array(3e6)); 0`, nil)
-		tc.end(tab)
+		tc.end(tab, kill)
 		tab = openTab(t, p.NewTab(), url)
 		var got string
 		tab.Eval(`[10, 60000, 60001, 3e6].map(n => size("/home/web/" + n)).concat(["gone", "old", "new", "log"].map(s => read("/home/web/" + s))).join()`, &got)
@@ -64,7 +79,7 @@ func TestLiveFilesKilled(t *testing.T) {
 			t.Errorf("%s: the files are %s, want %s", tc.name, got, want)
 		}
 		tab.Eval(`for (const s of call("readdir", "/home/web")) call("unlink", "/home/web/" + s); 0`, nil)
-		time.Sleep(200 * time.Millisecond)
+		tab.saved()
 	}
 }
 
@@ -82,7 +97,7 @@ func TestLiveFilesHidden(t *testing.T) {
 		IDBObjectStore.prototype.put = function (...a) { sent += a[0].length || 0; return put_.apply(this, a) }`}, nil)
 	tab = openTab(t, tab.Page, url)
 	tab.Eval(`write("/home/web/settings", "mine"); 0`, nil)
-	time.Sleep(200 * time.Millisecond)
+	tab.saved()
 	tab.Eval(hide, nil)
 	tab.Eval(`(async () => {
 		const f = open("/home/web/large", 577), turn = new MessageChannel()
@@ -102,25 +117,33 @@ func TestLiveFilesHidden(t *testing.T) {
 	}
 
 	// Each line is a turn of the page's, and the last is followed by its end.
+	kill := tab.Killer()
 	tab.Eval(`Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); dispatchEvent(new Event("visibilitychange")); 0`, nil)
 	tab.Eval(`write("/home/web/doc", new Uint8Array(3e6)); 0`, nil)
 	tab.Eval(`addEventListener("visibilitychange", () => write("/home/web/doc", new Uint8Array(3000001)), { once: true }); `+hide, nil)
 	tab.Eval(`(async () => { for (let i = 0; i <= 300; i++) { write("/home/web/small", "x".repeat(90000) + i); await 0 } })()`, nil)
 	tab.Eval(`call("rename", "/home/web/large", "/home/web/moved"); 0`, nil)
-	tab.Crash()
-	time.Sleep(time.Second)
+	kill()
 	next := openTab(t, p.NewTab(), url)
 	next.expect(`["doc", "small", "moved", "large"].map(s => size("/home/web/" + s)).join()`, "3000001,90003,10485760,ENOENT")
 
 	// A large file that is rewritten goes once the former write is kept, and not
 	// at its turn, 3 s here, which a page killed meanwhile does not reach.
-	tab = openTab(t, p.NewTab(), url)
+	tab = filesPage{p.NewTab(), t}
+	tab.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.sends = []; const put_ = IDBObjectStore.prototype.put
+		IDBObjectStore.prototype.put = function (...a) { a[1] == "/home/web/twice" && sends.push(performance.now()); return put_.apply(this, a) }
+		window.keeps = [], window.news = new BroadcastChannel("files:" + new URL(".", document.baseURI))
+		news.onmessage = () => keeps.push(performance.now())`}, nil)
+	tab = openTab(t, tab.Page, url)
 	tab.Eval(hide, nil)
 	tab.Eval(`write("/home/web/twice", new Uint8Array(3e7)); 0`, nil)
 	tab.Eval(`write("/home/web/twice", new Uint8Array(30000001)); 0`, nil)
-	time.Sleep(2 * time.Second)
-	tab.Crash()
-	time.Sleep(time.Second)
+	tab.Wait("keeps.length == 2", 30*time.Second)
+	var waited float64
+	if tab.Eval("sends[1] - keeps[0]", &waited); waited > 1000 {
+		t.Errorf("the second write went %.0f ms after the first was kept", waited)
+	}
+	tab.Killer()()
 	openTab(t, p.NewTab(), url).expect(`size("/home/web/twice")`, "30000001")
 }
 
@@ -167,7 +190,7 @@ func TestLiveFilesClosed(t *testing.T) {
 		tab.expect(`read("/home/web/new")`, "2")
 		tab.expect(`read("/home/web/old")`, tc.old)
 		tab.Eval(`for (const s of call("readdir", "/home/web")) call("unlink", "/home/web/" + s); 0`, nil)
-		time.Sleep(200 * time.Millisecond)
+		tab.saved()
 		tab.Call("Page.close", nil, nil)
 	}
 }
@@ -281,6 +304,7 @@ func TestLiveFilesTabs(t *testing.T) {
 	// tab writes meanwhile is later than it.
 	b.Eval(`var began = Date.now(); write("/home/web/race", new Uint8Array(2e7)); 0`, nil)
 	b.Eval(`write("/home/web/race", new Uint8Array(2e7).fill(65)); 0`, nil)
+	time.Sleep(2 * time.Millisecond) // two changes in one millisecond have no order
 	a.Eval(`write("/home/web/race", "late"); 0`, nil)
 	b.Wait(`read("/home/web/race") == "late" || Date.now() - began > 2500`, 10*time.Second)
 	var took float64
@@ -294,6 +318,7 @@ func TestLiveFilesTabs(t *testing.T) {
 	// has that one writes it again.
 	b.Eval(`write("/home/web/race", new Uint8Array(2e7)); 0`, nil)
 	b.Eval(`write("/home/web/race", new Uint8Array(2e7).fill(65)); 0`, nil)
+	time.Sleep(2 * time.Millisecond)
 	a.Eval(`var post = BroadcastChannel.prototype.postMessage; BroadcastChannel.prototype.postMessage = () => {}
 		write("/home/web/race", "last"); 0`, nil)
 	time.Sleep(300 * time.Millisecond)
@@ -309,10 +334,18 @@ func TestLiveFilesTabs(t *testing.T) {
 	a.Eval(`var NAME = "a", storm = `+storm+`; 0`, nil)
 	b.Eval(`var NAME = "b"; `+storm, nil)
 	a.Eval(`storm`, nil)
-	time.Sleep(300 * time.Millisecond)
 	const all = `call("readdir", "/home/web").sort().map(s => s + "=" + read("/home/web/" + s)).join()`
 	var want string
-	a.Eval(all, &want)
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		a.saved()
+		b.saved()
+		var has string
+		if a.Eval(all, &want); want != "" {
+			if b.Eval(all, &has); has == want {
+				break
+			}
+		}
+	}
 	both(all, want)
 	both(`[0,1,2,3,4,5,6,7,8].map(i => read("/home/web/a" + i) + read("/home/web/b" + i)).join()`,
 		"a297b297,a298b298,a299b299,a291b291,a292b292,a293b293,a294b294,a295b295,a296b296")
@@ -335,10 +368,10 @@ func TestLiveFilesMissedNews(t *testing.T) {
 	b.expect(`read("/home/web/same")`, "1")
 	a.Eval(`BroadcastChannel.prototype.postMessage = () => {}
 		write("/home/web/changed", "2"); write("/home/web/new", "2"); call("unlink", "/home/web/removed"); 0`, nil)
-	time.Sleep(300 * time.Millisecond)
+	a.saved()
 	const all = `["removed", "changed", "same", "new", "mine"].map(s => read("/home/web/" + s)).join()`
 	b.Eval(`write("/home/web/mine", "b"); write("/home/web/x", "b"); 0`, nil)
-	time.Sleep(200 * time.Millisecond)
+	b.saved()
 	b.Eval(`call("rename", "/home/web/x", "/tmp/x"); 0`, nil) // where no file is kept
 	b.expect(all, "1,1,1,ENOENT,b")
 	b.Eval(`dispatchEvent(new Event("focus")); 0`, nil)

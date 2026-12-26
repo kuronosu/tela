@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -233,13 +234,55 @@ func (p *Page) Worker() *Page {
 	}
 }
 
-// Crash kills the page's process, which tells the page nothing. The page
-// answers no other call.
-func (p *Page) Crash() {
+// Killer returns a function that kills the processes of the browser's pages at
+// once, as a system without memory does: it tells them nothing, and they answer
+// no other call. NewTab opens others. The protocol's Page.crash is no way for
+// this: Linux may keep the process, and what it holds, until its core is dumped.
+func (p *Page) Killer() (kill func()) {
 	p.t.Helper()
-	// It has no answer either.
-	if err := p.ws.write(wsText, []byte(`{"id":999999,"method":"Page.crash"}`)); err != nil {
+	var version struct{ WebSocketDebuggerUrl string }
+	r, err := http.Get("http://127.0.0.1:" + p.port + "/json/version")
+	if err != nil {
 		p.t.Fatal(err)
+	}
+	defer r.Body.Close()
+	if err := json.NewDecoder(r.Body).Decode(&version); err != nil {
+		p.t.Fatal(err)
+	}
+	ws, err := dialWS(version.WebSocketDebuggerUrl)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	p.t.Cleanup(ws.close)
+	browser := &Page{t: p.t, ws: ws, replies: map[int]chan reply{}, port: p.port}
+	go browser.read()
+	pages := func() (ids []int) {
+		var all struct {
+			ProcessInfo []struct {
+				Type string
+				ID   int
+			}
+		}
+		browser.Call("SystemInfo.getProcessInfo", nil, &all)
+		for _, x := range all.ProcessInfo {
+			if x.Type == "renderer" {
+				ids = append(ids, x.ID)
+			}
+		}
+		return ids
+	}
+	old := pages()
+	return func() {
+		p.t.Helper()
+		for _, id := range old {
+			if q, err := os.FindProcess(id); err == nil {
+				_ = q.Kill() // one may have ended meanwhile
+			}
+		}
+		// The browser gives a new tab the process of an old one until it knows.
+		for slices.ContainsFunc(pages(), func(id int) bool { return slices.Contains(old, id) }) {
+			time.Sleep(time.Millisecond)
+		}
 	}
 }
 
