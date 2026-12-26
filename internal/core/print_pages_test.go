@@ -306,3 +306,87 @@ func TestPrintStretchedItemAfterBreak(t *testing.T) {
 		}},
 	})
 }
+
+// An absolute box that sticks out of the box it is placed in does not move
+// where the pages end: they cut it, and go on with it.
+func TestPrintAbsoluteOutOfItsBox(t *testing.T) {
+	k := func() Node { return block("120", "w-1/2 bg-[#ff00ff]") }
+	sp, end := block("100", "bg-[#cccccc]"), block("50", "bg-[#000000]")
+	abs := func(classes string, kids ...Child) Node {
+		return div(append([]Child{Class("absolute right-0 w-[100px] bg-[#0000ff] " + classes)}, kids...)...)
+	}
+	in := func(classes string, kids ...Child) Node {
+		return div(append([]Child{Class("relative bg-[#808080] " + classes)}, kids...)...)
+	}
+	var cols []Child
+	for i := range 7 {
+		cols = append(cols, block("30", []string{"bg-[#ff0000]", "bg-[#00ff00]", "bg-[#00ffff]"}[i%3]))
+	}
+	row, yellow := "flex items-start bg-[#808080] ", block("40", "bg-[#ffff00]")
+	rest := "100: 0-120 ff00ff, 120-300 ffffff"
+	after := "100: 0-120 ff00ff, 120-170 000000, 170-300 ffffff"
+	checkPrintScenes(t, []printScene{
+		{"below", div(sp, in("h-[100px]", abs("top-[50px] h-[200px]")), end, k()), [][]string{
+			{"100: 0-100 cccccc, 100-200 808080, 200-250 000000, 250-300 ffffff", "350: 0-100 cccccc, 100-150 808080, 150-300 0000ff"},
+			{rest, "350: 0-50 0000ff, 50-300 ffffff"},
+		}},
+		{"its content", div(sp, in("h-[100px]", abs("top-[50px]", cols...)), end, k()), [][]string{
+			{"100: 0-100 cccccc, 100-200 808080, 200-250 000000, 250-300 ffffff", "350: 0-100 cccccc, 100-150 808080, 150-180 ff0000, 180-210 00ff00, 210-240 00ffff, 240-270 ff0000, 270-300 00ff00"},
+			{rest, "350: 0-30 00ffff, 30-60 ff0000, 60-300 ffffff"},
+		}},
+		{"above a page's top", div(sp, k(), in("h-[100px] break-before-page", abs("top-[-60px] h-[100px]")), end), [][]string{
+			{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 ffffff", "350: 0-100 cccccc, 100-240 ffffff, 240-300 0000ff"},
+			{"100: 0-100 808080, 100-150 000000, 150-300 ffffff", "350: 0-40 0000ff, 40-100 808080, 100-150 000000, 150-300 ffffff"},
+		}},
+		{"on both sides of a gap", div(sp, k(), in("h-[20px]", abs("top-[10px] h-[80px]")), k(), end), [][]string{
+			{"100: 0-100 cccccc, 100-220 ff00ff, 220-240 808080, 240-300 ffffff", "350: 0-100 cccccc, 100-220 ffffff, 220-230 808080, 230-300 0000ff"},
+			{after, "350: 0-10 0000ff, 10-120 ffffff, 120-170 000000, 170-300 ffffff"},
+		}},
+		{"past the document", div(sp, in("h-[100px]", abs("top-[50px] h-[400px]"))), [][]string{
+			{"100: 0-100 cccccc, 100-200 808080, 200-300 ffffff", "350: 0-100 cccccc, 100-150 808080, 150-300 0000ff"},
+			{"100: 0-300 ffffff", "350: 0-250 0000ff, 250-300 ffffff"},
+		}},
+		{"past the document after a break", div(sp, block("150", "bg-[#ffff00]"), in("", k(), abs("top-[50px] h-[300px]"))), [][]string{
+			{"100: 0-100 cccccc, 100-250 ffff00, 250-300 ffffff"},
+			{rest, "350: 0-50 808080, 50-300 0000ff"},
+			{"100: 0-300 ffffff", "350: 0-50 0000ff, 50-300 ffffff"},
+		}},
+		{"in an item", div(sp, div(Class(row), div(Class("flex-1"), k()), div(Class("flex-1 relative"), yellow, abs("top-[30px] h-[220px]"))), end, k()), [][]string{
+			{"250: 0-100 cccccc, 100-140 ffff00, 140-220 808080, 220-270 000000, 270-300 ffffff", "350: 0-100 cccccc, 100-130 ffff00, 130-300 0000ff"},
+			{rest, "350: 0-50 0000ff, 50-300 ffffff"},
+		}},
+		{"in an item of a broken row", div(sp, div(Class(row), div(Class("flex-1"), k(), k(), k()), div(Class("flex-1 relative"), yellow, abs("top-[30px] h-[250px]"))), end), [][]string{
+			{"50: 0-100 cccccc, 100-220 ff00ff, 220-300 808080", "250: 0-100 cccccc, 100-140 ffff00, 140-300 808080", "350: 0-100 cccccc, 100-130 ffff00, 130-300 0000ff"},
+			{"50: 0-240 ff00ff, 240-290 000000, 290-300 ffffff", "350: 0-80 0000ff, 80-240 808080, 240-290 000000, 290-300 ffffff"},
+		}},
+		{"around a broken row", div(sp, div(Class("relative "+row), div(Class("flex-1"), k(), k(), k()), div(Class("flex-1"), yellow), abs("top-[30px] h-[470px]")), end), [][]string{
+			{"250: 0-100 cccccc, 100-140 ffff00, 140-300 808080", "350: 0-100 cccccc, 100-130 ffff00, 130-300 0000ff"},
+			{"50: 0-240 ff00ff, 240-290 000000, 290-300 ffffff", "250: 0-240 808080, 240-290 000000, 290-300 ffffff", "350: 0-300 0000ff"},
+		}},
+		{"clipped", div(sp, in("h-[180px] overflow-hidden", abs("top-[50px] h-[200px]")), end, k()), [][]string{
+			{"100: 0-100 cccccc, 100-280 808080, 280-300 ffffff", "350: 0-100 cccccc, 100-150 808080, 150-280 0000ff, 280-300 ffffff"},
+			{"100: 0-50 000000, 50-170 ff00ff, 170-300 ffffff", "350: 0-50 000000, 50-300 ffffff"},
+		}},
+		{"without insets", div(sp, div(Class("h-[100px] bg-[#808080]"), k(), abs("h-[150px]")), end, k()), [][]string{
+			{"100: 0-100 cccccc, 100-200 ff00ff, 200-250 000000, 250-300 ffffff", "350: 0-100 cccccc, 100-200 808080, 200-220 000000, 220-300 0000ff"},
+			{rest, "350: 0-70 0000ff, 70-300 ffffff"},
+		}},
+		{"in the root", div(abs("top-[250px] h-[100px]"), sp, k(), k(), end), [][]string{
+			{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 ffffff", "350: 0-100 cccccc, 100-250 ffffff, 250-300 0000ff"},
+			{after, "350: 0-50 0000ff, 50-120 ffffff, 120-170 000000, 170-300 ffffff"},
+		}},
+		{"in the root, on the second page", div(abs("top-[340px] h-[40px]"), sp, k(), k(), end), [][]string{
+			{"350: 0-100 cccccc, 100-300 ffffff"},
+			{after, "350: 0-40 ffffff, 40-80 0000ff, 80-120 ffffff, 120-170 000000, 170-300 ffffff"},
+		}},
+		{"in the root, without insets", div(sp, k(), abs("h-[100px]"), k(), end), [][]string{
+			{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 ffffff", "350: 0-100 cccccc, 100-220 ffffff, 220-300 0000ff"},
+			{after, "350: 0-20 0000ff, 20-120 ffffff, 120-170 000000, 170-300 ffffff"},
+		}},
+		{"in the root, past the document", div(abs("top-[10px] h-[700px]"), sp, k(), k(), end), [][]string{
+			{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 ffffff", "350: 0-10 cccccc, 10-300 0000ff"},
+			{after, "350: 0-300 0000ff"},
+			{"100: 0-300 ffffff", "350: 0-110 0000ff, 110-300 ffffff"},
+		}},
+	})
+}
