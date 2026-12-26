@@ -5662,7 +5662,7 @@ return Div(
     Div(tabs.Props, Class("flex gap-1 border-b"),
         h.Range(len(names), func(i int) tela.Node {
             k := names[i]
-            return Div(tabs.TabProps(k), Key(k),
+            return Button(tabs.TabProps(k), Key(k),
                 Class("px-3 py-2 aria-selected:border-b-2 aria-selected:border-primary focus-visible:ring-2"),
                 Text(k))
         })),
@@ -5682,7 +5682,7 @@ page := func() tela.Node {
         Div(tabs.Props, Class("flex gap-1"),
             Range(len(names), func(i int) tela.Node {
                 k := names[i]
-                return Div(tabs.TabProps(k), Key(k), Class("px-3 py-2 aria-selected:border-b-2"), Text(k))
+                return Button(tabs.TabProps(k), Key(k), Class("px-3 py-2 aria-selected:border-b-2"), Text(k))
             })),
         Div(tabs.PanelProps(sel), Class("p-4"), Textf("%s settings", sel)))
 }

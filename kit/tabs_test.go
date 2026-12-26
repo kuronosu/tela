@@ -182,6 +182,16 @@ func TestTabsPointerAndUncontrolled(t *testing.T) {
 	if len(seen) != 1 || seen[0] != "team" {
 		t.Errorf("OnValueChange saw %v, want [team]", seen)
 	}
+
+	// A tab is a button: its label shows no text cursor and is not selected.
+	app.Hover(telatest.ByRole("tab", "Team"))
+	if c := app.Cursor(); c != "pointer" {
+		t.Errorf("cursor over a tab = %q", c)
+	}
+	app.DragBy(telatest.ByRole("tab", "Team"), 40, 0)
+	if s := app.SelectedText(); s != "" {
+		t.Errorf("a drag from a tab selected %q", s)
+	}
 }
 
 // controlledTabs keeps the selected tab in its own state and refuses "team".
