@@ -53,12 +53,13 @@ const (
 type Dim struct {
 	Value float32
 	Unit  Unit
+	// NotNegative makes a UnitCalc value 0 where it resolves to less, as a
+	// padding does (CSS Values 4 section 10.10). It is beside Unit so that a
+	// Dim takes 12 bytes.
+	NotNegative bool
 	// Px is the length part of a UnitCalc value, or of a grid track's
 	// fit-content(calc()) as UnitFitContentPercent; other units ignore it.
 	Px float32
-	// NotNegative makes a UnitCalc value 0 where it resolves to less, as a
-	// padding does (CSS Values 4 section 10.10).
-	NotNegative bool
 }
 
 // Px returns a length of v logical pixels.
