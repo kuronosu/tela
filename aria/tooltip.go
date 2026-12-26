@@ -123,6 +123,9 @@ type tooltipInst struct {
 	closeD  time.Duration
 	hovered bool
 	focused bool
+	// under: the trigger came under a resting pointer, whose next move
+	// hovers it.
+	under bool
 }
 
 func (t *tooltipInst) now() time.Duration { return core.Clock(t.ref) }
@@ -255,8 +258,13 @@ func UseTooltipTrigger(o TooltipTriggerOptions) TooltipTriggerResult {
 	}
 	hover := UseHover(HoverOptions{
 		Disabled: o.Disabled,
-		OnHoverStart: func(HoverEvent) {
+		OnHoverStart: func(e HoverEvent) {
 			if focusOnly {
+				return
+			}
+			// A layout or a scroll opens no tooltip: Escape on one that covers
+			// its trigger would open it again.
+			if t.under = e.rehovered; t.under {
 				return
 			}
 			t.hovered = true
@@ -267,7 +275,7 @@ func UseTooltipTrigger(o TooltipTriggerOptions) TooltipTriggerResult {
 				return
 			}
 			// However the trigger is left, the tooltip closes.
-			t.focused, t.hovered = false, false
+			t.focused, t.hovered, t.under = false, false, false
 			t.hide(false)
 		},
 	})
@@ -277,7 +285,7 @@ func UseTooltipTrigger(o TooltipTriggerOptions) TooltipTriggerResult {
 	})
 	pressStart := func() {
 		// However the trigger is pressed, the tooltip closes.
-		t.focused, t.hovered = false, false
+		t.focused, t.hovered, t.under = false, false, false
 		t.hide(true)
 	}
 	trigger := []tela.Prop{
@@ -289,6 +297,12 @@ func UseTooltipTrigger(o TooltipTriggerOptions) TooltipTriggerResult {
 			}
 		}),
 		h.OnBlur(func() { t.focused, t.hovered = false, false; t.hide(true) }),
+		h.OnPointerMove(func() {
+			if t.under {
+				t.under, t.hovered = false, true
+				handleShow()
+			}
+		}),
 		h.OnPointerDown(pressStart),
 		// A key press closes it as a press does in React Aria (usePress
 		// starts on Enter and Space): Shift, arrows and shortcuts leave it.

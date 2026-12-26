@@ -22,6 +22,7 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/i18n"
+	"github.com/kuronosu/tela/internal/core"
 )
 
 // The icons Toaster draws, from Lucide (ISC, see THIRD_PARTY.md), as
@@ -620,7 +621,13 @@ func (t Toaster) Build() tela.Node {
 	// announce a toast added to it: many do not announce a live region that
 	// appears with its content, such as a toast's own status role.
 	viewport := h.Div(cls(root), h.Role("region"), h.AriaLabel(regionLabel), h.AriaLive("polite"), h.AriaAtomic(false), t.Props,
-		h.OnMouseEnter(func() { setHovered.Set(true) }), h.OnMouseLeave(func() { setHovered.Set(false) }),
+		// A toast that appears under a resting mouse does not wait for it.
+		h.OnPointerEnter(func(e tela.PointerEvent) {
+			if !core.Rehovered(e) {
+				setHovered.Set(true)
+			}
+		}),
+		h.OnPointerMove(func() { setHovered.Set(true) }), h.OnPointerLeave(func() { setHovered.Set(false) }),
 		h.Presence(items...))
 	var layer tela.Child = viewport
 	if !t.Inline {

@@ -336,8 +336,9 @@ func TestVideoSeekByPress(t *testing.T) {
 	a := mountVideo(t, clip{opts: loop, on: func(v *video.Player) { p = v }})
 	a.Click(vPlay)
 	r := a.Bounds(seekTrack)
+	// The click settles while the video plays on: the ring of the knob, which
+	// comes under the mouse, takes 150 ms.
 	a.ClickAt(r.X+r.Width*3/4, r.Y+r.Height/2)
-	a.Advance(50 * time.Millisecond)
 	if got := p.CurrentTime.Latest(); got < 1.4 || got > 1.7 {
 		t.Errorf("a press at 3/4 of the bar: time %.2f, want about 1.5", got)
 	}

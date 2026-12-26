@@ -29,13 +29,14 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Selection (ADR-271):**
   - A copy's HTML has no sizes or pictures, and bullets for numbers.
   - A selection that covers more than 256 rows of a `VirtualList` is cleared when the row of one of its ends unmounts. One with both ends outside the list copies only the mounted rows.
-- **i18n (ADR-266, ADR-429):** number skeletons have no measure units, and `unit-width-full-name` names only a currency (a percent keeps its sign): the names of Intl's 45 units are 107 KB more in every program with messages, all of CLDR's 500 KB. A compact amount with the currency's name takes the plural form of the rounded number, ICU of the unrounded one ("1,2 tys. złotych" for 1234 in Polish, ICU "złote").
+- **i18n (ADR-266, ADR-429):** number skeletons have no measure units, and `unit-width-full-name` names only a currency (a percent keeps its sign): the names of Intl's 45 units are 107 KB more in every program with messages, all of CLDR's 500 KB. A package of their own, which only its importers pay, is the way left for them. A compact amount with the currency's name takes the plural form of the rounded number, ICU of the unrounded one ("1,2 tys. złotych" for 1234 in Polish, ICU "złote").
 
 ### Layout, drawing and input
 
 - **Spans (ADR-439):** in an `absolute` box on pages, positioned ones are painted after their paragraph, not among the stacking context's other boxes, and a blur of one that a page breaks takes in the lines of the next. Their clip paths and masks are not painted.
 - **Layout against Chromium:** a `gap-y` in percent of a flex box as tall as its content counts (0 in Chromium), and columns that an item of a `w-max` grid spans can be too wide. A `w-min` text with a `Span` whose end margin is negative can be wider. A `calc()` gap with a percentage is narrower in a `w-fit` grid.
 - **kit:** an `Input` whose `EndContent` is wider than 24 px or comes after an `IconEnd` rebuilds once after mount (ADR-263, ADR-445).
+- **A mouse at rest (ADR-057):** a drag gets another target after a scroll, not after a layout. A hover card of the app's own that covers its trigger and leaves with an animation can open and close without end; `aria`'s tooltips do not.
 - **SVG (ADR-095, ADR-435):** in CSS, gradients interpolate in sRGB or Oklab only, and `image-set()` is not read. By design, text past 2^19 characters is not drawn: files come from anywhere.
 - **Printing against Chromium (ADR-330, ADR-334):**
   - What overflows a row's item sideways is torn only from an item with a broken row in it, or when it is positioned.

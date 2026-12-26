@@ -349,6 +349,9 @@ type scrollState struct {
 	// moved reports a paint that moved scrolled content: the pointer's
 	// target is hit-tested again after the frame.
 	moved bool
+	// runs is the count of the layout engine at the last hit test after a
+	// frame (layout.Engine.Runs): another one is a layout since.
+	runs int
 }
 
 // scrollReq is a programmatic scroll waiting for the extents: el's
@@ -1697,8 +1700,8 @@ func (t *Tree) guttersStale(s *scroller) bool {
 // scrollAfterFrame runs after Frame (outside it, so the work it marks
 // requests frames): the UseScroll values of offsets the frame changed,
 // the values of refs attached to new elements, a new hit test of the
-// pointers when scrolled content moved, and the next frame while
-// something animates or OnScroll waits.
+// pointers when scrolled content moved or something was laid out, and the
+// next frame while something animates or OnScroll waits.
 func (t *Tree) scrollAfterFrame() {
 	t.virtualAfterFrame()
 	for _, s := range t.scr.pending {
@@ -1714,10 +1717,13 @@ func (t *Tree) scrollAfterFrame() {
 	}
 	clear(t.scr.refs)
 	t.scr.refs = t.scr.refs[:0]
-	if t.scr.moved {
-		t.scr.moved = false
-		t.rehover()
-		t.redrag()
+	if runs := t.engine.Runs(); t.scr.moved || runs != t.scr.runs {
+		moved := t.scr.moved
+		t.scr.moved, t.scr.runs = false, runs
+		t.rehover(moved)
+		if moved {
+			t.redrag()
+		}
 	}
 	pending := false
 	for i := len(t.scr.sets[setEvent]) - 1; i >= 0; i-- {
@@ -1737,21 +1743,36 @@ func (t *Tree) scrollAfterFrame() {
 }
 
 // rehover hit-tests the hovering pointers again after scrolled content
-// moved under them (Chromium's fake mouse move): their hover states and
-// enter and leave events follow the new target, marked as such
-// (Rehovered). Pressed and captured pointers keep their target.
-func (t *Tree) rehover() {
+// moved under them (moved) or a frame laid something out (Chromium's fake
+// mouse move): their hover states and enter and leave events follow the new
+// target, marked as such (Rehovered), with no move event. As in Chromium, a
+// transform, a z-index or pointer-events that change without a layout wait
+// for the next one or for the pointer. Pressed and captured pointers keep
+// their target until the release (pointerState.owed).
+//
+// A layout that is the answer to the new hover does not give it back: an
+// element that moves away when hovered would come and go in every frame, as
+// it does in Chromium, in an app at rest.
+func (t *Tree) rehover(moved bool) {
 	for _, ps := range t.in.ptrs {
-		if !ps.inside || ps.key.kind == platform.PointerTouch || ps.buttons != 0 || ps.capture != nil || t.locked(ps.key.kind) != nil {
+		if !ps.inside || ps.key.kind == platform.PointerTouch || t.locked(ps.key.kind) != nil {
+			continue
+		}
+		if ps.buttons != 0 || ps.capture != nil {
+			ps.owed = true
 			continue
 		}
 		target, _ := t.hitPointer(ps)
-		if target != ps.target {
+		if from := ps.target; target != from && (moved || target != ps.fled || t.stats.Frames != ps.fledAt) {
 			ps.target = target
 			t.updateOver(ps, target)
 			t.in.rehover = true
 			t.fireBoundary(ps)
 			t.in.rehover = false
+			ps.fled, ps.fledAt = nil, 0
+			if t.Dirty() {
+				ps.fled, ps.fledAt = from, t.stats.Frames+1
+			}
 		}
 		t.hoverBars(ps)
 	}

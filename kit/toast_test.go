@@ -276,6 +276,32 @@ func TestToastPauseOnHover(t *testing.T) {
 	app.ExpectNoText("Hover me")
 }
 
+// A toast that appears under a resting mouse goes when its time ends; the
+// mouse that moves over it holds it.
+func TestToastUnderARestingMouse(t *testing.T) {
+	t.Parallel()
+	app, handle := newToastApp(t, kit.Toaster{}, telatest.NoSettle())
+	toast := telatest.ByText("Here", telatest.Exact())
+	handle.Show("Here")
+	app.Advance(500 * time.Millisecond)
+	b := app.Bounds(toast)
+	app.Advance(6 * time.Second)
+	app.ExpectNoText("Here")
+	app.MouseMove(b.X+b.Width/2, b.Y+b.Height/2)
+	handle.Show("Here")
+	app.Advance(time.Second)
+	handle.Show("Another") // lays out the first, which is in its place now
+	app.Advance(6 * time.Second)
+	app.ExpectNoText("Here")
+	app.ExpectNoText("Another")
+	handle.Show("Here")
+	app.Advance(500 * time.Millisecond)
+	app.MouseMove(b.X+b.Width/2+1, b.Y+b.Height/2)
+	app.Advance(6 * time.Second)
+	app.ExpectText("Here")
+	app.ExpectIdle()
+}
+
 func TestToastActionAndClose(t *testing.T) {
 	t.Parallel()
 	var undone int

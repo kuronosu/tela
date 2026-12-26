@@ -188,6 +188,7 @@ Apps for the browser, with their pages and their server (from ADR-350 on); forms
 
 ### Fixed
 
+- The hover follows what a layout puts under a mouse that rests, as in Chromium: rows inserted above, a box or a dialog that opens, moves or goes. `hover:`, the enter and leave events and the cursor waited for the mouse to move. So the button that opened a modal dialog or menu is not drawn hovered behind it, which a golden shows. A tooltip, a menu bar's menu or a calendar's range still wait for it, also after a scroll.
 - A child in flow with positioned descendants is painted when its parent has more than 64 children: it was missing if no other child of its 64 was in flow.
 - macOS: an app that quits while a native context menu is still opening ends; the menu stayed open and held it.
 - An app in an AppImage registers its own file, not the folder it was extracted to, in `desktop.RegisterApp`, `Register`, `MakeDefault`, `SetStartAtLogin` and the others that write a command to start it.

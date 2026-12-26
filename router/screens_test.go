@@ -124,7 +124,10 @@ func TestSharedElementAnimatesBetweenRoutes(t *testing.T) {
 	app := telatest.Mount(t, tela.C(notesApp), telatest.Size(420, 300), telatest.NoSettle())
 	app.Advance(time.Second)
 	from := app.Bounds(telatest.ByTestID("avatar-trip"))
-	app.Click(telatest.ByRole("link", "Trip to Oaxaca"))
+	// With the keys: what a click leaves under the mouse is hovered in one more
+	// frame, which the animation would take too.
+	app.Focus(telatest.ByRole("link", "Trip to Oaxaca"))
+	app.Press("Enter")
 	if to.Width <= from.Width {
 		t.Fatalf("the hero %v is not larger than the avatar %v", to, from)
 	}
