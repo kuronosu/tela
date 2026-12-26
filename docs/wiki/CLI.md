@@ -1295,7 +1295,10 @@ version as the go command stamps it, else `0.0.0`.
 Each Linux package holds the program as `usr/bin/<name>` (`/app/bin/<name>` in
 the flatpak) with its freedesktop.org metadata: `<AppID>.desktop` (`StartupWMClass` is the app ID, which Tela sets as
 the Wayland app ID and the X11 class; `MimeType` has the file types and schemes
-the app opens), the AppStream `<AppID>.metainfo.xml`, a shared-mime-info package
+the app opens), in the deb and the flatpak a D-Bus service file
+`share/dbus-1/services/<AppID>.service`, which starts the app for a click on a
+[notification](Windows-and-Desktop#a-click-after-the-app-ended) that outlived it (the
+`AppID` needs a period), the AppStream `<AppID>.metainfo.xml`, a shared-mime-info package
 for the file types and the icon in the hicolor theme.
 
 **Same bytes.** The same inputs (the program's source, the go toolchain, tela's

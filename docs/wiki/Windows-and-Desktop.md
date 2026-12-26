@@ -532,7 +532,8 @@ if err != nil {
 The callbacks run on the UI thread. `Notify` returns the `ShownNotification`
 (`Close()` withdraws it; its callbacks are not called any more). By system:
 
-- **Linux** needs a notification daemon (`org.freedesktop.Notifications`).
+- **Linux** needs a notification daemon (`org.freedesktop.Notifications`), or the
+  notification portal for one with an [`Open`](#a-click-after-the-app-ended).
 - **Windows** 10 1809 and later shows a toast with the actions as buttons; older
   Windows shows balloons without buttons, so keep every action reachable from the
   app too.
@@ -542,6 +543,8 @@ The callbacks run on the UI thread. `Notify` returns the `ShownNotification`
   permission, so call it in a click or a key; if they say no, `OnClose` runs.
 - Where the user turned the app's notifications off in Windows, macOS or the browser,
   `Notify` returns `ErrUnsupported`.
+
+### A click after the app ended
 
 The callbacks live as long as the process, but the notification may stay longer. Give
 it a link of the app in `Open`, and the link says what a later click is about:
@@ -570,6 +573,7 @@ showed the notification runs, `OnClick` runs as always; without an `OnClick` the
 link goes to `UseLaunch` then too, so an app can have one path for every click. An
 action uses its own `Open`, never the notification's. Without an `Open`, a click
 after the process ended starts the app on Windows and macOS, and says nothing to it.
+On Linux that click does nothing.
 
 - The link is a URL with a scheme (not `file:`), at most 512 bytes and without
   control characters; `Notify` returns an error for another. The scheme needs no
@@ -581,8 +585,16 @@ after the process ended starts the app on Windows and macOS, and says nothing to
   package declares it instead. A click in the moment when the app is starting, before
   its window opens, only brings the window forward.
 - **macOS** keeps them in Notification Center.
-- On **Linux** and in the **browser** a click reaches only the process, or the page,
-  that showed the notification: `Open` works while it runs, and later nothing happens.
+- **Linux** keeps them where the app is installed: from a [deb or a
+  flatpak](CLI#deb), or with [`desktop.RegisterApp`](API-Reference-desktop#func-registerapp)
+  at start, which an AppImage needs. The app needs an `AppID` with a period, and the
+  system xdg-desktop-portal 1.19 or later (any version in a flatpak). The portal does not
+  tell when a notification goes away, so one with an `OnClose` ends with the process
+  instead. With `go run` everything works while the app runs, and a later click does
+  nothing. Where several processes of the app run at once, only those of the first
+  one stay.
+- In the **browser** a click reaches only the page that showed the notification: `Open`
+  works while it is open, and later nothing happens.
 
 ## Sharing
 
