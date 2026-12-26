@@ -40,10 +40,9 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **kit:** an `Input` whose `EndContent` is wider than 24 px or comes after an `IconEnd`, and an `Alert` whose `Action` is over 60 px, rebuild once after mount (ADR-263). A `Table` with `RowHeight` has no `Sticky` columns.
 - **SVG (ADR-095, ADR-329):** in CSS, ignored are `min()`, `max()` and `clamp()`, the `translate`, `scale` and `rotate` properties, gradients and images in the root's `background`, and a `mask` with more than one layer or with a gradient. Text past 2^19 characters is not drawn.
 - **Printing against Chromium (ADR-330, ADR-334):**
-  - Text that overflows a row's item sideways is torn after a break: each item would need a list of its own.
-  - An absolute box that sticks out of its containing block is kept whole, which can end the page earlier; Chromium cuts it.
-  - At a resolution that is not a multiple of 96 dpi, a light line can show between the items of a broken row that touch, or that are over a translucent container, and where a page's part meets the fill below it.
-  - After a forced break, a stretched item keeps all its height that is left, so the row can be taller.
+  - What overflows a row's item sideways is torn after a break only from an item with a broken row in it, or when it is positioned.
+  - In a PDF, a viewer that anti-aliases can show a line where the parts of a split translucent box meet, or between items that touch.
+  - After a break, a box with a height of its own keeps what the break left of it empty; Chromium counts the page's end as used.
 - **Markdown, OAuth (ADR-298):** `kit.Markdown` builds the blocks out of view. `oauth` has no DPoP.
 
 ### Performance

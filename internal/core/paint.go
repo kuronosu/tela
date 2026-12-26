@@ -1065,12 +1065,27 @@ func (p *painter) groupBody(e *Box) {
 // hoistBody paints hoisted box e in the list being recorded (and an
 // in-flow box that is not a participant: paintFlow, a group's recording).
 func (p *painter) hoistBody(e *Box) {
-	if d := p.printDecorOf(e); d != nil && d.abs != nil {
+	switch d := p.printDecorOf(e); {
+	case d == nil:
+	case d.abs != nil:
 		// Pages place it on its own (print.go).
 		d.body = p.recordApart(func() { p.hoistBody(e) })
 		p.b.Marker(d.id + markBody)
 		return
+	case d.item != nil:
+		// So do the strips of its row, beside its own.
+		b := p.b
+		p.b = gfx.NewBuilder()
+		p.boxBody(e)
+		d.body, p.b = p.b.Finish(), b
+		b.Marker(d.id + markBody)
+		return
 	}
+	p.boxBody(e)
+}
+
+// boxBody is hoistBody without what pages draw apart.
+func (p *painter) boxBody(e *Box) {
 	if stacking(e) {
 		p.paintStacked(e)
 		return

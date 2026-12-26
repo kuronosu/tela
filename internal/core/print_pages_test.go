@@ -411,3 +411,51 @@ func TestPrintAbsoluteOutOfItsBox(t *testing.T) {
 		}},
 	})
 }
+
+// What an item of a broken row paints past its strip is where the item is, in
+// the strips beside it too, above or below them as the items are.
+func TestPrintOverflowingItem(t *testing.T) {
+	colors := []string{"#ff0000", "#00ff00", "#00ffff"}
+	wide := func(classes, w string) Node {
+		kids := []Child{Class("flex-1 min-w-0 " + classes)}
+		for i := range 14 {
+			kids = append(kids, div(Class("h-[20px] whitespace-nowrap leading-[20px]"), span(Class("inline-block align-top h-[20px] "+w+" bg-["+colors[i%3]+"]"))))
+		}
+		return div(kids...)
+	}
+	long := func(classes string) Node { return wide(classes, "w-[260px]") }
+	k := func(w string) Node { return block("120", w+" bg-[#ff00ff]") }
+	col := func(classes, w string) Node { return div(Class("flex-1 min-w-0 "+classes), k(w), k(w), k(w)) }
+	const (
+		l0 = "100-120 ff0000, 120-140 00ff00, 140-160 00ffff, 160-180 ff0000, 180-200 00ff00, 200-220 00ffff, 220-240 ff0000, 240-260 00ff00, 260-280 00ffff, 280-300 ff0000"
+		l1 = "0-20 00ff00, 20-40 00ffff, 40-60 ff0000, 60-80 00ff00, "
+	)
+	scene := func(name string, items []Child, pages ...[]string) printScene {
+		row := append([]Child{Class("flex items-start bg-[#808080]")}, items...)
+		return printScene{name, div(block("100", "bg-[#cccccc]"), div(row...), block("50", "bg-[#000000]")), pages}
+	}
+	end := "80-240 808080, 240-290 000000, 290-300 ffffff"
+	checkPrintScenes(t, []printScene{
+		scene("beside what the next one leaves", []Child{long(""), col("pl-[100px]", "w-1/2")},
+			[]string{"190: 0-100 cccccc, " + l0, "230: 0-100 cccccc, " + l0, "250: 0-100 cccccc, 100-220 ff00ff, 220-240 ff0000, 240-260 00ff00, 260-280 00ffff, 280-300 ff0000"},
+			[]string{"190: " + l1 + end, "230: " + l1 + end, "250: 0-240 ff00ff, 240-290 000000, 290-300 ffffff"}),
+		scene("below the next one's end", []Child{long(""), div(Class("flex-1"), block("40", "bg-[#ff00ff]"))},
+			[]string{"190: 0-100 cccccc, " + l0, "230: 0-100 cccccc, 100-140 ff00ff, 140-160 00ffff, 160-180 ff0000, 180-200 00ff00, 200-220 00ffff, 220-240 ff0000, 240-260 00ff00, 260-280 00ffff, 280-300 ff0000", "350: 0-100 cccccc, 100-140 ff00ff, 140-300 808080"},
+			[]string{"190: " + l1 + "80-130 000000, 130-300 ffffff", "230: " + l1 + "80-130 000000, 130-300 ffffff", "350: 0-80 808080, 80-130 000000, 130-300 ffffff"}),
+		scene("under the next one's background", []Child{long(""), col("bg-[#ffff00]", "w-1/2")},
+			[]string{"190: 0-100 cccccc, " + l0, "230: 0-100 cccccc, 100-220 ff00ff, 220-300 ffff00"},
+			[]string{"190: " + l1 + end, "230: 0-240 ff00ff, 240-290 000000, 290-300 ffffff", "350: 0-240 ffff00, 240-290 000000, 290-300 ffffff"}),
+		scene("over the one before", []Child{col("", "w-[50px]"), long("flex justify-end flex-col items-end")},
+			[]string{"20: 0-100 cccccc, 100-220 ff00ff, 220-300 808080", "150: 0-100 cccccc, " + l0, "230: 0-100 cccccc, " + l0},
+			[]string{"20: 0-240 ff00ff, 240-290 000000, 290-300 ffffff", "150: " + l1 + end, "230: " + l1 + end}),
+		scene("over a row", []Child{wide("", "w-[360px]"), div(Class("flex-[2] min-w-0 flex items-start"), col("ml-[40px]", "w-[50px]"), div(Class("flex-1 min-w-0"), block("40", "bg-[#00ff00]")))},
+			[]string{"150: 0-100 cccccc, " + l0, "250: 0-100 cccccc, " + l0, "350: 0-100 cccccc, 100-140 00ff00, " + l0[32:]},
+			[]string{"150: " + l1 + end, "250: " + l1 + end, "350: " + l1 + end}),
+		scene("in a box that clips", []Child{Class("overflow-hidden w-[240px]"), long(""), div(Class("flex-1 min-w-0 ml-[60px]"), block("40", "bg-[#ff00ff]"))},
+			[]string{"140: 0-100 cccccc, " + l0, "230: 0-100 cccccc, 100-140 ff00ff, " + l0[32:], "250: 0-100 cccccc, 100-300 ffffff"},
+			[]string{"140: " + l1 + "80-130 000000, 130-300 ffffff", "230: " + l1 + "80-130 000000, 130-300 ffffff", "250: 0-80 ffffff, 80-130 000000, 130-300 ffffff"}),
+		scene("a shadow", []Child{Class("items-stretch"), col("", "w-[50px]"), div(Class("flex-1 shadow-[-100px_0_0_#ff0000]"), block("90", "bg-[#00ff00]"), block("200", "bg-[#0000ff]"))},
+			[]string{"20: 0-100 cccccc, 100-220 ff00ff, 220-300 808080", "75: 0-100 cccccc, 100-300 808080", "150: 0-100 cccccc, 100-300 ff0000", "250: 0-100 cccccc, 100-190 00ff00, 190-300 808080"},
+			[]string{"75: 0-240 808080, 240-290 000000, 290-300 ffffff", "150: 0-240 ff0000, 240-290 000000, 290-300 ffffff", "250: 0-200 0000ff, 200-239 808080, 240-290 000000, 290-300 ffffff"}),
+	})
+}

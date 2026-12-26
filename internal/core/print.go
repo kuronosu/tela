@@ -208,6 +208,13 @@ import (
 // A box around it that clips its overflow stops the shadows there, not the
 // filters.
 //
+// An item that paints past its strip (a line that does not fit, a shadow) is a
+// list of its own too, a marker in the document's (findOverflows): the strips
+// beside draw it, in its place in the painting order, where the page puts the
+// item and not where they shift their own (composeItem, itemFrags). Not one
+// with a broken row in it, whose parts are several, nor the positioned boxes in
+// an item, which another list paints.
+//
 // Where two strips meet inside a device pixel, each covers a part of it and
 // the paper shows between them. The innermost box around the row paints that
 // edge again (seam), when it is opaque and no item paints there. Where a part
@@ -559,7 +566,10 @@ type printState struct {
 // its fragment on the page alone (onPage: pself and pout, for page; the
 // effects of every split box). ink marks a box (deco too) whose shadow or
 // outline reaches over the edge of a page's part: on the page before and on
-// the one after it is where it is past their edge (printSource.shift).
+// the one after it is where it is past their edge (printSource.shift). item is
+// the flow of an item of a broken row that paints over the strips beside its
+// own (findOverflows), body then the whole item, and slices what the page being
+// composed shows of it: its part, and the fill below, a list.
 type printDecor struct {
 	bx              *Box
 	at, next        int // its subtree in pageGeom.boxes
@@ -572,6 +582,8 @@ type printDecor struct {
 	kids            []*printDecor
 	body            *gfx.DisplayList
 	spill, ink      bool
+	item            *pageFlow
+	slices          []printSlice
 	clipped         bool    // (ink) by a box around it, whose fragment on each page cuts what it draws there; Chromium does not cut filters
 	y0, y1          float32 // of the box with what is in it (spill, ink)
 }
@@ -820,6 +832,10 @@ func (t *Tree) composeDecor(id uint32) {
 		return
 	}
 	d := pr.geom.decors[i]
+	if kind == markBody && d.item != nil {
+		t.composeItem(d)
+		return
+	}
 	if kind == markBody && d.abs == nil {
 		if sl := pr.cur; sl != nil && sl.src != nil {
 			t.composeSpill(d, sl.src)
@@ -920,6 +936,37 @@ func (t *Tree) composeDecor(id uint32) {
 	if dy != 0 {
 		b.PopTransform()
 	}
+}
+
+// composeItem composes d, an item of a broken row that paints over the strips
+// beside its own: where the page shows its parts, whatever the strip.
+func (t *Tree) composeItem(d *printDecor) {
+	pr, b := t.pr, t.lay.comp
+	sl := pr.cur
+	if sl == nil || slices.Contains(sl.items, d) {
+		b.AppendList(d.body, t.lay.marker)
+		return
+	}
+	if sl.band {
+		return
+	}
+	if sl.list == nil {
+		b.PushTransform(gfx.Translate(0, -pr.base-sl.dy)) // to the page (a fill is there already)
+		defer b.PopTransform()
+	}
+	for i := range d.slices {
+		c, dl := &d.slices[i], d.body
+		if c.list != nil {
+			dl = c.list
+		}
+		pr.cur = c
+		b.PushClipRect(gfx.Rect{X0: -printFar, Y0: c.clip.Y0, X1: printFar, Y1: c.clip.Y1})
+		b.PushTransform(gfx.Translate(0, pr.base+c.dy))
+		b.AppendList(dl, t.lay.marker)
+		b.PopTransform()
+		b.PopClip()
+	}
+	pr.cur = sl
 }
 
 // composeSpill composes what the filters of box d apply to on a page, where
@@ -1059,6 +1106,9 @@ type printSlice struct {
 	band  bool
 	table int
 	own   float32
+	// items are the overflowing items (printDecor.item) that the slice shows a
+	// part of.
+	items []*printDecor
 }
 
 // printSlices returns the parts of the document a page shows of chunk l,
@@ -1118,7 +1168,8 @@ type pageCut struct {
 // where their parent is drawn (the items of a row a page goes on in are
 // shifted each on its own). One with abs is a box placed on its own
 // (printAbs) in the box it is in; one with over is a box of the next page
-// that draws over the end of this one.
+// that draws over the end of this one; one with item is an item of a row
+// that paints over the strip of another (composeItem).
 type pageFrag struct {
 	bx               *Box
 	abs              *printDecor
@@ -1127,6 +1178,7 @@ type pageFrag struct {
 	next             int
 	ink              bool
 	over             *printDecor
+	item             *printDecor
 }
 
 // printFar is a coordinate beyond any document: what a clip leaves open.
@@ -1268,6 +1320,7 @@ type pageRow struct {
 	x0, x1 []float32
 	byX    []int
 	forced float32
+	over   bool         // an item paints over the strips beside its own (findOverflows)
 	inkX   [][2]float32 // the sides of what each item paints (seam)
 	beside []gfx.Rect   // what the boxes outside the row paint over it, from the top (seam)
 }
@@ -1393,6 +1446,7 @@ func (t *Tree) pageCuts() []pageCut {
 	g.findAbs()
 	if len(cuts) > 1 {
 		g.findSpills()
+		g.findOverflows()
 	}
 	for i := range cuts {
 		c := &cuts[i]
@@ -1661,6 +1715,31 @@ func (g *pageGeom) findInks() {
 			d.deco, d.ink, d.clipped, d.y0, d.y1 = true, true, g.clipped(i), b.y0, b.y1
 			g.inks = true
 			break
+		}
+	}
+}
+
+// findOverflows finds the items of the rows that the pages break inside of
+// that paint past the strips the pages draw them in (row): a line that does
+// not fit, a shadow.
+func (g *pageGeom) findOverflows() {
+	for _, f := range g.flows {
+		for _, fc := range f.parts {
+			if fc.brk == nil {
+				continue
+			}
+			r := fc.brk.row
+			for n, k := range r.byX {
+				it := r.items[k]
+				b := &g.boxes[it.item]
+				if !(n > 0 && b.bx.ink.X0+1 < (r.x1[r.byX[n-1]]+r.x0[k])/2 || n < len(r.byX)-1 && b.bx.ink.X1-1 > (r.x1[k]+r.x0[r.byX[n+1]])/2) ||
+					slices.ContainsFunc(it.parts, func(fc *flowCut) bool { return fc.cont != nil || fc.brk != nil }) {
+					continue // (the strips of a row in it are not one part)
+				}
+				if d := g.decor[b.bx]; d == nil || !d.spill && d.abs == nil {
+					g.decorOf(b.bx, it.item).item, r.over = it, true
+				}
+			}
 		}
 	}
 }
@@ -3031,6 +3110,7 @@ type pageEmit struct {
 type emitLevel struct {
 	f        *pageFlow
 	row      *pageRow
+	item     int // of row
 	dy, move float32
 }
 
@@ -3046,6 +3126,9 @@ func (t *Tree) pageParts(c *pageCut) (first, rest []printSlice) {
 	}
 	e := pageEmit{t: t, g: t.pr.geom, c: c, base: c.flow.at - c.top}
 	t.pr.base = e.base
+	for _, d := range e.g.decors {
+		d.slices = nil
+	}
 	if !c.over {
 		e.flow(c.flow, t.pr.x0, t.pr.x1, pageTop{y: -printFar})
 	}
@@ -3176,6 +3259,7 @@ func (e *pageEmit) row(fc *flowCut, rc *rowCut, x0, x1, top, bottom, dy, move fl
 	r, sx0 := rc.row, x0
 	for n, k := range r.byX {
 		sx1 := x1
+		e.levels[len(e.levels)-1].item = k
 		if n < len(r.byX)-1 {
 			sx1 = max(x0, min(x1, e.t.pr.snapX((r.x1[k]+r.x0[r.byX[n+1]])/2)))
 		}
@@ -3192,13 +3276,19 @@ func (e *pageEmit) row(fc *flowCut, rc *rowCut, x0, x1, top, bottom, dy, move fl
 	e.levels = e.levels[:len(e.levels)-1]
 }
 
+// spills reports whether what is in frags is painted from the part above them
+// too (printSource).
+func (e *pageEmit) spills(frags []pageFrag) bool {
+	return slices.ContainsFunc(frags, func(f pageFrag) bool { d := e.g.decor[f.bx]; return f.over != nil || d != nil && d.spill })
+}
+
 // under adds, below the parts, the boxes of a fill, frags (shifted by base),
 // at the edge between its part and it, in r: an edge inside a pixel would
 // let the paper show between the two clips. Only in the outermost of the boxes
 // that is opaque: the part and the fill, painted over it, paint that box too.
 func (e *pageEmit) under(frags []pageFrag, r gfx.Rect, base float32) {
 	i := slices.IndexFunc(frags, func(f pageFrag) bool { return f.bx != nil && !f.ink && opaque(f.bx, f.bx) })
-	if i < 0 || slices.ContainsFunc(frags[i:], func(f pageFrag) bool { d := e.g.decor[f.bx]; return f.over != nil || d != nil && d.spill }) {
+	if i < 0 || e.spills(frags[i:]) {
 		return
 	}
 	if u := frags[i].bx.u; r.X0 < u.X1 && r.X1 > u.X0 && r.Y0 < r.Y1 {
@@ -3216,6 +3306,11 @@ func (e *pageEmit) under(frags []pageFrag, r gfx.Rect, base float32) {
 // something is opaque: a translucent one would be darker there.
 func (e *pageEmit) seam(r *pageRow, k, l int, x, top, bottom float32) {
 	g := e.g
+	for k := range r.items {
+		if d := g.overflow(r, k); d != nil && d.bx.ink.X0 < x+1.5 && d.bx.ink.X1 > x-1.5 {
+			return
+		}
+	}
 	if r.inkX == nil {
 		for _, it := range r.items {
 			x0, x1 := paintedX(g.boxes[it.item].bx)
@@ -3227,7 +3322,7 @@ func (e *pageEmit) seam(r *pageRow, k, l int, x, top, bottom float32) {
 	if !(x0 < x && x < x1 && bottom > top) {
 		return
 	}
-	frags, base := e.aroundFrags()
+	frags, base := e.aroundFrags(false)
 	for i := len(frags) - 1; i >= 0; i-- {
 		bx := frags[i].bx
 		if len(g.abs[bx]) > 0 {
@@ -3325,7 +3420,7 @@ func (e *pageEmit) band(bands []pageBand, x0, x1, y, dy float32) {
 			bx0, bx1 = max(b.x0, x0), min(b.x1, x1)
 		}
 		e.bands = append(e.bands, printSlice{clip: gfx.Rect{X0: bx0, X1: bx1, Y0: y, Y1: y + b.y1 - b.y0}, dy: y - b.y0 - e.base,
-			around: e.around(y - b.y0), band: true, table: b.table, own: dy - (y - b.y0)})
+			around: e.around(y - b.y0), band: true, table: b.table, own: dy - (y - b.y0), items: e.items()})
 		y += b.y1 - b.y0
 	}
 }
@@ -3334,8 +3429,35 @@ func (e *pageEmit) band(bands []pageBand, x0, x1, y, dy float32) {
 // document is shifted by dy.
 func (e *pageEmit) chunk(x0, x1, y0, y1, dy float32, src *printSource) {
 	if y1 > y0+printEps && x1 > x0 {
-		e.parts = append(e.parts, printSlice{clip: gfx.Rect{X0: x0, Y0: y0, X1: x1, Y1: y1}, dy: dy - e.base, around: e.around(dy), src: src})
+		sl := printSlice{clip: gfx.Rect{X0: x0, Y0: y0, X1: x1, Y1: y1}, dy: dy - e.base, around: e.around(dy), src: src, items: e.items()}
+		for _, d := range sl.items {
+			d.slices = append(d.slices, sl)
+		}
+		e.parts = append(e.parts, sl)
 	}
+}
+
+// items returns the overflowing items that the part being collected is in.
+func (e *pageEmit) items() []*printDecor {
+	var out []*printDecor
+	for _, l := range e.levels {
+		if d := e.g.overflow(l.row, l.item); d != nil {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// overflow returns the printDecor of item k of r when it paints over the
+// strips beside its own, else nil.
+func (g *pageGeom) overflow(r *pageRow, k int) *printDecor {
+	if !r.over {
+		return nil
+	}
+	if d := g.decor[g.boxes[r.items[k].item].bx]; d != nil && d.item != nil {
+		return d
+	}
+	return nil
 }
 
 // around returns, for a part of an item's strip whose flow is shifted by
@@ -3359,7 +3481,7 @@ func (e *pageEmit) around(dy float32) []printAround {
 // aroundFrags returns the boxes around the rows that the part being collected
 // is in, from the outermost, as fills and seam paint them, and the shift of
 // the first one.
-func (e *pageEmit) aroundFrags() (frags []pageFrag, base float32) {
+func (e *pageEmit) aroundFrags(items bool) (frags []pageFrag, base float32) {
 	if len(e.levels) == 0 {
 		return nil, 0
 	}
@@ -3373,8 +3495,23 @@ func (e *pageEmit) aroundFrags() (frags []pageFrag, base float32) {
 			}
 			frags = append(frags, fr)
 		}
+		if items {
+			frags = e.itemFrags(frags, l, true)
+		}
 	}
 	return frags, base
+}
+
+// itemFrags appends to frags the items of the row of l that paint over the
+// strips beside theirs, those painted before the item that the part being
+// collected is in, or those painted after it.
+func (e *pageEmit) itemFrags(frags []pageFrag, l emitLevel, before bool) []pageFrag {
+	for k := range l.row.items {
+		if d := e.g.overflow(l.row, k); d != nil && k != l.item && k < l.item == before {
+			frags = append(frags, pageFrag{item: d, dy: -l.dy, next: len(frags) + 1})
+		}
+	}
+	return frags
 }
 
 // fills adds the fill of [y0, y1) of the page in the strip [x0, x1] below
@@ -3387,13 +3524,15 @@ func (e *pageEmit) fills(fc *flowCut, x0, x1, y0, y1, dy float32, src *printSour
 	if !(y1 > y0+printEps) || !(x1 > x0) {
 		return
 	}
-	frags, base := e.aroundFrags()
+	frags, base := e.aroundFrags(true)
 	if len(frags) == 0 {
 		base = dy
 	}
 	prev := base
 	for _, fr := range frags {
-		prev += fr.dy
+		if fr.item == nil {
+			prev += fr.dy
+		}
 	}
 	around := len(frags)
 	if fc != nil {
@@ -3408,6 +3547,14 @@ func (e *pageEmit) fills(fc *flowCut, x0, x1, y0, y1, dy float32, src *printSour
 		}
 	}
 	for i := around - 1; i >= 0; i-- {
+		if frags[i].item != nil {
+			continue
+		}
+		for _, l := range e.levels {
+			if e.g.boxes[l.row.box].bx == frags[i].bx {
+				frags = e.itemFrags(frags, l, false)
+			}
+		}
 		frags = absFrags(frags, e.g.abs[frags[i].bx]...)
 		frags[i].next = len(frags)
 	}
@@ -3425,6 +3572,11 @@ func (e *pageEmit) fills(fc *flowCut, x0, x1, y0, y1, dy float32, src *printSour
 	}
 	e.fill = append(e.fill, printSlice{clip: gfx.Rect{X0: x0, Y0: y0, X1: x1, Y1: y1}, dy: base - e.base, list: e.t.fillList(e.c.page, frags, src, dy-base), src: src})
 	if fc != nil {
+		if n := len(e.levels); n > 0 && len(fc.frags) > 0 && !e.spills(fc.frags) {
+			if d := e.g.overflow(e.levels[n-1].row, e.levels[n-1].item); d != nil {
+				d.slices = append(d.slices, printSlice{clip: gfx.Rect{Y0: y0, Y1: y1}, dy: dy - e.base, list: e.t.fillList(e.c.page, fc.frags, nil, 0)})
+			}
+		}
 		e.under(frags, gfx.Rect{X0: x0, Y0: max(y0-1.5, fc.at), X1: x1, Y1: min(y0+1.5, y1)}, base)
 	}
 }
@@ -3451,6 +3603,12 @@ func (t *Tree) fillList(page int, frags []pageFrag, src *printSource, dy float32
 				p.b.Marker(d.id + markSelf)
 				p.b.Marker(d.id + markOutline)
 			}
+			p.b.PopTransform()
+			return f.next
+		}
+		if d := f.item; d != nil {
+			p.b.PushTransform(gfx.Translate(0, f.dy)) // to the page's coordinates
+			p.b.Marker(d.id + markBody)
 			p.b.PopTransform()
 			return f.next
 		}
