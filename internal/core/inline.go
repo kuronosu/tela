@@ -50,8 +50,7 @@ import (
 // it, each painted atomically like an in-flow block. A later line
 // therefore covers what the decorations of an earlier one painted under
 // it, and an inline's vertical padding covers the line above. Atomic
-// inlines hidden by an ellipsis or line-clamp are not painted. Effects
-// (opacity, transforms, filters) of inline elements are not painted.
+// inlines hidden by an ellipsis or line-clamp are not painted.
 //
 // A relative (or sticky) inline element is positioned: its content (its
 // decorations, text with the highlight of the static selection over it,
@@ -66,6 +65,19 @@ import (
 // (inlineLayersOnPages). A relative one is moved by its insets with
 // everything it holds (box.go: offsetInlines; text.Layout.SetInlineOffset,
 // ADR-268).
+//
+// # Effects
+//
+// An inline element with an opacity, a filter, a backdrop filter, a
+// mix-blend-mode or isolation: isolate is a stacking context (inlineGroups),
+// so its content is painted like that of a positioned one, at z-index 0. All
+// that it holds, over all its lines, is one group (inlineGroup): its
+// positioned inline elements, atomic inlines and out-of-flow boxes are its
+// participants and not those of the stacking context around it. Its backdrop
+// filter covers the box around its fragments, with its corners: over several
+// lines, Chromium's leaves out some of what is beside them. Transforms do not
+// apply to inline elements (CSS Transforms 1); a clip path and a mask of one
+// are not painted.
 //
 // # Hit-testing
 //
@@ -330,10 +342,8 @@ func (p *painter) paintParagraph(bx *Box, origin gfx.Point, part int) {
 		}
 	}
 	paintLayer(part)
-	if !bx.ilay {
-		for _, k := range para.posInl {
-			paintLayer(k)
-		}
+	if !bx.ilay && layered {
+		p.paintLayersHere(para, origin, paintLayer)
 	}
 	if part < 0 && bx.ioutl && !outlineRoot(bx) {
 		// The outlines of a paragraph painted in flow are painted by its
@@ -686,37 +696,70 @@ func (p *paragraph) padding(k int) (gfx.Rect, bool) {
 // Positioned inline elements among the participants of their stacking
 // context (Box.ilay).
 
-// inlineStacks reports whether a positioned inline element with style cs
-// is a stacking context.
-func inlineStacks(cs *style.ComputedStyle) bool {
-	return cs.ZIndex.Explicit || cs.Position == style.PositionSticky
+// inlineGroups reports whether the inline element of box bx paints all that it
+// holds as one group: it has an effect, or an animation of one runs.
+func inlineGroups(bx *Box) bool {
+	cs := bx.cs
+	return cs.Opacity < 1 || !cs.Filter.IsEmpty() || !cs.BackdropFilter.IsEmpty() || cs.MixBlendMode != gfx.SrcOver || cs.Isolate ||
+		bx.anim != nil && bx.anim.layer
 }
 
-// inlineLayer is positioned inline element k of a paragraph, its z-index
-// (0 for auto) and whether it is a stacking context.
+// inlineLayer is inline element k of a paragraph that is painted on its own
+// (paragraph.posInl), its z-index (0 for auto), whether it is a stacking
+// context and whether that is painted as a group (inlineGroup).
 type inlineLayer struct {
-	k      int
-	z      int32
-	stacks bool
+	k             int
+	z             int32
+	stacks, group bool
 }
 
-// noteLayers notes the positioned inline elements and their z-indexes.
-func (p *paragraph) noteLayers() {
+// noteLayers notes the inline elements of posInl and how they paint. blend
+// reports that an atomic inline blends with what is behind it; noteLayers
+// reports whether one or an inline element does.
+func (p *paragraph) noteLayers(blend bool) bool {
+	for _, k := range p.posInl {
+		blend = blend || p.inlineStyle(k).MixBlendMode != gfx.SrcOver
+	}
 	old := p.layers
-	same := len(old) == len(p.posInl)
-	p.layers = p.layers[:0]
+	same := len(old) == len(p.posInl) && p.blends == blend
+	p.layers, p.blends = p.layers[:0], blend
 	for i, k := range p.posInl {
-		cs := p.inlineStyle(k)
-		l := inlineLayer{k: k, stacks: inlineStacks(cs)}
-		if cs.ZIndex.Explicit {
-			l.z = cs.ZIndex.Value
+		bx := p.inl[k].box
+		l := inlineLayer{k: k, group: inlineGroups(bx)}
+		if inlinePositioned(bx.cs) {
+			l.stacks = bx.cs.Position == style.PositionSticky
+			if bx.cs.ZIndex.Explicit {
+				l.z, l.stacks = bx.cs.ZIndex.Value, true
+			}
 		}
+		l.group = l.group || l.stacks && blend // it isolates what blends in it
+		l.stacks = l.stacks || l.group
 		same = same && old[i] == l // read before the append writes index i
 		p.layers = append(p.layers, l)
 	}
 	if !same {
 		p.zver++
 	}
+	return blend
+}
+
+// isGroup reports whether inline element k is painted as a group.
+func (p *paragraph) isGroup(k int) bool {
+	for i := range p.layers {
+		if l := &p.layers[i]; l.k == k {
+			return l.group
+		}
+	}
+	return false
+}
+
+// lastIn returns the last inline element inside inline element k, k for none.
+func (p *paragraph) lastIn(k int) int {
+	last := k
+	for last+1 < len(p.inlines) && p.inlines[last+1].Depth > p.inlines[k].Depth {
+		last++
+	}
+	return last
 }
 
 // withAnchor reports whether bx is an out-of-flow box that the stacking
@@ -745,8 +788,10 @@ func inlineLayersOnPages(bx *Box) bool {
 // and calls add for its atomic inlines and for the out-of-flow boxes of its
 // content, its siblings after it, to append theirs: all in tree order. What
 // is inside an element that is a stacking context goes with it, sorted by
-// z-index around it.
-func (p *painter) collectInlines(bx *Box, add func(k *Box)) {
+// z-index around it; with nest, what is inside a group does not (inlineGroup
+// collects it). in is the group whose content is collected, or -1 for the
+// whole paragraph.
+func (p *painter) collectInlines(bx *Box, in int, nest bool, add func(k *Box)) {
 	pa := bx.para
 	var oof []*Box
 	if bx.parent != nil {
@@ -814,32 +859,130 @@ func (p *painter) collectInlines(bx *Box, add func(k *Box)) {
 			j++
 		}
 	}
+	skip := func(end int) {
+		for i < len(pa.atoms) && pa.atomBox[i] < end {
+			i++
+		}
+		for j < len(oof) && int(oof[j].anchorBox) < end {
+			j++
+		}
+	}
+	first, last, end := 0, len(pa.inlines)-1, math.MaxInt
+	if in >= 0 {
+		skip(pa.inlines[in].BoxStart)
+		first, last, end = in+1, pa.lastIn(in), pa.inlines[in].BoxEnd
+	}
 	for _, l := range pa.layers {
-		in := &pa.inlines[l.k]
-		boxes(in.BoxStart)
-		leave(l.k, 0)
-		p.items = append(p.items, paintItem{bx, l.z, boxPiece(l.k + 1)})
-		if !l.stacks {
+		if l.k < first || l.k > last {
 			continue
 		}
-		last := l.k
-		for last+1 < len(pa.inlines) && pa.inlines[last+1].Depth > in.Depth {
-			last++
+		ln := &pa.inlines[l.k]
+		boxes(ln.BoxStart)
+		leave(l.k, 0)
+		p.items = append(p.items, paintItem{bx, l.z, boxPiece(l.k + 1)})
+		switch {
+		case nest && l.group:
+			skip(ln.BoxEnd)
+			first = pa.lastIn(l.k) + 1
+		case l.stacks:
+			open = append(open, context{pa.lastIn(l.k), ln.BoxEnd, len(p.items) - 1})
 		}
-		open = append(open, context{last, in.BoxEnd, len(p.items) - 1})
 	}
-	boxes(math.MaxInt)
+	boxes(end)
 	leave(-1, math.MaxInt)
 }
 
 // inlineBody paints positioned inline element k of paragraph box bx in the
 // list being recorded, with the content of the paragraph that is in no
-// other one inside it.
+// other one inside it, or as a group.
 func (p *painter) inlineBody(bx *Box, k int) {
 	p.dep(bx)
 	c := p.textRect(bx)
 	bx.para.prepare(p.t, max(c.Width(), 0))
+	if bx.para.isGroup(k) {
+		p.inlineGroup(bx, k, c.Origin())
+		return
+	}
 	p.paintParagraph(bx, c.Origin(), k)
+}
+
+// inlineGroup paints inline element k of paragraph box bx, whose content box is
+// at origin, with all that it holds inside its effects: as paintStacked and
+// stackBody paint a box.
+func (p *painter) inlineGroup(bx *Box, k int, origin gfx.Point) {
+	p.kdep(bx)
+	if bx.parent != nil {
+		p.kdep(bx.parent) // the out-of-flow boxes of its content
+	}
+	cull, within := p.cull, p.within
+	pops := p.pushInlineEffects(bx.para, k, origin)
+	if cs := bx.para.inlineStyle(k); cs != nil && (!cs.Filter.IsEmpty() || !cs.BackdropFilter.IsEmpty()) {
+		p.cull = false // filters pull in what is around
+	}
+	p.within = bx
+	start := len(p.items)
+	p.collectInlines(bx, k, true, p.collectBox)
+	items := p.items[start:]
+	slices.SortStableFunc(items, func(a, b paintItem) int { return cmp.Compare(a.z, b.z) })
+	i := 0
+	for ; i < len(items) && items[i].z < 0; i++ {
+		p.paintHoisted(bx, items[i])
+	}
+	p.paintParagraph(bx, origin, k)
+	for ; i < len(items); i++ {
+		p.paintHoisted(bx, items[i])
+	}
+	p.items = p.items[:start]
+	p.popEffects(pops)
+	p.cull, p.within = cull, within
+}
+
+// pushInlineEffects is pushEffects for inline element k of a paragraph whose
+// content box is at origin.
+func (p *painter) pushInlineEffects(para *paragraph, k int, origin gfx.Point) int {
+	cs := para.inlineStyle(k)
+	if cs == nil {
+		return 0
+	}
+	if !cs.BackdropFilter.IsEmpty() && cs.Visibility == style.VisibilityVisible && cs.Opacity > 0 {
+		var u gfx.Rect
+		frags := para.fragments()
+		for i := range frags {
+			if frags[i].Inline == k {
+				u = u.Union(para.fragBox(cs, &frags[i]))
+			}
+		}
+		if g := p.geomOf(cs, u.Translate(origin.X, origin.Y)); !g.border.Rect.Empty() {
+			p.b.BackdropFilterOpacity(g.border, cs.Opacity, cs.BackdropFilter.List()...)
+		}
+	}
+	if cs.Opacity < 1 || !cs.Filter.IsEmpty() || cs.MixBlendMode != gfx.SrcOver || para.blends {
+		p.b.PushLayer(cs.Opacity, cs.MixBlendMode, cs.Filter.List()...)
+		return pushedLayer
+	}
+	return 0
+}
+
+// paintLayersHere paints the inline elements of para.posInl after the rest of
+// their paragraph (pages, inlineLayersOnPages), in tree order, each with paint
+// and inside the effects of the groups around it.
+func (p *painter) paintLayersHere(para *paragraph, origin gfx.Point, paint func(k int)) {
+	type group struct{ last, pops int }
+	var open []group
+	leave := func(k int) {
+		for n := len(open) - 1; n >= 0 && k > open[n].last; n-- {
+			p.popEffects(open[n].pops)
+			open = open[:n]
+		}
+	}
+	for _, k := range para.posInl {
+		leave(k)
+		if para.isGroup(k) {
+			open = append(open, group{para.lastIn(k), p.pushInlineEffects(para, k, origin)})
+		}
+		paint(k)
+	}
+	leave(math.MaxInt)
 }
 
 // atomLayer returns the part of paragraph box bx with atomic inline i,

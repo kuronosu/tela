@@ -736,8 +736,8 @@ func (p *painter) canRecord(l *layer) (at int, ok bool) {
 		if !ok {
 			return -1, false
 		}
-		p.piece = l.piece
-		defer func() { p.piece = 0 }()
+		p.piece, p.within = l.piece, l.within
+		defer func() { p.piece, p.within = 0, nil }()
 		if l.lead == e && l.piece <= 0 {
 			return -1, e.space == l.space
 		}
@@ -791,13 +791,13 @@ func (p *painter) recordLayer(l *layer, clips []*Box, at int) {
 			p.innerBody(l.lead)
 			break
 		}
-		p.piece = l.piece
+		p.piece, p.within = l.piece, l.within
 		if at < 0 {
 			p.pieceBody(l.hoist)
 		} else {
 			p.hoistChain(l.sc, l.hoist, clips, at, true)
 		}
-		p.piece = 0
+		p.piece, p.within = 0, nil
 	}
 	p.endLayer(l)
 }

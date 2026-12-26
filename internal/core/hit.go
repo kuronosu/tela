@@ -208,7 +208,7 @@ func (h *hitter) stacked(bx *Box, p gfx.Point) *Element {
 // space): painter.collect, without the subtrees whose bounds miss p.
 func (h *hitter) collectAt(bx *Box, p gfx.Point) {
 	if bx.ilay {
-		h.collectInlines(bx, func(k *Box) {
+		h.collectInlines(bx, -1, false, func(k *Box) {
 			s := bx.space
 			if k.parent != bx {
 				s = bx.parent.space // an out-of-flow box of its content, its sibling

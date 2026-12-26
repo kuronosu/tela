@@ -477,14 +477,17 @@ type paragraph struct {
 	inkAt [3]float32
 	// relOff is the largest relative offset of its inline elements
 	// (offsetInlines), which the ink includes, and posInl the positioned
-	// ones (relative or sticky), painted after the rest (inline.go).
+	// ones (relative or sticky) and those that are groups (inlineGroups),
+	// painted after the rest (inline.go).
 	relOff float32
 	posInl []int
 	// layers are those of posInl at the last place with their z-indexes,
 	// and zver counts the changes of their order among the boxes of the
-	// stacking context (noteLayers).
+	// stacking context (noteLayers); blends reports that one of them or an
+	// atomic inline blends with what is behind it.
 	layers []inlineLayer
 	zver   uint32
+	blends bool
 	// height is the height that insets of its inline elements in percent
 	// refer to, NaN if it is not definite (layout.InlineHeight).
 	height float32
@@ -631,10 +634,10 @@ func (p *paragraph) prepare(t *Tree, w float32) {
 	p.breakAt(t, w)
 }
 
-// offsetInlines marks the positioned inline elements of the paragraph
-// (text.Layout.SetInlinePositioned) and gives the layout the relative
-// offsets of those with position: relative (SetInlineOffset), for a
-// content box of width w, the containing block of their insets (CSS 2.1
+// offsetInlines marks the inline elements of the paragraph that are painted
+// on their own (posInl; text.Layout.SetInlinePositioned) and gives the layout
+// the relative offsets of those with position: relative (SetInlineOffset),
+// for a content box of width w, the containing block of their insets (CSS 2.1
 // section 9.4.3, as Chromium moves a relative span with its content):
 // left wins over right in a left-to-right paragraph, right in a
 // right-to-left one, top over bottom. Percentages of left and right are of
@@ -651,7 +654,7 @@ func (p *paragraph) offsetInlines(w float32) {
 	for k := range p.inl {
 		var dx, dy float32
 		cs := p.inlineStyle(k)
-		pos := cs != nil && (cs.Position == style.PositionRelative || cs.Position == style.PositionSticky)
+		pos := cs != nil && (inlinePositioned(cs) || inlineGroups(p.inl[k].box))
 		if pos {
 			p.posInl = append(p.posInl, k)
 			if cs.Position == style.PositionRelative {
@@ -986,7 +989,7 @@ func (a *paraAssembler) closeInline(k int) {
 // addOutOfFlow records out-of-flow element el at the end of the content of
 // the paragraph of box para: its place on the line, an anchor box of the
 // text (text.InlineBox.Anchor), and the innermost open inline element that
-// is positioned (relative or sticky), its containing block (ADR-268).
+// contains absolute boxes (inlineContains), its containing block (ADR-268).
 func (a *paraAssembler) addOutOfFlow(el *Element, para *Box) {
 	a.oof = append(a.oof, el)
 	bx := el.box
