@@ -31,6 +31,10 @@ var Formats = map[string]Format{
 	"I444P12": {media.Chroma444, 12, false},
 }
 
+// RGBA is the format to ask of a browser for a frame that is in none of Formats:
+// Firefox on Linux gives those of every codec as BGRX.
+var RGBA = Format{media.RGBA, 8, false}
+
 // Plane is where a plane is in the memory that a frame was copied to.
 type Plane struct{ Offset, Stride int }
 
@@ -74,11 +78,17 @@ func (f Format) SetPlanes(m *media.Frame, buf []byte, n int, at []Plane) bool {
 		}
 		return buf[at[i].Offset:end]
 	}
+	if f.Chroma == media.RGBA {
+		bytes = 4
+	}
 	y := take(0, m.Width*bytes, m.Height)
 	if y == nil {
 		return false
 	}
 	m.Planes[0], m.Stride[0] = y, at[0].Stride
+	if f.Chroma == media.RGBA {
+		return true
+	}
 	if f.nv12 {
 		uv := take(1, 2*cw, ch)
 		if uv == nil || len(buf) < n+2*cw*ch {

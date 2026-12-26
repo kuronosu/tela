@@ -23,8 +23,11 @@ func Turn(f *media.Frame, t orient.Turn, pool *Pool) {
 	if f.BitDepth > 8 {
 		size = 2
 	}
-	if f.Chroma == media.ChromaMono {
+	switch f.Chroma {
+	case media.ChromaMono:
 		n = 1
+	case media.RGBA:
+		size, n = 4, 1
 	}
 	var w, h [3]int
 	total := 0

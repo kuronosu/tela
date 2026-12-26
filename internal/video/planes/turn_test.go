@@ -20,10 +20,14 @@ func TestTurn(t *testing.T) {
 		{media.Chroma440, media.Chroma422, 19, 6, 3},
 		{media.Chroma444, media.Chroma444, 19, 11, 3},
 		{media.ChromaMono, media.ChromaMono, 0, 0, 1},
+		{media.RGBA, media.RGBA, 0, 0, 1},
 	} {
 		for _, depth := range []int{8, 10} {
 			for _, turn := range []orient.Turn{{}, quarter, half} {
 				size := (depth + 7) / 8
+				if c.chroma == media.RGBA {
+					size = 4
+				}
 				back := 0
 				f := media.Frame{Width: 19, Height: 11, Chroma: c.chroma, BitDepth: depth, PTS: 7, FullRange: true, Release: func() { back++ }}
 				sizes := [3][2]int{{19, 11}, {c.cw, c.ch}, {c.cw, c.ch}}

@@ -196,8 +196,11 @@ func (d *decoder) onOutput(session int, frame js.Value) {
 	err := try(func() {
 		name := frame.Get("format")
 		f, ok := planes.Formats[name.String()]
+		how := js.Undefined()
 		if name.Type() != js.TypeString || !ok {
-			panic(js.Error{Value: js.Global().Get("Error").New("a frame whose pixels are " + name.String())})
+			f, how = planes.RGBA, js.Global().Get("Object").New()
+			how.Set("format", "RGBA")
+			how.Set("colorSpace", "srgb")
 		}
 		rect := frame.Get("visibleRect")
 		p.format = f
@@ -209,10 +212,10 @@ func (d *decoder) onOutput(session int, frame js.Value) {
 			}
 			p.m.FullRange = c.Get("fullRange").Truthy()
 		}
-		p.n = frame.Call("allocationSize").Int()
+		p.n = frame.Call("allocationSize", how).Int()
 		p.buf = d.array(p.n)
 		d.next++
-		frame.Call("copyTo", p.buf).Call("then", d.copied.Call("bind", nil, d.next), d.missed.Call("bind", nil, d.next))
+		frame.Call("copyTo", p.buf, how).Call("then", d.copied.Call("bind", nil, d.next), d.missed.Call("bind", nil, d.next))
 	})
 	if err != nil {
 		frame.Call("close")

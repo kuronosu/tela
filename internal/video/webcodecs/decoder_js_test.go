@@ -109,6 +109,47 @@ func ramp(t *testing.T, got []shot, first, n int) {
 	}
 }
 
+// A browser that converts the frames, as Firefox on Linux does, gives no planes:
+// they come in RGBA.
+func TestConverted(t *testing.T) {
+	proto, desc := js.Global().Get("VideoFrame").Get("prototype"), js.Global().Get("Object").New()
+	object := js.Global().Get("Object")
+	was := object.Call("getOwnPropertyDescriptor", proto, "format")
+	desc.Set("get", js.Global().Call("eval", "(() => 'BGRX')"))
+	desc.Set("configurable", true)
+	object.Call("defineProperty", proto, "format", desc)
+	defer object.Call("defineProperty", proto, "format", was)
+
+	track, packets := fetch(t, "vp9.webm")
+	d, err := browser{}.New(track)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	n := 0
+	check := func(frames []media.Frame, err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range frames {
+			gray := 10 * n * 255 / 219 // the ramp's luma is 16+10*n
+			if p := f.Planes[0]; f.Chroma != media.RGBA || f.Stride[0] != 4*f.Width || len(p) != 4*f.Width*f.Height ||
+				max(int(p[0]), gray)-min(int(p[0]), gray) > 4 || p[0] != p[1] || p[1] != p[2] || p[3] != 255 {
+				t.Errorf("frame %d of %dx%d, chroma %d: %v, want the gray %d", n, f.Width, f.Height, f.Chroma, p[:4], gray)
+			}
+			n++
+			f.Done()
+		}
+	}
+	for _, p := range packets {
+		check(d.Decode(p))
+	}
+	check(d.Flush())
+	if n != 20 {
+		t.Errorf("%d frames, want 20", n)
+	}
+}
+
 // H.264 comes in the order it is shown, though its B-frames are stored in
 // another, from its start and from its second key frame.
 func TestH264(t *testing.T) {

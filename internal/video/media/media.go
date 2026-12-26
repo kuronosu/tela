@@ -190,6 +190,7 @@ const (
 	Chroma440                // the full width, half the height
 	Chroma444                // the full size
 	ChromaMono               // luma only
+	RGBA                     // no planes: 8-bit pixels of 4 bytes, opaque, in the first one
 )
 
 // Matrix is the matrix of the conversion from YCbCr to RGB, as the stream
@@ -203,7 +204,8 @@ const (
 	MatrixBT2020
 )
 
-// Frame is a decoded picture in YCbCr: planes of 8-bit samples, or, above 8
+// Frame is a decoded picture in YCbCr (or, from a browser that has converted it,
+// in RGBA): planes of 8-bit samples, or, above 8
 // bits, of 16-bit samples in native endianness. Release gives its memory
 // back to the decoder; nothing reads the frame after it.
 type Frame struct {

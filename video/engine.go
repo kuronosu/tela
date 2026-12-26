@@ -732,6 +732,14 @@ func (e *engine) present(r *reel, f media.Frame) {
 		e.width.Set(f.Width)
 		e.height.Set(f.Height)
 	}
+	if f.Chroma == media.RGBA {
+		img := &image.RGBA{Pix: f.Planes[0], Stride: f.Stride[0], Rect: image.Rect(0, 0, f.Width, f.Height)}
+		if err := e.tex.SubmitImage(img, f.Release); err != nil && err != tela.ErrTextureClosed {
+			e.warn(r, "showing", err)
+		}
+		e.showing = true
+		return
+	}
 	y := tela.YUVFrame{
 		Width: f.Width, Height: f.Height, BitDepth: f.BitDepth,
 		Planes: f.Planes, Stride: f.Stride, FullRange: f.FullRange,
