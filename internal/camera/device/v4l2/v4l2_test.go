@@ -51,15 +51,14 @@ func TestNoDevices(t *testing.T) {
 	mplane.caps = capCaptureMplane | capStreaming
 	for _, c := range []struct {
 		name string
-		box  string
+		snap bool
 		cam  *fakeCam
 		is   error
 		says []string
 	}{
 		{name: "none"},
 		{name: "locked", cam: locked, is: device.ErrPermission, says: []string{"/dev/video0", "usermod -aG video"}},
-		{name: "a snap", box: "Snap", cam: locked, is: device.ErrPermission, says: []string{"snap connect"}},
-		{name: "a flatpak", box: "Flatpak", is: device.ErrNoCamera, says: []string{"--device=all", "portal"}},
+		{name: "a snap", snap: true, cam: locked, is: device.ErrPermission, says: []string{"snap connect"}},
 		{name: "a sensor", cam: sensor, is: device.ErrNoCamera, says: []string{"Sensor (/dev/video0)", "libcamera"}},
 		{name: "an ISP", cam: mplane, is: device.ErrNoCamera, says: []string{"libcamera"}},
 	} {
@@ -68,7 +67,7 @@ func TestNoDevices(t *testing.T) {
 			cams["video0"] = c.cam
 		}
 		sys := newFake(cams)
-		sys.box = c.box
+		sys.inSnap = c.snap
 		d := newDriver(sys)
 		list, err := d.Devices()
 		if len(list) != 0 || !errors.Is(err, c.is) || c.is != nil && !has(err, c.says...) {

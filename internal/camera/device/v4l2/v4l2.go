@@ -6,7 +6,7 @@
 //
 // What has no such node, or one that gives only the raw picture of a sensor, as in
 // some laptops, needs libcamera, and what is in a sandbox the camera portal: both
-// are reached through PipeWire, which is not here.
+// are reached through PipeWire, by the driver beside this one (ADR-428).
 //
 // References: the kernel's Documentation/userspace-api/media/v4l and
 // drivers/media/usb/uvc, and Chromium's media/capture/video/linux.
@@ -72,8 +72,7 @@ func (d *Driver) find() (list []camera, why error) {
 	d.finding.Lock()
 	defer d.finding.Unlock()
 	var raw, denied error
-	nodes := d.sys.nodes()
-	for _, name := range nodes {
+	for _, name := range d.sys.nodes() {
 		f, err := d.sys.open(name)
 		if err != nil {
 			if err = d.refusal("/dev/"+name, err); errors.Is(err, device.ErrPermission) || errors.Is(err, device.ErrInUse) {
@@ -92,20 +91,22 @@ func (d *Driver) find() (list []camera, why error) {
 		case captures:
 			raw = cmp.Or(raw, error(device.Advice{
 				Err: fmt.Errorf("%w: %s (/dev/%s) gives no picture that Tela reads", device.ErrNoCamera, c.Name, name),
-				Do:  "it may need libcamera, which Tela does not use: connect a USB camera, or make a V4L2 one of it with v4l2-relayd",
+				Do:  "it needs libcamera: install the plugin that PipeWire has for it (pipewire-libcamera, pipewire-plugin-libcamera or libspa-0.2-libcamera) and log in again, or connect a USB camera",
 			}))
 		}
 	}
 	d.name(list)
-	switch {
-	case denied != nil:
-		return list, denied
-	case raw != nil:
-		return list, raw
-	case len(nodes) == 0 && d.sys.sandbox() == "Flatpak":
-		return list, device.Advice{Err: fmt.Errorf("%w: Flatpak hides them", device.ErrNoCamera), Do: allow("Flatpak")}
+	return list, cmp.Or(denied, raw)
+}
+
+// Nodes returns the names of the nodes, as video0, of the cameras in Devices.
+func (d *Driver) Nodes() []string {
+	list, _ := d.find()
+	var names []string
+	for _, c := range list {
+		names = append(names, c.node)
 	}
-	return list, nil
+	return names
 }
 
 // name gives the cameras their IDs. Of several that are equal, and have no serial
@@ -166,7 +167,7 @@ func (d *Driver) refusal(what string, err error) error {
 	}
 	switch {
 	case is(unix.EACCES, unix.EPERM):
-		return device.Advice{Err: fmt.Errorf("%w: %s: %w", device.ErrPermission, what, err), Do: allow(d.sys.sandbox())}
+		return device.Advice{Err: fmt.Errorf("%w: %s: %w", device.ErrPermission, what, err), Do: allow(d.sys.snap())}
 	case is(unix.EBUSY):
 		return fmt.Errorf("%w: %s: %w", device.ErrInUse, what, err)
 	case is(unix.ENOSPC): // of a USB bus, for the pictures of a second
@@ -181,11 +182,8 @@ func (d *Driver) refusal(what string, err error) error {
 }
 
 // allow is how the user lets the app use the cameras.
-func allow(sandbox string) string {
-	switch sandbox {
-	case "Flatpak":
-		return "Tela does not use the camera portal: give the app all devices with flatpak override --user --device=all and its ID"
-	case "Snap":
+func allow(snap bool) string {
+	if snap {
 		return "connect the camera interface of the snap: sudo snap connect <snap>:camera"
 	}
 	return "log in at the computer itself, or add the user to the group of /dev/video* (sudo usermod -aG video $USER) and log in again"

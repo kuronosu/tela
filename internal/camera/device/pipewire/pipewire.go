@@ -40,6 +40,9 @@ type Driver struct {
 	// time that it cannot, it waits twice as much.
 	redial time.Duration
 	silent time.Duration
+
+	portal  *portal       // of a sandbox, instead of the socket of the server
+	allowed chan struct{} // has something since the user said yes to it
 }
 
 // New returns the driver of the server of the user, for the cameras that no node of
@@ -51,15 +54,32 @@ func New(theirs func() (has func(node string) bool)) *Driver {
 // redials is how many times a watch connects again before it gives up, in a minute.
 const redials = 7
 
+// connect connects to the server. The error is errNone if there is none, and
+// device.ErrPermission if the user has to say yes first.
+func (d *Driver) connect(ctx context.Context) (*conn, error) {
+	if d.portal != nil {
+		return d.portal.connect(ctx)
+	}
+	return dial(ctx)
+}
+
 // Devices implements device.Driver. Without a server there are none, and that is no
-// error.
+// error. The portal says that there is a camera, and which ones only once the user said
+// yes.
 func (d *Driver) Devices() ([]device.Info, error) {
 	ctx := context.Background()
-	c, err := dial(ctx)
-	if err != nil {
-		if errors.Is(err, errNone) {
-			err = nil
+	if d.portal != nil {
+		if is, err := d.portal.present(ctx); !is {
+			return nil, err
 		}
+	}
+	c, err := d.connect(ctx)
+	switch {
+	case errors.Is(err, errNone):
+		return nil, nil
+	case d.portal != nil && errors.Is(err, device.ErrPermission):
+		return []device.Info{{}}, nil
+	case err != nil:
 		return nil, err
 	}
 	defer c.close()
@@ -83,6 +103,9 @@ func (d *Driver) Watch(changed func()) (stop func()) {
 	return d.watchers.Watch(changed, func() func() {
 		ctx, stop := context.WithCancel(context.Background())
 		go d.follow(ctx)
+		if d.portal != nil {
+			go d.portal.watch(ctx, d.watchers.Changed)
+		}
 		return stop
 	})
 }
@@ -91,7 +114,15 @@ func (d *Driver) Watch(changed func()) (stop func()) {
 func (d *Driver) follow(ctx context.Context) {
 	wait, left := d.redial, 0
 	for {
-		c, err := dial(ctx)
+		c, err := d.connect(ctx)
+		if d.portal != nil && errors.Is(err, device.ErrPermission) {
+			select {
+			case <-d.allowed:
+				continue
+			case <-ctx.Done():
+				return
+			}
+		}
 		if err == nil {
 			if left > 0 { // it is another server
 				d.watchers.Changed()
@@ -123,14 +154,41 @@ func (d *Driver) follow(ctx context.Context) {
 	}
 }
 
+// ask asks the user for the cameras of the portal, if there are any.
+func (d *Driver) ask(ctx context.Context) error {
+	is, err := d.portal.present(ctx)
+	if err != nil {
+		return err
+	}
+	if !is {
+		return device.ErrNoCamera
+	}
+	if err := d.portal.ask(ctx); err != nil {
+		return err
+	}
+	select {
+	case d.allowed <- struct{}{}:
+		d.watchers.Changed() // now they have names
+	default:
+	}
+	return nil
+}
+
 // Open implements device.Driver. It returns with the first picture.
 func (d *Driver) Open(ctx context.Context, cfg device.Config) (device.Stream, error) {
-	c, err := dial(ctx)
-	if errors.Is(err, errNone) {
-		return nil, fmt.Errorf("%w: %w", device.ErrNoCamera, err)
+	if d.portal != nil {
+		if err := d.ask(ctx); err != nil {
+			return nil, err
+		}
 	}
-	if err != nil {
+	c, err := d.connect(ctx)
+	switch {
+	case errors.Is(err, errNone):
+		return nil, fmt.Errorf("%w: %w", device.ErrNoCamera, err)
+	case err != nil && d.portal == nil:
 		return nil, fmt.Errorf("camera: %w", err)
+	case err != nil:
+		return nil, err
 	}
 	s, err := d.open(ctx, c, cfg)
 	if err != nil {
@@ -183,6 +241,13 @@ func (d *Driver) cameras(ctx context.Context, r *registry) ([]camera, error) {
 		return nil, err
 	}
 	list := r.list()
+	// The session manager lets the app of a sandbox see them a moment after it comes.
+	for soon := time.Now().Add(time.Second); d.portal != nil && len(list) == 0 && time.Now().Before(soon); list = r.list() {
+		time.Sleep(20 * time.Millisecond)
+		if err := r.settle(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if d.theirs == nil {
 		return list, nil
 	}
