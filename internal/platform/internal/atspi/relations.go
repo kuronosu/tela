@@ -47,8 +47,8 @@ func eachRelation(n *platform.AccessNode, f func(reverse uint32, to platform.Acc
 	for _, id := range n.LabelledBy {
 		f(relationLabelFor, id)
 	}
-	if n.DescribedBy != 0 {
-		f(relationDescriptionFor, n.DescribedBy)
+	if by := describedBy(n); by != 0 {
+		f(relationDescriptionFor, by)
 	}
 	if n.ErrorMessage != 0 {
 		f(relationErrorFor, n.ErrorMessage)
@@ -117,7 +117,7 @@ func (v *view) relationsOf(x *vnode) []relatives {
 	for _, id := range x.n.LabelledBy {
 		v.eachExposed(id, func(id platform.AccessID) { add(relationLabelledBy, id) })
 	}
-	v.eachExposed(x.n.DescribedBy, func(id platform.AccessID) { add(relationDescribedBy, id) })
+	v.eachExposed(describedBy(x.n), func(id platform.AccessID) { add(relationDescribedBy, id) })
 	v.eachExposed(x.n.ErrorMessage, func(id platform.AccessID) { add(relationErrorMessage, id) })
 	v.eachReferrer(x.n.ID, func(r backref) { add(r.kind, r.from) })
 	return out

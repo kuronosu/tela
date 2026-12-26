@@ -481,6 +481,26 @@ func (x *vnode) name() string {
 	return x.n.Name
 }
 
+// description returns the accessible description of x, "" when it says what
+// the AT says already: the name (the tooltip of an icon button), or the
+// message of an error, which the error-message relation gives. Orca reads each
+// change of a description, and would say these twice.
+func (x *vnode) description() string {
+	if x.n.Description == x.name() || x.n.ErrorMessage != 0 && describedBy(x.n) == 0 {
+		return ""
+	}
+	return x.n.Description
+}
+
+// describedBy returns the node that describes n, 0 when it is the message of
+// its error too (see vnode.description).
+func describedBy(n *platform.AccessNode) platform.AccessID {
+	if n.DescribedBy == n.ErrorMessage {
+		return 0
+	}
+	return n.DescribedBy
+}
+
 // hit returns the deepest exposed node under x whose bounds hold the
 // point (window logical px), the last child first (painted on top); x
 // itself when no child does.

@@ -229,8 +229,8 @@ func (b *Bridge) nodeEvents(w *Window, old, cur *snapshot, o, x *vnode, bounds b
 		if o.name() != x.name() {
 			b.emit(path, eventObjectIface, "PropertyChange", "accessible-name", 0, 0, dbus.MakeVariant(x.name()))
 		}
-		if on.Description != nn.Description {
-			b.emit(path, eventObjectIface, "PropertyChange", "accessible-description", 0, 0, dbus.MakeVariant(nn.Description))
+		if desc := x.description(); o.description() != desc {
+			b.emit(path, eventObjectIface, "PropertyChange", "accessible-description", 0, 0, dbus.MakeVariant(desc))
 		}
 		if o.role != x.role {
 			b.emit(path, eventObjectIface, "PropertyChange", "accessible-role", 0, 0, dbus.MakeVariant(x.role))

@@ -89,8 +89,33 @@ func TestBridgeRelations(t *testing.T) {
 	}
 	check("with a message", 4, rels{relationLabelledBy: {node(3)}, relationDescribedBy: {node(5)}, relationErrorMessage: {node(99)}})
 	check("with a message", 99, rels{relationErrorFor: {node(4)}})
-	// The description goes, the label names the button too.
+	// The message describes the field too, as in a kit.Field: said once.
 	field, button := u.Nodes[3], u.Nodes[6]
+	field.DescribedBy, field.Description = 99, "Not an address"
+	changed(platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{field}})
+	check("described by the message", 4, rels{relationLabelledBy: {node(3)}, relationErrorMessage: {node(99)}})
+	check("described by the message", 99, rels{relationErrorFor: {node(4)}})
+	description := func(id platform.AccessID) string {
+		t.Helper()
+		var v dbus.Variant
+		a.must(node(id), "org.freedesktop.DBus.Properties.Get", []any{ifaceAccessible, "Description"}, &v)
+		return v.Value().(string)
+	}
+	if d := description(4); d != "" {
+		t.Errorf("described by the message: description %q", d)
+	}
+	// A tooltip that says its button's name.
+	button.Description = button.Name
+	changed(platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{button}})
+	if d := description(7); d != "" {
+		t.Errorf("a description like the name: %q", d)
+	}
+	// The description goes, the label names the button too.
+	field.DescribedBy, field.Description, button.Description = 5, "We never share it.", ""
+	changed(platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{field, button}})
+	if d := description(4); d != "We never share it." {
+		t.Errorf("a description of its own: %q", d)
+	}
 	field.DescribedBy = 0
 	button.LabelledBy = []platform.AccessID{7, 2, 99} // itself first
 	if got := changed(platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{field, button}}); !slices.Equal(got, []dbus.ObjectPath{node(3), node(4), node(5), node(7), node(99)}) {
