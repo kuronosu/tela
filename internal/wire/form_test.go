@@ -117,3 +117,35 @@ func TestFormOf(t *testing.T) {
 }
 
 type Tags struct{ List []string }
+
+// Put sets a file, in an embedded struct too, and Encode takes no text for one.
+func TestFormFile(t *testing.T) {
+	type file struct{ name string }
+	type Base struct{ Photo file }
+	type req struct {
+		*Base
+		Text string
+	}
+	f, err := FormOf(reflect.TypeFor[req](), reflect.TypeFor[file]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.Files() || !f.IsFile("photo") || f.IsFile("text") || f.IsFile("other") {
+		t.Error("the files of the form are not its fields of that type")
+	}
+	var got req
+	f.Put(&got, "text", file{"x"})
+	f.Put(&got, "other", file{"x"})
+	if got.Base != nil || got.Text != "" {
+		t.Errorf("a file for no file: %+v", got)
+	}
+	if f.Put(&got, "photo", file{"a.png"}); got.Base == nil || got.Photo.name != "a.png" {
+		t.Errorf("got %+v", got)
+	}
+	if b, wrong := f.Encode(maps.All(map[string]string{"photo": "a.png"})); string(b) != "{}" || wrong["photo"] != "is not a file" {
+		t.Errorf("a text for a file: %s, %v", b, wrong)
+	}
+	if f, err = FormOf(reflect.TypeFor[struct{ Text string }](), reflect.TypeFor[file]()); err != nil || f.Files() {
+		t.Errorf("a form without files: %v", err)
+	}
+}

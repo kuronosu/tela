@@ -4,14 +4,15 @@
 // build shows at the next load; a file whose name has the hash of its content
 // comes from the cache first. Nothing is added after the install, for a cache is
 // one build, whole, but the pages of the app's server that the visitor saw and
-// that are the same for everyone, in a cache of their own (ADR-438). It never answers for a function, a stream or a socket of
-// the app's server (_tela/), nor for any file that it does not have.
+// that are the same for everyone, in a cache of their own (ADR-438). It never
+// answers for a function, a stream or a socket of the app's server (_tela/), nor
+// for any file that it does not have.
 //
 // CONFIG: version, of all the files and of this one; hashed, the files whose name has their
 // hash, as [name, has compressed copies]; z, those copies as [extension,
 // DecompressionStream format]; pages, the files whose name stays; shell, the
-// page of any address; served, whether the app has a server; wasm, the program's file, "" for a site without one,
-// whose pages say the version.
+// page of any address; served, whether the app has a server; wasm, the program's
+// file, "" for a site without one, whose pages say the version.
 ((cfg) => {
 	const root = new URL('./', location.href);
 	const prefix = 'tela ' + root.href + ' '; // one app of many on a host
@@ -19,9 +20,9 @@
 	const hashed = new Set(cfg.hashed.map((f) => f[0]));
 	const pages = new Set(cfg.pages);
 	const url = (file) => new URL(file, root).href;
+	const seen = name + ' seen';
 	// A host may answer an unknown path with a page, HTML or XHTML: a file
 	// that is not there yet, in the middle of a deploy, for one.
-	const seen = name + ' seen';
 	const isPage = (r) => /html/i.test(r.headers.get('content-type'));
 	const get = async (file, options) => {
 		const r = await fetch(url(file), options);

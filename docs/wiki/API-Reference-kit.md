@@ -52,6 +52,8 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type FieldSet`](#type-fieldset): [`Build`](#func-fieldset-build)
   - [`type FieldSetStyle`](#type-fieldsetstyle)
   - [`type FieldStyle`](#type-fieldstyle)
+  - [`type FileInput`](#type-fileinput): [`Build`](#func-fileinput-build)
+  - [`type FileInputStyle`](#type-fileinputstyle)
   - [`type Form`](#type-form): [`UseForm`](#func-useform) · [`Field`](#func-formt-field) · [`Get`](#func-formt-get) · [`Latest`](#func-formt-latest) · [`List`](#func-formt-list) · [`OnSubmit`](#func-formt-onsubmit) · [`Refuse`](#func-formt-refuse) · [`Reset`](#func-formt-reset) · [`Update`](#func-formt-update) · [`Validate`](#func-formt-validate)
   - [`type FormField`](#type-formfield): [`Error`](#func-formfieldv-error) · [`Get`](#func-formfieldv-get) · [`Refuse`](#func-formfieldv-refuse) · [`Set`](#func-formfieldv-set)
   - [`type FormList`](#type-formlist): [`Add`](#func-formliste-add) · [`Error`](#func-formliste-error) · [`Field`](#func-formliste-field) · [`Key`](#func-formliste-key) · [`Len`](#func-formliste-len) · [`List`](#func-formliste-list) · [`Move`](#func-formliste-move) · [`Remove`](#func-formliste-remove)
@@ -210,7 +212,7 @@ kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, 
 
 ### What is there
 
-Button, Badge, Alert, Card, Avatar, AvatarGroup, Label, Input, Textarea, NumberInput, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and Toaster; the overlays Dialog, AlertDialog, Popover and Tooltip; the menus DropdownMenu, Menubar and ContextMenu; the controls that choose: Checkbox, Switch, RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and Progress; the dates: Calendar, RangeCalendar, DatePicker and DateRangePicker; [`Markdown`](#type-markdown) and [`Video`](#type-video); and the [`TitleBar`](#type-titlebar) and [`WindowControls`](#type-windowcontrols) of a frameless window (below). [`UseForm`](#func-useform) checks what the user writes in them. A [`ColorPicker`](#type-colorpicker) chooses a [`tela.Color`](API-Reference-tela#type-color) with an area for the saturation and brightness, a hue slider, an optional alpha slider, a hex field and optional swatches; a [`ColorInput`](#type-colorinput) is the same behind a button that shows the color (the look of both is the kit's own, shadcn/ui has no color picker):
+Button, Badge, Alert, Card, Avatar, AvatarGroup, Label, Input, Textarea, NumberInput, FileInput, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and Toaster; the overlays Dialog, AlertDialog, Popover and Tooltip; the menus DropdownMenu, Menubar and ContextMenu; the controls that choose: Checkbox, Switch, RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and Progress; the dates: Calendar, RangeCalendar, DatePicker and DateRangePicker; [`Markdown`](#type-markdown) and [`Video`](#type-video); and the [`TitleBar`](#type-titlebar) and [`WindowControls`](#type-windowcontrols) of a frameless window (below). [`UseForm`](#func-useform) checks what the user writes in them. A [`ColorPicker`](#type-colorpicker) chooses a [`tela.Color`](API-Reference-tela#type-color) with an area for the saturation and brightness, a hue slider, an optional alpha slider, a hex field and optional swatches; a [`ColorInput`](#type-colorinput) is the same behind a button that shows the color (the look of both is the kit's own, shadcn/ui has no color picker):
 
 ```go
 kit.ColorPicker{Value: &color, OnValueChange: setColor.Set, Alpha: true,
@@ -246,7 +248,7 @@ day, setDay := tela.UseState(aria.Date{})
 kit.DatePicker{Value: &day, OnValueChange: setDay.Set, Min: aria.Today()}
 ```
 
-A [`Field`](#type-field) is the usual way to put a label, a control, help text and an error together: it ties them with an id, so the label names the control and clicking it focuses the control, and the control is described by the error or the help text. Input, Textarea, NumberInput, Select, DatePicker, DateRangePicker, ColorInput, Checkbox and Switch take the field's id; a ColorPicker gives it to its hex field.
+A [`Field`](#type-field) is the usual way to put a label, a control, help text and an error together: it ties them with an id, so the label names the control and clicking it focuses the control, and the control is described by the error or the help text. Input, Textarea, NumberInput, FileInput, Select, DatePicker, DateRangePicker, ColorInput, Checkbox and Switch take the field's id; a ColorPicker gives it to its hex field.
 
 ```go
 kit.Field{Label: "Email", Description: "We never share it.", Error: errs.Email,
@@ -2701,6 +2703,61 @@ type FieldStyle struct {
 
 FieldStyle is the recipe of [`Field`](#type-field) (shadcn/ui's Field, FieldLabel, FieldContent, FieldDescription and FieldError).
 
+### type FileInput
+
+```go
+type FileInput struct {
+    // Name is the field of the request, a web.File.
+    Name string
+    // Filters are the types of files to choose from, every one without any. They
+    // are a help and no check: the handler gets what anyone sent.
+    Filters []desktop.FileFilter
+    // Disabled makes the field inert and dims it.
+    Disabled bool
+    // Invalid marks the file as wrong, as [Input]'s does. A [Field] with an Error
+    // sets it.
+    Invalid bool
+    // ID is the field's id, for a [Label]'s For. Inside a [Field] it defaults to
+    // the field's.
+    ID string
+    // AriaLabel names a field that has no label of its own.
+    AriaLabel string
+    // Class is added after the recipe's classes.
+    Class string
+    // Props are more props for the element.
+    Props tela.Child
+}
+```
+
+FileInput is a field for a file of a form with web.SubmitTo, HTML's \<input type="file"\>: a press opens the system's dialog, and the form sends the file as the field Name of its request, a web.File.
+
+```go
+kit.Field{Label: "Photo", Children: kit.FileInput{Name: "photo",
+    Filters: []desktop.FileFilter{{Name: "Images", Patterns: []string{"*.png", "*.jpg"}}}}}
+```
+
+In a page without the program it is the browser's own, with its texts in the language of the browser. A program that does something else with a file asks for it with desktop.OpenFile.
+
+#### func (FileInput) Build
+
+```go
+func (i FileInput) Build() tela.Node
+```
+
+Build returns the button that asks for the file.
+
+### type FileInputStyle
+
+```go
+type FileInputStyle struct {
+    Root string
+    // Button is the text that asks for a file and Name that of the chosen one.
+    Button, Name string
+}
+```
+
+FileInputStyle is the recipe of [`FileInput`](#type-fileinput) (shadcn/ui's Input of the type "file").
+
 ### type Form
 
 ```go
@@ -4618,7 +4675,8 @@ type Select[K comparable] struct {
     // Name is the field of the request that a form with web.SubmitTo sends the
     // chosen key as; the keys are then strings, numbers or bools. In a page
     // without the program leave the value to the component (DefaultValue): it is a
-    // select of the browser there, with its list, without the icons of the items.
+    // select of the browser there, with its list, which has the icons of the items
+    // in Chromium and Safari 27.
     Name string
     // Size is Default (36 px) or Sm (32 px).
     Size Size
@@ -5125,6 +5183,7 @@ type Style struct {
     DropdownMenu   MenuStyle
     Field          FieldStyle
     FieldSet       FieldSetStyle
+    FileInput      FileInputStyle
     Input          InputStyle
     Label          LabelStyle
     Markdown       MarkdownStyle
