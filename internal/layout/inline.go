@@ -138,8 +138,15 @@ func (a *Atoms) Intrinsic(i int) (minW, maxW float32) {
 		minW, maxW = known.w.v, known.w.v
 	} else {
 		known.h = none
-		minW = a.e.measureChildSize(a.n, c, known, optSize{}, availSize{MinContentConstraint, MinContentConstraint}, inherentSize, horizontal)
-		maxW = a.e.measureChildSize(a.n, c, known, optSize{}, availSize{MaxContentConstraint, MaxContentConstraint}, inherentSize, horizontal)
+		measure := func(space AvailableSpace) float32 {
+			return a.e.measureChildSize(a.n, c, known, optSize{}, availSize{space, space}, inherentSize, horizontal)
+		}
+		if k, space, _ := resolveSizingKeyword(st.Width, none, none); k == keywordMeasure {
+			minW = measure(space) // w-min, w-max: the same in both
+			maxW = minW
+		} else {
+			minW, maxW = measure(MinContentConstraint), measure(MaxContentConstraint)
+		}
 	}
 	return st.contribution(minW, pb.w, MinContentConstraint) + margin, maxW + margin
 }

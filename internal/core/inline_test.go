@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"image"
+	"slices"
 	"strings"
 	"testing"
 
@@ -481,5 +482,57 @@ func TestVisibilityInParagraph(t *testing.T) {
 			ref = NewElementRef()
 			likeMounted(t, 200, 60, from, to)
 		}
+	}
+}
+
+// inlineCase is a paragraph in a box 400 px wide and how Chromium 159 lays it
+// out: its size and the rectangles of its element with the key "box", one for
+// each fragment of an inline one.
+type inlineCase struct {
+	name, class string // the paragraph's classes
+	content     []Child
+	w, h        float32
+	box         [][4]float32
+}
+
+func (c *inlineCase) check(t *testing.T) {
+	t.Helper()
+	tr := newTestTree(t, 400, 600, div(Class("w-[400px]"), p(append([]Child{Key("p"), Class(c.class)}, c.content...)...)), nil)
+	tr.Frame()
+	pb, el := keyed(tr, "p").box, keyed(tr, "box")
+	got := [][4]float32{{pb.u.Width(), pb.u.Height()}}
+	rects := []gfx.Rect{el.box.u}
+	if el.box.inPara != nil {
+		rects = pb.para.inlineRects(el, nil)
+	}
+	for _, r := range rects {
+		got = append(got, [4]float32{r.X0, r.Y0, r.Width(), r.Height()})
+	}
+	want := append([][4]float32{{c.w, c.h}}, c.box...)
+	if !slices.EqualFunc(got, want, func(a, b [4]float32) bool {
+		return near(a[0], b[0], 0.05) && near(a[1], b[1], 0.05) && near(a[2], b[2], 0.05) && near(a[3], b[3], 0.05)
+	}) {
+		t.Errorf("%s: the paragraph's size and the box's rectangles are %.2f, want %.2f", c.name, got, want)
+	}
+}
+
+// TestInlineSizingKeywords: what a box adds to the width of a text that takes
+// the width of its content follows the width of its own class.
+func TestInlineSizingKeywords(t *testing.T) {
+	ab := func(class string) []Child {
+		return []Child{Text("a "), span(Key("box"), Class("inline-block "+class), Text("one two three")), Text(" b")}
+	}
+	flex := []Child{Text("a "), span(Key("box"), Class("inline-flex w-min"), span(Text("one two")), span(Text("three four"))), Text(" b")}
+	for _, c := range []inlineCase{
+		{"w-min in w-fit", "w-fit", ab("w-min"), 66.27, 72, [][4]float32{{13.36, 0, 38.75, 72}}},
+		{"w-max in w-fit", "w-fit", ab("w-max"), 130.92, 24, [][4]float32{{13.36, 0, 103.41, 24}}},
+		{"w-min max-w-5 in w-fit", "w-fit", ab("w-min max-w-5"), 47.52, 72, [][4]float32{{13.36, 0, 20, 72}}},
+		{"w-min min-w-20 in w-fit", "w-fit", ab("w-min min-w-20"), 107.52, 48, [][4]float32{{13.36, 0, 80, 48}}},
+		{"inline-flex w-min in w-fit", "w-fit", flex, 94.39, 48, [][4]float32{{13.36, 0, 66.88, 48}}},
+		{"w-min in w-min", "w-min", ab("w-min"), 38.75, 120, [][4]float32{{0, 24, 38.75, 72}}},
+		{"w-max in w-min", "w-min", ab("w-max"), 103.41, 72, [][4]float32{{0, 24, 103.41, 24}}},
+		{"w-max with padding in w-min", "w-min", ab("w-max px-[5px] mx-[7px]"), 127.41, 72, [][4]float32{{7, 24, 113.41, 24}}},
+	} {
+		c.check(t)
 	}
 }
