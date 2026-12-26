@@ -380,10 +380,8 @@ func TestStream(t *testing.T) {
 
 	m := mount(t, video.Stream("mp4", open(mp4)), nil)
 	m.Play()
-	m.app.Advance(100 * ms)
-	if err := m.Err.Get(); !errors.Is(err, video.ErrNotSeekable) {
-		t.Errorf("an MP4 whose index is at its end, from a stream: %v", err)
-	}
+	m.app.Advance(600 * ms)
+	m.expectFrame(t, "an MP4 whose index is at its end, from a stream", m.Time())
 }
 
 // TestLive turns a broadcast off and on. Each connection joins it at an hour of

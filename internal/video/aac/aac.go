@@ -79,6 +79,71 @@ type Params struct {
 	CoreRate       int // of what the packets have, 1024 samples each: Rate, or its half
 }
 
+// New makes the decoder of a track. It makes another where the packets have another
+// configuration (media.Packet.Config), whose blocks may be of another format.
+func New(t media.Track) (Decoder, error) {
+	d, err := newDecoder(t)
+	if err != nil {
+		return nil, err
+	}
+	return &changing{track: t, d: d}, nil
+}
+
+// changing is a decoder for each part of a track.
+type changing struct {
+	track media.Track
+	now   *media.Track // of d, nil for track
+	d     Decoder      // nil after err
+	err   error        // there is none for now
+}
+
+func (c *changing) Decode(p media.Packet) (blocks []Block, err error) {
+	if p.Config != c.now {
+		if c.d != nil {
+			// What fails at the end of a part does not stop the next one.
+			blocks, _ = c.d.Flush()
+			c.d.Close()
+		}
+		c.d, c.now, c.err = nil, p.Config, nil
+		t := c.track
+		if c.now != nil {
+			t = *c.now
+		}
+		if t.Codec != media.AAC {
+			c.err = fmt.Errorf("%w: AAC that goes on in %s", media.ErrUnsupported, t.CodecName)
+		} else if d, err := newDecoder(t); err != nil {
+			c.err = err
+		} else {
+			c.d = d
+		}
+	}
+	if c.err != nil {
+		return blocks, c.err
+	}
+	more, err := c.d.Decode(p)
+	return append(blocks, more...), err
+}
+
+func (c *changing) Flush() ([]Block, error) {
+	if c.d == nil {
+		return nil, nil
+	}
+	return c.d.Flush()
+}
+
+func (c *changing) Reset() {
+	if c.d != nil {
+		c.d.Reset()
+	}
+}
+
+func (c *changing) Close() error {
+	if c.d == nil {
+		return nil
+	}
+	return c.d.Close()
+}
+
 // config is what an AudioSpecificConfig (ISO/IEC 14496-3, 1.6.2.1) says.
 type config struct {
 	object   int // the audio object type: 2 is AAC-LC, 5 and 29 are HE-AAC

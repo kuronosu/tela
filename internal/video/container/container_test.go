@@ -48,18 +48,10 @@ func TestOpen(t *testing.T) {
 			t.Fatalf("%s: no packet", f.path)
 		}
 		d, err := container.Open(probetest.OneWay(bytes.NewReader(b)))
-		switch {
-		case f.path == "mp4/testdata/av1-opus.mp4":
-			// ffmpeg writes the movie box after the media unless asked not to.
-			if !errors.Is(err, media.ErrNoSeek) {
-				t.Errorf("%s from a source that cannot seek: %v", f.path, err)
-			}
-		case err != nil:
+		if err != nil {
 			t.Errorf("%s from a source that cannot seek: %v", f.path, err)
-		default:
-			if n := len(probetest.ReadAll(t, d)); n != want {
-				t.Errorf("%s from a source that cannot seek: %d packets, want %d", f.path, n, want)
-			}
+		} else if n := len(probetest.ReadAll(t, d)); n != want {
+			t.Errorf("%s from a source that cannot seek: %d packets, want %d", f.path, n, want)
 		}
 		// A source that starts in the middle of a larger one.
 		r := bytes.NewReader(append(bytes.Repeat([]byte{0xee}, 100), b...))

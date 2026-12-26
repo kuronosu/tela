@@ -118,6 +118,18 @@ func TestSystemPlayer(t *testing.T) {
 	noProcesses(t)
 }
 
+// An MP4 that goes on in another codec, with a sound of another format, which is silence.
+func TestSystemChanged(t *testing.T) {
+	withSystem(t)
+	c := plays(t, joined(t, read(t, h264aac), read(t, aac)))
+	if at := beeps(t, c); len(at) != 2 || at[1]-at[0] != 20 {
+		t.Errorf("the beeps are at %v tenths of a second", at)
+	}
+	c.show.Set(false)
+	c.app.Advance(50 * ms)
+	noProcesses(t)
+}
+
 // Two play at once, and one becomes another file, of another codec.
 func TestSystemTwoPlayers(t *testing.T) {
 	withSystem(t)

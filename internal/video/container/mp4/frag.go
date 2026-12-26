@@ -7,8 +7,6 @@ import (
 	"slices"
 	"sort"
 	"time"
-
-	"github.com/kuronosu/tela/internal/video/container/internal/cio"
 )
 
 const (
@@ -205,9 +203,9 @@ func (d *demuxer) trackIndex(id uint32) int {
 type fragIndex struct {
 	frags []fragEntry
 	recs  []fragRec
-	// keys are the times of the key frames of the seek track, fragment
-	// after fragment.
-	keys []time.Duration
+	// keys are the key frames of the seek track, fragment after fragment: when they
+	// are shown, in ticks of its media.
+	keys []int64
 
 	end     time.Duration // when the last of the samples ends
 	untimed bool          // a fragment does not say its time
@@ -239,7 +237,7 @@ func (x *fragIndex) recsOf(i int) []fragRec {
 }
 
 // keysOf is the key frames of fragment i.
-func (x *fragIndex) keysOf(i int) []time.Duration {
+func (x *fragIndex) keysOf(i int) []int64 {
 	end := len(x.keys)
 	if i+1 < len(x.frags) {
 		end = x.frags[i+1].keys
@@ -300,11 +298,11 @@ func (d *demuxer) readIndex(pos, to int64, limit int) (x fragIndex, err error) {
 				}
 			}
 			for _, s := range samples {
-				pts := s.t.time(satAdd(s.dts, s.cto))
-				first[s.t.idx] = min(first[s.t.idx], pts)
-				x.end = max(x.end, time.Duration(satAdd(int64(pts), int64(cio.Time(int64(s.dur), 1, s.t.timescale)))))
+				v := satAdd(s.dts, s.cto)
+				first[s.t.idx] = min(first[s.t.idx], s.t.reached(v))
+				x.end = max(x.end, s.t.ends(v, s.dur))
 				if s.t.idx == d.video && s.key {
-					x.keys = append(x.keys, pts)
+					x.keys = append(x.keys, v)
 				}
 			}
 			for i := e.rec; i < len(x.recs); i++ {

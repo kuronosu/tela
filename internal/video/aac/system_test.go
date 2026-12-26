@@ -254,3 +254,44 @@ func TestSystemMissing(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A track that goes on with another configuration gets another decoder, once the samples
+// of the first one are out, and one that nothing decodes is an error for as long as it lasts.
+func TestSystemChange(t *testing.T) {
+	defer SetSystem(nil)
+	open := 0
+	var made []int
+	SetSystem(func(p Params) (Codec, error) {
+		if p.Object != 2 {
+			return nil, media.ErrPlatform{Why: "it has none"}
+		}
+		open++
+		made = append(made, p.Rate)
+		return &fakeCodec{numbers: map[string]int{"0": 0, "1": 1, "2": 2, "3": 3}, open: &open}, nil
+	})
+	track := media.Track{ID: 1, Codec: media.AAC, CodecPrivate: []byte{0x12, 0x10}}
+	other, he := track, track
+	other.CodecPrivate, he.CodecPrivate = []byte{0x11, 0x90}, []byte{0x2b, 0x92, 0x08, 0x00}
+	d, err := New(track)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []float32
+	for i, c := range []*media.Track{nil, &other, &he, &he, nil} {
+		n := []string{"0", "1", "2", "2", "3"}[i]
+		blocks, err := d.Decode(media.Packet{Data: []byte(n), Config: c})
+		if errors.Is(err, media.ErrUnsupported) != (c == &he) || c != &he && err != nil {
+			t.Errorf("packet %d: %v", i, err)
+		}
+		for _, b := range blocks {
+			got = append(got, b.Samples[0])
+		}
+	}
+	blocks, err := d.Flush()
+	if err != nil || len(blocks) != 1 || !slices.Equal(append(got, blocks[0].Samples[0]), []float32{0, 1, 3}) {
+		t.Errorf("the sound is of the packets %v and %d more, %v", got, len(blocks), err)
+	}
+	if d.Close(); open != 0 || !slices.Equal(made, []int{44100, 48000, 44100}) {
+		t.Errorf("the decoders are of %v, and %d are open", made, open)
+	}
+}

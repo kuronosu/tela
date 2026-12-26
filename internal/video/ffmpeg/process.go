@@ -26,7 +26,7 @@ var limit = 10 * time.Second
 type output struct {
 	at            int64
 	data          []byte // of the process' pool
-	width, height int    // that of the first picture, which the others are scaled to
+	width, height int    // that of the first picture, and of the others but for -noautoscale
 }
 
 // process is a running program. A goroutine writes what it is given and another reads

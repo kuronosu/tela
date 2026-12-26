@@ -15,7 +15,7 @@ import (
 func TestSoftware(t *testing.T) {
 	track, packets := fetch(t, "vp9.webm")
 	made := breaking(t, "EncodingError", 1, 1)
-	d, err := media.DecoderFor(track)
+	d, err := browser{}.New(track)
 	if err != nil {
 		t.Fatal(err)
 	}

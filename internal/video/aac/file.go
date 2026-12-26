@@ -158,6 +158,9 @@ func (f *File) openWhole(length time.Duration, why string) error {
 		if err := tooLong(time.Duration(n) * frame * time.Second / time.Duration(c.coreRate)); err != nil {
 			return err
 		}
+		if p.Config != nil {
+			return media.ErrPlatform{Why: why + "; without that a file whose AAC changes midway does not play"}
+		}
 		h, ok := c.adts(len(p.Data))
 		if !ok {
 			return media.ErrPlatform{Why: "this kind of it plays only with the browser's AudioDecoder, on a page from https or localhost"}

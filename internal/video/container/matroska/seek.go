@@ -74,7 +74,7 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 	if err := d.r.SeekTo(start); err != nil {
 		return 0, err
 	}
-	d.filter.Reset(target, vid)
+	d.filter.Reset(target, target, vid)
 	return target, nil
 }
 

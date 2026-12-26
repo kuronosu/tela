@@ -128,6 +128,10 @@ type Packet struct {
 	// Key is whether it can be decoded alone.
 	Key  bool
 	Data []byte
+	// Config is nil for a packet of the codec and the configuration that Tracks
+	// says, and else those that the track goes on with, from a key frame on: the
+	// same pointer for the same ones.
+	Config *Track
 }
 
 // Demuxer reads the packets of a container, in the order of the file.

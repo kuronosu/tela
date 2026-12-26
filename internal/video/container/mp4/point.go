@@ -184,8 +184,8 @@ func (d *demuxer) near(t time.Duration) (x fragIndex, ok bool, err error) {
 	}
 	if d.video >= 0 {
 		key, found := t, false
-		for _, k := range x.keys {
-			if k <= t && (!found || k > key) {
+		for _, v := range x.keys {
+			if k := d.m.tracks[d.video].time(v); k <= t && (!found || k > key) {
 				key, found = k, true
 			}
 		}
@@ -209,6 +209,11 @@ func (d *demuxer) near(t time.Duration) (x fragIndex, ok bool, err error) {
 // another, in order.
 func (d *demuxer) findPoints() []point {
 	d.readMfra()
+	for _, t := range d.m.tracks {
+		if t.forward {
+			return nil // they are before the edits
+		}
+	}
 	id := uint32(0)
 	for i, t := range d.m.tracks {
 		if i == d.video || d.video < 0 && !t.off && t.info.Kind == media.KindAudio {
@@ -242,9 +247,10 @@ func (d *demuxer) findPoints() []point {
 }
 
 const (
-	// maxTail is how much of the end of a file is searched for its last
-	// fragment, in parts of tailStep at first.
-	maxTail  = 1 << 20
+	// maxTail is how much of the end of a file is searched for its last fragment: some
+	// seconds of 4K. The parts are of tailStep at first and double, so that it takes 8
+	// reads at most, and as much as twice that fragment.
+	maxTail  = 16 << 20
 	tailStep = 64 << 10
 )
 

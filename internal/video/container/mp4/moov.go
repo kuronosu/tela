@@ -33,6 +33,12 @@ type track struct {
 	edit  int
 	// part is the edit since which the samples are read one after another.
 	part int
+	// forward is whether they are of a fragmented file, whose samples are read one after
+	// another, since what fragments an edit needs is not known: those that none shows are
+	// left out (demuxer.push).
+	forward  bool
+	held     []media.Packet // hidden frames that a later one may need, of heldSize bytes
+	heldSize int
 	// early is how long before its decode time a sample may be shown, in
 	// ticks, for the end of an edit.
 	early int64

@@ -323,6 +323,11 @@ func (e *engine) openSound(ctx context.Context, src any, open func() (io.ReadClo
 			return fmt.Sprintf("video: %v plays without sound: %s", as, c.why)
 		})
 	}
+	snd.warn = func(why string) {
+		e.owner.Warn("video: a part of the sound of "+as.String(), func() string {
+			return fmt.Sprintf("video: %v goes on without sound: %s", as, why)
+		})
+	}
 	e.setSession(s)
 	return snd, closers{snd, closer}, nil
 }
