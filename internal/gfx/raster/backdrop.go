@@ -285,7 +285,7 @@ func backdropRegion(dl *gfx.DisplayList, scale float32, region, bounds image.Rec
 		if i < from {
 			break // the filters are in list order
 		}
-		if reach <= 0 || !devRootRect(dl.BoundsAt(i), scale).Overlaps(region) {
+		if reach <= 0 || !BackdropReaches(dl, scale, k, region) {
 			continue
 		}
 		if inFilter {
@@ -316,6 +316,14 @@ func backdropRegion(dl *gfx.DisplayList, scale float32, region, bounds image.Rec
 		}
 	}
 	return region
+}
+
+// BackdropReaches reports whether the output of the k-th backdrop filter of
+// dl, spread by the filters of the layers around it, can touch region.
+func BackdropReaches(dl *gfx.DisplayList, scale float32, k int, region image.Rectangle) bool {
+	i, _, _, _ := dl.Backdrop(k)
+	n := deviceReach(dl.BackdropOutset(k), scale)
+	return growXY(devRootRect(dl.BoundsAt(i), scale), n, n).Overlaps(region)
 }
 
 // BackdropReadRegion returns the device pixels that the k-th backdrop
