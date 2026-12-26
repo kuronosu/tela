@@ -137,7 +137,7 @@ func TestSystemFontsLive(t *testing.T) {
 	add("Hebrew (system, right to left)", "שלום עולם, זהו משפט בעברית עם Latin באמצע ו-123 מספרים.", 18)
 	add("Devanagari (system)", "नमस्ते दुनिया, यह देवनागरी में एक वाक्य है जिसमें संयुक्ताक्षर हैं: क्ष त्र ज्ञ।", 18)
 	add("Thai (system, no spaces between words)", "สวัสดีชาวโลก นี่คือประโยคภาษาไทยที่ยาวพอที่จะตัดบรรทัดได้ในหลายตำแหน่ง", 18)
-	add("Japanese and Simplified Chinese (system CJK)", "日本語の文章、こんにちは世界。 中文简体字们说这是一个句子。 Mixed with Latin text.", 18)
+	add("Japanese and Simplified Chinese (system CJK)", "日本語の文章。 中文简体字们说这是一个句子。 Mixed with Latin text.", 18)
 	add("Korean and Greek (system)", "안녕하세요 세계, 한국어 문장입니다. Γειά σου Κόσμε, ελληνικό κείμενο.", 18)
 	add("One paragraph with every script", "Latin, العربية, עברית, हिन्दी, ไทย, 日本語, 中文, 한국어, Ελληνικά, Кириллица 😀", 18)
 	H := int(y + 8)

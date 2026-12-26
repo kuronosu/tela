@@ -129,7 +129,8 @@ const hasSystemFonts = runtime.GOOS != "js"
 //     drawn by two families. In text whose language is Chinese, Japanese or
 //     Korean, a family of its region with at least half of the characters
 //     comes before (if its design and weight are as near), as in browsers:
-//     the others draw only what it lacks.
+//     the others draw only what it lacks. In another language kana and Hangul
+//     say Japanese and Korean (pickFamily).
 //
 // Nothing is scanned or read until it is needed: the first generic or
 // unknown family name or the first cluster the other fonts cannot draw

@@ -16,7 +16,10 @@ import (
 //     kBoldThreshold) and the face's heaviest weight is below 600 (its
 //     wght axis maximum for a variable font): the rule of
 //     CSSSegmentedFontFace for @font-face fonts, which Tela's app fonts
-//     are. The glyph outline is filled together with its stroke (Skia's
+//     are, and Chromium's for every installed font on Windows and macOS and
+//     for a fallback one on Linux (not for one named on Linux, emboldened when
+//     the request is more than 200 above it: a Regular alone at 600 is not;
+//     Tela has one rule on every system). The glyph outline is filled together with its stroke (Skia's
 //     stroke-and-fill fake bold, SkScalerContextRec::useStrokeForFakeBold)
 //     of width size × s, where s goes linearly from 1/24 at a font size of
 //     9 px to 1/32 at 36 px and stays there beyond (Skia's
