@@ -168,7 +168,7 @@ func TestBackdropGroupGrows(t *testing.T) {
 	root := Component(func() Node {
 		n, s := UseState(0)
 		set = s
-		return div(Class("isolate w-40"),
+		return div(Class("w-40 opacity-90"),
 			div(Class("absolute top-0 left-0 h-3 w-8 bg-slate-900")),
 			div(Class("absolute top-0 left-0 h-6 w-8 overflow-hidden"), div(Class("h-20 backdrop-blur-sm"))),
 			div(Class("absolute top-0 left-30 w-4 bg-red-500"), Style(style.Height(float32(10+n)))))
