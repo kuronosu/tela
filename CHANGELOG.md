@@ -256,9 +256,9 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - An `absolute` element without insets follows a change of its display between block and inline, and is no longer placed at a later text when a `Span` without content is before it.
 - `ElementRef.Bounds` of an element that was shown and is hidden is zero, as it says.
 - A `Portal` is no child of the element it is written in for `space-*`, `divide-*`, `first:`, `last:` and the like: a dialog that opened after a button moved it.
-- `hyphens-auto`: a word that spans split breaks as in a browser, each part in its own language and never between two parts, and the hyphen is selected with the letter before it.
+- `hyphens-auto`: a word that spans split breaks as in a browser, each part in its own language and never between two parts, and the hyphen is selected with the letter before it. A word breaks inside a ligature too, also at a soft hyphen: `of-fice` in Source Serif 4, where ffi is one glyph (ADR-448).
 - Two elements with `Dir` side by side and nothing between them are in the order of the text around them.
-- Installed fonts: a variable font counts with every weight that it has, so it is no longer passed over, or drawn emboldened, for a family with a file of that weight. Text whose language is Chinese, Japanese or Korean is in a font of that region, also when it has some characters that only another one has.
+- Installed fonts: a variable font counts with every weight that it has, so it is no longer passed over, or drawn emboldened, for a family with a file of that weight. Text whose language is Chinese, Japanese or Korean is in a font of that region, also when it has some characters that only another one has; in another language, so are Japanese with kana and Korean (ADR-448).
 - An emoji in italic text is slanted, as in a browser.
 - The language of an `i18n.Provider` above a `Window` reaches that window: its CJK font, glyph forms and hyphenation.
 - `i18n.Currency` writes the symbol and the name of the currencies that ended, such as BGN, HRK or DEM ("5,00 лв." in Bulgarian): it wrote their code.

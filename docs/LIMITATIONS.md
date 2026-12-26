@@ -24,9 +24,8 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### Text and fonts
 
-- **Hyphenation (ADR-270):** a word does not break inside a ligature (`of-fice` in Source Serif 4, where ffi is one glyph), but at its other points; Chromium shapes both halves again.
-- **Fonts (ADR-269):** in text whose language is not Chinese, Japanese or Korean, an installed CJK family that has every character wins over one that lacks some, so Japanese with a Chinese name in it may be all in a Chinese font. An installed family is emboldened by the @font-face rule (from 600, if it has nothing from 600); Chromium on Linux emboldens a named one more than 200 above its weight.
-- **Font memory (ADR-279):** go-text keeps its own copy of the outlines of a variable font without HVAR or GPOS lookups, of a CFF font without GPOS lookups, of any font with kerx, and always of CFF2.
+- **Ligatures (ADR-448):** a word breaks inside one only at a hyphen, and not where a `Span` starts; Chromium also does for `break-all` and `break-words`.
+- **Font memory (ADR-279):** go-text keeps its own copy of the outlines of a variable font without HVAR or GPOS lookups, of a CFF font without GPOS lookups, of any font with kerx, and always of CFF2. None of the 741 fonts of a Linux desktop is one, and 5 of 547 that programs bring, 2.7 MiB at most; macOS is not measured.
 - **Selection (ADR-271):**
   - A copy's HTML has no sizes or pictures, and bullets for numbers.
   - A selection that covers more than 256 rows of a `VirtualList` is cleared when the row of one of its ends unmounts. One with both ends outside the list copies only the mounted rows.

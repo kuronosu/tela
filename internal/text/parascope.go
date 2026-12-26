@@ -101,20 +101,35 @@ func (cs *candidates) registeredHas(r rune) bool {
 // group's, when every character is punctuation), by famRank for req (with
 // Japanese families first when need has kana, fbRequest.forScript); the
 // first whose font for q (CSS matching among the family's fonts) covers
-// all of need, else the first that covers most of it, else "". For the
-// ideographs of a language with a region (req.region), a family of that region
-// that covers at least half of need goes first unless its design or weight is
-// farther (famRank): a Japanese page with a Chinese name in it stays in its
-// Japanese font.
+// all of need, else the first that covers most of it, else "".
+//
+// A family of the text's region that covers at least half of need goes before
+// it unless its design or weight is farther (famRank): a Japanese page with a
+// Chinese name in it stays in its Japanese font. The region of Han and its
+// group is that of the language (req.region), else what the characters say:
+// kana Japanese, Bopomofo Traditional Chinese, if there are more of them than
+// characters the family lacks (Chinese text with a の in it stays in its
+// Chinese font). Hangul is Korean. Chromium on Linux takes the first family of
+// fontconfig's order for the language that has the first character, for all
+// that it has.
 func (s *systemFonts) pickFamily(need []rune, group language.Script, req fbRequest, q Query) string {
 	s.ensureIndex()
 	scripts := map[language.Script]bool{}
+	region, marks := "", 0 // how many of need say the region: all, when it is the language's
+	if group == language.Han && req.region != "" {
+		region, marks = req.region, len(need)
+	}
+	known := region != ""
 	for _, r := range need {
 		if sc := language.LookupScript(r); usesScriptList(sc) {
 			scripts[sc] = true
 			if sc != language.Han {
 				// Text with kana is Japanese, Hangul Korean.
 				req = req.forScript(sc)
+				if !known && isCJKScript(sc) {
+					region = req.prefs[0]
+					marks++
+				}
 			}
 		}
 	}
@@ -157,18 +172,18 @@ func (s *systemFonts) pickFamily(need []rune, group language.Script, req fbReque
 		return best, bestN
 	}
 	best, _ := first(func(string) bool { return true })
-	if best == "" || group != language.Han || req.region == "" || regionOf(best) == req.region {
+	if best == "" || region == "" || regionOf(best) == region {
 		return best
 	}
 	rank := s.rankOf(best, req)
 	own, n := first(func(name string) bool {
-		if regionOf(name) != req.region {
+		if regionOf(name) != region {
 			return false
 		}
 		r := s.rankOf(name, req)
 		return r.tier <= rank.tier && r.weight <= rank.weight
 	})
-	if 2*n >= len(need) && n > 0 {
+	if 2*n >= len(need) && len(need)-n < marks {
 		return own
 	}
 	return best

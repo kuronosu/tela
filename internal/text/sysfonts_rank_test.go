@@ -92,16 +92,22 @@ func TestSystemParagraphPick(t *testing.T) {
 		lang   string
 		want   string
 	}{
-		// The paragraph of TestSystemFontsLive: one family has every
-		// character, kana included, so the whole CJK text is Microsoft
-		// YaHei (not Noto Sans JP Thin for the Japanese and YaHei for the
-		// Chinese).
-		{"日本語の文章、こんにちは世界。 中文简体字们说这是一个句子。 Mixed with Latin text.", 400, "", "microsoftyahei"},
+		// This paragraph has more kana than characters
+		// that Yu Gothic lacks. With as many it is Microsoft YaHei, which has
+		// every one, kana included (never Noto Sans JP Thin for the Japanese).
+		{"日本語の文章、こんにちは世界。 中文简体字们说这是一个句子。 Mixed with Latin text.", 400, "", "yugothic"},
+		// (The paragraph of TestSystemFontsLive.)
+		{"日本語の文章。 中文简体字们说这是一个句子。 Mixed with Latin text.", 400, "", "microsoftyahei"},
 		// In Japanese text the Chinese characters alone are another font's;
 		// in Chinese text, all is Chinese, kana included.
 		{"日本語の文章、こんにちは世界。 中文简体字们说这是一个句子。 Mixed with Latin text.", 400, "ja", "yugothic"},
 		{"日本語の文章、こんにちは世界。 中文简体字们说这是一个句子。 Mixed with Latin text.", 700, "ja-JP", "yugothic"},
 		{"日本語の文章、こんにちは世界。", 400, "zh-CN", "microsoftyahei"},
+		// In another language kana say Japanese, unless as many characters
+		// are only Chinese.
+		{"これは简体の本です", 400, "en", "yugothic"},
+		{"これは简体の本です", 400, "zh-CN", "microsoftyahei"},
+		{"鲜の每日说这简体", 400, "es", "microsoftyahei"},
 		// Text that is hardly in the characters of the language.
 		{"们说这简日", 400, "ja", "microsoftyahei"},
 		// Japanese alone: the first Japanese family with a Regular.
@@ -134,6 +140,20 @@ func TestSystemParagraphPickKana(t *testing.T) {
 			if got := s.pickFamily([]rune(text), language.Han, fbRequest{weight: 400, prefs: regionsFrom(region), region: region}, Query{}); got != want {
 				t.Errorf("%s in region %q: %s, want %s", text, region, got, want)
 			}
+		}
+	}
+}
+
+// Hangul is Korean in any language: a family of all scripts that has a rare
+// syllable draws only that one.
+func TestSystemParagraphPickHangul(t *testing.T) {
+	s := synthetic("",
+		entry("malgungothic", StyleNormal, 400, runeRange(0xAC00, 0xC000)),
+		entry("arialunicodems", StyleNormal, 400, runeRange(0xAC00, 0xD7A3)+"日本語"),
+	)
+	for _, region := range []string{"", "jp", "kr"} {
+		if got := s.pickFamily([]rune("가나다힣"), language.Hangul, fbRequest{weight: 400, prefs: regionsFrom(region), region: region}, Query{}); got != "malgungothic" {
+			t.Errorf("in region %q: %s, want Malgun Gothic", region, got)
 		}
 	}
 }

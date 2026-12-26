@@ -239,6 +239,7 @@ func TestHyphenationEdges(t *testing.T) {
 		"Ex\u00adtra\u00ador\u00addi\u00adnary inter\u00adna\u00adtion\u00adal\u00adiza\u00adtion, “hyphenation.”",
 		"The typographical considerations\tof extraordinary\nhyphenation 😀 العربية\u00adهي لغة 日本語の文章 internationalization",
 		strings.Repeat("hyphenation", 7) + " " + strings.Repeat("a", 70),
+		ligText[:60] + "\n" + ligShy + "\tef\u00adf\u00adi\u00adcient",
 	}
 	for _, s := range texts {
 		for _, para := range []ParagraphStyle{
@@ -286,7 +287,8 @@ func countGlyphs(dl *gfx.DisplayList) int {
 
 // TestAutoHyphenLayout checks hyphens: auto: the word that does not fit
 // breaks at its last point that fits, the hyphen included, only with a
-// dictionary of the text's language; BreakLines never shapes.
+// dictionary of the text's language; BreakLines does not shape, with no
+// ligature at a point.
 func TestAutoHyphenLayout(t *testing.T) {
 	coll := hyphenCollection(t)
 	lay := func(lang string, h Hyphens, w float32) *Layout {
