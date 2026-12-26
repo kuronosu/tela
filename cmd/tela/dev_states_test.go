@@ -210,10 +210,7 @@ func TestDevForcedQuit(t *testing.T) {
 				t.Fatal("tela dev did not quit")
 			}
 			h.quit = true
-			p := h.s.procs[1] // killed: nobody waited for its exit
-			if p == nil {
-				t.Fatal("the child quit by itself")
-			}
+			p := h.s.active // not from procs, which drops it once its exit is handled
 			select {
 			case <-p.exited:
 			case <-time.After(devWait):

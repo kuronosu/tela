@@ -39,7 +39,7 @@ import (
 // "noframe" (never
 // presents); "crash" (exits with status 3 before connecting its window);
 // "panic" (reports a panic and exits with status 2 at startup); "nosave"
-// (no state.save handler); "noquit" (stays when it is asked to quit); "late" (the state report comes 150 ms after
+// (no state.save handler); "noquit" (stays when it is asked to quit, or loses its host); "late" (the state report comes 150 ms after
 // start), "noreport" (none) and "lines" (the report has fakeReportLines,
 // for -v); "stdio" checks that its standard output
 // and error are pipes and writes fakeLines numbered lines to each;
@@ -346,6 +346,9 @@ func fakeChild(mode string) int {
 		}
 	}))
 	if err != nil {
+		if mode == "noquit" {
+			time.Sleep(2 * devWait) // only a kill ends it before a test gives up
+		}
 		return 1
 	}
 	return 0
