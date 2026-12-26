@@ -268,6 +268,31 @@ func TestRootMaskComposite(t *testing.T) {
 	}
 }
 
+// TestTextOfImagesInLists: the text of an SVG image is drawn wherever the
+// image is recorded beforehand.
+func TestTextOfImagesInLists(t *testing.T) {
+	url := svgURL(`<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><text x="-20" y="50" font-size="90">M</text></svg>`)
+	image := `<image width="50" height="50" href="` + url + `"/>`
+	for name, body := range map[string]string{
+		"image":      image,
+		"mask-image": `<rect width="50" height="50" style="mask-image:url(&quot;` + url + `&quot;)"/>`,
+		"mask":       `<mask id="m" style="mask-type:alpha">` + image + `</mask><rect width="50" height="50" mask="url(#m)"/>`,
+		"pattern":    `<pattern id="p" width="1" height="1">` + image + `</pattern><rect width="50" height="50" fill="url(#p)"/>`,
+	} {
+		n := 0
+		for y := 5; y < 100; y += 10 {
+			for x := 5; x < 100; x += 10 {
+				if alphaAt(t, rootSVG("", body), x, y) > 0 {
+					n++
+				}
+			}
+		}
+		if n == 0 {
+			t.Errorf("%s: no text", name)
+		}
+	}
+}
+
 // TestLayerBudget: what asks for too much is refused, not drawn for long.
 func TestLayerBudget(t *testing.T) {
 	big := "linear-gradient(red, blue)" + strings.Repeat(", linear-gradient(red, blue)", maxCSSLayers-1)

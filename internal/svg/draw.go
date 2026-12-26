@@ -87,6 +87,10 @@ func record(n *node, opts *Options, rc, defaultRC gfx.Color) *gfx.DisplayList {
 	return b.Finish()
 }
 
+// listOptions returns the options that the lists of a conversion (masks,
+// patterns, filters) are recorded with: an SVG image in them has its text.
+func (c *conv) listOptions() *Options { return &Options{Fonts: c.fonts, FontsGen: c.fontsGen} }
+
 // shapePaint is a paint after the overrides, ready to draw.
 type shapePaint struct {
 	kind  paintKind // paintNone, paintColor (color) or paintURL (grad or pat)
