@@ -197,6 +197,7 @@ const (
 	outIOutl                // and its inline elements' (Box.ioutl)
 	outOutl                 // has outline items below (Box.outl)
 	outOutline              // paints an outline now (hasOutline)
+	outInSpan               // a span contains it, or the absolute boxes in it (Box.anchorCB)
 )
 
 // cullDep is a box that a culling list tested against the interest rect
@@ -392,6 +393,9 @@ func (p *painter) inputsOut(bx *Box) paintOut {
 	}
 	if hasOutline(bx.pcs) {
 		f |= outOutline
+	}
+	if bx.anchorCB >= 0 {
+		f |= outInSpan
 	}
 	out.flags = f
 	return out

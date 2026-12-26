@@ -240,7 +240,7 @@ Apps for the browser, with their pages and their server (from ADR-350 on); forms
 - An `Input` or a `Textarea` without the focus stays where it is scrolled when the app sets its value or its selection, as in a browser: it went to its caret, mostly at the end.
 - A line-through is as thick as a browser's and on whole pixels, so it is sharp. `decoration-from-font` gives a line the thickness of the font: it did nothing.
 - `space-x-*` between the inline elements of a paragraph is a margin, as in Tailwind: the negative ones work, it goes on the side where an element with `Dir` ends, elements without a space between them no longer break apart, and it works in a span too. `space-y-*` puts space under buttons, inputs, images and `inline-block` elements too. A class or a last child that changes the space of what was there is applied.
-- An `absolute` element in a `Button`, or in any `inline-block`, of a `relative` element or `Span` is placed in it, as in a browser: it had no size. A paragraph that clips what overflows it clips such elements too.
+- An `absolute` element in a `Button`, or in any `inline-block`, of a `relative` element or `Span` is placed in it, as in a browser: it had no size. A paragraph that clips what overflows it clips such elements too. One in a `Span` follows a change of the span's padding.
 - An element that starts to clip (`overflow-hidden`, `overflow-clip`) in a page that scrolls cuts its `relative` children, their shadows and the outlines in it at once.
 - A clip that comes or goes around a `blur-*` or a `drop-shadow-*` leaves nothing of it behind.
 - A `Textarea` whose `Rows` change takes its new height.
@@ -249,6 +249,7 @@ Apps for the browser, with their pages and their server (from ADR-350 on); forms
 - A box that is left 0 pixels wide no longer keeps the background of the `Span` that was in it.
 - A frame that scrolls and clips something, or scrolls a layer with a field that stays in place, draws all that changed.
 - What changes behind an opaque panel on a `backdrop-blur-*` overlay changes in the blur around the panel.
+- An element that goes in or out of a group (the one of a `z-*`, an `opacity-*` or a filter), and one with a `backdrop-*` in a blurred element or in one that is clipped, is drawn whole after a change: a part of it could stay as it was.
 - `divide-*` draws no line after text that is beside elements, only after elements, as in Tailwind.
 - An `absolute` element without insets follows a change of its display between block and inline, and is no longer placed at a later text when a `Span` without content is before it.
 - `ElementRef.Bounds` of an element that was shown and is hidden is zero, as it says.
@@ -281,7 +282,7 @@ Apps for the browser, with their pages and their server (from ADR-350 on); forms
 - An `inline-block` in the text of a box with a height takes its percentage height (`h-1/2`), and an `absolute` element after a last line break in text is under the last line, not at its end.
 - A `Span`, or another inline element, whose content starts to hold a block shows it, and goes back to its line of text when it holds none. The block did not appear, and later the element stayed on a line of its own, until something else built its parent again.
 - A box with text, buttons and blocks that becomes a `flex` or `grid` container takes the buttons as items only: its text kept them too, so they were drawn twice.
-- Text beside an `inline-block` moves when only the baseline of what is in it changes. One whose text is all in a flex or grid box sits on its baseline.
+- Text beside an `inline-block` moves when only the baseline of what is in it changes, also inside a box of a fixed size that clips, and a paragraph has its height when its text and that of the boxes on its lines change at once. One whose text is all in a flex or grid box sits on its baseline.
 - A `Span` that takes a shadow, an outline or a `relative` offset while its line is out of view is drawn where those reach into view.
 - A negative `outline-offset` past half of its box leaves a small outline in the middle, as in a browser, in place of one that grows out of the box.
 - A menu, or any floating element, limited to the room there is ends at the window's edge at a scale such as 150%: it could end a pixel past it.

@@ -456,7 +456,7 @@ func TestRelayoutBoundary(t *testing.T) {
 	if !root.data.cache.hasFinal || !row.data.cache.hasFinal {
 		t.Error("MarkDirty invalidated ancestors above the relayout boundary")
 	}
-	if len(e.pending) != 1 || e.pending[0] != Node(boundary) {
+	if len(e.pending) != 1 || e.pending[0].node != Node(boundary) {
 		t.Errorf("pending boundaries %v, want the boundary", e.pending)
 	}
 	runs := e.runs

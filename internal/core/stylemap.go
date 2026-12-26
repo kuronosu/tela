@@ -432,18 +432,14 @@ func atomicStyle(cs *style.ComputedStyle) bool {
 }
 
 // inlineBoxChanged reports whether the layout of an inline element's box
-// changed at display scale k: the widths of its edges (inlineEdges; any
-// change of its margins, which decide whether it takes a space-x-*), or its
-// position and insets (a relative one moves with its content and is
-// the containing block of its absolute children, ADR-268).
+// changed at display scale k: the widths of its edges (inlineEdges), its
+// margins, which decide whether it takes a space-x-*, its padding, position or
+// insets (a relative one moves with its content, and its padding box is the
+// containing block of its absolute children, ADR-268).
 func inlineBoxChanged(a, b *style.ComputedStyle, k float32) bool {
 	al, ar := inlineEdges(a, nil, k)
 	bl, br := inlineEdges(b, nil, k)
-	percent := func(cs *style.ComputedStyle) [4]float32 {
-		pd := &cs.Padding
-		return [4]float32{pd.Top.Pct, pd.Right.Pct, pd.Bottom.Pct, pd.Left.Pct}
-	}
-	return al != bl || ar != br || percent(a) != percent(b) || a.Margin != b.Margin || a.Position != b.Position || a.Inset != b.Inset
+	return al != bl || ar != br || a.Padding != b.Padding || a.Margin != b.Margin || a.Position != b.Position || a.Inset != b.Inset
 }
 
 // ---------------------------------------------------------------------

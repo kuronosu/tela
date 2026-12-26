@@ -203,8 +203,9 @@ func (l *Layout) breakLine(start int32, limit float32, minContent bool, sizes bo
 				return i, BreakForced, false, over
 			}
 			if c.flags&cfSoftBefore != 0 {
-				if minContent && l.pulls {
-					// Each part counts, also after one that pulls it back.
+				if minContent {
+					// Each part counts, also one without a width or after one
+					// that pulls it back.
 					return i, BreakSoft, l.softHyphenBefore(i), over
 				}
 				opp = i

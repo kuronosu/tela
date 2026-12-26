@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/kuronosu/tela/internal/platform"
 )
 
 // TestInlineGroupDamage: inline elements with effects (inlineGroup), over
@@ -156,5 +158,65 @@ func TestInlineGroupOnPages(t *testing.T) {
 				t.Errorf("%s: page %d at (%d, %d) is %s, want %s", c.name, q.page, q.x, q.y, got, q.want)
 			}
 		}
+	}
+}
+
+// TestInlineContainingBlockChanges changes what the absolute boxes in a span
+// have for a containing block, and what that scrolls in, while the boxes
+// stay where they are: the incremental layout and place are those of a whole
+// one (checkLayout), and so are the pixels.
+func TestInlineContainingBlockChanges(t *testing.T) {
+	dot := func(class string) Node { return span(Class("absolute size-3 bg-red-500 " + class)) }
+	for name, c := range map[string]struct {
+		p, span [2]string
+		kid     func() Node
+	}{
+		"padding": {span: [2]string{"relative bg-sky-200", "relative bg-sky-200 pb-2"}, kid: func() Node { return dot("bottom-0") }},
+		"position and padding, with a transition": {span: [2]string{"transition-all bg-sky-200 py-2", "sticky transition-all bg-sky-200"}, kid: func() Node { return dot("bottom-0") }},
+		"position, in a paragraph that scrolls": {p: [2]string{"h-8 overflow-auto", "h-8 overflow-auto"}, span: [2]string{"", "relative"},
+			kid: func() Node { return dot("") }},
+		"position, around a button": {p: [2]string{"h-8 overflow-auto", "h-8 overflow-auto"}, span: [2]string{"", "relative"},
+			kid: func() Node { return span(Class("inline-block size-5 bg-sky-300"), dot("")) }},
+		"a paragraph that no longer scrolls": {p: [2]string{"h-8 overflow-auto", ""}, span: [2]string{"relative", "relative"},
+			kid: func() Node { return span(Class("inline-block size-5 overflow-auto"), div(Class("h-9")), dot("")) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var set Setter[int]
+			root := Component(func() Node {
+				n, s := UseState(0)
+				set = s
+				return div(Class("w-24 text-sm"), p(Class(c.p[n]), span(Class(c.span[n]), Text("one two three four five six seven "), c.kid())))
+			})
+			x := newDamageHarness(t, root, 120, 120, 1.25, Config{}, 1)
+			x.move(20, 10)
+			for i := range 6 {
+				x.inject(platform.ScrollEvent{Pos: platform.Point{X: 20, Y: 10}, Delta: platform.Point{Y: 7}, Phase: platform.ScrollPhaseUpdate})
+				x.frame("scroll")
+				set.Set(1 - i%2)
+				for range 12 {
+					x.frame("change")
+				}
+			}
+		})
+	}
+}
+
+// TestInlineContainingBlockClip makes a span the containing block of an
+// absolute box, which the clip of the paragraph cuts then: the list of the
+// scroll container that paints the box is recorded again.
+func TestInlineContainingBlockClip(t *testing.T) {
+	var set Setter[int]
+	root := Component(func() Node {
+		n, s := UseState(0)
+		set = s
+		return div(p(div(Class("relative overflow-auto"),
+			p(Class("overflow-clip"), span(Class([]string{"", "", "relative"}[n]),
+				p(Class("absolute"), Text("abc")), Text("one"))))),
+			span(Class([]string{"", "relative left-[10%]", "relative left-[10%]"}[n]), span(div(Class([]string{"", "mt-[5%]", "mt-[5%]"}[n])))))
+	})
+	x := newDamageHarness(t, root, 300, 200, 1, Config{}, 1)
+	for _, n := range []int{1, 2} {
+		set.Set(n)
+		x.frame("position")
 	}
 }

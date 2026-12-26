@@ -197,9 +197,10 @@ type Box struct {
 	inPara *Box
 	// anchor is, for an out-of-flow box in a paragraph's inline content,
 	// that paragraph's box (structure.go), anchorOff the byte offset of
-	// its place in the text, anchorBox the index of its anchor in the
-	// paragraph's boxes (text.InlineBox.Anchor) and anchorCB the inline
-	// element of the paragraph that is its containing block, or -1
+	// its place in the text and anchorBox the index of its anchor in the
+	// paragraph's boxes (text.InlineBox.Anchor). anchorCB is the inline
+	// element of the paragraph that is its containing block, or that of the
+	// absolute boxes that escape an atomic inline, or -1
 	// (layout.InlinePlacer, ADR-268).
 	anchor    *Box
 	anchorOff int32
@@ -988,20 +989,31 @@ func (a *paraAssembler) closeInline(k int) {
 
 // addOutOfFlow records out-of-flow element el at the end of the content of
 // the paragraph of box para: its place on the line, an anchor box of the
-// text (text.InlineBox.Anchor), and the innermost open inline element that
-// contains absolute boxes (inlineContains), its containing block (ADR-268).
+// text (text.InlineBox.Anchor), and its containing block (ADR-268).
 func (a *paraAssembler) addOutOfFlow(el *Element, para *Box) {
 	a.oof = append(a.oof, el)
 	bx := el.box
-	bx.anchor, bx.anchorOff, bx.anchorBox, bx.anchorCB = para, int32(a.n), int32(len(a.boxes)), -1
+	bx.anchor, bx.anchorOff, bx.anchorBox = para, int32(a.n), int32(len(a.boxes))
+	a.contain(bx)
 	a.boxes = append(a.boxes, text.InlineBox{ID: len(a.boxes), At: a.n, Anchor: true})
-	for i := len(a.stack) - 1; i >= 0; i-- {
-		k := a.stack[i]
+}
+
+// contain sets the containing block that the open inline elements give to
+// out-of-flow box or atomic inline bx: the innermost that contains absolute
+// boxes (inlineContains).
+func (a *paraAssembler) contain(bx *Box) {
+	cb := int32(-1)
+	for _, k := range a.stack {
 		if a.inl[k].box.inlCB {
-			bx.anchorCB = int32(k)
-			break
+			cb = int32(k)
 		}
 	}
+	if (cb < 0) != (bx.anchorCB < 0) {
+		// The scroll space of bx, or of the absolute boxes in it, may be
+		// another (containingBlock).
+		bx.tree.markDeep(bx)
+	}
+	bx.anchorCB = cb
 }
 
 // inlineEdges returns the widths that the left and right edges of an
@@ -1018,6 +1030,7 @@ func inlineEdges(cs, space *style.ComputedStyle, k float32) (left, right float32
 func (a *paraAssembler) addAtom(b *Box) {
 	a.atomBox = append(a.atomBox, len(a.boxes))
 	a.atoms = append(a.atoms, b)
+	a.contain(b)
 	a.boxes = append(a.boxes, text.InlineBox{ID: len(a.boxes), At: a.n, Align: b.cs.VerticalAlign})
 }
 
@@ -1110,8 +1123,8 @@ func (t *Tree) commitParagraph(b *Box, a *paraAssembler) bool {
 		p.edgeK = t.scale
 	}
 	if p != nil && !p.samePositions(a) {
-		// A relative inline element moved: its absolute children are laid
-		// out again (offsetInlines).
+		// A relative inline element moved, or its edges did: its absolute
+		// children are laid out again (offsetInlines).
 		t.engine.MarkDirty(b)
 		t.dirty()
 	}
@@ -1180,17 +1193,20 @@ func (p *paragraph) reshape(t *Tree, b *Box) {
 	t.shapeParagraph(b, p)
 }
 
-// inlinePosition is what offsetInlines and, of the percentages, setBasis read
-// of an inline element's style.
+// inlinePosition is what offsetInlines, setBasis and padding read of an inline
+// element's style. The edges are those of one with some in percent and of a
+// containing block, whose padding box they place.
 type inlinePosition struct {
 	pos     style.Position
 	cb      bool // Box.inlCB
 	inset   style.Sides[style.Dim]
-	percent [3]float32 // of its left and right edges and its space-x-*
+	margin  style.Sides[style.Dim]
+	padding style.Sides[style.LP]
+	space   float32 // the percentage of its space-x-*
 }
 
 // samePositions reports whether the inline elements assembled in a have
-// the positions, insets and percentages that p recorded, and records them.
+// the positions, insets and edges that p recorded, and records them.
 func (p *paragraph) samePositions(a *paraAssembler) bool {
 	old := p.positions
 	same := len(old) == len(a.inl)
@@ -1199,10 +1215,10 @@ func (p *paragraph) samePositions(a *paraAssembler) bool {
 		var ip inlinePosition
 		if cs := el.box.cs; cs != nil {
 			ip = inlinePosition{pos: cs.Position, cb: el.box.inlCB, inset: cs.Inset}
-			if a.inlines[k].Percent {
-				ip.percent = [3]float32{cs.Margin.Left.LP.Pct + cs.Padding.Left.Pct, cs.Margin.Right.LP.Pct + cs.Padding.Right.Pct}
+			if ip.cb || a.inlines[k].Percent {
+				ip.margin, ip.padding = cs.Margin, cs.Padding
 				if space := spaceStyle(el.box); space != nil {
-					ip.percent[2] = space.SpaceX.Pct
+					ip.space = space.SpaceX.Pct
 				}
 			}
 		}

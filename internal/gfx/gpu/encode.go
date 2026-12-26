@@ -152,10 +152,11 @@ type Encoder struct {
 
 	visitFn func(int, gfx.Command)
 
-	ramps   []*bakedRamp
-	corners []*cornerTable
-	serial  uint64 // of the frame being encoded
-	tick    uint64
+	ramps    []*bakedRamp
+	rampRows int // of ramps
+	corners  []*cornerTable
+	serial   uint64 // of the frame being encoded
+	tick     uint64
 }
 
 // passHead is what a pass starts with.
@@ -569,7 +570,7 @@ func (e *Encoder) Memory() Memory {
 // Rest, which keeps what is costly to make again.
 func (e *Encoder) Trim() {
 	e.res = nil
-	e.ramps, e.corners = nil, nil
+	e.ramps, e.rampRows, e.corners = nil, 0, nil
 	e.frame.Data, e.frame.Images, e.frame.Taps, e.frame.Edges = nil, nil, nil, nil
 	e.graphPix = nil
 }

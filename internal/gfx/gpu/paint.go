@@ -3,6 +3,7 @@ package gpu
 import (
 	"image"
 	"math"
+	"slices"
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/raster"
@@ -187,8 +188,8 @@ func (e *Encoder) paint(p gfx.Paint, m *gfx.Affine) (paintEnc, bool) {
 		out.a = float64(out.dx*out.dx) + float64(out.dy*out.dy) - float64(out.dr*out.dr)
 	}
 	rp := e.ramp(stops, interp)
-	if rp.rows > maxSegments {
-		e.frame.Unsupported = appendOnce(e.frame.Unsupported, "gradient (more than 65535 segments)")
+	if rp == nil {
+		e.unsupported("gradients (more colors than the device's textures hold)")
 		return paintEnc{}, false
 	}
 	out.first, out.last = rp.ramp.First, rp.ramp.Last
@@ -255,12 +256,17 @@ type bakedRamp struct {
 	used   uint64 // Encoder.tick of its last use
 }
 
-// maxRamps bounds the ramps an Encoder keeps between frames.
-const maxRamps = 256
+// maxRamps and maxRampRows bound the ramps an Encoder keeps between frames,
+// and their rows (16 MiB): a repeated gradient has thousands.
+const (
+	maxRamps    = 256
+	maxRampRows = 1 << 14
+)
 
-// ramp returns the ramp of the stops, placed in the frame's ramp rows. A
-// gradient used several times in a frame has one copy, and one drawn frame
-// after frame is baked once.
+// ramp returns the ramp of the stops, placed in the frame's ramp rows, or nil
+// when they have no room for it: they are the rows of a texture. A gradient
+// used several times in a frame has one copy, and one drawn frame after frame
+// is baked once.
 func (e *Encoder) ramp(stops []gfx.GradientStop, interp gfx.ColorSpace) *bakedRamp {
 	e.tick++
 	var rp *bakedRamp
@@ -281,26 +287,16 @@ search:
 	if rp == nil {
 		rp = &bakedRamp{stops: append([]gfx.GradientStop(nil), stops...), interp: interp, ramp: raster.GradientRamp(stops, interp)}
 		rp.rows = len(rp.ramp.Segments)
-		if len(e.ramps) < maxRamps {
-			e.ramps = append(e.ramps, rp)
-		} else {
-			// Replace the least recently used ramp that this frame does
-			// not hold; if it holds them all, this one is not kept.
-			old := -1
-			for i, c := range e.ramps {
-				if c.serial != e.serial && (old < 0 || c.used < e.ramps[old].used) {
-					old = i
-				}
-			}
-			if old >= 0 {
-				e.ramps[old] = rp
-			}
-		}
+		e.keepRamp(rp)
 	}
 	rp.used = e.tick
 	if rp.serial != e.serial {
 		f := &e.frame
-		rp.serial, rp.row = e.serial, len(f.RampSegments)/RampSegmentSize
+		row := len(f.RampSegments) / RampSegmentSize
+		if row+rp.rows > min(e.res.limits.MaxTextureSize, maxSegments) {
+			return nil
+		}
+		rp.serial, rp.row = e.serial, row
 		for i := range rp.ramp.Segments {
 			s := &rp.ramp.Segments[i]
 			for _, c := range s.Colors {
@@ -310,4 +306,26 @@ search:
 		}
 	}
 	return rp
+}
+
+// keepRamp keeps rp, a new ramp, in the place of the least recently used ones
+// that the frame does not hold; if that is not enough, rp is not kept.
+func (e *Encoder) keepRamp(rp *bakedRamp) {
+	if rp.rows > maxRampRows {
+		return
+	}
+	for len(e.ramps) == maxRamps || e.rampRows+rp.rows > maxRampRows {
+		old := -1
+		for i, c := range e.ramps {
+			if c.serial != e.serial && (old < 0 || c.used < e.ramps[old].used) {
+				old = i
+			}
+		}
+		if old < 0 {
+			return
+		}
+		e.rampRows -= e.ramps[old].rows
+		e.ramps = slices.Delete(e.ramps, old, old+1)
+	}
+	e.ramps, e.rampRows = append(e.ramps, rp), e.rampRows+rp.rows
 }

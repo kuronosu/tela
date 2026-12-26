@@ -92,3 +92,91 @@ func TestContentRandom(t *testing.T) {
 		}
 	}
 }
+
+// TestContentOfLostGrid turns an inline grid into a span in the frame that
+// changes the text of its items: the check of their new results does not lay
+// out the grid, which has the state of children that it no longer has.
+func TestContentOfLostGrid(t *testing.T) {
+	var set Setter[int]
+	root := Component(func() Node {
+		n, s := UseState(1)
+		set = s
+		return div(p(Class([]string{"", "break-all"}[n]),
+			p(span(Class([]string{"relative inline-grid", ""}[n]), div(Class("absolute"), Text("line\nbreak "))))))
+	})
+	tr := newTestTree(t, 300, 200, root, nil)
+	tr.Frame()
+	set.Set(0)
+	tr.Frame()
+	tr.SetViewport(gfx.Size{W: 140, H: 100})
+	tr.Frame()
+	set.Set(1)
+	tr.Frame()
+}
+
+// TestContentOfLinesAndBoxes changes at once the text style of a paragraph
+// and that of the box on its line, whose new height is that of the paragraph
+// too: the box is checked first, or the paragraph finds its old one.
+func TestContentOfLinesAndBoxes(t *testing.T) {
+	var set Setter[int]
+	root := Component(func() Node {
+		n, s := UseState(0)
+		set = s
+		return div(div(Class([]string{"", "wrap-anywhere"}[n%2]), div(Class([]string{"absolute", ""}[n/2]),
+			p(Class("aspect-video absolute inset-0"), span(div(Class("inline-flex w-20"), Text("extraordinary")))))))
+	})
+	tr := newTestTree(t, 300, 200, root, nil)
+	tr.Frame()
+	for _, n := range []int{2, 1, 0} {
+		set.Set(n)
+		tr.Frame()
+	}
+}
+
+// TestBoundaryBaselineChanges changes the baselines of a box of fixed size
+// that clips. The boxes around it may lay it out again for one request while
+// they keep the results of others, and an inline-block takes its last one.
+func TestBoundaryBaselineChanges(t *testing.T) {
+	pick := func(n int, a, b string) Child { return Class([]string{a, b}[n]) }
+	for name, tree := range map[string]func(n int) Node{
+		"laid out by an ancestor": func(n int) Node {
+			return div(Class("grid grid-flow-col items-baseline"),
+				p(div(Class("grid size-8 overflow-hidden"), p(), span(pick(n, "", "p-1")))),
+				div(Class("col-span-2"), pick(n, "tracking-wide", ""), Text("extraordinary")))
+		},
+		"last baseline": func(n int) Node {
+			return p(Text("x "), span(Class("inline-block size-20"),
+				div(Class("size-20 overflow-hidden"), div(Text("a")), div(pick(n, "p-2", ""), Text("b")))))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var set Setter[int]
+			tr := newTestTree(t, 300, 200, Component(func() Node {
+				n, s := UseState(0)
+				set = s
+				return div(tree(n))
+			}), nil)
+			tr.Frame()
+			for _, n := range []int{1, 0} {
+				set.Set(n)
+				tr.Frame()
+			}
+		})
+	}
+}
+
+// TestGridPercentRowRechecked changes the items of a grid that is measured
+// in several sizes: its 50% row is that of each when they are measured again.
+func TestGridPercentRowRechecked(t *testing.T) {
+	var set Setter[int]
+	tr := newTestTree(t, 300, 200, Component(func() Node {
+		n, s := UseState(0)
+		set = s
+		return div(Class("grid"), div(Class("grid grid-rows-[50%_auto] aspect-video max-h-12"),
+			div(Class([]string{"", "border"}[n])), span(p(Class([]string{"", "aspect-video"}[n]))),
+			p(Class("aspect-square"), div(Class([]string{"", "aspect-square mb-2"}[n])))))
+	}), nil)
+	tr.Frame()
+	set.Set(1)
+	tr.Frame()
+}
