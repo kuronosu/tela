@@ -30,7 +30,7 @@ var newPages = []struct {
 	{"Progress", 950, true, true},
 	{"Separator", 1250, true, false},
 	{"Skeleton", 1250, true, true},
-	{"Table", 2650, true, false},
+	{"Table", 3050, true, false},
 	{"Toast", 600, false, false},
 	{"ToggleGroup", 950, true, false},
 	{"Tooltip", 800, false, false},

@@ -273,7 +273,6 @@ func TestTableVirtualMistakesPanicInDevMode(t *testing.T) {
 		tb   kit.Table[trow]
 		want string
 	}{
-		{"sticky", kit.Table[trow]{RowHeight: 37, Columns: []kit.Column[trow]{{Header: "A", Sticky: true, Width: "100px", Cell: cell}}}, "does not support"},
 		{"negative", kit.Table[trow]{RowHeight: -1, Columns: []kit.Column[trow]{{Header: "A", Cell: cell}}}, "RowHeight is -1"},
 	} {
 		tb := tc.tb
