@@ -16,10 +16,11 @@ import (
 // killed process left is finished or undone, by the next start of the program
 // or the next Apply (recoverSwap).
 //
-// The programs are the last entries out and in, so there is one in the folder,
-// which can be started and do it, but between the renames of those. The last of
-// In is the new version's program: the swap is done once it is in, and undone
-// before that.
+// The programs are the last entries to change, and one takes the place of
+// another in a single step (replace), so there is always one in the folder, which
+// can be started and do it. The last of In is the new version's program: the swap
+// is done once it is in, and undone before that; only programs of other names are
+// taken out after it.
 type swap struct {
 	From  string   `json:"from"`
 	Aside string   `json:"aside"`
@@ -70,64 +71,149 @@ func (s *swap) valid() bool {
 		!slices.ContainsFunc(s.Out, bad) && !slices.ContainsFunc(s.In, bad)
 }
 
-// Replaced in tests: the renames of a swap.
-var rename = os.Rename
+// Replaced in tests: the steps of a swap.
+var (
+	rename = os.Rename
+	link   = os.Link
+	// renameOver renames src, below the folder dir, over dir's entry n. On
+	// Windows it does so also when n is a program that runs, if that has
+	// another link: os.Root asks for POSIX semantics there.
+	renameOver = func(dir, src, n string) error {
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+		if src, err = filepath.Rel(dir, src); err != nil {
+			return err
+		}
+		return root.Rename(src, n)
+	}
+)
 
-// do makes the renames.
+// replace puts the file src in place of the entry n of dir, which goes to aside,
+// in one step: a hard link keeps it. Where that cannot be, as on a FAT volume, it
+// takes two renames, with a moment between them without n.
+func replace(dir, src, n, aside string) error {
+	dst := filepath.Join(dir, n)
+	if link(dst, aside) == nil {
+		if renameOver(dir, src, n) == nil {
+			return nil
+		}
+		os.Remove(aside)
+	}
+	if err := rename(dst, aside); err != nil {
+		return err
+	}
+	return rename(src, dst)
+}
+
+// sameFile reports whether a and b are links of one file.
+func sameFile(a, b string) bool {
+	x, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	y, err := os.Stat(b)
+	return err == nil && os.SameFile(x, y)
+}
+
+// do makes the change.
 func (s *swap) do(in *install) error {
 	from, aside := filepath.Join(in.updateDir(), s.From), filepath.Join(in.updateDir(), s.Aside)
 	if err := os.MkdirAll(aside, 0o755); err != nil {
 		return err
 	}
 	// An entry that is missing was listed twice, in other cases on Windows.
-	for _, programs := range []bool{false, true} {
-		for _, n := range s.Out {
-			if s.program(n) == programs && exists(filepath.Join(in.path, n)) {
-				if err := rename(filepath.Join(in.path, n), filepath.Join(aside, n)); err != nil {
-					return err
-				}
+	for _, n := range s.Out {
+		if !s.program(n) && exists(filepath.Join(in.path, n)) {
+			if err := rename(filepath.Join(in.path, n), filepath.Join(aside, n)); err != nil {
+				return err
 			}
 		}
-		for _, n := range s.In {
-			if s.program(n) == programs && exists(filepath.Join(from, n)) {
-				if err := rename(filepath.Join(from, n), filepath.Join(in.path, n)); err != nil {
-					return err
-				}
+	}
+	for _, n := range s.In {
+		if !exists(filepath.Join(from, n)) {
+			continue
+		}
+		var err error
+		if s.program(n) && exists(filepath.Join(in.path, n)) {
+			err = replace(in.path, filepath.Join(from, n), n, filepath.Join(aside, n))
+		} else {
+			err = rename(filepath.Join(from, n), filepath.Join(in.path, n))
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return s.takeOut(in)
+}
+
+// takeOut moves the programs that nothing replaced out of the folder, the last
+// part of do.
+func (s *swap) takeOut(in *install) error {
+	for _, n := range s.Out {
+		if s.gone(n) && exists(filepath.Join(in.path, n)) {
+			if err := rename(filepath.Join(in.path, n), filepath.Join(in.updateDir(), s.Aside, n)); err != nil {
+				return err
 			}
 		}
 	}
 	return nil
+}
+
+// gone reports whether n is a program that In does not replace.
+func (s *swap) gone(n string) bool {
+	return s.program(n) && !slices.ContainsFunc(s.In, func(i string) bool { return strings.EqualFold(n, i) })
 }
 
 // undo puts the folder back as it was, from wherever do, or another undo,
-// stopped: do's renames backwards.
+// stopped.
 func (s *swap) undo(in *install) error {
 	from, aside := filepath.Join(in.updateDir(), s.From), filepath.Join(in.updateDir(), s.Aside)
-	for _, programs := range []bool{true, false} {
-		for _, n := range slices.Backward(s.In) {
-			if s.program(n) != programs || exists(filepath.Join(from, n)) || !exists(filepath.Join(in.path, n)) {
-				continue
-			}
-			if slices.Contains(s.Out, n) && !exists(filepath.Join(aside, n)) {
-				continue // the installed one never went out, or is back
-			}
-			if err := rename(filepath.Join(in.path, n), filepath.Join(from, n)); err != nil {
-				return err
+	// back brings the entries of Out for which which holds, and that are missing.
+	back := func(which func(n string) bool) error {
+		for _, n := range slices.Backward(s.Out) {
+			if which(n) && !exists(filepath.Join(in.path, n)) && exists(filepath.Join(aside, n)) {
+				if err := rename(filepath.Join(aside, n), filepath.Join(in.path, n)); err != nil {
+					return err
+				}
 			}
 		}
-		for _, n := range slices.Backward(s.Out) {
-			if s.program(n) != programs || exists(filepath.Join(in.path, n)) || !exists(filepath.Join(aside, n)) {
-				continue
+		return nil
+	}
+	if err := back(s.program); err != nil {
+		return err
+	}
+	for _, n := range slices.Backward(s.In) {
+		path, next, kept := filepath.Join(in.path, n), filepath.Join(from, n), filepath.Join(aside, n)
+		if !exists(path) {
+			continue
+		}
+		var err error
+		switch {
+		case s.program(n) && slices.Contains(s.Out, n):
+			if sameFile(path, kept) {
+				os.Remove(kept) // do was between the steps of replace
+			} else if exists(kept) { // else it never went out, or is back
+				if sameFile(path, next) {
+					os.Remove(next) // and here an undo was
+				}
+				err = replace(in.path, kept, n, next)
 			}
-			if err := rename(filepath.Join(aside, n), filepath.Join(in.path, n)); err != nil {
-				return err
-			}
+		case exists(next):
+		case slices.Contains(s.Out, n) && !exists(kept): // the installed one never went out, or is back
+		default:
+			err = rename(path, next)
+		}
+		if err != nil {
+			return err
 		}
 	}
-	return nil
+	return back(func(n string) bool { return !s.program(n) })
 }
 
-// done reports whether the last rename was made.
+// done reports whether the new version's program is in.
 func (s *swap) done(in *install) bool {
 	n := s.In[len(s.In)-1]
 	return !exists(filepath.Join(in.updateDir(), s.From, n)) && exists(filepath.Join(in.path, n)) &&
@@ -163,6 +249,9 @@ func (in *install) recoverSwap(st *installState) error {
 		st.Swap = nil // not one that Tela wrote
 		return nil
 	case s.done(in):
+		if err := s.takeOut(in); err != nil {
+			return fmt.Errorf("update: finishing an update: %w", err)
+		}
 		return in.finishSwap(st)
 	}
 	if err := in.undoSwap(st); err != nil {

@@ -1,6 +1,7 @@
 package update
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -14,13 +15,13 @@ import (
 // a swap.
 type killed struct{}
 
-// killAfter runs do, ending it before the rename number n (from 0) of a swap,
-// and reports whether that ended it.
+// killAfter runs do, ending it before the step number n (from 0) of a swap, and
+// reports whether that ended it.
 func killAfter(t *testing.T, n int, do func()) (dead bool) {
 	t.Helper()
-	old := rename
+	oldRename, oldLink, oldOver := rename, link, renameOver
 	defer func() {
-		rename = old
+		rename, link, renameOver = oldRename, oldLink, oldOver
 		if r := recover(); r != nil {
 			if _, ok := r.(killed); !ok {
 				panic(r)
@@ -28,13 +29,15 @@ func killAfter(t *testing.T, n int, do func()) (dead bool) {
 			dead = true
 		}
 	}()
-	rename = func(src, dst string) error {
+	step := func() {
 		if n == 0 {
 			panic(killed{})
 		}
 		n--
-		return os.Rename(src, dst)
 	}
+	rename = func(src, dst string) error { step(); return oldRename(src, dst) }
+	link = func(src, dst string) error { step(); return oldLink(src, dst) }
+	renameOver = func(dir, src, n string) error { step(); return oldOver(dir, src, n) }
 	do()
 	return false
 }
@@ -62,11 +65,24 @@ func folder(t *testing.T, dir string) string {
 }
 
 // TestSwapKilled ends an Apply, one that replaces a version that never ran and
-// a rollback at every rename. The program that is in the folder then puts it
-// back as it was, or finishes, at its next start, also when that is ended as
-// well; and the update goes on from there. Between the renames of the program
-// itself there is none, which is the one moment without a way back.
+// a rollback at every step. The program that is in the folder then puts it back
+// as it was, or finishes, at its next start, also when that is ended as well; and
+// the update goes on from there. There always is one, but on a volume without
+// hard links between the two renames of the program itself, which is the one
+// moment without a way back.
 func TestSwapKilled(t *testing.T) {
+	t.Run("links", func(t *testing.T) { testSwapKilled(t, 0) })
+	t.Run("no links", func(t *testing.T) {
+		setVar(t, &link, func(src, dst string) error { return errors.ErrUnsupported })
+		testSwapKilled(t, 1)
+	})
+	t.Run("not over a running program", func(t *testing.T) {
+		setVar(t, &renameOver, func(dir, src, n string) error { return errors.ErrUnsupported })
+		testSwapKilled(t, 1)
+	})
+}
+
+func testSwapKilled(t *testing.T, moments int) {
 	apply := func(f *fixture, v string, ago time.Duration) {
 		f.t.Helper()
 		m := manifest(zipRelease(f, v))
@@ -99,8 +115,8 @@ func TestSwapKilled(t *testing.T) {
 		}, func(f *fixture) { startCheck() }, [2]string{"1.1.0", "1.0.0"}, 1, "old.dll: old\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// again is the rename at which the recovery is ended too.
-			for again := range 4 {
+			// again is the step at which the recovery is ended too.
+			for again := range 6 {
 				without := 0
 				for n := 0; ; n++ {
 					f := newFixture(t, "1.0.0")
@@ -109,11 +125,11 @@ func TestSwapKilled(t *testing.T) {
 					before := folder(t, dir)
 					if !killAfter(t, n, func() { tc.swap(f) }) {
 						if n < 5 {
-							t.Errorf("the swap took %d renames", n)
+							t.Errorf("the swap took %d steps", n)
 						}
 						break
 					}
-					step := fmt.Sprintf("ended at rename %d, then at %d", n, again)
+					step := fmt.Sprintf("ended at step %d, then at %d", n, again)
 					if !exists(exe) {
 						without++
 						continue
@@ -165,8 +181,8 @@ func TestSwapKilled(t *testing.T) {
 						t.Errorf("%s: after the rollback the folder is\n%s", step, folder(t, dir))
 					}
 				}
-				if without != 1 {
-					t.Errorf("%d moments without a program, want 1", without)
+				if without != moments {
+					t.Errorf("%d moments without a program, want %d", without, moments)
 				}
 			}
 		})
@@ -246,5 +262,62 @@ func TestRollbackWithoutOldCopy(t *testing.T) {
 	f.setVersion("1.1.0")
 	if got := starts(t, HealthyStarts+2); got != "" || readFile(t, exe) != "v1.1.0" {
 		t.Errorf("it starts %q; the program is %q", got, readFile(t, exe))
+	}
+}
+
+// TestSwapKilledRenamedProgram ends an Apply of a version whose program has
+// another name at every step: one of the two is always there, and its start
+// undoes the swap or finishes it.
+func TestSwapKilledRenamedProgram(t *testing.T) {
+	for n, undone, finished := 0, 0, 0; ; n++ {
+		f := newFixture(t, "1.0.0")
+		dir, exe := zipInstall(t)
+		exe2 := filepath.Join(dir, "notes2.exe")
+		before := folder(t, dir)
+		art := zipOfFiles(t, map[string]string{
+			MarkerName:   strings.ReplaceAll(marker("1.1.0", "notes.exe", MarkerName), "notes.exe", "notes2.exe"),
+			"notes2.exe": "v1.1.0",
+		})
+		f.publish(manifest(release("1.1.0", f.artifact("z", "zip", art))))
+		u := download(t, f)
+		if !killAfter(t, n, func() {
+			if err := u.Apply(); err != nil {
+				t.Fatal(err)
+			}
+		}) {
+			if undone == 0 || finished == 0 {
+				t.Errorf("%d steps were undone and %d finished", undone, finished)
+			}
+			return
+		}
+		in := &install{format: "zip", path: dir}
+		if exists(exe2) {
+			useEnv(t, env("windows", exe2, nil))
+			f.setVersion("1.1.0")
+			finished++
+		} else if exists(exe) {
+			undone++
+		} else {
+			t.Fatalf("ended at step %d: there is no program", n)
+		}
+		if err := recoverAtStart(); err != nil {
+			t.Fatalf("ended at step %d: %v", n, err)
+		}
+		st, err := in.loadState()
+		if err != nil || st.Swap != nil {
+			t.Errorf("ended at step %d: the state is %+v, %v", n, st, err)
+		}
+		if !exists(exe2) {
+			if got := folder(t, dir); got != before || st.Pending != nil {
+				t.Errorf("ended at step %d: the folder is\n%s\nwant\n%s", n, got, before)
+			}
+			continue
+		}
+		if exists(exe) || st.Pending == nil {
+			t.Errorf("ended at step %d: %+v, and the folder is\n%s", n, st, folder(t, dir))
+		}
+		if got := starts(t, HealthyStarts+1); got != exe || folder(t, dir) != before {
+			t.Errorf("ended at step %d: the rollback starts %q, and the folder is\n%s", n, got, folder(t, dir))
+		}
 	}
 }
