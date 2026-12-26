@@ -19,7 +19,7 @@
 
 - [ ] Create the tag `v0.15.0` on the commit that closes the version: `v0.14.16`, the only one tagged, has the two security faults of `oauth` that it fixes
 - [ ] Approve ADR-345 (Direct3D textures), once it has run on Windows
-- [ ] Listen to the three accessibility bridges with Orca, NVDA and VoiceOver: only tests have read them since ADR-376
+- [ ] Listen to the accessibility bridges with NVDA and VoiceOver, which only tests have read since ADR-376 (Orca reads `examples/login` well)
 - [ ] Run the Direct3D textures on the Intel Arc laptop with Windows (Smart App Control blocks some test programs): they have never run. The command is in [Live checks](LIMITATIONS.md#live-checks-not-blocking), with the other checks that need a Mac, Windows on real hardware, a phone or another desktop
 
 ### How checks run on the owner's machine

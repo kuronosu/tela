@@ -15,6 +15,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Browser services (ADR-370, ADR-375):** Linux has no `Share`. macOS answers a silent share service only at the next `Share`.
 - **Camera (ADR-409, ADR-411, ADR-413):** Windows does not know which side a camera looks at, nor does V4L2. A camera that is unplugged and comes back waits for `Open`.
 - **Pointer lock (ADR-404):** on macOS and in some browsers the motion has the system's acceleration. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut.
+- **Hyprland (0.57):** it does not say whether a window is maximized: `State().Maximized` is true for one that asked and grew, not for one that the user maximized with its keys. On Wayland a click on the margin of a transparent window is lost. A window on X11 is not moved by the app's title bar nor resized by its edges. Drags and the primary selection do not cross between X11 and Wayland, in Chromium neither.
 - **Touch (ADR-410):** on X11 a window that a finger drags by the app's own title bar does not snap, as in GTK. On the desktop a pen is a mouse. On Windows the touch keyboard may cover the field.
 - **Gamepads (ADR-407):** on Linux one that does not follow the kernel's gamepad specification (some generic ones, a left Joy-Con alone) is missing or has its buttons elsewhere. On Windows only XInput's, four at most, DualShock 4, DualSense and Switch Pro, and these three not while there is a virtual pad of ViGEmBus, as DS4Windows makes (ADR-427). On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
 - **AT-SPI (ADR-387, ADR-446):** announcements need Orca 45. On Wayland the extents on the screen are those in the window. Selecting in several paragraphs, one by one, keeps the last.
@@ -164,7 +165,7 @@ The project's VM has no GPU, scale 1 and square corners. Checks marked (VM) need
 
 ### Browsers
 
-- [ ] In Firefox, in Safari and on phones: `examples/whiteboard` (touch, IME, clipboard, a screen reader), `examples/player` (sound, fullscreen); notifications and printing, which no example there uses
+- [ ] In Firefox (tried on Linux with a mouse and keys), in Safari and on phones: `examples/whiteboard` (touch, IME, a screen reader), `examples/player` (sound, fullscreen); notifications and printing, which no example there uses
 - [ ] WebGPU on AMD, on Windows and on macOS; a server behind a real proxy
 - [ ] Pointer lock (ADR-404) in Firefox and Safari, and with a real mouse in Chromium on each system: the unit of the motion, with a scale other than 1 and the page zoomed
 
@@ -174,22 +175,16 @@ On Hyprland, a headless sway, GNOME or KDE.
 
 - [ ] A real touch screen (ADR-410), tried only with made-up fingers (KWin, Xwayland, Windows), on Wayland, X11 and Windows: fling a list; select text and move its handles; a long press with `OnContextMenu`; two fingers on `examples/whiteboard`; a mouse between touches; tap, double tap and drag a title bar that the app draws, resize from an edge; a `Draggable` dropped in another app; a gesture of the system; a screen that is unplugged or turns
 - [ ] `pointer-coarse:` (ADR-414), tried on fake devices only: `kit.NumberInput` on a machine with a touch screen while its mouse comes and goes, and on a Windows convertible that turns into a tablet
-- [ ] Orca on `login`: lines, labels, errors, announcements and the rectangle after a scroll (ADR-376, ADR-417); a paragraph with links read whole, selecting it (ADR-446)
-- [ ] The primary selection (ADR-406): selected text pasted with a middle click, to and from another app, on Wayland and X11
-- [ ] DevTools: `tela dev --devtools ./examples/hello` on Wayland and X11 (its window beside the app, picking and highlighting, the profiler, resizes down to 760x440), and `tela mcp --attach` on the same session
+- [ ] Orca where the desktop gives it the keys (GNOME; not Hyprland): the text under the caret, the rectangle after a scroll (ADR-376, ADR-417), a paragraph with links read whole, selecting it (ADR-446)
 - [ ] `Notification.Open` of an installed app on GNOME and KDE (ADR-432): a click after it quit starts it, focused
-- [ ] Printing: `TestLivePrint` (`internal/platform/internal/freedesktop`) with a print portal (GTK, GNOME or KDE), to a file
-- [ ] Drag and drop, and clipboard data (images, files, rich text), with real apps on Wayland and X11: only a drop from Nautilus into a Wayland window has been tried; text dropped into a field; text drags within a window, between windows and apps (move, and Ctrl to copy)
-- [ ] The drag autoscroll and the drag image; static text selection with real presses (double and triple click, Ctrl+C into another app)
+- [ ] Drag and drop on GNOME and KDE (with Ctrl to copy), and of files: out to a file manager, and from one on X11
 - [ ] Camera (ADR-409), tried with a Brio 100: the light goes out; unplugging; one of libcamera, and a Flatpak (ADR-428)
-- [ ] Video: X11's pacing on a 144 Hz monitor (ADR-343)
 - [ ] `examples/notes`: sign in through a real browser with its demo server and a real one, the Secret Service's unlock prompts, desktop entry actions in the launchers (the entry is `NoDisplay`)
 - [ ] The Trash (portal and home); the Background portal in a Flatpak; "Open with" lists an app registered with `NoDisplay=true`; an open that D-Bus activates (`gapplication launch`) arrives with `AtStart`
 - [ ] X11: scale 2 (`Xft.dpi`), the cursors' size and a theme changed in the settings, window positions and interactive moves on mutter, KWin and xfwm4 (`_NET_REQUEST_FRAME_EXTENTS` before the map, a title bar below the panel, mutter's `_GTK_WORKAREAS_D<n>`), several monitors and one that is gone (`RRGetMonitors`, Xorg 1.18+), a compositing manager that starts without MANAGER (an old picom), a touchpad fling with xf86-input-libinput
 - [ ] Wayland where the compositor has them (sway does not): maximize, the window menu, icons, `xdg-dialog`, session restore, the suspended state on GNOME or KWin
 - [ ] The fallback title bar on GNOME on Wayland: its look, `button-layout` from GNOME Tweaks, the resize band above it, double and right click; a file dialog modal to its window, a link opened with the focus
-- [ ] Transparent windows on Hyprland: clicks on the margin and the shadow reach the window below, resizing by hand (Wayland and Xwayland) without flicker; the blur behind a card on KDE Plasma 6.5+ (`ext-background-effect-v1`, and `_KDE_NET_WM_BLUR_BEHIND_REGION` on KWin X11)
+- [ ] The blur behind a card on KDE Plasma 6.5+ (`ext-background-effect-v1`, and `_KDE_NET_WM_BLUR_BEHIND_REGION` on KWin X11)
 - [ ] A lone Alt after the compositor's Alt+drag does not open the menu bar
-- [ ] GPU: `TestLiveDmabuf` on a visible workspace (its pixels, by eye; it logs explicit sync, tried on sway and, on a hidden workspace, on Hyprland with the RTX 3060 Ti), a frame of the UHD 630 composited by the RTX 3060 Ti, dmabuf presents on native Xorg with a Mesa driver (`TestLiveDmabufServer` tells what a server offers), the dashboard with `telagpu` on Wayland at scale 2 and through a resize, back on the GPU after a sleep and a driver reset
-- [ ] Textures: `examples/texture` at scale 2 and 60 fps on a visible Wayland workspace, imports on AMD and on Intel `xe`, a real device loss, a window moved between outputs of different rates
-- [ ] `tela dev` reloads while the window is minimized, on a compositor that sends the suspended state and on one that does not (ADR-310)
+- [ ] GPU: dmabuf presents on native Xorg with a Mesa driver (`TestLiveDmabufServer` tells what a server offers), the dashboard with `telagpu` on Wayland at scale 2, back on the GPU after a sleep and a driver reset
+- [ ] Textures: `examples/texture` at scale 2, imports on AMD and on Intel `xe`, a real device loss

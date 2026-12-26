@@ -188,6 +188,12 @@ Apps for the browser, with their pages and their server (from ADR-350 on); forms
 
 ### Fixed
 
+- On Hyprland a window without a frame is resized by its edges, and `h.WindowResize` works, on Wayland: the compositor says that every window is maximized, and Tela believed it. `State().Maximized` is no longer always true there.
+- On Hyprland `OnDragEnd` gets the effect of the drop: it was always `DropNone`.
+- HTML dropped or pasted from Chromium on X11 is read: it comes in UTF-16.
+- The tabs of `kit.Tabs` are buttons, as in shadcn/ui: their labels showed the text cursor and could be selected.
+- Orca says the error of a field once, and not the tooltip of an icon button that repeats its name.
+- DevTools shows the size that the app's window has now, not the one it opened with.
 - The hover follows what a layout puts under a mouse that rests, as in Chromium: rows inserted above, a box or a dialog that opens, moves or goes. `hover:`, the enter and leave events and the cursor waited for the mouse to move. So the button that opened a modal dialog or menu is not drawn hovered behind it, which a golden shows. A tooltip, a menu bar's menu or a calendar's range still wait for it, also after a scroll.
 - A child in flow with positioned descendants is painted when its parent has more than 64 children: it was missing if no other child of its 64 was in flow.
 - macOS: an app that quits while a native context menu is still opening ends; the menu stayed open and held it.
