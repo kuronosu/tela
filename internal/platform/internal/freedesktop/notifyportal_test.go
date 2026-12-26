@@ -211,7 +211,7 @@ func TestNotificationsNotForThePortal(t *testing.T) {
 		taken    bool
 	}{
 		{"no link", id, platform.Notification{Title: "x", Actions: []platform.NotificationAction{{ID: "1", Label: "A"}}}, true, false},
-		{"OnClose", id, platform.Notification{Title: "x", Open: "notes:x", Closed: true}, true, false},
+		{"OnClose", id, platform.Notification{Title: "x", Open: "notes:x", WantClosed: true}, true, false},
 		{"no service file", "dev.telaui.GoRun", link, true, false},
 		{"no bus name", "notes", link, true, false},
 		{"refused by the Registry", "dev.telaui.NoEntry", link, true, false},

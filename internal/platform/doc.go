@@ -910,7 +910,7 @@
 // alone. [AccessTree.Bounds] and [AccessTree.Layout] have them in the window.
 // Remote protocol 33 carries it.
 //
-// Contract v32 (ADR-432) adds [Notification].Closed, whether the app waits for
+// Contract v32 (ADR-432) adds [Notification].WantClosed, whether the app waits for
 // NotificationClosed: on Linux the notifications that outlive the process never
 // report it. Remote protocol 34 carries it.
 //

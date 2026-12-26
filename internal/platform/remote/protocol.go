@@ -88,7 +88,7 @@ import (
 //   - 31: platform contract v29 (ADR-412): AccessNode.AutomationID.
 //   - 32: platform contract v30 (ADR-414): SystemSettings.Pointers.
 //   - 33: platform contract v31 (ADR-417): AccessNode.Scroller and Origin.
-//   - 34: platform contract v32 (ADR-432): Notification.Closed.
+//   - 34: platform contract v32 (ADR-432): Notification.WantClosed.
 const ProtocolVersion = 34
 
 // magic opens the hello message.
@@ -1007,8 +1007,8 @@ func (e *enc) notification(n platform.Notification) {
 		e.str(a.Label)
 		e.str(a.Open) // version 26
 	}
-	e.str(n.Open)       // version 26
-	e.boolean(n.Closed) // version 34
+	e.str(n.Open)           // version 26
+	e.boolean(n.WantClosed) // version 34
 }
 
 func (d *dec) notification() platform.Notification {
@@ -1017,7 +1017,7 @@ func (d *dec) notification() platform.Notification {
 	for range c {
 		n.Actions = append(n.Actions, platform.NotificationAction{ID: d.str(), Label: d.str(), Open: d.str()})
 	}
-	n.Open, n.Closed = d.str(), d.boolean()
+	n.Open, n.WantClosed = d.str(), d.boolean()
 	return n
 }
 

@@ -33,7 +33,7 @@ import (
 //
 // The portal never tells that a notification closed, so it has only those that
 // lose more without it: with a link, and without an OnClose
-// (Notification.Closed). It also needs all of this, or the notification goes
+// (Notification.WantClosed). It also needs all of this, or the notification goes
 // the usual way, as a program started with go run always does:
 //
 //   - a service file of the app's ID, so that the bus can start it;
@@ -68,7 +68,7 @@ var noteRun = sync.OnceValue(func() string {
 
 // outlives reports whether n has a use after the process ended.
 func outlives(n platform.Notification) bool {
-	if n.Closed {
+	if n.WantClosed {
 		return false
 	}
 	for _, a := range n.Actions {

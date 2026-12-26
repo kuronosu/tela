@@ -283,7 +283,7 @@ func TestDesktopEncodings(t *testing.T) {
 	mb := platform.MessageBoxOptions{Kind: platform.MessageQuestion, Title: "Quit?", Text: "Unsaved", Buttons: platform.ButtonsYesNoCancel}
 	e.messageBox(mb, 2)
 	n := platform.Notification{Title: "Saved", Body: "notes.txt", Icon: []image.Image{small},
-		Actions: []platform.NotificationAction{{ID: "open", Label: "Open", Open: "notes:open?id=3"}}, Open: "notes:open", Closed: true}
+		Actions: []platform.NotificationAction{{ID: "open", Label: "Open", Open: "notes:open?id=3"}}, Open: "notes:open", WantClosed: true}
 	e.notification(n)
 	tray := platform.TrayOptions{Icon: []image.Image{icon}, Tooltip: "Notes", Template: true, Menu: []platform.MenuItem{
 		{ID: 1, Label: "Show"}, {Separator: true},
