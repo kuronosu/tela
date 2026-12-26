@@ -754,11 +754,8 @@ func zIndex(bx *Box) int32 {
 
 // stacking reports whether bx creates a stacking context.
 func stacking(bx *Box) bool {
-	cs := bx.pcs
-	if cs.ZIndex.Explicit && (cs.Position != style.PositionStatic || flexItem(bx)) {
-		return true
-	}
-	return stacksByStyle(cs) || stacksByState(bx)
+	f := bx.bits().flags
+	return f&sbStacks != 0 || f&sbZ != 0 && (f&sbPositioned != 0 || flexItem(bx)) || stacksByState(bx)
 }
 
 // stacksByStyle reports whether a box with paint style cs is a stacking
@@ -780,7 +777,7 @@ func stacksByState(bx *Box) bool {
 // participant reports whether bx is painted by its stacking context out of
 // tree order: it is positioned or a stacking context.
 func participant(bx *Box) bool {
-	return bx.pcs.Position != style.PositionStatic || stacking(bx)
+	return bx.bits().flags&sbPositioned != 0 || stacking(bx)
 }
 
 // collect appends to p.items the participants of the stacking context

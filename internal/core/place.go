@@ -294,6 +294,9 @@ func (t *Tree) checkPlace(p *painter) {
 		if b.deferPaint && got.pcs != nil && want.pcs != nil && sameStyle(got.pcs, want.pcs, false) {
 			got.pcs = want.pcs
 		}
+		if *b.bits() != bitsOf(b.pcs, b.cs) {
+			panic(fmt.Sprintf("tela: %s: a style of %s changed after its place read it", envCheckLayout, t.describeBox(b)))
+		}
 		if got != want {
 			panic(fmt.Sprintf("tela: %s: a partial place of %s differs from a full one:\npartial: %+v\nfull:    %+v", envCheckLayout, t.describeBox(b), got, want))
 		}

@@ -160,6 +160,8 @@ func (l *Layout) ScrollHeight() float32 {
 	return fmax(0, l.ScrollableOverflow.Y1+fmin(l.ScrollbarSize.H, l.Size.H)-l.Size.H+l.Border.Top+l.Border.Bottom)
 }
 
+func (r rect) toGfx() gfx.Rect { return gfx.Rect{X0: r.l, Y0: r.t, X1: r.r, Y1: r.b} }
+
 func insets(r rect) Insets { return Insets{Top: r.t, Right: r.r, Bottom: r.b, Left: r.l} }
 
 // Data is the layout state that layout keeps on each node: the computed
@@ -181,7 +183,8 @@ type Data struct {
 	hasLast    bool
 	boundary   bool // the node is a relayout boundary (see MarkDirty)
 	needLayout bool // the node is a dirty relayout boundary
-	// contentDirty: the node is in Engine.content (MarkContent).
+	// contentDirty: the node is in Engine.content (MarkContent), or a child
+	// of it is in Engine.checks.
 	contentDirty bool
 	// gridItem is 1 + the node's index among the items of the grid that
 	// last laid it out (gridState.items), 0 for no item.
@@ -190,6 +193,8 @@ type Data struct {
 	// static is the static position of an absolutely positioned node,
 	// relative to its parent's border box, recorded by the parent.
 	static staticPos
+
+	anchors bool // MarkContent's argument
 }
 
 // Layout returns the node's computed layout. It is not rounded: paint snaps
@@ -233,7 +238,7 @@ func (d *Data) setLayout(loc point, sz size, border, padding, margin rect, scrol
 		Padding:            insets(padding),
 		Margin:             insets(margin),
 		ScrollbarSize:      gfx.Size{W: scrollbar.x, H: scrollbar.y},
-		ScrollableOverflow: gfx.Rect{X0: overflow.l, Y0: overflow.t, X1: overflow.r, Y1: overflow.b},
+		ScrollableOverflow: overflow.toGfx(),
 		FirstBaseline:      baseline.v,
 		HasBaseline:        baseline.ok,
 		ContentShift:       shift,

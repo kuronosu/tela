@@ -111,6 +111,9 @@ func outerSize(s size) output { return output{size: s} }
 type Engine struct {
 	pending []Node // dirty relayout boundaries
 	content []Node // nodes passed to MarkContent since the last Compute
+	// checks holds, by the depth of their parents, nodes whose results
+	// changed and whose parents are to be checked (settleContent).
+	checks [][]Node
 
 	// KeepGrids makes every grid keep what it works out, not only the ones
 	// of gridKeepMin items or more, so that tests of small trees cover it.
@@ -223,8 +226,11 @@ func (e *Engine) layout(n Node, in input) output {
 		out = e.fixedPass(n, st, in, out)
 	}
 	d.cache.store(&in, out)
-	if row {
+	if row && (!d.cache.lent || e.needs > d.cache.fits) {
 		d.cache.fits = fmax(d.cache.fits, e.needs)
+		if d.parent != nil {
+			d.parent.LayoutData().childFits(d)
+		}
 	}
 	if in.run == performLayout {
 		if (leaf || inlineContainer(n) != nil) && d.hasLast && inlineHeightChanged(st, &d.last, &in) {
