@@ -29,7 +29,7 @@ jobs:
               f=/tmp/$name-$i.txt; start=$(date +%s)
               /tmp/cocoa.test -test.v -test.run "$tests" > $f 2>&1 &
               p=$!; n=0
-              while kill -0 $p 2>/dev/null && [ $n -lt 60 ]; do sleep 0.25; n=$((n+1)); done
+              while kill -0 $p 2>/dev/null && [ $n -lt 40 ]; do sleep 0.25; n=$((n+1)); done
               if kill -0 $p 2>/dev/null; then
                 echo "#### $name $i HANGS"; sudo sample $p 2 -file /tmp/$name-$i.sample 2>&1 | tail -3; sudo chmod a+r /tmp/$name-$i.sample; kill -QUIT $p; sleep 1; kill -9 $p 2>/dev/null
                 sed -n '/Call graph/,/Total number/p' /tmp/$name-$i.sample | grep -v '^ *+* *[!:|+ ]*[0-9]* runtime\.' | cut -c1-260 | head -90; grep -v '=== ' $f | head -60
@@ -38,8 +38,10 @@ jobs:
               fi
             done
           }
-          many alone 'TestPopupMenu$' > /tmp/alone.log
-          cat /tmp/alone.log
-          many a 'TestPopupMenu$' > /tmp/a.log & many b 'TestPopupMenu$|TestQuitRequest$|TestMessageBox' > /tmp/b.log & wait
-          cat /tmp/a.log /tmp/b.log
-          ! grep -q 'HANGS\|FAILED' /tmp/alone.log /tmp/a.log /tmp/b.log
+          for t in Same NoAct Later Abrupt; do many $t "TestDiag$t\$" > /tmp/$t.log; grep -h ' ok in \| FAILED \| HANGS' /tmp/$t.log; done
+          for t in Same NoAct Later Abrupt; do
+            echo "######## $t"; grep -h 'popupdiag' /tmp/$t-1.txt | head -70
+            h=$(sed -n 's/^#### [A-Za-z]* \([0-9]*\) HANGS/\1/p' /tmp/$t.log | head -1)
+            [ -z "$h" ] || { echo "######## $t, hanging ($h)"; grep -h 'popupdiag' /tmp/$t-$h.txt | head -70; }
+          done
+          ! grep -q 'HANGS\|FAILED' /tmp/Same.log /tmp/NoAct.log /tmp/Later.log /tmp/Abrupt.log
