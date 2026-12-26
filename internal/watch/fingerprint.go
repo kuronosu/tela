@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"hash/fnv"
 	"io/fs"
+	"os"
 	"sort"
 )
 
@@ -15,6 +16,8 @@ import (
 // keeps the size and the modification time. It is how
 // tela mcp decides, before each call, whether the sources changed since
 // its build (ADR-174), without a watcher running in the background.
+// Where the file system keeps no change time (FAT, which also rounds the
+// modification time to two seconds) the small files are read.
 // Errors (an unreadable directory) leave that part of the tree out.
 func Fingerprint(opts Options, roots ...string) uint64 {
 	skip := func(path string) bool { return opts.SkipDir != nil && opts.SkipDir(path) }
@@ -51,6 +54,22 @@ func Fingerprint(opts Options, roots ...string) uint64 {
 		num(uint64(f.st.mod.UnixNano()))
 		num(uint64(f.st.mode))
 		num(uint64(f.st.change))
+		h.Write(f.st.content(f.path))
 	}
 	return h.Sum64()
+}
+
+// maxContent is the largest file that content reads: any source file is
+// smaller, and an embedded video is not.
+const maxContent = 256 << 10
+
+// content returns what the file at path has, if its change time is unknown
+// and it is small; otherwise nothing. The poller does not use it: it would
+// read every file several times a second.
+func (s stamp) content(path string) []byte {
+	if s.change != 0 || s.size > maxContent {
+		return nil
+	}
+	data, _ := os.ReadFile(path)
+	return data
 }
