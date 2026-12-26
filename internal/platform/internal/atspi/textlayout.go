@@ -479,10 +479,14 @@ func (v *view) path(id platform.AccessID) []platform.AccessID {
 }
 
 // holder returns the exposed node whose text has that of text node id: the
-// node itself, else the one that folds it; nil when it is part of none.
+// node itself, else the one that folds it, and not a link in the text of
+// another, which has it too; nil when it is part of none.
 func (v *view) holder(id platform.AccessID) *vnode {
 	for ; id != 0; id, _ = v.tree.Parent(id) {
 		if x := v.get(id); x != nil {
+			if p := v.get(x.parent); p != nil && p.links != nil {
+				return p
+			}
 			if x.hasText {
 				return x
 			}
@@ -537,7 +541,7 @@ func (v *view) selectionChanged(old *view, ch viewChanges) []platform.AccessID {
 		v.eachTextBetween(is.Anchor.Node, is.Focus.Node, func(id platform.AccessID) { check(v.holder(id)) })
 	}
 	for _, id := range ch.touched {
-		check(v.get(id))
+		check(v.holder(id))
 	}
 	return out
 }

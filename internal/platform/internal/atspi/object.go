@@ -157,6 +157,7 @@ func (h *handler) LookupObject(path dbus.ObjectPath) (dbus.ServerObject, bool) {
 	}
 	o := &object{b: h.b, kind: objFrame, wid: uint32(wid)}
 	if node {
+		ns = strings.TrimSuffix(ns, linkSuffix)
 		id, err := strconv.ParseUint(ns, 10, 64)
 		if err != nil || id == 0 {
 			return nil, false
@@ -293,6 +294,9 @@ func (c *call) interfaces() []string {
 	if c.isCell() {
 		out = append(out, ifaceTableCell)
 	}
+	if hypertext(c.v) {
+		out = append(out, ifaceHypertext)
+	}
 	if isLink(n) {
 		out = append(out, ifaceHyperlink)
 	}
@@ -344,6 +348,8 @@ func (c *call) dispatch(ifc, name string) ([]any, error) {
 			f = c.table
 		case ifaceTableCell:
 			f = c.tableCell
+		case ifaceHypertext:
+			f = c.hypertext
 		case ifaceHyperlink:
 			f = c.hyperlink
 		case ifaceCache:
@@ -536,8 +542,7 @@ func (c *call) props(ifc string) (map[string]dbus.Variant, error) {
 	case ifaceTableCell:
 		return c.cellProps(), nil
 	case ifaceHyperlink:
-		// No offsets: the parent has no text that the link is in (doc.go).
-		return map[string]dbus.Variant{"NAnchors": mv(int32(1)), "StartIndex": mv(int32(-1)), "EndIndex": mv(int32(-1))}, nil
+		return c.linkProps(), nil
 	}
 	return map[string]dbus.Variant{}, nil
 }
@@ -1253,34 +1258,6 @@ func (c *call) refOrNull(x *vnode) ref {
 		return c.b.nullRef()
 	}
 	return c.b.ref(c.w, x)
-}
-
-// --- org.a11y.atspi.Hyperlink ---
-
-func isLink(n *platform.AccessNode) bool { return n.Kind == platform.AccessElement && n.Role == "link" }
-
-// hyperlink says where a link leads: one anchor, the link itself.
-func (c *call) hyperlink(name string) ([]any, error) {
-	if name == "IsValid" {
-		return []any{true}, nil
-	}
-	i, err := c.int(0)
-	if err != nil {
-		return nil, err
-	}
-	switch name {
-	case "GetObject":
-		if i != 0 {
-			return []any{c.b.nullRef()}, nil
-		}
-		return []any{c.b.ref(c.w, c.v)}, nil
-	case "GetURI":
-		if i != 0 {
-			return []any{""}, nil
-		}
-		return []any{c.v.n.URL}, nil
-	}
-	return nil, unknownMethod(ifaceHyperlink, name)
 }
 
 // --- org.a11y.atspi.Cache ---
