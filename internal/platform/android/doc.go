@@ -27,7 +27,7 @@
 //
 // It builds only with Go 1.28 and CGO_ENABLED=bindings, which gives the build
 // tag cgobindings: Go's own runtime/cgo, no C source and no C compiler. tela
-// build -android does it (cmd/tela/android_build.go, ADR-420), with the classes
+// build -android does it (cmd/tela/android_build.go, ADR-452), with the classes
 // of the Activity compiled in package shim: after a change to them run
 // go generate ./internal/platform/android/shim.
 //

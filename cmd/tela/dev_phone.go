@@ -22,7 +22,7 @@ import (
 	"github.com/kuronosu/tela/internal/watch"
 )
 
-// tela dev -android and -ios (ADR-420): each build is installed over the one
+// tela dev -android and -ios (ADR-452): each build is installed over the one
 // before. The app that ends keeps its state on the phone and the new one takes
 // it (devloop.Phone); on an iPhone the user opens it.
 

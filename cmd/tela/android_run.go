@@ -19,7 +19,7 @@ import (
 	"github.com/kuronosu/tela/internal/devloop"
 )
 
-// An Android phone for tela run and tela dev (ADR-420): what they build for it
+// An Android phone for tela run and tela dev (ADR-452): what they build for it
 // is of its architecture, they open the app themselves, and show its log until
 // it ends or they stop it.
 

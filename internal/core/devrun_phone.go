@@ -15,7 +15,7 @@ import (
 	"github.com/kuronosu/tela/internal/platform"
 )
 
-// The child runtime of tela dev -android and -ios (ADR-420): the app is an
+// The child runtime of tela dev -android and -ios (ADR-452): the app is an
 // installed one, in its own window, which tela dev replaces by installing the
 // next build. The state of ADR-113 goes from one to the other in a file of the
 // app's, written when tela dev asks for it through the cable (devloop.Phone) and

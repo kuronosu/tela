@@ -13,7 +13,7 @@ import (
 	"github.com/kuronosu/tela/internal/devloop"
 )
 
-// phoneDevice is a phone connected to this computer (ADR-420): an androidTarget
+// phoneDevice is a phone connected to this computer (ADR-452): an androidTarget
 // or an iosTarget.
 type phoneDevice interface {
 	name() string

@@ -16,7 +16,7 @@ import (
 	"github.com/kuronosu/tela/cmd/tela/internal/pkgfmt"
 )
 
-// What the builds for Android and for iPhones share (ADR-420): Go 1.28's cgo
+// What the builds for Android and for iPhones share (ADR-452): Go 1.28's cgo
 // bindings, a patched purego, tela as the linker, and the app's declaration.
 
 // checkPhoneFlags refuses the flags that say nothing about an app for system,

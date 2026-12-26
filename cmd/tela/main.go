@@ -102,7 +102,7 @@
 // state (ADR-350). An app whose main calls web.Main has a server too: build
 // writes it as one program with the site in it, and run and dev start it
 // (ADR-355). With -android, build writes an APK, signed, and run installs it
-// on a phone, opens it and shows its log (ADR-420). With -ios, build writes an
+// on a phone, opens it and shows its log (ADR-452). With -ios, build writes an
 // .ipa and run installs it on an iPhone. Both systems are experimental.
 //
 // package builds the program for each target (-os and -arch lists) and

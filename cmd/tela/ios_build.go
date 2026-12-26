@@ -23,7 +23,7 @@ import (
 	"github.com/kuronosu/tela/internal/plist"
 )
 
-// tela build -ios (ADR-420): the program, built with cgo bindings and linked
+// tela build -ios (ADR-452): the program, built with cgo bindings and linked
 // with lld, in an .ipa that Tela writes and signs itself, on any system. No
 // Mac, Xcode or C compiler is used, and no Apple account: the key and the
 // provisioning profile are files of the user's.

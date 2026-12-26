@@ -1,5 +1,5 @@
 // Package apk writes and signs Android packages in pure Go, with neither the
-// Android SDK nor a JDK (ADR-420): the binary manifest and the resource
+// Android SDK nor a JDK (ADR-452): the binary manifest and the resource
 // table that aapt2 would compile, the aligned zip that zipalign would leave
 // and the APK Signature Scheme v2 that apksigner would add.
 //

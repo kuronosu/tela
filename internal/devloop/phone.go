@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// Phone is what tela dev -android and -ios (ADR-420) link into the app that
+// Phone is what tela dev -android and -ios (ADR-452) link into the app that
 // they install: a phone's app is a program of its own, which no process of the
 // computer starts and which the user may open again at any time, so it has no
 // environment nor socket of the supervisor's.

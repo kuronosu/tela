@@ -14,7 +14,7 @@ import (
 	"strings"
 )
 
-// The linker of a program for iOS (ADR-420): LLVM's ld64.lld on any system,
+// The linker of a program for iOS (ADR-452): LLVM's ld64.lld on any system,
 // with nothing of Apple's. The program names its system functions in
 // //go:cgo_import_dynamic lines, with the library of each, and tela writes the
 // stub libraries that the linker wants from those lines.

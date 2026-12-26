@@ -21,7 +21,7 @@
 // the file tela.env in its bundle, where tela run writes its own (TELA_RENDERER
 // and the like, one to a line).
 //
-// tela build -ios makes the app on any system (cmd/tela/ios_build.go, ADR-420),
+// tela build -ios makes the app on any system (cmd/tela/ios_build.go, ADR-452),
 // with stub libraries that name the system's functions in place of Apple's SDK
 // (cmd/tela/lld_apple.go), and tela run -ios shows its log.
 //

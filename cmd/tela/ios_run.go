@@ -18,7 +18,7 @@ import (
 	"github.com/kuronosu/tela/internal/devloop"
 )
 
-// An iPhone for tela run and tela dev (ADR-420): they install by cable what they
+// An iPhone for tela run and tela dev (ADR-452): they install by cable what they
 // sign, and show the app's log. The user opens it: since iOS 17 a computer does
 // that through a tunnel of Apple's to its debugging services, which tela does
 // not speak.

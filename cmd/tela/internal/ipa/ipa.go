@@ -1,5 +1,5 @@
 // Package ipa writes and signs iPhone apps in pure Go, with neither a Mac
-// nor Apple's SDK (ADR-420): the .app folder, the .ipa that holds it, and
+// nor Apple's SDK (ADR-452): the .app folder, the .ipa that holds it, and
 // the code signature that codesign would add.
 //
 // It signs with a private key and a provisioning profile that the user has

@@ -16,7 +16,7 @@ import (
 	"strings"
 )
 
-// The external linker of a build without C (ADR-420). The Go linker hands a
+// The external linker of a build without C (ADR-452). The Go linker hands a
 // c-shared program to -extld with the arguments of a C compiler's driver, and
 // tela is that program: it translates them for LLVM's lld. -extld takes a
 // program and no arguments of ours, so tela puts a link to itself in a

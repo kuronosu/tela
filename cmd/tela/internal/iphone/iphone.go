@@ -1,5 +1,5 @@
 // Package iphone talks to an iPhone or iPad connected by cable, for
-// tela run -ios (ADR-420): it lists the phones, installs an app, reads the
+// tela run -ios (ADR-452): it lists the phones, installs an app, reads the
 // app's Documents and the provisioning profiles. It needs none of
 // libimobiledevice's tools, only the usbmuxd service that shares the cable:
 // part of macOS, Apple's driver on Windows, a package on Linux.

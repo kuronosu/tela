@@ -1,5 +1,5 @@
 // Package shim holds what tela build puts into an Android app that the Go
-// compiler does not make (ADR-420): the Java classes of the Activity, compiled
+// compiler does not make (ADR-452): the Java classes of the Activity, compiled
 // from the sources in dev/telaui. Only cmd/tela imports it.
 //
 // classes.dex is checked in: building an app needs no JDK and no Android SDK.

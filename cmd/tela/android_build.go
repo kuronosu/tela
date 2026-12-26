@@ -14,7 +14,7 @@ import (
 	"github.com/kuronosu/tela/internal/platform/android/shim"
 )
 
-// tela build -android (ADR-420): the program as a shared library, built with
+// tela build -android (ADR-452): the program as a shared library, built with
 // cgo bindings and linked with lld, in an APK that Tela writes and signs
 // itself. No JDK, Android SDK or C compiler is used.
 
