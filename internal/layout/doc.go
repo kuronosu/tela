@@ -258,8 +258,8 @@
 //     the item's contributions are zero; when space beyond the limits is
 //     distributed, fit-content() arguments cap only max-content
 //     contributions, and auto counts as a max-content maximum. A
-//     fit-content() track with one item is as wide as its argument, or as
-//     the item's minimum contribution if that is more.
+//     fit-content() track is no wider than its argument but for the minimum
+//     contribution of an item.
 //   - The auto columns of a grid sized by its content are as wide as the
 //     minimum contributions of the items, where CSS Grid 2 section 12.5
 //     has the limited min-content ones.
