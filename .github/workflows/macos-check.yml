@@ -18,22 +18,17 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Popups, by variant
+      - name: The popups, many times
         run: |
           set +e
           go test -c -o /tmp/cocoa.test ./internal/platform/cocoa
           cd internal/platform/cocoa
-          try() {
-            ok=0; bad=0; rm -f /tmp/ok.txt /tmp/bad.txt
-            for i in $(seq 1 12); do
-              DIAG="$1" /tmp/cocoa.test -test.run 'TestDiag$' > /tmp/one.txt 2>&1 &
-              p=$!; n=0
-              while kill -0 $p 2>/dev/null && [ $n -lt 32 ]; do sleep 0.25; n=$((n+1)); done
-              if kill -0 $p 2>/dev/null; then kill -9 $p; wait $p 2>/dev/null; bad=$((bad+1)); [ -f /tmp/bad.txt ] || cp /tmp/one.txt /tmp/bad.txt
-              else ok=$((ok+1)); [ -f /tmp/ok.txt ] || cp /tmp/one.txt /tmp/ok.txt; fi
-            done
-            echo "######## [$1] ok $ok hangs $bad"
-            [ ! -f /tmp/ok.txt ] || { echo " -- ok:"; grep '^  ' /tmp/ok.txt | head -14; }
-            [ ! -f /tmp/bad.txt ] || { echo " -- hangs:"; grep '^  ' /tmp/bad.txt | head -14; }
-          }
-          for v in "one early" "one" "one late" "one active" "one active late" "one repeat" "one late again" "one late esc" "one late event" "active pause late" "active" "active repeat"; do try "$v"; done
+          bad=0
+          for i in $(seq 1 40); do
+            /tmp/cocoa.test -test.v -test.timeout 60s -test.run 'TestPopupMenu$|TestQuitWithPopup$|TestQuitRequest$' > /tmp/one.txt 2>&1 || { bad=$((bad+1)); head -60 /tmp/one.txt; }
+            grep -h 'quits while\|--- ' /tmp/one.txt | tr '\n' ' '; echo
+          done
+          echo "bad $bad"; [ $bad = 0 ]
+      - name: go test (cocoa)
+        if: success() || failure()
+        run: go test -count=1 -timeout 10m ./internal/platform/cocoa/
