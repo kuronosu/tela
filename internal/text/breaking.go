@@ -178,6 +178,10 @@ func (l *Layout) breakLine(start int32, limit float32, minContent bool, sizes bo
 	emergency := wrap && (l.para.OverflowWrap == OverflowWrapAnywhere || (l.para.OverflowWrap == OverflowWrapBreakWord && !minContent))
 	ext := l.ext
 	x, peak := float32(0), float32(0)
+	quick := limit // what is up to it fits without a look at the peak
+	if l.pulls {
+		quick = float32(math.Inf(-1))
+	}
 	opp, emg := int32(-1), int32(-1)
 	for i := start; i < n; i++ {
 		c := &cl[i]
@@ -211,6 +215,10 @@ func (l *Layout) breakLine(start int32, limit float32, minContent bool, sizes bo
 			e = ext[i]
 		}
 		nx := x + a + e
+		if nx <= quick {
+			x = nx
+			continue
+		}
 		// What passed the limit is not pulled back into it by what follows
 		// with a negative margin, nor content by its own end margin.
 		peak = max(peak, nx+l.pullAt(i))
