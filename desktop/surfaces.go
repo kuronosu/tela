@@ -3,7 +3,6 @@ package desktop
 import (
 	"fmt"
 	"image"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -181,7 +180,7 @@ func surfaceApp(what string, needExec bool) (platform.Desktop, platform.HandlerA
 		if what == "SetStartAtLogin" && core.DevChild() {
 			return nil, app, fmt.Errorf("desktop: SetStartAtLogin(true): %w", errDevStartAtLogin)
 		}
-		exe, err := os.Executable()
+		exe, err := installedExecutable()
 		if err != nil {
 			return nil, app, fmt.Errorf("desktop: %s: the program's path: %w", what, err)
 		}
