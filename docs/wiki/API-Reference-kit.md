@@ -467,7 +467,7 @@ kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: "Payment fa
 
 The variants are [`Default`](#type-variant) and [`Destructive`](#type-variant), as in shadcn, and the tones [`Success`](#type-variant), [`Warning`](#type-variant) and [`Info`](#type-variant) that [`Badge`](#type-badge) has.
 
-Action puts a button (or a few) at the top end corner, shadcn's AlertAction: a way to undo, retry or dismiss. The alert keeps 72 px free at its end for it, shadcn's pe-18, which holds an action up to 60 px wide; a wider one (two buttons) makes the room as wide as the action as laid out, with the corner's 12 px and 8 px between it and the text. Class can still set the padding ("pe-32").
+Action puts a button (or a few) at the top end corner, shadcn's AlertAction: a way to undo, retry or dismiss. The alert keeps 72 px free at its end for it, as shadcn's pr-18 does, or more for a wide one (two buttons): its width, the corner's 12 px and 8 px between it and the text.
 
 ```go
 kit.Alert{Title: "Update available", Description: "Restart to install it.",
@@ -641,9 +641,12 @@ type AlertStyle struct {
     WithIcon string
     // Icon is what the Icon slot has.
     Icon string
-    // WithAction is added to Root when the alert has an Action: room for
-    // the action at the end (shadcn's has-data-[slot=alert-action]:pr-18).
-    // Action is the box of the Action slot, at the top end corner.
+    // WithAction is added to Root when the alert has an Action. Action is
+    // the box of the Action slot, at the top end corner: a third column of the
+    // grid, as wide as the action and a gap, which adds nothing to the height
+    // (h-0). It is 60 px or more, so that the texts end 72 px before the edge as
+    // with shadcn's has-data-[slot=alert-action]:pr-18, or earlier for a wide
+    // action.
     WithAction, Action string
     // Title and Description are the two texts, in the second column.
     Title, Description string
@@ -1741,9 +1744,10 @@ type Column[T any] struct {
     // and the last are the start and the end of the line (see ColumnAlign).
     Align ColumnAlign
     // Sticky keeps the column in place when the table scrolls
-    // horizontally. Sticky columns come first, and every sticky column
-    // but the last has a Width in px ("160px"), since the next one sticks
-    // right after it.
+    // horizontally. The sticky columns are the first ones, which stay at the
+    // start edge, the last ones, which stay at the end edge, or both. One with
+    // another between it and the middle of the table has a Width in px
+    // ("160px"), since the next one sticks right after it.
     Sticky bool
     // Footer is the column's cell of the footer row; the row is drawn when
     // any column has one. FooterSpan, 2 or more, makes it span that many
@@ -5533,7 +5537,7 @@ kit.Table[Invoice]{Sort: &sort, OnSortChange: setSort.Set, ...}
 
 ##### Layout
 
-The table is a CSS grid, one track per column from its Width. A column of Width "auto" (the default) is as wide as its widest cell and shares the space the container leaves; "1fr" columns divide it by weight, and "200px" ones keep their size. The header sticks to the top of the container, so a table in a container with a height (Class: "max-h-80") scrolls its rows under the header; columns with Sticky stay at the left when the table scrolls sideways.
+The table is a CSS grid, one track per column from its Width. A column of Width "auto" (the default) is as wide as its widest cell and shares the space the container leaves; "1fr" columns divide it by weight, and "200px" ones keep their size. The header sticks to the top of the container, so a table in a container with a height (Class: "max-h-80") scrolls its rows under the header; the first columns with Sticky stay at the left when the table scrolls sideways, and the last ones at the right.
 
 Rows are keyed by RowKey, so the state of the components in a row's cells follows the row when the order changes. Without RowKey a row's key is its position in the sorted rows.
 
@@ -5541,7 +5545,11 @@ The look is the pinned shadcn commit's table, with the deviations in [`TableStyl
 
 ##### Long tables
 
-Every row is built, laid out and painted, however far it is from the visible ones, so a table of thousands of rows (or one rebuilt by a parent that animates) pays for all of them in each frame that is not a scroll. RowHeight makes the table virtual: only the rows in view, and a few more on each side, exist (h.VirtualList), at a cost that does not depend on the number of rows. The rows are all RowHeight tall, and the table needs a height of its own (Class: "h-96", "max-h-96" or "flex-1" in a column). Because a row is no longer a part of one grid, the columns must not depend on their content: give them px, fr or minmax() Widths (an "auto" column takes the same share as "1fr"), and there are no Sticky columns. The header stays above the rows, the table scrolls sideways when the columns are wider than it, a classic scrollbar (tela.App.ClassicScrollbars, the class scrollbar-classic) takes width from the rows but not from the header and the footer, which are outside the list that scrolls: they end where the rows end (the rows tell the table their width, and the header and footer take the difference as padding at their end, in either text direction, in the frame after the scrollbar appears or goes), so the columns line up with overlay and classic bars. The table has aria-rowcount and its rows aria-rowindex, since most of them are not in the tree. Sorting, Selected, RowProps, RowKey (state follows the row), the footer and Empty work as in a plain table.
+Every row is built, laid out and painted, however far it is from the visible ones, so a table of thousands of rows (or one rebuilt by a parent that animates) pays for all of them in each frame that is not a scroll. RowHeight makes the table virtual: only the rows in view, and a few more on each side, exist (h.VirtualList), at a cost that does not depend on the number of rows. The rows are all RowHeight tall, and the table needs a height of its own (Class: "h-96", "max-h-96" or "flex-1" in a column). Because a row is no longer a part of one grid, the columns must not depend on their content: give them px, fr or minmax() Widths (an "auto" column takes the same share as "1fr"). The header stays above the rows, the footer and the caption below them, and the table scrolls sideways when the columns are wider than it. A classic scrollbar (tela.App.ClassicScrollbars, the class scrollbar-classic) takes width from the rows but not from the header and the footer, which are outside the list that scrolls: they end where the rows end (the rows tell the table their width, and the header and footer take the difference as padding at their end, in either text direction, in the frame after the scrollbar appears or goes), so the columns line up with overlay and classic bars.
+
+With Sticky columns a virtual table scrolls both ways in one container, as a plain one does: the footer and the caption come after the last row instead of staying in view (FooterClass: "sticky bottom-0 bg-background" on every column keeps the footer), and Props (h.Ref, h.OnScroll) are those of the element that scrolls.
+
+The table has aria-rowcount and its rows aria-rowindex, since most of them are not in the tree. Sorting, Selected, RowProps, RowKey (state follows the row), the footer and Empty work as in a plain table.
 
 ```go
 kit.Table[Order]{Rows: orders, RowHeight: 37, Class: "h-96", ...}
@@ -5635,7 +5643,8 @@ Build returns the table.
 type TableStyle struct {
     // Root is the scrolling container (shadcn's table-container). Give the
     // table a height with Class (max-h-96) to scroll it vertically with its
-    // header kept in place.
+    // header kept in place. It is isolated so that its scrollbars are over the
+    // sticky cells, which have a z-index.
     Root string
     // Table is the grid; the column tracks are added by the component.
     // It is as wide as its columns and at least as wide as the container,

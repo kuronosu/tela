@@ -36,14 +36,14 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 - **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted. An `absolute` element in an atomic inline (a button) of a `relative` span is placed by the positioned box around the paragraph.
 - **Layout against Chromium:** a `gap-y` in percent of a flex box as tall as its content counts (0 in Chromium), and columns that an item of a `w-max` grid spans can be too wide. In text, a `Span`'s padding and margins in percent count as 0 (ADR-066), `w-min` and `w-max` of a box are ignored for a `w-fit` text, and a negative margin wider than its box pulls nothing.
-- **kit:** an `Input` whose `EndContent` is wider than 24 px or comes after an `IconEnd`, and an `Alert` whose `Action` is over 60 px, rebuild once after mount (ADR-263). A `Table` with `RowHeight` has no `Sticky` columns.
+- **kit:** an `Input` whose `EndContent` is wider than 24 px or comes after an `IconEnd` rebuilds once after mount (ADR-263, ADR-445).
 - **SVG (ADR-095, ADR-435):** in CSS, gradients interpolate in sRGB or Oklab only, and `image-set()` is not read. By design, text past 2^19 characters is not drawn: files come from anywhere.
 - **Printing against Chromium (ADR-330, ADR-334):**
   - Text that overflows a row's item sideways is torn after a break: each item would need a list of its own.
   - An absolute box that sticks out of its containing block is kept whole, which can end the page earlier; Chromium cuts it.
   - At a resolution that is not a multiple of 96 dpi, a light line can show between the items of a broken row that touch, or that are over a translucent container, and where a page's part meets the fill below it.
   - After a forced break, a stretched item keeps all its height that is left, so the row can be taller.
-- **Markdown, OAuth (ADR-298):** `kit.Markdown` builds the blocks out of view. `oauth` has no DPoP.
+- **Markdown, OAuth (ADR-298):** `kit.Markdown` builds the blocks out of view: a first frame of 15 ms with 100, 0.8 s with 5000 (ADR-445). `oauth` has no DPoP.
 
 ### Performance
 
