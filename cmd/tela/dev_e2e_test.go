@@ -1,12 +1,14 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"image/color"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -104,7 +106,16 @@ func newE2E(t *testing.T, overlay bool, configure ...func(*supervisorConfig)) *e
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { w.Close() })
+	// tela dev quits without waiting for go list, which runs in dir: Windows
+	// does not delete the directory of a process.
+	var list sync.Mutex
+	over := false
+	t.Cleanup(func() {
+		w.Close()
+		list.Lock()
+		over = true
+		list.Unlock()
+	})
 
 	e := &e2e{
 		t:    t,
@@ -124,6 +135,11 @@ func newE2E(t *testing.T, overlay bool, configure ...func(*supervisorConfig)) *e
 		watchSet: set,
 		setRoots: func(roots []string) { w.SetRoots(roots) },
 		refreshDeps: func() (depSet, error) {
+			list.Lock()
+			defer list.Unlock()
+			if over {
+				return depSet{}, errors.New("the test is over")
+			}
 			return listDeps(goBin, target)
 		},
 		view:    e.view,
