@@ -21,10 +21,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **AT-SPI (ADR-387):** no Hypertext: Orca drops U+FFFC with the link's words. Announcements need Orca 45. On Wayland the extents on the screen are those in the window. No screen reader, on any system, can select the app's text outside fields.
 - **NSAccessibility (ADR-376):** role descriptions are in English where AppKit has none; `AXFontName` has the family; no `AXColumn` elements, no scroll bars, no scroll by an amount. CI's client runs inside the app.
 - **UI Automation (ADR-387):** two scrolls that a client asks for before the app answers the first count from the same offset. A client that asks for the window's text after an update has it made again (17 ms for 10,000 texts, off the UI thread).
-- **Packaging and updates (ADR-295, ADR-296):**
-  - Delta updates are not written: a manifest's `patches` is read and ignored.
-  - The flatpak bundle was never built (no `flatpak-builder` here), and no other squashfs reader checked the AppImage's.
-  - A Windows zip swap that is killed between the renames of the program itself leaves a folder with no program to start; the old one is in `.update\old`.
+- **Packaging and updates (ADR-295, ADR-434):** the flatpak bundle was never built: `flatpak-builder` is not here, and a container without privileges refuses its sandbox. A patch is refused, for the whole file, when the Go that built the installed app compresses otherwise than the one that made it. On a volume without hard links (FAT) a Windows zip swap that is killed between the renames of the program leaves none to start; the old one is in `.update\old`.
 
 ### Text and fonts
 

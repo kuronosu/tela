@@ -105,7 +105,7 @@ OpenID Connect: `Issuer: "https://…"` replaces the URLs. Tests use `oauth/oaut
 
 ## Updates (`tela/update`)
 
-Publish with `tela update keygen`, `tela package`, `tela update manifest` and `tela update sign`. The app checks, downloads and applies:
+Publish with `tela update keygen`, `tela package`, `tela update manifest` (`-patches 3` for delta updates) and `tela update sign`. The app checks, downloads and applies:
 
 ```go
 package shell

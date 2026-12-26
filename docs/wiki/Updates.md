@@ -8,6 +8,7 @@ not start properly is undone on its own.
 
 - [Ship it: Notes from start to update](#ship-it-notes-from-start-to-update)
 - [Publishing a release](#publishing-a-release)
+- [Patches](#patches)
 - [Checking from the app](#checking-from-the-app)
 - [Activation](#activation)
 - [Channels and rollout](#channels-and-rollout)
@@ -138,6 +139,37 @@ tela update manifest -m dist/manifest.json -key notes.key
 the activation, the lowest version that may update directly (`-min-version`)
 and the end of support for old versions.
 
+## Patches
+
+With `-patches 3`, `tela update manifest` also makes, for each AppImage, Windows
+zip and macOS zip of the release, a patch from each of the last three versions,
+and lists it in the manifest:
+
+```bash
+tela update manifest -m dist/manifest.json -version 1.3.0 -patches 3 -key notes.key dist/*
+```
+
+An installed app of one of those versions downloads the patch, and makes the new
+file from it and what is installed. For a version of `examples/notes` one commit
+after the other, that is 1.5 MB instead of 27; with many changes in between, a
+quarter of the file.
+
+- The files of the older versions have to be in the folder of the new ones, or in
+  the manifest's, as they were published. The command says which it did not find.
+- Each patch is written next to its file, as `<file>.from-<version>.patch`: upload
+  it too. One that would be half the file or more is not written.
+- Making one takes up to a minute and a gigabyte of memory. Applying one takes some
+  seconds and little memory, and the disk space of the program uncompressed.
+- What a patch makes has to have the SHA-256 of the whole file in the signed
+  manifest, before anything is replaced. When it does not, or anything else fails
+  (a file of the install was edited, the patch is missing), the app downloads the
+  whole file.
+- Build the releases with the same version of Go: another one may compress the
+  file otherwise, and then the patch does not make it.
+
+`up.Done`, `up.Total` and the progress of `Download` count the bytes of the patch,
+and start again if the whole file is needed.
+
 ## Checking from the app
 
 `UseUpdate` checks when the component mounts, downloads and applies the update
@@ -234,7 +266,7 @@ app to show.
 |---|---|---|
 | `appimage` | `$APPIMAGE` (with the executable inside `$APPDIR`) | `update`: the file is replaced by an atomic rename |
 | `app` | the executable at `<Name>.app/Contents/MacOS/` | `update`: the bundle is swapped by renames in its folder |
-| `zip` | a `tela-install.json` file next to the executable | `update`: the folder's files are moved aside and the new ones moved in |
+| `zip` | a `tela-install.json` file next to the executable | `update`: the folder's files are moved aside and the new ones moved in, the program in one step |
 | `deb` | an executable under `/usr` or `/opt` listed by dpkg | apt: `ErrManaged` |
 | `flatpak` | `$FLATPAK_ID` or `/.flatpak-info` | flatpak: `ErrManaged` |
 | `msix` | the process has a package identity | its `.appinstaller` file or the Store: `ErrManaged` |
@@ -300,15 +332,15 @@ fields without a new schema.
         "url": "notes-1.2.0-linux-amd64.AppImage",
         "size": 48213504,
         "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-        "patches": [{"from": "1.1.0", "fromSha256": "…", "kind": "…", "url": "…", "size": 812, "sha256": "…"}]
+        "patches": [{"from": "1.1.0", "fromSha256": "…", "kind": "tela-bsdiff-1", "url": "…", "size": 812, "sha256": "…"}]
       }]
     }]
   }
 }
 ```
 
-`patches` is reserved for delta updates from older versions. Tela downloads full
-files only and ignores it.
+`patches` are the [patches](#patches) from older versions. A client ignores the
+kinds that it does not know.
 
 ## The signature file
 
