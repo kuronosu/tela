@@ -342,8 +342,8 @@ func (p *painter) paintParagraph(bx *Box, origin gfx.Point, part int) {
 		}
 	}
 	paintLayer(part)
-	if !bx.ilay && layered {
-		p.paintLayersHere(para, origin, paintLayer)
+	if part < 0 && !bx.ilay && layered {
+		p.paintLayersHere(bx, origin, paintLayer)
 	}
 	if part < 0 && bx.ioutl && !outlineRoot(bx) {
 		// The outlines of a paragraph painted in flow are painted by its
@@ -354,14 +354,14 @@ func (p *painter) paintParagraph(bx *Box, origin gfx.Point, part int) {
 }
 
 // paintInlineOutlines paints the outlines of the inline elements of
-// paragraph box bx, whose content box is at origin: with Box.ilay, those
-// that paintParagraph paints with part.
+// paragraph box bx, whose content box is at origin: those that paintParagraph
+// paints with part.
 func (p *painter) paintInlineOutlines(bx *Box, origin gfx.Point, part int) {
 	para := bx.para
 	frags := para.fragments()
 	for i := range frags {
 		f := &frags[i]
-		if bx.ilay && para.lay.InlineLayer(f.Inline) != part {
+		if k := para.lay.InlineLayer(f.Inline); (bx.ilay || part >= 0) && k != part || !bx.ilay && part < 0 && bx.groupHolds(k) {
 			continue
 		}
 		cs := p.inlinePaintStyle(para, f.Inline)
@@ -742,12 +742,26 @@ func (p *paragraph) lastIn(k int) int {
 	return last
 }
 
-// withAnchor reports whether bx is an out-of-flow box that the stacking
-// context collects with the paragraph whose content holds it
-// (collectInlines).
+// withAnchor reports whether bx is an out-of-flow box that is collected with
+// the paragraph whose content holds it (collectInlines).
 func (bx *Box) withAnchor() bool {
 	a := bx.anchor
-	return a != nil && a.ilay && a.parent == bx.parent && a.kidIdx < bx.kidIdx
+	return a != nil && a.parent == bx.parent && a.kidIdx < bx.kidIdx && (a.ilay || a.groupHolds(a.para.lay.BoxLayer(int(bx.anchorBox))))
+}
+
+// inGroup is withAnchor for an atomic inline of a paragraph that paints its
+// groups itself.
+func (bx *Box) inGroup() bool {
+	a := bx.parent
+	return a != nil && !a.ilay && a.mode == modeParagraph && a.groupHolds(a.atomLayer(int(bx.kidIdx)))
+}
+
+// groupHolds reports whether inline element k of paragraph box bx (-1 for
+// none) is in a group that the paragraph paints itself (paintLayersHere).
+func (bx *Box) groupHolds(k int) bool {
+	pa := bx.para
+	return k >= 0 && !bx.ilay && len(pa.posInl) > 0 &&
+		slices.ContainsFunc(pa.layers, func(l inlineLayer) bool { return l.group && l.k <= k && k <= pa.lastIn(l.k) })
 }
 
 // inlineLayersOnPages reports whether the stacking context of paragraph box bx
@@ -943,26 +957,22 @@ func (p *painter) pushInlineEffects(para *paragraph, k int, origin gfx.Point) in
 	return 0
 }
 
-// paintLayersHere paints the inline elements of para.posInl after the rest of
-// their paragraph (pages, inlineLayersOnPages), in tree order, each with paint
-// and inside the effects of the groups around it.
-func (p *painter) paintLayersHere(para *paragraph, origin gfx.Point, paint func(k int)) {
-	type group struct{ last, pops int }
-	var open []group
-	leave := func(k int) {
-		for n := len(open) - 1; n >= 0 && k > open[n].last; n-- {
-			p.popEffects(open[n].pops)
-			open = open[:n]
+// paintLayersHere paints the inline elements of posInl of paragraph box bx,
+// whose content box is at origin, after the rest of the paragraph (pages,
+// inlineLayersOnPages), in tree order: a group with all that it holds, the
+// others with paint.
+func (p *painter) paintLayersHere(bx *Box, origin gfx.Point, paint func(k int)) {
+	last := -1
+	for _, k := range bx.para.posInl {
+		switch {
+		case k <= last: // in the group before
+		case bx.para.isGroup(k):
+			p.inlineGroup(bx, k, origin)
+			last = bx.para.lastIn(k)
+		default:
+			paint(k)
 		}
 	}
-	for _, k := range para.posInl {
-		leave(k)
-		if para.isGroup(k) {
-			open = append(open, group{para.lastIn(k), p.pushInlineEffects(para, k, origin)})
-		}
-		paint(k)
-	}
-	leave(math.MaxInt)
 }
 
 // atomLayer returns the part of paragraph box bx with atomic inline i,

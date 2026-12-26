@@ -816,7 +816,7 @@ func (p *painter) collect(bx *Box) {
 // collectKid is collect for child k, but for one that is collected with the
 // paragraph that holds it (collectInlines).
 func (p *painter) collectKid(k *Box) {
-	if !k.withAnchor() {
+	if !k.withAnchor() && !k.inGroup() {
 		p.collectBox(k)
 	}
 }

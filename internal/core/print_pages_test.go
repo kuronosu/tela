@@ -475,3 +475,133 @@ func TestPrintOverflowingItem(t *testing.T) {
 			[]string{"75: 0-240 808080, 240-290 000000, 290-300 ffffff", "150: 0-240 ff0000, 240-290 000000, 290-300 ffffff", "250: 0-200 0000ff, 200-239 808080, 240-290 000000, 290-300 ffffff"}),
 	})
 }
+
+// An absolute box in a relative span is placed from the span's lines, wherever
+// the pages put them, and one without insets goes with its line. (In Chromium
+// the span's box starts a pixel lower: another font.)
+func TestPrintAbsoluteInSpan(t *testing.T) {
+	sp, end := block("100", "bg-[#cccccc]"), block("50", "bg-[#000000]")
+	k := func() Node { return block("120", "w-1/2 bg-[#ff00ff]") }
+	atom := func(c string) Node { return span(Class("inline-block align-top size-[20px] bg-[" + c + "]")) }
+	abs := func(classes string) Node {
+		return span(Class("absolute left-[40px] w-[40px] h-[30px] bg-[#0000ff] " + classes))
+	}
+	in := func(classes string) Node { return span(Class("relative"), atom("#ff0000"), abs(classes)) }
+	box := func(kids ...Child) Node {
+		return div(append([]Child{Class("relative bg-[#808080] whitespace-pre text-[16px] leading-[20px]")}, kids...)...)
+	}
+	var ls []Child
+	for range 9 {
+		ls = append(ls, atom("#00ff00"), Text("\n"))
+	}
+	one := "45: 0-100 cccccc, 100-220 ff00ff, 220-300 808080"
+	checkPrintScenes(t, []printScene{
+		{"top", div(sp, box(k(), k(), in("top-0")), end), [][]string{{one}, {"45: 0-120 ff00ff, 120-150 0000ff, 150-190 000000, 190-300 ffffff"}}},
+		{"bottom", div(sp, box(k(), k(), in("bottom-0"), k(), k()), end), [][]string{
+			{one}, {"45: 0-110 ff00ff, 110-140 0000ff, 140-260 ff00ff, 260-300 808080"}, {"45: 0-120 ff00ff, 120-170 000000, 170-300 ffffff"},
+		}},
+		{"on the first page", div(sp, box(in("bottom-0"), k(), k()), end), [][]string{
+			{"45: 0-90 cccccc, 90-120 0000ff, 120-240 ff00ff, 240-300 808080"}, {"45: 0-120 ff00ff, 120-170 000000, 170-300 ffffff"},
+		}},
+		{"in the root", div(Class("text-[16px] leading-[20px]"), sp, k(), k(), in("top-0"), end), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 220-300 ffffff"}, {"45: 0-120 ff00ff, 120-150 0000ff"},
+		}},
+		{"without insets", div(block("110", "bg-[#cccccc]"), box(append(ls, atom("#ff0000"), abs(""), Text("\n"), atom("#00ff00"))...)), [][]string{
+			{"45: 0-110 cccccc, 110-300 808080"}, {"10: 0-20 ff0000, 20-40 00ff00", "45: 0-30 0000ff, 30-40 808080, 40-300 ffffff"},
+		}},
+	})
+}
+
+// The part of an absolute box below its page's part of the document, or on a
+// page after it, is faded and filtered by what is around it, boxes and spans; a
+// clip path cuts it.
+func TestPrintAbsoluteInGroups(t *testing.T) {
+	sp := block("100", "bg-[#cccccc]")
+	k := func() Node { return block("120", "w-1/2 bg-[#ff00ff]") }
+	abs := func(h string) Node { return span(Class("absolute left-[40px] top-0 w-[40px] bg-[#0000ff] " + h)) }
+	el := func(kind func(...Child) Node, classes string, kids ...Child) Node {
+		return kind(append([]Child{Class(classes)}, kids...)...)
+	}
+	short, next := abs("h-[120px]"), "45: 0-40 7f00ff, 40-120 ff00ff, 120-300 ffffff"
+	checkPrintScenes(t, []printScene{
+		{"a box", div(sp, k(), el(div, "relative opacity-50 h-[20px]", short), k()), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 220-300 7f7fff"}, {next},
+		}},
+		{"a box around its container", div(sp, k(), el(div, "opacity-50", el(div, "relative h-[20px]", short)), k()), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 220-300 7f7fff"}, {next},
+		}},
+		{"spans", div(sp, k(), el(p, "leading-[20px]", el(span, "opacity-50", el(span, "relative opacity-50", Text("a"), short))), k()), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 230-300 bfbfff"}, {"45: 0-30 bf00ff, 50-120 ff00ff, 120-300 ffffff"},
+		}},
+		{"a filter", div(sp, k(), el(div, "relative invert h-[20px]", short), k()), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 220-300 ffff00"}, {"45: 0-40 ffff00, 40-120 ff00ff, 120-300 ffffff"},
+		}},
+		{"a blend mode that a box isolates", div(sp, el(div, "bg-[#ffff00]", k(), el(div, "isolate", el(div, "relative mix-blend-multiply h-[20px]", short)), k())), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 220-300 0000ff"}, {"45: 0-40 0000ff, 40-120 ff00ff, 120-300 ffffff"},
+		}},
+		{"on pages of its own", div(sp, k(), el(div, "relative opacity-50 h-[20px]", abs("h-[500px]"))), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 220-300 7f7fff"}, {"45: 0-300 7f7fff"}, {"45: 0-120 7f7fff, 120-300 ffffff"},
+		}},
+		{"a clip path", div(sp, k(), el(div, "relative [clip-path:inset(0)] h-[20px]", short), k()), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 220-240 0000ff, 240-300 ffffff"}, {},
+		}},
+	})
+}
+
+// The parts of absolute boxes below a page's part of the document are in the
+// order of their z-indexes, a negative one behind what goes on there.
+func TestPrintAbsoluteOrder(t *testing.T) {
+	sp := block("100", "bg-[#cccccc]")
+	k := func() Node { return block("120", "w-1/2 bg-[#ff00ff]") }
+	in := func(classes string, kids ...Child) Node {
+		return div(append([]Child{Class("relative " + classes)}, kids...)...)
+	}
+	blue := func(classes string) Node { return div(Class("absolute left-[200px] w-[50px] bg-[#0000ff] " + classes)) }
+	green := func(classes string) Node { return div(Class("absolute left-[150px] right-0 bg-[#00ff00] " + classes)) }
+	yellow := func(kids ...Child) Node { return div(append([]Child{Class("bg-[#ffff00]")}, kids...)...) }
+	behind, gray := blue("top-[100px] h-[200px] -z-1"), "bg-[#808080]"
+	checkPrintScenes(t, []printScene{
+		{"in a split box", div(sp, in("", k(), k(), blue("top-[100px] h-[200px] z-10"), green("inset-y-0"))), [][]string{
+			{"230: 0-100 cccccc, 100-200 00ff00, 200-300 0000ff"}, {"230: 0-100 0000ff, 100-120 00ff00, 120-300 ffffff"},
+		}},
+		{"past their boxes", div(sp, in("h-[50px]", blue("top-[50px] h-[200px] z-10")), in("h-[50px]", green("top-[20px] h-[200px]")), k()), [][]string{
+			{"230: 0-100 cccccc, 100-150 ffffff, 150-300 0000ff"}, {"230: 0-50 0000ff, 50-70 00ff00, 70-300 ffffff"},
+		}},
+		{"behind its box", div(sp, in(gray, k(), k(), behind)), [][]string{{"230: 0-100 cccccc, 100-300 808080"}, {"230: 0-120 808080, 120-300 ffffff"}}},
+		{"over its box", div(sp, in("isolate "+gray, k(), k(), behind)), [][]string{{"230: 0-100 cccccc, 100-200 808080, 200-300 0000ff"}, {}}},
+		{"behind the content", div(sp, in("isolate "+gray, yellow(k(), k()), behind)), [][]string{{"230: 0-100 cccccc, 100-300 ffff00"}, {}}},
+		{"behind what follows", div(sp, in("h-[50px]", blue("top-0 h-[200px] -z-1")), yellow(block("60"), k())), [][]string{
+			{"230: 0-100 cccccc, 100-150 0000ff, 150-300 ffff00"}, {},
+		}},
+		{"behind a row", div(sp, in("flex "+gray, div(Class("flex-1"), k(), k()), div(Class("flex-1"), block("40", "bg-[#00ff00]")), blue("inset-y-0 -z-1"))), [][]string{
+			{"230: 0-100 cccccc, 100-140 00ff00, 140-300 808080"}, {"230: 0-120 808080, 120-300 ffffff"},
+		}},
+		{"behind an absolute box around it", div(sp, k(), in("h-[20px]", div(Class("absolute left-[150px] w-[200px] h-[150px]"),
+			div(Class("h-[150px] bg-[#ffff00]")), div(Class("absolute inset-0 left-[50px] -z-1 bg-[#0000ff]")))), k()), [][]string{
+			{"230: 0-100 cccccc, 100-220 ffffff, 220-300 ffff00"}, {"230: 0-70 ffff00, 70-300 ffffff"},
+		}},
+		{"behind an item", div(sp, div(Class("flex"), div(Class("flex-1"), k(), k()), in("flex-1 "+gray, block("40", "bg-[#00ff00]"), div(Class("absolute inset-0 -z-1 bg-[#0000ff]"))))), [][]string{
+			{"230: 0-100 cccccc, 100-140 00ff00, 140-300 808080"}, {"230: 0-120 808080, 120-300 ffffff"},
+		}},
+	})
+}
+
+// In an absolute box, whose pages paint its positioned spans after the
+// paragraph, a span with an effect is a group too: with the positioned boxes and
+// the outlines in it.
+func TestPrintGroupInAbsoluteBox(t *testing.T) {
+	in := func(classes string, kids ...Child) Node {
+		kids = append([]Child{Class("opacity-50 " + classes), span(Class("inline-block align-top size-[20px] bg-[#ff0000]"))}, kids...)
+		return div(Class("relative h-[60px]"), div(Class("absolute left-0 top-[10px] w-[120px] leading-[20px]"), p(span(kids...))))
+	}
+	at := func(classes string) Node { return span(Class("h-[20px] w-[30px] bg-[#0000ff] " + classes)) }
+	red := "10: 0-10 ffffff, 10-30 ff7f7f, 30-300 ffffff"
+	checkPrintScenes(t, []printScene{
+		{"absolute", div(in("", at("absolute left-[40px] top-0"))), [][]string{{red, "45: 0-10 ffffff, 10-30 7f7fff, 30-300 ffffff"}}},
+		{"in a relative span", div(in("relative", at("absolute left-[40px] top-0 h-[10px]"))), [][]string{{red, "45: 0-10 ffffff, 12-20 7f7fff, 25-300 ffffff"}}},
+		{"atomic", div(in("", at("relative inline-block align-top"))), [][]string{{red, "45: 0-10 ffffff, 10-30 7f7fff, 30-300 ffffff"}}},
+		{"behind", div(in("", at("relative inline-block align-top -z-10 -left-[20px]"))), [][]string{{red, "25: 0-10 ffffff, 10-30 7f7fff, 30-300 ffffff"}}},
+		{"an outline", div(in("outline-[10px] outline-[#00ff00]")), [][]string{{"25: 5-35 7fff7f, 45-300 ffffff"}}},
+		{"unseen", div(in("opacity-0", at("absolute left-[40px] top-0"))), [][]string{{"10: 0-300 ffffff", "45: 0-300 ffffff"}}},
+	})
+}

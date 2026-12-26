@@ -41,6 +41,8 @@ A phase that works in the area, or an application that needs one, moves it into 
   - What overflows a row's item sideways is torn only from an item with a broken row in it, or when it is positioned.
   - In a PDF, a viewer that anti-aliases can show a line between items that touch, and where the parts of a split box meet if it is translucent or a shadow or long line crosses there.
   - After a break, a box with a height of its own keeps what the break left of it empty; Chromium counts the page's end as used.
+  - Cut at the end of the page's part are the shadow of a `Span` or an `inline-block` on its last line, and at a repeated table header's edge an `absolute` box that sticks out of it. Below that end, an `absolute` box whose line moved on shows without the boxes in it.
+  - An `overflow-hidden` box that only an `absolute` child overflows moves whole to the next page (ADR-328).
 - **Markdown (ADR-298):** `kit.Markdown` builds the blocks out of view: a first frame of 15 ms with 100, 0.8 s with 5000 (ADR-445).
 
 ### Performance
