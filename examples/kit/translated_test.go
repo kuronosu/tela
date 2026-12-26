@@ -21,7 +21,7 @@ var (
 	keptEverywhere = words(map[string]string{
 		"Go identifiers and code": "kit.Alert kit.AlertDialog kit.Avatar kit.AvatarGroup kit.Badge kit.Button kit.Calendar " +
 			"kit.Card kit.Checkbox kit.ColorInput kit.ColorPicker kit.ContextMenu kit.DatePicker kit.DateRangePicker kit.Dialog " +
-			"kit.DropdownMenu kit.Field kit.FieldSet kit.Input kit.Label kit.Markdown kit.Menubar kit.NumberInput kit.Popover kit.Progress " +
+			"kit.DropdownMenu kit.Field kit.FieldSet kit.FileInput kit.Input kit.Label kit.Markdown kit.Menubar kit.NumberInput kit.Popover kit.Progress " +
 			"kit.RadioGroup kit.RangeCalendar kit.Select kit.Separator kit.Skeleton kit.Slider kit.Switch kit.Table kit.Tabs " +
 			"kit.Textarea kit.TitleBar kit.Toaster kit.Toggle kit.ToggleGroup kit.Tooltip kit.UseToast kit.Video kit.WindowControls " +
 			"i18n K T",

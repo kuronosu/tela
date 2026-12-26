@@ -1,5 +1,5 @@
 - banner:
-  - text: Tela kit 40 مكوّنًا النمط
+  - text: Tela kit 41 مكوّنًا النمط
   - radiogroup "النمط":
     - radio "افتراضي" [checked]
     - radio "مستدير"
@@ -25,6 +25,7 @@
   - tab "قائمة منسدلة"
   - tab "حقل"
   - tab "مجموعة حقول"
+  - tab "حقل ملف"
   - tab "حقل إدخال"
   - tab "تسمية"
   - tab "Markdown"

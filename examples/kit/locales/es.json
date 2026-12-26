@@ -60,6 +60,10 @@
       "second": "{n} segundo",
       "seconds": "{n} segundos"
     },
+    "fileinput": {
+      "choose": "Elegir archivo",
+      "none": "Ningún archivo elegido"
+    },
     "numberinput": {
       "increase": "Aumentar",
       "decrease": "Disminuir",
@@ -562,6 +566,21 @@
     "fieldset.streetSample": "Calle Principal 123",
     "fieldset.team": "Equipo",
     "fieldset.weekly": "Una vez por semana.",
+    "fileInput.basicDemo": "Básico",
+    "fileInput.basicNote": "Púlsalo y elige un archivo. Un formulario con web.SubmitTo lo envía; una app que hace otra cosa con un archivo lo pide con desktop.OpenFile.",
+    "fileInput.contract": "Contrato",
+    "fileInput.contractHint": "De cualquier tipo, hasta 10 MB.",
+    "fileInput.disabled": "Desactivado",
+    "fileInput.filtersDemo": "Filtros",
+    "fileInput.filtersNote": "Filters son los tipos que ofrece el diálogo. El servidor comprueba lo que recibe.",
+    "fileInput.images": "Imágenes",
+    "fileInput.missing": "Elige un archivo.",
+    "fileInput.pageSummary": "Un campo para un archivo de un formulario, que se elige en el diálogo del sistema.",
+    "fileInput.pageTitle": "Campo de archivo",
+    "fileInput.photo": "Foto",
+    "fileInput.receipt": "Recibo",
+    "fileInput.statesDemo": "Estados",
+    "fileInput.statesNote": "Desactivado, y con el error de su campo.",
     "header.count": "{n, plural, one {# componente} other {# componentes}}",
     "header.darkMode": "Modo oscuro",
     "header.default": "Predeterminado",

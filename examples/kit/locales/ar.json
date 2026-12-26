@@ -60,6 +60,10 @@
       "minutes": "{n, plural, zero {# دقيقة} two {دقيقتان} few {# دقائق} many {# دقيقة} other {# دقيقة}}",
       "seconds": "{n, plural, zero {# ثانية} two {ثانيتان} few {# ثوان} many {# ثانية} other {# ثانية}}"
     },
+    "fileinput": {
+      "choose": "اختر ملفًا",
+      "none": "لم يُختر أي ملف"
+    },
     "numberinput": {
       "increase": "زيادة",
       "decrease": "إنقاص",
@@ -562,6 +566,21 @@
     "fieldset.streetSample": "شارع الرئيسي 123",
     "fieldset.team": "الفريق",
     "fieldset.weekly": "مرة واحدة في الأسبوع.",
+    "fileInput.basicDemo": "أساسي",
+    "fileInput.basicNote": "اضغط عليه واختر ملفًا. يرسله النموذج الذي يستخدم web.SubmitTo، أما التطبيق الذي يفعل شيئًا آخر بالملف فيطلبه عبر desktop.OpenFile.",
+    "fileInput.contract": "العقد",
+    "fileInput.contractHint": "أي نوع، حتى 10 ميغابايت.",
+    "fileInput.disabled": "معطّل",
+    "fileInput.filtersDemo": "المرشحات",
+    "fileInput.filtersNote": "المرشحات (Filters) هي الأنواع التي يعرضها مربع الحوار. ويتحقق الخادم مما يصله.",
+    "fileInput.images": "صور",
+    "fileInput.missing": "اختر ملفًا.",
+    "fileInput.pageSummary": "حقل لملف في نموذج، يُختار من مربع حوار النظام.",
+    "fileInput.pageTitle": "حقل ملف",
+    "fileInput.photo": "صورة",
+    "fileInput.receipt": "إيصال",
+    "fileInput.statesDemo": "الحالات",
+    "fileInput.statesNote": "معطّل، ومع خطأ حقله.",
     "header.count": "{n, plural, zero {لا مكوّنات} one {مكوّن واحد} two {مكوّنان} few {# مكوّنات} many {# مكوّنًا} other {# مكوّن}}",
     "header.darkMode": "الوضع الداكن",
     "header.default": "افتراضي",
