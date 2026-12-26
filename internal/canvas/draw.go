@@ -327,6 +327,7 @@ type drawing struct {
 	sampling gfx.Sampling
 	// What drawIcon does: list, of doc, in dst.
 	doc  *svg.Doc
+	opts svg.Options // those of list
 	list *gfx.DisplayList
 	dst  gfx.Rect
 }
@@ -768,7 +769,7 @@ func (r *Recorder) emit(d *drawing, k ink) {
 			b.FillRect(d.dst, k.paint)
 			b.PopLayer()
 		} else {
-			d.doc.DrawRecorded(b, d.dst, d.list)
+			d.doc.DrawRecorded(b, d.dst, d.list, d.opts)
 		}
 	}
 	if d.under {

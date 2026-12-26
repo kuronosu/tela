@@ -613,7 +613,7 @@ func (s *maskStops) stops(cur gfx.Color) []ColorStop {
 	if s.toPos.Set {
 		tp = s.toPos
 	}
-	return []ColorStop{{from, fp}, {to, tp}}
+	return []ColorStop{{Color: from, Pos: fp}, {Color: to, Pos: tp}}
 }
 
 // gradientLayers returns the layers of Tailwind's gradient masks: the

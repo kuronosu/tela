@@ -4,6 +4,7 @@ import (
 	"image"
 
 	"github.com/kuronosu/tela/internal/core"
+	"github.com/kuronosu/tela/internal/gfx/cssimage"
 	"github.com/kuronosu/tela/internal/style"
 )
 
@@ -27,11 +28,11 @@ type StyleProp = core.StyleProp
 type Shadow = style.Shadow
 
 // Gradient is a background gradient; build one with [LinearGradient].
-type Gradient = style.Gradient
+type Gradient = cssimage.Gradient
 
 // GradientStop is a color stop of a gradient; build one with [Stop] or
 // [StopAt].
-type GradientStop = style.ColorStop
+type GradientStop = cssimage.ColorStop
 
 // Stop returns a gradient stop whose position is spread automatically
 // between its neighbors, as in CSS.

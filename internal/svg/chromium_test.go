@@ -88,6 +88,7 @@ var inlineCells = []galleryCell{
 const (
 	mainGallery   = "chromium"
 	sheetsGallery = "chromium-sheets"
+	layersGallery = "chromium-layers" // backgrounds and masks (csslayers.go)
 )
 
 // galleryCells lists the file cells (sorted) of a gallery and then, for
@@ -200,6 +201,11 @@ var cellBounds = map[string]cellBound{
 	// A corner pixel of a circle clipped by its viewport: Skia's coverage
 	// of the clip edge.
 	"nested-svg": {0.6, 7},
+	// Bilinear samples of images enlarged or at a size that is not whole.
+	"bg-contain":     {0.6, 9},
+	"bg-round-space": {0.93, 3},
+	// Interpolation in Oklab, up to 6 levels away.
+	"bg-oklab": {0.6, 7},
 }
 
 type cellStats struct {
@@ -279,7 +285,7 @@ func regenerate(t *testing.T, gallery string, cells []galleryCell) {
 }
 
 func TestChromiumSVG(t *testing.T) {
-	for _, g := range []string{mainGallery, sheetsGallery} {
+	for _, g := range []string{mainGallery, sheetsGallery, layersGallery} {
 		t.Run(g, func(t *testing.T) { testChromiumGallery(t, g) })
 	}
 }
@@ -330,7 +336,7 @@ func testChromiumGallery(t *testing.T, gallery string) {
 
 // TestGoldenGallery pins Tela's own rendering of the gallery, bit for bit.
 func TestGoldenGallery(t *testing.T) {
-	for _, g := range []struct{ dir, prefix string }{{mainGallery, "gallery"}, {sheetsGallery, "sheets"}} {
+	for _, g := range []struct{ dir, prefix string }{{mainGallery, "gallery"}, {sheetsGallery, "sheets"}, {layersGallery, "layers"}} {
 		cells := galleryCells(t, g.dir)
 		for _, scale := range []float32{1, 2} {
 			name := fmt.Sprintf("%s_x%g", g.prefix, scale)

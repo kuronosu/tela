@@ -70,6 +70,24 @@ func TestLengthsAsChromium(t *testing.T) {
 		{`<rect width="calc(2*(10px + 5px)*.5)" height="calc(30)"/>`, r(0, 0, 15, 30)},
 		{`<rect width="20" height="20" style="width:calc(30);height:30;x:calc(5)"/>`, r(5, 0, 20, 30)},
 		{`<rect width="1em" height="20" style="font-size:calc(30)"/>`, r(0, 0, 10, 20)},
+
+		{`<rect width="min(30px, 50%)" height="max(30px, 50%)"/>`, r(0, 0, 30, 50)},
+		{`<rect width="MIN( 90px , 4em, 50% )" height="20"/>`, r(0, 0, 40, 20)},
+		{`<rect width="clamp(10px, 5%, 30px)" height="clamp(10px, 50%, 30px)"/>`, r(0, 0, 10, 30)},
+		{`<rect width="clamp(40px, 50%, 30px)" height="20"/>`, r(0, 0, 40, 20)},
+		{`<rect width="calc(2 * min(10px, 50%) - max(1px, 1%, .1em) * 3 + 1em)" height="20"/>`, r(0, 0, 27, 20)},
+		{`<rect width="calc(50px - min(10px, 50%))" height="calc(min(6, 8) * 5px)"/>`, r(0, 0, 40, 30)},
+		{`<rect width="min(calc(1em + 5%), max(1px, min(20px, 90%)))" height="20"/>`, r(0, 0, 15, 20)},
+		{`<rect width="clamp(none, 5em, 30px)" height="clamp( 10px , 5% , none )"/>`, r(0, 0, 30, 10)},
+		{`<rect width="min(20)" height="20"/>`, r(0, 0, 20, 20)},
+		{`<rect width="20" height="20" style="width:min(30, 40);height:30px"/>`, r(0, 0, 20, 30)},
+		{`<rect width="20" height="20" style="width:min(30px, 4);height:max(30px)"/>`, r(0, 0, 20, 30)},
+		{`<rect width="20" height="20" style="width:min(10px, -5%)"/>`, gfx.Rect{}},
+		{`<rect width="30" height="20" style="width:min(1em, 50%);font-size:min(2em, 300%)"/>`, r(0, 0, 20, 20)},
+		{`<g style="font-size:20px"><rect style="width:max(1em, 1rem);height:min(1em, 1rem)"/></g>`, r(0, 0, 20, 10)},
+		{`<rect width="20" height="20" style="transform:translate(min(50%, 30px), max(1em, 1px)) scale(min(2, 3), max(50%, 100%))"/>`, r(30, 10, 40, 20)},
+		{`<rect width="20" height="20" style="transform:rotate(max(.25turn, 10deg))"/>`, r(-20, 0, 20, 20)},
+		{`<rect width="20" height="20" style="transform:scale(min(2px, 3px))"/>`, r(0, 0, 20, 20)},
 	} {
 		got := bounds(t, c.body)
 		if c.want.Empty() {
@@ -92,7 +110,8 @@ func near(a, b gfx.Rect) bool {
 func TestCalcLimits(t *testing.T) {
 	for _, s := range []string{
 		"calc(", "calc()", "calc(1px", "calc(1px +", "calc(1px + )", "calc(1px / 0)", "calc(1 / 1px)", "calc(1px + 1deg)",
-		"calc(1e30px * 1e30)", "calc(min(1px, 2px))", "calc(1px) x",
+		"calc(1e30px * 1e30)", "min()", "min(1px,)", "min(1px 2px)", "max(1px, 1)", "clamp(1px, 2px)", "clamp(1px, none, 2px)", "clamp(none, 1px)", "min(none, 1px)", "clamp(1px, 2px, none", "clamp(1px, 2px, 3px, 4px)", "min(1px, 2deg)", "calc(1px, 2px)", "calc((1px, 2px))", "round(1px, 2px)", "min(1px",
+		"calc(1px) x",
 		strings.Repeat("calc(", 1000) + "1px" + strings.Repeat(")", 1000),
 		"calc(" + strings.Repeat("1px + ", maxCalcLen/6) + "1px)",
 	} {
@@ -103,6 +122,21 @@ func TestCalcLimits(t *testing.T) {
 	got := dump(t, svgDoc(`<path d="M0 0L9 9" stroke="#000" stroke-width="calc(5px * 2 - 3px)" fill="none"/>`), Options{})
 	if !strings.Contains(got, "width=7") {
 		t.Errorf("stroke-width:\n%s", got)
+	}
+	// Fonts are those of the element that declares it, the viewport that of the
+	// one that draws.
+	got = dump(t, svgDoc(`<g font-size="20" stroke-width="min(1em, 50%, 300px)"><path d="M0 0L9 9" stroke="#000" fill="none" font-size="1"/></g>`), Options{})
+	if !strings.Contains(got, "width=20") {
+		t.Errorf("stroke-width:\n%s", got)
+	}
+	got = dump(t, svgDoc(`<path d="M0 0L9 9H9" fill="#000" opacity="max(calc(1 / 4), .1)" style="fill-opacity:clamp(10%, 50%, 90%);opacity:min(1px, 1);opacity:clamp(10%, 50%, 1)"/>`), Options{})
+	if !strings.Contains(got, "#00000020") {
+		t.Errorf("opacity:\n%s", got)
+	}
+	// Products inside functions do not reach the infinite.
+	l, ok := parseLength(strings.Repeat("calc(1e9 * min(1%, ", 8) + "9px" + strings.Repeat("))", 8))
+	if v := l.resolve(axisX, viewport{1e9, 1e9}, fonts{}); !ok || v != v || v > 1e20 {
+		t.Errorf("nested products: %v %v", v, ok)
 	}
 	// A negative result is 0 where negative values are not allowed.
 	if got := dump(t, svgDoc(`<path d="M0 0L9 9" stroke="#000" stroke-width="calc(1px - 9px)" fill="none"/>`), Options{}); got != "" {
@@ -130,11 +164,6 @@ func TestMaskShorthand(t *testing.T) {
 		d := mustParse(t, svgDoc(`<mask id="m"><rect width="5" height="5" fill="#fff"/></mask><rect width="9" height="9" `+c.attrs+`/>`))
 		if got := masked(d); got != c.want {
 			t.Errorf("%s: masked %v, want %v", c.attrs, got, c.want)
-		}
-	}
-	for s, want := range map[string]uint8{"url(#m) alpha": maskModeAlpha, "luminance none": maskModeLuminance, "url(#m)": maskModeSource} {
-		if _, mode, ok := parseMask(s); !ok || mode != want {
-			t.Errorf("%s: mode %d %v, want %d", s, mode, ok, want)
 		}
 	}
 }
@@ -166,7 +195,10 @@ func TestBackgroundShorthand(t *testing.T) {
 		"color:#ff0000;background:currentColor":         "#ff0000",
 		"background:linear-gradient(red, blue) #ff0000": "#ff0000",
 	} {
-		got := dump(t, `<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50" style="`+style+`"/>`, Options{})
+		got := drawn(t, rootSVG(style, ""), Options{})
+		if !strings.Contains(got, "Fill") {
+			got = ""
+		}
 		if (got != "") != (want != "") || !strings.Contains(got, want) {
 			t.Errorf("%s: want %q, got\n%s", style, want, got)
 		}

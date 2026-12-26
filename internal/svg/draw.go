@@ -228,7 +228,7 @@ func (dr *drawer) node(n *node) {
 		filters = append(filters, g)
 	}
 	outerMasks := 0
-	if n.mask != nil {
+	if n.mask != nil && !n.mask.ofRoot() {
 		for m := n.mask.outer; m != nil; m = m.outer {
 			b.PushMaskLayer(gfx.Mask{List: dr.maskList(m), Mode: m.mode}, 1, gfx.SrcOver)
 			outerMasks++
@@ -369,6 +369,9 @@ func (dr *drawer) stroke(sh *shape, stroke shapePaint, st gfx.StrokeStyle, opaci
 // content depends on root properties that these Options change.
 func (dr *drawer) maskList(m *maskRes) *gfx.DisplayList {
 	if dr.changes(m.deps) {
+		if m.css != nil {
+			return dr.cssMaskList(m.css, gfx.Rect{}, gfx.Identity)
+		}
 		return record(&m.content, dr.opts, dr.rc, dr.defaultRC)
 	}
 	return m.list

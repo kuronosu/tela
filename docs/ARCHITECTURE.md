@@ -142,7 +142,7 @@ func main() {
 │ internal/text    Fonts, shaping, paragraphs, glyph cache      │
 ├───────────────────────────────────────────────────────────────┤
 │ internal/gfx     Geometry, color, paths, DisplayList          │
-│ internal/gfx/raster   CPU rasterizer, tiles, layers           │
+│ internal/gfx/{raster,cssimage}  CPU rasterizer; CSS gradients │
 ├───────────────────────────────────────────────────────────────┤
 │ internal/platform  Backend interface + events                 │
 │   ├ wayland ├ x11 ├ win32 ├ cocoa ├ web ├ headless └ remote   │

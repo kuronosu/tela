@@ -455,3 +455,5 @@ func parsePolygonArgs(args string) ([]clipLen, gfx.FillRule, error) {
 	}
 	return out, rule, nil
 }
+
+func abs32(v float32) float32 { return max(v, -v) }

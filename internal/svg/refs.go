@@ -157,8 +157,10 @@ func (c *conv) refCycles(root *element) *cutSet {
 			}
 		}
 		if d.has(pMask) && !d.inherits(pMask) {
-			if t := link(d.mask, "mask"); t != nil {
-				out = append(out, cycleRef{k, cutMask, t})
+			for _, id := range d.mask.maskIDs() {
+				if t := link(id, "mask"); t != nil {
+					out = append(out, cycleRef{k, cutMask, t})
+				}
 			}
 		}
 		return out
@@ -251,8 +253,10 @@ func (c *conv) refCycles(root *element) *cutSet {
 			})
 		case "mask":
 			if d := declsOf(n); d.has(pMask) && !d.inherits(pMask) {
-				if t := link(d.mask, "mask"); t != nil {
-					out = append(out, cycleRef{cutKey{0, n}, cutMask, t})
+				for _, id := range d.mask.maskIDs() {
+					if t := link(id, "mask"); t != nil {
+						out = append(out, cycleRef{cutKey{0, n}, cutMask, t})
+					}
 				}
 			}
 			contentDesc(n, nil, func(ch *element, inst []instFrame) { out = pushRefs(ch, inst, out) })

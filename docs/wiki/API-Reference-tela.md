@@ -5452,12 +5452,12 @@ The buttons of a [`Gamepad`](#type-gamepad).
 ### type Gradient
 
 ```go
-type Gradient = style.Gradient
+type Gradient = cssimage.Gradient
 ```
 
 Gradient is a background gradient; build one with [`LinearGradient`](#func-lineargradient).
 
-`Gradient` is an alias of `style.Gradient`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+`Gradient` is an alias of `cssimage.Gradient`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
 ```go
 type Gradient struct {
@@ -5507,12 +5507,12 @@ Paint returns the paint of the gradient for a box with the given rectangle, in t
 ### type GradientStop
 
 ```go
-type GradientStop = style.ColorStop
+type GradientStop = cssimage.ColorStop
 ```
 
 GradientStop is a color stop of a gradient; build one with [`Stop`](#func-stop) or [`StopAt`](#func-stopat).
 
-`GradientStop` is an alias of `style.ColorStop`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+`GradientStop` is an alias of `cssimage.ColorStop`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
 ```go
 type ColorStop struct {

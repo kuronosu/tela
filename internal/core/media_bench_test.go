@@ -100,7 +100,7 @@ func BenchmarkIconPaint(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		bl := gfx.NewBuilder()
-		doc.DrawRecorded(bl, gfx.RectXYWH(10, 10, 24, 24), list)
+		doc.DrawRecorded(bl, gfx.RectXYWH(10, 10, 24, 24), list, svg.Options{CurrentColor: gfx.Black})
 		bl.Finish()
 	}
 }

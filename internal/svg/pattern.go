@@ -115,7 +115,7 @@ func (c *conv) pattern(e *element, bbox gfx.Rect, alpha float32, vp viewport) (p
 		a, _ = parseAspect(v)
 	}
 	pt := gfx.Identity
-	if t, ok := c.paintTransform(chain, "patternTransform", vp); ok {
+	if t, ok := c.paintTransform(chain, vp); ok {
 		// A transform that scales an axis to nothing is the identity
 		// (usvg).
 		if t.IsFinite() && t.Det() != 0 {
