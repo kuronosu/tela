@@ -118,7 +118,7 @@ func TestFormToken(t *testing.T) {
 		if n := formCalls.Load(); n != calls {
 			t.Fatalf("%s: the handler ran", c.name)
 		}
-		if strings.Contains(c.cookies, "=x") || c.cookies == "__Host-tela-form=" {
+		if c.name == "another text" || c.name == "an empty cookie" {
 			v.cookies = "" // the new one takes its place
 			v.take(w)
 		}
