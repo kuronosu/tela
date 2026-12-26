@@ -325,6 +325,32 @@ func TestKeepAwakeServiceGone(t *testing.T) {
 	}
 }
 
+// The portal starts again while it is asked: before its reply, and between that
+// and the answer of its backend.
+func TestInhibitServiceGoneWhileAsked(t *testing.T) {
+	for name, set := range map[string]func(p *fakeInhibitor){
+		"before the reply":  func(p *fakeInhibitor) { p.slow = time.Second },
+		"before the answer": func(p *fakeInhibitor) { p.silent = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			addr := privateBus(t)
+			p := startInhibit(t, addr)
+			p.set(func() { set(p) })
+			h := newHarness(t, addr)
+			h.d.inhibitRetry = 50 * time.Millisecond
+			failed := h.keepAwake(true)
+			eventually(t, "being asked", func() (ok bool) { p.set(func() { ok = len(p.apps) == 1 }); return ok })
+			time.Sleep(50 * time.Millisecond)
+			p.conn.Close()
+			p = startInhibit(t, addr)
+			p.holds(t, "the new portal", inhibitIdle|inhibitSuspend)
+			if h.quiet("the failure"); *failed != nil {
+				t.Error(*failed)
+			}
+		})
+	}
+}
+
 // TestInhibitNamesTheApp: the portal learns the app ID first, and an app that it
 // does not know is held for all the same.
 func TestInhibitNamesTheApp(t *testing.T) {

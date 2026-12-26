@@ -56,6 +56,10 @@ const (
 	inhibitRetries = 5
 )
 
+// errLeft is of a service that left the bus while it was asked: it may have
+// started again, as one that held.
+var errLeft = unsupported("the service left the session bus before it answered")
+
 // awake is a KeepAwake in force. UI thread.
 type awake struct {
 	end func()
@@ -134,8 +138,11 @@ func (d *Desktop) inhibit(flags []uint32, screenSaver bool, reason string, lost 
 		defer cancel()
 		for wait, tries, ever := d.inhibitRetry, 0, false; ; wait *= 2 {
 			held, err := d.hold(ctx, app, flags, screenSaver, reason)
-			if held {
+			switch {
+			case held:
 				wait, tries, ever = d.inhibitRetry, 0, true
+			case errors.Is(err, errLeft):
+				ever = true
 			}
 			if ctx.Err() != nil {
 				return
@@ -216,6 +223,10 @@ type inhibitor struct {
 	undo    []func()
 }
 
+// noReply is the error of the bus for a call whose service left without an
+// answer.
+const noReply = "org.freedesktop.DBus.Error.NoReply"
+
 func (i *inhibitor) release() {
 	for _, f := range i.undo {
 		f()
@@ -255,6 +266,9 @@ func (i *inhibitor) portal(flags []uint32, reason string) (service string, err e
 		if err = i.request(f, fmt.Sprintf("tela_inhibit%d", n), reason); err == nil {
 			return portalName, nil
 		}
+		if err == errLeft {
+			break
+		}
 	}
 	return "", err
 }
@@ -266,6 +280,9 @@ func (i *inhibitor) request(flags uint32, token, reason string) error {
 		"handle_token": dbus.MakeVariant(token),
 		"reason":       dbus.MakeVariant(reason),
 	}).Store(&handle); err != nil {
+		if de, ok := errors.AsType[dbus.Error](err); ok && de.Name == noReply {
+			return errLeft
+		}
 		return unsupported("the portal's Inhibit failed (%v)", err)
 	}
 	end := func() { i.call(portalName, handle, ifaceRequest+".Close") }
@@ -283,6 +300,9 @@ func (i *inhibitor) request(flags uint32, token, reason string) error {
 		case s, ok := <-i.signals:
 			if !ok {
 				return unsupported("the D-Bus connection closed")
+			}
+			if s.Name == busIface+".NameOwnerChanged" && len(s.Body) == 3 && s.Body[0] == portalName && s.Body[2] == "" {
+				return errLeft
 			}
 			if s.Name != ifaceRequest+".Response" || s.Path != handle {
 				continue
