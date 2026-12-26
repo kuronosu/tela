@@ -195,6 +195,8 @@ const touchSignature = 0xFF515780
 
 func fromTouch(extra uintptr) bool { return uint32(extra)&0xFFFFFF80 == touchSignature }
 
+func fromPen(extra uintptr) bool { return uint32(extra)&0xFFFFFF80 == touchSignature&^0x80 }
+
 // isPointingMessage reports whether msg is a move or a button of the mouse. The
 // wheel is none, as in Chromium: a touchpad turns it.
 func isPointingMessage(msg uint32) bool {

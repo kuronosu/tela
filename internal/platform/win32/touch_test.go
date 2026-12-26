@@ -154,6 +154,11 @@ func TestMouseOfFinger(t *testing.T) {
 			t.Errorf("fromTouch(%#x) = %v, want %v", extra, got, want)
 		}
 	}
+	for extra, want := range map[uint32]bool{0: false, 0xFF515700: true, 0xFF515704: true, 0xFF515780: false} {
+		if got := fromPen(uintptr(extra)); got != want {
+			t.Errorf("fromPen(%#x) = %v, want %v", extra, got, want)
+		}
+	}
 	for msg, want := range map[uint32]bool{wmMouseMove: true, wmLButtonDown: true, wmLastButton: true, wmNCMouseMove: true, wmNCLButtonDblClk: true,
 		wmMouseWheel: false, wmMouseHWheel: false, wmNCMouseLeave: false, wmKeyDown: false, wmPointerDown: false} {
 		if got := isPointingMessage(msg); got != want {

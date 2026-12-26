@@ -424,3 +424,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [427](427-sony-and-nintendo-pads-on-windows.md) | 2026-12-25 | The DualShock 4, the DualSense and the Switch Pro Controller on Windows, from their raw HID reports, beside XInput; each pad appears once; `internal/gamepad/hid` | amends 407 |
 | [428](428-cameras-of-pipewire.md) | 2026-12-25 | `camera` on Linux has the cameras of libcamera and, in a Flatpak, the portal's: a client of PipeWire's native protocol; V4L2 stays the first | amends 409 |
 | [429](429-plurals-and-number-formats-of-cldr-48.md) | 2026-12-25 | Plural rules of CLDR 48 with the compact exponent, ICU's compact percentages, ended currencies and more number skeletons; no measure units | amends 266 |
+| [437](437-touch-keyboard-on-windows.md) | 2026-12-25 | A field that a finger or a pen focuses opens the touch keyboard of Windows; the app is not told what it covers | extends 410 |
