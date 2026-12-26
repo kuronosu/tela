@@ -1799,10 +1799,11 @@ func (t *Tree) selectedText() string {
 	return sb.String()
 }
 
-// copySel copies the static selection, if it has any text.
+// copySel copies the static selection, if it has any text: as plain text and
+// as HTML.
 func (t *Tree) copySel() {
-	if s := t.selectedText(); s != "" {
-		t.writeClipboard(s)
+	if d := t.selData(); d != nil && t.clip != nil {
+		_ = t.clip.Write(d) // as writeClipboard
 	}
 }
 

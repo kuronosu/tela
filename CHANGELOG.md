@@ -126,6 +126,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - A click on a notification after its app exited says what to open: `Open: "notes:open?id=3"` in `desktop.Notification` and `NotificationAction` arrives in `desktop.UseLaunch`, with the source `desktop.LaunchNotification`, on Windows and macOS, in the app that the click started or in the one that runs. Without an `OnClick` it arrives there on every system while the app runs (ADR-400).
 - On Windows and macOS, H.264, HEVC and AAC play with the system's decoders, with no import (ADR-415): `.mp4` files with their sound in `video`, and `.m4a` and `.aac` in `audio`. On Windows HEVC needs "HEVC Video Extensions" from the Microsoft Store, and an N edition of Windows its Media Feature Pack; without them `Err` says so.
 - On Linux, H.264, HEVC and AAC play with the `ffmpeg` program, 4.4 or later, if it is installed, with no import (ADR-416). Without it `Err` says to install it, and an app that opens no such file runs nothing.
+- Selected text is copied and dragged as HTML too, with its headings, lists, tables, links, code, bold, italics and colors. `h.OnSelectionDragStart` changes what a drag of the selection carries, or cancels it with `e.PreventDefault()` (ADR-433).
 - On Linux, what the user selects goes to the primary selection, and a middle click pastes it in a text field, on X11 and on a Wayland compositor that has it. A password never goes there.
 - A double click on Windows selects the spaces after the word too, and a right click on a Mac selects the word under it, or the text of its link, before `OnContextMenu`.
 - `video.UseMediaSession`: a video in the system's media controls, with the media keys, as a sound has with `audio.UseMediaSession`, and `video.RepeatMode` for its `Repeat`. `examples/player` has both (ADR-408).
@@ -169,6 +170,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
   - A window that the GPU failed to draw goes back to it after a while, and a GPU that was lost (a driver reset, a sleep) is opened again; before, the CPU rasterizer drew until the app ended.
   - An image larger than the GPU's textures, such as a long screenshot, is drawn by the GPU; before, the CPU rasterizer drew its window.
   - Large shadows, images and new text take less of an integrated GPU: on an Intel UHD 630 at 2880x1800, the slowest frame of a command palette that opens goes from 43 ms to 38, and the 95th percentile while typing in it from 22 ms to 17.
+- With 10,000 paragraphs selected, a frame that changes 100 texts takes 1 ms and not 17.
 
 ### Fixed
 

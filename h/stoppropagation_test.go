@@ -67,7 +67,7 @@ func TestStopPropagationCompilesInEveryHandler(t *testing.T) {
 	n := Div(
 		OnClick(f), OnDoubleClick(f), OnContextMenu(f), OnMouseDown(f), OnMouseUp(f), OnMouseMove(f), OnMouseEnter(f), OnMouseLeave(f),
 		OnPointerDown(f), OnPointerMove(f), OnPointerUp(f), OnPointerCancel(f), OnPointerEnter(f), OnPointerLeave(f), OnLongPress(f),
-		OnDragStart(f), OnDrag(f), OnDragEnd(f), OnWheel(f), OnScroll(f),
+		OnDragStart(f), OnDrag(f), OnDragEnd(f), OnSelectionDragStart(f), OnWheel(f), OnScroll(f),
 		OnKeyDown(f), OnKeyUp(f), OnFocus(f), OnBlur(f),
 		OnChange(f), OnBeforeInput(f), OnCompositionStart(f), OnCompositionUpdate(f), OnCompositionEnd(f), OnSelect(f), OnSubmit(f))
 	if n == nil {

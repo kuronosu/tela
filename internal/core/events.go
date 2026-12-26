@@ -524,6 +524,7 @@ const (
 	evDragLeave
 	evDrop
 	evPointerLockChange // pointerlock.go; its handler takes no event
+	evSelectionDragStart
 	numEventKinds
 )
 
@@ -569,6 +570,8 @@ var eventNames = [numEventKinds]string{
 	evDrop:      "drop",
 
 	evPointerLockChange: "pointerlockchange",
+	// The DOM's dragstart of a selection, which bubbles (textseldnd.go).
+	evSelectionDragStart: "selectiondragstart",
 }
 
 func (k eventKind) String() string {
@@ -592,7 +595,7 @@ func (k eventKind) handlerType() (name string, is func(h any) bool) {
 	switch {
 	case k >= evClick && k <= evMouseLeave:
 		return "func(tela.MouseEvent)", isHandler[MouseEvent]
-	case k >= evDragStart && k <= evDragEnd, k >= evDragEnter && k <= evDrop:
+	case k >= evDragStart && k <= evDragEnd, k >= evDragEnter && k <= evDrop, k == evSelectionDragStart:
 		return "func(tela.DragEvent)", isHandler[DragEvent]
 	case k == evKeyDown || k == evKeyUp:
 		return "func(tela.KeyboardEvent)", isHandler[KeyboardEvent]
@@ -703,7 +706,7 @@ func (d *desc) mouseLongPress() bool {
 // func(MouseEvent)), "pointerdown", "pointermove", "pointerup",
 // "pointercancel", "pointerenter", "pointerleave", "longpress"
 // (func(PointerEvent)), "dragstart", "drag", "dragend", "dragenter",
-// "dragover", "dragleave" and "drop" (func(DragEvent)), "keydown" and "keyup" (func(KeyboardEvent)), "focus"
+// "dragover", "dragleave", "drop" and "selectiondragstart" (func(DragEvent)), "keydown" and "keyup" (func(KeyboardEvent)), "focus"
 // and "blur" (func(FocusEvent)), "wheel" (func(WheelEvent)), "scroll"
 // (func(ScrollEvent)), "beforeinput" (func(InputEvent)), "change"
 // (func(ChangeEvent)), "compositionstart", "compositionupdate" and

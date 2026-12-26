@@ -30,9 +30,10 @@ func (t *Tree) selDragRecognizer(ps *pointerState) gesture.Recognizer {
 }
 
 // selDragStart starts the drag and drop of the static selection pressed by
-// ps, whose drag gesture started (u): the selected text as text/plain,
+// ps, whose drag gesture started (u): the selected text and its HTML,
 // copied (the text is not editable), from the element pressed, whose
-// OnDragStart runs (not bubbling, as a field's). When it is cancelled the
+// OnSelectionDragStart runs and bubbles, as the DOM's dragstart: an element
+// with an OnDragStart is dragged itself (canStartSel). When it is cancelled the
 // press selects from where it was, as a press outside the selection does
 // (Chromium extends the selection after a cancelled dragstart).
 func (t *Tree) selDragStart(ps *pointerState, u gesture.DragUpdate) {
@@ -44,9 +45,9 @@ func (t *Tree) selDragStart(ps *pointerState, u gesture.DragUpdate) {
 	t.in.clicks.Reset()
 	ps.ctxClick = false
 	press := gfx.Point{X: u.Pos.X - u.Offset.X, Y: u.Pos.Y - u.Offset.Y}
-	txt := t.selectedText()
+	data := t.selData()
 	el := mountedAncestor(ps.down)
-	if txt == "" || el == nil {
+	if data == nil || el == nil {
 		return
 	}
 	// The highlighted paragraphs in document order (hl has none).
@@ -60,8 +61,7 @@ func (t *Tree) selDragStart(ps *pointerState, u gesture.DragUpdate) {
 		}
 		return true
 	}, nil)
-	dt := &DataTransfer{EffectAllowed: DropCopy}
-	dt.SetText(txt)
+	dt := &DataTransfer{EffectAllowed: DropCopy, data: data}
 	ev := DragEvent{X: u.Pos.X, Y: u.Pos.Y, Button: MouseButtonLeft}
 	ev.Shift, ev.Ctrl, ev.Alt, ev.Meta = modifiers(ps.mods)
 	src := &dragSource{el: el, dt: dt, sel: pieces}

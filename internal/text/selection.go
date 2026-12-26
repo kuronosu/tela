@@ -107,11 +107,22 @@ func (l *Layout) RenderedText(s Selection) string { return l.RenderedParts(s, ni
 // RenderedParts is RenderedText without the characters that part leaves out
 // (nil leaves out none).
 func (l *Layout) RenderedParts(s Selection, part PartFunc) string {
+	var sb strings.Builder
+	l.RenderedRunes(s, func(off int, r rune) {
+		if part == nil || part(off) >= 0 {
+			sb.WriteRune(r)
+		}
+	})
+	return sb.String()
+}
+
+// RenderedRunes calls f with each character of RenderedText and its offset in
+// the source text.
+func (l *Layout) RenderedRunes(s Selection, f func(off int, r rune)) {
 	a, b := l.ordered(s)
 	if a.Offset >= b.Offset {
-		return ""
+		return
 	}
-	var sb strings.Builder
 	for ci := range l.clusters {
 		c := &l.clusters[ci]
 		if c.flags&cfBox != 0 {
@@ -137,12 +148,11 @@ func (l *Layout) RenderedParts(s Selection, part PartFunc) string {
 			if r == 0 {
 				off = int(l.text.first)
 			}
-			if off >= a.Offset && off < b.Offset && (part == nil || part(off) >= 0) {
-				sb.WriteRune(l.text.runes[r])
+			if off >= a.Offset && off < b.Offset {
+				f(off, l.text.runes[r])
 			}
 		}
 	}
-	return sb.String()
 }
 
 // SelectionRects appends the rectangles that highlight the selection to
