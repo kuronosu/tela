@@ -4,6 +4,7 @@ package pipewire
 
 import (
 	"math"
+	"slices"
 
 	"github.com/kuronosu/tela/internal/camera/device/convert"
 	"github.com/kuronosu/tela/internal/video/media"
@@ -76,8 +77,12 @@ type mode struct {
 // maxSide is the most that a side of a picture has.
 const maxSide = 16384
 
-// maxModes is how many of a camera are looked at.
-const maxModes = 4096
+// maxModes is how many of a camera are looked at, and maxFormat how long each of its
+// formats may be: those of real cameras have some hundreds of bytes.
+const (
+	maxModes  = 4096
+	maxFormat = 1 << 14
+)
 
 // modes adds those that a format of a camera's has and Tela reads. Of a range it takes
 // the nearest to the wish.
@@ -103,6 +108,9 @@ func modes(list []mode, o object, wish convert.Mode) []mode {
 	} else {
 		sizes = listed(choice, all)
 	}
+	sizes = slices.DeleteFunc(sizes, func(s []uint32) bool {
+		return s[0] == 0 || s[1] == 0 || s[0] > maxSide || s[1] > maxSide
+	})
 	rates := []fraction{}
 	choice, all = o.values(formatRate, typeFraction, 2)
 	if (choice == choiceRange || choice == choiceStep) && len(all) >= 3 {
@@ -128,9 +136,6 @@ func modes(list []mode, o object, wish convert.Mode) []mode {
 			continue
 		}
 		for _, s := range sizes {
-			if s[0] == 0 || s[1] == 0 || s[0] > maxSide || s[1] > maxSide {
-				continue
-			}
 			for _, r := range rates {
 				if len(list) == maxModes {
 					return list

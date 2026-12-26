@@ -165,6 +165,9 @@ func (n *node) event(m *message) error {
 		param := m.id()
 		m.int() // its index
 		m.int() // the next one
+		if len(m.b) > maxFormat {
+			return m.err
+		}
 		m.b = bytes.Clone(m.b)
 		if o := m.object(); m.err == nil && param == paramEnumFormat && o.kind == objectFormat {
 			n.r.mu.Lock()

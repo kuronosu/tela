@@ -222,6 +222,27 @@ func TestModes(t *testing.T) {
 	}
 }
 
+// A format far longer than a camera's is not kept.
+func TestLongFormat(t *testing.T) {
+	n := &node{r: &registry{}}
+	for _, size := range []int{4, maxFormat} {
+		var w builder
+		w.int(1)
+		w.id(paramEnumFormat)
+		w.int(0, 1)
+		mark := w.open(typeObject, objectFormat, paramEnumFormat)
+		w.prop(formatVideo)
+		w.choice(choiceEnum, typeID, slices.Repeat([][]uint32{{4}}, size/4)...)
+		w.close(mark)
+		if err := n.event(&message{op: nodeParam, reader: reader{b: w.b}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(n.formats) != 1 {
+		t.Errorf("%d formats kept, want the first", len(n.formats))
+	}
+}
+
 // A camera that comes while the app lists them is not in the list before it can be asked
 // for what it gives.
 func TestListWhileOneComes(t *testing.T) {
