@@ -200,6 +200,9 @@ import (
 // at the top of the pages that follow, over what is there (pageGeom.over), and
 // in pages of its own after the document's. One placed in the root by its
 // insets is where the pages stitched together put it.
+// One in a span that contains it goes with the span's lines (spanPadding). What a
+// fill shows of these boxes has the opacity, filters and blend modes around them
+// (pushGroups) and the order of their z-indexes (paintOrder).
 //
 // A box's shadows and outlines, and its filters, cross the page's end
 // (findInks): what one draws below its page shows in the page's room and not
