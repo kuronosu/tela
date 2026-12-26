@@ -113,3 +113,22 @@ func TestContentOfLostGrid(t *testing.T) {
 	set.Set(1)
 	tr.Frame()
 }
+
+// TestContentOfLinesAndBoxes changes at once the text style of a paragraph
+// and that of the box on its line, whose new height is that of the paragraph
+// too: the box is checked first, or the paragraph finds its old one.
+func TestContentOfLinesAndBoxes(t *testing.T) {
+	var set Setter[int]
+	root := Component(func() Node {
+		n, s := UseState(0)
+		set = s
+		return div(div(Class([]string{"", "wrap-anywhere"}[n%2]), div(Class([]string{"absolute", ""}[n/2]),
+			p(Class("aspect-video absolute inset-0"), span(div(Class("inline-flex w-20"), Text("extraordinary")))))))
+	})
+	tr := newTestTree(t, 300, 200, root, nil)
+	tr.Frame()
+	for _, n := range []int{2, 1, 0} {
+		set.Set(n)
+		tr.Frame()
+	}
+}

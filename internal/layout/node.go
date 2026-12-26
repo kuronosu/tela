@@ -184,14 +184,12 @@ type Data struct {
 
 	// last is the input of the node's last full layout, out its output:
 	// relayout boundaries are re-laid out from them.
-	last       input
-	lastOut    output
-	hasLast    bool
-	boundary   bool // the node is a relayout boundary (see MarkDirty)
-	needLayout bool // the node is a dirty relayout boundary
-	// contentDirty: the node is in Engine.content (MarkContent), or a child
-	// of it is in Engine.checks.
-	contentDirty bool
+	last         input
+	lastOut      output
+	hasLast      bool
+	boundary     bool // the node is a relayout boundary (see MarkDirty)
+	needLayout   bool // the node is a dirty relayout boundary
+	contentDirty bool // the node is in Engine.content (MarkContent)
 	// gridItem is 1 + the node's index among the items of the grid that
 	// last laid it out (gridState.items), 0 for no item.
 	gridItem int32
@@ -201,6 +199,7 @@ type Data struct {
 	static staticPos
 
 	anchors bool // MarkContent's argument
+	queued  bool // the node is in Engine.checks
 }
 
 // Layout returns the node's computed layout. It is not rounded: paint snaps

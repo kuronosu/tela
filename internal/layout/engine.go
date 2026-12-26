@@ -117,62 +117,67 @@ const contentCost = 1024
 // containers that their new results reach, the deepest first: each of them
 // once, when all its children are settled.
 func (e *Engine) settleContent() {
-	for i := 0; i < len(e.content); i++ {
-		n := e.content[i]
+	for _, n := range e.content {
 		d := n.LayoutData()
-		if !d.contentDirty {
-			continue
+		depth := 0
+		for p := d.parent; p != nil; p = p.LayoutData().parent {
+			depth++
 		}
-		read := d.anchors || n.LayoutStyle().Replaced
-		d.contentDirty, d.anchors = false, false
-		if n.LayoutChildCount() != 0 && inlineContainer(n) == nil {
+		switch {
+		case !d.contentDirty:
+		case n.LayoutChildCount() == 0:
+			e.settle(n, depth)
+		case inlineContainer(n) == nil:
+			d.contentDirty, d.anchors = false, false
 			e.MarkDirty(n)
-			continue
-		}
-		if read || !e.checkable(n) {
-			// Its parent's check measures it again: it reads more than n's
-			// results, or they are not known (n forgot one, or was never
-			// laid out).
-			d.cache.clear()
-		} else if e.sameResults(n) {
-			continue
-		}
-		if p := d.parent; p != nil { // of the root, computeRoot takes the new layout
-			depth := 0
-			for a := p.LayoutData().parent; a != nil; a = a.LayoutData().parent {
-				depth++
-			}
-			e.check(n, depth)
+		default:
+			e.queueCheck(n, depth) // the boxes on its lines go first
 		}
 	}
 	clear(e.content)
 	e.content = e.content[:0]
 	for depth := len(e.checks) - 1; depth >= 0; depth-- {
 		for _, n := range e.checks[depth] {
-			p := n.LayoutData().parent
-			d := p.LayoutData()
-			d.contentDirty = false
-			if !e.checkable(p) {
-				e.markParentDirty(n)
-			} else if !e.sameResults(p) && d.parent != nil {
-				e.check(p, depth-1)
-			}
+			e.settle(n, depth)
 		}
 		clear(e.checks[depth])
 		e.checks[depth] = e.checks[depth][:0]
 	}
 }
 
-// check queues the parent of n, at the given depth, to be checked with n's
-// new results.
-func (e *Engine) check(n Node, depth int) {
+// settle checks n, at the given depth, whose content or children's results
+// changed, and queues its parent if its own results did.
+func (e *Engine) settle(n Node, depth int) {
 	d := n.LayoutData()
-	p := d.parent.LayoutData()
-	p.childChanged(d, false)
-	if p.contentDirty {
-		return // queued, or its own content changed and is not settled yet
+	own := d.contentDirty
+	read := own && (d.anchors || n.LayoutStyle().Replaced)
+	d.contentDirty, d.anchors, d.queued = false, false, false
+	switch ok := e.checkable(n); {
+	case read || own && !ok:
+		// Its parent's check measures it again: it reads more than n's
+		// results, or they are not known (n forgot one, or was never
+		// laid out).
+		d.cache.clear()
+	case !ok:
+		e.markDirty(n)
+		return
+	case e.sameResults(n):
+		return
 	}
-	p.contentDirty = true
+	if p := d.parent; p != nil { // of the root, computeRoot takes the new layout
+		p.LayoutData().childChanged(d, false)
+		e.queueCheck(p, depth-1)
+	}
+}
+
+// queueCheck queues n, at the given depth, to be settled after what is
+// deeper.
+func (e *Engine) queueCheck(n Node, depth int) {
+	d := n.LayoutData()
+	if d.queued {
+		return
+	}
+	d.queued = true
 	for len(e.checks) <= depth {
 		e.checks = append(e.checks, nil)
 	}
@@ -241,28 +246,36 @@ func (e *Engine) sameResults(n Node) bool {
 }
 
 // markParentDirty invalidates the ancestors of n, whose results may have
-// changed, up to and including the nearest relayout boundary, which is
-// queued for Compute.
+// changed (markDirty).
 func (e *Engine) markParentDirty(n Node) {
-	c := n.LayoutData()
-	p := c.parent
-	for p != nil {
-		d := p.LayoutData()
-		d.childChanged(c, false)
+	d := n.LayoutData()
+	if d.parent != nil {
+		d.parent.LayoutData().childChanged(d, false)
+		e.markDirty(d.parent)
+	}
+}
+
+// markDirty invalidates n, a container with a child whose results may have
+// changed, and its ancestors, up to and including the nearest relayout
+// boundary, which is queued for Compute.
+func (e *Engine) markDirty(n Node) {
+	for {
+		d := n.LayoutData()
 		cleared := d.cache.clear()
 		if d.boundary && d.parent != nil {
 			// What its parent uses of it does not change; if it does
 			// (its baseline), relayoutBoundaries goes on from here.
 			if !d.needLayout {
 				d.needLayout = true
-				e.pending = append(e.pending, p)
+				e.pending = append(e.pending, n)
 			}
 			return
 		}
 		// An ancestor that was already dirty has dirty ancestors too.
-		if !cleared {
+		if !cleared || d.parent == nil {
 			return
 		}
-		c, p = d, d.parent
+		d.parent.LayoutData().childChanged(d, false)
+		n = d.parent
 	}
 }
