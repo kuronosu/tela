@@ -1569,6 +1569,7 @@ func (g *pageGeom) findAbs() {
 			for _, k := range bx.kids {
 				switch {
 				case k.ls.Display == layout.DisplayNone || k.pcs == nil || k.pcs.Position == style.PositionFixed:
+				case k.withAnchor() || k.inGroup(): // painted with a span
 				case participant(k):
 					d.kids = append(d.kids, add(k, -1))
 				default:

@@ -544,3 +544,23 @@ func TestPrintAbsoluteInGroups(t *testing.T) {
 		}},
 	})
 }
+
+// In an absolute box, whose pages paint its positioned spans after the
+// paragraph, a span with an effect is a group too: with the positioned boxes and
+// the outlines in it.
+func TestPrintGroupInAbsoluteBox(t *testing.T) {
+	in := func(classes string, kids ...Child) Node {
+		kids = append([]Child{Class("opacity-50 " + classes), span(Class("inline-block align-top size-[20px] bg-[#ff0000]"))}, kids...)
+		return div(Class("relative h-[60px]"), div(Class("absolute left-0 top-[10px] w-[120px] leading-[20px]"), p(span(kids...))))
+	}
+	at := func(classes string) Node { return span(Class("h-[20px] w-[30px] bg-[#0000ff] " + classes)) }
+	red := "10: 0-10 ffffff, 10-30 ff7f7f, 30-300 ffffff"
+	checkPrintScenes(t, []printScene{
+		{"absolute", div(in("", at("absolute left-[40px] top-0"))), [][]string{{red, "45: 0-10 ffffff, 10-30 7f7fff, 30-300 ffffff"}}},
+		{"in a relative span", div(in("relative", at("absolute left-[40px] top-0 h-[10px]"))), [][]string{{red, "45: 0-10 ffffff, 12-20 7f7fff, 25-300 ffffff"}}},
+		{"atomic", div(in("", at("relative inline-block align-top"))), [][]string{{red, "45: 0-10 ffffff, 10-30 7f7fff, 30-300 ffffff"}}},
+		{"behind", div(in("", at("relative inline-block align-top -z-10 -left-[20px]"))), [][]string{{red, "25: 0-10 ffffff, 10-30 7f7fff, 30-300 ffffff"}}},
+		{"an outline", div(in("outline-[10px] outline-[#00ff00]")), [][]string{{"25: 5-35 7fff7f, 45-300 ffffff"}}},
+		{"unseen", div(in("opacity-0", at("absolute left-[40px] top-0"))), [][]string{{"10: 0-300 ffffff", "45: 0-300 ffffff"}}},
+	})
+}
