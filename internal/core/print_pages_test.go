@@ -545,6 +545,40 @@ func TestPrintAbsoluteInGroups(t *testing.T) {
 	})
 }
 
+// The parts of absolute boxes below a page's part of the document are in the
+// order of their z-indexes, a negative one behind what goes on there.
+func TestPrintAbsoluteOrder(t *testing.T) {
+	sp := block("100", "bg-[#cccccc]")
+	k := func() Node { return block("120", "w-1/2 bg-[#ff00ff]") }
+	in := func(classes string, kids ...Child) Node {
+		return div(append([]Child{Class("relative " + classes)}, kids...)...)
+	}
+	blue := func(classes string) Node { return div(Class("absolute left-[200px] w-[50px] bg-[#0000ff] " + classes)) }
+	green := func(classes string) Node { return div(Class("absolute left-[150px] right-0 bg-[#00ff00] " + classes)) }
+	yellow := func(kids ...Child) Node { return div(append([]Child{Class("bg-[#ffff00]")}, kids...)...) }
+	behind, gray := blue("top-[100px] h-[200px] -z-1"), "bg-[#808080]"
+	checkPrintScenes(t, []printScene{
+		{"in a split box", div(sp, in("", k(), k(), blue("top-[100px] h-[200px] z-10"), green("inset-y-0"))), [][]string{
+			{"230: 0-100 cccccc, 100-200 00ff00, 200-300 0000ff"}, {"230: 0-100 0000ff, 100-120 00ff00, 120-300 ffffff"},
+		}},
+		{"past their boxes", div(sp, in("h-[50px]", blue("top-[50px] h-[200px] z-10")), in("h-[50px]", green("top-[20px] h-[200px]")), k()), [][]string{
+			{"230: 0-100 cccccc, 100-150 ffffff, 150-300 0000ff"}, {"230: 0-50 0000ff, 50-70 00ff00, 70-300 ffffff"},
+		}},
+		{"behind its box", div(sp, in(gray, k(), k(), behind)), [][]string{{"230: 0-100 cccccc, 100-300 808080"}, {"230: 0-120 808080, 120-300 ffffff"}}},
+		{"over its box", div(sp, in("isolate "+gray, k(), k(), behind)), [][]string{{"230: 0-100 cccccc, 100-200 808080, 200-300 0000ff"}, {}}},
+		{"behind the content", div(sp, in("isolate "+gray, yellow(k(), k()), behind)), [][]string{{"230: 0-100 cccccc, 100-300 ffff00"}, {}}},
+		{"behind what follows", div(sp, in("h-[50px]", blue("top-0 h-[200px] -z-1")), yellow(block("60"), k())), [][]string{
+			{"230: 0-100 cccccc, 100-150 0000ff, 150-300 ffff00"}, {},
+		}},
+		{"behind a row", div(sp, in("flex "+gray, div(Class("flex-1"), k(), k()), div(Class("flex-1"), block("40", "bg-[#00ff00]")), blue("inset-y-0 -z-1"))), [][]string{
+			{"230: 0-100 cccccc, 100-140 00ff00, 140-300 808080"}, {"230: 0-120 808080, 120-300 ffffff"},
+		}},
+		{"behind an item", div(sp, div(Class("flex"), div(Class("flex-1"), k(), k()), in("flex-1 "+gray, block("40", "bg-[#00ff00]"), div(Class("absolute inset-0 -z-1 bg-[#0000ff]"))))), [][]string{
+			{"230: 0-100 cccccc, 100-140 00ff00, 140-300 808080"}, {"230: 0-120 808080, 120-300 ffffff"},
+		}},
+	})
+}
+
 // In an absolute box, whose pages paint its positioned spans after the
 // paragraph, a span with an effect is a group too: with the positioned boxes and
 // the outlines in it.
