@@ -68,15 +68,17 @@ func TestDecodeBroken(t *testing.T) {
 			}
 		}
 	}
-	// An animation whose entries are all the same large image.
-	big := xcursortest.File(xcursortest.Image{Nominal: 24, Width: maxSide, Height: maxSide})
+	// Animations whose entries are all the same image.
 	le := binary.LittleEndian
-	bomb := le.AppendUint32(slices.Clone(big[:12]), 1000)
-	for range 1000 {
-		bomb = le.AppendUint32(append(bomb, big[16:24]...), 16+12*1000)
-	}
-	if _, err := Decode(bytes.NewReader(append(bomb, big[chunk:]...)), 24); err == nil {
-		t.Error("no error with an animation of 4 GB")
+	for _, bomb := range []struct{ side, frames int }{{maxSide, 1000}, {1, maxEntries}} {
+		img := xcursortest.File(xcursortest.Image{Nominal: 24, Width: bomb.side, Height: bomb.side})
+		file := le.AppendUint32(slices.Clone(img[:12]), uint32(bomb.frames))
+		for range bomb.frames {
+			file = le.AppendUint32(append(file, img[16:24]...), uint32(16+12*bomb.frames))
+		}
+		if _, err := Decode(bytes.NewReader(append(file, img[chunk:]...)), 24); err == nil {
+			t.Errorf("no error with %+v", bomb)
+		}
 	}
 }
 
