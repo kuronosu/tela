@@ -537,7 +537,8 @@ func TestInlineSizingKeywords(t *testing.T) {
 	}
 }
 
-// TestInlineBoxEdges: a box is never narrower or lower than its padding, and
+// TestInlineBoxEdges: a box is never narrower or lower than its padding, is on
+// the baseline of its last line, also of one in a flex box, and
 // the length of a calc() of its edges counts in the width of a text that takes
 // the width of its content.
 func TestInlineBoxEdges(t *testing.T) {
@@ -551,6 +552,7 @@ func TestInlineBoxEdges(t *testing.T) {
 		{"inline-block", "w-fit", ab("inline-block w-[20px] px-[24px]"), 75.52, 24, [][4]float32{{13.36, 0, 48, 24}}},
 		{"lower", "", ab("inline-flex h-[20px] py-[24px]"), 400, 48, [][4]float32{{13.36, 0, 8.67, 48}}},
 		{"a flex box in a block", "w-fit", []Child{div(Key("box"), Class("flex w-[20px] px-[24px]"), Text("x"))}, 48, 24, [][4]float32{{0, 0, 48, 24}}},
+		{"flex in inline-block", "", []Child{Text("a "), span(Key("box"), Class("inline-block"), span(Class("flex"), Text("x")))}, 400, 24, [][4]float32{{13.36, 0, 8.67, 24}}},
 		{"calc padding", "w-fit", ab("inline-block px-[calc(10%+5px)]"), 46.19, 48, [][4]float32{{13.36, 0, 27.89, 24}}},
 		{"calc margin", "w-fit", ab("inline-flex ml-[calc(10%+5px)]"), 41.19, 48, [][4]float32{{22.47, 0, 8.67, 24}}},
 		{"calc padding in w-min", "w-min", ab("inline-block px-[calc(10%+5px)]"), 18.67, 72, [][4]float32{{0, 24, 22.39, 24}}},

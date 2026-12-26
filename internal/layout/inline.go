@@ -200,11 +200,17 @@ func (a *Atoms) Size(i int, avail float32) AtomSize {
 		// box whose size is known does not look at its content.
 		run = performLayout
 	}
-	out := e.child(n, c, input{
+	req := input{
 		run: run, sizing: inherentSize, axis: axisBoth,
 		known: known, knownDefinite: boolSize{true, true},
 		parent: parent, avail: availSize{DefiniteSpace(stretchW), MaxContentConstraint},
-	})
+	}
+	out := e.child(n, c, req)
+	if run == computeSize && !out.firstBaseline.ok && !out.lastBaseline.ok && c.LayoutChildCount() > 0 {
+		// Its lines may all be in a flex or grid container.
+		req.run = performLayout
+		out = e.child(n, c, req)
+	}
 	var sb point
 	if st.OverflowY == OverflowScroll {
 		sb.x = st.ScrollbarWidth

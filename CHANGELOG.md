@@ -286,7 +286,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - An `inline-block` in the text of a box with a height takes its percentage height (`h-1/2`), and an `absolute` element after a last line break in text is under the last line, not at its end.
 - A `Span`, or another inline element, whose content starts to hold a block shows it, and goes back to its line of text when it holds none. The block did not appear, and later the element stayed on a line of its own, until something else built its parent again.
 - A box with text, buttons and blocks that becomes a `flex` or `grid` container takes the buttons as items only: its text kept them too, so they were drawn twice.
-- Text beside an `inline-block` moves when only the baseline of what is in it changes.
+- Text beside an `inline-block` moves when only the baseline of what is in it changes. One whose text is all in a flex or grid box sits on its baseline.
 - A `Span` that takes a shadow, an outline or a `relative` offset while its line is out of view is drawn where those reach into view.
 - A negative `outline-offset` past half of its box leaves a small outline in the middle, as in a browser, in place of one that grows out of the box.
 - A menu, or any floating element, limited to the room there is ends at the window's edge at a scale such as 150%: it could end a pixel past it.
