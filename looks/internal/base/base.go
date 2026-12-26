@@ -137,7 +137,7 @@ func Style(fs string) kit.Style {
 	// Tables: lists of rows. Rows have no box of their own, so the hover
 	// and the selection are painted by their cells.
 	t := &s.Table
-	t.Root = "relative min-h-0 flex-1 overflow-auto outline-none"
+	t.Root = "relative isolate min-h-0 flex-1 overflow-auto outline-none"
 	t.Table = "grid w-full " + fs
 	t.Head = "flex items-center px-2 text-left whitespace-nowrap"
 	t.HeadSticky = "sticky top-0 z-20 bg-card"
