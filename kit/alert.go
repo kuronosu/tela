@@ -6,11 +6,8 @@
 package kit
 
 import (
-	"math"
-
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
-	"github.com/kuronosu/tela/internal/core"
 )
 
 // AlertStyle is the recipe of [Alert] (shadcn/ui's Alert, AlertTitle and
@@ -27,9 +24,12 @@ type AlertStyle struct {
 	WithIcon string
 	// Icon is what the Icon slot has.
 	Icon string
-	// WithAction is added to Root when the alert has an Action: room for
-	// the action at the end (shadcn's has-data-[slot=alert-action]:pr-18).
-	// Action is the box of the Action slot, at the top end corner.
+	// WithAction is added to Root when the alert has an Action. Action is
+	// the box of the Action slot, at the top end corner: a third column of the
+	// grid, as wide as the action and a gap, which adds nothing to the height
+	// (h-0). It is 60 px or more, so that the texts end 72 px before the edge as
+	// with shadcn's has-data-[slot=alert-action]:pr-18, or earlier for a wide
+	// action.
 	WithAction, Action string
 	// Title and Description are the two texts, in the second column.
 	Title, Description string
@@ -49,8 +49,8 @@ func init() {
 			Info:        "border-sky-500/30 bg-sky-500/10 text-sky-800 dark:border-sky-400/30 dark:text-sky-300",
 		},
 		WithIcon:    "grid-cols-[1rem_1fr] gap-x-3",
-		WithAction:  "pe-18",
-		Action:      "absolute end-3 top-2.5",
+		WithAction:  "",
+		Action:      "col-start-3 row-start-1 -me-1 -mt-0.5 flex h-0 min-w-15 items-start justify-end ps-2",
 		Icon:        "size-4 translate-y-0.5 text-current",
 		Title:       "col-start-2 line-clamp-1 min-h-4 font-medium tracking-tight",
 		Description: "col-start-2 grid justify-items-start gap-1 text-sm text-muted-foreground",
@@ -62,15 +62,6 @@ func init() {
 		},
 	}
 }
-
-// What the default recipe's pe-18 holds and where the action sits: a width up
-// to alertActionFree (72 px less the action's 12 px inset) fits it; a wider
-// action asks for its width, the inset (end-3) and a gap (ADR-263).
-const (
-	alertActionFree  = 60
-	alertActionInset = 12
-	alertActionGap   = 8
-)
 
 // Alert is a callout that tells the user something, shadcn/ui's Alert: a
 // bordered card with an optional icon, a title and a description.
@@ -86,10 +77,8 @@ const (
 //
 // Action puts a button (or a few) at the top end corner, shadcn's
 // AlertAction: a way to undo, retry or dismiss. The alert keeps 72 px free
-// at its end for it, shadcn's pe-18, which holds an action up to 60 px wide;
-// a wider one (two buttons) makes the room as wide as the action as laid out,
-// with the corner's 12 px and 8 px between it and the text. Class can still
-// set the padding ("pe-32").
+// at its end for it, as shadcn's pr-18 does, or more for a wide one (two
+// buttons): its width, the corner's 12 px and 8 px between it and the text.
 //
 //	kit.Alert{Title: "Update available", Description: "Restart to install it.",
 //	    Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Text: "Restart"}}
@@ -128,14 +117,6 @@ type Alert struct {
 // Build returns the alert element.
 func (a Alert) Build() tela.Node {
 	s := &UseStyle().Alert
-	// The same hooks with and without an Action.
-	actionRef := tela.UseElementRef()
-	room := core.UseFittedSize(actionRef, func(s tela.Size) tela.Size {
-		if s.Width <= alertActionFree {
-			return tela.Size{}
-		}
-		return tela.Size{Width: float32(math.Ceil(float64(s.Width))) + alertActionInset + alertActionGap}
-	})
 	role := a.Role
 	if role == "" {
 		role = "alert"
@@ -153,8 +134,9 @@ func (a Alert) Build() tela.Node {
 	}
 	var action tela.Child
 	if a.Action != nil {
-		action = h.Div(h.Ref(actionRef), cls(s.Action), a.Action)
+		// Its column has no gap before it: -ms-3 takes back WithIcon's.
+		action = h.Div(cls(s.Action, when(hasIcon, "-ms-3")), a.Action)
 	}
-	return h.Div(cls(s.Root, pick("Alert", "Variant", s.Variants, a.Variant), when(hasIcon, s.WithIcon), when(a.Action != nil, s.WithAction), when(a.Action != nil, padClass(room.Get().Width)), a.Class),
+	return h.Div(cls(s.Root, pick("Alert", "Variant", s.Variants, a.Variant), when(hasIcon, s.WithIcon), when(a.Action != nil, s.WithAction), a.Class),
 		h.Role(role), a.Props, icon(a.Icon, s.Icon), title, desc, action)
 }

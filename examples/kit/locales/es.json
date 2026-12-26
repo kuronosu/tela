@@ -195,7 +195,7 @@
     "alert.warning": "Tu prueba termina en 3 días",
     "alert.warningText": "Añade un método de pago para conservar tus proyectos.",
     "alert.withAnActionDemo": "Con una acción",
-    "alert.withAnActionNote": "Action se coloca en la esquina superior del final (AlertAction de shadcn): un botón para el siguiente paso, como aquí, o varios. La alerta deja 72 px libres al final; una acción más ancha necesita un padding, como el \"pe-36\" de la siguiente demostración.",
+    "alert.withAnActionNote": "Action se coloca en la esquina superior del final (AlertAction de shadcn): un botón para el siguiente paso, como aquí, o varios. La alerta deja 72 px libres al final, o más para una acción más ancha, como en la siguiente demostración.",
     "alertDialog.cancelled": "Cancelado.",
     "alertDialog.defaultLabelsDemo": "Etiquetas predeterminadas",
     "alertDialog.defaultLabelsNote": "Cancelar y Continuar son las etiquetas cuando los espacios son nil; aquí vienen del catálogo del idioma.",
