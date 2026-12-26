@@ -154,6 +154,8 @@ type Desktop struct {
 	settings  settingsState
 	shortcuts shortcutService
 	instances instanceState
+
+	portalNotes portalNotes // notifyportal.go
 }
 
 // item is a unit of work for the UI thread: a callback or an app-scoped
@@ -251,6 +253,7 @@ func (d *Desktop) Close() {
 		d.media = nil
 	}
 	d.closeIntegration()
+	d.closePortalNotes()
 	if d.pre != nil {
 		d.pre.abandon() // prefetch.go: its connection closes when it ends
 		d.pre = nil
@@ -414,10 +417,17 @@ func hasName(conn *dbus.Conn, name string, activatable *map[string]bool) bool {
 	if err := conn.BusObject().CallWithContext(ctx, busIface+".NameHasOwner", 0, name).Store(&owned); err == nil && owned {
 		return true
 	}
+	names, err := activatableNames(ctx, conn, activatable)
+	return err == nil && names[name]
+}
+
+// activatableNames returns the services that the bus can start, read once in
+// *activatable (an error is not kept: the next call reads them again).
+func activatableNames(ctx context.Context, conn *dbus.Conn, activatable *map[string]bool) (map[string]bool, error) {
 	if *activatable == nil {
 		var names []string
 		if err := conn.BusObject().CallWithContext(ctx, busIface+".ListActivatableNames", 0).Store(&names); err != nil {
-			return false // not cached: retried next time
+			return nil, err
 		}
 		m := map[string]bool{}
 		for _, n := range names {
@@ -425,7 +435,7 @@ func hasName(conn *dbus.Conn, name string, activatable *map[string]bool) bool {
 		}
 		*activatable = m
 	}
-	return (*activatable)[name]
+	return *activatable, nil
 }
 
 // portal returns the main connection and the version of the portal

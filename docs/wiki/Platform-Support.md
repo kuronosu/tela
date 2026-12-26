@@ -89,7 +89,7 @@ Wayland and X11 are the same here, except where a note says so.
 | [File dialogs](Windows-and-Desktop#dialogs) | Partly | Yes | Yes | Yes |
 | [Message boxes](Windows-and-Desktop#message-boxes) | Yes | Yes | Yes | Yes |
 | [Notifications](Windows-and-Desktop#notifications) | Yes | Yes | Partly | Partly |
-| [A notification clicked after the app exited](Windows-and-Desktop#notifications) | No | Yes | Yes | No |
+| [A notification clicked after the app exited](Windows-and-Desktop#a-click-after-the-app-ended) | Partly | Yes | Yes | No |
 | [Tray icon](Windows-and-Desktop#the-tray) | Partly | Yes | Yes | No |
 | [Native menus](Desktop-Integration#native-menus) | No | Yes | Yes | No |
 | [Global shortcuts](Desktop-Integration#global-shortcuts) | Partly | Yes | Yes | No |
@@ -114,7 +114,9 @@ Wayland and X11 are the same here, except where a note says so.
   GNOME Keyring or KWallet; location needs GeoClue; shortcuts on Wayland are
   bound by the portal, which asks the user, and Hyprland assigns no keys; the
   number on the icon shows in KDE's task bar and in some docks. The tasks, and
-  shortcuts on Wayland, need the desktop entry that `desktop.RegisterApp` writes.
+  shortcuts on Wayland, need the desktop entry that `desktop.RegisterApp` writes. A
+  notification outlives the app only when the app is installed and gave it an `Open`
+  and no `OnClose`.
 - **macOS**: notifications, links, file types and starting at login need the app
   in a bundle, which `tela run` and `tela build` make. Location needs
   `Services.Location` in the app too.

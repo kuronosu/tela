@@ -317,7 +317,9 @@ func main() {
 
 `RegisterApp` writes only the app's own entry, per user
 (`~/.local/share/applications/<AppID>.desktop`), with no launcher in the menus
-(`NoDisplay=true`) and no file types. It looks first: it writes nothing when the
+(`NoDisplay=true`) and no file types, and beside it a D-Bus service file
+(`~/.local/share/dbus-1/services/<AppID>.service`), with which a click on a
+[notification](Windows-and-Desktop#a-click-after-the-app-ended) starts the app. It looks first: it writes nothing when the
 entry is up to date, or when a package already installed an entry of that ID,
 which it never takes over without `desktop.Replace()`. Scheme and file-type
 registration ([below](#links-and-file-types)) share the file; the entry stays while

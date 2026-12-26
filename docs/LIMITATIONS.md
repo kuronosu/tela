@@ -10,7 +10,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### Platform and desktop
 
-- **Notifications (ADR-400):** on Linux and in the browser a click after the process ended, or the page closed, is lost, and `Notification.Open` with it. Linux needs the notification portal and D-Bus activation (`DBusActivatable` and a service file in every package), and then the desktop does not tell that a notification closed; the browser, a service worker. On Windows a click while the app starts, before `Run`, only raises the window.
+- **Notifications (ADR-400, ADR-432):** in the browser a click after the page closed is lost, and `Notification.Open` with it. On Linux too for one with an `OnClose`, or with an xdg-desktop-portal before 1.19. On Windows a click while the app starts, before `Run`, only raises the window.
 - **File watcher on Windows:** on FAT, which keeps no change time, the poller and `tela mcp` miss a write that keeps the size and puts back the modification time.
 - **Browser services (ADR-370, ADR-375):** Linux has no `Share`. macOS answers a silent share service only at the next `Share`.
 - **Camera (ADR-409, ADR-411, ADR-413):** Windows refuses one that gives only H.264 or RGB. It does not know which side a camera looks at, nor does V4L2. A camera that is unplugged and comes back waits for `Open`.
@@ -178,6 +178,7 @@ On Hyprland, a headless sway, GNOME or KDE.
 - [ ] Orca on `login`: lines, labels, errors, announcements and the rectangle after a scroll (ADR-376, ADR-417)
 - [ ] The primary selection (ADR-406): selected text pasted with a middle click, to and from another app, on Wayland and X11
 - [ ] DevTools: `tela dev --devtools ./examples/hello` on Wayland and X11 (its window beside the app, picking and highlighting, the profiler, resizes down to 760x440), and `tela mcp --attach` on the same session
+- [ ] `Notification.Open` of an installed app on GNOME and KDE (ADR-432): a click after it quit starts it, focused
 - [ ] Printing: `TestLivePrint` (`internal/platform/internal/freedesktop`) with a print portal (GTK, GNOME or KDE), to a file
 - [ ] Drag and drop, and clipboard data (images, files, rich text), with real apps on Wayland and X11: only a drop from Nautilus into a Wayland window has been tried; text dropped into a field; text drags within a window, between windows and apps (move, and Ctrl to copy)
 - [ ] The drag autoscroll and the drag image; static text selection with real presses (double and triple click, Ctrl+C into another app)

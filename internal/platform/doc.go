@@ -726,7 +726,9 @@
 // "x11:<hex XID>" on X11 and "wayland:<handle>" on Wayland, where the
 // compositor has xdg-foreign-v2; no message box
 // (ErrUnsupported); org.freedesktop.Notifications (the image-data hint
-// for icons; ActionInvoked with "default" is NotificationActivated);
+// for icons; ActionInvoked with "default" is NotificationActivated), or
+// org.freedesktop.portal.Notification for one with a link of an app that D-Bus
+// can start (ADR-432);
 // StatusNotifierItem registered with org.kde.StatusNotifierWatcher and a
 // com.canonical.dbusmenu menu (ErrUnsupported without a watcher). Win32
 // uses ShellExecuteW, the common item dialogs over COM (IFileOpenDialog,
@@ -881,9 +883,9 @@
 // and [NotificationAction].Open): a click on a notification whose process is
 // gone arrives as a [LaunchEvent] with the source [LaunchNotification]
 // (Win32's toasts through the COM activator, macOS through the notification's
-// userInfo), after [CheckNotificationLink] on what came back. The other
-// backends' notifications do not outlive the process. Remote protocol 26
-// carries it.
+// userInfo, Linux through the notification portal since ADR-432), after
+// [CheckNotificationLink] on what came back. A browser's notifications do not
+// outlive the page. Remote protocol 26 carries it.
 //
 // Contract v26 (ADR-403) adds [SystemSettings].AccessKeyCues, whether access keys
 // are always underlined. Remote protocol 27 carries it.
@@ -907,6 +909,10 @@
 // ([AccessNode].Scroller, and its Origin), so that a scroll sends the container
 // alone. [AccessTree.Bounds] and [AccessTree.Layout] have them in the window.
 // Remote protocol 33 carries it.
+//
+// Contract v32 (ADR-432) adds [Notification].WantClosed, whether the app waits for
+// NotificationClosed: on Linux the notifications that outlive the process never
+// report it. Remote protocol 34 carries it.
 //
 // # Drag and drop and the clipboard
 //

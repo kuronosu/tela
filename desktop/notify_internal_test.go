@@ -25,3 +25,16 @@ func TestNotificationEarlierRun(t *testing.T) {
 		t.Errorf("this run's click ran %q, %d shown", clicked, len(ns.shown))
 	}
 }
+
+// Linux keeps a notification with a link after the process, but one whose end
+// the app waits for (ADR-432).
+func TestNotificationWantsClosed(t *testing.T) {
+	n := Notification{Title: "x", Open: "notes:x"}
+	if pn := platformNotification(n); pn.WantClosed || pn.Open != n.Open {
+		t.Errorf("without OnClose: %+v", pn)
+	}
+	n.OnClose = func() {}
+	if pn := platformNotification(n); !pn.WantClosed {
+		t.Error("OnClose does not ask for the event")
+	}
+}

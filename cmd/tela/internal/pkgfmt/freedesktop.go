@@ -13,6 +13,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/cmd/tela/internal/appicon"
+	"github.com/kuronosu/tela/internal/platform/assoc"
 )
 
 // The freedesktop.org metadata of an app, shared by the Linux formats:
@@ -81,6 +82,16 @@ func DesktopEntry(app App, exec string) []byte {
 	}
 	return []byte(b.String())
 }
+
+// servicePath and DBusService are the D-Bus service file of the app, under a
+// share folder: the bus starts the installed program for a click on a
+// notification that outlived it (ADR-432). An AppImage has no fixed path to
+// start: desktop.RegisterApp writes its file.
+func servicePath(app App) string { return "dbus-1/services/" + app.ID + ".service" }
+
+// DBusService returns the service file that runs program (an absolute path);
+// nil for an app ID that is no D-Bus name ("notes", without a period).
+func DBusService(app App, program string) []byte { return assoc.DBusService(app.ID, program) }
 
 func xmlText(s string) string {
 	var b bytes.Buffer

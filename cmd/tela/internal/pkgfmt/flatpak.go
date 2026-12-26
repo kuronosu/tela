@@ -19,7 +19,8 @@ import (
 //
 //	<ID>.json          the manifest
 //	files/<package>    the program
-//	files/...          the desktop entry, metainfo, MIME package, icons
+//	files/...          the desktop entry, D-Bus service, metainfo, MIME
+//	                   package, icons
 //
 // and, when flatpak-builder and flatpak are installed and the target is
 // this machine's architecture, the bundle
@@ -82,7 +83,8 @@ func CheckFlatpakID(id string) error {
 // org.freedesktop.Notifications bus name, Secrets org.freedesktop.secrets,
 // Files --filesystem=home, Microphone --socket=pulseaudio, Bluetooth
 // --allow=bluetooth. The rest needs no permission (the location and global
-// shortcuts go through portals, which ask the user; dialogs, settings, the
+// shortcuts go through portals, which ask the user; dialogs, settings,
+// notifications with a link, which the portal shows (ADR-432), the
 // trash and opening URLs too; accessibility goes through the bus flatpak
 // proxies by itself), or has no flatpak mapping (contacts, calendars, photos),
 // or one that is for the developer to give, as it opens every device (the
@@ -161,6 +163,9 @@ func (f flatpakFormat) Write(job Job) ([]Output, error) {
 		{app.Package, "/app/bin/" + app.Package, 0o755, prog},
 		{app.ID + ".desktop", "/app/share/applications/" + app.ID + ".desktop", 0o644, DesktopEntry(app, app.Package)},
 		{app.ID + ".metainfo.xml", "/app/share/metainfo/" + app.ID + ".metainfo.xml", 0o644, Metainfo(app, job.Time)},
+	}
+	if s := DBusService(app, "/app/bin/"+app.Package); s != nil {
+		list = append(list, inst{app.ID + ".service", "/app/share/" + servicePath(app), 0o644, s})
 	}
 	if m := MIMEPackage(app); m != nil {
 		list = append(list, inst{app.ID + ".xml", "/app/share/mime/packages/" + app.ID + ".xml", 0o644, m})

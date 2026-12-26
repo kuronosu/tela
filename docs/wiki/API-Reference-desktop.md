@@ -731,7 +731,7 @@ _ = makeDefault
 func RegisterApp(opts ...RegisterOption) (changed bool, err error)
 ```
 
-RegisterApp makes the desktop know the app, without any URL scheme or file type. On Linux it writes the app's own desktop entry, \~/.local/share/applications/\<AppID\>.desktop, per user, with NoDisplay=true (no launcher in the menus) and no file types: the Linux global shortcuts portal refuses an app without one ([`GlobalShortcut`](#type-globalshortcut)). Scheme and file-type registration ([`Register`](#func-register)) share that file. It looks first and writes nothing when the entry is up to date or another program's entry of the ID exists (a package's: never taken over without [`Replace`](#func-replace)). On Windows, which needs no entry, it writes nothing. On macOS the app bundle is the registration: RegisterApp registers it with Launch Services when Launch Services does not know it yet, and UnregisterApp writes nothing.
+RegisterApp makes the desktop know the app, without any URL scheme or file type. On Linux it writes the app's own desktop entry, \~/.local/share/applications/\<AppID\>.desktop, per user, with NoDisplay=true (no launcher in the menus) and no file types: the Linux global shortcuts portal refuses an app without one ([`GlobalShortcut`](#type-globalshortcut)). Beside it goes a D-Bus service file, \~/.local/share/dbus-1/services/\<AppID\>.service, with which a click on a notification starts the app ([`Notification`](#type-notification).Open). Scheme and file-type registration ([`Register`](#func-register)) share that file. It looks first and writes nothing when the entry is up to date or another program's entry of the ID exists (a package's: never taken over without [`Replace`](#func-replace)). On Windows, which needs no entry, it writes nothing. On macOS the app bundle is the registration: RegisterApp registers it with Launch Services when Launch Services does not know it yet, and UnregisterApp writes nothing.
 
 ```go
 func main() {
@@ -743,7 +743,7 @@ func main() {
 }
 ```
 
-Call it from the installed program, at start: the entry runs os.Executable ([`ForApp`](#func-forapp) gives another path, as an installer does). Under tela dev it returns ErrDevExecutable without Exec; under go run the program is a temporary build, so skip it there (on macOS it is not in a bundle either: ErrUnsupported, use `tela run`). It does file I/O and is safe from any goroutine; without a running app it uses the OS directly, and while an app runs (telatest included) its backend, which tests inspect with telatest's App.RegisteredApps.
+Call it from the installed program, at start: the entry runs os.Executable, or the AppImage it is in ([`ForApp`](#func-forapp) gives another path, as an installer does). Under tela dev it returns ErrDevExecutable without Exec; under go run the program is a temporary build, so skip it there (on macOS it is not in a bundle either: ErrUnsupported, use `tela run`). It does file I/O and is safe from any goroutine; without a running app it uses the OS directly, and while an app runs (telatest included) its backend, which tests inspect with telatest's App.RegisteredApps.
 
 ### func SaveFile
 
@@ -1717,7 +1717,8 @@ type HandlerApp struct {
     // last part of the ID, capitalized ("com.example.notes" is "Notes").
     Name string
     // Exec is the absolute path of the program to run, with Args and then
-    // the link or the files. Default: os.Executable. Under tela dev the
+    // the link or the files. Default: os.Executable, or the file of the
+    // AppImage it is in. Under tela dev the
     // executable is a temporary dev build, so Register and MakeDefault
     // there need Exec given (ErrDevExecutable otherwise); under go run it
     // is a temporary build too: register from the installed program, or
@@ -1794,7 +1795,7 @@ type Launch struct {
     // click started it. On macOS Launch Services hands
     // them just after the start, and on Linux D-Bus does, with the
     // org.freedesktop.Application Open call that it activated the app
-    // for. On Windows and Linux a file or link the app was started
+    // for, or the click on a notification. On Windows and Linux a file or link the app was started
     // with is normally on its command line, so in the LaunchStart launch.
     // A LaunchForwarded launch, another process's start, never is. An app
     // that restores its last session at start can skip it when such a
@@ -2205,7 +2206,9 @@ type Notification struct {
     Open string
     // OnClose runs when the notification goes away without OnClick or an
     // action: the user dismissed it, or it expired, as far as the OS
-    // reports it (not after [ShownNotification].Close).
+    // reports it (not after [ShownNotification].Close). On Linux a
+    // notification with an OnClose ends with the process, and its Open too:
+    // the desktops do not report the end of one that stays.
     OnClose func()
 }
 ```
@@ -2565,7 +2568,9 @@ desktop.UseLaunch(func(l desktop.Launch) {
 
 Open is a URL with a scheme (not file:) of at most 512 bytes without control characters; Notify returns an error for another. The scheme needs no registration. The link comes back from outside the process, where another program can send one too: check what it names, as with every link, and never do because of it what cannot be undone.
 
-On Windows (10 1809 and later) the toasts stay in the Action Center, and on macOS in Notification Center: a click starts the app when it is not running (Launch.AtStart is set then). The process Windows starts so gets "-ToastActivated" from COM, which may add "-Embedding", and Tela removes both from os.Args before main runs, so an app that parses its flags never sees them. On Linux and on the web a click reaches only the process, or the page, that showed the notification: Open arrives there while it runs, and a later click does nothing.
+On Windows (10 1809 and later) the toasts stay in the Action Center, and on macOS in Notification Center: a click starts the app when it is not running (Launch.AtStart is set then). The process Windows starts so gets "-ToastActivated" from COM, which may add "-Embedding", and Tela removes both from os.Args before main runs, so an app that parses its flags never sees them.
+
+On Linux the desktop keeps a notification with a link after the process ended, and a click starts the app, when the app is installed: by a package of tela package (deb, flatpak), or by [`RegisterApp`](#func-registerapp), as an AppImage does. It needs an app ID with a period ("com.example.notes"), xdg-desktop-portal 1.19 or a sandbox, and no OnClose. Another notification reaches only the process that showed it, as does every one on the web, whose clicks end with the page: Open arrives there while it runs, and a later click does nothing.
 
 **Example**
 

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
@@ -122,7 +123,8 @@ type HandlerApp struct {
 	// last part of the ID, capitalized ("com.example.notes" is "Notes").
 	Name string
 	// Exec is the absolute path of the program to run, with Args and then
-	// the link or the files. Default: os.Executable. Under tela dev the
+	// the link or the files. Default: os.Executable, or the file of the
+	// AppImage it is in. Under tela dev the
 	// executable is a temporary dev build, so Register and MakeDefault
 	// there need Exec given (ErrDevExecutable otherwise); under go run it
 	// is a temporary build too: register from the installed program, or
@@ -333,6 +335,24 @@ func regPrepare(what string, a Association, opts []RegisterOption, needExec bool
 	return appPrepare(what+"("+a.String()+")", what, opts, needExec)
 }
 
+// installedExecutable is os.Executable, or the AppImage that it runs from,
+// whose extracted folder goes with the next version. A program that an AppImage
+// started has its $APPIMAGE too, and is outside its $APPDIR.
+func installedExecutable() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	if img, dir := os.Getenv("APPIMAGE"), os.Getenv("APPDIR"); filepath.IsAbs(img) && dir != "" {
+		dir, err1 := filepath.EvalSymlinks(dir)
+		real, err2 := filepath.EvalSymlinks(exe)
+		if err1 == nil && err2 == nil && strings.HasPrefix(real, dir+string(filepath.Separator)) {
+			return img, nil
+		}
+	}
+	return exe, nil
+}
+
 // appPrepare applies the options and fills the handler's defaults (Exec
 // only when needExec); call names the call in errors.
 func appPrepare(call, what string, opts []RegisterOption, needExec bool) (regConfig, platform.HandlerApp, error) {
@@ -356,7 +376,7 @@ func appPrepare(call, what string, opts []RegisterOption, needExec bool) (regCon
 			// registering it would leave links pointing at a deleted file.
 			return c, app, fmt.Errorf("desktop: %s: %w", call, ErrDevExecutable)
 		}
-		exe, err := os.Executable()
+		exe, err := installedExecutable()
 		if err != nil {
 			return c, app, fmt.Errorf("desktop: %s: the program's path: %w (give it with desktop.ForApp)", call, err)
 		}
@@ -384,7 +404,9 @@ type AppRegistration struct {
 // file type. On Linux it writes the app's own desktop entry,
 // ~/.local/share/applications/<AppID>.desktop, per user, with
 // NoDisplay=true (no launcher in the menus) and no file types: the Linux
-// global shortcuts portal refuses an app without one ([GlobalShortcut]).
+// global shortcuts portal refuses an app without one ([GlobalShortcut]). Beside
+// it goes a D-Bus service file, ~/.local/share/dbus-1/services/<AppID>.service,
+// with which a click on a notification starts the app ([Notification].Open).
 // Scheme and file-type registration ([Register]) share that file. It looks
 // first and writes nothing when the entry is up to date or another
 // program's entry of the ID exists (a package's: never taken over
@@ -402,7 +424,8 @@ type AppRegistration struct {
 //	}
 //
 // Call it from the installed program, at start: the entry runs
-// os.Executable ([ForApp] gives another path, as an installer does).
+// os.Executable, or the AppImage it is in ([ForApp] gives another path, as an
+// installer does).
 // Under tela dev it returns ErrDevExecutable without Exec; under go run
 // the program is a temporary build, so skip it there (on macOS it is not
 // in a bundle either: ErrUnsupported, use `tela run`). It does file I/O

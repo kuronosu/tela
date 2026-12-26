@@ -18,30 +18,49 @@ const notificationIconSide = 128
 
 // note is a notification of this process. server is 0 until the Notify
 // reply gives the server's ID; closing records a CloseNotification made
-// before that.
+// before that. The portal's (notifyportal.go) have none: actions are the IDs
+// of its buttons.
 type note struct {
 	server  uint32
 	closing bool
+	portal  bool
+	actions []string
 }
 
-// Notify sends the notification to org.freedesktop.Notifications. The ID
+// Notify sends the notification to org.freedesktop.Notifications, or to the
+// portal when it is to outlive the process (notifyportal.go). The ID
 // is allocated here, so the call does not wait for the server; the server's
 // ID arrives with the reply and maps its signals to ours.
 func (d *Desktop) Notify(n platform.Notification) (platform.NotificationID, error) {
 	platform.CheckNotification(n)
-	conn, err := d.bus()
-	if err != nil {
+	if outlives(n) {
+		if conn := d.notePortal(); conn != nil {
+			return d.notifyPortal(conn, n), nil
+		}
+	}
+	id := d.lastNote + 1
+	if err := d.notifyServer(id, n); err != nil {
 		return 0, err
 	}
+	d.lastNote = id
+	return id, nil
+}
+
+// notifyServer sends n to org.freedesktop.Notifications under id. UI thread.
+func (d *Desktop) notifyServer(id platform.NotificationID, n platform.Notification) error {
+	conn, err := d.bus()
+	if err != nil {
+		return err
+	}
 	if !d.has(conn, notificationsName) {
-		return 0, unsupported("no notification server (%s) on the session bus", notificationsName)
+		return unsupported("no notification server (%s) on the session bus", notificationsName)
 	}
 	if !d.notifyMatched {
 		if err := addMatch(conn,
 			dbus.WithMatchSender(notificationsName),
 			dbus.WithMatchObjectPath(notificationsPath),
 			dbus.WithMatchInterface(notificationsIface)); err != nil {
-			return 0, unsupported("cannot subscribe to the notification server's signals (%v)", err)
+			return unsupported("cannot subscribe to the notification server's signals (%v)", err)
 		}
 		d.notifyMatched = true
 	}
@@ -67,8 +86,6 @@ func (d *Desktop) Notify(n platform.Notification) (platform.NotificationID, erro
 		body = escapeMarkup(body)
 	}
 
-	d.lastNote++
-	id := d.lastNote
 	d.mu.Lock()
 	d.notes[id] = &note{}
 	d.mu.Unlock()
@@ -76,7 +93,7 @@ func (d *Desktop) Notify(n platform.Notification) (platform.NotificationID, erro
 	conn.Object(notificationsName, notificationsPath).Go(notificationsIface+".Notify", 0, ch,
 		d.appID(), uint32(0), "", n.Title, body, actions, hints, int32(-1))
 	go d.awaitNotify(conn, id, ch)
-	return id, nil
+	return nil
 }
 
 // notificationCaps reads the server's capabilities once per connection.
@@ -146,6 +163,14 @@ func (d *Desktop) CloseNotification(id platform.NotificationID) error {
 	nt := d.notes[id]
 	if nt == nil {
 		d.mu.Unlock()
+		return nil
+	}
+	if nt.portal {
+		delete(d.notes, id)
+		d.mu.Unlock()
+		if conn := d.portalNotes.conn; conn != nil {
+			conn.Object(portalName, portalPath).Go(ifaceNotification+".RemoveNotification", dbus.FlagNoReplyExpected, nil, portalNoteID(id))
+		}
 		return nil
 	}
 	if nt.server == 0 {

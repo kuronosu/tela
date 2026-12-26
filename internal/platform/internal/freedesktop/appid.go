@@ -2,7 +2,10 @@
 
 package freedesktop
 
-import "github.com/kuronosu/tela/internal/platform"
+import (
+	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/assoc"
+)
 
 // The app ID (ADR-217). The backends create the Desktop with the
 // executable's name (platform.DefaultAppID); the layers above call
@@ -19,14 +22,18 @@ func (d *Desktop) SetStrings(s platform.Strings) { d.strings = s }
 // SetAppID sets the app ID of the services: the portal registration of
 // the global shortcuts (a changed ID binds the registered shortcuts again
 // under it, on a new connection), the notifications' app name and
-// desktop-entry hint, and the Id and Title of trays added later. UI
-// thread.
+// desktop-entry hint, and the Id and Title of trays added later. An app that
+// D-Bus can start takes its bus name here: the click on a notification that
+// started it waits for that, and a later one comes to it. UI thread.
 func (d *Desktop) SetAppID(id string) {
 	platform.CheckAppID("SetAppID", id)
 	d.idMu.Lock()
 	changed := d.id != id
 	d.id = id
 	d.idMu.Unlock()
+	if !d.isClosed() && assoc.DBusServiceInstalled(surfaceDirs(), id) {
+		d.answersClicks(id)
+	}
 	if !changed {
 		return
 	}

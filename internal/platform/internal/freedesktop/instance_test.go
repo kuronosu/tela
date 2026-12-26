@@ -13,6 +13,7 @@ import (
 	"github.com/godbus/dbus/v5/introspect"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/assoc"
 )
 
 func TestInstanceBusName(t *testing.T) {
@@ -25,7 +26,7 @@ func TestInstanceBusName(t *testing.T) {
 	for _, id := range []string{"notes", "Notes", "a+b", "a_b", "1.example.App", "com..x", "com.example.", ".com.example",
 		"com.example.Ñandú", "x-y", strings.Repeat("abcdefgh.", 40) + "z"} {
 		name := instanceBusName(id)
-		if !validBusName(name) {
+		if !assoc.ValidBusName(name) {
 			t.Errorf("instanceBusName(%q) = %q, not a valid bus name", id, name)
 		}
 		if !strings.HasPrefix(name, "dev.telaui.Instance.h") {
@@ -49,8 +50,8 @@ func TestInstanceBusName(t *testing.T) {
 		t.Errorf("busNamePath = %q, want /org/tela_test/App", got)
 	}
 	for _, s := range []string{"", "a", "a..b", "1a.b", "a.1b", ":1.2", "a.b/c", "a.b c", strings.Repeat("a.", 128) + "b"} {
-		if validBusName(s) {
-			t.Errorf("validBusName(%q) = true", s)
+		if assoc.ValidBusName(s) {
+			t.Errorf("assoc.ValidBusName(%q) = true", s)
 		}
 	}
 }
