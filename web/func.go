@@ -55,6 +55,7 @@ type runner func(ctx context.Context, req []byte, l link) ([]byte, error)
 // link is the way to the caller while a runner runs; empty for a function that
 // only answers.
 type link struct {
+	files  []core.FormField         // of the form that calls, which the request does not have
 	send   func(event []byte) error // of a stream
 	socket *socket                  // the server's side of one
 	// open, of both, is called before the handler: the middleware let the
@@ -221,9 +222,12 @@ func runs[Req, Resp any](d *decl, h func(context.Context, Req) (Resp, error)) ru
 	if h == nil {
 		panic("web: " + d.name + ": Handle and Fake take the function that answers, a func(ctx context.Context, req Req) (Resp, error)")
 	}
-	return func(ctx context.Context, body []byte, _ link) ([]byte, error) {
+	return func(ctx context.Context, body []byte, l link) ([]byte, error) {
 		var req Req
 		if err := d.decodeRequest(body, &req); err != nil {
+			return nil, err
+		}
+		if err := d.putFiles(l.files, &req); err != nil {
 			return nil, err
 		}
 		resp, err := h(ctx, req)

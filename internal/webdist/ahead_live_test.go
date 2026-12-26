@@ -3,7 +3,9 @@ package webdist
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -66,11 +68,12 @@ func TestLiveAheadChoices(t *testing.T) {
 	field := func(attrs string) string {
 		return `<label class="tela-pick"><input ` + attrs + `></label>`
 	}
-	files := Files(liveSite(t, "ahead", Site{Title: "Ahead", NoFiles: true, FirstFont: fonts[0].First(), Fonts: fonts, Screens: []Screen{{Path: "/", Title: "Ahead",
+	files := Files(liveSite(t, "ahead", Site{Title: "Ahead", FirstFont: fonts[0].First(), Fonts: fonts, Screens: []Screen{{Path: "/", Title: "Ahead",
 		Head: `<style id="tela-css">h1,input,select,button{display:block;box-sizing:border-box;width:320px;height:40px;margin:0}</style>`,
 		Body: `<h1>Write 🎈</h1><form method="post" novalidate><input type="hidden" name="_tela" value="add:0:0">` + field(`type="checkbox" name="terms"`) +
 			field(`type="checkbox" checked name="news" role="switch"`) + field(`type="radio" value="1" name="plan"`) + field(`type="radio" value="2" name="plan"`) +
 			`<span class="tela-pick"><select name="fruit" aria-label="Fruit"><option value="" selected disabled hidden></option><option value="fig">Fig</option><option value="kiwi">Kiwi</option></select></span>` +
+			`<span class="tela-pick"><input type="file" name="photo" aria-label="Photo"></span>` +
 			`<button type="submit">Send</button></form>`}}}))
 	run := make(chan struct{})
 	start := sync.OnceFunc(func() { close(run) })
@@ -90,10 +93,17 @@ func TestLiveAheadChoices(t *testing.T) {
 	p.Press(chromium.Tab, 0)
 	p.Type("k")
 	p.expect(`[...document.querySelectorAll("form :checked")].map(el => (el.name || "") + el.value)`, "termson,plan2,kiwi")
-	p.row(6)
+	photo := filepath.Join(t.TempDir(), "a b.png")
+	if err := os.WriteFile(photo, []byte("PNG"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var input struct{ Result struct{ ObjectID string } }
+	p.Call("Runtime.evaluate", map[string]any{"expression": `document.querySelector("[name=photo]")`}, &input)
+	p.Call("DOM.setFileInputFiles", map[string]any{"files": []string{photo}, "objectId": input.Result.ObjectID}, nil)
+	p.row(7)
 	start()
 	p.Wait(`!document.getElementById("tela-ahead")`, 20*time.Second)
-	p.expect("window.sent", "[{terms on} {plan 2} {fruit kiwi}]")
+	p.expect("window.sent", "terms on, plan 2, fruit kiwi, photo a b.png PNG")
 	if es := p.Errors(); len(es) > 0 {
 		t.Errorf("errors %q", es)
 	}

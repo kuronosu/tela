@@ -268,7 +268,7 @@ func TestFormRefused(t *testing.T) {
 		{"another site, an older browser", "/", good, []string{"Sec-Fetch-Site", "", "Origin", "https://evil.example"}, 403},
 		{"a hidden origin", "/", good, []string{"Sec-Fetch-Site", "", "Origin", "null"}, 403},
 		{"no origin", "/", good, []string{"Sec-Fetch-Site", "", "Origin", ""}, 403},
-		{"files", "/", good, []string{"Content-Type", "multipart/form-data; boundary=x"}, 405},
+		{"files that are none", "/", good, []string{"Content-Type", "multipart/form-data; boundary=x"}, 400},
 		{"text", "/", good, []string{"Content-Type", "text/plain"}, 405},
 		{"JSON", "/", "{}", []string{"Content-Type", "application/json"}, 405},
 		{"compressed", "/", good, []string{"Content-Encoding", "gzip"}, 405},

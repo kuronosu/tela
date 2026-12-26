@@ -128,6 +128,7 @@ type Style struct {
 	DropdownMenu   MenuStyle
 	Field          FieldStyle
 	FieldSet       FieldSetStyle
+	FileInput      FileInputStyle
 	Input          InputStyle
 	Label          LabelStyle
 	Markdown       MarkdownStyle

@@ -34,8 +34,8 @@ import (
 //	        Button(Disabled(join.IsPending), Text("Join")))
 //	}
 //
-// The request is a struct of strings, bools, numbers and pointers to numbers, or
-// [None], and it panics for another. A field goes where its h.Name says, which
+// The request is a struct of strings, bools, numbers, pointers to numbers and
+// files, or [None], and it panics for another. A field goes where its h.Name says, which
 // is the name in the JSON, in letters of any case. A text that is no number for a number ends
 // in an [Invalid] error with the name in Error.Fields, before the handler. An
 // empty one is 0, which is also what a browser sends by itself for a field of
@@ -51,7 +51,9 @@ import (
 //	kit.RadioGroup[string]{Name: "plan", DefaultValue: new("free"), Items: plans}, // Plan string `json:"plan"`
 //	kit.Select[int]{Name: "seats", Placeholder: "How many", Items: seats}, // Seats *int `json:"seats"`
 //
-// What is not checked or chosen is not sent, as in HTML: false, 0, "" or nil.
+// What is not checked or chosen is not sent, as in HTML: false, 0, "" or nil. A
+// kit.FileInput is a [File], which tells of its limits; after an error the visitor
+// chooses it again.
 //
 // In a running program it calls Mutate, and nothing while another call is
 // pending. When it worked, the fields with a DefaultValue, or without any value,
@@ -85,21 +87,25 @@ func SubmitTo[Req, Resp any](to MutationResult[Req, Resp]) tela.Prop {
 		panic("web: SubmitTo was given a zero MutationResult; use the one web.UseMutation returned")
 	}
 	d := m.d
-	form, err := wire.FormOf(d.req)
+	form, err := d.formOf()
 	if err != nil {
 		panic(fmt.Sprintf("web.SubmitTo(%s): %v; send another request with Mutate, in an OnSubmit", d.name, err))
 	}
 	return core.SubmitTo(&core.FormAction{
 		Key:   formKey(d.name, m.at),
 		Takes: form.Has,
+		Files: form.Files(),
 		Submit: func(fields []core.FormField, reset func()) {
 			if to.IsPending {
 				return
 			}
 			var req Req
-			body, err := formRequest(form, fields)
+			body, files, err := formRequest(form, fields)
 			if err == nil {
 				err = d.decodeRequest(body, &req)
+			}
+			if err == nil {
+				err = d.putFiles(files, &req)
 			}
 			if err != nil {
 				m.run++
@@ -118,23 +124,36 @@ func SubmitTo[Req, Resp any](to MutationResult[Req, Resp]) tela.Prop {
 	})
 }
 
-// formRequest returns the encoded request of a form.
-func formRequest(form *wire.Form, fields []core.FormField) ([]byte, error) {
+// formRequest returns the encoded request of a form, and its files, one for a
+// name, for putFiles.
+func formRequest(form *wire.Form, fields []core.FormField) (request []byte, files []core.FormField, _ error) {
 	body, wrong := form.Encode(func(yield func(name, text string) bool) {
 		for _, f := range fields {
-			if !yield(f.Name, f.Value) {
+			if f.File == nil && !yield(f.Name, f.Value) {
 				return
 			}
 		}
 	})
+	for _, f := range fields {
+		switch {
+		case f.File == nil || !form.Has(f.Name):
+		case !form.IsFile(f.Name):
+			if wrong == nil {
+				wrong = map[string]string{}
+			}
+			wrong[f.Name] = "takes no file"
+		case !slices.ContainsFunc(files, func(is core.FormField) bool { return strings.EqualFold(is.Name, f.Name) }):
+			files = append(files, f)
+		}
+	}
 	if wrong != nil {
 		var all []string
 		for _, name := range slices.Sorted(maps.Keys(wrong)) {
 			all = append(all, name+" "+wrong[name])
 		}
-		return nil, &Error{Code: Invalid, Message: strings.Join(all, ", "), Fields: wrong}
+		return nil, nil, &Error{Code: Invalid, Message: strings.Join(all, ", "), Fields: wrong}
 	}
-	return body, nil
+	return body, files, nil
 }
 
 // formKey names a form in a page: the function, and where in the tree the
@@ -151,6 +170,7 @@ type sentForm struct {
 	err   error
 	// taken says that a UseMutation has it.
 	taken bool
+	temp  []string // the files on the disk
 }
 
 type sentKey struct{}

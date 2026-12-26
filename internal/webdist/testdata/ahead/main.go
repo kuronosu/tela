@@ -4,6 +4,8 @@ package main
 
 import (
 	"fmt"
+	"io"
+	"strings"
 	"syscall/js"
 
 	"github.com/kuronosu/tela"
@@ -42,13 +44,33 @@ func long() tela.Node {
 
 // choices says what its form sends when it is asked to.
 func choices() tela.Node {
-	send := &core.FormAction{Submit: func(fields []core.FormField, _ func()) { js.Global().Set("sent", fmt.Sprint(fields)) }}
+	send := &core.FormAction{Submit: func(fields []core.FormField, _ func()) {
+		go func() { // it reads a file
+			var all []string
+			for _, f := range fields {
+				if f.File != nil {
+					r, err := f.File.Open()
+					if err == nil {
+						var b []byte
+						b, err = io.ReadAll(r)
+						f.Value = f.File.Name + " " + string(b)
+					}
+					if err != nil {
+						f.Value = err.Error()
+					}
+				}
+				all = append(all, f.Name+" "+f.Value)
+			}
+			js.Global().Set("sent", strings.Join(all, ", "))
+		}()
+	}}
 	return Form(core.SubmitTo(send), Class("flex flex-col bg-white"),
 		H1(Class("h-10 text-3xl"), Text("Write 🎈")),
 		kit.Checkbox{Name: "terms", Class: "size-10"},
 		kit.Switch{Name: "news", DefaultChecked: true, Class: "h-10"},
 		kit.RadioGroup[int]{Name: "plan", AriaLabel: "Plan", ItemClass: "size-10", Class: "gap-0", Items: []kit.RadioItem[int]{{Value: 1, Label: "Free"}, {Value: 2, Label: "Pro"}}},
 		kit.Select[string]{Name: "fruit", AriaLabel: "Fruit", Class: "h-10", Items: []kit.SelectItem[string]{{Value: "fig", Label: "Fig"}, {Value: "kiwi", Label: "Kiwi"}}},
+		kit.FileInput{Name: "photo", AriaLabel: "Photo", Class: "h-10"},
 		Button(Class("h-10 border"), Text("Send")))
 }
 

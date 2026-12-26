@@ -79,10 +79,11 @@ type desc struct {
 	// buttonDefault is the type a Button has when it was not given one
 	// (DefaultButtonType): "" is HTML's "submit".
 	buttonDefault string
-	// choice is what a form has of an element that is no text field, and mark
-	// the ChoiceMark prop (choice.go).
+	// choice is what a form has of an element that is no text field, mark the
+	// ChoiceMark prop and option the OptionIcon one (choice.go).
 	choice *Choice
 	mark   Mark
+	option int
 	// exit are the Exit classes (presence.go).
 	exit string
 	// portal marks a Portal node (portal.go).

@@ -10,12 +10,12 @@ import (
 	"github.com/kuronosu/tela/internal/style"
 )
 
-// The checkboxes, radios and selects of a form that the browser sends by itself
-// (ADR-425). In Tela each is a button to which package aria gives the behavior;
-// here a field of HTML has it. The element keeps its classes and what is in it, and
-// the field lies over it, first in it and unseen; checked: and focus-visible: are
-// then those of the field (conditionCSS). A select is seen: it shows its own text,
-// in the place of the one in the element.
+// The checkboxes, radios, selects and files of a form that the browser sends by
+// itself (ADR-425, ADR-438). In Tela each is a button to which package aria gives
+// the behavior; here a field of HTML has it. The element keeps its classes and what
+// is in it, and the field lies over it, first in it and unseen; checked: and
+// focus-visible: are then those of the field (conditionCSS). A select and a file are
+// seen: they show their own text, in the place of the one in the element.
 
 // isPick reports whether n is written with such a field.
 func isPick(n *core.MarkupNode, p *place) bool {
@@ -40,7 +40,7 @@ func (e *emitter) pickTag(n *core.MarkupNode, p *place, r *rule, classes []strin
 	} else {
 		classes = append(classes, "tela-block")
 	}
-	if p.inLabel || n.Choice.Kind == core.ChoiceSelect {
+	if p.inLabel || n.Choice.Kind >= core.ChoiceSelect {
 		return "span", classes
 	}
 	return "label", classes
@@ -66,9 +66,9 @@ func (e *emitter) pickNeeds(n *core.MarkupNode, p *place, pick bool) {
 	}
 }
 
-// pick writes the field of n, which is r in form.
-func (e *emitter) pick(n *core.MarkupNode, r *rule, form *sentTo) {
-	c := n.Choice
+// pick writes the field of n, whose rule is r, in the place p of what is in n.
+func (e *emitter) pick(n *core.MarkupNode, r *rule, p place) {
+	c, form := n.Choice, p.form
 	if !form.Takes(c.Name) {
 		e.warn(n, "the request of the form has no field %q", c.Name)
 	}
@@ -80,10 +80,38 @@ func (e *emitter) pick(n *core.MarkupNode, r *rule, form *sentTo) {
 			was, sent = form.was[i].Value, true
 		}
 	}
-	if c.Kind == core.ChoiceSelect {
+	switch c.Kind {
+	case core.ChoiceSelect:
 		e.html.WriteString("<select")
+		icons := map[int]*core.MarkupNode{}
+		for _, k := range n.Children {
+			if k.Option > 0 {
+				icons[k.Option-1] = k
+			}
+		}
+		if len(icons) > 0 {
+			e.rich = true
+			e.attr("class", "tela-rich")
+		}
 		e.pickAttrs(n)
-		e.options(c, was, sent)
+		if len(icons) > 0 {
+			// What a browser with appearance: base-select shows closed; the others
+			// leave out all in a select but the options, and in those but the text.
+			e.html.WriteString("<button><selectedcontent></selectedcontent></button>")
+		}
+		p.inOption = true
+		e.options(c, was, sent, func(i int) {
+			if k := icons[i]; k != nil {
+				e.element(k, p)
+			}
+		})
+		return
+	case core.ChoiceFile:
+		e.html.WriteString(`<input type="file"`)
+		if c.Accept != "" {
+			e.attr("accept", c.Accept)
+		}
+		e.pickAttrs(n)
 		return
 	}
 	on := c.On
@@ -164,8 +192,8 @@ func within(n, to *core.MarkupNode) bool {
 }
 
 // options writes the options of a select and its end. The one with the value was
-// is on, if it was sent.
-func (e *emitter) options(c *core.MarkupChoice, was string, sent bool) {
+// is on, if it was sent. icon writes that of an option.
+func (e *emitter) options(c *core.MarkupChoice, was string, sent bool, icon func(i int)) {
 	all := c.Options()
 	on := slices.IndexFunc(all, func(o core.ChoiceOption) bool { return o.On })
 	if sent {
@@ -206,6 +234,7 @@ func (e *emitter) options(c *core.MarkupChoice, was string, sent bool) {
 			e.html.WriteString(" disabled")
 		}
 		e.html.WriteByte('>')
+		icon(i)
 		e.text(o.Label)
 		e.html.WriteString("</option>")
 	}
