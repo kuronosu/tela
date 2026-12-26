@@ -164,19 +164,20 @@ func TestBottomUp(t *testing.T) {
 // What the memory holds is less than a picture: no plane leaves it.
 func TestRGBA(t *testing.T) {
 	var pool Pool
-	for _, f := range []Format{RGBx, BGRx} {
+	for _, f := range []Format{RGBx, BGRx, BGR} {
 		for _, w := range []int{1, 2, 5, 8} {
 			for _, pad := range []int{0, 12} {
 				const h = 3
-				stride := 4*w + pad
+				n := f.pixel()
+				stride := n*w + pad
 				mem, want := make([]byte, stride*h), []byte(nil)
 				for i := range mem {
 					mem[i] = byte(7*i + 1)
 				}
 				for y := range h {
 					for x := range w {
-						s := mem[y*stride+4*x:]
-						if f == BGRx {
+						s := mem[y*stride+n*x:]
+						if f != RGBx {
 							want = append(want, s[2], s[1], s[0], 255)
 						} else {
 							want = append(want, s[0], s[1], s[2], 255)

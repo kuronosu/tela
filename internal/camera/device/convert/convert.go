@@ -30,7 +30,9 @@ const (
 	UYVY                // Cb Y Cr Y, 4:2:2; 2vuy in macOS
 	RGBx                // R G B and a byte of nothing: of Pool.RGBA, not of Frame
 	BGRx                // B G R and a byte of nothing, as RGBx
+	BGR                 // B G R, as RGBx; RGB24 in Windows
 	MJPEG               // a JPEG file for each picture
+	H264                // of a Mode only: the system decodes it
 )
 
 func (f Format) String() string {
@@ -47,10 +49,25 @@ func (f Format) String() string {
 		return "RGBx"
 	case BGRx:
 		return "BGRx"
+	case BGR:
+		return "BGR"
 	case MJPEG:
 		return "MJPEG"
+	case H264:
+		return "H264"
 	}
 	return "unknown"
+}
+
+// RGB tells whether the pictures are for Pool.RGBA, and not for Frame.
+func (f Format) RGB() bool { return f == RGBx || f == BGRx || f == BGR }
+
+// pixel is the bytes of a pixel in RGB.
+func (f Format) pixel() int {
+	if f == BGR {
+		return 3
+	}
+	return 4
 }
 
 // Picture is a picture in the memory of the system.
@@ -77,8 +94,8 @@ func (p *Picture) SetPlanes(mem []byte, stride int) {
 	p.Planes, p.Stride = [3][]byte{mem}, [3]int{stride}
 	if stride == 0 && (p.Format == YUYV || p.Format == UYVY) {
 		p.Stride[0] = 2 * ((p.Width + 1) &^ 1)
-	} else if stride == 0 && (p.Format == RGBx || p.Format == BGRx) {
-		p.Stride[0] = 4 * p.Width
+	} else if stride == 0 && p.Format.RGB() {
+		p.Stride[0] = p.Format.pixel() * p.Width
 	} else if stride == 0 {
 		p.Stride[0] = p.Width
 	}
@@ -207,25 +224,30 @@ func (pool *Pool) frame(p *Picture) (media.Frame, error) {
 	return m, nil
 }
 
-// RGBA returns p, which is RGBx or BGRx, as opaque pixels in memory of its own, which
+// RGBA returns p, which is in RGB, as opaque pixels in memory of its own, which
 // release gives back to the pool: nothing of p is read after it. A picture that is cut
 // is an error.
 func (pool *Pool) RGBA(p *Picture) (img *image.RGBA, release func(), err error) {
 	w, h, stride, top := p.Width, p.Height, p.Stride[0], 0
-	if w <= 0 || h <= 0 || p.Format != RGBx && p.Format != BGRx {
+	if w <= 0 || h <= 0 || !p.Format.RGB() {
 		return nil, nil, fmt.Errorf("a picture of %dx%d of the format %v", w, h, p.Format)
 	}
 	if stride < 0 {
 		stride = -stride
 		top = stride * (h - 1)
 	}
-	src := p.Planes[0]
-	if stride < 4*w || len(src) < stride*(h-1)+4*w {
+	src, n := p.Planes[0], p.Format.pixel()*w
+	if stride < n || len(src) < stride*(h-1)+n {
 		return nil, nil, errShort
 	}
 	b := pool.get(4 * w * h)
 	for r := range h {
-		opaque(b.mem[4*w*r:][:4*w], src[top+r*p.Stride[0]:][:4*w], p.Format == BGRx)
+		dst, row := b.mem[4*w*r:][:4*w], src[top+r*p.Stride[0]:][:n]
+		if p.Format == BGR {
+			expand(dst, row)
+		} else {
+			opaque(dst, row, p.Format == BGRx)
+		}
 	}
 	if p.Turn != (orient.Turn{}) {
 		upright := pool.get(4 * w * h)
@@ -235,6 +257,14 @@ func (pool *Pool) RGBA(p *Picture) (img *image.RGBA, release func(), err error) 
 		b, w, h = upright, tw, th
 	}
 	return &image.RGBA{Pix: b.mem, Stride: 4 * w, Rect: image.Rect(0, 0, w, h)}, b.release, nil
+}
+
+// expand copies a row of BGR.
+func expand(dst, src []byte) {
+	for len(src) >= 3 && len(dst) >= 4 {
+		dst[0], dst[1], dst[2], dst[3] = src[2], src[1], src[0], 0xff
+		dst, src = dst[4:], src[3:]
+	}
 }
 
 // opaque copies a row of pixels, and changes its blue for its red if swap is set.

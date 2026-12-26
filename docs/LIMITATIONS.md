@@ -13,7 +13,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Notifications (ADR-400):** on Linux and in the browser a click after the process ended, or the page closed, is lost, and `Notification.Open` with it. Linux needs the notification portal and D-Bus activation (`DBusActivatable` and a service file in every package), and then the desktop does not tell that a notification closed; the browser, a service worker. On Windows a click while the app starts, before `Run`, only raises the window.
 - **File watcher on Windows:** on FAT, which keeps no change time, the poller misses a write that keeps the size and puts back the modification time, and `tela mcp` one of a file over 256 KB.
 - **Browser services (ADR-370, ADR-375):** Linux has no `Share`. macOS answers a silent share service only at the next `Share`.
-- **Camera (ADR-409, ADR-411, ADR-413):** Windows refuses one that gives only H.264 or RGB. It does not know which side a camera looks at, nor does V4L2. A camera that is unplugged and comes back waits for `Open`.
+- **Camera (ADR-409, ADR-411, ADR-413):** Windows does not know which side a camera looks at, nor does V4L2. A camera that is unplugged and comes back waits for `Open`.
 - **Pointer lock (ADR-404):** on macOS and in some browsers the motion has the system's acceleration. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. `tela mcp` does not record the motion of a locked mouse.
 - **Touch (ADR-410):** on X11 a window that a finger drags by the app's own title bar does not snap, as in GTK. On the desktop a pen is a mouse. On Windows the touch keyboard may cover the field: the platform contract has nothing for what it covers.
 - **Gamepads (ADR-407):** on Linux one that does not follow the kernel's gamepad specification (some generic ones, a left Joy-Con alone) is missing or has its buttons elsewhere. On Windows only XInput's, four at most, DualShock 4, DualSense and Switch Pro (ADR-427). On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
@@ -140,7 +140,7 @@ This session gates v1.0's "macOS supported".
 
 The project's VM has no GPU, scale 1 and square corners. Checks marked (VM) need only a person at it. In PowerShell `TELA_LIVE=1 cmd` is `$env:TELA_LIVE=1; cmd`.
 
-- [ ] Camera (ADR-411), tried only through RDP: `TestLiveCamera` of `internal/camera/device/mf` with a local one; the light goes out; unplugged, held by another program, the privacy switches, and in an MSIX
+- [ ] Camera (ADR-411), tried only through RDP: `TestLiveCamera` of `internal/camera/device/mf` with a local one; the light goes out; unplugged, held by another program, the privacy switches, and in an MSIX; one that gives only RGB (which way up) or H.264 (how late)
 - [ ] Scales above 100%: the rectangles that UI Automation gets, two monitors of different DPI
 - [ ] Narrator on `login`, and NVDA and Narrator on incremental updates, lines, tables and the rectangle after a scroll (ADR-277, ADR-376, ADR-417)
 - [ ] Windows 11: rounded corners and Mica; a frameless window with a client-area backdrop may hide the snap layouts flyout

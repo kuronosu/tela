@@ -28,7 +28,8 @@ func Wish(w, h int, rate float64) Mode {
 // as near, the cheapest to convert: -1 of an empty list. The distance is that of a
 // browser (the fitness distance of getUserMedia): the size and the rate count the
 // same. So a USB 2 camera, which gives large pictures without compression 5 or 10
-// times a second, gives them as MJPEG for 30.
+// times a second, gives them as MJPEG for 30. H264 is for a camera that has nothing
+// else: its decoder keeps pictures back, and they are the worst.
 func Nearest(list []Mode, wish Mode) int {
 	off := func(a, b float64) float64 { return math.Abs(a-b) / max(a, b) }
 	offRate := func(m Mode) float64 {
@@ -41,6 +42,9 @@ func Nearest(list []Mode, wish Mode) int {
 		d := off(float64(m.Width), float64(wish.Width)) + off(float64(m.Height), float64(wish.Height))
 		if r := offRate(m); r > 0.1 { // 27 are as good as 30
 			d += r
+		}
+		if m.Format == H264 {
+			d += 10 // more than any distance
 		}
 		return math.Round(100 * d)
 	}
