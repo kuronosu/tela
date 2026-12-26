@@ -757,12 +757,14 @@ func TestDragWithoutActions(t *testing.T) {
 	for _, c := range []struct {
 		name          string
 		allowed, want platform.DropEffect
-		own           bool
+		own, atOnce   bool // cancelled comes with the drop
 	}{
-		{"another app, copy or move", platform.DropCopy | platform.DropMove, platform.DropCopy, false},
-		{"another app, move", platform.DropMove, platform.DropMove, false},
-		{"own window", platform.DropCopy | platform.DropMove, platform.DropMove, true},
-		{"own window refuses", platform.DropCopy | platform.DropMove, platform.DropNone, true},
+		{"another app, copy or move", platform.DropCopy | platform.DropMove, platform.DropCopy, false, false},
+		{"another app, move", platform.DropMove, platform.DropMove, false, false},
+		{"own window", platform.DropCopy | platform.DropMove, platform.DropMove, true, false},
+		{"own window, at once", platform.DropCopy | platform.DropMove, platform.DropMove, true, true},
+		{"own window refuses", platform.DropCopy | platform.DropMove, platform.DropNone, true, false},
+		{"own window refuses, at once", platform.DropCopy | platform.DropMove, platform.DropNone, true, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHarness(t, append(standardGlobals(1), fakeGlobal{iface: "wl_data_device_manager", version: 3}))
@@ -804,12 +806,16 @@ func TestDragWithoutActions(t *testing.T) {
 				msg, offer := h.fc.dragOfferMsg(dev, actCopy|actMove, offered...)
 				h.fc.sendRaw(cat(msg, event(dev, ddEnter, uint32(50), surface, 5.0, 5.0, offer)))
 				h.fc.until("wl_data_offer.set_actions")
-				h.fc.sendRaw(cat(event(dev, ddDrop), event(dev, ddLeave)))
+				drop := cat(event(dev, ddDrop), event(dev, ddLeave))
+				end = event(src, dsCancelled) // nobody received the data
+				if c.atOnce {
+					drop, end = cat(drop, end), nil
+				}
+				h.fc.sendRaw(drop)
 				reqs := h.fc.until("wl_data_offer.destroy")
 				if _, i := find(reqs, "wl_data_offer.finish"); (i >= 0) != (c.want != platform.DropNone) {
 					t.Errorf("requests %v after a drop with %v", names(reqs), c.want)
 				}
-				end = event(src, dsCancelled) // nobody received the data
 			}
 			h.fc.sendRaw(end)
 			for {

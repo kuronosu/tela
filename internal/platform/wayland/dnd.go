@@ -470,7 +470,12 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 	ds.src = b.newDataSource(opts.Data.Clone())
 	ds.src.wl.SetActions(dndActions(opts.Allowed)) // before start_drag (the protocol's rule)
 	ds.src.wl.SetActionHandler(func(e protocols.WlDataSourceActionEvent) { ds.action, ds.acted = e.DndAction, true })
-	ds.src.wl.SetCancelledHandler(func(protocols.WlDataSourceCancelledEvent) { b.endDrag(ds, platform.DropNone) })
+	ds.src.wl.SetCancelledHandler(func(protocols.WlDataSourceCancelledEvent) {
+		// Hyprland cancels with the drop a drag whose data nobody received, as
+		// one dropped on a window of ours, whose effect is not known until its
+		// handler returns (finishDrop, posted before this).
+		b.loop.Post(func() { b.endDrag(ds, platform.DropNone) })
+	})
 	ds.src.wl.SetDndFinishedHandler(func(protocols.WlDataSourceDndFinishedEvent) {
 		b.endDrag(ds, ds.agreedEffect())
 	})
