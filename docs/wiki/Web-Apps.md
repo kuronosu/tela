@@ -289,9 +289,12 @@ compresses, it does not know that rule: let the server do it.
 
 With catalogs of package `i18n`, a page that the server makes is in the
 visitor's language: the first of the request's `Accept-Language` that the app
-has, else its fallback. `i18n.UseT` and `UseLocale` follow it, and a kept page
+has, else its fallback. All of `i18n` follows it while a component is built,
+`i18n.T` and `FormatDate` as the hooks, and so do Tela's own labels. A kept page
 is kept for each language apart. `i18n.SetLocale` or an `i18n.Provider` wins.
-`i18n.T`, which is no hook, keeps the server's language.
+What runs outside a build has the server's language: the functions of
+`web.Query`, a goroutine, and a text made once, in a package variable or in
+`main`.
 
 A static site has no server to make pages, so a route with parameters lists
 the pages that `tela build -web` writes for it:

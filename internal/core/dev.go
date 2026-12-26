@@ -155,8 +155,14 @@ func (t *Tree) withBuildLock(f func()) {
 	buildMu.Lock()
 	defer func() {
 		buildG.Store(0)
+		if t.markup != nil {
+			pageLocale.Store(nil)
+		}
 		buildMu.Unlock()
 	}()
+	if t.markup != nil && t.markup.locale != "" {
+		pageLocale.Store(&t.markup.locale)
+	}
 	if t.dev != devAny.Load() || devMixed(t.dev) {
 		buildDev.Store(t.dev)
 		buildG.Store(goid())

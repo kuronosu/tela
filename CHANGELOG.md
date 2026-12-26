@@ -57,7 +57,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - `tela build -web -offline`: the web app opens with no network, and takes up a new build at the next load; `-offline=false` removes it (ADR-365). For an app with a server it keeps the program's page and the pages visited that are the same for everyone, those with a `MaxAge` (ADR-438).
 - Delta updates (ADR-434): `tela update manifest -patches 3` makes patches from the last three versions of an AppImage, a Windows zip and a macOS bundle, and `update` downloads one instead of the whole file, 1.5 MB instead of 27 for a commit of `examples/notes`. Versions of an app built with an older Tela download the whole file.
 - `tela package -web`: one zip of the site, or of the app's server.
-- Pages that a server makes are in the visitor's language (`Accept-Language`) when the app has it, and an app in a browser tries all the languages of the visitor (ADR-362).
+- Pages that a server makes are in the visitor's language (`Accept-Language`) when the app has it, with `i18n.T`, the `Format` functions and Tela's own labels as with the hooks (ADR-443), and an app in a browser tries all the languages of the visitor (ADR-362).
 - `router.Route.Prerender`: the parameters of the pages that `tela build -web` writes for a route such as `/posts/:slug`.
 - `web.TrustProxies`: the addresses of the proxies whose `X-Forwarded-Proto` the server believes.
 - `web.SubmitTo` makes an `h.Form` send its fields to a `web.Mutation`, also from a page without the program or with JavaScript off, with an anti-CSRF token in the form and in a cookie (ADR-420); `web.MutationResult.IsSuccess` (ADR-364).
