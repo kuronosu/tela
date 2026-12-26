@@ -178,6 +178,53 @@ func TestAbsoluteInAtomicInline(t *testing.T) {
 	likeMounted(t, 200, 200, step("relative", ""), step("relative", "absolute"))
 }
 
+// An absolute box in an atomic inline of a span that is positioned, or has a
+// filter, is placed in the span, as Chromium 159 places it: from the first of
+// its fragments to the last.
+func TestAbsoluteInAtomicInlineOfSpan(t *testing.T) {
+	const long = "bb and more words that go on several lines "
+	doc := func(para, class, text, atom, abs string) Node {
+		return div(Class("relative p-1"), p(Class(para), Text("aa "),
+			span(Class(class), Text(text), span(Class(atom), Text("x"), span(Key("a"), Class("absolute size-[6px] bg-blue-500 "+abs))), Text(" cc")), Text(" dd")))
+	}
+	for _, c := range []struct {
+		class, text, atom, abs string
+		x, y                   float32
+	}{
+		{"relative px-2", "bb ", "inline-block", "right-0 top-0", 91.38, 6},
+		{"relative px-2", "bb ", "inline-block", "left-[3px] bottom-0", 29.27, 20},
+		{"relative px-2", "bb ", "inline-flex", "left-1/2 top-1/2", 61.81, 16},
+		{"relative border-2 left-[5px] top-[3px]", "bb ", "inline-block", "right-0 top-0", 82.38, 9},
+		{"relative px-2", long, "inline-block", "right-0 top-0", 181.45, 6},
+		{"relative px-2", long, "inline-flex", "left-[3px] bottom-0", 29.27, 44},
+		{"blur-[2px]", "bb ", "inline-block", "right-0 top-0", 75.38, 6},
+		{"relative px-2", "bb ", "inline-block relative", "left-0 top-0", 58.14, 4},
+		{"opacity-50", "bb ", "inline-block", "right-0 top-0", 234, 0},
+	} {
+		tr := newTestTree(t, 240, 120, doc("", c.class, c.text, c.atom, c.abs), nil)
+		tr.Frame()
+		if r := keyed(tr, "a").box.u; !near(r.X0, c.x, 0.06) || !near(r.Y0, c.y, 0.06) || r.Width() != 6 {
+			t.Errorf("%q, %q, %q: the box is at %.2f, %.2f, want %.2f, %.2f", c.class, c.atom, c.abs, r.X0, r.Y0, c.x, c.y)
+		}
+	}
+	var parts []Node
+	for _, class := range []string{"relative px-2", "", "relative top-1", "blur-sm", "relative px-2 bottom-1", "opacity-50"} {
+		for _, abs := range []string{"right-0 top-0", "left-1/2 bottom-0", ""} {
+			parts = append(parts, doc("", class, "bb ", "inline-block", abs))
+		}
+	}
+	likeFresh(t, func(part Node) Node { return part }, parts...)
+
+	// What the paragraph clips of the span, it clips of the box.
+	for _, atom := range []string{"inline-block", "contents"} {
+		tr := newTestTree(t, 240, 120, doc("h-6 overflow-hidden", "relative", "bb ", atom, "left-0 top-4 h-10 w-4"), nil)
+		tr.Frame()
+		if a, b := hitName(tr, 30, 24), hitName(tr, 30, 35); a != "a" || b == "a" {
+			t.Errorf("%s: %q in the paragraph and %q under it, want the box only in it", atom, a, b)
+		}
+	}
+}
+
 // An inline element that held a block, holds nothing, and is a block then:
 // it has the height of nothing.
 func TestInlineElementEmptied(t *testing.T) {
@@ -532,6 +579,32 @@ func TestInlineSizingKeywords(t *testing.T) {
 		{"w-min in w-min", "w-min", ab("w-min"), 38.75, 120, [][4]float32{{0, 24, 38.75, 72}}},
 		{"w-max in w-min", "w-min", ab("w-max"), 103.41, 72, [][4]float32{{0, 24, 103.41, 24}}},
 		{"w-max with padding in w-min", "w-min", ab("w-max px-[5px] mx-[7px]"), 127.41, 72, [][4]float32{{7, 24, 113.41, 24}}},
+	} {
+		c.check(t)
+	}
+}
+
+// TestInlineBoxEdges: a box is never narrower or lower than its padding, is on
+// the baseline of its last line, also of one in a flex box, and
+// the length of a calc() of its edges counts in the width of a text that takes
+// the width of its content.
+func TestInlineBoxEdges(t *testing.T) {
+	ab := func(class string) []Child {
+		return []Child{Text("a "), span(Key("box"), Class(class), Text("x")), Text(" b")}
+	}
+	for _, c := range []inlineCase{
+		{"inline-flex narrower than its padding", "", ab("inline-flex w-[20px] px-[24px]"), 400, 24, [][4]float32{{13.36, 0, 48, 24}}},
+		{"in w-fit", "w-fit", ab("inline-flex w-[20px] px-[24px]"), 75.52, 24, [][4]float32{{13.36, 0, 48, 24}}},
+		{"by its max-width", "w-fit", ab("inline-flex max-w-[20px] px-[24px]"), 75.52, 24, [][4]float32{{13.36, 0, 48, 24}}},
+		{"inline-block", "w-fit", ab("inline-block w-[20px] px-[24px]"), 75.52, 24, [][4]float32{{13.36, 0, 48, 24}}},
+		{"lower", "", ab("inline-flex h-[20px] py-[24px]"), 400, 48, [][4]float32{{13.36, 0, 8.67, 48}}},
+		{"a flex box in a block", "w-fit", []Child{div(Key("box"), Class("flex w-[20px] px-[24px]"), Text("x"))}, 48, 24, [][4]float32{{0, 0, 48, 24}}},
+		{"flex in inline-block", "", []Child{Text("a "), span(Key("box"), Class("inline-block"), span(Class("flex"), Text("x")))}, 400, 24, [][4]float32{{13.36, 0, 8.67, 24}}},
+		{"calc padding", "w-fit", ab("inline-block px-[calc(10%+5px)]"), 46.19, 48, [][4]float32{{13.36, 0, 27.89, 24}}},
+		{"calc margin", "w-fit", ab("inline-flex ml-[calc(10%+5px)]"), 41.19, 48, [][4]float32{{22.47, 0, 8.67, 24}}},
+		{"calc padding in w-min", "w-min", ab("inline-block px-[calc(10%+5px)]"), 18.67, 72, [][4]float32{{0, 24, 22.39, 24}}},
+		{"calc padding below 0", "w-fit", ab("inline-block px-[calc(10%-30px)]"), 36.19, 24, [][4]float32{{13.36, 0, 8.67, 24}}},
+		{"calc padding of a block", "w-fit", []Child{div(Key("box"), Class("px-[calc(10%+5px)]"), Text("x"))}, 18.67, 24, [][4]float32{{0, 0, 18.67, 24}}},
 	} {
 		c.check(t)
 	}

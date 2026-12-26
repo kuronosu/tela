@@ -13,8 +13,10 @@ func Div(children ...tela.Child) tela.Node { return core.Primitive(style.KindDiv
 // Span returns an inline container. Inside a paragraph of text it styles a
 // run of that text (color, weight...) and is a CSS inline box: its
 // background, border, rounded corners and horizontal padding and margins
-// apply on every line it is on (Class("rounded bg-slate-100 px-1")). With
-// Class("inline-block") or "inline-flex" it is laid out as a box that sits
+// apply on every line it is on (Class("rounded bg-slate-100 px-1")), and an
+// opacity, a filter or a blend mode takes all its lines, with what is in it, as
+// one picture (Class("opacity-50")). A width, a height and a transform do
+// nothing on it, as in CSS. With Class("inline-block") or "inline-flex" it is laid out as a box that sits
 // on the line. As a child of a flex container it is a flex item.
 func Span(children ...tela.Child) tela.Node { return core.Primitive(style.KindSpan, children...) }
 

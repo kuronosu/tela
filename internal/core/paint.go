@@ -84,8 +84,9 @@ import (
 // stacking context. Such a hoisted box keeps the overflow clips of its
 // ancestors that are on its containing-block chain (an absolute box
 // escapes the clip of a static ancestor between it and its containing
-// block, as in CSS). The positioned inline elements of a paragraph are
-// participants too, without a box of their own (inline.go).
+// block, as in CSS). The positioned inline elements of a paragraph, and
+// those with an effect, are participants too, without a box of their own
+// (inline.go).
 //
 // Simplifications: an in-flow box paints atomically (its background, its
 // text and its children together, in tree order), while CSS paints the
@@ -195,6 +196,10 @@ type painter struct {
 	// positioned inline elements (hoistChain).
 	oitems []*Box
 	piece  boxPiece
+	// within is the paragraph box with the inline element whose group is being
+	// painted (inlineGroup), nil for none: the overflow clips of the box and of
+	// those around it are around the group.
+	within *Box
 }
 
 // boxPiece is a part of a box that is painted on its own: the box itself
@@ -380,9 +385,12 @@ func (p *painter) place(bx *Box, parent *Box) {
 	if ink != bx.ink && !p.ref {
 		t.lay.recull = true // the lists check what they culled (record.go)
 	}
-	bx.ilay = bx.mode == modeParagraph && bx.para != nil && bx.para.lay != nil && len(bx.para.posInl) > 0 && (t.pr == nil || inlineLayersOnPages(bx))
+	bx.ilay = bx.mode == modeParagraph && bx.para != nil && bx.para.lay != nil && len(bx.para.posInl) > 0
 	if bx.ilay {
-		bx.para.noteLayers()
+		blend = bx.para.noteLayers(blend)
+		bx.ilay = t.pr == nil || inlineLayersOnPages(bx)
+	}
+	if bx.ilay {
 		part = true
 		parts += len(bx.para.posInl)
 	}
@@ -786,7 +794,7 @@ func participant(bx *Box) bool {
 // skips subtrees without participants (hasPart).
 func (p *painter) collect(bx *Box) {
 	if bx.ilay {
-		p.collectInlines(bx, p.collectBox)
+		p.collectInlines(bx, -1, true, p.collectBox)
 		return
 	}
 	if r := bx.runs; r != nil {
@@ -901,7 +909,8 @@ func (p *painter) stackBody(bx *Box) {
 func (p *painter) paintHoisted(root *Box, it paintItem) {
 	e := it.bx
 	p.odep(e)
-	if p.cull && (it.piece != 0 || !stacking(e)) && !p.cdep(e, e.space) {
+	group := it.piece > 0 && e.para.isGroup(int(it.piece-1))
+	if p.cull && !group && (it.piece != 0 || !stacking(e)) && !p.cdep(e, e.space) {
 		return // outside the recorded part of its layer
 	}
 	start := len(p.clips)
@@ -919,6 +928,9 @@ func (p *painter) paintHoisted(root *Box, it paintItem) {
 // be the stacking context root itself.
 func (p *painter) pieceChain(root, e *Box, note bool) {
 	if p.piece > 0 {
+		if e == p.within {
+			return
+		}
 		if clipsOverflow(e.pcs) {
 			p.clips = append(p.clips, e)
 		}
@@ -945,6 +957,9 @@ func (p *painter) pieceSpace(e *Box) *scroller {
 func (p *painter) clipChain(root, e *Box, note bool) {
 	cb := containingBlock(e)
 	for a := e.parent; a != nil; a = a.parent {
+		if p.within != nil && (a == p.within || a == p.within.parent) {
+			return
+		}
 		if note {
 			p.odep(a)
 		}
@@ -1105,7 +1120,9 @@ func (p *painter) boxBody(e *Box) {
 // positioned ancestor or ancestor that contains positioned descendants
 // (containsPositioned), or the root, for absolute boxes, the nearest
 // ancestor that contains positioned descendants (or the root) for fixed
-// boxes. It agrees with layout (layout.Style.ContainingBlock and Fixed).
+// boxes. For one that a positioned inline element contains (inline.go), it is
+// the box with the paragraph, or the paragraph when it is in an atomic inline.
+// It agrees with layout (layout.Style.ContainingBlock and Fixed).
 // It reads the paint style of bx and its ancestors (paintStyle), so paint
 // and hit-testing see what was painted, and the scroll chain, which also
 // takes boxes laid out but not painted yet (ADR-176), their computed
@@ -1117,12 +1134,18 @@ func containingBlock(bx *Box) *Box {
 	}
 	switch cs.Position {
 	case style.PositionAbsolute:
-		a := bx.parent
+		c, a := bx, bx.parent
+		if an := bx.anchor; an != nil && an.parent == a && bx.anchorCB >= 0 {
+			return a
+		}
 		for a != nil && a.parent != nil && !containsPositioned(a) {
 			if acs := paintStyle(a); acs != nil && acs.Position != style.PositionStatic {
 				break
 			}
-			a = a.parent
+			if a.mode == modeParagraph && a.para != nil && a.para.atomCB(c) >= 0 {
+				break
+			}
+			c, a = a, a.parent
 		}
 		return a
 	case style.PositionFixed:

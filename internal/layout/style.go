@@ -53,6 +53,10 @@ const (
 type Dim struct {
 	Value float32
 	Unit  Unit
+	// NotNegative makes a UnitCalc value 0 where it resolves to less, as a
+	// padding does (CSS Values 4 section 10.10). It is beside Unit so that a
+	// Dim takes 12 bytes.
+	NotNegative bool
 	// Px is the length part of a UnitCalc value, or of a grid track's
 	// fit-content(calc()) as UnitFitContentPercent; other units ignore it.
 	Px float32
@@ -522,15 +526,24 @@ func (d Dim) resolveSpacing(basis opt) opt {
 		}
 	case UnitCalc:
 		if basis.ok {
-			return some(float32(basis.v*d.Value) + d.Px)
+			v := float32(basis.v*d.Value) + d.Px
+			if d.NotNegative {
+				v = fmax(v, 0)
+			}
+			return some(v)
 		}
 	}
 	return none
 }
 
 // resolveOrZero resolves a margin, padding, border or gap value, with auto
-// and unresolvable percentages as 0.
-func (d Dim) resolveOrZero(basis opt) float32 { return d.resolveSpacing(basis).or0() }
+// and percentages of an unknown basis as 0 (the length of a calc() stays).
+func (d Dim) resolveOrZero(basis opt) float32 {
+	if d.Unit == UnitCalc && !basis.ok {
+		basis = some(0)
+	}
+	return d.resolveSpacing(basis).or0()
+}
 
 // isAutoMargin reports whether d is an auto margin.
 func (d Dim) isAutoMargin() bool { return d.Unit == UnitAuto }

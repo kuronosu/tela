@@ -219,7 +219,7 @@ func (t *Tree) invalidateAfterRestyle(el, sp *Element, old, cs *style.ComputedSt
 	if inherited || old.TextOverflow != cs.TextOverflow || old.LineClamp != cs.LineClamp {
 		t.markBoxes(el) // its paragraph, or the one it is part of
 	}
-	if el.box.inPara != nil && inlineBoxChanged(old, cs, t.scale) {
+	if el.box.inPara != nil && (inlineBoxChanged(old, cs, t.scale) || el.box.inlCB != inlineContains(el.box)) {
 		t.markBoxes(el) // the edges of an inline element are laid out
 	}
 	if old.SpaceX != cs.SpaceX || old.SpaceY != cs.SpaceY {
@@ -794,8 +794,8 @@ func hasBorderWidth(cs *style.ComputedStyle) bool {
 func mapEdges(cs *style.ComputedStyle, ls *layout.Style, k float64) {
 	ls.Margin = layout.Edges{Top: zeroDimOf(cs.Margin.Top), Right: zeroDimOf(cs.Margin.Right),
 		Bottom: zeroDimOf(cs.Margin.Bottom), Left: zeroDimOf(cs.Margin.Left)}
-	ls.Padding = layout.Edges{Top: lpDim(cs.Padding.Top), Right: lpDim(cs.Padding.Right),
-		Bottom: lpDim(cs.Padding.Bottom), Left: lpDim(cs.Padding.Left)}
+	ls.Padding = layout.Edges{Top: paddingDim(cs.Padding.Top), Right: paddingDim(cs.Padding.Right),
+		Bottom: paddingDim(cs.Padding.Bottom), Left: paddingDim(cs.Padding.Left)}
 	ls.Border = layout.Edges{Top: layout.Px(snapLineWidth(cs.Border.Top.Width, k)), Right: layout.Px(snapLineWidth(cs.Border.Right.Width, k)),
 		Bottom: layout.Px(snapLineWidth(cs.Border.Bottom.Width, k)), Left: layout.Px(snapLineWidth(cs.Border.Left.Width, k))}
 }
@@ -937,6 +937,13 @@ func zeroDimOf(d style.Dim) layout.Dim {
 // parts (calc(100% - 2rem)), a layout calc value.
 func lpDim(lp style.LP) layout.Dim {
 	return layout.Calc(lp.Px, lp.Pct/100)
+}
+
+// paddingDim is lpDim for a padding, which is never negative.
+func paddingDim(lp style.LP) layout.Dim {
+	d := lpDim(lp)
+	d.NotNegative = d.Unit == layout.UnitCalc
+	return d
 }
 
 // lpDimPct maps a length-percentage whose percentage part may be written

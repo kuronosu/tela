@@ -48,7 +48,10 @@ type InlinePlacer interface {
 	// the element's first and last fragments, from the left edge of the
 	// first to the right edge of the last (at least empty) and from the
 	// top of the first to the bottom of the last (CSS 2.1 section 10.1,
-	// as Chromium does across lines); ok is false otherwise.
+	// as Chromium does across lines); ok is false otherwise. For an atomic
+	// inline c of the paragraph, whose lines are laid out in a content box
+	// of that width, it is that of the absolutely positioned boxes that
+	// escape c, from the content box.
 	ContainingBlock(c Node, width float32) (r gfx.Rect, ok bool)
 }
 

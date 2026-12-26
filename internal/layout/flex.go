@@ -136,7 +136,9 @@ func (e *Engine) flex(n Node, st *Style, in input) output {
 		clamped = sz.maybeClamp(minSize, maxSize)
 	}
 	minMax := optSize{minMaxDefinite(minSize.w, maxSize.w), minMaxDefinite(minSize.h, maxSize.h)}
-	styled := known.or(minMax.or(clamped).maybeMaxF(pbSum))
+	// A size from the parent has room for the edges too (a block and Atoms.Size
+	// give what the style says).
+	styled := known.or(minMax.or(clamped)).maybeMaxF(pbSum)
 
 	if in.run == computeSize {
 		e.needs = 0
