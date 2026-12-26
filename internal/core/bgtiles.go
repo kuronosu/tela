@@ -5,6 +5,7 @@ import (
 	"weak"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/gfx/cssimage"
 	"github.com/kuronosu/tela/internal/style"
 	"github.com/kuronosu/tela/internal/svg"
 )
@@ -55,16 +56,16 @@ type bgBlock struct {
 // blockOf returns the block that paints the tiles of ax over [c0, c1), where
 // the first block starts, in device pixels, and whether it repeats; one that
 // does not covers what is to be painted.
-func (p *painter) blockOf(ax bgAxis, c0, c1 float32) (b bgBlock, at float64, repeats bool) {
+func (p *painter) blockOf(ax cssimage.Axis, c0, c1 float32) (b bgBlock, at float64, repeats bool) {
 	k := p.scale
-	b = bgBlock{first: float64(ax.start) * k, period: float64(ax.period) * k, size: float64(ax.size) * k}
-	if ax.to-ax.from > 1 && b.period < 1 {
+	b = bgBlock{first: float64(ax.Start) * k, period: float64(ax.Period) * k, size: float64(ax.Size) * k}
+	if ax.To-ax.From > 1 && b.period < 1 {
 		b.first, b.period, b.size = math.Floor(float64(c0)*k), 1, 1
 	}
 	lo, hi := math.Floor(float64(c0)*k), math.Ceil(float64(c1)*k)
-	if ax.to-ax.from <= maxBlockTiles {
-		if ax.to-ax.from <= 1 {
-			b.first += float64(ax.from) * b.period
+	if ax.To-ax.From <= maxBlockTiles {
+		if ax.To-ax.From <= 1 {
+			b.first += float64(ax.From) * b.period
 			lo, hi = max(lo, math.Floor(b.first)), min(hi, math.Ceil(b.first+b.size))
 			b.period = 2 * (b.size + max(hi-lo, 1)) // no other tile in the block
 		}
@@ -126,7 +127,7 @@ type bgTile struct {
 // repeatTiles paints, in clip, the tiles of tilings ax × ay, which draw
 // records one by one as in eachTile; draw paints nothing out of a tile. The
 // key and the gradient say what the tiles are.
-func (p *painter) repeatTiles(ax, ay bgAxis, clip gfx.RRect, snapped bool, key bgTileKey, grad *style.Gradient, draw func(tile gfx.Rect)) {
+func (p *painter) repeatTiles(ax, ay cssimage.Axis, clip gfx.RRect, snapped bool, key bgTileKey, grad *style.Gradient, draw func(tile gfx.Rect)) {
 	cb := clip.Rect
 	bx, x0, repX := p.blockOf(ax, cb.X0, cb.X1)
 	by, y0, repY := p.blockOf(ay, cb.Y0, cb.Y1)
@@ -178,9 +179,9 @@ func eachBand(b bgBlock, at float64, repeats bool, f func(b bgBlock, at float64)
 
 // axis returns the tiling of the tiles that meet the block, in logical
 // pixels from its edge.
-func (b *bgBlock) axis(scale float64) bgAxis {
-	return bgAxis{size: float32(b.size / scale), start: float32(b.first / scale), period: float32(b.period / scale),
-		from: int(math.Floor((-b.first - b.size) / b.period)), to: int(math.Ceil((b.n - b.first) / b.period))}
+func (b *bgBlock) axis(scale float64) cssimage.Axis {
+	return cssimage.Axis{Size: float32(b.size / scale), Start: float32(b.first / scale), Period: float32(b.period / scale),
+		From: int(math.Floor((-b.first - b.size) / b.period)), To: int(math.Ceil((b.n - b.first) / b.period))}
 }
 
 // blockTile returns the tile that key and grad name: the one a list already

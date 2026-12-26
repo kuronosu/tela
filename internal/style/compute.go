@@ -730,9 +730,9 @@ func (e *env) gradientStops(cur gfx.Color) []ColorStop {
 		}
 		return StopPos{Set: true, LP: PctLP(def)}
 	}
-	stops := []ColorStop{{col(slotFrom), pos(sc.fromPos, 0)}}
+	stops := []ColorStop{{Color: col(slotFrom), Pos: pos(sc.fromPos, 0)}}
 	if sc.colors[slotVia].set {
-		stops = append(stops, ColorStop{col(slotVia), pos(sc.viaPos, 50)})
+		stops = append(stops, ColorStop{Color: col(slotVia), Pos: pos(sc.viaPos, 50)})
 	}
-	return append(stops, ColorStop{col(slotTo), pos(sc.toPos, 100)})
+	return append(stops, ColorStop{Color: col(slotTo), Pos: pos(sc.toPos, 100)})
 }

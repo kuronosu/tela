@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/kuronosu/tela/internal/gfx/cssimage"
 )
 
 // Rule is one compiled class: the op it applies, under the variants that
@@ -525,9 +527,7 @@ var errNoMatch = errors.New("no match")
 
 // unsupportedErr is returned by a handler for a class that Tela does not
 // implement; its text says what to use instead.
-type unsupportedErr string
-
-func (e unsupportedErr) Error() string { return string(e) }
+type unsupportedErr = cssimage.Unsupported
 
 // arg is the part of a class after the utility root.
 type arg struct {
