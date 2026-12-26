@@ -3,9 +3,11 @@
 package wayland
 
 import (
+	"fmt"
 	"image"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -272,32 +274,115 @@ func TestHyprlandStates(t *testing.T) {
 				t.Errorf("hyprland %v: the edge at the right = %v", hyprland, got)
 			}
 		})
-		if !hyprland {
-			continue
-		}
+	}
+}
 
-		// A request is granted with another size, and undone with the old one.
-		maximized := func(asked string, width, height int32, want bool) {
-			t.Helper()
-			if asked != "" {
-				h.ui(func() { w.SetMaximized(asked == "set_maximized") })
-				h.fc.until("xdg_toplevel." + asked)
+// On Hyprland a window is maximized if it asked and its size grew with the
+// answer: one that a rule suppresses, a neighbor that closes and a size that
+// crossed the request do not count.
+func TestHyprlandMaximized(t *testing.T) {
+	type step struct {
+		do string // "ask", "restore", "restore and ask", or "" for the compositor's doing
+		// sizes are the compositor's answers to set_maximized, or what it
+		// does by itself.
+		sizes []image.Point
+		want  bool
+	}
+	big := image.Pt(1590, 860)
+	for _, c := range []struct {
+		name    string
+		opens   bool // with Maximized
+		hold    bool // draws nothing: it is never mapped
+		first   image.Point
+		mapped  []image.Point // the configures that follow the map
+		want    bool
+		actions []step
+	}{
+		{"opens in a tile, refused", true, false, image.Pt(956, 1046), []image.Point{{X: 950, Y: 1042}}, false,
+			[]step{{"", []image.Point{{X: 1590, Y: 1042}}, false}}},
+		{"opens in a tile, granted", true, false, image.Pt(956, 846), []image.Point{big}, true,
+			[]step{{"restore", nil, true}, {"", []image.Point{{X: 950, Y: 842}}, false}}},
+		{"opens floating, granted", true, false, image.Point{}, []image.Point{big}, true, nil},
+		{"opens floating, refused", true, false, image.Point{}, []image.Point{{X: 400, Y: 300}}, false, nil},
+		{"asks", false, false, image.Pt(500, 200), nil, false, []step{
+			{"ask", nil, false},                          // suppressed
+			{"", []image.Point{{X: 700, Y: 200}}, false}, // a neighbor closed
+			{"ask", []image.Point{{X: 700, Y: 200}}, false},
+			{"ask", []image.Point{{X: 700, Y: 200}, big}, true}, // the first crossed it
+			{"", []image.Point{big}, true},
+			{"restore and ask", []image.Point{{X: 700, Y: 200}, big}, true},
+			{"", []image.Point{{X: 800, Y: 500}}, false}, // the user restored it
+			{"", []image.Point{big}, false},
+		}},
+		{"asks before its first frame", false, true, image.Pt(500, 200), nil, false,
+			[]step{{"ask", []image.Point{{X: 500, Y: 200}}, false}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, append(standardGlobals(1), fakeGlobal{iface: "hyprland_global_shortcuts_manager_v1", version: 1}))
+			if !c.hold {
+				presentFrames(h)
 			}
-			h.configure(width, height, 2, all...)
-			h.fc.until("xdg_surface.ack_configure")
-			h.ui(func() {
-				if got := w.State().Maximized; got != want {
-					t.Errorf("%dx%d after %q: maximized = %v", width, height, asked, got)
+			all := []protocols.XdgToplevelState{protocols.XdgToplevelStateMaximized, protocols.XdgToplevelStateActivated}
+			var mu sync.Mutex
+			onMap, onAsk, serial := c.mapped, []image.Point(nil), uint32(1)
+			configure := func(sizes []image.Point) { // under mu
+				for _, p := range sizes {
+					serial++
+					h.configure(int32(p.X), int32(p.Y), serial, all...)
+				}
+			}
+			attached := false
+			h.fc.setRespond(func(_ *fakeComp, r freq) {
+				mu.Lock()
+				defer mu.Unlock()
+				switch {
+				case r.is("wl_surface.attach"):
+					attached = true
+				case r.is("wl_surface.commit") && attached:
+					configure(onMap)
+					onMap = nil
+				case r.is("xdg_toplevel.set_maximized"):
+					configure(onAsk)
+					onAsk = nil
 				}
 			})
-		}
-		maximized("set_maximized", 500, 200, false) // refused
-		maximized("", 510, 200, false)
-		maximized("set_maximized", 1590, 860, true)
-		maximized("", 1590, 860, true)
-		maximized("unset_maximized", 510, 200, false)
-		maximized("set_maximized", 1590, 860, true)
-		maximized("", 510, 200, false) // the user restored it
+			w, _ := openCtl(t, h, platform.WindowOptions{Frameless: true, Size: platform.Size{W: 400, H: 300}, Maximized: c.opens}, int32(c.first.X), int32(c.first.Y), 1, all...)
+			check := func(what string, want bool) {
+				t.Helper()
+				// Its answers came, and a request without one expired.
+				for range maxAskTrips + 1 {
+					done := make(chan struct{})
+					h.ui(func() { h.b.afterRoundtrip(func() { close(done) }) })
+					<-done
+				}
+				h.ui(func() {
+					if got := h.b.loop.PendingState(w).Maximized; got != want {
+						t.Errorf("%s: maximized = %v, want %v", what, got, want)
+					}
+				})
+			}
+			if !c.hold {
+				h.fc.until("wl_surface.attach")
+			}
+			check("open", c.want)
+			for i, a := range c.actions {
+				h.ui(func() {
+					mu.Lock()
+					onAsk = a.sizes
+					if a.do == "" {
+						configure(a.sizes)
+					}
+					mu.Unlock()
+					if strings.HasPrefix(a.do, "restore") {
+						w.SetMaximized(false)
+					}
+					if strings.HasSuffix(a.do, "ask") {
+						w.SetMaximized(true)
+					}
+				})
+				check(fmt.Sprintf("step %d, %q %v", i, a.do, a.sizes), a.want)
+			}
+		})
 	}
 }
 

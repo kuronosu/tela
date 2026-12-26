@@ -167,7 +167,7 @@ func (b *Backend) NewWindow(opts platform.WindowOptions) (platform.Window, error
 	}
 	w.ctl.parent = parent
 	w.ctl.hidden = opts.Hidden
-	w.ctl.wantMax, w.ctl.wantFull, w.ctl.maxFrom = opts.Maximized, opts.Fullscreen, size
+	w.ctl.wantMax, w.ctl.wantFull = opts.Maximized, opts.Fullscreen
 	w.scale = 1
 	if b.canScale() {
 		w.scale = float64(b.maxOutputScale())
@@ -232,7 +232,7 @@ func (w *Window) createRole() {
 		w.pendingW, w.pendingH = e.Width, e.Height
 		w.pendingStates = decodeStates(e.States)
 		if b.hyprland {
-			w.pendingStates = w.pendingStates.untold(w.maximizedByAsking(image.Pt(int(e.Width), int(e.Height))))
+			w.pendingStates = w.pendingStates.untold(w.maximizedByAsking(image.Pt(int(e.Width), int(e.Height)), w.pendingStates.resizing))
 		}
 	})
 	w.toplevel.SetCloseHandler(func(protocols.XdgToplevelCloseEvent) {
@@ -326,7 +326,10 @@ func (w *Window) onConfigure(e protocols.XdgSurfaceConfigureEvent) {
 	if w.suspended() != was {
 		w.voidCallback()
 	}
-	w.ctl.wantMax, w.ctl.wantFull = st.maximized, st.fullscreen
+	if w.ctl.ask == nil || !w.ctl.ask.pending {
+		w.ctl.wantMax = st.maximized
+	}
+	w.ctl.wantFull = st.fullscreen
 	first := !w.configured
 	w.configured = true
 	// The configure of a window shown again resumes its frames.

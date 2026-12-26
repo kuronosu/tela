@@ -277,8 +277,8 @@
 //   - SetMaximized and SetFullscreen (no output: the compositor picks)
 //     map to set_/unset_maximized and set_/unset_fullscreen; Maximized and
 //     Fullscreen options are asked before the initial commit. Hyprland says
-//     that every window is maximized: there it is one that asked and got
-//     another size (untold).
+//     that every window is maximized: there it is one that asked and grew
+//     (maxAsk).
 //   - Size limits are set_min_size/set_max_size, committed at once when
 //     the window is shown (they are double-buffered); a maximum below the
 //     minimum is sent as the minimum (xdg_toplevel rejects the opposite).

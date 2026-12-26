@@ -33,8 +33,9 @@ type windowCtl struct {
 	// (whichever came last); they are asked again when the window is
 	// shown after being hidden.
 	wantMax, wantFull bool
-	// maxFrom is the size the window had when it asked to be maximized.
-	maxFrom image.Point
+	// ask is the last request to be maximized, nil without one, where the
+	// states do not tell its outcome (Backend.hyprland).
+	ask *maxAsk
 
 	// Visibility. hidden is the app's choice (SetVisible,
 	// WindowOptions.Hidden). unmapped: the mapped window was hidden, so a
@@ -77,6 +78,88 @@ type windowCtl struct {
 	sessionName string
 }
 
+// maxAsk is a request to be maximized on Hyprland, whose configures say that
+// every window is: only the size tells the outcome. A window that the user
+// maximizes with the compositor's keys does not know it, nor does one that
+// was as large already (alone in its workspace).
+type maxAsk struct {
+	// pending: the compositor may still grant it.
+	pending bool
+	// from is the size before it, zero until the first configure of a window
+	// that opens maximized.
+	from image.Point
+	// granted is the size it was granted with, zero while it is not.
+	granted image.Point
+}
+
+// maxAskTrips are the round trips after which a request, or the map of a
+// window that opened with one, has its answer. Hyprland 0.57 configures the
+// window between the first and the second, and does not answer a request that
+// a rule suppresses.
+const maxAskTrips = 3
+
+// askedMaximized starts the wait for the answer to a request made at size
+// from. An unmapped window is maximized when it maps, and waits from then on
+// (onMapped).
+func (w *Window) askedMaximized(from image.Point) {
+	if !w.b.hyprland {
+		return
+	}
+	if was := w.ctl.ask; was != nil && was.granted != (image.Point{}) {
+		from = was.from // asked back and again before an answer
+	} else if !w.configured {
+		from = image.Point{}
+	}
+	w.ctl.ask = &maxAsk{pending: true, from: from}
+	if w.mapped {
+		w.expireAsk(w.ctl.ask, maxAskTrips)
+	}
+}
+
+// expireAsk gives ask up after trips round trips without its answer: a later
+// size is the user's or a neighbor's doing.
+func (w *Window) expireAsk(ask *maxAsk, trips int) {
+	w.b.afterRoundtrip(func() {
+		switch {
+		case w.Closed() || w.ctl.ask != ask || !ask.pending:
+		case trips > 1:
+			w.expireAsk(ask, trips-1)
+		default:
+			w.ctl.ask, w.ctl.wantMax = nil, false // it may ask again
+		}
+	})
+}
+
+// maximizedByAsking reports whether a configure of size leaves the window
+// maximized where the states do not say it (toplevelStates.untold): it asked,
+// and grew. It stays so until it is smaller.
+func (w *Window) maximizedByAsking(size image.Point, resizing bool) bool {
+	ask := w.ctl.ask
+	holds := func(p image.Point) bool { return size.X >= p.X && size.Y >= p.Y }
+	switch {
+	case ask == nil:
+		return false
+	case resizing:
+		w.ctl.ask = nil
+		return false
+	case ask.pending && ask.from == image.Point{}:
+		// Opening: the first configure has the size of its tile, or none.
+		if ask.from = size; size == (image.Point{}) {
+			ask.from = w.sizes.current
+		}
+		return false
+	case ask.pending && size != ask.from && holds(ask.from):
+		ask.pending, ask.granted = false, size
+		return true
+	case ask.pending:
+		return false // one that crossed the request
+	case !holds(ask.granted):
+		w.ctl.ask = nil
+		return false
+	}
+	return true
+}
+
 // checkParent returns WindowOptions.Parent as one of b's open windows, or
 // nil, and panics with an actionable message otherwise (like headless).
 func (b *Backend) checkParent(parent platform.Window) *Window {
@@ -104,8 +187,10 @@ func (w *Window) sendToplevelState() {
 	w.toplevel.SetAppId(w.appID())
 	w.applySizeHints()
 	w.sendParent()
+	w.ctl.ask = nil
 	if w.ctl.wantMax {
 		w.toplevel.SetMaximized()
+		w.askedMaximized(image.Point{})
 	}
 	if w.ctl.wantFull {
 		w.toplevel.SetFullscreen(nil) // the compositor picks the output
@@ -139,6 +224,9 @@ func (w *Window) sendParent() {
 // now (hidden ones get it when shown), and an activation that waited for
 // the map is sent.
 func (w *Window) onMapped() {
+	if ask := w.ctl.ask; ask != nil && ask.pending {
+		w.expireAsk(ask, maxAskTrips)
+	}
 	for _, c := range w.b.loop.Windows() {
 		if c.ctl.parent == w && c.toplevel != nil {
 			c.toplevel.SetParent(w.toplevel)
@@ -323,25 +411,18 @@ func (w *Window) SetMaximized(maximized bool) {
 		return
 	}
 	w.ctl.wantMax = maximized
-	if maximized {
-		w.ctl.maxFrom = w.surfaceSize
-	}
 	if w.ctl.unmapped {
 		return // sendToplevelState asks at the next show
 	}
 	if maximized {
 		w.toplevel.SetMaximized()
-	} else {
-		w.toplevel.UnsetMaximized()
+		w.askedMaximized(w.sizes.current)
+		return
 	}
-}
-
-// maximizedByAsking reports whether a configure of size leaves the window
-// maximized where the states do not say it (toplevelStates.untold): it asked,
-// and has another size than before. A window that the user maximizes with the
-// compositor's keys does not know it.
-func (w *Window) maximizedByAsking(size image.Point) bool {
-	return w.ctl.wantMax && size != (image.Point{}) && size != w.ctl.maxFrom
+	if ask := w.ctl.ask; ask != nil && ask.pending {
+		w.ctl.ask = nil
+	}
+	w.toplevel.UnsetMaximized()
 }
 
 // SetFullscreen asks for fullscreen on the output the compositor picks
@@ -656,7 +737,7 @@ func xdgEdge(e platform.Edge) protocols.XdgToplevelResizeEdge {
 // as it lasts the minimum is platform.ResizeMinSize: without it a card in a
 // wide transparent margin shrinks past its own handles.
 func (w *Window) startResize(s *seat, serial uint32, e platform.Edge) {
-	w.ctl.wantMax = false // not maximized, whatever it asked
+	w.ctl.wantMax, w.ctl.ask = false, nil // not maximized, whatever it asked
 	size := platform.Size{W: float32(w.surfaceSize.X), H: float32(w.surfaceSize.Y)}
 	w.setResizeFloor(ceilPoint(platform.ResizeMinSize(sizeOf(w.sizes.min), size, w.ctl.regions)))
 	w.toplevel.Resize(s.wl, serial, xdgEdge(e))

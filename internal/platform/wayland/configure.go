@@ -57,7 +57,7 @@ func decodeStates(raw []byte) toplevelStates {
 // is what the window makes out by itself (Window.maximizedByAsking).
 func (s toplevelStates) untold(maximized bool) toplevelStates {
 	s.imposed = s.maximized || s.tiled != 0
-	s.maximized, s.tiled = maximized && !s.resizing, 0
+	s.maximized, s.tiled = maximized, 0
 	return s
 }
 
