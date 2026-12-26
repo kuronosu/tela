@@ -347,7 +347,7 @@ func TestPackageLinux(t *testing.T) {
 			t.Errorf("finish-args lack %s: %v", want, m.FinishArgs)
 		}
 	}
-	if !strings.Contains(stderr, "Services.Camera: package camera needs --device=all") {
+	if !strings.Contains(stderr, "Services.Camera: through the Camera portal") {
 		t.Errorf("the camera's mapping is not said:\n%s", stderr)
 	}
 	if t1["notes-1.2.0-rc.1-linux-amd64-flatpak/files/notes"] == nil || !slices.Contains(m.Modules[0].BuildCommands, "install -Dm755 notes /app/bin/notes") {

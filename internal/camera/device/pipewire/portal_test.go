@@ -54,7 +54,7 @@ func privateBus(t *testing.T) func() (*dbus.Conn, error) {
 		t.Fatal(err)
 	}
 	if err := cmd.Start(); err != nil {
-		t.Skipf("dbus-daemon does not start: %v", err)
+		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()

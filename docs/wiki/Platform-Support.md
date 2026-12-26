@@ -139,8 +139,8 @@ Wayland and X11 are the same here, except where a note says so.
 | [Camera](Camera) | Yes | Yes | Partly | Yes |
 
 - **On Linux** the camera needs a `/dev/video*` that the user may open, as those of USB
-  have. Some laptops' cameras need libcamera, which Tela does not use, and Flatpak
-  gives an app none without `--device=all`. VP8, VP9, AV1, AAC, H.264 and HEVC play
+  have, or PipeWire with its plugin for libcamera, as some laptops' do. In a Flatpak its
+  portal asks the user. VP8, VP9, AV1, AAC, H.264 and HEVC play
   with the [`ffmpeg` program](Video#on-linux), 4.4 or later, if it is installed.
 - **On Windows** the privacy settings may keep the camera from an app. VP8, VP9 and AV1
   need the free "VP9 Video Extensions" and "AV1 Video Extension" of the Microsoft Store,

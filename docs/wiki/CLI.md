@@ -1370,8 +1370,7 @@ manifest for `org.freedesktop.Platform` 25.08 that installs the prebuilt files o
 | `Services.Files` | `--filesystem=home` |
 | `Services.Microphone` | `--socket=pulseaudio` |
 | `Services.Bluetooth` | `--allow=bluetooth` |
-| `Services.Location`, `GlobalShortcuts` | none: their portals ask the user |
-| `Services.Camera` | none, and tela says so: [package `camera`](Camera#on-linux) needs `--device=all`, which gives the app every device, so you add it |
+| `Services.Camera`, `Location`, `GlobalShortcuts` | none: their portals ask the user |
 | `Services.Contacts`, `Calendars`, `Photos` | none: flatpak has no permission for them (tela says so) |
 
 The file chooser, settings, trash and open-URI portals need no permission, and

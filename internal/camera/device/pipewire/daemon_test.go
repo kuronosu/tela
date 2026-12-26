@@ -79,7 +79,7 @@ func daemon(t *testing.T) (kill func()) {
 	}
 	cmd.Stdout, cmd.Stderr = &says, &says
 	if err := cmd.Start(); err != nil {
-		t.Skipf("pipewire does not start: %v", err)
+		t.Fatal(err)
 	}
 	kill = sync.OnceFunc(func() {
 		_ = cmd.Process.Kill()
@@ -110,7 +110,6 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 // links the camera that it asks for.
 type manager struct {
 	c       *conn
-	of      uint32
 	serials map[string]uint32 // the nodes by their serial numbers
 	wants   map[uint32]string // the serial number that a stream asks for
 	ports   map[uint32]uint32 // of each node

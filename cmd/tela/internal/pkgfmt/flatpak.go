@@ -110,7 +110,7 @@ func FinishArgs(app App) (args, notes []string) {
 		args = append(args, "--allow=bluetooth")
 	}
 	for _, n := range []struct{ name, use, note string }{
-		{"Camera", s.Camera, "package camera needs --device=all, which gives the app every device: add it to finish-args if you accept that"},
+		{"Camera", s.Camera, "through the Camera portal, which asks the user: no permission"},
 		{"Location", s.Location, "through the Location portal, which asks the user: no permission"},
 		{"Contacts", s.Contacts, "flatpak has no permission for it: not mapped"},
 		{"Calendars", s.Calendars, "flatpak has no permission for it: not mapped"},
