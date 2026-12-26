@@ -511,3 +511,36 @@ func TestPrintAbsoluteInSpan(t *testing.T) {
 		}},
 	})
 }
+
+// The part of an absolute box below its page's part of the document, or on a
+// page after it, is faded and filtered by what is around it, boxes and spans; a
+// clip path cuts it.
+func TestPrintAbsoluteInGroups(t *testing.T) {
+	sp := block("100", "bg-[#cccccc]")
+	k := func() Node { return block("120", "w-1/2 bg-[#ff00ff]") }
+	abs := func(h string) Node { return span(Class("absolute left-[40px] top-0 w-[40px] bg-[#0000ff] " + h)) }
+	el := func(kind func(...Child) Node, classes string, kids ...Child) Node {
+		return kind(append([]Child{Class(classes)}, kids...)...)
+	}
+	short, next := abs("h-[120px]"), "45: 0-40 7f00ff, 40-120 ff00ff, 120-300 ffffff"
+	checkPrintScenes(t, []printScene{
+		{"a box", div(sp, k(), el(div, "relative opacity-50 h-[20px]", short), k()), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 220-300 7f7fff"}, {next},
+		}},
+		{"a box around its container", div(sp, k(), el(div, "opacity-50", el(div, "relative h-[20px]", short)), k()), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 220-300 7f7fff"}, {next},
+		}},
+		{"spans", div(sp, k(), el(p, "leading-[20px]", el(span, "opacity-50", el(span, "relative opacity-50", Text("a"), short))), k()), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 230-300 bfbfff"}, {"45: 0-30 bf00ff, 50-120 ff00ff, 120-300 ffffff"},
+		}},
+		{"a filter", div(sp, k(), el(div, "relative invert h-[20px]", short), k()), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 220-300 ffff00"}, {"45: 0-40 ffff00, 40-120 ff00ff, 120-300 ffffff"},
+		}},
+		{"on pages of its own", div(sp, k(), el(div, "relative opacity-50 h-[20px]", abs("h-[500px]"))), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 220-300 7f7fff"}, {"45: 0-300 7f7fff"}, {"45: 0-120 7f7fff, 120-300 ffffff"},
+		}},
+		{"a clip path", div(sp, k(), el(div, "relative [clip-path:inset(0)] h-[20px]", short), k()), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 220-240 0000ff, 240-300 ffffff"}, {},
+		}},
+	})
+}

@@ -1755,6 +1755,17 @@ func (g *pageGeom) clipped(i int) bool {
 	return false
 }
 
+// shaped reports whether box i or a box around it, below the root, has a clip
+// path or a mask, which cut what is out of the box.
+func (g *pageGeom) shaped(i int) bool {
+	for ; i > 0; i = int(g.boxes[i].parent) {
+		if cs := g.boxes[i].bx.pcs; !cs.ClipPath.IsNone() || !cs.Mask.IsNone() {
+			return true
+		}
+	}
+	return false
+}
+
 // inkReach returns how far the outer shadows and the outline of a box with
 // style cs reach above and below it.
 func inkReach(cs *style.ComputedStyle) (up, down float32) {
@@ -1930,7 +1941,7 @@ func (g *pageGeom) breakAbs(b *pageBox, d *printDecor) {
 			p.end = min(p.end, part.top+a.y1)
 		}
 		a.parts = append(a.parts, p)
-		if i < 0 || i >= last || b.ref == 0 {
+		if (i < 0 || i >= last || b.ref == 0) && !g.shaped(int(b.parent)) {
 			if g.over == nil {
 				g.over = map[int][]*printDecor{}
 			}
@@ -3605,6 +3616,7 @@ func (e *pageEmit) fills(fc *flowCut, x0, x1, y0, y1, dy float32, src *printSour
 // fragment.
 func (t *Tree) fillList(page int, frags []pageFrag, src *printSource, dy float32) *gfx.DisplayList {
 	p := painter{t: t, b: gfx.NewBuilder(), scale: float64(t.scale), page: page + 1}
+	var in *Box // the one that what is painted is in
 	var paint func(i int) int
 	paint = func(i int) int {
 		f := &frags[i]
@@ -3629,7 +3641,10 @@ func (t *Tree) fillList(page int, frags []pageFrag, src *printSource, dy float32
 			return f.next
 		}
 		if d := f.abs; d != nil {
-			// Placed where the fragment of the box it is in is on the page.
+			// Placed where the fragment of the box it is in is on the page,
+			// in the groups that the fill does not paint.
+			groups, was := p.pushGroups(d.bx, in), in
+			in = d.bx
 			if f.dy != 0 {
 				p.b.PushTransform(gfx.Translate(0, f.dy))
 			}
@@ -3648,9 +3663,14 @@ func (t *Tree) fillList(page int, frags []pageFrag, src *printSource, dy float32
 			if f.dy != 0 {
 				p.b.PopTransform()
 			}
+			for range groups {
+				p.b.PopLayer()
+			}
+			in = was
 			return f.next
 		}
-		bx := f.bx
+		bx, was := f.bx, in
+		in = bx
 		if f.dy != 0 {
 			p.b.PushTransform(gfx.Translate(0, f.dy))
 			dy -= f.dy
@@ -3692,7 +3712,7 @@ func (t *Tree) fillList(page int, frags []pageFrag, src *printSource, dy float32
 			b.Marker(printDecorMark | uint32(len(src.fills)-1)*markKinds | markFill)
 		}
 		p.popEffects(pops)
-		bx.u = u
+		bx.u, in = u, was
 		if f.dy != 0 {
 			p.b.PopTransform()
 			dy += f.dy
@@ -3703,6 +3723,31 @@ func (t *Tree) fillList(page int, frags []pageFrag, src *printSource, dy float32
 		i = paint(i)
 	}
 	return p.b.Finish()
+}
+
+// pushGroups opens the groups around bx, an absolutely positioned box, up to
+// box in (nil: the root): a layer for each box and each span between that has an
+// opacity, a filter or a blend mode. It returns how many.
+func (p *painter) pushGroups(bx, in *Box) int {
+	n := 0
+	push := func(cs *style.ComputedStyle) {
+		if cs.Opacity < 1 || !cs.Filter.IsEmpty() || cs.MixBlendMode != gfx.SrcOver {
+			p.b.PushLayer(cs.Opacity, cs.MixBlendMode, cs.Filter.List()...)
+			n++
+		}
+	}
+	if a := bx.parent; a != nil && a != in && a != p.t.rootBox {
+		n += p.pushGroups(a, in)
+		push(a.pcs)
+	}
+	if an := bx.anchor; an != nil && an.parent == bx.parent && an.para.lay != nil {
+		for _, l := range an.para.layers {
+			if k := an.para.lay.BoxLayer(int(bx.anchorBox)); l.group && l.k <= k && k <= an.para.lastIn(l.k) {
+				push(an.para.inlineStyle(l.k))
+			}
+		}
+	}
+	return n
 }
 
 // stitch is a box split across pages whose background image layers
