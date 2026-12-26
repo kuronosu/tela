@@ -753,8 +753,8 @@ func TestUIAScrollThroughVtables(t *testing.T) {
 	set := func(x, y float64) uint32 { // through the double-argument thunk
 		return uiaCall(sp, 4, doubles(x, y)...)
 	}
-	expect("SetScrollPercent(-, 50)", set(-1, 50), sOK, 75)
-	expect("SetScrollPercent(-, 25)", set(-1, 25), sOK, 0) // where it is
+	expect("SetScrollPercent(-, 50)", set(-1, 50), sOK, -12.5) // from the page asked for
+	expect("SetScrollPercent(-, 50) again", set(-1, 50), sOK, 0)
 	expect("SetScrollPercent(50, -)", set(50, -1), uiaEInvalidOperation, 0)
 	expect("SetScrollPercent(-, 101)", set(-1, 101), eInvalidArg, 0)
 

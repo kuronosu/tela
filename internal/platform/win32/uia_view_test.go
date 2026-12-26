@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/platformtest"
@@ -482,6 +483,49 @@ func TestUIARelations(t *testing.T) {
 	check(21, 22)
 	field.LabelledBy, field.DescribedBy, field.ErrorMessage = []platform.AccessID{7}, 98, 0 // hidden in the checkbox; gone
 	check(0)
+}
+
+// TestUIAScrollAsked: a scroll counts from the one asked for before it, until
+// the app answers or lets it pass.
+func TestUIAScrollAsked(t *testing.T) {
+	list := platform.AccessNode{ID: 2, Kind: platform.AccessElement, Role: "list", States: platform.AccessScrollable,
+		Scroll: platform.AccessScroll{Y: 75, ViewW: 200, ViewH: 100, ContentW: 200, ContentH: 400}}
+	at := func(y float32) *platform.AccessTree {
+		list.Scroll.Y = y
+		return applyTree(t, nil, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+			{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2}}, list}})
+	}
+	m, tree, now := uiaScrolls{}, at(75), time.Unix(1000, 0)
+	node := func() *platform.AccessNode { n, _ := tree.Node(2); return n }
+	set := func(percent float64, want float32) {
+		t.Helper()
+		_, dy := m.of(node(), now).By(-1, percent)
+		if dy != want {
+			t.Errorf("to %v%%: by %v, want %v", percent, dy, want)
+		}
+		if dy != 0 {
+			m.ask(node(), 0, dy, now)
+		}
+	}
+	set(50, 75)
+	set(100, 150) // before the UI thread took the first
+	m.take(tree, now)
+	set(0, -300) // and before the tree has it
+	m.take(tree, now)
+	set(0, 0)
+	tree = at(0)
+	set(50, 150)
+	m.ask(node(), 0, 900, now) // a page past the end stops there
+	set(50, -150)
+	m.take(tree, now)
+	now = now.Add(uiaScrollWait) // the app did not scroll
+	set(50, 150)
+	m.take(tree, now)
+	tree = at(150)
+	m.take(tree, now)
+	if len(m) != 0 {
+		t.Errorf("%d scrolls kept", len(m))
+	}
 }
 
 func TestUIASetNumber(t *testing.T) {
