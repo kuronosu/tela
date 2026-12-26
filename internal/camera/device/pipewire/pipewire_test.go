@@ -3,6 +3,7 @@
 package pipewire
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"testing"
@@ -218,5 +219,45 @@ func TestModes(t *testing.T) {
 	}
 	if _, ok := best(nil, wish); ok {
 		t.Error("the best of none")
+	}
+}
+
+// A camera that comes while the app lists them is not in the list before it can be asked
+// for what it gives.
+func TestListWhileOneComes(t *testing.T) {
+	c, s := connect(t)
+	r := newRegistry(c, nil)
+	of := s.next()
+	of.int()
+	registry := of.int()
+	c.wmu.Lock() // the call that binds it waits
+	s.send(registry, registryGlobal, func(w *builder) {
+		w.int(40, 0)
+		w.string(interfaceNode)
+		w.int(3)
+		mark := w.open(typeStruct)
+		w.dict([][2]string{{"media.class", "Video/Source"}, {"media.role", "Camera"}})
+		w.close(mark)
+	})
+	for end := time.Now().Add(100 * time.Millisecond); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		if list := r.list(); len(list) > 0 {
+			t.Errorf("a camera whose object is %d", list[0].proxy)
+			break
+		}
+	}
+	c.wmu.Unlock()
+	bind := s.next()
+	bind.int()
+	bind.string()
+	bind.int()
+	want := bind.int()
+	done := make(chan error)
+	go func() { done <- c.sync(context.Background()) }()
+	s.answer(s.next())
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if list := r.list(); len(list) != 1 || list[0].proxy != want || want == 0 {
+		t.Errorf("the cameras %+v, want one with the object %d", list, want)
 	}
 }

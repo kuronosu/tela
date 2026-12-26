@@ -74,18 +74,20 @@ func (r *registry) event(m *message) error {
 		}
 		n := &node{r: r, id: id, serial: props["object.serial"], props: props}
 		r.mu.Lock()
-		if r.nodes[id] != nil || len(r.nodes) == maxNodes {
-			r.mu.Unlock()
+		skip := r.nodes[id] != nil || len(r.nodes) == maxNodes
+		r.mu.Unlock()
+		if skip {
 			return nil
 		}
-		r.nodes[id] = n
-		r.mu.Unlock()
 		// The rest of its properties come in its info.
 		n.proxy = r.c.create(m.of, registryBind, n, func(w *builder) {
 			w.int(id)
 			w.string(interfaceNode)
 			w.int(3) // PW_VERSION_NODE
 		})
+		r.mu.Lock() // list may be running, and needs its proxy
+		r.nodes[id] = n
+		r.mu.Unlock()
 	case registryGlobalRemove:
 		id := m.int()
 		r.mu.Lock()
