@@ -208,6 +208,11 @@ type gridState struct {
 	baseOrder []int32
 	shims     []float32
 
+	// fits are the widths that the items which are plain rows need, NaN
+	// where it is not known (trackSizer.keepsHeight): the boxes of the
+	// items are not looked at. A row whose width is here was lent.
+	fits []rowFit
+
 	// outOfFlow are the children that are hidden or absolutely positioned,
 	// and fixed reports a fixed one.
 	outOfFlow []int32
@@ -322,6 +327,9 @@ func (m *gridState) update(n Node, st *Style) bool {
 		}
 		it.flags &^= itemChanged | itemRestyled
 		m.remeasure(i)
+		if m.fits != nil {
+			m.fits[i].fits = nan32
+		}
 		for _, s := range m.slots {
 			for k := range s.bases {
 				if b := s.bases[k].base; b != nil {

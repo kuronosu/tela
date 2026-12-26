@@ -91,26 +91,54 @@ func (c *cache) inWidth(st *Style, in *input, root bool) (output, bool) {
 	return out, true
 }
 
+// rowFit is what keepsHeight reads of an item: the width of its area that it
+// needs, as the inset of its content and what the content needs (cache.fits).
+type rowFit struct{ inset, fits float32 }
+
 // keepsHeight reports whether what item i asks of its rows in a grid area of
 // width from holds in one of width to (areaKey): the item is a plain row as
 // wide as its area, and its items fit in both.
 func (ts *trackSizer) keepsHeight(i int, from, to uint32) bool {
-	it := &ts.m.items[i]
+	m := ts.m
+	it := &m.items[i]
 	if from == unsetKey || from == noneKey || to == noneKey || it.justifySelf.keyword() != AlignStretch {
 		return false
 	}
-	ch := ts.n.LayoutChild(int(it.child))
-	st := ch.LayoutStyle()
-	if !st.isPlainRow() || !st.Width.IsAuto() || !st.MinWidth.isOwn() || !st.MaxWidth.IsAuto() ||
-		st.Margin.hasPercent() || st.Margin.Left.isAutoMargin() || st.Margin.Right.isAutoMargin() ||
-		ch.LayoutChildCount() == 0 || inlineContainer(ch) != nil {
+	if m.fits == nil {
+		m.fits = make([]rowFit, len(m.items))
+		for k := range m.fits {
+			m.fits[k].fits = nan32
+		}
+	}
+	f := m.fits[i]
+	var c *cache
+	if f.fits != f.fits {
+		ch := ts.n.LayoutChild(int(it.child))
+		st := ch.LayoutStyle()
+		if !st.isPlainRow() || !st.Width.IsAuto() || !st.MinWidth.isOwn() || !st.MaxWidth.IsAuto() ||
+			st.Margin.hasPercent() || st.Margin.Left.isAutoMargin() || st.Margin.Right.isAutoMargin() ||
+			ch.LayoutChildCount() == 0 || inlineContainer(ch) != nil {
+			return false
+		}
+		c = &ch.LayoutData().cache
+		f = rowFit{st.inlineInset() + (st.Margin.Left.resolveOrZero(none) + st.Margin.Right.resolveOrZero(none)), c.fits}
+	}
+	if !(math.Float32frombits(from)-f.inset >= f.fits && math.Float32frombits(to)-f.inset >= f.fits) {
 		return false
 	}
-	c := &ch.LayoutData().cache
-	inset := st.inlineInset() + (st.Margin.Left.resolveOrZero(none) + st.Margin.Right.resolveOrZero(none))
-	if !(math.Float32frombits(from)-inset >= c.fits && math.Float32frombits(to)-inset >= c.fits) {
-		return false
+	if c != nil {
+		c.lent = true
+		m.fits[i] = f
 	}
-	c.lent = true
 	return true
+}
+
+// childFits records that the row of c, a child of the node of d, was laid out
+// and may need another width than the grid keeps.
+func (d *Data) childFits(c *Data) {
+	if m := d.grid; m != nil && m.fits != nil {
+		if i := int(c.gridItem) - 1; i >= 0 && i < len(m.fits) {
+			m.fits[i].fits = nan32
+		}
+	}
 }

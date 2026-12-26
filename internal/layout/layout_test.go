@@ -552,6 +552,26 @@ func checkIncremental(t *testing.T, root *testNode) {
 	if msg := compareTrees(root, fresh, "root"); msg != "" {
 		t.Errorf("incremental layout differs from a fresh one: %s", msg)
 	}
+	for _, n := range nodes(root) {
+		checkFits(t, n)
+	}
+}
+
+// checkFits checks the widths that grid n keeps of its rows (gridState.fits)
+// with the rows'.
+func checkFits(t *testing.T, n *testNode) {
+	t.Helper()
+	m := n.data.grid
+	if m == nil {
+		return
+	}
+	for i, f := range m.fits {
+		if it := &m.items[i]; f.fits == f.fits && it.flags&itemChanged == 0 {
+			if c := &n.children[it.child].data.cache; !c.lent || c.fits != f.fits {
+				t.Errorf("a grid keeps that a row needs %v, which needs %v (lent %v)", f.fits, c.fits, c.lent)
+			}
+		}
+	}
 }
 
 func cloneTree(n *testNode) *testNode {

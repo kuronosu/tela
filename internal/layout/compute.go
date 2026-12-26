@@ -226,8 +226,11 @@ func (e *Engine) layout(n Node, in input) output {
 		out = e.fixedPass(n, st, in, out)
 	}
 	d.cache.store(&in, out)
-	if row {
+	if row && (!d.cache.lent || e.needs > d.cache.fits) {
 		d.cache.fits = fmax(d.cache.fits, e.needs)
+		if d.parent != nil {
+			d.parent.LayoutData().childFits(d)
+		}
 	}
 	if in.run == performLayout {
 		if (leaf || inlineContainer(n) != nil) && d.hasLast && inlineHeightChanged(st, &d.last, &in) {
