@@ -1087,3 +1087,41 @@ func TestEncodePlain(t *testing.T) {
 		t.Errorf("the copy of a grown region: %+v (head %v)", cb, head(f, cb.First))
 	}
 }
+
+// TestEncodeManyRamps draws gradients of 4095 segments, as a repeated one has:
+// a frame has no more ramp rows than the device's textures, and names what is
+// left out, and the encoder keeps few of them.
+func TestEncodeManyRamps(t *testing.T) {
+	list := func(from, n int) *gfx.DisplayList {
+		return gfxtest.Build(func(b *gfx.Builder) {
+			for i := range n {
+				stops := make([]gfx.GradientStop, 4096)
+				for k := range stops {
+					stops[k] = gfx.GradientStop{Offset: float32(k) / 4095, Color: gfx.RGBA8(uint8(k), uint8(from+i), 0, 255)}
+				}
+				b.FillRect(gfx.RectXYWH(0, float32(i), 50, 1), gfx.ConicGradient{Center: gfx.Pt(25, 25), Stops: stops})
+			}
+		})
+	}
+	e := Encoder{Limits: Limits{MaxTextureSize: 8192}}
+	size := image.Pt(100, 100)
+	if f := e.Encode(list(0, 2), size, Options{}); len(f.Unsupported) != 0 || len(f.RampSegments) != 2*4095*RampSegmentSize {
+		t.Errorf("two: unsupported %q, %d ramp rows", f.Unsupported, len(f.RampSegments)/RampSegmentSize)
+	}
+	f := e.Encode(list(0, 3), size, Options{})
+	if want := []string{"gradients (more colors than the device's textures hold)"}; !slices.Equal(f.Unsupported, want) || len(f.RampSegments) != 2*4095*RampSegmentSize {
+		t.Errorf("three: unsupported %q, %d ramp rows", f.Unsupported, len(f.RampSegments)/RampSegmentSize)
+	}
+	for i := range 6 {
+		if f := e.Encode(list(3+i, 1), size, Options{}); len(f.Unsupported) != 0 || len(f.RampSegments) != 4095*RampSegmentSize {
+			t.Errorf("the next frames: unsupported %q, %d ramp rows", f.Unsupported, len(f.RampSegments)/RampSegmentSize)
+		}
+	}
+	rows := 0
+	for _, r := range e.ramps {
+		rows += r.rows
+	}
+	if rows > maxRampRows || rows != e.rampRows {
+		t.Errorf("the encoder keeps %d ramp rows (%d counted), want %d at most", rows, e.rampRows, maxRampRows)
+	}
+}
