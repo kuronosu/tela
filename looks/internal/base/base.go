@@ -144,6 +144,11 @@ func Style(fs string) kit.Style {
 	t.Cell = "flex items-center overflow-hidden whitespace-nowrap transition-colors " +
 		"group-hover:bg-accent group-aria-selected:bg-selection group-aria-selected:text-selection-foreground"
 	t.CellWithLastRow = ""
+	// The states of a sticky cell are layers over an opaque background, since
+	// some of the tokens are translucent.
+	t.StickyColumn = "sticky z-10 bg-card"
+	t.StickyColumnHover = "group-hover:bg-card group-hover:bg-linear-to-r group-hover:from-accent group-hover:to-accent"
+	t.StickyColumnSelected = "group-aria-selected:bg-card group-aria-selected:bg-linear-to-r group-aria-selected:from-selection group-aria-selected:to-selection"
 	t.Empty = "col-span-full h-64 justify-center text-muted-foreground"
 
 	// Toggle groups are the sidebar and the view switcher: a toggle is

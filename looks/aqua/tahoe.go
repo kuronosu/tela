@@ -243,6 +243,7 @@ func tahoeSurfaces(s *kit.Style) {
 	t.Root += " px-1 pb-1"
 	t.Head += " h-7 border-b border-border px-2.5 text-[12px] font-semibold text-muted-foreground"
 	t.HeadSticky = "sticky top-0 z-20 bg-background"
+	base.Swap("bg-card", "bg-background", &t.StickyColumn, &t.StickyColumnHover, &t.StickyColumnSelected)
 	t.SortButton = "-ml-2 h-6 px-2 text-[12px] font-semibold text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent"
 	t.Cell += " h-8 px-2.5 first:rounded-l-full last:rounded-r-full"
 	t.Empty += " text-[13px]"

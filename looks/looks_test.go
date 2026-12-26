@@ -2,10 +2,12 @@ package looks_test
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/draw"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
@@ -141,6 +143,42 @@ func TestTableScrollbarOverTheHeader(t *testing.T) {
 		app.Scroll(telatest.ByTestID("head"), 0, 40)
 		if bytes.Equal(rest, header()) {
 			t.Errorf("%s: the header hides the scrollbar", name)
+		}
+	}
+}
+
+// What scrolls under a sticky cell does not show through it, in any state of
+// its row.
+func TestTableStickyCellsAreOpaque(t *testing.T) {
+	for name, f := range all {
+		l := f()
+		shots := map[string][]byte{}
+		for _, under := range []string{"", "under the sticky cell"} {
+			col := func(id, text string, sticky bool) kit.Column[int] {
+				return kit.Column[int]{Header: id, Width: "160px", Sticky: sticky, Cell: func(int) tela.Node { return h.Text(text) },
+					CellProps: func(r int) tela.Child { return h.TestID(fmt.Sprint(id, r)) }}
+			}
+			table := kit.Table[int]{Rows: []int{0, 1, 2}, Selected: func(r int) bool { return r == 1 }, Props: h.TestID("table"),
+				Columns: []kit.Column[int]{col("a", "a", true), col("b", under, false), col("c", "c", false)}}
+			app := telatest.Mount(t, kit.StyleProvider{Style: l.Style, Children: h.Div(h.Class("w-80"), table)},
+				telatest.Size(320, 200), telatest.Theme(l.Theme))
+			app.Scroll(telatest.ByTestID("table"), 100, 0)
+			for state, row := range map[string]string{"plain": "a0", "selected": "a1", "hovered": "a2"} {
+				if state == "hovered" {
+					app.Hover(telatest.ByTestID(row))
+				} else {
+					app.MouseMove(1, 199)
+				}
+				app.Advance(2 * time.Second)
+				b := app.Bounds(telatest.ByTestID(row))
+				// Past the round corners of some looks.
+				m := image.NewRGBA(image.Rect(int(b.X)+16, int(b.Y), int(b.X+b.Width), int(b.Y+b.Height)))
+				draw.Draw(m, m.Bounds(), app.Screenshot(), m.Bounds().Min, draw.Src)
+				if prev, ok := shots[state]; ok && !bytes.Equal(prev, m.Pix) {
+					t.Errorf("%s: the text under a sticky cell shows through a %s row", name, state)
+				}
+				shots[state] = m.Pix
+			}
 		}
 	}
 }
