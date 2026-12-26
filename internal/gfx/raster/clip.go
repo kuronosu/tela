@@ -88,8 +88,7 @@ func (r *Renderer) clipRect(rect gfx.Rect) {
 	}
 	x0, y0 := apply(m, gfx.Pt(rect.X0, rect.Y0))
 	x1, y1 := apply(m, gfx.Pt(rect.X1, rect.Y1))
-	X0, Y0 := Snap(clampLim(min(x0, x1))), Snap(clampLim(min(y0, y1)))
-	X1, Y1 := Snap(clampLim(max(x0, x1))), Snap(clampLim(max(y0, y1)))
+	X0, Y0, X1, Y1 := r.rectFixed(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
 	// The pixels that the rectangle touches, and those it covers fully.
 	outer := image.Rect(int(X0>>fracBits), int(Y0>>fracBits), int((X1+one-1)>>fracBits), int((Y1+one-1)>>fracBits))
 	full := rectNoSwap(int((X0+one-1)>>fracBits), int((Y0+one-1)>>fracBits), int(X1>>fracBits), int(Y1>>fracBits))
