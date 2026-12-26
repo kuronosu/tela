@@ -77,7 +77,9 @@
 // that such a clip costs its edges and not its area. Layers render their
 // content into an offscreen buffer (region ∩ layer bounds) and composite it
 // at PopLayer with the layer's opacity, mask and blend mode, through the
-// clip that was active at PushLayer. Mask and layer buffers are pooled by
+// clip that was active at PushLayer. A layer that only fades one rectangle
+// on pixel boundaries (a scrim) is drawn as that rectangle, with the pixels
+// it has through a buffer (fadeRect). Mask and layer buffers are pooled by
 // the Renderer.
 //
 // Blend modes (blend.go) follow W3C Compositing and Blending Level 1 on
