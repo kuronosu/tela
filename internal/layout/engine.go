@@ -183,12 +183,14 @@ func (e *Engine) check(n Node, depth int) {
 // holds its last full layout and every size result computed since it was
 // cleared, n's layout does not lay out absolutely positioned or fixed
 // descendants that an ancestor contains (that ancestor reads them), and the
-// check costs at most contentCost.
+// check costs at most contentCost. A grid without the children it keeps the
+// state of left the tree after one of them was marked.
 func (e *Engine) checkable(n Node) bool {
 	d := n.LayoutData()
 	c := &d.cache
 	return d.hasLast && c.hasFinal && !c.evicted && !c.lent && c.finalKey == makeKey(&d.last) &&
 		!c.final.escapes && !c.final.escapesFixed &&
+		(d.grid == nil || n.LayoutChildCount() != 0) &&
 		(1+bits.OnesCount16(c.used))*(1+n.LayoutChildCount()) <= contentCost
 }
 

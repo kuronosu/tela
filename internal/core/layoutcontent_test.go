@@ -92,3 +92,24 @@ func TestContentRandom(t *testing.T) {
 		}
 	}
 }
+
+// TestContentOfLostGrid turns an inline grid into a span in the frame that
+// changes the text of its items: the check of their new results does not lay
+// out the grid, which has the state of children that it no longer has.
+func TestContentOfLostGrid(t *testing.T) {
+	var set Setter[int]
+	root := Component(func() Node {
+		n, s := UseState(1)
+		set = s
+		return div(p(Class([]string{"", "break-all"}[n]),
+			p(span(Class([]string{"relative inline-grid", ""}[n]), div(Class("absolute"), Text("line\nbreak "))))))
+	})
+	tr := newTestTree(t, 300, 200, root, nil)
+	tr.Frame()
+	set.Set(0)
+	tr.Frame()
+	tr.SetViewport(gfx.Size{W: 140, H: 100})
+	tr.Frame()
+	set.Set(1)
+	tr.Frame()
+}
