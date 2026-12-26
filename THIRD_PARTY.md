@@ -597,3 +597,10 @@ Module dependencies (ARCHITECTURE §2), not vendored. The modules with a section
   This software is distributed without any warranty.
   See <http://creativecommons.org/publicdomain/zero/1.0/>.
   ```
+
+## SDL (gamepad reports, ported code)
+
+- **Source:** https://github.com/libsdl-org/SDL (branch `release-3.4.x`, commit faeec83325cffec2b3e0fbe819d7fd5238352f2b; `src/joystick/hidapi/SDL_hidapi_ps4.c`, `SDL_hidapi_ps5.c`, `SDL_hidapi_switch.c`; and, as a reference, `src/hidapi/windows/hid.c`)
+- **License:** zlib, Copyright (C) 1997-2026 Sam Lantinga
+- **Used in:** `internal/gamepad/hid/` (`sony.go`, `nintendo.go`)
+- **Notes:** The reports of the DualShock 4, the DualSense and the Switch Pro Controller, the commands that ready the last one, its calibration and the steps of its rumble (ADR-427). Both files keep the notice. Diverges from SDL: no lights, sensors, touchpads, Joy-Cons nor other makes; a stick goes by its calibration as it is, without extents that grow; a Switch Pro always sends its full report. The driver (`hid.go`) and the calls to Windows (`system_windows.go`) are Tela's.
