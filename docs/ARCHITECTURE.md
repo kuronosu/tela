@@ -53,7 +53,7 @@ func main() {
 1. **`CGO_ENABLED=0` always**, for every build, test and CI job.
 2. **OS access only through:**
    - **Linux:** Wayland and X11 protocols directly over Unix sockets, plus syscalls (and D-Bus, below); the helpers `xdg-open` and `update-mime-database` if installed (ADR-212).
-   - **Windows:** system DLLs (`user32`, `gdi32`, `imm32`, `dwmapi`, `shcore`, `kernel32`; `shell32`, `ole32`, `comdlg32` for desktop services, ADR-178; `advapi32` for Credential Manager, registry, ADR-209; `combase` for WinRT toasts, ADR-230; `uxtheme` for dark popup menus, ADR-239; `uiautomationcore`, `oleaut32` and `oleacc` for accessibility, ADR-246; `avrt`, audio; `iphlpapi`, routes; `xinput1_4`, gamepads; `mf`, `mfplat`, `mfreadwrite`, `cfgmgr32`, cameras) via `golang.org/x/sys/windows`, `syscall`.
+   - **Windows:** system DLLs (`user32`, `gdi32`, `imm32`, `dwmapi`, `shcore`, `kernel32`; `shell32`, `ole32`, `comdlg32` for desktop services, ADR-178; `advapi32` for Credential Manager, registry, ADR-209; `combase` for WinRT toasts, ADR-230; `uxtheme` for dark popup menus, ADR-239; `uiautomationcore`, `oleaut32` and `oleacc` for accessibility, ADR-246; `avrt`, audio; `iphlpapi`, routes; `xinput1_4`, `hid`, gamepads; `mf`, `mfplat`, `mfreadwrite`, `cfgmgr32`, cameras) via `golang.org/x/sys/windows`, `syscall`.
    - **macOS:** Objective-C runtime and system frameworks (AppKit, QuartzCore, CoreGraphics, IOSurface, ADR-278; CoreAudio, AVFoundation, VideoToolbox, AudioToolbox, MediaPlayer, GameController, ADR-375's) via `github.com/ebitengine/purego`.
    - **Browser:** its JavaScript APIs through `syscall/js` (ADR-350).
 3. **Dependencies:** pure Go only, permissive licenses (MIT, BSD, Apache-2.0, OFL for fonts). Approved list below; new ones need an ADR.
