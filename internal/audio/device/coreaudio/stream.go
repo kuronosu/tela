@@ -498,6 +498,9 @@ func (s *stream) observe(now time.Time) {
 	}
 	old := s.seen
 	s.seen, s.seenAt, s.stuck = c, now, 0
+	if !s.running { // halt held the clock, and the worker has not ended yet
+		return
+	}
 	dev := pcm.Format{Rate: s.hw.rate}
 	// When the first frame of the cycle is at the device. The proc runs a
 	// cycle and the safety offset before it, for an output.

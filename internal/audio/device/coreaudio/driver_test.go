@@ -200,6 +200,31 @@ func TestStopKeepsFlushDrops(t *testing.T) {
 	})
 }
 
+// A worker that is past the check of its end when the stream stops still looks
+// at the last cycle, which must not start the clock again.
+func TestStopHoldsPastTheWorker(t *testing.T) {
+	script(t, func(t *testing.T, m *fakeMac, d *Driver) {
+		m.withSpeakers()
+		out, _ := play(t, d, device.Config{Latency: 100 * time.Millisecond})
+		out.Start()
+		time.Sleep(500 * time.Millisecond)
+		out.Stop()
+		p := position(t, out)
+		s := out.(*stream)
+		s.mu.Lock()
+		if c, _ := s.ring.last(); c.got == 0 {
+			t.Error("the last cycle is not of before the stop")
+		}
+		s.seen = cycle{}
+		s.observe(time.Now())
+		s.mu.Unlock()
+		time.Sleep(50 * time.Millisecond)
+		if now := position(t, out); now != p {
+			t.Errorf("stopped at %d, the position is %d", p, now)
+		}
+	})
+}
+
 // TestCut replaces what waits in the ring from the second cycle on, without a
 // gap.
 func TestCut(t *testing.T) {
