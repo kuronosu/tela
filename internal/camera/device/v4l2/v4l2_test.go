@@ -10,6 +10,7 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -200,7 +201,13 @@ func open(t *testing.T, c *fakeCam, w, h int) *opened {
 	o := &opened{cam: c, frames: make(chan device.Frame, 100), failed: make(chan error, 100)}
 	d := newDriver(newFake(map[string]*fakeCam{"video0": c}))
 	s, err := d.Open(t.Context(), device.Config{Width: w, Height: h, Rate: 30,
-		Frame: func(f device.Frame) { o.frames <- f }, Failed: func(err error) { o.failed <- err }})
+		Frame: func(f device.Frame) {
+			select {
+			case o.frames <- f:
+			default: // a camera without a pause gave more than the test took: Close waits for this function
+				f.Done()
+			}
+		}, Failed: func(err error) { o.failed <- err }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,6 +456,7 @@ func TestCloseRace(t *testing.T) {
 		o := open(t, c, 64, 16)
 		go func() {
 			for c.shoot(gray(64, 16, 1), 0) {
+				runtime.Gosched() // on one processor the camera and the driver would run alone
 			}
 		}()
 		if i%2 == 0 {

@@ -3,6 +3,7 @@ package avf
 import (
 	"context"
 	"errors"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -102,7 +103,13 @@ func open(t *testing.T, c *fakeCam) *opened {
 	t.Helper()
 	o := &opened{frames: make(chan device.Frame, 1000), failed: make(chan error, 100)}
 	s, err := driver(c).Open(t.Context(), device.Config{Width: 64, Height: 16, Rate: 30,
-		Frame: func(f device.Frame) { o.frames <- f }, Failed: func(err error) { o.Close(); o.failed <- err }}) // as package camera does
+		Frame: func(f device.Frame) {
+			select {
+			case o.frames <- f:
+			default: // a camera without a pause gave more than the test took: Close waits for this function
+				f.Done()
+			}
+		}, Failed: func(err error) { o.Close(); o.failed <- err }}) // as package camera does
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,6 +315,7 @@ func TestCloseRace(t *testing.T) {
 					return
 				default:
 					c.shoot(64, 16, 1)
+					runtime.Gosched() // on one processor the camera and the driver would run alone
 				}
 			}
 		}()
