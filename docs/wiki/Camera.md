@@ -39,7 +39,7 @@ fields that only the camera sets.
 
 | Option | |
 |---|---|
-| `Facing(camera.Front)`, `Facing(camera.Back)` | The camera on that side, if there is one. On Linux, on Windows and for a USB camera of a Mac Tela does not know the side: any |
+| `Facing(camera.Front)`, `Facing(camera.Back)` | The camera on that side, if there is one. Tela does not know the side on Windows, nor of a USB camera, nor on Linux but [of libcamera's](#on-linux): then any |
 | `DeviceID(id)` | One of `camera.UseDevices()`, and no other |
 | `Size(w, h)`, `FrameRate(fps)` | Wishes: 1280 by 720 and 30 without them; the camera gives the nearest |
 | `Mirror(true)` | `View` shows it as a mirror, as people expect of a front camera. Photos and frames are never mirrored |

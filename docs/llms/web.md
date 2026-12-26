@@ -110,21 +110,21 @@ func Notes() tela.Node {
 ```
 
 - **`UseQuery` options:** `StaleTime(d)` (0: asks again on mount and focus), `Enabled(cond)`, `RefetchInterval(d)`, `KeepPreviousData()`. Results: `Data`, `Err` (Data stays), `IsPending` (no Data yet), `IsFetching`, `IsPlaceholder`, `Refetch`.
-- **`UseMutation` options:** `Invalidates(queries...)`; `Resets()`, to sign in and out, forgets every answer; `Optimistic(ListNotes, func(old []Note, f Filter, n NewNote) []Note {...})` shows it until a failure (copy `old`). `Mutate`'s callback does not run if its component left.
+- **`UseMutation` options:** `Invalidates(queries...)`; `Resets()`, to sign in and out, forgets every answer; `Optimistic(ListNotes, func(old []Note, f Filter, n NewNote) []Note {...})` shows it until a failure (copy `old`). No callback once its component left.
 - **`UseStream`** (its func optional): `Last`, `IsConnected`, `Err`. It retries a lost connection (`web.Unavailable`); others end it.
 - **No hook:** `notes, err := ListNotes(ctx, f)` waits: call it in `UseGo` or `UseAsync`, not in a handler (panics).
 
-**Both ways, many times a second**: `var Live = web.Socket[Req, In, Out]("board.live")`; server `Live.Handle(func(ctx, r Req, c *web.Conn[Out, In]) error {...})`; client, in `UseGo`, `Live(ctx, r, func(ctx, c *web.Conn[In, Out]) error {...}, web.Reconnect(nil))`. It closes when either func returns. Loop on `c.Receive()` and return its error. `c.Send(v)` waits: send on another goroutine; a handler leaves it the last value in a channel of one (`select { case <-latest: default: }; latest <- v`).
+**Both ways, many times a second**: `var Live = web.Socket[Req, In, Out]("board.live")`; server `Live.Handle(func(ctx, r Req, c *web.Conn[Out, In]) error {...})`; client, in `UseGo`, `Live(ctx, r, func(ctx, c *web.Conn[In, Out]) error {...}, web.Reconnect(nil))`. It closes when either func returns. Loop on `c.Receive()` and return its error. `c.Send(v)` waits: send on another goroutine; a handler leaves it the last in a channel of one (`select { case <-latest: default: }; latest <- v`).
 
 **Where a call goes:** the page's server in a browser; else the program's handler (desktop, a test). Desktop client: `if !web.InBrowser { web.SetServer("https://example.com") }` before `web.Main`; own flags: `web.ParseFlags()` first. A handler's calls carry no cookies.
 
 **Errors.** `web.Errorf(web.Conflict, "...")`, a `*web.Error` or a code (`web.NotFound`) reach the screen (`errors.Is`). Others and panics are logged; the client reads "internal error".
 
-**One package main** (`tela new -template web`) with `func main() { web.Main(App) }` is the app in a browser, the server as `myapp serve` or built by `tela build -web` (`myapp-server`, linux/amd64 or `-server os/arch`), and else a window. `tela dev -web` rebuilds on save. A server file's `init` runs in the desktop app and tests too: open databases on first use (`sync.OnceValue`).
+**One package main** (`tela new -template web`) with `func main() { web.Main(App) }` is the app in a browser, the server as `myapp serve` or built by `tela build -web` (`myapp-server`, linux/amd64 or `-server os/arch`; `-offline`: opens without a network), else a window. `tela dev -web` rebuilds on save. A server file's `init` runs in the desktop app and tests too: open databases on first use (`sync.OnceValue`).
 
 **Deploy:** `./myapp-server -addr 127.0.0.1:8080` behind a proxy with the certificate that passes `Host` (nginx: `proxy_set_header Host $host`; for sockets `Upgrade` and `Connection` too).
 
-**Pages.** The server renders each `router` path as HTML with its `UseQuery` answers; effects and `UseAsync` do not run there. A screen without handlers or effects has no program (5 MB); `kit.Toaster` needs it. `web.Head{Title, Description, Image, Canonical, Status, NoIndex, MaxAge}` in a screen describes it; `MaxAge`: pages all see alike. `*` and a `web.NotFound` answer are a 404; `router.Navigate` redirects.
+**Pages.** Each `router` path is HTML with its `UseQuery` answers; effects and `UseAsync` do not run there. A screen without handlers or effects has no program (5 MB); `kit.Toaster` needs it. `web.Head{Title, Description, Image, Canonical, Status, NoIndex, MaxAge}` in a screen describes it; `MaxAge`: pages all see alike. `*` and a `web.NotFound` answer are a 404; `router.Navigate` redirects.
 
 **Forms without a program:** `Form(web.SubmitTo(add), Input(Name("title")), Button(Text("Add")))`: flat, by JSON name. `kit.Checkbox`, `Switch` (bools), `RadioGroup`, `Select` have `Name` too, and `kit.FileInput`: a `web.File` (`Open()`). Only `Default...` values, no `Bind` or `OnSubmit`. Show `add.Err`; then `if add.IsSuccess { return router.Navigate{To: "/done"} }`.
 

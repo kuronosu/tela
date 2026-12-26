@@ -22,7 +22,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ## [0.15.0] - 2026-12-25
 
-Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and videos and sound with the decoders of each system.
+Apps for the browser, with their pages and their server (from ADR-350 on); forms that check themselves; cameras, gamepads and touch screens; videos and sound with the decoders of each system; updates by patches; and text, layout, SVG and printing closer to Chromium. It fixes two security faults of `oauth`: update an app that signs in with it.
 
 ### Added
 
@@ -36,8 +36,8 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - Text in a browser without fonts in the program (ADR-353): `tela build -web` puts Tela's fonts beside the program and the page fetches each when text first needs it: a small file for the languages of western Europe, and the whole font for other characters. `tela.FontURL` names font files to fetch, for other scripts or an app's own look; `tela build -web` says when only the build for `js` has one, so the pages do not (ADR-443).
 - Apps with a server in one package (ADR-355): `func main() { web.Main(App) }` runs the app in a browser, its server in the program that `tela build -web` writes (one static file for `linux/amd64` or `-server os/arch`, with the site in it), and a window otherwise. `tela dev -web` and `tela run -web` run both sides: a change restarts the server while requests wait, sessions go on, and errors of either side show over the page. `web.Configure` sets the server's options, `web.Handle` adds a handler of your own, and `tela new -template web` starts such an app.
 - Pages made on the server (ADR-355): `web.Pages(app)`, which `web.Main` uses, renders the address of each request to HTML with the answers of its `web.UseQuery` calls. The program starts with those answers, without a loading state or a second request, and a page that needs no program comes without one. `web.Head` gives a screen its title (the window's too), description, preview, canonical address, status and `MaxAge`; `router.Navigate` is a redirect there and a move in a running app; addresses that the app does not have are a 404. `telatest.OpenPage` tests a page, and starts the app in it.
-- What a visitor does before the program of a page has started is not lost: the text typed in its fields, the focus and the last button pressed are given to the app.
-- `Name` on `kit.Checkbox`, `kit.Switch`, `kit.RadioGroup` and `kit.Select` (and `h.Name` on what the hooks of `aria` make): a form of `web.SubmitTo` sends them, also from a page without the program, where they are the browser's own fields with the look of `kit` (ADR-425); the list of a select has it too, with its icons, in the browsers that can (Chromium's, Safari 27).
+- What a visitor does before the program of a page has started is not lost: the text typed in its fields, what was checked and chosen, the focus and the last button pressed are given to the app.
+- `Name` on `kit.Checkbox`, `kit.Switch`, `kit.RadioGroup` and `kit.Select` (and `h.Name` on what the hooks of `aria` make): a form of `web.SubmitTo` sends them, also from a page without the program, where they are the browser's own fields with the look of `kit` (ADR-425). The open list of a select has that look, and the icons, in the browsers that can (Chromium's, Safari 27); elsewhere it is the system's.
 - Files in a form of `web.SubmitTo`, also from a page without the program: `kit.FileInput{Name: "photo"}` in the form and a `web.File` in the request, within `web.MaxRequest`; `web.NewFile` makes one (ADR-438).
 - `tela dev` gives the app the arguments that follow the package, and those after `--`: `tela dev ./cmd/notes a.txt -- -v`, as `tela run` does.
 - `web.Socket[Req, In, Out]` (ADR-357), a function that talks both ways for as long as it runs, over a WebSocket: the server's `Handle` and the client's call each get a `web.Conn` with `Send` and `Receive`, and the socket closes when either returns. For what a client says many times a second (cursors, a game), where a stream and mutations are as many a second as the network has round trips. It works in process, from a browser and from a desktop client, with the middleware, sessions, origin rules, fakes and `web.Reconnect` of the other functions; behind nginx it needs the `Upgrade` lines of the wiki.
@@ -160,13 +160,14 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - Text that ends in a newline (`whitespace-pre`, `pre-wrap`, `pre-line`) has no empty line at its end, as in a browser; a `Textarea` keeps it.
 - The CPU rasterizer draws faster on every system, with the same pixels: rounded clips and shadows cost their edges and not their area, and gradients, blurs, layers and scaled images have tighter loops. In a browser it uses WebAssembly's vector instructions too (ADR-356): `tela build`, `run` and `dev` with `-web` turn them on with Go 1.27, and the page then needs Chrome 91, Firefox 89 or Safari 16.4; `GOEXPERIMENT=nosimd` leaves them out.
 - The first frame of a long list takes about 40% less time: repeated texts are shaped once, plain ASCII text takes a shorter path, layout no longer measures sizes that nothing reads, and equal rows share their styles, a fifth less memory allocated.
-- `video` plays VP8, VP9 and AV1 too with the platform's decoders, with nothing to import, and a program has Tela's own only as a fallback that it asks for: `-codecs` of `tela build`, `run`, `dev` and `package` (the build tag `telacodecs`) on every system, with no change in the app, or on a desktop the import of `video/codecs`. Where a video has no decoder, its error says what to install or how to add Tela's (ADR-422).
+- `video` plays VP8, VP9 and AV1 too with the platform's decoders, with nothing to import, and a program has Tela's own only as a fallback that it asks for: `-codecs` of `tela build`, `run`, `dev` and `package` (the build tag `telacodecs`) on every system, with no change in the app, or on a desktop the import of `video/codecs`. Where a video has no decoder, its error says what to install or how to add Tela's (ADR-422). The tests and the headless captures of an app that imports `video/codecs` decode with them, whatever the computer has (ADR-426).
 - An `Input` that appears with text and takes the focus from `AutoFocus` or `ElementRef.Focus` has the caret at the end of it, as with React in a browser: it was at the start, where that of a `Textarea` stays (ADR-412).
 - The focus and the caret of a finger move when it goes up and not when it comes down, so a scroll that begins on a field leaves them where they were. `OnFocus` and `OnBlur` run then (ADR-410).
 - A finger that comes down ends the hover of the mouse until the mouse moves.
 - `oauth`: a 401 to a request of `Session.Client` is answered with a refreshed token and one retry, when the body can be read again; the redirect of a sign-in is checked against the issuer the server publishes (RFC 9207); and a rotated refresh token that cannot be stored shows in `SignedIn`'s error and `State.Err` (ADR-401).
 - A `router.Router` keeps the last 50 entries of its history, as Chromium does; in a browser the browser bounds its own (ADR-401).
-- Smaller programs, with nothing to do in the app: `examples/login`, with `kit`, goes from 23.0 to 17.9 MB on Linux, from 16.3 to 15.9 on Windows and from 15.7 to 15.2 on macOS. What is new in this version makes the smallest one, `examples/hello`, 0.5 MB bigger on Windows (14.2) and 0.6 on macOS (13.4); on Linux it stays at 16.1 (ADR-419).
+- `router`: a path that starts with several slashes keeps one, and a backslash in one is written `%5C`, which `UseParams` gives decoded, so that no link of a page leads to another host.
+- Smaller programs, with nothing to do in the app: `examples/login`, with `kit`, goes from 23.0 to 18.2 MB on Linux, from 16.3 to 16.1 on Windows and from 15.7 to 15.4 on macOS. What is new in this version makes the smallest one, `examples/hello`, 0.4 MB bigger on Linux (16.5) and 0.8 on Windows (14.4) and macOS (13.6) (ADR-419).
 - The installed fonts are found sooner on Linux: with 741 fonts, a start reads their index in 7 ms where it took 23. The index is a new file, `index_1.fonts`, of 1.4 MB in the cache directory (ADR-419).
 - A CJK font such as Noto Sans CJK takes 4 MiB of memory in place of 20, for each file of a weight.
 - The first Chinese, Japanese or Korean text of an app finds its font in 3 to 9 ms where it took 47 to 90, with 741 fonts installed.
@@ -182,7 +183,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
   - On Wayland, a compositor with explicit synchronization (`wp_linux_drm_syncobj_v1`) says when its GPU has finished with a window's buffer, so that no frame is drawn over one it still reads, as could happen with NVIDIA's driver (ADR-447).
   - Large shadows, images and new text take less of an integrated GPU: on an Intel UHD 630 at 2880x1800, the slowest frame of a command palette that opens goes from 43 ms to 38, and the 95th percentile while typing in it from 22 ms to 17.
 - With 10,000 paragraphs selected, a frame that changes 100 texts takes 1 ms and not 17.
-- The room of a wide `Action` in a `kit.Alert` comes from the layout, so its first frame has it. An alert that made it with a padding (`Class: "pe-36"`) drops it: it moves the action too (ADR-445).
+- The room of a wide `Action` in a `kit.Alert` comes from the layout, so its first frame has it and it is built once. An alert that made it with a padding (`Class: "pe-36"`) drops it: it moves the action too (ADR-445).
 - On the CPU rasterizer, the dialogs of `kit` open and close in half the drawing time: a scrim fades without a layer of the size of the window (ADR-444). A page or a glass pane that fades takes about 40% less, and a scrim that appears over a button whose focus ring goes no longer draws the whole window.
 
 ### Fixed
@@ -190,7 +191,6 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - A child in flow with positioned descendants is painted when its parent has more than 64 children: it was missing if no other child of its 64 was in flow.
 - macOS: an app that quits while a native context menu is still opening ends; the menu stayed open and held it.
 - An app in an AppImage registers its own file, not the folder it was extracted to, in `desktop.RegisterApp`, `Register`, `MakeDefault`, `SetStartAtLogin` and the others that write a command to start it.
-- `router`: a path that starts with several slashes (`//example.com/x`) is never read as another host, and a backslash in one is written `%5C`, which `UseParams` gives decoded.
 - `kit.Markdown` takes a time and makes a number of elements in proportion to the length of the document, whatever is in it: 3 KB of a wide table with short rows made 300,000 cells, 80 KB of `[a](b` or of `> ` took seconds and 20 KB of lists in lists 11 GB, and deep emphasis could end the program. Lists more than 25 deep, quotes more than 50 and tables of more than 1000 columns are shown as text, emphasis within a hundred others is plain, references add at most the length of the document (100 KB for a short one), and a link's destination has 32 parentheses within each other at most and, between `<` and `>`, no other `<`.
 - `underline-offset-*` moves the underline: it had no effect except in HTML pages.
 - `tela.UseAsync` in a headless render: a function that ended before the render waited for it was left out.
@@ -199,7 +199,6 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - An `Input` or an inline-block of a fixed height alone in a `Div` no longer makes it a few pixels too high, and a line that a `w-full` field breaks has its height.
 - Text with a word wider than its box, such as a long URL in a narrow column or a chat bubble with `max-w-*`, has the height of its lines: it was that of the lines at the width of the word, and what followed was drawn over the last ones.
 - An image shown smaller than its natural size no longer makes the box around it scroll by its natural size, and the row of a grid is no higher than the images in it.
-- The gallery of `kit` changes language on every page: choosing Español or العربية translates the header, the sidebar, the titles, notes and stages of all pages, and Arabic reads right to left; only some stages did (`examples/kit`).
 - A letter that an open menu, a list or a select searches for reaches the elements around it with `DefaultPrevented`, so that an app with keys of one letter can leave it alone.
 - A canvas that draws more than about a thousand different texts no longer shapes them all again on every draw.
 - The first GPU frame of a long dashed line or curve no longer takes hundreds of milliseconds.
@@ -223,19 +222,16 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - The update banner of the guide and of `update.UseUpdate`'s doc panicked until there was an update: it read the version inside an `If`. Who copied it should copy it again.
 - A `VirtualList` whose items are added or removed out of view scrolls to them: it kept the height it had while the items on screen were the same.
 - `tela dev`: `R` (reload without state) during a reload is not forgotten when a save follows before that reload ends.
-- The tests and the headless captures of an app that imports `video/codecs` decode its videos with them, and not with what the computer has (ADR-426).
-- `tela dev` on macOS does not build again because a file was only read, which its own build does.
 - `tela dev`: a notification that the new build shows with other buttons appears with them; the one on screen kept its own.
 - `tela mcp --attach`'s `test` writes actions on other windows (those of one title too), replays a resize and dark mode, and leaves an action that failed part-way as a comment instead of refusing; acting on a text merged from several acts on the one named.
 - `tela mcp`'s `test` writes a test that compiles and runs after a locale alone, a wait with a fraction of a millisecond, an error or a text with any characters, and a name that ends in a system (`two windows` was a file for Windows only, reported as passing).
 - `tela mcp --attach` no longer waits 5 s after each action on an app that draws without end (a spinner, a video) with nothing else pending.
 - `tela mcp` no longer waits out its timeout for a miss in an app that loops on `Texture.NextFrame`: `App.Pending` names such a `UseGo` goroutine once, as `PendingNextFrame`.
 - An app with a text that is not valid UTF-8, such as the name of a file, no longer ends with a panic when a screen reader runs; the same for a placeholder, a link, `AriaValueText` and `AriaKeyShortcuts`. A NUL in one of them no longer leaves the element without a name on Linux. A NUL in the title of a window no longer ends the app on Wayland.
-- A screen reader is told what a window or a scroll container that changes size shows or hides, and what is scrolled out of a container no longer counts as on screen inside the window. On Windows a fixed element in a scrolled document keeps its text and its lines, and the cells of a row whose index changes are told also when an element of the row wraps them.
+- A screen reader is told what a window or a scroll container that changes size shows or hides, and what is scrolled out of a container no longer counts as on screen inside the window.
 - A screen reader's click or other action on what was hidden, made inert or covered by a modal dialog in the meantime does nothing.
 - On Windows a notification with a very long title or text keeps its buttons and its link: the text ends a little after the lines that Windows shows, and the toast stays under the size it takes.
 - On Windows the frame meter and the profiler time with `QueryPerformanceCounter`: fast phases showed 0 ms.
-- The notes example, and `tela new -template notes`, read the keyring at the start only after a sign-in, so a locked one no longer prompts a user who never signed in.
 - Selecting text does more of what a browser does:
   - `select-none`, `select-text` and `selection:` work on a span inside a paragraph, and an image in a selection is tinted.
   - What is behind a selection shows through it, as over a colored background.
@@ -244,7 +240,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - An `Input` or a `Textarea` without the focus stays where it is scrolled when the app sets its value or its selection, as in a browser: it went to its caret, mostly at the end.
 - A line-through is as thick as a browser's and on whole pixels, so it is sharp. `decoration-from-font` gives a line the thickness of the font: it did nothing.
 - `space-x-*` between the inline elements of a paragraph is a margin, as in Tailwind: the negative ones work, it goes on the side where an element with `Dir` ends, elements without a space between them no longer break apart, and it works in a span too. `space-y-*` puts space under buttons, inputs, images and `inline-block` elements too. A class or a last child that changes the space of what was there is applied.
-- An `absolute` element in a `Button`, or in any `inline-block`, of a `relative` element is placed in it: it had no size.
+- An `absolute` element in a `Button`, or in any `inline-block`, of a `relative` element or `Span` is placed in it, as in a browser: it had no size. A paragraph that clips what overflows it clips such elements too.
 - An element that starts to clip (`overflow-hidden`, `overflow-clip`) in a page that scrolls cuts its `relative` children, their shadows and the outlines in it at once.
 - A clip that comes or goes around a `blur-*` or a `drop-shadow-*` leaves nothing of it behind.
 - A `Textarea` whose `Rows` change takes its new height.
@@ -263,12 +259,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - An emoji in italic text is slanted, as in a browser.
 - The language of an `i18n.Provider` above a `Window` reaches that window: its CJK font, glyph forms and hyphenation.
 - `i18n.Currency` writes the symbol and the name of the currencies that ended, such as BGN, HRK or DEM ("5,00 лв." in Bulgarian): it wrote their code.
-- `examples/notes`: with Caps Lock on, Ctrl+D no longer deletes the open note, as only Ctrl+Shift+D should.
 - `kit.Textarea{Rows: n}` is n lines tall and scrolls, as its documentation says; `Rows` did nothing. Leave `Rows` out for a field that grows with its text.
-- `examples/dashboard`, also a template of `tela new`: deleting a task frees its place, so the board no longer says that it is full after twelve new ones, and a new task for a full column says so and is no longer announced as created.
-- `examples/texture`: in a window under 640 px the controls are under the scene, so no text is cut at 360 px.
-- `examples/kit`: the Internationalization and Tabs pages of the gallery wrap, so no text is cut at 360 px.
-- `examples/notes`, also a template of `tela new`: its grey and accent text reads in the light scheme, the note rows and the theme choices show the focus ring, the view toggle has a name, narrow windows and large text stack the panes, and Ctrl+W closes a window as Preferences lists.
 - Accessibility of `kit`, as `tela verify` measures it: the text of `Alert`'s Success, Warning and Info and of `Badge`'s Warning reaches 4.5:1 on its tint; a `Tabs` panel shows the focus; the dots of the macOS title bar take the pointer in 24x24 px each and look the same.
 - Screen readers (ADR-387): a slider moves without taking the focus, also one that cannot have it; what is leaving a `Presence` can no longer be pressed; a region that appears with `h.AriaBusy(true)` no longer announces the text it came with; a name taken from a text that is leaving follows it.
 - Screen readers get the place of a text that was not on the screen yet as it will be (one in the center was given at the left), and of what moves on its line; whether what is in a `Portal` of a disabled element can take the focus; the name of a field in a `Portal` inside a `Label` when the label changes; and the new names when labels change places.
@@ -278,11 +269,6 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - `telatest`: `Press` works with a shortcut that closes or hides the window.
 - The GNOME title bar of `kit`, and the toolbar of `looks/adwaita`, grow with large text: their buttons no longer stand out of it.
 - On macOS an app has the user's language: the preferred languages of the system settings, for `i18n`, Tela's own texts and the fonts of a language, also in an app opened from the Finder, which followed none. `LC_ALL` and `LC_MESSAGES` still override it; `LANG`, which Terminal sets by itself, no longer does.
-- `examples/hello`: the small text reaches 4.5:1, and with large text or in a short window the screen scrolls instead of cutting its lines.
-- `examples/login`: the page scrolls, so with large text or in a short window the card is no longer cut.
-- `examples/settings`, also a template of `tela new`: in a narrow window the sidebar is a header over the section and the cards are one column, so no text is cut at 360 px or with large text; the accent used as text is lightened in the dark scheme until it reads.
-- `examples/chat`: in a window under 640 px the conversations are over the open one, so no message or header is cut at 360 px.
-- `examples/dashboard`, also a template of `tela new`: in a narrower window the header and the rows wrap, the board is one column and, under 1024 px, the rail is on top and the Pulse pane under the overview, so no text is cut at 360 px or with large text.
 - A `fixed` box inside an `absolute` one is in its place, at its size, from the first frame, also when the `absolute` one belongs to a box further up than its parent.
 - A long word in a box that scrolls no longer widens the grid column or the row around it past the box's `max-w-*`, and in a grid such a box counts with its padding. A `h-*` or `w-*` over the item's `max-h-*` or `max-w-*` no longer makes its row or column larger than the item.
 - `aspect-*` in a `Grid`: a square with text in a narrow column no longer makes its row and its column as large as its text on one line, and with `justify-items-start` it has the width that the height of its row gives. A grid that has an `aspect-*` itself fits its `1fr` rows in that height. A large grid with images lays out only what changed.
@@ -290,7 +276,6 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - An `Img` of an SVG with only a `viewBox` in a `Row` or a box that fits its content has the size of a browser's: with `min-w-0` it leaves the others their room and shrinks from the width there is, its padding keeps its proportions, and it adds no width of its own to the box around it.
 - A `relative` or `sticky` `Span` is drawn, and takes the pointer, over the blocks after its paragraph and among the other positioned boxes by its `z-index`, as in Chromium: it was under any later box. It is so in print and PDF too, except in an `absolute` box. Its `top-1/2` and other vertical insets in percent work inside a box with a height.
 - The `opacity`, the filters, the backdrop filters and the `mix-blend-*` of a `Span`, or of another inline element, are drawn, over all its lines and with what is in it, and `transition-opacity` and `animate-pulse` work on it: they did nothing.
-- An `absolute` element in a button, or in an `inline-block`, of a `relative` `Span` is placed in the span, as in a browser: it was placed in the positioned box around the paragraph. A paragraph that clips what overflows it clips such elements too.
 - Text with an `inline-block`, a button, a field or an image whose padding, margin or width is in percent has the height of its lines: they were counted as if the text were only as wide as its content, so what comes after covered it (`py-[10%]`) or an empty line was left (`mr-[10%]`).
 - An item of a `Row` with horizontal padding in percent has room for it: its text was wrapped into the width without the padding.
 - An `inline-block` in the text of a box with a height takes its percentage height (`h-1/2`), and an `absolute` element after a last line break in text is under the last line, not at its end.
@@ -319,7 +304,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - On Linux a window resized from its own edges or from `h.WindowResize` stops while its handles can still be grabbed, as on Windows and macOS; a card in a wide transparent margin could shrink past them.
 - A button, a link or another control painted over the band of an `h.WindowResize`, or over an `h.WindowDrag`, that it is not in takes the press, as one in an `h.Portal` did: it resized or moved the window. `h.WindowNoDrag` does the same for any other element.
 - A program that an AppImage app started, such as the browser of a link, no longer keeps the version it came from in the cache.
-- `tela update manifest` keeps the fields of a manifest that it does not know, but those of an artifact whose file changed, and the `patches` of a file given again unchanged.
+- `tela update manifest` keeps the fields of a manifest that it does not know, but those of an artifact whose file changed.
 - `update`: a Windows zip install whose update or rollback was killed halfway, which kept files of two versions, is put back by the next start of the app or the next `Apply`; the folder has a program to start at every moment, but on a volume without hard links (FAT) between two renames.
 - `update.Check` removes the downloads of other releases that were never applied, a day after them; they stayed in the cache.
 - A drag that rests near the edge of a list, which scrolls it, goes over the rows that come under it: they get `OnDragEnter`, `OnDragOver` and `OnDragLeave`, the cursor says whether they take it, and a field shows its drop caret, without moving the pointer. Over an `Input` with long text near the edge of a list, the list scrolls too.
@@ -327,7 +312,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - SVG: the geometry properties of CSS (`r`, `width`, `d`, ...) beat the attributes, as in browsers; `calc()`, `min()`, `max()` and `clamp()` are read in every length, attributes included; CSS transforms take `em`, `rem`, `calc()` and 3D functions, of which the flat part is drawn, and the properties `translate`, `rotate` and `scale`; the root's `background` and the `mask` of an element are drawn as in browsers, with layers of linear, radial, conic and repeating gradients and of images (position, size, repetition, boxes, `mask-composite`, `mask-mode`); CSS transforms apply to gradients and patterns too; the text of an SVG image shows inside masks, patterns and filters; an entity may hold other entities, within the limits against hostile files; and sibling selectors no longer end in `ErrTooComplex` with thousands of siblings.
 - Printing, as Chromium does it: shadows, outlines and filters cross the end of a page once instead of showing again at the top of the next; absolute boxes in a box split across pages are placed in its fragments, and their text is not cut; a forced break in an item of a row fills the page, with every line; the background goes on beside a repeated table header; and the parts of a page meet without a light line at any resolution (in a PDF, those of opaque boxes, where no shadow or long line crosses). An absolute box that sticks out of its container no longer ends the page earlier: the pages cut it. Text or a shadow that goes past an item of a row is whole on every page, and a stretched item is no taller after a break than what is left of its row (ADR-440).
 - The menus that Tela draws underline their access keys always when Windows is set to, as its native menus do, and a menu opened by a long press no longer shows them.
-- A `kit.Input` with an icon button as its `EndContent`, and a `kit.Alert` with an `Action`, no longer build twice when they mount.
+- A `kit.Input` with an icon button as its `EndContent` no longer builds twice when it mounts.
 - The scrollbars of a `kit.Table` are over its sticky header and columns, which hid them, and what scrolls under a sticky cell does not show through it in a footer under the pointer. In `looks` too, where the sticky cells have the colors of their row.
 - Dev mode warns about a `tela.Preview` below the root with a `Theme` or a `ColorScheme`, which it ignores.
 - With a layout that has Home on the A key, as Neo's fourth layer, Ctrl+Home outside a text field, and Command+Home on a Mac, no longer select all the text.
@@ -340,9 +325,15 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - A Matroska or WebM file goes on at its next cluster after damage, and one without a duration, such as a live recording, tells it.
 - `visible` and `invisible` on a `Span` inside a text follow CSS: a visible one in an invisible paragraph shows and takes the pointer, and an invisible one hides its text and underline too, not only its background.
 - A background or a mask of more than 4096 tiles is painted whole (a page of 8 px dots stopped partway), at a cost that does not grow with their number.
+- The examples, of which `dashboard`, `notes` and `settings` are templates of `tela new` too:
+  - No text is cut in a narrow window, of 360 px, in `settings`, `chat`, `dashboard`, `notes`, `texture` and `kit`, nor with large text in `hello`, `login`, `settings`, `dashboard` and `notes`: their panes stack, their rows wrap or the screen scrolls.
+  - Text reaches 4.5:1 in `hello`, in the light scheme of `notes` and in the dark one of `settings`.
+  - `notes`: the note rows and the theme choices show the focus ring, the view toggle has a name, and Ctrl+W closes a window as Preferences lists. With Caps Lock on, Ctrl+D no longer deletes the open note, as only Ctrl+Shift+D should. The keyring is read at the start only after a sign-in, so a locked one no longer prompts a user who never signed in.
+  - `dashboard`: deleting a task frees its place, so the board no longer says that it is full after twelve new ones, and a new task for a full column says so and is no longer announced as created.
+  - `kit`, the gallery: choosing Español or العربية translates the header, the sidebar, the titles, notes and stages of all pages, and Arabic reads right to left; only some stages did.
 - Documentation checked against the code: the README, the guides, `docs/llms.txt` and its recipes, the help of the `tela` command and the doc comments. Four samples of the Hooks guide panicked as they were written, and one of the Testing guide did not compile.
 - On X11 the cursors are those of the user's cursor theme, in color, animated and at their size, and change with it. They were the black ones of the X server.
-- On a Wayland compositor without the cursor shape protocol, such as GNOME before 48 (Ubuntu 24.04), the cursor changes and hides, also in a pointer lock: it comes from the user's cursor theme.
+- On a Wayland compositor without the cursor shape protocol, such as GNOME before 48 (Ubuntu 24.04), the cursor changes and hides: it comes from the user's cursor theme.
 
 ## [0.14.16] - 2026-12-22
 
