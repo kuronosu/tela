@@ -141,20 +141,24 @@ func TestLiveFilesClosed(t *testing.T) {
 		tab := filesPage{p.NewTab(), t}
 		tab.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `const open_ = IDBFactory.prototype.open
 			IDBFactory.prototype.open = function (...a) { const q = open_.apply(this, a); q.addEventListener("success", () => window.base = q.result); return q }
-			window.errors = []; addEventListener("error", e => errors.push(e.message))`}, nil)
+			window.errors = []; addEventListener("error", e => errors.push(e.message))
+			window.kept = new Set, window.news = new BroadcastChannel("files:" + new URL(".", document.baseURI))
+			news.onmessage = e => e.data.forEach((_, p) => kept.add(p))`}, nil)
 		tab = openTab(t, tab.Page, url)
 		tab.Eval(`write("/home/web/old", "1"); 0`, nil)
-		time.Sleep(200 * time.Millisecond)
+		tab.Wait(`kept.has("/home/web/old")`, 5*time.Second)
 		if tc.js == "" {
 			tab.Call("Storage.clearDataForOrigin", map[string]any{"origin": url, "storageTypes": "indexeddb"}, nil)
 		} else {
 			tab.Eval(tc.js+"; 0", nil)
 		}
 		tab.Eval(`write("/home/web/new", "2"); 0`, nil)
-		time.Sleep(300 * time.Millisecond)
-		tab.expect("errors.join()", "")
-		if tc.gone {
-			time.Sleep(time.Second)
+		if !tc.gone {
+			tab.Wait(`kept.has("/home/web/new")`, 5*time.Second)
+			tab.expect("errors.join()", "")
+		} else {
+			time.Sleep(1300 * time.Millisecond)
+			tab.expect("errors.join()", "")
 			tab.expect(`(f => put(f, "3"))(open("/home/web/more", 577))`, "ENOSPC")
 			continue
 		}

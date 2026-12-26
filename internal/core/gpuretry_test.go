@@ -245,7 +245,7 @@ func TestGPUOpensInTheBackground(t *testing.T) {
 		t.Errorf("the device of the textures is %q, want %q", d.Name, x.h.GPU().Name())
 	}
 	dir, _ := os.UserCacheDir()
-	if files, _ := filepath.Glob(filepath.Join(dir, "tela", "gpu", "pipelines-*")); len(files) != 1 {
+	if files, _ := filepath.Glob(filepath.Join(dir, "tela", "gpu", "pipelines-*")); len(files) != 1 && !strings.HasPrefix(x.h.GPU().Name(), "llvmpipe") { // which keeps nothing (gpu.TestPipelineFile)
 		t.Errorf("the compiled shaders are in %q, want one file", files)
 	}
 

@@ -15,7 +15,8 @@ import (
 
 // TestPipelineFile opens each device with a folder for its compiled shaders:
 // the first one writes a file, the next one uses it and leaves it alone, and
-// a damaged file is never given to the driver, but written again.
+// a damaged file is never given to the driver, but written again. Mesa's
+// lavapipe gives back nothing of what it compiled: it has no file.
 func TestPipelineFile(t *testing.T) {
 	eachDevice(t, func(t *testing.T, dev Device) {
 		d := dev.(*vkDevice)
@@ -33,6 +34,26 @@ func TestPipelineFile(t *testing.T) {
 				t.Fatal(err)
 			}
 			return data
+		}
+		empty, err := d.dev.CreatePipelineCache(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		header, err := d.dev.GetPipelineCacheData(empty)
+		d.dev.DestroyPipelineCache(empty)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(header) < pipelineHeader {
+			x, err := openVulkan(d.inst, d.info, dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			x.Close()
+			if files, _ := os.ReadDir(dir); len(files) != 0 {
+				t.Errorf("a cache without its header was kept: %v", files)
+			}
+			return
 		}
 		// The driver may tell of what it took from its own cache apart from
 		// what it compiled: two rounds are enough for it to settle.

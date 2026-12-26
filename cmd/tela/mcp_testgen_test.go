@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"go/ast"
 	"go/format"
-	"go/importer"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -401,17 +400,20 @@ func TestGeneratedTestCompiles(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		// The packages of Tela are empty here: only what is unused, or wrong
-		// in the file alone, counts.
-		std := importer.Default()
+		// The packages of Tela are empty here, and those of Go have what a test
+		// uses: only what is unused, or wrong in the file alone, counts.
+		std := map[string]string{
+			"testing": "type T struct{}; func (*T) Cleanup(func()) {}",
+			"time":    "type Duration int64; const (Microsecond Duration = 1000; Millisecond = 1000 * Microsecond; Second = 1000 * Millisecond)",
+		}
 		conf := types.Config{
 			Importer: importerFunc(func(path string) (*types.Package, error) {
-				if path == "time" || path == "testing" {
-					return std.Import(path)
+				src := "package " + filepath.Base(path) + "; " + std[path]
+				f, err := parser.ParseFile(fset, path, src, 0)
+				if err != nil {
+					return nil, err
 				}
-				p := types.NewPackage(path, filepath.Base(path))
-				p.MarkComplete()
-				return p, nil
+				return new(types.Config).Check(path, fset, []*ast.File{f}, nil)
 			}),
 			Error: func(err error) {
 				if !strings.Contains(err.Error(), "undefined: ") {

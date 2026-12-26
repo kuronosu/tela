@@ -18,12 +18,12 @@ func TestCopySelectedHTML(t *testing.T) {
 			H2(Class("font-bold"), Text("Order")),
 			P(Text("Ships "), Strong(Class("font-bold"), Text("today")), Text(".")))
 	})
-	app.Press("Control+a")
-	app.Press("Control+c")
+	app.Press("ControlOrMeta+a")
+	app.Press("ControlOrMeta+c")
 	if got, want := app.Clipboard().HTML(), "<h2>Order</h2><p>Ships <strong>today</strong>.</p>"; !strings.HasSuffix(got, want) {
 		t.Errorf("copied the HTML %s, want %s", got, want)
 	}
 	app.Focus(telatest.ByRole("textbox", "Note"))
-	app.Press("Control+v")
+	app.Press("ControlOrMeta+v")
 	app.ExpectValue(telatest.ByRole("textbox", "Note"), "Order Ships today.")
 }

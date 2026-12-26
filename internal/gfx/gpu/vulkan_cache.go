@@ -33,6 +33,10 @@ const pipelineMagic = "tela pipelines 1\n"
 // shaders of many versions, starts again. Those of one take 0.1 to 0.6 MB.
 const maxPipelines = 16 << 20
 
+// pipelineHeader is the size of the header of a driver's data. Mesa's lavapipe,
+// which keeps nothing, gives less.
+const pipelineHeader = 32
+
 // pipelineFile returns the path of the device's file, "" for none.
 func (d *vkDevice) pipelineFile() string {
 	if d.cacheDir == "" {
@@ -73,8 +77,7 @@ func (d *vkDevice) keepPipelines(before []byte) {
 	d.dev.DestroyPipelineCache(d.compiled)
 	d.compiled = 0
 	// The header names the driver: an update of it compiles all again.
-	const header = 32
-	if err != nil || len(data) < header || len(data) == len(before) && bytes.Equal(data[:header], before[:header]) {
+	if err != nil || len(data) < pipelineHeader || len(data) == len(before) && bytes.Equal(data[:pipelineHeader], before[:pipelineHeader]) {
 		return
 	}
 	writePipelines(d.pipelineFile(), data)

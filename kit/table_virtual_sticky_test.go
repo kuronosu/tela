@@ -302,9 +302,9 @@ func wideOps() map[string]func(r *perfRig, i int) {
 }
 
 // A frame that scrolls a virtual table sideways only paints, however many
-// rows it has.
+// rows it has. It is not parallel: a perfPage sets perfBump, which
+// TestTableFrameWork uses.
 func TestTableVirtualStickyScrollWork(t *testing.T) {
-	t.Parallel()
 	r, _ := newPerfRig(t, perfPage{table: wideTable(100_000, 37)})
 	for i := range 4 {
 		before := r.tree.Stats()
