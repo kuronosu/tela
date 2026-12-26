@@ -340,6 +340,8 @@ func (b *Backend) onGlobal(e protocols.WlRegistryGlobalEvent) {
 		if b.dmabuf.version == 0 {
 			b.dmabuf.name, b.dmabuf.version = e.Name, e.Version
 		}
+	case protocols.WpLinuxDrmSyncobjManagerV1InterfaceName:
+		b.dmabuf.sync.name = e.Name // bound with the first dmabuf buffer (dmabufsync.go)
 	case protocols.WlDataDeviceManagerInterfaceName:
 		b.bindDataDeviceManager(e.Name, e.Version)
 	case protocols.ZwpPrimarySelectionDeviceManagerV1InterfaceName:
@@ -613,6 +615,7 @@ func (b *Backend) release() {
 	for ws := b.loop.Windows(); len(ws) > 0; ws = b.loop.Windows() {
 		ws[len(ws)-1].Close()
 	}
+	b.releaseSync()
 	if b.conn.Err() == nil {
 		for _, s := range b.seats {
 			s.destroy()

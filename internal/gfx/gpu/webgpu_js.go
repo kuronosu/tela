@@ -110,6 +110,7 @@ type webDevice struct {
 	rampRows int
 	uploaded []byte // the ramps the texture holds
 	atlases  [NumAtlases]AtlasInfo
+	copies   uploadPlan
 	images   map[uint64]webTexture
 	spare    []webTexture // released by the frame being drawn
 	targets  map[int]*webSurface
@@ -769,16 +770,18 @@ func (t *webTarget) draw(f *Frame) error {
 
 	// The pictures new in the atlases, all at once: nothing the frame draws
 	// before them is where they go, unless an atlas was emptied between.
-	pixels := d.data(f.Data)
+	end := d.copies.plan(f, len(d.buf)) // data leaves len(d.buf) a multiple of 4
+	d.buf = append(d.buf, make([]byte, end-len(d.buf))...)
+	d.copies.stage(d.buf, f)
 	if !f.Flushed {
 		for i := range f.Passes {
-			d.uploads(f.Passes[i].Uploads, pixels)
+			d.uploads(i)
 		}
 	}
 	for i := range f.Passes {
 		p := &f.Passes[i]
 		if f.Flushed {
-			d.uploads(p.Uploads, pixels)
+			d.uploads(i)
 		}
 		if t.partial(p) {
 			clears++
@@ -801,14 +804,11 @@ func (t *webTarget) partial(p *Pass) bool {
 	return ok && !image.Rect(0, 0, int(s.w), int(s.h)).In(p.Clear.Rect.Sub(p.Origin))
 }
 
-func (d *webDevice) uploads(list []Upload, pixels int32) {
-	for _, u := range list {
-		w, h := int32(u.Rect.Dx()), int32(u.Rect.Dy())
-		row := w
-		if u.Atlas == AtlasColor {
-			row = 4 * w
-		}
-		d.cmd(opWrite, int32(slotAtlas+u.Atlas), int32(u.Page), int32(u.Rect.Min.X), int32(u.Rect.Min.Y), w, h, pixels+int32(u.Offset), row)
+// uploads writes the pictures of pass i, gathered (uploads.go).
+func (d *webDevice) uploads(i int) {
+	for _, r := range d.copies.pass(i) {
+		w, h := int32(r.rect.Dx()), int32(r.rect.Dy())
+		d.cmd(opWrite, int32(slotAtlas+r.atlas), int32(r.page), int32(r.rect.Min.X), int32(r.rect.Min.Y), w, h, int32(r.off), w*int32(bytesPerPixel(r.atlas)))
 	}
 }
 

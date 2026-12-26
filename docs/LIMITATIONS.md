@@ -56,12 +56,12 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### GPU
 
 - **Backends:** there is no Metal device (macOS uses the CPU rasterizer under `telagpu`) and no D3D11, by the owner's choice.
-- **Speed (ADR-281 to ADR-289):** on the UHD 630 at x2, 14 to 18 of the 704 frames of the dashboard's session take over 16.7 ms: those that draw the whole window or blur a large backdrop for the first time. The theme switch takes 39 ms on the RTX 3060 Ti, 29 of them build and layout. WebGPU copies each new atlas picture apart.
-- **Robustness:** a window with an image pattern, a layer, a mask or a backdrop larger than the device's largest texture is drawn by the CPU rasterizer.
-- **Presenting:** no explicit sync (`wp_linux_drm_syncobj_v1`), no version 6 feedback, no implicit modifiers (readback). An interactive resize makes a target and a buffer per frame (1.3 to 1.8 ms). Core cannot answer a backend that asks for a full frame when nothing changed.
+- **Speed (ADR-281 to ADR-289):** on the UHD 630 at x2, 14 to 18 of the 704 frames of the dashboard's session take over 16.7 ms: those that draw the whole window or blur a large backdrop for the first time. A theme switch that decodes the other wallpaper takes 39 ms on the RTX 3060 Ti.
+- **Robustness:** a window with an image pattern larger than the device's textures (16384 pixels on the UHD 630, 8192 in a browser) is drawn by the CPU rasterizer.
+- **Presenting:** no explicit sync on X11, no version 6 feedback, no implicit modifiers (readback). An interactive resize makes a target and a buffer per frame (1.3 to 1.8 ms).
 - **Turned corners:** the tip of a rotated elliptical corner under 2 pixels thin is up to 90 levels off in a pixel.
 - **CI** draws with Mesa's lavapipe: real GPUs' drivers are tried by hand.
-- **Textures (ADR-315):** memory that the GPU does not take is copied through its mapping, which is slow from NVIDIA video memory. Planes in several dmabufs are refused.
+- **Textures (ADR-315):** memory that the GPU does not take is copied through its mapping, which is slow from NVIDIA video memory. Dmabufs are RGB, all their planes in one: no NV12 of cameras or VA-API.
 - **Intel Arc (Meteor Lake, Linux, Mesa 26.2.5; cause unknown):** dmabuf imports read wrong pixels, so the gate fails there (`TestImportStrides`, `TestVulkanDrawsTheScene`, `TestPainterOnTheWindow`), and so do core's `TestTextureGPU*`. Reading a frame back, which a window without dmabufs does in every frame, is slow (8.4 ms for `examples/canvas`).
 
 ### Audio and video
@@ -187,6 +187,6 @@ On Hyprland, a headless sway, GNOME or KDE.
 - [ ] The fallback title bar on GNOME on Wayland: its look, `button-layout` from GNOME Tweaks, the resize band above it, double and right click; a file dialog modal to its window, a link opened with the focus
 - [ ] Transparent windows on Hyprland: clicks on the margin and the shadow reach the window below, resizing by hand (Wayland and Xwayland) without flicker; the blur behind a card on KDE Plasma 6.5+ (`ext-background-effect-v1`, and `_KDE_NET_WM_BLUR_BEHIND_REGION` on KWin X11)
 - [ ] A lone Alt after the compositor's Alt+drag does not open the menu bar
-- [ ] GPU: `TestLiveDmabuf` on a visible workspace (its pixels, by eye), a frame of the UHD 630 composited by the RTX 3060 Ti, dmabuf presents on native Xorg with a Mesa driver (`TestLiveDmabufServer` tells what a server offers), the dashboard with `telagpu` on Wayland at scale 2 and through a resize, back on the GPU after a sleep and a driver reset
+- [ ] GPU: `TestLiveDmabuf` on a visible workspace (its pixels, by eye; it logs explicit sync, tried on sway only), a frame of the UHD 630 composited by the RTX 3060 Ti, dmabuf presents on native Xorg with a Mesa driver (`TestLiveDmabufServer` tells what a server offers), the dashboard with `telagpu` on Wayland at scale 2 and through a resize, back on the GPU after a sleep and a driver reset
 - [ ] Textures: `examples/texture` at scale 2 and 60 fps on a visible Wayland workspace, imports on AMD and on Intel `xe`, a real device loss, a window moved between outputs of different rates
 - [ ] `tela dev` reloads while the window is minimized, on a compositor that sends the suspended state and on one that does not (ADR-310)

@@ -182,6 +182,7 @@ func liveDmabuf(t *testing.T, inst *vk.Instance, info vk.DeviceInfo, own bool) {
 		started    bool
 		finished   bool
 		firstFrame bool
+		explicit   bool // the buffers have timelines
 	)
 	destroyImages := func() {
 		for _, li := range images {
@@ -210,6 +211,7 @@ func liveDmabuf(t *testing.T, inst *vk.Instance, info vk.DeviceInfo, own bool) {
 			cross("the compositor did not take a %v buffer with modifier %#x: %v", size, li.Img.Modifier, err)
 			return false
 		}
+		explicit = li.Buf.(*dmabufBuffer).sync != nil
 		images = append(images, li)
 		return true
 	}
@@ -295,6 +297,12 @@ func liveDmabuf(t *testing.T, inst *vk.Instance, info vk.DeviceInfo, own bool) {
 		}
 		if !onScreen {
 			return true
+		}
+		if checked == 0 && len(images) > 0 && images[0].Buf.Size() != w.Metrics().Physical() {
+			// sway tiles a window once it is mapped.
+			presentGPU(true)
+			stepSince = time.Now()
+			return false
 		}
 		settle := 250 * time.Millisecond
 		if checked == 0 {
@@ -509,6 +517,14 @@ func liveDmabuf(t *testing.T, inst *vk.Instance, info vk.DeviceInfo, own bool) {
 	if releases == 0 || releases < presents-recreated*3-3 {
 		t.Errorf("%d releases for %d presents", releases, presents)
 	}
+	switch {
+	case b.dmabuf.sync.name == 0:
+		t.Log("the compositor has no explicit synchronization: the releases were wl_buffer.release")
+	case !explicit:
+		t.Error("the compositor has explicit synchronization and its device no timelines")
+	default:
+		t.Log("explicit synchronization: the releases were points of timelines")
+	}
 	if !onScreen {
 		t.Log("the pixels were NOT looked at: the window's workspace is on no monitor, and the compositor captures no window it does not draw")
 	} else if checked == 0 {
@@ -520,9 +536,13 @@ func liveDmabuf(t *testing.T, inst *vk.Instance, info vk.DeviceInfo, own bool) {
 }
 
 // liveOnScreen reports whether the window of this process with the title
-// is on a workspace some monitor shows (Hyprland only: elsewhere the
-// answer is no, and the screen is not compared).
+// is on a workspace some monitor shows: on sway it opens on the one in use;
+// elsewhere than there and on Hyprland the answer is no, and the screen is
+// not compared.
 func liveOnScreen(t *testing.T, title string) bool {
+	if os.Getenv("SWAYSOCK") != "" {
+		return true
+	}
 	if os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") == "" {
 		return false
 	}

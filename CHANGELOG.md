@@ -179,6 +179,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
   - The window opens as soon as with the CPU rasterizer, which draws until the GPU is ready: 38 ms in place of 172 for `examples/hello` on an RTX 3060 Ti, and in place of 1.6 s the first time an application ran. The compiled shaders are kept in the user's cache folder, under `tela/gpu`.
   - A window that the GPU failed to draw goes back to it after a while, and a GPU that was lost (a driver reset, a sleep) is opened again; before, the CPU rasterizer drew until the app ended.
   - An image larger than the GPU's textures, such as a long screenshot, is drawn by the GPU; before, the CPU rasterizer drew its window.
+  - On Wayland, a compositor with explicit synchronization (`wp_linux_drm_syncobj_v1`) says when its GPU has finished with a window's buffer, so that no frame is drawn over one it still reads, as could happen with NVIDIA's driver (ADR-447).
   - Large shadows, images and new text take less of an integrated GPU: on an Intel UHD 630 at 2880x1800, the slowest frame of a command palette that opens goes from 43 ms to 38, and the 95th percentile while typing in it from 22 ms to 17.
 - With 10,000 paragraphs selected, a frame that changes 100 texts takes 1 ms and not 17.
 - The room of a wide `Action` in a `kit.Alert` comes from the layout, so its first frame has it. An alert that made it with a padding (`Class: "pe-36"`) drops it: it moves the action too (ADR-445).

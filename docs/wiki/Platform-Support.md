@@ -32,7 +32,8 @@ Tela by hand on one yet.
 
 - **Drawing on the GPU:** on Linux and Windows it is Vulkan, with the build tag
   `telagpu`. A browser needs WebGPU, which it gives to pages over `https` or
-  `localhost`. Without a GPU the CPU draws the same picture.
+  `localhost`. Without a GPU the CPU draws the same picture. On Wayland, windows use
+  explicit synchronization where the compositor has it.
 - **Frames from another renderer:** the same build tag. Without a GPU, and on
   macOS, the frame is copied. A browser takes images and video frames only.
 - **Lock of the mouse:** on Wayland the compositor decides whether it gives it. The

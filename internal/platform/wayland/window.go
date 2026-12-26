@@ -572,6 +572,7 @@ func (w *Window) Present(fb *image.RGBA, damage []image.Rectangle) error {
 
 	logical := w.beginCommit(m)
 	w.syncInputRegion(fb, rects, logical)
+	w.endSync()
 	w.commitBuffer(buf.wl, rects, size)
 	w.chain.submitted(buf, rects)
 	w.dmabuf.shown = false // the newest frame is the swapchain's (dmabuf.go)
@@ -789,6 +790,7 @@ func (w *Window) Close() {
 		w.viewport.Destroy()
 	}
 	w.releaseBlur()
+	w.endSync()
 	w.surface.Destroy()
 	w.chain.destroy()
 	w.releaseDmabuf()

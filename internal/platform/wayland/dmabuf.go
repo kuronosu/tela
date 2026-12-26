@@ -94,10 +94,11 @@ import (
 // registers nothing: its input region is computed from the pixels of the
 // frames, which only Present sees.
 //
-// Synchronization is the caller's: the protocol's default is implicit
-// sync through the dmabuf's reservation object, which the NVIDIA driver
-// does not take part in, so a buffer is presented only when the device
-// has finished drawing it (ADR-281). No explicit-sync protocol is used.
+// Synchronization before a present is the caller's: the protocol's default
+// is implicit sync through the dmabuf's reservation object, which the NVIDIA
+// driver does not take part in, so a buffer is presented only when the
+// device has finished drawing it (ADR-281). When the compositor has finished
+// reading a buffer is told by explicit sync, where there is (dmabufsync.go).
 
 // dmabufVersion is the highest zwp_linux_dmabuf_v1 version bound.
 const dmabufVersion = 4
@@ -122,6 +123,7 @@ type dmabufGlobal struct {
 	legacy dmabufInfo
 	// serial is the latest Serial given to a feedback answer.
 	serial uint64
+	sync   dmabufSync // dmabufsync.go
 }
 
 // dmabufInfo is the content of a feedback: what a platform.DmabufFeedback
@@ -314,6 +316,9 @@ type dmabufState struct {
 	shown bool
 	// opaque reports that the surface's opaque region is set.
 	opaque bool
+	// sync is the surface's object of explicit synchronization, while its
+	// newest buffer is a dmabuf with a timeline (dmabufsync.go).
+	sync *protocols.WpLinuxDrmSyncobjSurfaceV1
 }
 
 var _ platform.DmabufPresenter = (*Window)(nil)
@@ -389,6 +394,9 @@ type dmabufBuffer struct {
 	size image.Point
 	// busy: committed and not released by the compositor.
 	busy bool
+	// sync tells the release instead of wl_buffer.release; nil without
+	// explicit synchronization.
+	sync *bufferSync
 	// alpha is the descriptor's Alpha (always false today: see
 	// CreateDmabuf).
 	alpha bool
@@ -400,11 +408,17 @@ var _ platform.DmabufBuffer = (*dmabufBuffer)(nil)
 func (b *dmabufBuffer) Size() image.Point { return b.size }
 
 // Busy reports whether the compositor may still read the buffer: from the
-// commit that attached it to its wl_buffer.release. The release is handled
+// commit that attached it until its release point is reached, or without
+// explicit synchronization to its wl_buffer.release. That one is handled
 // when the loop dispatches, between two calls of the handler, and inside
 // the calls that wait for the compositor (CreateDmabuf, the first
 // DmabufFeedback).
-func (b *dmabufBuffer) Busy() bool { return b.busy }
+func (b *dmabufBuffer) Busy() bool {
+	if b.busy && b.sync != nil && b.sync.timeline.reached(b.sync.point) {
+		b.busy = false
+	}
+	return b.busy
+}
 
 // Destroy destroys the wl_buffer. The compositor keeps its own reference
 // to the dmabufs of a buffer it still shows; a release that arrives
@@ -414,10 +428,14 @@ func (b *dmabufBuffer) Destroy() {
 		return
 	}
 	w := b.w
-	if !b.wl.Destroyed() && w.b.conn.Err() == nil {
+	connected := w.b.conn.Err() == nil
+	if !b.wl.Destroyed() && connected {
 		b.wl.Destroy()
 	}
-	b.wl, b.busy = nil, false
+	if b.sync != nil {
+		b.sync.destroy(connected)
+	}
+	b.wl, b.busy, b.sync = nil, false, nil
 	if i := slices.Index(w.dmabuf.bufs, b); i >= 0 {
 		w.dmabuf.bufs = slices.Delete(w.dmabuf.bufs, i, i+1)
 	}
@@ -449,7 +467,8 @@ func (w *Window) CreateDmabuf(d platform.DmabufDescriptor) (platform.DmabufBuffe
 	// invalid_format is a fatal protocol error: only what the compositor
 	// listed is sent.
 	format := platform.DmabufFormat{Fourcc: d.Fourcc, Modifier: d.Modifier}
-	if info, _, ok := w.dmabufInfo(); !ok || !slices.Contains(info.formats, format) {
+	info, _, ok := w.dmabufInfo()
+	if !ok || !slices.Contains(info.formats, format) {
 		return nil, fmt.Errorf("wayland: the compositor does not list the format %v for dmabufs: %w", format, platform.ErrUnsupported)
 	}
 	if err := checkDmabufBounds(d); err != nil {
@@ -509,8 +528,12 @@ func (w *Window) CreateDmabuf(d platform.DmabufDescriptor) (platform.DmabufBuffe
 		return nil, fmt.Errorf("wayland: registering a %dx%d dmabuf buffer of format %v: %w", d.Size.X, d.Size.Y, format, err)
 	}
 
-	buf := &dmabufBuffer{w: w, wl: created, size: d.Size, alpha: d.Alpha}
-	created.SetReleaseHandler(func(protocols.WlBufferReleaseEvent) { buf.busy = false })
+	buf := &dmabufBuffer{w: w, wl: created, size: d.Size, alpha: d.Alpha, sync: b.newBufferSync(info)}
+	created.SetReleaseHandler(func(protocols.WlBufferReleaseEvent) {
+		if buf.sync == nil { // else it says nothing of the GPU, and may not come
+			buf.busy = false
+		}
+	})
 	w.dmabuf.bufs = append(w.dmabuf.bufs, buf)
 	return buf, nil
 }
@@ -561,7 +584,7 @@ func (w *Window) PresentDmabuf(pb platform.DmabufBuffer, damage []image.Rectangl
 			"register buffers of Metrics().Physical() after every ConfigureEvent and destroy the old ones",
 			buf.size.X, buf.size.Y, size.X, size.Y, m.Size, m.Scale))
 	}
-	if buf.busy {
+	if buf.Busy() {
 		panic("wayland: PresentDmabuf called with a busy buffer: the compositor still reads it; present a buffer whose Busy() is false")
 	}
 	b := w.b
@@ -589,6 +612,7 @@ func (w *Window) PresentDmabuf(pb platform.DmabufBuffer, damage []image.Rectangl
 		region.Destroy() // the surface keeps a copy
 		w.dmabuf.opaque = true
 	}
+	w.syncCommit(buf)
 	w.commitBuffer(buf.wl, rects, buf.size)
 	buf.busy = true
 	w.dmabuf.shown = true
