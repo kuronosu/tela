@@ -108,6 +108,28 @@ func parseNumber(s string) (float64, bool) {
 	return v, true
 }
 
+// parseNumberProp parses the value of a CSS property that is a number, which
+// may be a calculation.
+func parseNumberProp(s string) (float64, bool) {
+	if !isCalc(s, 0) {
+		return parseNumber(s)
+	}
+	v, i, ok := scanCalc(s, 0)
+	return v.v, ok && v.kind == calcNumber && i == len(s)
+}
+
+// parseAlphaProp is parseAlpha for a CSS property.
+func parseAlphaProp(s string) (float32, bool) {
+	if !isCalc(s, 0) {
+		return parseAlpha(s)
+	}
+	v, i, ok := scanCalc(s, 0)
+	if !ok || i != len(s) || v.kind == calcAngle || v.unit {
+		return 0, false
+	}
+	return float32(min(max(v.v+v.pct/100, 0), 1)), true
+}
+
 // parseAlpha parses an opacity: a number or a percentage, clamped to
 // [0, 1] (CSS Color 4 <alpha-value>).
 func parseAlpha(s string) (float32, bool) {
@@ -142,7 +164,7 @@ const (
 	uPt
 	uPc
 	uScale // a factor of the parent's font size (font-size keywords)
-	uCalc  // a calc(): px, and a relative part in sum
+	uCalc  // a calculation (calc.go): px, and a relative part in sum
 )
 
 // length is a number with a unit, as written.
@@ -153,7 +175,7 @@ type length struct {
 }
 
 // negative reports a length that a property without negative values
-// rejects. A calc() is in range as written: clampLow takes its result to 0.
+// rejects. A calculation is in range as written: clampLow takes its result to 0.
 func (l length) negative() bool { return l.u != uCalc && l.v < 0 }
 
 // clampLow is resolve for a property without negative values.
@@ -270,7 +292,11 @@ func (l length) resolve(ax axis, vp viewport, f fonts) float32 {
 	case uPercent:
 		return percent(l.v)
 	case uCalc:
-		return l.v + percent(l.sum.pct) + float32(l.sum.em*f.em) + float32(l.sum.rem*f.rem)
+		v := l.v + percent(l.sum.pct) + float32(l.sum.em*f.em) + float32(l.sum.rem*f.rem)
+		if l.sum.terms != nil {
+			v += float32(termsIn(*l.sum.terms, float64(percent(1)), f))
+		}
+		return v
 	case uEm:
 		return float32(l.v * fontSize)
 	case uEx:
@@ -293,7 +319,7 @@ func (l length) resolve(ax axis, vp viewport, f fonts) float32 {
 
 // isAbsolute reports whether l does not depend on a viewport (intrinsic
 // sizes: percentages are not).
-func (l length) isAbsolute() bool { return l.u != uPercent && l.sum.pct == 0 }
+func (l length) isAbsolute() bool { return l.u != uPercent && !l.sum.hasPct() }
 
 // parseNumberList parses numbers separated by white space and/or one
 // comma. ok is false if the list is malformed; numbers parsed before the

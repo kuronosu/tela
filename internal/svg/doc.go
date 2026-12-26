@@ -30,7 +30,8 @@
 // opacity, fill-opacity, stroke-opacity; fill, stroke and every stroke
 // property (pathLength scales dashes); transform, also on the root and in
 // CSS (3D functions too, flattened), about transform-origin
-// (transform.go); mix-blend-mode and isolation; calc() in lengths (calc.go);
+// (transform.go); mix-blend-mode and isolation; calc(), min(), max()
+// and clamp() in lengths, angles and numbers (calc.go);
 // the geometry properties of CSS, the color of the root's background
 // (cssgeom.go); display and visibility; presentation attributes, the style
 // attribute and style sheets in style elements (type, class, id,

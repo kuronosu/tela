@@ -368,13 +368,13 @@ func (d *decls) declare(p prop, value string) {
 			}
 		}
 	case pFillOpacity:
-		d.fillOpacity, ok = parseAlpha(value)
+		d.fillOpacity, ok = parseAlphaProp(value)
 	case pStrokeOpacity:
-		d.strokeOpacity, ok = parseAlpha(value)
+		d.strokeOpacity, ok = parseAlphaProp(value)
 	case pOpacity:
-		d.opacity, ok = parseAlpha(value)
+		d.opacity, ok = parseAlphaProp(value)
 	case pStopOpacity:
-		d.stopOpacity, ok = parseAlpha(value)
+		d.stopOpacity, ok = parseAlphaProp(value)
 	case pFillRule, pClipRule:
 		var r gfx.FillRule
 		switch value {
@@ -428,7 +428,7 @@ func (d *decls) declare(p prop, value string) {
 		}
 	case pStrokeMiterlimit:
 		var v float64
-		v, ok = parseNumber(value)
+		v, ok = parseNumberProp(value)
 		ok = ok && v >= 1
 		d.miterlimit = float32(v)
 	case pStrokeDasharray:
@@ -473,7 +473,7 @@ func (d *decls) declare(p prop, value string) {
 	case pLightingColor:
 		d.lightingColor, ok = parseColor(value)
 	case pFloodOpacity:
-		d.floodOpacity, ok = parseAlpha(value)
+		d.floodOpacity, ok = parseAlphaProp(value)
 	case pColorInterp:
 		switch value {
 		case "linearRGB":
@@ -774,9 +774,8 @@ func absLength(l length, f fonts) length {
 	case uPercent, uNone:
 		return l
 	case uCalc:
-		pct := l.sum.pct
-		l.sum.pct = 0
-		return length{v: l.resolve(axisX, viewport{}, f), u: uCalc, sum: calcSum{pct: pct}}
+		l, _ = l.calcOf().withFonts(f).length()
+		return l
 	}
 	return length{v: l.resolve(axisX, viewport{}, f), u: uNone}
 }
