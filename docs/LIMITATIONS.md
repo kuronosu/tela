@@ -10,7 +10,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### Platform and desktop
 
-- **Notifications (ADR-400, ADR-432, ADR-442):** in the browser a click after the page closed is lost, and `Notification.Open` with it, without `tela build -web -offline`. On Linux too for one with an `OnClose`, or with an xdg-desktop-portal before 1.19. On Windows a click while the app starts, before `Run`, only raises the window.
+- **Notifications (ADR-400, ADR-432, ADR-442):** in the browser, without `tela build -web -offline`, a click after the page closed is lost, with its `Open`. On Linux too for one with an `OnClose`, or with an xdg-desktop-portal before 1.19. On Windows a click while the app starts, before `Run`, only raises the window.
 - **File watcher on Windows:** on FAT, which keeps no change time, the poller and `tela mcp` miss a write that keeps the size and puts back the modification time.
 - **Browser services (ADR-370, ADR-375):** Linux has no `Share`. macOS answers a silent share service only at the next `Share`.
 - **Camera (ADR-409, ADR-411, ADR-413):** Windows refuses one that gives only H.264 or RGB. It does not know which side a camera looks at, nor does V4L2. A camera that is unplugged and comes back waits for `Open`.
@@ -81,7 +81,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - A list's first frame is slow (0.15 s for 300 rows). Pages do not have the `tela.FontURL` fonts of files with `//go:build js`.
 - Of two tabs that rewrite one big file, one closed moments after its change may lose it to the other.
 - A drag takes out of the page only what is text, and one file of up to 32 MB in the browsers that take it (`DownloadURL`: Chromium's); another tab of the app gets no files or images. One of a finger or a pen stays in the page.
-- Sound uses the default output. 1080p video needs WebGPU and https.
+- Outputs: Chromium's browsers only, after allowing a microphone. 1080p video needs WebGPU and https.
 - In a server's pages `i18n.T` and Tela's own labels keep the server's language; `i18n.UseLocale` gives the visitor's. In a form without the program the list of a select has icons only where the browser has `appearance: base-select` (not in Firefox). Offline, a page that reads something of the visitor opens as the program's page.
 
 ### Tools and tests

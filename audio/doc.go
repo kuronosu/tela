@@ -90,7 +90,8 @@
 // localhost ([ErrNoDevice] elsewhere) and the user's permission
 // ([ErrPermission]), and [OpenInput] and [Record] wait for the answer, so they go
 // on a goroutine: in an event handler they would stop the page. A page plays on
-// the browser's default output, and does not know the others.
+// the browser's default output; Chromium's browsers list the others once the
+// user allowed a microphone, and only they play on one.
 //
 // AAC plays with the browser's decoder: packet by packet on a page from
 // https or localhost. Elsewhere, and in a browser without WebCodecs' AudioDecoder,

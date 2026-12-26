@@ -315,9 +315,11 @@ The same code plays on a page, over http too. What is different:
   answer: call them on a goroutine (`tela.UseGo`), never in an event handler,
   which would stop the page. Without the worklet a frame longer than some 85 ms loses
   samples, which `Input.Overruns` counts; a longer `Latency` allows longer frames.
-- **Devices.** A page plays on the browser's default output, the only one that
-  `UseDevices` lists. The microphones come without their names until the user
-  allows one.
+- **Devices.** The microphones come without their names until the user allows
+  one. From then on, in Chrome and the other browsers of its family,
+  `UseDevices` lists the outputs too, and `OutputDevice(id)` and
+  `StreamOptions.Device` play on one. Elsewhere there is the default output
+  alone, and naming another is `audio.ErrNoDevice`.
 - **AAC plays**, as `.m4a` and `.aac`, with the browser's decoder: all of the
   player, and `audio.Open`, work as with the other formats. On a page from https
   or localhost it is decoded as it plays, whatever its length, a network radio
