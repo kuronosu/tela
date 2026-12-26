@@ -252,7 +252,9 @@ func TestPortalRefusesNotification(t *testing.T) {
 	const id = "dev.telaui.PortalNotes"
 	addr := serviceBus(t, id)
 	p, server := startNotePortal(t, addr, true), startNotifier(t, addr, "actions")
+	p.mu.Lock()
 	p.refuse = true
+	p.mu.Unlock()
 	h := newHarness(t, addr)
 	h.d.SetAppID(id)
 	nid, err := h.d.Notify(platform.Notification{Title: "x", Open: "notes:x"})
