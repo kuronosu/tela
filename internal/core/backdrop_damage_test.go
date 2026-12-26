@@ -182,3 +182,23 @@ func TestBackdropGroupGrows(t *testing.T) {
 		t.Errorf("%d partial frames, want 3", x.partial)
 	}
 }
+
+// TestGroupEndsEarlier has a group of two paragraphs become one of the first
+// only: its push and its pop find equal ones in the other frame, but of
+// different layers, and the backdrop filter left out of it is damaged.
+func TestGroupEndsEarlier(t *testing.T) {
+	var set Setter[int]
+	root := Component(func() Node {
+		n, s := UseState(0)
+		set = s
+		return div(div(Class("rotate-6"),
+			p(Class([]string{"", "relative z-0"}[n]), span(Class("inline-block mix-blend-multiply"), Text("ab")), Text("one two")),
+			div(Class("relative h-4 w-6 bg-white shadow-lg backdrop-invert"),
+				div(Class("absolute size-2 bg-green-700 mix-blend-multiply")))))
+	})
+	x := newDamageHarness(t, root, 120, 80, 1.5, Config{}, 1)
+	for _, n := range []int{1, 0, 1} {
+		set.Set(n)
+		x.frame("z-index")
+	}
+}

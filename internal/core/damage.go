@@ -22,9 +22,10 @@ import (
 // command can touch has the same value in both frames: the draw commands
 // whose bounds contain it are matched one to one, in the same order, and
 // so are the pushes around them (a push's bounds contain its block, so an
-// unmatched one would damage the pixel); they nest the same way and paint
-// the same thing in the same state, and a block whose content does not
-// touch the pixel leaves it alone (a group composites transparent pixels
+// unmatched one, or one whose pop is not matched with it, would damage the
+// pixel); they nest the same way and paint the same thing in the same
+// state, and a block whose content does not touch the pixel leaves it alone
+// (a group composites transparent pixels
 // there; one whose operator changes the pixel all the same,
 // gfx.BlendMode.Unbounded, has the bounds of its clip, which differ only
 // where an unmatched push around it does). The damage is therefore the device bounds of
@@ -262,22 +263,38 @@ func (d *damager) run() Damage {
 	for i := range pairB {
 		pairB[i] = -1
 	}
+	kb := 0 // the next matched command of seqB
+	for k, i := range seqA {
+		if matchedA[k] {
+			for !matchedB[kb] {
+				kb++
+			}
+			pairB[seqB[kb]] = i
+			kb++
+		}
+	}
+	// A push whose pop has another partner than its own holds other
+	// commands: both blocks are damaged, as those of unmatched ones.
+	for j, i := range pairB {
+		if m := B.Match(j); i >= 0 && m >= 0 && pairB[m] != A.Match(i) {
+			pairB[j] = -1
+		}
+	}
 	d.kind = rectNew
-	for k, j := range seqB {
-		if !matchedB[k] {
+	for _, j := range seqB {
+		if pairB[j] < 0 {
 			d.pos = 2 * j
 			d.add(d.devB(j))
 		}
 	}
 	d.kind = rectOld
-	kb := 0 // the next matched command of seqB
-	for k, i := range seqA {
-		for kb < len(seqB) && !matchedB[kb] {
+	kb = 0
+	for _, i := range seqA {
+		for kb < len(seqB) && pairB[seqB[kb]] < 0 {
 			kb++
 		}
-		if matchedA[k] {
+		if kb < len(seqB) && pairB[seqB[kb]] == i {
 			j := seqB[kb]
-			pairB[j] = i
 			kb++
 			if d.unitA[i] < 0 && A.LayerReach(i) > 0 && A.BoundsAt(i) != B.BoundsAt(j) {
 				d.recut(i, j)
