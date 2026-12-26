@@ -363,7 +363,7 @@ func (s *stream) transport(m *message) error {
 	if err != nil || wake < 0 {
 		closeAll([]int{wake})
 		act.free()
-		return errors.Join(err, m.err)
+		return cmp.Or(err, errPOD)
 	}
 	s.leave()
 	word(act.b, activationClientVersion).Store(1)
@@ -787,7 +787,10 @@ func (s *stream) give(came func()) error {
 func (s *stream) why() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return cmp.Or(s.err, refusal(s.info.Name, s.c.err))
+	if s.err != nil {
+		return s.err
+	}
+	return refusal(s.info.Name, s.c.err)
 }
 
 // mute is the error of a camera that gives nothing.

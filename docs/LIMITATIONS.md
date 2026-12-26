@@ -182,7 +182,7 @@ On Hyprland, a headless sway, GNOME or KDE.
 - [ ] Printing: `TestLivePrint` (`internal/platform/internal/freedesktop`) with a print portal (GTK, GNOME or KDE), to a file
 - [ ] Drag and drop, and clipboard data (images, files, rich text), with real apps on Wayland and X11: only a drop from Nautilus into a Wayland window has been tried; text dropped into a field; text drags within a window, between windows and apps (move, and Ctrl to copy)
 - [ ] The drag autoscroll and the drag image; static text selection with real presses (double and triple click, Ctrl+C into another app)
-- [ ] Camera (ADR-409), tried with a Brio 100: the light goes out; unplugging
+- [ ] Camera (ADR-409), tried with a Brio 100: the light goes out; unplugging; one of libcamera, and a Flatpak (ADR-428)
 - [ ] Video: X11's pacing on a 144 Hz monitor (ADR-343)
 - [ ] `examples/notes`: sign in through a real browser with its demo server and a real one, the Secret Service's unlock prompts, desktop entry actions in the launchers (the entry is `NoDisplay`)
 - [ ] The Trash (portal and home); the Background portal in a Flatpak; "Open with" lists an app registered with `NoDisplay=true`; an open that D-Bus activates (`gapplication launch`) arrives with `AtStart`
