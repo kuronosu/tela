@@ -62,6 +62,12 @@ type fakeApp struct {
 	// animating draws a frame before every Profiles answer, as an app
 	// whose animation never ends has drawn one between any two polls.
 	animating bool
+	// spinning draws a frame that only paints before every Profiles
+	// answer, as a spinner does, and changing is what the app says is
+	// pending beside it.
+	spinning, changing bool
+	// textErr fails Text, after the click that focused the field.
+	textErr error
 	// cwd is tela dev's working directory, which info reports; with it
 	// the component's sites are absolute paths under it. dir and preview
 	// are its package's directory and its --preview.
@@ -257,6 +263,10 @@ func (f *fakeApp) Profiles(_ context.Context, win uint32, since int) ([]core.Fra
 	if f.animating {
 		f.drew()
 	}
+	if f.spinning {
+		f.frame++
+		f.frames = append(f.frames, core.FrameProfile{Frame: f.frame, Duration: time.Millisecond, Damage: 400})
+	}
 	var out []core.FrameProfile
 	for _, p := range f.frames {
 		if p.Frame > since {
@@ -264,6 +274,13 @@ func (f *fakeApp) Profiles(_ context.Context, win uint32, since int) ([]core.Fra
 		}
 	}
 	return out, nil
+}
+
+func (f *fakeApp) Changing(context.Context, uint32) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.note("changing")
+	return f.changing, nil
 }
 
 func (f *fakeApp) Logs(_ context.Context, since uint64) ([]toolsLogEntry, uint64, error) {
@@ -355,6 +372,9 @@ func (f *fakeApp) Text(_ context.Context, win uint32, text string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.note("text %d %q", win, text)
+	if f.textErr != nil {
+		return f.textErr
+	}
 	if f.focus {
 		if f.sel {
 			f.field, f.sel = "", false
@@ -377,6 +397,7 @@ func newTestAttach(app *fakeApp) *attachSession {
 	s := newAttachSession("", func(string, ...any) {})
 	s.dial = func(string) (attachConn, error) { return app, nil }
 	s.quiet, s.first, s.max, s.poll = 5*time.Millisecond, 20*time.Millisecond, 300*time.Millisecond, time.Millisecond
+	s.redraw = 50 * time.Millisecond
 	return s
 }
 
@@ -568,6 +589,63 @@ func TestAttachSettleReportsAnAppThatKeepsDrawing(t *testing.T) {
 		t.Errorf("the call returned after %v, before the wait of %v", d, s.max)
 	}
 	wantIn(t, "hover", text, "still drawing frames")
+}
+
+// An app that only draws again (a spinner) with nothing pending that can
+// change the screen is not waited for to the end; with something pending
+// it is.
+func TestAttachSettleOfAnAppThatOnlyRedraws(t *testing.T) {
+	app := newFakeApp()
+	s := newTestAttach(app)
+	s.mustTool(t, "snapshot", `{}`)
+	app.mu.Lock()
+	app.spinning = true
+	app.mu.Unlock()
+	start := time.Now()
+	text := s.mustTool(t, "hover", `{"x": 5, "y": 5}`)
+	if d := time.Since(start); d < s.redraw || d >= s.max {
+		t.Errorf("the call returned after %v, want after %v and before %v", d, s.redraw, s.max)
+	}
+	wantIn(t, "hover", text, "goes on drawing")
+
+	app.mu.Lock()
+	app.changing, app.calls = true, nil
+	app.mu.Unlock()
+	start = time.Now()
+	text = s.mustTool(t, "hover", `{"x": 5, "y": 5}`)
+	if d := time.Since(start); d < s.max {
+		t.Errorf("with a load pending, the call returned after %v, before the wait of %v", d, s.max)
+	}
+	wantIn(t, "hover with a load pending", text, "still drawing frames")
+	wantIn(t, "hover with a load pending", app.called(), "changing")
+}
+
+// An action that fails part-way is a comment in the test, and the
+// recording goes on.
+func TestAttachFailedAction(t *testing.T) {
+	app := newFakeApp()
+	s := newTestAttach(app)
+	s.mustTool(t, "snapshot", `{}`)
+	app.mu.Lock()
+	app.textErr = errors.New("the pipe\nbroke")
+	app.mu.Unlock()
+	if text, res := s.tool(t, "fill", `{"ref": "e2", "text": "ana"}`); !res.IsError || !strings.Contains(text, "broke") {
+		t.Fatalf("the failed fill: %v %s", res.IsError, text)
+	}
+	app.mu.Lock()
+	app.textErr = nil
+	app.mu.Unlock()
+	s.mustTool(t, "click", `{"ref": "e1"}`)
+	if s.rec.count() != 1 || s.rec.failures() != 1 {
+		t.Fatalf("recorded %d actions and %d failures", s.rec.count(), s.rec.failures())
+	}
+	src, err := generateTestSource(testgenInput{Pkg: "mcpapp", Func: "TestFailed", Segments: s.rec.segs, Contract: contractPreview})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantIn(t, "a failed action", string(src),
+		"// Not replayed, as it failed part-way (the pipe broke).\n\t// A step below may need what it changed.\n\t// app.Fill(telatest.ByRole(\"textbox\", \"name\"), \"ana\")\n",
+		`app.Click(telatest.ByRole("button", "Increment"))`, "replays a session of tela mcp on the screen of the package: 1 action,")
 }
 
 func TestAttachRefs(t *testing.T) {
@@ -962,8 +1040,9 @@ func fakeScreen() tela.Node {
 		"app.SetDarkMode(true)\n\tapp.Resize(640, 480)\n\tapp.MouseMove(5, 5)",
 		"app.Window(\"Settings\").Resize(300, 200)\n\tapp.Window(\"Settings\").MouseMove(5, 5)")
 
-	// A window whose title another one has cannot be named: the test is
-	// written up to there.
+	// A window whose title another one has, or that an action renames, is
+	// named by its place in the order they opened; closing one checks the
+	// windows left.
 	app.mu.Lock()
 	app.wins = app.wins[:1]
 	app.wins[0].Width, app.wins[0].Height, app.wins[0].Dark = 480, 400, false
@@ -975,13 +1054,23 @@ func fakeScreen() tela.Node {
 	app.mu.Unlock()
 	s.mustTool(t, "hover", `{"x": 5, "y": 5, "window": 2}`)
 	s.mustTool(t, "hover", `{"x": 9, "y": 9}`)
-	app.mu.Lock()
-	app.wins = app.wins[:1]
-	app.mu.Unlock()
-	text = s.mustTool(t, "test", `{"name": "attached flow"}`)
-	wantIn(t, "test of a broken recording", text, "TestAttachedFlow passes", "The test stops before an action")
-	if strings.Contains(text, "MouseMove(9, 9)") {
-		t.Errorf("a step after the recording broke was written:\n%s", text)
+	src, err = generateTestSource(testgenInput{Pkg: "mcpapp", Func: "TestSameTitle", Segments: s.rec.segs, Contract: contractPreview})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantIn(t, "windows of one title", string(src), "app.WindowAt(1).MouseMove(5, 5)", "app.MouseMove(9, 9)")
+	ws := []toolsWindow{{ID: 1, Title: "a", Active: true}, {ID: 2, Title: "b", Active: false}, {ID: 5, Title: "c", Active: true}}
+	if got := windowExpr(ws, ws[2]); got != `app.Window("c")` {
+		t.Errorf("windowExpr = %s", got)
+	}
+	if gone, check := s.closed(context.Background(), toolsWindow{ID: 7, Title: "devapp"}); !gone || check != "app.ExpectWindowCount(2)" {
+		t.Errorf("closed, another window with the title: %v %s", gone, check)
+	}
+	if gone, check := s.closed(context.Background(), toolsWindow{ID: 7, Title: "Save"}); !gone || check != `app.ExpectNoWindow("Save")` {
+		t.Errorf("closed: %v %s", gone, check)
+	}
+	if on := s.retitled(context.Background(), toolsWindow{ID: 2, Title: "Untitled"}, `app.Window("Untitled")`); on != "app.WindowAt(1)" {
+		t.Errorf("a window the action renamed: %s", on)
 	}
 }
 

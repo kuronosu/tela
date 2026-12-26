@@ -76,6 +76,15 @@ func TestAttachEndToEnd(t *testing.T) {
 	if r = c.tool("perf", map[string]any{"action": true}); r.isError || !strings.Contains(r.text, "frame") {
 		t.Errorf("perf of the action:\n%s", r.text)
 	}
+	// The app itself says whether something pending can still change it,
+	// which the wait asks of one that goes on drawing.
+	if tc, err = dialTools(sess.Addr); err != nil {
+		t.Fatal(err)
+	}
+	if changing, err := tc.Changing(context.Background(), 0); err != nil || changing {
+		t.Errorf("changing, at rest: %v %v", changing, err)
+	}
+	tc.Close()
 	// A text with no box of its own, beside the button.
 	if r = c.tool("hover", map[string]any{"text": "Count: 1"}); r.isError || !strings.Contains(r.text, `The pointer is over the text "Count: 1".`) {
 		t.Errorf("hover over a text:\n%s", r.text)

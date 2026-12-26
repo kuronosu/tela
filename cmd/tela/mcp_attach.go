@@ -49,6 +49,7 @@ type attachConn interface {
 	Inspect(ctx context.Context, window uint32, id core.ElementID) (core.InspectNode, error)
 	Semantics(ctx context.Context, window uint32) (toolsSemantics, error)
 	Profiles(ctx context.Context, window uint32, since int) ([]core.FrameProfile, error)
+	Changing(ctx context.Context, window uint32) (bool, error)
 	Logs(ctx context.Context, since uint64) ([]toolsLogEntry, uint64, error)
 	Screenshot(ctx context.Context, window uint32) (image.Image, error)
 	Hit(ctx context.Context, window uint32, x, y float32, target core.ElementID) (toolsHit, error)
@@ -69,10 +70,18 @@ const (
 	// counts as settled; settleFirst is how long it waits for the first
 	// frame an action causes (a click on text draws none); settleMax
 	// bounds the wait for an app that keeps drawing (an animation).
-	settleQuiet = 100 * time.Millisecond
-	settleFirst = 300 * time.Millisecond
-	settleMax   = 5 * time.Second
-	settlePoll  = 15 * time.Millisecond
+	//
+	// An app that draws without end (a spinner, a video) is not waited for
+	// that long: once no frame has built a component nor laid out a box for
+	// settleRedraw, the app is asked whether something pending can still
+	// change the screen (attachConn.Changing). A slow change is not cut
+	// short: a transition that ends and a load are pending, and what
+	// rebuilds or lays out starts the while again.
+	settleQuiet  = 100 * time.Millisecond
+	settleFirst  = 300 * time.Millisecond
+	settleMax    = 5 * time.Second
+	settleRedraw = 500 * time.Millisecond
+	settlePoll   = 15 * time.Millisecond
 	// attachWaitText bounds wait's wait for a text.
 	attachWaitText = 10 * time.Second
 	// attachWaitMax bounds wait's ms.
@@ -95,7 +104,7 @@ type attachSession struct {
 	dial func(addr string) (attachConn, error)
 	logf func(string, ...any)
 
-	quiet, first, max, poll time.Duration // settle*, replaceable in tests
+	quiet, first, max, redraw, poll time.Duration // settle*, replaceable in tests
 
 	mu      sync.Mutex
 	conn    attachConn
@@ -126,7 +135,7 @@ func newAttachSession(addr string, logf func(string, ...any)) *attachSession {
 			}
 			return c, nil
 		},
-		quiet: settleQuiet, first: settleFirst, max: settleMax, poll: settlePoll,
+		quiet: settleQuiet, first: settleFirst, max: settleMax, redraw: settleRedraw, poll: settlePoll,
 		wins: map[uint32]*attachWin{},
 	}
 }
@@ -446,11 +455,14 @@ func (s *attachSession) frameCursor(ctx context.Context, win uint32) int {
 }
 
 // settle waits until the app has drawn no frame for s.quiet (s.first for
-// the first one), at most s.max, and returns the frames drawn since
-// cursor. settled is false when the app still drew when the time was up.
-func (s *attachSession) settle(ctx context.Context, win uint32, from time.Time) (frames []core.FrameProfile, settled bool) {
+// the first one), or only draws again what nothing pending can change
+// (drawing, see settleRedraw), at most s.max, and returns the frames drawn
+// since cursor. settled is false when the app still drew when the time was
+// up.
+func (s *attachSession) settle(ctx context.Context, win uint32, from time.Time) (frames []core.FrameProfile, settled, drawing bool) {
 	aw := s.win(win)
 	last, got := from, false
+	painting := from // since when no frame built or laid out
 	for {
 		ps, err := s.conn.Profiles(ctx, win, aw.cursor)
 		if err != nil {
@@ -460,6 +472,9 @@ func (s *attachSession) settle(ctx context.Context, win uint32, from time.Time) 
 			frames = append(frames, ps...)
 			aw.cursor = ps[len(ps)-1].Frame
 			last, got = time.Now(), true
+			if slices.ContainsFunc(ps, func(p core.FrameProfile) bool { return p.Built > 0 || p.LaidOut > 0 }) {
+				painting = last
+			}
 		}
 		now := time.Now()
 		wait := s.quiet
@@ -473,13 +488,20 @@ func (s *attachSession) settle(ctx context.Context, win uint32, from time.Time) 
 		if now.Sub(from) >= s.max {
 			break
 		}
+		if got && now.Sub(painting) >= s.redraw {
+			// An app of an older Tela does not answer: it is waited for.
+			if changing, err := s.conn.Changing(ctx, win); err == nil && !changing {
+				return frames, true, true
+			}
+			painting = now
+		}
 		select {
 		case <-ctx.Done():
-			return frames, true
+			return frames, true, false
 		case <-time.After(s.poll):
 		}
 	}
-	return frames, settled
+	return frames, settled, false
 }
 
 // ---------------------------------------------------------------------

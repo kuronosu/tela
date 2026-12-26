@@ -330,6 +330,16 @@ func (c *toolsClient) Profiles(ctx context.Context, window uint32, since int) ([
 	return r.Profiles, err
 }
 
+// Changing reports whether something pending in the window can still change
+// what it shows (core.Tree.Changing).
+func (c *toolsClient) Changing(ctx context.Context, window uint32) (bool, error) {
+	var r struct {
+		Changing bool `json:"changing"`
+	}
+	err := c.call(ctx, "changing", map[string]any{"window": window}, &r)
+	return r.Changing, err
+}
+
 // Logs returns the entries after since and the last sequence number.
 func (c *toolsClient) Logs(ctx context.Context, since uint64) ([]toolsLogEntry, uint64, error) {
 	var r struct {

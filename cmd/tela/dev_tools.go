@@ -67,6 +67,7 @@ import (
 //	inspect       {window, id, depth}     → InspectNode (id 0: the whole tree; depth: levels of children, absent for all)
 //	semantics     {window}                → {yaml, nodes, elements, srcs}
 //	profiles      {window, since}         → {profiles: [FrameProfile]}
+//	changing      {window}                → {changing}  whether something pending can still change what the window shows
 //	logs          {since}                 → {entries: [{seq, at, level, msg, source, window, build}], last}
 //	pick          {window, on}            → {}         subscribes the caller to picked
 //	highlight     {window, id}            → {}
@@ -93,7 +94,8 @@ import (
 
 // toolsProtocol is the version info returns; it grows with the methods.
 // 2: elements with diff, inspect with depth, the dropped notification.
-const toolsProtocol = 2
+// 3: changing.
+const toolsProtocol = 3
 
 // toolsTimeout bounds a relayed request and a wait for the host's UI
 // thread.
@@ -910,6 +912,8 @@ func (c *toolsConn) call(method string, raw json.RawMessage) (any, error) {
 		return tree(devloop.KindToolsSemantics, devloop.ToolsParams{})
 	case "profiles":
 		return tree(devloop.KindToolsProfiles, devloop.ToolsParams{Since: int(p.Since)})
+	case "changing":
+		return tree(devloop.KindToolsChanging, devloop.ToolsParams{})
 	case "pick":
 		on := p.On == nil || *p.On
 		if on {

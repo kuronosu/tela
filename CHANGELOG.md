@@ -215,7 +215,8 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - The tests and the headless captures of an app that imports `video/codecs` decode its videos with them, and not with what the computer has (ADR-426).
 - `tela dev` on macOS does not build again because a file was only read, which its own build does.
 - `tela dev`: a notification that the new build shows with other buttons appears with them; the one on screen kept its own.
-- `tela mcp --attach`'s `test` writes actions on other windows, replays a resize and dark mode, and writes what came before an action that failed part-way instead of refusing; acting on a text merged from several acts on the one named.
+- `tela mcp --attach`'s `test` writes actions on other windows (those of one title too), replays a resize and dark mode, and leaves an action that failed part-way as a comment instead of refusing; acting on a text merged from several acts on the one named.
+- `tela mcp --attach` no longer waits 5 s after each action on an app that draws without end (a spinner, a video) with nothing else pending.
 - `tela mcp` no longer waits out its timeout for a miss in an app that loops on `Texture.NextFrame`: `App.Pending` names such a `UseGo` goroutine once, as `PendingNextFrame`.
 - An app with a text that is not valid UTF-8, such as the name of a file, no longer ends with a panic when a screen reader runs; the same for a placeholder, a link, `AriaValueText` and `AriaKeyShortcuts`. A NUL in one of them no longer leaves the element without a name on Linux. A NUL in the title of a window no longer ends the app on Wayland.
 - A screen reader is told what a window or a scroll container that changes size shows or hides, and what is scrolled out of a container no longer counts as on screen inside the window. On Windows a fixed element in a scrolled document keeps its text and its lines, and the cells of a row whose index changes are told also when an element of the row wraps them.

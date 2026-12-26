@@ -33,6 +33,9 @@ type mcpStep struct {
 	// what --attach sees of the app's windows.
 	on        string
 	pre, post []string
+	// failed is why an action of --attach failed part-way: the test has a
+	// comment where it was instead of replaying it.
+	failed string
 }
 
 // mcpSegment is a mount of the screen and what was done to it.
@@ -43,14 +46,13 @@ type mcpSegment struct {
 	// interrupted is set when a call was cancelled while it acted: part of
 	// its effect may have happened, so the steps after it would not follow
 	// what the screen does. Nothing more is recorded in the segment, and the
-	// test tool refuses it; a new mount (open) starts another. Under
-	// --attach, which cannot mount afresh, the test tool writes the steps
-	// up to there.
+	// test tool refuses it; a new mount (open) starts another. --attach,
+	// which cannot mount afresh, goes on instead (mcpStep.failed).
 	interrupted bool
-	// sizes are the logical sizes of the windows, by on, and dark the
+	// sizes are the logical sizes of the windows, by ID, and dark the
 	// color scheme at the last step: --attach writes what changed between
 	// two actions.
-	sizes map[string][2]float64
+	sizes map[uint32][2]float64
 	dark  bool
 }
 
@@ -99,11 +101,28 @@ func (r *mcpRecorder) interrupted() bool {
 	return n > 0 && r.segs[n-1].interrupted
 }
 
-// count is the number of steps recorded.
+// count is the number of actions a test replays.
 func (r *mcpRecorder) count() int {
 	n := 0
 	for _, s := range r.segs {
-		n += len(s.steps)
+		for _, st := range s.steps {
+			if st.failed == "" {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// failures is the number of actions recorded that failed part-way.
+func (r *mcpRecorder) failures() int {
+	n := 0
+	for _, s := range r.segs {
+		for _, st := range s.steps {
+			if st.failed != "" {
+				n++
+			}
+		}
 	}
 	return n
 }

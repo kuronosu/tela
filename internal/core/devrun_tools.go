@@ -172,6 +172,9 @@ func devToolsRegister(rb *remote.Backend, h *Host) {
 		}
 		return map[string]any{"profiles": ps}, nil
 	})
+	handle(devloop.KindToolsChanging, true, func(_ *Host, t *Tree, _ devloop.ToolsParams) (any, error) {
+		return map[string]any{"changing": t.Changing()}, nil
+	})
 	handle(devloop.KindToolsLogs, true, func(h *Host, _ *Tree, _ devloop.ToolsParams) (any, error) {
 		return map[string]any{"logs": devToolsNewLogs(h)}, nil
 	})

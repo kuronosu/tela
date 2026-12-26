@@ -87,7 +87,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Tools and tests
 
 - **`tela dev` on Windows:** AF_UNIX sometimes misses that the other side ended, so a receive starts again every 250 ms.
-- **`tela mcp --attach` (ADR-308):** `test` cannot replay the app's state from before the recording: it mounts a fresh screen. The recording ends at an action that fails part-way, or on a window with another's title. `film` uses the wall clock. An action waits 5 s for an app that draws without end.
+- **`tela mcp --attach` (ADR-308):** `test` cannot replay the app's state from before the recording: it mounts a fresh screen. `film` uses the wall clock.
 - **`telatest`:** while a sound plays, only real time limits a wait.
 - **Codec tests** skip the test vectors missing from `~/.cache/tela/{vp8,vp9,av1,opus}-vectors`; a CI job fetches them (ADR-386).
 
