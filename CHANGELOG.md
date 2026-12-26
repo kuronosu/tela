@@ -176,6 +176,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
   - An image larger than the GPU's textures, such as a long screenshot, is drawn by the GPU; before, the CPU rasterizer drew its window.
   - Large shadows, images and new text take less of an integrated GPU: on an Intel UHD 630 at 2880x1800, the slowest frame of a command palette that opens goes from 43 ms to 38, and the 95th percentile while typing in it from 22 ms to 17.
 - With 10,000 paragraphs selected, a frame that changes 100 texts takes 1 ms and not 17.
+- On the CPU rasterizer, the dialogs of `kit` open and close in half the drawing time: a scrim fades without a layer of the size of the window (ADR-444). A page or a glass pane that fades takes about 40% less, and a scrim that appears over a button whose focus ring goes no longer draws the whole window.
 
 ### Fixed
 
@@ -200,6 +201,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - `i18n.Formatter.Label`, and so what `aria` and `kit` say, follows a source set with `tela.SetLabelSource`.
 - `UseInterval` and the app's other timers no longer stop while a window is minimized, suspended or hidden just after its scrollbars showed.
 - `content-center` and `content-end` place the text of a `Textarea` by its own height, and leave that of an `Input` where a browser does.
+- A glass box that appears with a scrim over two things that change in that frame no longer shows wrong pixels in its blur (since ADR-275).
 - `audio.Record` returns when its context is done while the user is still asked for the microphone: it writes nothing, and a permission given later does not turn the microphone on.
 - `desktop.MakeDefault` with `desktop.Replace()` takes over what another application holds; it failed with `ErrAssociationTaken`.
 - `i18n.For("es_MX")` and `i18n.For("es-MX")` are the same `Formatter`, as its documentation says.
