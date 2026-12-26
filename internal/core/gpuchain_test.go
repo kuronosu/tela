@@ -523,7 +523,7 @@ func TestGPUDirectBusy(t *testing.T) {
 // TestGPUDirectOwed checks the frame a backend asks for: a present the
 // window dropped (it was hidden) is owed, and the next FrameEvent presents
 // the whole frame although nothing changed; without a FrameEvent nothing
-// runs.
+// runs. So does the FrameEvent of a window shown again.
 func TestGPUDirectOwed(t *testing.T) {
 	gputest.EachDevice(t, func(t *testing.T, dev gpu.Device) {
 		var set Setter[int]
@@ -559,6 +559,17 @@ func TestGPUDirectOwed(t *testing.T) {
 		x.step("a frame with nothing new")
 		if dw.shown != 2 {
 			t.Errorf("a frame with nothing new was presented (%d presents)", dw.shown)
+		}
+		// Hidden and shown again with nothing new, a window that keeps no
+		// frame of its own asks for one, and is given a whole one.
+		handle := x.h.Handle(x.pw(w))
+		handle.Hide()
+		x.step("hide")
+		handle.Show()
+		w.RequestFrame()
+		x.step("show")
+		if dw.shown != 3 || v.gpu.owed || dw.damage != nil {
+			t.Errorf("shown again: %d shown, owed %v, damage %v (want everything)", dw.shown, v.gpu.owed, dw.damage)
 		}
 		if dw.copies != 0 || x.log.Len() != 0 {
 			t.Errorf("%d frames presented from the framebuffer; log %q", dw.copies, x.log)
