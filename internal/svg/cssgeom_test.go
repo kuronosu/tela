@@ -166,11 +166,6 @@ func TestMaskShorthand(t *testing.T) {
 			t.Errorf("%s: masked %v, want %v", c.attrs, got, c.want)
 		}
 	}
-	for s, want := range map[string]uint8{"url(#m) alpha": maskModeAlpha, "luminance none": maskModeLuminance, "url(#m)": maskModeSource} {
-		if _, mode, ok := parseMask(s); !ok || mode != want {
-			t.Errorf("%s: mode %d %v, want %d", s, mode, ok, want)
-		}
-	}
 }
 
 func masked(d *Doc) bool {
@@ -200,7 +195,10 @@ func TestBackgroundShorthand(t *testing.T) {
 		"color:#ff0000;background:currentColor":         "#ff0000",
 		"background:linear-gradient(red, blue) #ff0000": "#ff0000",
 	} {
-		got := dump(t, `<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50" style="`+style+`"/>`, Options{})
+		got := drawn(t, rootSVG(style, ""), Options{})
+		if !strings.Contains(got, "Fill") {
+			got = ""
+		}
 		if (got != "") != (want != "") || !strings.Contains(got, want) {
 			t.Errorf("%s: want %q, got\n%s", style, want, got)
 		}

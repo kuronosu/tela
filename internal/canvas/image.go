@@ -333,13 +333,14 @@ func (c *Canvas) DrawIcon(icon Icon, x, y, width, height float64) {
 		}
 		opts.CurrentColor = gfx.Black
 	}
+	d.opts = opts
 	d.list = r.text.icon(doc, opts)
 	if d.list == nil {
 		r.draw(c, &d, ink{})
 		return
 	}
 	if k.paint != nil {
-		doc.DrawRecorded(r.aside, d.dst, d.list)
+		doc.DrawRecorded(r.aside, d.dst, d.list, opts)
 		d.mask = r.aside.Finish()
 	}
 	r.draw(c, &d, k)

@@ -778,7 +778,8 @@ func (p *painter) paintReplaced(bx *Box) {
 		}
 		p.b.DrawImage(src, gfx.Rect{}, dst, gfx.SampleLinear)
 	} else {
-		doc.DrawRecorded(p.b, dst, bx.svgList(p.svgOptions(bx)))
+		opts := p.svgOptions(bx)
+		doc.DrawRecorded(p.b, dst, bx.svgList(opts), opts)
 	}
 	if tint != nil {
 		p.b = b

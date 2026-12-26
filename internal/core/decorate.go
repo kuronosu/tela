@@ -406,8 +406,9 @@ func (p *painter) paintBgDoc(l *style.BackgroundLayer, doc *svg.Doc, area gfx.Re
 	}
 	cb := clip.Rect
 	ax, ay := p.bgAxes(l, area, cb, tw, th, true)
-	list := doc.Record(svg.Options{CurrentColor: gfx.Black, Fonts: p.t.fonts, FontsGen: p.t.fontsGen})
-	draw := func(tile gfx.Rect) { doc.DrawRecorded(p.b, tile, list) }
+	opts := svg.Options{CurrentColor: gfx.Black, Fonts: p.t.fonts, FontsGen: p.t.fontsGen}
+	list := doc.Record(opts)
+	draw := func(tile gfx.Rect) { doc.DrawRecorded(p.b, tile, list, opts) }
 	if manyTiles(ax, ay) {
 		p.repeatTiles(ax, ay, clip, true, bgTileKey{doc: weak.Make(doc), fontsGen: p.t.fontsGen}, nil, draw)
 		return

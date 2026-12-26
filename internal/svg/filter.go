@@ -970,8 +970,10 @@ func filterCycles(root *element, lookup func(string) *element) map[cutKey]uint8 
 			}
 		}
 		if d := declsOf(n); d.has(pMask) && !d.inherits(pMask) {
-			if t := lookup(d.mask); t != nil && t.tag == "mask" {
-				out = append(out, cycleRef{cutKey{e: n}, 0, t})
+			for _, id := range d.mask.maskIDs() {
+				if t := lookup(id); t != nil && t.tag == "mask" {
+					out = append(out, cycleRef{cutKey{e: n}, 0, t})
+				}
 			}
 		}
 		return out
@@ -1004,8 +1006,10 @@ func filterCycles(root *element, lookup func(string) *element) map[cutKey]uint8 
 		case "clipPath":
 		case "mask", "pattern", "marker":
 			if d := declsOf(n); n.tag == "mask" && d.has(pMask) && !d.inherits(pMask) {
-				if t := lookup(d.mask); t != nil && t.tag == "mask" {
-					out = append(out, cycleRef{cutKey{e: n}, 0, t})
+				for _, id := range d.mask.maskIDs() {
+					if t := lookup(id); t != nil && t.tag == "mask" {
+						out = append(out, cycleRef{cutKey{e: n}, 0, t})
+					}
 				}
 			}
 			contentDesc(n, func(ch *element) { out = pushRefs(ch, out) })

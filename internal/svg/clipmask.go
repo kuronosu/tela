@@ -203,6 +203,7 @@ type maskRes struct {
 	mode    gfx.MaskMode
 	deps    uint8    // root dependencies of the content
 	outer   *maskRes // the mask element's own mask, which masks the element too (resvg)
+	css     *cssMask // layers instead of content; without a list for the root
 }
 
 // maskFor resolves mask: url(#id) for an element with bounding box bbox.
@@ -291,27 +292,238 @@ func (c *conv) maskFor(id string, bbox gfx.Rect, hasBBox bool, vp viewport) (res
 		// A mask on the mask element masks the element as well (resvg
 		// applies it to the masked content); one that cannot show
 		// anything hides the element.
-		outer, show := c.maskFor(st.mask, bbox, hasBBox, vp)
+		outer, show := c.masksFor(st, nil, false, bbox, hasBBox, vp)
 		if !show {
 			return nil, false
 		}
 		res.outer = outer
 		if outer != nil {
-			outer.setMode(st.maskMode)
 			res.deps |= outer.deps
 		}
 	}
 	return res, true
 }
 
-// setMode applies the mask-mode of the element that references m.
-func (m *maskRes) setMode(mode uint8) {
-	switch mode {
-	case maskModeAlpha:
-		m.mode = gfx.MaskAlpha
-	case maskModeLuminance:
-		m.mode = gfx.MaskLuminance
+// cssMask is a mask of layers of images (csslayers.go).
+type cssMask struct {
+	set    *layerSet
+	layers []maskLayer // the lowest first
+	root   bool        // of the root: its boxes are where the document is drawn
+}
+
+// maskLayer is a layer that masks. Unlike in Chromium, an operator applies
+// everywhere, not only inside the clip of its layer: as the specification says
+// and as the classes of an element do (core.composeMask).
+type maskLayer struct {
+	i            int
+	op           gfx.BlendMode // with the layers below
+	el           *maskRes      // a mask element; an empty one hides
+	img          bool          // an image or a gradient
+	luminance    bool          // img: its luminance is the coverage, not its alpha
+	origin, clip gfx.Rect
+}
+
+// masksFor resolves the mask of st for the element drawn by n (nil for the
+// mask of a mask) with bounding box bbox. show is false when the element must
+// not be drawn.
+//
+// The layers without an image (none, a missing reference) change nothing,
+// except that with nothing below an intersection is empty; and if there is none
+// with an image in a list of several, the element is hidden (Chromium).
+func (c *conv) masksFor(st *style, n *node, root bool, bbox gfx.Rect, hasBBox bool, vp viewport) (res *maskRes, show bool) {
+	l := st.mask
+	count := len(l[lImage])
+	element := func(i int) (*maskRes, bool) {
+		id, _ := l.maskID(i)
+		m, show := c.maskFor(id, bbox, hasBBox, vp)
+		if m != nil {
+			switch l.at(lMode, i) {
+			case "alpha":
+				m.mode = gfx.MaskAlpha
+			case "luminance":
+				m.mode = gfx.MaskLuminance
+			}
+		}
+		return m, show
 	}
+	if _, ok := l.maskID(0); ok && count == 1 {
+		return element(0)
+	}
+	m := &cssMask{set: c.newLayerSet(l, st), root: root}
+	res = &maskRes{css: m, mode: gfx.MaskAlpha, deps: m.set.deps}
+	stroke := bbox
+	if n != nil && !root {
+		stroke, _ = c.strokeBox(n)
+	}
+	box := func(name string) gfx.Rect {
+		switch name {
+		case "view-box":
+			return gfx.Rect{X1: vp.w, Y1: vp.h}
+		case "stroke-box":
+			return stroke
+		}
+		return bbox
+	}
+	for i := count - 1; i >= 0; i-- {
+		ml := maskLayer{i: i, op: maskComposites[l.at(lComposite, i)]}
+		if i == count-1 {
+			ml.op = gfx.SrcOver
+		}
+		if _, ok := l.maskID(i); ok {
+			el, show := element(i)
+			if el == nil && show {
+				continue
+			}
+			if ml.el = el; el == nil {
+				ml.el = &maskRes{}
+			}
+			res.deps |= ml.el.deps
+			res.content.layers = max(res.content.layers, ml.el.content.layers+1)
+		} else if m.set.has(i) {
+			ml.img, ml.luminance = true, l.at(lMode, i) == "luminance"
+			ml.origin, ml.clip = c.rootRect, c.rootRect // (of the root: for its cost)
+			if !root {
+				if ml.origin = box(l.at(lOrigin, i)); ml.origin.Empty() {
+					return nil, true // nothing to position it in: no mask
+				}
+				switch name := l.at(lClip, i); name {
+				case "", "border-box":
+					ml.clip = stroke
+				case "no-clip": // also what its markers and filters draw around it
+					ml.clip = stroke.Outset(stroke.Width() + stroke.Height())
+				default:
+					ml.clip = box(name)
+				}
+			}
+			m.set.charge(c, i, ml.origin, ml.clip)
+		} else {
+			continue
+		}
+		c.charge(cost{paint: 3 * c.cover(ml.clip.Width(), ml.clip.Height())}, 1)
+		m.layers = append(m.layers, ml)
+	}
+	if len(m.layers) == 0 {
+		return nil, count == 1
+	}
+	res.content.layers += 2
+	if !m.root {
+		res.list = (&drawer{opts: &Options{}, rc: c.defaultRootColor, defaultRC: c.defaultRootColor}).cssMaskList(m, gfx.Rect{}, gfx.Identity)
+		if res.list.Len() == 0 {
+			return nil, false
+		}
+	}
+	return res, c.err == nil
+}
+
+// ofRoot reports a mask that Doc.place draws.
+func (m *maskRes) ofRoot() bool { return m.css != nil && m.css.root }
+
+// strokeBox returns the bounding box of what n draws with its strokes, in its
+// own space: without dashes and markers, and hidden shapes too.
+func (c *conv) strokeBox(n *node) (r gfx.Rect, ok bool) {
+	c.addWork(elemWork)
+	switch n.kind {
+	case kindShape:
+		sh := n.sh
+		r = sh.bbox
+		if st := sh.stroke0; sh.stroke.kind != paintNone && st.Width > 0 {
+			path := sh.path
+			if sh.strokePath != nil {
+				path = *sh.strokePath
+			}
+			if !c.addWork(256 * len(path.Points())) {
+				return r, true
+			}
+			st.Dashes = nil
+			if s := path.Stroke(st, st.Width/50); !s.IsEmpty() {
+				r = r.Union(s.Bounds())
+			}
+		}
+		return r, true
+	case kindImage:
+		return n.img.bbox, true
+	case kindGlyphs:
+		var w float32
+		for i := range n.gl.parts {
+			if p := &n.gl.parts[i]; p.stroke.kind != paintNone {
+				w = max(w, p.stroke0.Width)
+			}
+		}
+		return n.gl.bbox.Outset(w / 2), n.gl.hasBBox
+	}
+	for i := range n.children {
+		ch := &n.children[i]
+		b, has := c.strokeBox(ch)
+		if !has || c.err != nil {
+			continue
+		}
+		if ch.hasT {
+			b = ch.t.TransformRect(b)
+		}
+		if ok {
+			b = b.Union(r)
+		}
+		r, ok = b, true
+	}
+	return r, ok
+}
+
+// cssMaskList records the coverage of m, as alpha. That of the root is for the
+// document drawn in dst with the transform t.
+func (dr *drawer) cssMaskList(m *cssMask, dst gfx.Rect, t gfx.Affine) *gfx.DisplayList {
+	b := gfx.NewBuilder()
+	sub := *dr
+	sub.b, sub.rel = b, gfx.Identity
+	// A group, which the operators need to be drawn whole.
+	b.PushLayer(1, gfx.SrcOver)
+	for i := range m.layers {
+		l := &m.layers[i]
+		if l.op != gfx.SrcOver {
+			b.PushLayer(1, l.op)
+		}
+		switch {
+		case l.img:
+			if m.root {
+				l = &maskLayer{i: l.i, luminance: l.luminance, origin: dst, clip: dst}
+			}
+			if !l.luminance {
+				sub.layer(m.set, l.i, l.origin, l.clip)
+				break
+			}
+			sub.b = gfx.NewBuilder()
+			sub.layer(m.set, l.i, l.origin, l.clip)
+			list := sub.b.Finish()
+			sub.b = b
+			b.PushMaskLayer(gfx.Mask{List: list, Mode: gfx.MaskLuminance}, 1, gfx.SrcOver)
+			b.FillRect(l.clip, gfx.White)
+			b.PopLayer()
+		case l.el.list != nil:
+			b.PushTransform(t)
+			list := dr.maskList(l.el)
+			n := sub.pushMasks(l.el)
+			b.FillRect(list.Bounds(), gfx.White)
+			for range n {
+				b.PopLayer()
+			}
+			b.PopTransform()
+		}
+		if l.op != gfx.SrcOver {
+			b.PopLayer()
+		}
+	}
+	b.PopLayer()
+	return b.Finish()
+}
+
+// pushMasks pushes a layer masked by m and those of the masks on it, and
+// returns how many.
+func (dr *drawer) pushMasks(m *maskRes) int {
+	n := 0
+	for ; m != nil; m = m.outer {
+		dr.b.PushMaskLayer(gfx.Mask{List: dr.maskList(m), Mode: m.mode}, 1, gfx.SrcOver)
+		n++
+	}
+	return n
 }
 
 // linearRGBGraph returns a filter graph over region r that turns sRGB

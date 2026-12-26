@@ -144,7 +144,8 @@ type decls struct {
 	dashes                                              []length // nil: none
 	color, stopColor                                    colorVal
 	hidden, displayNone, overflowVisible, maskTypeAlpha bool
-	clipPath, mask                                      string     // "" with the bit set: none
+	clipPath                                            string     // "" with the bit set: none
+	mask                                                *cssLayers // pMask: its images are declared
 	texts                                               []textDecl // text properties (textprops.go)
 	textSize                                            int        // bytes of texts
 
@@ -165,11 +166,11 @@ type decls struct {
 	hasOrigin       bool
 	fillBox         bool // transform-box
 
-	// maskMode is mask-mode (maskMode*); bg is the root's background-color.
-	maskMode uint8
-	bg       colorVal
-	hasBG    bool
-	geom     *geomDecls // nil: none (cssgeom.go)
+	// background and bg are the root's background, and its color.
+	background *cssLayers
+	bg         colorVal
+	hasBG      bool
+	geom       *geomDecls // nil: none (cssgeom.go)
 
 	// mix-blend-mode and isolation (CSS only, as usvg reads them).
 	blend   gfx.BlendMode
@@ -184,13 +185,6 @@ var blendModes = map[string]gfx.BlendMode{
 	"exclusion": gfx.Exclusion, "hue": gfx.Hue, "saturation": gfx.Saturation, "color": gfx.ColorBlend,
 	"luminosity": gfx.Luminosity, "plus-lighter": gfx.PlusLighter,
 }
-
-// mask-mode values.
-const (
-	maskModeSource uint8 = iota // match-source: the mask's mask-type
-	maskModeAlpha
-	maskModeLuminance
-)
 
 func (d *decls) has(p prop) bool { return d.set&(1<<p) != 0 }
 
@@ -237,6 +231,19 @@ func declsOf(e *element) *decls {
 // declareAny records a declaration of the property name (a CSS
 // declaration: the font shorthand included).
 func (d *decls) declareAny(name, value string) {
+	if rest, ok := strings.CutPrefix(name, "-webkit-mask"); ok {
+		if name = "mask" + rest; rest == "-composite" {
+			ops := splitTop(value, ",")
+			for i, op := range ops {
+				op = strings.TrimSpace(op)
+				if w := webkitComposites[strings.ToLower(op)]; w != "" {
+					op = w
+				}
+				ops[i] = op
+			}
+			value = strings.Join(ops, ",")
+		}
+	}
 	switch name {
 	case "width", "height", "font-size", "letter-spacing", "word-spacing": // the others take numbers
 		if isCalcNumber(strings.TrimSpace(value)) {
@@ -290,23 +297,6 @@ func (d *decls) declareExtra(name, value string) {
 		case "view-box":
 			d.fillBox = false
 		}
-	case "mask-mode":
-		// A list of layers: an SVG mask is one layer, the first. An
-		// invalid item drops the declaration.
-		var modes []uint8
-		for _, v := range strings.Split(value, ",") {
-			switch strings.TrimSpace(v) {
-			case "alpha":
-				modes = append(modes, maskModeAlpha)
-			case "luminance":
-				modes = append(modes, maskModeLuminance)
-			case "match-source":
-				modes = append(modes, maskModeSource)
-			default:
-				return
-			}
-		}
-		d.maskMode = modes[0]
 	case "mix-blend-mode":
 		if m, ok := blendModes[strings.TrimSpace(value)]; ok {
 			d.blend = m
@@ -323,14 +313,24 @@ func (d *decls) declareExtra(name, value string) {
 			d.bg, d.hasBG = c, true
 		}
 	case "background":
-		if c, ok := parseBackground(value); ok {
-			d.bg, d.hasBG = c, true
+		if l, c, ok := parseLayers(value, false); ok {
+			d.background, d.bg, d.hasBG = l, c, true
 		}
-	case "mask-image":
-		if id, ok := parseMaskImage(strings.TrimSpace(value)); ok {
-			d.mask = id
-			d.set |= 1 << pMask
-			d.inherit &^= 1 << pMask
+	default:
+		if name, ok := strings.CutPrefix(name, "mask-"); ok {
+			p := layerPropNames[name]
+			if v, ok := parseLayerList(p, value, true); ok {
+				d.mask = d.mask.with(p, v)
+				if p == lImage {
+					d.set |= 1 << pMask
+					d.inherit &^= 1 << pMask
+				}
+			}
+		} else if name, ok := strings.CutPrefix(name, "background-"); ok {
+			p := layerPropNames[name]
+			if v, ok := parseLayerList(p, value, false); ok {
+				d.background = d.background.with(p, v)
+			}
 		}
 	}
 }
@@ -339,7 +339,7 @@ func (d *decls) declareExtra(name, value string) {
 // declarations, dropping comments; important reports a !important.
 func forEachDeclaration(s string, fn func(name, value string, important bool)) {
 	s = stripComments(s)
-	for _, part := range strings.Split(s, ";") {
+	for _, part := range splitTop(s, ";") {
 		name, value, ok := strings.Cut(part, ":")
 		if !ok {
 			continue
@@ -503,7 +503,7 @@ func (d *decls) declare(p prop, value string) {
 			ok = false
 		}
 	case pMask:
-		d.mask, d.maskMode, ok = parseMask(value)
+		d.mask, _, ok = parseLayers(value, true)
 	case pClipPath:
 		id := "" // none
 		if value != "none" {
@@ -588,8 +588,8 @@ type style struct {
 	opacity                      float32
 	displayNone, overflowVisible bool
 	maskTypeAlpha                bool
-	maskMode                     uint8
-	clipPath, mask               string
+	clipPath                     string
+	mask                         *cssLayers
 	hasClipPath, hasMask         bool
 	stopColor                    colorVal
 	stopOpacity                  float32
@@ -627,8 +627,7 @@ func cascade(d *decls, parent *style, isRoot bool) style {
 	s := *parent
 	// Non-inherited properties start from their initial values.
 	s.opacity, s.displayNone, s.overflowVisible, s.maskTypeAlpha = 1, false, false, false
-	s.maskMode = d.maskMode
-	s.clipPath, s.mask, s.hasClipPath, s.hasMask = "", "", false, false
+	s.clipPath, s.mask, s.hasClipPath, s.hasMask = "", nil, false, false
 	s.stopColor, s.stopOpacity = colorVal{c: gfx.Black}, 1
 	s.filter, s.floodColor, s.floodOpacity, s.lightingColor = nil, colorVal{c: gfx.Black}, 1, colorVal{c: gfx.White}
 
@@ -740,7 +739,7 @@ func cascade(d *decls, parent *style, isRoot bool) style {
 		s.clipPath, s.hasClipPath = parent.clipPath, parent.hasClipPath
 	}
 	if m, i := pick(pMask); m {
-		s.mask, s.hasMask = d.mask, d.mask != ""
+		s.mask, s.hasMask = d.mask, d.mask.shown()
 	} else if i {
 		s.mask, s.hasMask = parent.mask, parent.hasMask
 	}

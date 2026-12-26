@@ -366,7 +366,7 @@ func (p *Parser) RadialPrelude(s string, g *Gradient) error {
 			g.Size = SizeExplicit
 			g.Radius[min(radii, 1)] = lp
 			radii++
-			if p.CSS && (lp.Px < 0 || lp.Pct < 0) {
+			if p.CSS && w[0] == '-' { // (That of a calc() is 0.)
 				return fmt.Errorf("a radius cannot be negative: %q", w)
 			}
 			continue

@@ -2,13 +2,12 @@ package svg
 
 import (
 	"strings"
-
-	"github.com/kuronosu/tela/internal/gfx"
 )
 
 // What only CSS sets (a style sheet or a style attribute), besides
 // transforms: the geometry properties, which beat the attributes of the same
-// names (SVG 2, section 7), and the mask and background shorthands. All as
+// names (SVG 2, section 7), and the layers of masks and backgrounds
+// (csslayers.go). The geometry as
 // Chromium 154 does with an image: on a nested svg and on the root the
 // geometry properties change nothing, on a use only x and y do.
 
@@ -116,116 +115,4 @@ func pathData(e *element) string {
 	}
 	v, _ := e.attr("d")
 	return v
-}
-
-// ---------------------------------------------------------------------
-// Shorthands.
-
-// layerWords are the keywords of a mask or background layer that change
-// nothing here: a mask element is not positioned, sized nor repeated, and
-// of a background only the color is drawn.
-var layerWords = map[string]bool{
-	"repeat": true, "repeat-x": true, "repeat-y": true, "no-repeat": true, "space": true, "round": true,
-	"left": true, "right": true, "top": true, "bottom": true, "center": true, "cover": true, "contain": true, "auto": true,
-	"border-box": true, "padding-box": true, "content-box": true,
-}
-
-var maskWords = map[string]bool{
-	"fill-box": true, "stroke-box": true, "view-box": true, "margin-box": true, "no-clip": true,
-	"add": true, "subtract": true, "intersect": true, "exclude": true,
-}
-
-var maskModes = map[string]uint8{"alpha": maskModeAlpha, "luminance": maskModeLuminance, "match-source": maskModeSource}
-
-// layerToken reports whether t is a position, a size or a keyword of a layer.
-func layerToken(t string) bool {
-	if layerWords[strings.ToLower(t)] {
-		return true
-	}
-	_, ok := parseLength(t)
-	return ok
-}
-
-// layerTokens splits a layer at white space and around the slash between a
-// position and a size, which it leaves out.
-func layerTokens(s string) []string { return splitTop(s, cssSpace+"/") }
-
-// parseMask parses the mask shorthand: the mask element that it names ("" for
-// none, "\x00" for what is not in the document) and the mode, which it
-// resets. Only one layer is read.
-func parseMask(s string) (id string, mode uint8, ok bool) {
-	var image, hasMode bool
-	repeats, boxes := 0, 0
-	for _, t := range layerTokens(s) {
-		w := strings.ToLower(t)
-		m, isMode := maskModes[w]
-		switch {
-		case isMode:
-			if hasMode {
-				return "", 0, false
-			}
-			mode, hasMode = m, true
-		case w == "none" || strings.HasPrefix(w, "url("):
-			if image {
-				return "", 0, false
-			}
-			image = true
-			if id, ok = parseMaskImage(t); !ok {
-				return "", 0, false
-			}
-		case maskWords[w]:
-			// (Boxes and composite operators.)
-		case !layerToken(t):
-			return "", 0, false
-		case strings.HasSuffix(w, "-box"):
-			boxes++
-		case strings.Contains(w, "repeat") || w == "space" || w == "round":
-			repeats++
-		}
-	}
-	return id, mode, repeats <= 2 && boxes <= 2
-}
-
-// parseMaskImage parses mask-image: none, or url(#id).
-func parseMaskImage(s string) (string, bool) {
-	if strings.EqualFold(s, "none") {
-		return "", true
-	}
-	id, rest, ok := scanFuncIRI(s)
-	if ok && id == "" {
-		id = "\x00" // an external reference: valid, matches no element
-	}
-	return id, ok && rest == ""
-}
-
-// parseBackground parses the color of the background shorthand, transparent
-// without one: its last layer has it. Images are read past, not drawn.
-func parseBackground(s string) (colorVal, bool) {
-	c := colorVal{c: gfx.Transparent}
-	layers := splitTop(s, ",")
-	for i, l := range layers {
-		ts := layerTokens(l)
-		image, color := false, false
-		for _, t := range ts {
-			w := strings.ToLower(t)
-			switch {
-			case layerToken(t), w == "scroll", w == "fixed", w == "local", w == "text":
-			case w == "none", strings.HasPrefix(w, "url("), strings.HasSuffix(w, ")") && strings.Contains(w, "gradient("):
-				if image {
-					return c, false
-				}
-				image = true
-			default:
-				v, ok := parseColor(t)
-				if !ok || color || i < len(layers)-1 {
-					return c, false
-				}
-				c, color = v, true
-			}
-		}
-		if len(ts) == 0 {
-			return c, false
-		}
-	}
-	return c, true
 }

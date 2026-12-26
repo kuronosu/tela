@@ -404,7 +404,9 @@ func splitTop(s, sep string) []string {
 	for i := 0; i < len(s); i++ {
 		switch c := s[i]; {
 		case quote != 0:
-			if c == quote {
+			if c == '\\' {
+				i++
+			} else if c == quote {
 				quote = 0
 			}
 		case c == '"' || c == '\'':
@@ -412,7 +414,7 @@ func splitTop(s, sep string) []string {
 		case c == '(':
 			depth++
 		case c == ')':
-			depth--
+			depth = max(depth-1, 0)
 		case depth == 0 && strings.IndexByte(sep, c) >= 0:
 			add(i)
 			start = i + 1

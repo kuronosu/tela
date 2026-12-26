@@ -423,3 +423,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [426](426-own-video-decoders-in-tests.md) | 2026-12-25 | In `telatest` and the headless captures, the decoders of `video/codecs` come before the platform's | amends 422 |
 | [427](427-sony-and-nintendo-pads-on-windows.md) | 2026-12-25 | The DualShock 4, the DualSense and the Switch Pro Controller on Windows, from their raw HID reports, beside XInput; each pad appears once; `internal/gamepad/hid` | amends 407 |
 | [429](429-plurals-and-number-formats-of-cldr-48.md) | 2026-12-25 | Plural rules of CLDR 48 with the compact exponent, ICU's compact percentages, ended currencies and more number skeletons; no measure units | amends 266 |
+| [435](435-svg-css-images.md) | 2026-12-25 | Gradients and images in the `background` and the masks of an SVG file, as Chromium; the gradients of CSS move to `internal/gfx/cssimage`; the limit on text stays | amends 095, 329 |

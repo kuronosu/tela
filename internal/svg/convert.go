@@ -88,6 +88,7 @@ type conv struct {
 	defaultRootColor gfx.Color
 	rootVP           viewport
 	rootRect         gfx.Rect // the root's viewBox, or its size
+	atRoot           bool     // the next effects are the root's
 
 	// Text (text.go): fonts lays it out (nil: text is not drawn); the
 	// document has some; the use instances being converted, for the
@@ -408,6 +409,8 @@ func conditionsPass(e *element) bool {
 // effects sets the opacity, clip path and mask of n from st. ok is false
 // when the clip or the mask hides everything.
 func (c *conv) effects(n node, st *style, vp viewport) (node, bool) {
+	root := c.atRoot
+	c.atRoot = false
 	n.opacity = st.opacity
 	bbox, hasBBox := bboxOf(&n)
 	n.box, n.hasBox, n.boxed = bbox, hasBBox, true
@@ -430,12 +433,9 @@ func (c *conv) effects(n node, st *style, vp viewport) (node, bool) {
 			n.clip = clip
 		}
 		if st.hasMask {
-			m, show := c.maskFor(st.mask, bbox, hasBBox, vp)
+			m, show := c.masksFor(st, &n, root, bbox, hasBBox, vp)
 			if !show {
 				return node{}, false
-			}
-			if m != nil {
-				m.setMode(st.maskMode)
 			}
 			n.mask = m
 		}

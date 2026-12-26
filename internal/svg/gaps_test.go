@@ -264,8 +264,8 @@ func TestMaskModeAndBackground(t *testing.T) {
 			t.Errorf("%q: want %s in\n%s", c.style, c.want, got)
 		}
 	}
-	got := dump(t, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 -5 10 10" style="background-color: #0000ff"/>`, Options{})
-	if !strings.Contains(got, "paint=#0000ff") || !strings.Contains(got, "M-5,-5") {
+	got := drawn(t, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 -5 10 10" style="background-color: #0000ff"/>`, Options{})
+	if !strings.Contains(got, "paint=#0000ff") || !strings.Contains(got, "FillRect") {
 		t.Errorf("background:\n%s", got)
 	}
 }
