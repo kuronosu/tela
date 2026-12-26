@@ -112,6 +112,7 @@ func TestSwitchLook(t *testing.T) {
 			t.Run(from.ID+"->"+to.ID, func(t *testing.T) {
 				a := mount(t, Gallery{Look: from.ID, Scheme: tela.Light})
 				a.Click(telatest.ByRole("radio", to.Title))
+				a.MouseMove(420, 690) // off the sidebar, whose rows are not where they were
 				want := mount(t, Gallery{Look: to.ID, Scheme: tela.Light}).Screenshot()
 				if !same(a.Screenshot(), want) {
 					t.Errorf("after choosing %s the window is not the gallery of %s", to.Title, to.ID)
