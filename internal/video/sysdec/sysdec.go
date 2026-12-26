@@ -445,8 +445,8 @@ func cut(f *media.Frame, p nal.Params) {
 	}
 	left, top, w, h := size*p.Left, p.Top, size*p.Width, p.Height
 	for i, plane := range f.Planes {
-		if i == 1 {
-			left, top, w, h = left/2, top/2, size*((p.Width+1)/2), (h+1)/2
+		if i == 1 { // what is cut is odd only of a stream without colors
+			left, top, w, h = size*(p.Left/2), top/2, size*((p.Width+1)/2), (h+1)/2
 		}
 		stride := f.Stride[i]
 		for y := range h {
