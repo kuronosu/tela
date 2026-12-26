@@ -23,7 +23,7 @@ var (
 )
 
 // shapeCalls counts HarfBuzz shaping calls, for tests that check that
-// BreakLines never shapes.
+// BreakLines shapes only the words it breaks inside a cluster (cut.go).
 var shapeCalls atomic.Int64
 
 // hbFont returns the HarfBuzz font of f, created on first use. HarfBuzz

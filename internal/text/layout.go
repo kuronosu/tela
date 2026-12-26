@@ -92,9 +92,11 @@ type Layout struct {
 	hiddenFrom int32 // first cluster dropped by LineClamp, or len(clusters)
 	// geom is the Geometry of the lines, nil until asked for; geomShared
 	// reports that some Geometry has the arrays lines, cx, cadv and cline
-	// (geometry.go), which ownLines replaces before they change.
+	// (geometry.go), which ownLines replaces before they change; clusShared,
+	// that one has clusters, which replaceClusters does.
 	geom       *Geometry
 	geomShared bool
+	clusShared bool
 
 	levels []uint8 // scratch of buildItems: the levels of one line's items
 

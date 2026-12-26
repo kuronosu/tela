@@ -16,17 +16,18 @@ import (
 //     kBoldThreshold) and the face's heaviest weight is below 600 (its
 //     wght axis maximum for a variable font): the rule of
 //     CSSSegmentedFontFace for @font-face fonts, which Tela's app fonts
-//     are, and Chromium's for every installed font on Windows and macOS and
-//     for a fallback one on Linux (not for one named on Linux, emboldened when
-//     the request is more than 200 above it: a Regular alone at 600 is not;
-//     Tela has one rule on every system). The glyph outline is filled together with its stroke (Skia's
-//     stroke-and-fill fake bold, SkScalerContextRec::useStrokeForFakeBold)
-//     of width size × s, where s goes linearly from 1/24 at a font size of
-//     9 px to 1/32 at 36 px and stays there beyond (Skia's
-//     kStdFakeBoldInterpKeys and Values), with miter joins (limit 4): each
-//     edge moves out by half of it. The size is the CSS font size rounded to
-//     whole pixels (the optical size's rounding). Advances do not change,
-//     as in Blink, so text lays out exactly as with the face itself.
+//     are, and Chromium's for every installed font on Windows and macOS
+//     and for a fallback one on Linux. A family named on Linux is emboldened
+//     there when the request is more than 200 above its weight (a lone
+//     Regular is not at 600); Tela has one rule on every system. The glyph
+//     outline is filled together with its stroke (Skia's stroke-and-fill
+//     fake bold, SkScalerContextRec::useStrokeForFakeBold) of width size
+//     × s, where s goes linearly from 1/24 at a font size of 9 px to 1/32
+//     at 36 px and stays there beyond (Skia's kStdFakeBoldInterpKeys and
+//     Values), with miter joins (limit 4): each edge moves out by half of
+//     it. The size is the CSS font size rounded to whole pixels (the
+//     optical size's rounding). Advances do not change, as in Blink, so
+//     text lays out exactly as with the face itself.
 //   - Oblique is synthesized when italic or oblique is requested and the
 //     face is upright without an ital or slnt axis that gives it: the
 //     outline is skewed by -1/4 (x' = x - y/4 in Tela's y-down em space,

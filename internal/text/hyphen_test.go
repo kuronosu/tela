@@ -287,7 +287,8 @@ func countGlyphs(dl *gfx.DisplayList) int {
 
 // TestAutoHyphenLayout checks hyphens: auto: the word that does not fit
 // breaks at its last point that fits, the hyphen included, only with a
-// dictionary of the text's language; BreakLines never shapes.
+// dictionary of the text's language; BreakLines does not shape, with no
+// ligature at a point.
 func TestAutoHyphenLayout(t *testing.T) {
 	coll := hyphenCollection(t)
 	lay := func(lang string, h Hyphens, w float32) *Layout {

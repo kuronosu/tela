@@ -18,9 +18,10 @@ import (
 // This file holds text-wrap-style (ParagraphStyle.WrapStyle): balanced and
 // pretty lines, as Blink chooses them. Both start from the greedy lines
 // that BreakLines computed and only move line breaks, reusing the shaping,
-// the clusters and the break opportunities (nothing is shaped again but a word
-// cut inside a ligature, cut.go); the lines are then built, truncated and aligned in the full width like
-// greedy ones. The intrinsic widths never go through here.
+// the clusters and the break opportunities (nothing is shaped again but a
+// word cut inside a ligature, cut.go); the lines are then built, truncated
+// and aligned in the full width like greedy ones. The intrinsic widths never
+// go through here.
 //
 // Balance (Blink's LineBreakStrategy::Balance) tries two algorithms:
 //
@@ -314,9 +315,10 @@ func layoutUnitsFloor(v float32) int64 { return int64(math.Floor(float64(v) * 64
 func layoutUnitsCeil(v float32) int64  { return int64(math.Ceil(float64(v) * 64)) }
 
 // scoreBreaks chooses the breaks of the lines [la, lb), whose ends are in
-// ends, by scores (Blink's ScoreLineBreaker::Optimize) and replaces them there,
-// when the result has as many lines. No cluster may be cut. balanced selects text-wrap: balance (the last
-// line is scored like the others) over pretty.
+// lines, by scores (Blink's ScoreLineBreaker::Optimize) and replaces them
+// there, when the result has as many lines. No cluster may be cut. balanced
+// selects text-wrap: balance (the last line is scored like the others) over
+// pretty.
 func (l *Layout) scoreBreaks(lines []lineEnd, la, lb int, maxW float32, balanced bool) bool {
 	start := int32(0)
 	if la > 0 {
@@ -391,11 +393,15 @@ func (l *Layout) wrapCandidates(r0, r1 int32) []wrapCand {
 		return wrapCand{r: l.startRune(at), noBreak: adv[at-c0] + e, ifBreak: adv[t-c0] + e}
 	}
 	cands := []wrapCand{{r: r0}}
-	// hyphenated adds a candidate before rune r, of cluster k, whose line ends
-	// with a hyphen.
-	hyphenated := func(k, r int32, style uint16) {
+	// add adds a candidate before rune r, of cluster k, whose line ends with a
+	// hyphen in style when hy is set.
+	add := func(k, r int32, hy bool, style uint16) {
 		x := adv[k-c0] + ext[k-c0]
-		cands = append(cands, wrapCand{r: r, noBreak: x, ifBreak: x + l.hyphenFor(style).width, hy: true})
+		c := wrapCand{r: r, noBreak: x, ifBreak: x, hy: hy}
+		if hy {
+			c.ifBreak += l.hyphenFor(style).width
+		}
+		cands = append(cands, c)
 	}
 	// inside adds the opportunities inside cluster i.
 	inside := func(i int32) {
@@ -403,14 +409,8 @@ func (l *Layout) wrapCandidates(r0, r1 int32) []wrapCand {
 			return
 		}
 		for r := max(cl[i].r0, r0) + 1; r < cl[i].r1; r++ {
-			if !l.softInside(i, r) {
-				continue
-			}
-			if l.text.runes[r-1] == softHyphen {
-				hyphenated(i, r, cl[i].style)
-			} else {
-				x := adv[i-c0] + ext[i-c0]
-				cands = append(cands, wrapCand{r: r, noBreak: x, ifBreak: x})
+			if l.softInside(i, r) {
+				add(i, r, l.text.runes[r-1] == softHyphen, cl[i].style)
 			}
 		}
 	}
@@ -433,11 +433,11 @@ func (l *Layout) wrapCandidates(r0, r1 int32) []wrapCand {
 			return
 		}
 		for _, p := range l.hyphenPoints(max(cl[ws].r0, r0), ws, we) {
-			if p.in > 0 {
-				hyphenated(p.c, p.in, cl[p.c].style)
-			} else {
-				hyphenated(p.c, cl[p.c].r0, l.hyphenStyle(ws, p.c))
+			r, style := p.in, cl[p.c].style
+			if r == 0 {
+				r, style = cl[p.c].r0, l.hyphenStyle(ws, p.c)
 			}
+			add(p.c, r, true, style)
 		}
 	}
 	// soft marks a candidate after a soft hyphen: its line ends with a
@@ -571,9 +571,9 @@ func (l *Layout) estimateLines(maxW float32) int {
 // bisectWidth is Blink's BisectAvailableWidth: the narrowest width,
 // between 80% of the mean width of the first num greedy lines and maxW,
 // at which greedy breaking still reaches rune stopAt (the end of the
-// paragraph, or of a clamp) within num lines and without
-// overflow, to 1 px, in LayoutUnits. The lines must be set again after it. It reports false when that is maxW
-// itself: the greedy lines stay.
+// paragraph, or of a clamp) within num lines and without overflow, to 1 px,
+// in LayoutUnits. It reports false when that is maxW itself: the greedy lines
+// stay. The lines must be set again after it.
 func (l *Layout) bisectWidth(maxW float32, num int, stopAt int32, adv func(int32) float32) (float32, bool) {
 	var sum int64
 	for li := range num {

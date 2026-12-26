@@ -231,7 +231,10 @@ func (l *Layout) uncutWhile(f func()) {
 // ins. What BreakLines computes for each cluster is not kept.
 func (l *Layout) replaceClusters(at, n int32, ins []cluster) {
 	end, d := at+n, int32(len(ins))-n
-	l.clusters = slices.Concat(l.clusters[:at], ins, l.clusters[end:]) // a Geometry has the old ones
+	if l.clusShared {
+		l.clusters, l.clusShared = slices.Clone(l.clusters), false
+	}
+	l.clusters = splice(l.clusters, at, end, ins)
 	for i := ins[0].run; int(i) < len(l.runs); i++ {
 		r := &l.runs[i]
 		if r.c0 >= end {
@@ -254,12 +257,22 @@ func (l *Layout) replaceClusters(at, n int32, ins []cluster) {
 		}
 	}
 	if l.cin != nil {
-		l.cin = slices.Concat(l.cin[:at], slices.Repeat(l.cin[at:at+1], len(ins)), l.cin[end:])
+		l.cin = splice(l.cin, at, end, slices.Repeat(l.cin[at:at+1], len(ins)))
 		l.coff, l.clayer = nil, nil
 	}
 	if l.ext != nil {
-		l.ext, l.pull, l.extOld = make([]float32, len(l.clusters)), nil, true
+		l.ext, l.pull, l.extOld = slices.Grow(l.ext[:0], len(l.clusters))[:len(l.clusters)], nil, true
 		l.attachEdges()
 	}
 	l.inkHits.Store(nil) // by glyph
+}
+
+// splice is slices.Replace(s, at, end, ins...) without its size: 8 KB of every
+// app.
+func splice[T any](s []T, at, end int32, ins []T) []T {
+	n := len(s)
+	s = append(s, ins...) // room, more than needed
+	copy(s[int(at)+len(ins):], s[end:n])
+	copy(s[at:], ins)
+	return s[:n+len(ins)-int(end-at)]
 }

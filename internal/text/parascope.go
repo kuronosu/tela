@@ -101,19 +101,21 @@ func (cs *candidates) registeredHas(r rune) bool {
 // group's, when every character is punctuation), by famRank for req (with
 // Japanese families first when need has kana, fbRequest.forScript); the
 // first whose font for q (CSS matching among the family's fonts) covers
-// all of need, else the first that covers most of it, else "". A family of the
-// text's region that covers at least half of need goes first unless its design
-// or weight is farther (famRank): a Japanese page with a Chinese name in it
-// stays in its Japanese font. The region of Han and its group is that of the
-// language (req.region), else what the characters say: kana are Japanese and
-// Bopomofo Traditional Chinese, unless the family lacks as many characters as
-// there are of them (Chinese text with a の in it stays in one Chinese font).
-// Hangul is Korean. In Chromium on Linux the family is that of the first
-// character in fontconfig's order for the language, which draws all it has.
+// all of need, else the first that covers most of it, else "".
+//
+// A family of the text's region that covers at least half of need goes before
+// it unless its design or weight is farther (famRank): a Japanese page with a
+// Chinese name in it stays in its Japanese font. The region of Han and its
+// group is that of the language (req.region), else what the characters say:
+// kana Japanese, Bopomofo Traditional Chinese, if there are more of them than
+// characters the family lacks (Chinese text with a の in it stays in its
+// Chinese font). Hangul is Korean. Chromium on Linux takes the first family of
+// fontconfig's order for the language that has the first character, for all
+// that it has.
 func (s *systemFonts) pickFamily(need []rune, group language.Script, req fbRequest, q Query) string {
 	s.ensureIndex()
 	scripts := map[language.Script]bool{}
-	region, marks := "", 0 // marks characters of need say the region: all, when it is the language's
+	region, marks := "", 0 // how many of need say the region: all, when it is the language's
 	if group == language.Han && req.region != "" {
 		region, marks = req.region, len(need)
 	}

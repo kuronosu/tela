@@ -40,7 +40,7 @@ func (l *Layout) BreakLines(maxWidth float32) {
 	})
 	if len(l.cuts) > 0 {
 		n = len(l.clusters)
-		l.cadv, l.cx, l.cline = tabs[:n:n], make([]float32, n), make([]int32, n)
+		l.cadv, l.cx, l.cline = tabs[:n], slices.Grow(l.cx[:0], n)[:n], slices.Grow(l.cline[:0], n)[:n]
 	}
 	if l.para.WrapStyle != TextWrapAuto {
 		l.applyWrapStyle(maxWidth, tabs) // text-wrap: balance, pretty (wrapstyle.go)
@@ -156,8 +156,8 @@ func (l *Layout) clusterAdvance(ln *lineData, i int32) float32 {
 // unkernEnd sets the end adjustment of hyphenated line ln: its last glyph
 // takes its nominal advance, as if the text after the break had not been
 // shaped with it (Blink shapes again the end of a line broken inside a
-// word, so the kerning with the next line's first letter goes away; this
-// is the only reshaping Tela does, and only for the advance).
+// word, so the kerning with the next line's first letter goes away; Tela
+// does so only for a word cut inside a cluster).
 func (l *Layout) unkernEnd(ln *lineData) {
 	ln.endc, ln.enda = -1, 0
 	if ln.hyphen < 0 {
