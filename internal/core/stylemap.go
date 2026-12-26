@@ -402,7 +402,11 @@ func atomicStyle(cs *style.ComputedStyle) bool {
 func inlineBoxChanged(a, b *style.ComputedStyle, k float32) bool {
 	al, ar := inlineEdges(a, nil, k)
 	bl, br := inlineEdges(b, nil, k)
-	return al != bl || ar != br || a.Margin != b.Margin || a.Position != b.Position || a.Inset != b.Inset
+	percent := func(cs *style.ComputedStyle) [4]float32 {
+		pd := &cs.Padding
+		return [4]float32{pd.Top.Pct, pd.Right.Pct, pd.Bottom.Pct, pd.Left.Pct}
+	}
+	return al != bl || ar != br || percent(a) != percent(b) || a.Margin != b.Margin || a.Position != b.Position || a.Inset != b.Inset
 }
 
 // ---------------------------------------------------------------------

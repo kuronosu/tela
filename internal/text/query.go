@@ -34,13 +34,30 @@ func (l *Layout) AlignWidth() float32 { return l.alignWidth }
 func (l *Layout) MinContentWidth() float32 { l.intrinsic(); return l.minContent }
 
 // MaxContentWidth returns the max-content width: the widest line when
-// breaking only at forced breaks.
+// breaking only at forced breaks. Percentages of inline edges count as 0
+// in both (Inline.Percent).
 func (l *Layout) MaxContentWidth() float32 { l.intrinsic(); return l.maxContent }
 
 // UnbrokenWidth returns the width from which the lines only break at forced
-// breaks: MaxContentWidth, or more when content that passes it is pulled back
-// by a negative margin after it.
-func (l *Layout) UnbrokenWidth() float32 { l.intrinsic(); return l.unbroken }
+// breaks: MaxContentWidth, or more with inline edges in percent, or when
+// content that passes it is pulled back by a negative margin after it.
+func (l *Layout) UnbrokenWidth() float32 {
+	l.intrinsic()
+	w := l.maxContent
+	if !l.pulls && !l.percent {
+		return w
+	}
+	l.attachEdges()
+	var x float32
+	for i := range l.clusters {
+		if l.clusters[i].flags&cfMustBefore != 0 {
+			x = 0
+		}
+		x += l.clusterWidth(int32(i), x, boxMax, nil)
+		w = max(w, x+l.pullAt(int32(i)))
+	}
+	return w
+}
 
 // Text returns the source text.
 func (l *Layout) Text() string { return l.src }

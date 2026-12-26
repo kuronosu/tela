@@ -507,6 +507,10 @@ type paragraph struct {
 	// edgeK is the display scale the inlines' edges were assembled at:
 	// their border widths are snapped to its device pixels (ADR-273).
 	edgeK float32
+	// percent reports inline elements with margins or padding in percent, and
+	// edgeW is the width that the layout has them for (setBasis).
+	percent bool
+	edgeW   float32
 	// spanEls are the elements whose styles the spans have (span i is
 	// style i+1 of the layout), for TextColorFn (paint.go).
 	spanEls []*Element
@@ -599,6 +603,7 @@ func (p *paragraph) prepare(t *Tree, w float32) {
 	if p.lay == nil {
 		return
 	}
+	p.setBasis(w)
 	if !p.sized && len(p.final) == len(p.atoms) && len(p.atoms) > 0 {
 		// A size query changed the atomic inlines since the layout:
 		// give them back their sizes.
@@ -766,15 +771,17 @@ func (p *paragraph) measure(t *Tree, in layout.MeasureInput) layout.Measurement 
 	if in.Final && !in.HasWidth && in.AvailableWidth.Kind == layout.Definite {
 		lineW = max(w, in.AvailableWidth.Value)
 	}
-	if one := l.UnbrokenWidth(); lineW >= one {
+	p.setBasis(lineW)
+	one := l.UnbrokenWidth()
+	if lineW >= one {
 		// Every width from there on gives the same lines.
-		if p.brokeAt < one {
+		if !(p.brokeAt >= one) {
 			p.breakAt(t, float32(math.Inf(1)))
 		}
 	} else {
 		p.breakAt(t, lineW)
 	}
-	m := layout.Measurement{Width: w, Height: l.Height()}
+	m := layout.Measurement{Width: w, Height: l.Height(), ReadsWidth: p.percent || one != maxW}
 	if in.HasHeight {
 		m.Height = in.Height
 	}
@@ -823,7 +830,9 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 	full, moved := a.Full(), false
 	// perf: every request breaks the lines again (the boxes' sizes depend
 	// on the width).
-	oneLine := lineW >= l.UnbrokenWidth()
+	p.setBasis(lineW)
+	one := l.UnbrokenWidth()
+	oneLine := lineW >= one
 	for i, bi := range p.atomBox {
 		s := a.Size(i, lineW)
 		p.setAtom(bi, s)
@@ -870,7 +879,7 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 			}
 		}
 	}
-	m := layout.Measurement{Width: w, Height: l.Height()}
+	m := layout.Measurement{Width: w, Height: l.Height(), ReadsWidth: p.percent || one != maxW}
 	if in.HasHeight {
 		m.Height = in.Height
 	}
@@ -943,10 +952,12 @@ func (a *paraAssembler) reset() {
 // returns its index; closeInline ends it.
 func (a *paraAssembler) openInline(el *Element) int {
 	cs := el.box.cs
-	left, right := inlineEdges(cs, spaceStyle(el.box), el.box.tree.scale)
+	space := spaceStyle(el.box)
+	left, right := inlineEdges(cs, space, el.box.tree.scale)
+	pct, _ := percentEdges(cs, space)
 	in := text.Inline{
 		ID: len(a.inlines), Start: a.n, End: a.n, BoxStart: len(a.boxes), BoxEnd: len(a.boxes),
-		Depth: a.open, Style: cs.TextStyle(), Left: left, Right: right,
+		Depth: a.open, Style: cs.TextStyle(), Left: left, Right: right, Percent: pct,
 	}
 	if d := el.node.d; d != nil && d.dir != dirNone {
 		// HTML's dir isolates the text of an inline element
@@ -990,8 +1001,8 @@ func (a *paraAssembler) addOutOfFlow(el *Element, para *Box) {
 // padding (CSS inline boxes; percentages and auto margins count as 0), at
 // display scale k. space is as in edgeWidths.
 func inlineEdges(cs, space *style.ComputedStyle, k float32) (left, right float32) {
-	e := edgeWidths(cs, space, k)
-	return e.margin.Left + e.border.Left + e.padding.Left, e.margin.Right + e.border.Right + e.padding.Right
+	e := edgeWidths(cs, space, k, 0)
+	return e.left(), e.right()
 }
 
 // addAtom adds the atomic inline whose box is b: an inline box sized at
@@ -1138,6 +1149,7 @@ func (t *Tree) commitParagraph(b *Box, a *paraAssembler) bool {
 // b is laid out again.
 func (t *Tree) shapeParagraph(b *Box, p *paragraph) {
 	p.final, p.sized, p.fragAt = nil, false, [3]float32{}
+	p.edgeW = float32(math.NaN())
 	t.semGeomBox(b) // the bounds of its texts and inline elements
 	t.markPlace(b)
 	p.inkAt = [3]float32{}
@@ -1160,14 +1172,16 @@ func (p *paragraph) reshape(t *Tree, b *Box) {
 	t.shapeParagraph(b, p)
 }
 
-// inlinePosition is what offsetInlines reads of an inline element's style.
+// inlinePosition is what offsetInlines and, of the percentages, setBasis read
+// of an inline element's style.
 type inlinePosition struct {
-	pos   style.Position
-	inset style.Sides[style.Dim]
+	pos     style.Position
+	inset   style.Sides[style.Dim]
+	percent [3]float32 // of its left and right edges and its space-x-*
 }
 
 // samePositions reports whether the inline elements assembled in a have
-// the positions and insets that p recorded, and records them.
+// the positions, insets and percentages that p recorded, and records them.
 func (p *paragraph) samePositions(a *paraAssembler) bool {
 	old := p.positions
 	same := len(old) == len(a.inl)
@@ -1175,7 +1189,13 @@ func (p *paragraph) samePositions(a *paraAssembler) bool {
 	for k, el := range a.inl {
 		var ip inlinePosition
 		if cs := el.box.cs; cs != nil {
-			ip = inlinePosition{cs.Position, cs.Inset}
+			ip = inlinePosition{pos: cs.Position, inset: cs.Inset}
+			if a.inlines[k].Percent {
+				ip.percent = [3]float32{cs.Margin.Left.LP.Pct + cs.Padding.Left.Pct, cs.Margin.Right.LP.Pct + cs.Padding.Right.Pct}
+				if space := spaceStyle(el.box); space != nil {
+					ip.percent[2] = space.SpaceX.Pct
+				}
+			}
 		}
 		if same && old[k] != ip { // read before the append writes index k
 			same = false
@@ -1195,10 +1215,11 @@ func hasContentBoxes(boxes []text.InlineBox) bool {
 	return false
 }
 
-// inlineEdged reports whether an inline has a left or right edge.
+// inlineEdged reports whether an inline has a left or right edge, of any
+// width in percent.
 func inlineEdged(ins []text.Inline) bool {
 	for i := range ins {
-		if ins[i].Left != 0 || ins[i].Right != 0 {
+		if ins[i].Left != 0 || ins[i].Right != 0 || ins[i].Percent {
 			return true
 		}
 	}
@@ -1218,7 +1239,7 @@ func sameInlinesBy(a, b []text.Inline, same func(a, b *text.TextStyle) bool) boo
 	for i := range a {
 		x, y := &a[i], &b[i]
 		if x.ID != y.ID || x.Start != y.Start || x.End != y.End || x.BoxStart != y.BoxStart || x.BoxEnd != y.BoxEnd ||
-			x.Depth != y.Depth || x.Left != y.Left || x.Right != y.Right || x.UnicodeBidi != y.UnicodeBidi ||
+			x.Depth != y.Depth || x.Left != y.Left || x.Right != y.Right || x.Percent != y.Percent || x.UnicodeBidi != y.UnicodeBidi ||
 			x.Direction != y.Direction || !same(&x.Style, &y.Style) {
 			return false
 		}
@@ -1262,6 +1283,13 @@ func (p *paragraph) setElements(a *paraAssembler, b *Box) {
 	clear(p.atoms)
 	p.atoms = append(p.atoms[:0], a.atoms...)
 	p.atomBox = append(p.atomBox[:0], a.atomBox...)
+	p.percent, p.edgeW = false, float32(math.NaN())
+	for k := range p.inl {
+		if cs := p.inlineStyle(k); cs != nil && !p.percent {
+			x, y := percentEdges(cs, spaceStyle(p.inl[k].box))
+			p.percent = x || y
+		}
+	}
 	if len(p.atoms) == 0 {
 		p.atoms = nil
 	}

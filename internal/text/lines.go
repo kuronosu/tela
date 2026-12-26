@@ -24,6 +24,7 @@ func (l *Layout) BreakLines(maxWidth float32) {
 	l.ownLines(true)
 	n := len(l.clusters)
 	l.intrinsic()
+	l.attachEdges()
 	if cap(l.cadv) < n {
 		l.cadv = make([]float32, n)
 		l.cx = make([]float32, n)

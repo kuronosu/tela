@@ -53,6 +53,9 @@ type inlineData struct {
 	parent      int32  // enclosing inline, -1 for none
 	style       uint16 // index into Layout.styles
 	left, right float32
+	left0       float32 // left and right without their percentages (Inline.Left)
+	right0      float32
+	percent     bool
 	sIn, eIn    float32 // start and end edges: left and right swapped in RTL
 	rtl         bool    // its direction is right to left (Inline.Direction)
 	c0, c1      int32   // first cluster and last cluster + 1; c0 is -1 without clusters
@@ -167,7 +170,7 @@ func shapingSplits(kept []rawRune, p *Paragraph) []bool {
 	var split []bool
 	for i := range p.Inlines {
 		in := &p.Inlines[i]
-		if in.Left == 0 && in.Right == 0 {
+		if in.Left == 0 && in.Right == 0 && !in.Percent {
 			continue
 		}
 		for _, off := range [2]int{in.Start, in.End} {
@@ -252,14 +255,11 @@ func (l *Layout) setupInlines(p *Paragraph, tags []int32) {
 		}
 		stack = append(stack, int32(i))
 		d.style = uint16(l.istyle + i)
-		d.left, d.right = finiteOr0(in.Left), finiteOr0(in.Right)
-		d.sIn, d.eIn = d.left, d.right
-		if d.rtl {
-			d.sIn, d.eIn = d.right, d.left
-		}
+		d.left0, d.right0, d.percent = finiteOr0(in.Left), finiteOr0(in.Right), in.Percent
+		l.setEdges(d, d.left0, d.right0)
 		d.c0, d.c1 = -1, -1
-		edges = edges || d.left != 0 || d.right != 0
-		l.pulls = l.pulls || d.left < 0 || d.right < 0
+		edges = edges || d.left != 0 || d.right != 0 || d.percent
+		l.percent = l.percent || d.percent
 	}
 
 	n := len(l.clusters)
@@ -304,29 +304,70 @@ func (l *Layout) setupInlines(p *Paragraph, tags []int32) {
 		}
 	}
 	if edges {
-		l.ext = make([]float32, n)
-		for i := range l.inlines {
-			if d := &l.inlines[i]; d.c0 >= 0 {
-				l.ext[d.c0] += d.sIn
-				l.ext[d.c1-1] += d.eIn
-				if d.eIn < 0 {
-					if l.pull == nil {
-						l.pull = make([]float32, n)
-					}
-					l.pull[d.c1-1] -= d.eIn
-				}
-			}
-		}
+		l.ext, l.extOld = make([]float32, n), true
+		l.attachEdges()
 		// After a forced break that ends the text, an empty inline with
 		// edges makes a line; one without them stays with the break.
 		last := int32(n) - 1
 		for last >= 0 && l.clusters[last].flags&cfTag != 0 {
 			last--
 		}
-		if last >= 0 && l.clusters[last].flags&cfNewline != 0 && slices.ContainsFunc(l.ext[last+1:], func(e float32) bool { return e != 0 }) {
+		if last >= 0 && l.clusters[last].flags&cfNewline != 0 && (slices.ContainsFunc(l.ext[last+1:], func(e float32) bool { return e != 0 }) ||
+			slices.ContainsFunc(l.inlines, func(d inlineData) bool { return d.percent && d.c1-1 > last })) {
 			l.clusters[last+1].flags |= cfMustBefore
 		}
 	}
+}
+
+// setEdges gives inline d its left and right edges.
+func (l *Layout) setEdges(d *inlineData, left, right float32) {
+	d.left, d.right = left, right
+	d.sIn, d.eIn = left, right
+	if d.rtl {
+		d.sIn, d.eIn = right, left
+	}
+	l.pulls = l.pulls || left < 0 || right < 0
+	l.extOld = true
+}
+
+// attachEdges sets ext and pull, the edges attached to each cluster, from
+// those of the inlines that have changed.
+func (l *Layout) attachEdges() {
+	if !l.extOld || l.ext == nil {
+		return
+	}
+	l.extOld = false
+	clear(l.ext)
+	clear(l.pull)
+	for i := range l.inlines {
+		if d := &l.inlines[i]; d.c0 >= 0 {
+			l.ext[d.c0] += d.sIn
+			l.ext[d.c1-1] += d.eIn
+			if d.eIn < 0 {
+				if l.pull == nil {
+					l.pull = make([]float32, len(l.ext))
+				}
+				l.pull[d.c1-1] -= d.eIn
+			}
+		}
+	}
+}
+
+// SetInlineEdges changes the edges of Paragraph.Inlines[i], one with Percent,
+// to those of a width of the lines, without shaping again, and reports whether
+// they changed: BreakLines must follow then, before anything else is read from
+// the layout.
+func (l *Layout) SetInlineEdges(i int, left, right float32) bool {
+	if i < 0 || i >= len(l.inlines) || !l.inlines[i].percent {
+		return false
+	}
+	d := &l.inlines[i]
+	left, right = finiteOr0(left), finiteOr0(right)
+	if d.left == left && d.right == right {
+		return false
+	}
+	l.setEdges(d, left, right)
+	return true
 }
 
 func finiteOr0(v float32) float32 {
@@ -633,20 +674,19 @@ func (l *Layout) SetBoxIntrinsic(i int, minWidth, maxWidth float32) {
 // intrinsic computes the min- and max-content widths when they are stale.
 func (l *Layout) intrinsic() {
 	if math.IsNaN(float64(l.minContent)) || math.IsNaN(float64(l.maxContent)) {
+		if l.percent {
+			// Percentages count as 0 in them.
+			kept := slices.Clone(l.inlines)
+			for i := range l.inlines {
+				d := &l.inlines[i]
+				l.setEdges(d, d.left0, d.right0)
+			}
+			defer func() { l.inlines, l.extOld = kept, true }()
+			l.attachEdges()
+		}
 		l.minContent = l.measure(0, true)
 		// Negative margins can make the whole narrower than a part of it.
 		l.maxContent = max(l.measure(float32(math.Inf(1)), false), l.minContent)
-		l.unbroken = l.maxContent
-		if l.pulls {
-			var x float32
-			for i := range l.clusters {
-				if l.clusters[i].flags&cfMustBefore != 0 {
-					x = 0
-				}
-				x += l.clusterWidth(int32(i), x, boxMax, nil)
-				l.unbroken = max(l.unbroken, x+l.pullAt(int32(i)))
-			}
-		}
 	}
 }
 

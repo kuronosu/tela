@@ -28,8 +28,9 @@ import (
 // (its quantized ascent and descent around the baseline) grown by the
 // vertical padding and borders, vertically: vertical padding and borders
 // are painted, overlap the lines around, and do not change the line
-// heights (CSS 2.1 section 10.6.1). Percentages of padding and margins
-// count as 0 on inline elements.
+// heights (CSS 2.1 section 10.6.1). Percentages of padding and margins are
+// of the width of the content box, and count as 0 in the widths that the
+// paragraph takes from its content (setBasis).
 //
 // # Painting
 //
@@ -116,23 +117,26 @@ type inlineEdgeWidths struct {
 	margin, border, padding layout.Insets
 }
 
-// edgeWidths returns the edges of an inline element with style cs
-// (percentages and auto margins count as 0), its border widths snapped to
-// the device pixels of display scale k (snapLineWidth). space is the
-// container whose space-x-* gives it a margin (spaceStyle), or nil.
-func edgeWidths(cs, space *style.ComputedStyle, k float32) inlineEdgeWidths {
+// left and right are the space it takes at the sides.
+func (e *inlineEdgeWidths) left() float32  { return e.margin.Left + e.border.Left + e.padding.Left }
+func (e *inlineEdgeWidths) right() float32 { return e.margin.Right + e.border.Right + e.padding.Right }
+
+// edgeWidths returns the edges of an inline element with style cs (auto
+// margins count as 0) in a content box of width basis, which percentages are
+// of, its border widths snapped to the device pixels of display scale k
+// (snapLineWidth). space is the container whose space-x-* gives it a margin
+// (spaceStyle), or nil.
+func edgeWidths(cs, space *style.ComputedStyle, k, basis float32) inlineEdgeWidths {
+	if !finite32(basis) {
+		basis = 0
+	}
 	m := func(d style.Dim) float32 {
-		if d.Kind == style.DimLength && d.LP.Pct == 0 {
-			return d.LP.Px
+		if d.Kind == style.DimLength {
+			return d.LP.Resolve(basis)
 		}
 		return 0
 	}
-	lp := func(v style.LP) float32 {
-		if v.Pct == 0 {
-			return v.Px
-		}
-		return 0
-	}
+	lp := func(v style.LP) float32 { return max(v.Resolve(basis), 0) }
 	e := inlineEdgeWidths{
 		margin: layout.Insets{Top: m(cs.Margin.Top), Right: m(cs.Margin.Right), Bottom: m(cs.Margin.Bottom), Left: m(cs.Margin.Left)},
 		border: layout.Insets{Top: snapLineWidth(cs.Border.Top.Width, float64(k)), Right: snapLineWidth(cs.Border.Right.Width, float64(k)),
@@ -148,10 +152,18 @@ func edgeWidths(cs, space *style.ComputedStyle, k float32) inlineEdgeWidths {
 			end, own = &e.margin.Left, cs.Margin.Left
 		}
 		if own == (style.Dim{Kind: style.DimLength}) {
-			*end = lp(space.SpaceX)
+			*end = space.SpaceX.Resolve(basis)
 		}
 	}
 	return e
+}
+
+// percentEdges reports whether an inline element with style cs has edges in
+// percent, x those that take space on its lines (edgeWidths).
+func percentEdges(cs, space *style.ComputedStyle) (x, y bool) {
+	m, pd := &cs.Margin, &cs.Padding
+	x = m.Left.LP.Pct != 0 || m.Right.LP.Pct != 0 || pd.Left.Pct != 0 || pd.Right.Pct != 0 || space != nil && space.SpaceX.Pct != 0
+	return x, m.Top.LP.Pct != 0 || m.Bottom.LP.Pct != 0 || pd.Top.Pct != 0 || pd.Bottom.Pct != 0
 }
 
 // fragBorderBox returns the border box of fragment f of an inline element
@@ -179,9 +191,27 @@ func (p *paragraph) fragBox(cs *style.ComputedStyle, f *text.InlineFragment) gfx
 }
 
 // edges returns the edges of inline k of the paragraph, whose style is cs, at
-// the scale they were assembled at.
+// the scale they were assembled at and in the width of setBasis.
 func (p *paragraph) edges(k int, cs *style.ComputedStyle) inlineEdgeWidths {
-	return edgeWidths(cs, spaceStyle(p.inl[k].box), p.edgeK)
+	return edgeWidths(cs, spaceStyle(p.inl[k].box), p.edgeK, p.edgeW)
+}
+
+// setBasis gives the layout the edges of its inline elements for a content
+// box of width w, which their percentages are of.
+func (p *paragraph) setBasis(w float32) {
+	if !p.percent || p.edgeW == w || p.lay == nil {
+		return
+	}
+	p.edgeW = w
+	p.inkAt, p.fragAt = [3]float32{}, [3]float32{}
+	for k := range p.inl {
+		if cs := p.inlineStyle(k); cs != nil {
+			e := p.edges(k, cs)
+			if p.lay.SetInlineEdges(k, e.left(), e.right()) {
+				p.brokeAt = float32(math.NaN())
+			}
+		}
+	}
 }
 
 // inlineStyle returns the style of inline k of the paragraph, or nil when

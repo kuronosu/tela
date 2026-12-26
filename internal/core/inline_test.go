@@ -566,3 +566,45 @@ func TestInlineNegativeMargins(t *testing.T) {
 		c.check(t)
 	}
 }
+
+// TestInlineEdgesInPercent: the padding and margins in percent of an inline
+// element are of the width of its paragraph's content box, on every side, and
+// count as 0 in the width that the paragraph takes from its content.
+func TestInlineEdgesInPercent(t *testing.T) {
+	ab := func(class, txt string) []Child {
+		return []Child{Text("a "), span(Key("box"), Class(class), Text(txt)), Text(" b")}
+	}
+	const long = "some more words that go on several lines"
+	for _, c := range []inlineCase{
+		{"padding", "", ab("px-[10%]", "abc"), 400, 24, [][4]float32{{13.36, 2, 107.67, 20}}},
+		{"padding and margin", "", ab("pl-[10%] ml-[5%]", "abc"), 400, 24, [][4]float32{{33.36, 2, 67.67, 20}}},
+		{"above and below", "", ab("py-[10%]", "abc"), 400, 24, [][4]float32{{13.36, -38, 27.67, 100}}},
+		{"calc", "", ab("px-[calc(10%+5px)]", "abc"), 400, 24, [][4]float32{{13.36, 2, 117.67, 20}}},
+		{"negative", "", ab("ml-[-10%]", "abc"), 400, 24, [][4]float32{{-26.64, 2, 27.67, 20}}},
+		{"empty", "", ab("px-[10%]", ""), 400, 24, [][4]float32{{13.36, 2, 80, 20}}},
+		{"lines", "", ab("px-[10%]", long), 400, 48, [][4]float32{{13.36, 2, 312.56, 20}, {0, 26, 74.59, 20}}},
+		{"lines of 150 px", "w-[150px]", ab("px-[10%]", long), 150, 72, [][4]float32{{13.36, 2, 98.88, 20}, {0, 26, 126.06, 20}, {0, 50, 107.78, 20}}},
+		{"w-fit", "w-fit", ab("px-[10%]", "abc"), 55.19, 48, [][4]float32{{13.36, 2, 38.7, 20}}},
+		{"margin in w-fit", "w-fit", ab("mr-[10%]", "abc"), 55.19, 48, [][4]float32{{13.36, 2, 27.67, 20}}},
+		{"calc in w-fit", "w-fit", ab("px-[calc(10%+5px)]", "abc"), 65.19, 48, [][4]float32{{13.36, 2, 50.7, 20}}},
+		{"negative in w-fit", "w-fit", ab("ml-[-10%]", "abc"), 55.19, 24, [][4]float32{{7.84, 2, 27.67, 20}}},
+		{"w-min", "w-min", ab("px-[10%]", "abc"), 27.67, 72, [][4]float32{{0, 26, 33.2, 20}}},
+		{"w-max", "w-max", ab("px-[10%]", "abc"), 55.19, 48, [][4]float32{{13.36, 2, 38.7, 20}}},
+		{"in a padded paragraph", "w-fit px-5", ab("px-[10%]", "abc"), 95.19, 48, [][4]float32{{13.36, 2, 38.7, 20}}},
+		{"in another", "", []Child{Text("a "), span(Class("px-[10%]"), Text("x "), span(Key("box"), Class("px-[10%]"), Text("y"))), Text(" b")}, 400, 24, [][4]float32{{66.47, 2, 88.91, 20}}},
+	} {
+		c.check(t)
+	}
+	var parts []Node
+	for _, class := range []string{"", "px-[10%]", "px-[20%]", "py-[20%]", "py-[10%]", "ml-[-5%]", "px-2"} {
+		parts = append(parts, p(ab(class+" bg-red-500", long)...))
+	}
+	for _, width := range []string{"w-fit", "w-[250px]"} {
+		likeFresh(t, func(part Node) Node { return div(Class(width), part) }, parts...)
+	}
+	var sizes []Node
+	for _, width := range []string{"w-[390px]", "w-[380px]", "w-[150px]", "w-fit"} {
+		sizes = append(sizes, div(Class(width), p(ab("px-[10%] bg-red-500", "abc")...)))
+	}
+	likeFresh(t, func(part Node) Node { return div(part) }, sizes...)
+}
