@@ -39,8 +39,8 @@ Tela by hand on one yet.
   motion has no acceleration on Linux and Windows; on macOS and in some browsers
   it has the system's.
 - **Gamepads:** new, and tried only with simulated ones on every system. On Windows
-  those that work as an Xbox one, four at most; a PlayStation or a Switch gamepad
-  needs something like Steam Input. In a browser those that it knows, from the first
+  those that work as an Xbox one, four at most, the DualShock 4, the DualSense and
+  the Switch Pro Controller; others need something like Steam Input. In a browser those that it knows, from the first
   button that the user presses, on pages over `https`.
 - **Touch:** new on Linux and Windows, and not yet tried on a real touch screen.
   X11 needs XInput 2.2 (2012). Outside a browser a pen moves the pointer, as a

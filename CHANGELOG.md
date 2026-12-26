@@ -115,7 +115,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
   - `ElementRef.RequestPointerLock`, `ExitPointerLock` and `PointerLocked`, with `h.OnPointerLockChange`: the mouse hidden and held in place, all its events for one element. The first Escape always releases it.
   - `MovementX` and `MovementY` in `tela.MouseEvent` and `tela.PointerEvent`, as in the DOM.
   - `tela.UseGameInput(view)`: the mouse, the keys and the gamepads as state, read once a frame from any goroutine: `f.Mouse.MovementX`, `f.Keys.Down("KeyW")`, `f.Pad(0).LeftX`, with `Pressed`, `Released` and `Axis`. A quick press is not missed. A loop that rests waits in `Wait`, and a canvas that reads it is drawn again by itself.
-  - Gamepads on every system, by the place of their buttons, with their sticks, triggers and rumble.
+  - Gamepads on every system, by the place of their buttons, with their sticks, triggers and rumble. On Windows, those of XInput, the DualShock 4, the DualSense and the Switch Pro Controller (ADR-427).
   - `telatest`: `App.MouseMoveBy` and `App.RefusePointerLock`; `App.KeyDown` and `App.KeyUp` (a modifier held so counts for the clicks, moves and keys that follow), a button for `App.MouseDown` and `App.MouseUp`, and `App.ConnectGamepad`.
   - `examples/texture` has a camera: a click on the planet or the mountains, then the mouse, W A S D, the arrows, the wheel or a gamepad.
 - `kit.App(tela.App{...})` gives the window what the kit needs: its theme, unless the app sets one, and `bg-background text-foreground` under its `RootClass` (ADR-382). The apps of `tela new -template web` had no kit theme: their corners are now those of the kit.
