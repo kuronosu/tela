@@ -256,7 +256,12 @@
 //   - A track holding a span-1 item gets a finite growth limit even when
 //     the item's contributions are zero; when space beyond the limits is
 //     distributed, fit-content() arguments cap only max-content
-//     contributions, and auto counts as a max-content maximum.
+//     contributions, and auto counts as a max-content maximum. A
+//     fit-content() track with one item is as wide as its argument, or as
+//     the item's minimum contribution if that is more.
+//   - The auto columns of a grid sized by its content are as wide as the
+//     minimum contributions of the items, where CSS Grid 2 section 12.5
+//     has the limited min-content ones.
 //   - The automatic minimum size of an item looks at the tracks it spans,
 //     and the min size of the other axis does not transfer through the
 //     aspect ratio into its minimum contribution. A percentage min size

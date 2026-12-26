@@ -39,7 +39,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Layout, drawing and input
 
 - **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted. An `absolute` element in an atomic inline (a button) of a `relative` span is placed by the positioned box around the paragraph.
-- **Layout against Chromium:** a `w-min` grid with a canvas of `min-w-0` is too wide. A `block` field without a width fills its block. An `absolute` shrink-to-fit column with percentages has the wrong height. In text, a `Span`'s padding and margins in percent count as 0 (ADR-066), `w-min` and `w-max` of a box are ignored for a `w-fit` text, and a negative margin wider than its box pulls nothing.
+- **Layout against Chromium:** a `block` field without a width fills its block. An `absolute` shrink-to-fit column with percentages has the wrong height. In text, a `Span`'s padding and margins in percent count as 0 (ADR-066), `w-min` and `w-max` of a box are ignored for a `w-fit` text, and a negative margin wider than its box pulls nothing.
 - **kit:** an `Input` whose `EndContent` is wider than 24 px or comes after an `IconEnd`, and an `Alert` whose `Action` is over 60 px, rebuild once after mount (ADR-263). A `Table` with `RowHeight` has no `Sticky` columns.
 - **SVG (ADR-095, ADR-329):** in CSS, ignored are `min()`, `max()` and `clamp()`, the `translate`, `scale` and `rotate` properties, gradients and images in the root's `background`, and a `mask` with more than one layer or with a gradient. Text past 2^19 characters is not drawn.
 - **Printing against Chromium (ADR-330, ADR-334):**

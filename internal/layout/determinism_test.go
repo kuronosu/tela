@@ -118,7 +118,11 @@ import (
 // Recorded again for the width of a wrapping row from its content, which no
 // longer counts the flex bases: its new case (flex_wrap_min_content) and 22 of
 // the 200 random trees; every Taffy fixture and earlier case hashes as before.
-const wantLayoutDigest uint64 = 0x33ee8dbc755227e1
+//
+// Recorded again for the columns of a grid sized by its content, which take the
+// minimum contributions: their new case (grid_min_width_zero) and 6 of the 200
+// random trees; every Taffy fixture and earlier case hashes as before.
+const wantLayoutDigest uint64 = 0x110194eeb13a9ed2
 
 // layoutDigest hashes the layouts of the Taffy
 // fixtures, Tela's cases and random trees with fractional sizes.
