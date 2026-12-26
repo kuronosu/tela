@@ -26,11 +26,13 @@
 		e.preventDefault();
 		pressed = e.submitter || pressed;
 	});
+	// file is a path of the program's for the file of a field.
+	const file = (f) => f && window.telaFiles ? telaFiles.mount([[f.name, f]]) + '/' + f.name : '';
 	const about = (el) => {
 		const button = el.localName == 'button';
 		const all = [...screen().querySelectorAll(button ? 'button' : 'input:not([type=hidden]),select,textarea')];
 		const words = el.getAttribute('aria-label') || (button ? el.textContent : el.placeholder);
-		return { button, at: all.indexOf(el), of: all.length, words, name: el.name, value: el.value, checked: el.checked, start: el.selectionStart, end: el.selectionEnd };
+		return { button, at: all.indexOf(el), of: all.length, words, name: el.name, value: el.type == 'file' ? file(el.files[0]) : el.value, checked: el.checked, start: el.selectionStart, end: el.selectionEnd };
 	};
 	// The page scrolls in the screen when that has the window's height, else in
 	// what the screen is in, which is another element once the program starts.

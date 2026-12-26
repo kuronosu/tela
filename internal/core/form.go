@@ -520,11 +520,11 @@ func formFields(form *Element) []FormField {
 	walk = func(el *Element) {
 		for _, c := range el.children {
 			if f := textField(c); f != nil && f.props().name != "" && outermostDisabled(c) == nil {
-				out = append(out, FormField{f.props().name, f.sentValue()})
+				out = append(out, FormField{Name: f.props().name, Value: f.sentValue()})
 			}
 			if name, ch := namedChoice(c); ch != nil && outermostDisabled(c) == nil {
-				if v, ok := ch.sent(); ok {
-					out = append(out, FormField{name, v})
+				if f, ok := ch.sent(name); ok {
+					out = append(out, f)
 				}
 			}
 			walk(c)

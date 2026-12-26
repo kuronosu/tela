@@ -115,8 +115,8 @@
 // # What is there
 //
 // Button, Badge, Alert, Card, Avatar, AvatarGroup, Label, Input, Textarea,
-// NumberInput, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and
-// Toaster; the overlays Dialog, AlertDialog, Popover and Tooltip; the menus
+// NumberInput, FileInput, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table
+// and Toaster; the overlays Dialog, AlertDialog, Popover and Tooltip; the menus
 // DropdownMenu, Menubar and ContextMenu; the controls that choose: Checkbox,
 // Switch, RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and
 // Progress; the dates: Calendar, RangeCalendar, DatePicker and
@@ -170,7 +170,7 @@
 // A [Field] is the usual way to put a label, a control, help text
 // and an error together: it ties them with an id, so the label names the
 // control and clicking it focuses the control, and the control is described
-// by the error or the help text. Input, Textarea, NumberInput, Select,
+// by the error or the help text. Input, Textarea, NumberInput, FileInput, Select,
 // DatePicker, DateRangePicker, ColorInput, Checkbox and Switch take the field's id; a
 // ColorPicker gives it to its hex field.
 //

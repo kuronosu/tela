@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"io"
 	"math"
 	"net/url"
 	"strings"
@@ -299,6 +300,8 @@ type FormAction struct {
 	Key string
 	// Takes reports whether it has a use for a field of this name.
 	Takes func(name string) bool
+	// Files says that a field that it takes is a file.
+	Files bool
 	// Submit gets the fields that have a name and are not disabled, in the
 	// order of the tree. reset restores the DefaultValue of the uncontrolled
 	// ones, for when the form is done; it may be called later.
@@ -310,8 +313,17 @@ type FormAction struct {
 // with that Key, and the token of the visitor (ADR-420).
 const FormKey = "_tela"
 
-// FormField is what a field of a form that is submitted has.
-type FormField struct{ Name, Value string }
+// FormField is what a field of a form that is submitted has: a text, or a file.
+type FormField struct {
+	Name, Value string
+	File        *FormFile
+}
+
+// FormFile is a file in a form.
+type FormFile struct {
+	Name string // without folders
+	Open func() (io.ReadSeekCloser, error)
+}
 
 // SubmitTo gives a Form its action.
 func SubmitTo(a *FormAction) Prop {

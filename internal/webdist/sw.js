@@ -2,15 +2,17 @@
 // it keeps every file of one build, and opens the app from them when there is
 // no network. The network comes first for all whose name stays, so that a new
 // build shows at the next load; a file whose name has the hash of its content
-// comes from the cache first. Nothing is added after the install: a cache is
-// one build, whole. It never answers for a function, a stream or a socket of
-// the app's server (_tela/), nor for any file that it does not have.
+// comes from the cache first. Nothing is added after the install, for a cache is
+// one build, whole, but the pages of the app's server that the visitor saw and
+// that are the same for everyone, in a cache of their own (ADR-438). It never
+// answers for a function, a stream or a socket of the app's server (_tela/), nor
+// for any file that it does not have.
 //
 // CONFIG: version, of all the files and of this one; hashed, the files whose name has their
 // hash, as [name, has compressed copies]; z, those copies as [extension,
 // DecompressionStream format]; pages, the files whose name stays; shell, the
-// page of any address; wasm, the program's file, "" for a site without one,
-// whose pages say the version.
+// page of any address; served, whether the app has a server; wasm, the program's
+// file, "" for a site without one, whose pages say the version.
 ((cfg) => {
 	const root = new URL('./', location.href);
 	const prefix = 'tela ' + root.href + ' '; // one app of many on a host
@@ -18,6 +20,7 @@
 	const hashed = new Set(cfg.hashed.map((f) => f[0]));
 	const pages = new Set(cfg.pages);
 	const url = (file) => new URL(file, root).href;
+	const seen = name + ' seen';
 	// A host may answer an unknown path with a page, HTML or XHTML: a file
 	// that is not there yet, in the middle of a deploy, for one.
 	const isPage = (r) => /html/i.test(r.headers.get('content-type'));
@@ -91,14 +94,27 @@
 
 	self.addEventListener('activate', (e) => e.waitUntil((async () => {
 		for (const k of await caches.keys()) {
-			if (k.startsWith(prefix) && k != name) await caches.delete(k);
+			if (k.startsWith(prefix) && k != name && k != seen) await caches.delete(k);
 		}
 	})()));
 
 	const cached = async (file) => (await caches.open(name)).match(url(file), { ignoreVary: true });
 
+	// see keeps a page of the app's server for when there is no network, the last
+	// 50. A server says "public" only of a page that did not read who asks: one of
+	// a visitor's own would be there for the next who uses the browser.
+	const see = async (url, r) => {
+		const cache = await caches.open(seen);
+		const text = r.ok && !r.redirected && isPage(r) && /\bpublic\b/.test(r.headers.get('cache-control')) && await r.clone().text();
+		if (!text || text.includes('.wasm') && !text.includes(cfg.wasm)) return cache.delete(url, { ignoreVary: true });
+		await cache.put(url, r);
+		for (const k of (await cache.keys()).slice(0, -50)) await cache.delete(k, { ignoreVary: true });
+	};
+
 	// open is the page to show for an address without a network.
-	const open = async (path) => {
+	const open = async (path, url) => {
+		const last = await caches.match(url, { cacheName: seen, ignoreVary: true });
+		if (last) return last;
 		const p = path.replace(/\/$/, '');
 		for (const file of [p || 'index.html', p ? p + '/index.html' : '', cfg.shell, 'index.html']) {
 			const r = pages.has(file) && await cached(file);
@@ -119,7 +135,10 @@
 		if (hashed.has(path)) {
 			e.respondWith(cached(path).then((c) => c || fetch(r)));
 		} else if (r.mode == 'navigate') {
-			e.respondWith(fetch(r).catch(() => open(path)));
+			e.respondWith(fetch(r).then((page) => {
+				if (cfg.served) e.waitUntil(see(r.url, page.clone()));
+				return page;
+			}, () => open(path, r.url)));
 		} else if (pages.has(path)) {
 			e.respondWith(fetch(r).catch(async () => (await cached(path)) || Response.error()));
 		}

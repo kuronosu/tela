@@ -99,6 +99,7 @@ type MarkupNode struct {
 	Field  *MarkupField
 	Choice *MarkupChoice
 	Mark   Mark
+	Option int         // 1 + the option of a select that it is the icon of (OptionIcon)
 	Action *FormAction // of a Form
 	Button string      // the type of a button
 	For    string      // the ID a Label names
@@ -604,7 +605,7 @@ func (b *markupBuilder) primitive(el *Element, comp string) *MarkupNode {
 	if n.Kind == style.KindButton {
 		n.Button = buttonType(d)
 	}
-	n.Mark = d.mark
+	n.Mark, n.Option = d.mark, d.option
 	var shown style.StateFlags
 	n.Choice, shown = d.choice.markup(el)
 	n.States |= shown

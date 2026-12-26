@@ -291,7 +291,7 @@ kit.Field{Label: "Email", Description: "We never share it.", Error: errs.Email,
 	Children: kit.Input{Type: "email", Value: &email, OnValueChange: setEmail.Set}}
 ```
 
-`Input`, `Textarea`, `NumberInput`, `Select`, `DatePicker`, `DateRangePicker`, `ColorInput`,
+`Input`, `Textarea`, `NumberInput`, `FileInput`, `Select`, `DatePicker`, `DateRangePicker`, `ColorInput`,
 `Checkbox` and `Switch` take the field's id (a `ColorPicker` gives it to its hex
 field and is named by the label); a `RadioGroup` or a `ToggleGroup` is named by the
 label, and a `RadioGroup` takes the description and the invalid state too.
@@ -589,7 +589,9 @@ kit.Progress{Value: 62, AriaLabel: "Storage used"}
 ```
 
 With a `Name`, a checkbox, a switch, a radio group and a `Select` are fields of a form of
-[`web.SubmitTo`](Web-Apps#forms), also in a page without the program.
+[`web.SubmitTo`](Web-Apps#forms), also in a page without the program. So is the file of a
+[`kit.FileInput{Name: "photo"}`](Web-Apps#files), which is only for such a form: elsewhere
+ask for a file with `desktop.OpenFile`.
 
 A value that changes many times a second goes in a deferred form, read later
 than the component's build. `Progress.ValueFn` is read when the bar is painted
@@ -614,7 +616,7 @@ kit.ToggleGroup[string]{AriaLabel: "View", ValueFn: view.Get, OnValueChange: vie
 
 ### Text and selection
 
-`Input`, `Textarea`, `NumberInput` ([below](#numbers-numberinput)), `Field`, `Select`.
+`Input`, `Textarea`, `NumberInput` ([below](#numbers-numberinput)), `FileInput`, `Field`, `Select`.
 
 ```go
 kit.Input{Placeholder: "Search...", AriaLabel: "Search", Value: &q, OnValueChange: setQ.Set}

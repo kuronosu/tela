@@ -23,7 +23,8 @@ type aheadRef struct {
 	button bool
 	at, of int
 	words  string
-	// Of a field: its name and its text, whether it is checked, and the selection
+	// Of a field: its name and its text (the path of a file), whether it is
+	// checked, and the selection
 	// in UTF-16 code units, which is -1 for a field that says none.
 	name, value string
 	checked     bool
@@ -71,7 +72,7 @@ func (h *Host) takeAhead(v *winView) bool {
 		if _, c := pageField(el); c == nil {
 			_ = t.fillElement(el, f.value) // what a read-only field refuses is dropped
 		} else if outermostDisabled(el) == nil {
-			if c.Kind != ChoiceSelect && !f.checked {
+			if (c.Kind == ChoiceCheckbox || c.Kind == ChoiceRadio) && !f.checked {
 				f.value = ""
 			}
 			c.Set(f.value)

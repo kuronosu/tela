@@ -57,6 +57,10 @@ var labelDefaults = map[string]string{
 	"tela.color.hex":             "Hex",
 	"tela.color.picker":          "Color picker",
 
+	// kit.FileInput.
+	"tela.fileinput.choose": "Choose file",
+	"tela.fileinput.none":   "No file chosen",
+
 	// kit's date pickers: the name of the popover and its calendar.
 	"tela.datepicker.choose": "Choose date",
 

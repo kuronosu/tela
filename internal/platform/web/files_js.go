@@ -102,7 +102,7 @@ func (d *desktop) OpenFiles(opts platform.FileDialogOptions, done func([]string,
 	if opts.Multiple {
 		attrs = append(attrs, "multiple", "")
 	}
-	if a := acceptList(opts.Filters); a != "" {
+	if a := platform.AcceptList(opts.Filters); a != "" {
 		attrs = append(attrs, "accept", a)
 	}
 	return d.askFiles(func(files js.Value) { done(mountAll(files), nil) }, attrs...)
@@ -161,7 +161,7 @@ func (d *desktop) SaveFile(opts platform.FileDialogOptions, done func(string, er
 	}
 	types := global.Get("Array").New()
 	for _, f := range opts.Filters {
-		if exts := extensions(f.Patterns); exts != nil {
+		if exts := platform.FilterExtensions(f.Patterns); exts != nil {
 			list := global.Get("Array").New()
 			for _, e := range exts {
 				list.Call("push", e)

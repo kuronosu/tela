@@ -1,8 +1,8 @@
 # Recipe: web
 
-Questions: server data; one app in a browser and on a desktop; errors; sign-in; live updates; pages; deploying; testing.
+Questions: server data; one app in a browser and on a desktop; errors; sign-in; live updates; pages; forms; deploying; testing.
 
-Screens call functions of the server. Declare each once, in a file of both sides (whole app: `examples/whiteboard`).
+Screens call functions of the server. Declare each once, in a file of both sides (an app: `examples/whiteboard`).
 
 ```go
 package notebook
@@ -24,7 +24,7 @@ var (
 )
 ```
 
-Answer them in a server file:
+In a server file:
 
 ```go
 //go:build !js
@@ -70,7 +70,7 @@ func init() {
 }
 ```
 
-Hooks are as TanStack Query's; equal queries share a call.
+As TanStack Query's; equal queries share a call.
 
 ```go
 package notebook
@@ -112,7 +112,7 @@ func Notes() tela.Node {
 - **`UseQuery` options:** `StaleTime(d)` (0: asks again on mount and focus), `Enabled(cond)`, `RefetchInterval(d)`, `KeepPreviousData()`. Results: `Data`, `Err` (Data stays), `IsPending` (no Data yet), `IsFetching`, `IsPlaceholder`, `Refetch`.
 - **`UseMutation` options:** `Invalidates(queries...)`; `Resets()`, to sign in and out, forgets every answer; `Optimistic(ListNotes, func(old []Note, f Filter, n NewNote) []Note {...})` shows it until a failure (copy `old`). `Mutate`'s callback does not run if its component left.
 - **`UseStream`** (its func optional): `Last`, `IsConnected`, `Err`. It retries a lost connection (`web.Unavailable`); others end it.
-- **Without a hook:** `notes, err := ListNotes(ctx, f)` waits: call it in `UseGo` or `UseAsync`, not in a handler (panics).
+- **No hook:** `notes, err := ListNotes(ctx, f)` waits: call it in `UseGo` or `UseAsync`, not in a handler (panics).
 
 **Both ways, many times a second**: `var Live = web.Socket[Req, In, Out]("board.live")`; server `Live.Handle(func(ctx, r Req, c *web.Conn[Out, In]) error {...})`; client, in `UseGo`, `Live(ctx, r, func(ctx, c *web.Conn[In, Out]) error {...}, web.Reconnect(nil))`. It closes when either func returns. Loop on `c.Receive()` and return its error. `c.Send(v)` waits: send on another goroutine; a handler leaves it the last value in a channel of one (`select { case <-latest: default: }; latest <- v`).
 
@@ -120,17 +120,17 @@ func Notes() tela.Node {
 
 **Errors.** `web.Errorf(web.Conflict, "...")`, a `*web.Error` or a code (`web.NotFound`) reach the screen (`errors.Is`). Others and panics are logged; the client reads "internal error".
 
-**One package main** (`tela new -template web`) with `func main() { web.Main(App) }` is the app in a browser, the server as `myapp serve` or built by `tela build -web` (`myapp-server`, linux/amd64 or `-server os/arch`), and else a window. `tela dev -web` rebuilds on save. A server file's `init` also runs in the desktop app and tests: open databases on first use (`sync.OnceValue`).
+**One package main** (`tela new -template web`) with `func main() { web.Main(App) }` is the app in a browser, the server as `myapp serve` or built by `tela build -web` (`myapp-server`, linux/amd64 or `-server os/arch`), and else a window. `tela dev -web` rebuilds on save. A server file's `init` runs in the desktop app and tests too: open databases on first use (`sync.OnceValue`).
 
 **Deploy:** `./myapp-server -addr 127.0.0.1:8080` behind a proxy with the certificate that passes `Host` (nginx: `proxy_set_header Host $host`; for sockets `Upgrade` and `Connection` too).
 
 **Pages.** The server renders each `router` path as HTML with its `UseQuery` answers; effects and `UseAsync` do not run there. A screen without handlers or effects has no program (5 MB); `kit.Toaster` needs it. `web.Head{Title, Description, Image, Canonical, Status, NoIndex, MaxAge}` in a screen describes it; `MaxAge`: pages all see alike. `*` and a `web.NotFound` answer are a 404; `router.Navigate` redirects.
 
-**Forms without a program:** `Form(web.SubmitTo(add), Input(Name("title")), Button(Text("Add")))`: a flat request, by JSON name. `kit.Checkbox`, `Switch` (bools), `RadioGroup` and `Select` have `Name` too. Only `Default...` values, no `Bind` or `OnSubmit`. Show `add.Err`; then `if add.IsSuccess { return router.Navigate{To: "/done"} }`.
+**Forms without a program:** `Form(web.SubmitTo(add), Input(Name("title")), Button(Text("Add")))`: flat, by JSON name. `kit.Checkbox`, `Switch` (bools), `RadioGroup`, `Select` have `Name` too, and `kit.FileInput`: a `web.File` (`Open()`). Only `Default...` values, no `Bind` or `OnSubmit`. Show `add.Err`; then `if add.IsSuccess { return router.Navigate{To: "/done"} }`.
 
-**Options,** in that `init`: `web.Configure(web.CSP("connect-src", "https://api.example.com"), web.Handle("POST /hooks/pay", h))`, also `BasePath`, `Header`, `TrustOrigins`, `TrustProxies` (for `X-Forwarded-Proto`). Own mux: `web.Handler(web.Site(files), web.Pages(App))`. Who may call: `web.Use`; whose data the request names, each handler checks. HTTP: `web.Request(ctx)`, `web.SetCookie(ctx, c)`. Per function: `web.Timeout(d)` (30 s; streams, sockets none), `web.MaxRequest(n)` (1 MB; per socket message), `web.MaxAge(d)`. Files: `web.Handle` and `web.Fetch`.
+**Options,** in that `init`: `web.Configure(web.CSP("connect-src", "https://api.example.com"), web.Handle("POST /hooks/pay", h))`, also `BasePath`, `Header`, `TrustOrigins`, `TrustProxies` (for `X-Forwarded-Proto`). Own mux: `web.Handler(web.Site(files), web.Pages(App))`. Who may call: `web.Use`; whose data the request names, each handler checks. HTTP: `web.Request(ctx)`, `web.SetCookie(ctx, c)`. Per function: `web.Timeout(d)` (30 s; streams, sockets none), `web.MaxRequest(n)` (1 MB; per socket message), `web.MaxAge(d)`. Large files: `web.Handle`, `web.Fetch`.
 
-**One side:** `if web.InBrowser {...}`, or a `//go:build js` file; tests of server code need `!js`. A browser has one thread, its storage as `os`, and no secrets, trays, native menus or system fonts. Keep `net/http` (1.8 MB) and what does not build for `js` (`modernc.org/sqlite`) in server files.
+**One side:** `if web.InBrowser {...}`, or a `//go:build js` file; server tests need `!js`. A browser has one thread, its storage as `os`, and no secrets, trays, native menus or system fonts. Keep `net/http` (1.8 MB) and what does not build for `js` (`modernc.org/sqlite`) in server files.
 
 **Testing:**
 

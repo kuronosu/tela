@@ -1,4 +1,4 @@
-/* A checkbox, a radio or a select that the browser changes and sends by itself
+/* A checkbox, a radio, a select or a file that the browser changes and sends by itself
    (choice.go): the field lies over the element with the classes of Tela's. */
 :where(.tela-pick){position:relative}
 :where(.tela-button){display:inline-block;text-align:center;cursor:pointer;-webkit-user-select:none;user-select:none}
@@ -10,6 +10,9 @@
 .tela-pick>input{opacity:0}
 .tela-pick:not(:has(>:checked)) .tela-mark{visibility:hidden}
 .tela-pick>select{-webkit-appearance:none;appearance:none;padding:inherit;padding-block:0;padding-inline-end:2.25rem;border-radius:inherit;outline:0;font:inherit;letter-spacing:inherit;color:inherit;background:none;text-overflow:ellipsis}
+.tela-pick>[type=file]{opacity:1;padding:inherit;font:inherit;letter-spacing:inherit;color:inherit;outline:0}
+.tela-pick>[type=file]::file-selector-button{height:100%;margin:0;margin-inline-end:.75rem;padding:0;border:0;font:inherit;font-weight:500;color:inherit;background:none;cursor:inherit}
+.tela-pick>[type=file]~*{visibility:hidden}
 .tela-pick option,.tela-pick optgroup{color:CanvasText}
 .tela-value{visibility:hidden;width:var(--tela-width)}
 #tela-ahead .tela-value{width:auto}
