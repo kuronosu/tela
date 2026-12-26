@@ -141,6 +141,9 @@ var loaderJS string
 //go:embed files.js
 var filesJS []byte
 
+//go:embed notify.js
+var notifyJS []byte
+
 //go:embed gpu.js
 var gpuJS string
 
@@ -245,6 +248,9 @@ func (s Site) write(p Program, ahead *Screen, shell bool) ([]byte, error) {
 		exec = slices.Concat(stripJS([]byte(gpuJS)), []byte("\n"), stripJS(s.WasmExec))
 		if !s.NoFiles {
 			loader = slices.Concat(tightJS(filesJS), []byte("\n"), loader)
+		}
+		if s.Offline {
+			loader = slices.Concat(tightJS(notifyJS), []byte("\n"), loader)
 		}
 		if s.Audio {
 			loader = fmt.Appendf(nil, "%s=%q;\n%s", worklet.Global, workletScript().Name, loader)

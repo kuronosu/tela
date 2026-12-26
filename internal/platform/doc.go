@@ -884,8 +884,8 @@
 // gone arrives as a [LaunchEvent] with the source [LaunchNotification]
 // (Win32's toasts through the COM activator, macOS through the notification's
 // userInfo, Linux through the notification portal since ADR-432), after
-// [CheckNotificationLink] on what came back. A browser's notifications do not
-// outlive the page. Remote protocol 26 carries it.
+// [CheckNotificationLink] on what came back. A browser's outlive the page
+// where a service worker shows them (ADR-442). Remote protocol 26 carries it.
 //
 // Contract v26 (ADR-403) adds [SystemSettings].AccessKeyCues, whether access keys
 // are always underlined. Remote protocol 27 carries it.

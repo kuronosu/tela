@@ -539,8 +539,8 @@ The callbacks run on the UI thread. `Notify` returns the `ShownNotification`
   app too.
 - **macOS** shows notifications only for an app bundle: run it with `tela run` or
   `tela build`, not `go run`. The first `Notify` asks the user for permission.
-- A **browser** shows no actions and no `Icon`. The first `Notify` asks the user for
-  permission, so call it in a click or a key; if they say no, `OnClose` runs.
+- A **browser** shows no `Icon`, and actions only in a site of
+  `tela build -web -offline`. The first `Notify` asks the user for permission, so call it in a click or a key; if they say no, `OnClose` runs.
 - Where the user turned the app's notifications off in Windows, macOS or the browser,
   `Notify` returns `ErrUnsupported`.
 
@@ -593,8 +593,12 @@ On Linux that click does nothing.
   instead. With `go run` everything works while the app runs, and a later click does
   nothing. Where several processes of the app run at once, only those of the first
   one stay.
-- In the **browser** a click reaches only the page that showed the notification: `Open`
-  works while it is open, and later nothing happens.
+- In the **browser** they outlive the page in a site built with
+  [`tela build -web -offline`](Web-Apps#offline-use): its service worker shows them,
+  and a click after the page closed gives `Open` to another open page of the app, or
+  opens one for it. It shows the buttons too, two in Chromium's browsers. In any other
+  site, and under `tela dev -web`, a click reaches only the page that showed the
+  notification: `Open` works while it is open, and later nothing happens.
 
 ## Sharing
 
