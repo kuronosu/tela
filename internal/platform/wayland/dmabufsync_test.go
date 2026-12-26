@@ -59,6 +59,7 @@ func TestDmabufExplicitSync(t *testing.T) {
 	d := newFakeDmabuf(t)
 	h := dmabufHarness(t, d, append(standardGlobals(1), syncGlobal))
 	w := openWindow(t, h, platform.WindowOptions{}, 300, 200, 1)
+	waitFor[platform.ConfigureEvent](h)
 	if _, ok := feedback(h, w); !ok {
 		t.Fatal("no feedback")
 	}
@@ -160,6 +161,7 @@ func TestDmabufWithoutTimelines(t *testing.T) {
 	d := newFakeDmabuf(t)
 	h := dmabufHarness(t, d, append(standardGlobals(1), syncGlobal))
 	w := openWindow(t, h, platform.WindowOptions{}, 300, 200, 1)
+	waitFor[platform.ConfigureEvent](h)
 	if _, ok := feedback(h, w); !ok {
 		t.Fatal("no feedback")
 	}

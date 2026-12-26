@@ -18,8 +18,8 @@ import (
 )
 
 // openWindow creates a window, starts the loop and answers the initial
-// commit with a configure of width×height. It returns the window after its
-// ConfigureEvent.
+// commit with a configure of width×height. The window has no metrics until its
+// ConfigureEvent, which it does not wait for.
 func openWindow(t *testing.T, h *harness, opts platform.WindowOptions, width, height int32, serial uint32, states ...protocols.XdgToplevelState) *Window {
 	t.Helper()
 	win, err := h.b.NewWindow(opts)

@@ -397,6 +397,7 @@ func TestDmabufLegacyVersions(t *testing.T) {
 		h := dmabufHarness(t, d, standardGlobals(1))
 		presentFrames(h)
 		w := openWindow(t, h, platform.WindowOptions{}, 300, 200, 1)
+		waitFor[platform.ConfigureEvent](h)
 		fb, ok := feedback(h, w)
 		if !ok || fb.HasDevice || !slices.Equal(fb.Formats, tc.want) || fb.Serial == 0 {
 			t.Errorf("version %d: feedback = %+v, %v; want %v and no device", tc.version, fb, ok, tc.want)
