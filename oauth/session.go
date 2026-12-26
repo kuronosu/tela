@@ -178,11 +178,11 @@ func (s *Session) signedIn(t Token) error {
 
 // Token returns an access token that is valid now and for the refresh
 // margin, refreshing it first if it is not (one of TokenType "DPoP", of
-// Config.DPoP, works only through [Session.Client]). It returns [ErrSignedOut] when
-// there is none to refresh or the server refused to (the stored tokens are
-// then deleted). It blocks while the secure storage asks the user to unlock
-// it and while the server answers; call it from a goroutine (the transport
-// of [Session.Client] does).
+// Config.DPoP, works only through [Session.Client]). It returns
+// [ErrSignedOut] when there is none to refresh or the server refused to (the
+// stored tokens are then deleted). It blocks while the secure storage asks
+// the user to unlock it and while the server answers; call it from a
+// goroutine (the transport of [Session.Client] does).
 func (s *Session) Token(ctx context.Context) (Token, error) {
 	s.mu.Lock()
 	if err := s.loadLocked(); err != nil {
@@ -492,9 +492,9 @@ func (s *Session) notify(signedIn bool, storeErr error) {
 
 // Client returns an HTTP client that sends the access token as a bearer
 // token (RFC 6750) in every request, or with its DPoP proof (RFC 9449 §7)
-// when it is one of Config.DPoP, refreshing it when it is about to expire. A request fails with [ErrSignedOut] when there is no account.
-// ctx bounds the client: after it is done every request fails with its
-// error.
+// when it is one of Config.DPoP, refreshing it when it is about to expire. A
+// request fails with [ErrSignedOut] when there is no account. ctx bounds the
+// client: after it is done every request fails with its error.
 //
 // A request that the server answers with 401 is sent once more with a
 // refreshed token (the server may have revoked the one it had before it
@@ -572,6 +572,7 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 // send sends a copy of req with body and tok, and another when the API asks for
 // a nonce in the proof and the body can be read again.
 func (t *transport) send(req *http.Request, body io.ReadCloser, tok Token) (*http.Response, error) {
+	asked := "" // the nonce of the refusal: the answer of another request may bring an older one
 	for again := true; ; again = false {
 		r := req.Clone(req.Context())
 		r.Body = body
@@ -580,7 +581,7 @@ func (t *transport) send(req *http.Request, body io.ReadCloser, tok Token) (*htt
 			return t.base.RoundTrip(r)
 		}
 		r.Header.Set("Authorization", "DPoP "+tok.AccessToken)
-		nonce, err := t.s.prove(r, tok.key, tok.AccessToken)
+		used, err := t.s.prove(r, tok.key, asked, tok.AccessToken)
 		if err != nil {
 			if body != nil {
 				body.Close()
@@ -592,7 +593,8 @@ func (t *transport) send(req *http.Request, body io.ReadCloser, tok Token) (*htt
 			return nil, err
 		}
 		t.s.noteNonce(r.URL, resp.Header)
-		if !again || !nonceAsked(resp) || t.s.nonce(r.URL) == nonce {
+		asked = resp.Header.Get("DPoP-Nonce")
+		if !again || !nonceAsked(resp) || asked == "" || asked == used {
 			return resp, nil
 		}
 		if req.GetBody != nil {
