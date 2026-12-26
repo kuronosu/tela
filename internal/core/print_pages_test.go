@@ -272,3 +272,37 @@ func TestPrintRowSeamUnderABlock(t *testing.T) {
 		{"199: 0-40 c0c0c0, 40-140 00ff00, 140-240 c0c0c0, 240-300 ffffff", "200: 0-40 c0c0c0, 40-140 00ff00, 140-240 c0c0c0, 240-300 ffffff"},
 	}}})
 }
+
+// An item stretched to its row is, on the pages after a break, as tall as what
+// its fragments leave of the row's height, or as its content.
+func TestPrintStretchedItemAfterBreak(t *testing.T) {
+	sp, end := block("100", "bg-[#cccccc]"), block("50", "bg-[#000000]")
+	pink := func(h string) Node { return block(h, "bg-[#ff00ff]") }
+	forced := func(bg string) Node { return block("30", "break-before-page bg-["+bg+"]") }
+	scene := func(row string, left Node, right ...Child) Node {
+		return div(sp, div(Class(row+" bg-[#808080]"), left, div(append([]Child{Class("flex-1 bg-[#ffff00]"), block("30", "bg-[#00ffff]"), forced("#0000ff")}, right...)...)), end)
+	}
+	one := func(kids ...Child) Node { return div(append([]Child{Class("flex-1")}, kids...)...) }
+	first := "250: 0-100 cccccc, 100-130 00ffff, 130-300 ffff00"
+	short := [][]string{
+		{"50: 0-100 cccccc, 100-250 ff00ff, 250-300 808080", first},
+		{"50: 0-30 808080, 30-80 000000, 80-300 ffffff", "250: 0-30 0000ff, 30-80 000000, 80-300 ffffff"},
+	}
+	checkPrintScenes(t, []printScene{
+		{"its content is taller", scene("flex", one(pink("150"))), short},
+		{"in a grid", scene("grid grid-cols-2", one(pink("150"))), short},
+		{"the row goes on", scene("flex", one(lines(18, "bg-[#ff00ff] text-[#ff00ff]"))), [][]string{
+			{"50: 0-100 cccccc, 100-300 ff00ff", first},
+			{"50: 0-160 ff00ff, 160-210 000000, 210-300 ffffff", "250: 0-30 0000ff, 30-160 ffff00, 160-210 000000, 210-300 ffffff"},
+		}},
+		{"two breaks", scene("flex", one(pink("190")), forced("#00ff00")), [][]string{
+			{"50: 0-100 cccccc, 100-290 ff00ff, 290-300 808080", first},
+			{"50: 0-300 808080", "250: 0-30 0000ff, 30-300 ffff00"},
+			{"50: 0-30 808080, 30-80 000000, 80-300 ffffff", "250: 0-30 00ff00, 30-80 000000, 80-300 ffffff"},
+		}},
+		{"padding and border", scene("flex", one(pink("150")), Class("p-[10px] border-b-[5px] border-[#ff0000]")), [][]string{
+			{"205: 0-100 cccccc, 100-110 ffff00, 110-140 00ffff, 140-300 ffff00", "250: 0-100 cccccc, 100-110 ffff00, 110-140 00ffff, 140-300 ffff00"},
+			{"50: 0-45 808080, 45-95 000000, 95-300 ffffff", "205: 0-30 0000ff, 30-40 ffff00, 40-45 ff0000, 45-95 000000, 95-300 ffffff", "250: 0-30 0000ff, 30-40 ffff00, 40-45 ff0000, 45-95 000000, 95-300 ffffff"},
+		}},
+	})
+}

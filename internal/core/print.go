@@ -1278,10 +1278,14 @@ type gap struct {
 
 // flowAt is where a flow goes on at the top of a page: at y, or, inside its
 // row row, each item where items says (nil: it ended on a page before).
+// For an item stretched to its row, used is how tall its fragments on the
+// pages before are, and less how much shorter than what is laid out from
+// here on its rest is (shorten).
 type flowAt struct {
-	y     float32
-	row   *pageRow
-	items []*flowAt
+	y          float32
+	row        *pageRow
+	items      []*flowAt
+	used, less float32
 }
 
 // flowCut is the part of a flow a page shows: [top, end) of it, with the
@@ -1297,7 +1301,7 @@ type flowAt struct {
 // the content area); room is the height below the part (the feet are drawn
 // in it), frags the boxes painted again there (fragments). page is the index
 // of the page, prev and next the parts of f on the pages before and after
-// (collectParts).
+// (collectParts). less is flowAt's, for a part that ends the flow.
 type flowCut struct {
 	f              *pageFlow
 	top, end, band float32
@@ -1308,6 +1312,7 @@ type flowCut struct {
 	frags          []pageFrag
 	page           int
 	prev, next     *flowCut
+	less           float32
 }
 
 // headH returns the height the repeated headers take above the part.
@@ -1815,7 +1820,7 @@ func (g *pageGeom) restH(a *flowAt) float32 {
 	h := float32(0)
 	for k, ia := range a.items {
 		if ia != nil {
-			h = max(h, a.row.items[k].y1-g.effTop(ia))
+			h = max(h, a.row.items[k].y1-g.effTop(ia)-ia.less)
 		}
 	}
 	return h
@@ -1877,8 +1882,8 @@ func (g *pageGeom) cutIn(f *pageFlow, a flowAt, room float32, open bool) (*flowC
 		b := g.cutRow(f, r, top, limit)
 		return &flowCut{f: f, top: top, end: b.end, brk: b.brk}, b.next, true, false
 	}
-	if !forced && f.y1 <= limit+printEps {
-		return &flowCut{f: f, top: top, end: f.y1}, nil, true, false
+	if !forced && f.y1-a.less <= limit+printEps {
+		return &flowCut{f: f, top: top, end: f.y1, less: a.less}, nil, true, false
 	}
 	var row *pageRow
 	if !forced {
@@ -1906,10 +1911,15 @@ func (g *pageGeom) cutRests(f *pageFlow, a flowAt, room float32) (*flowCut, *flo
 		sub, next, iok, iav := g.cut(it, *ia, room)
 		rc.items[k], nexts[k] = sub, next
 		ok, avoided, more = ok && iok, avoided || iav, more || next != nil
-		band = max(band, sub.headH()+sub.end-sub.top)
+		band = max(band, sub.headH()+sub.end-sub.top-sub.less)
 	}
 	if more {
 		g.stretchRow(rc, nexts)
+		for k, next := range nexts {
+			if next != nil {
+				g.shorten(row, k, next, a.items[k].used+room)
+			}
+		}
 	} else {
 		was := g.below
 		g.below = was || band > printEps
@@ -2091,6 +2101,11 @@ func (g *pageGeom) cutRow(f *pageFlow, row *pageRow, top, limit float32) flowBre
 	}
 	if more {
 		g.stretchRow(rc, nexts)
+		for k, next := range nexts {
+			if next != nil {
+				g.shorten(row, k, next, limit-y0)
+			}
+		}
 	}
 	b.avoided = b.avoided || f.avoidsAt(limit, limit)
 	if more {
@@ -2113,6 +2128,21 @@ func (g *pageGeom) stretchRow(rc *rowCut, nexts []*flowAt) {
 			sub.end, nexts[k] = c, &flowAt{y: c}
 		}
 	}
+}
+
+// shorten finds how tall the rest of item k of row is, which goes on at next
+// when its fragments up to there are used high: for an item stretched to the
+// row's height, what is left of that height, each fragment filling its page,
+// or its content with its bottom padding and border when that is taller, as in
+// Chromium; not the empty space that the content before a break left, too.
+func (g *pageGeom) shorten(row *pageRow, k int, next *flowAt, used float32) {
+	if !g.stretched(row, k) {
+		return
+	}
+	it := row.items[k]
+	b, y := &g.boxes[it.item], g.effTop(next)
+	next.used = used
+	next.less = max(it.y1-y-max(it.y1-it.y0-used, max(b.kidEnd-y, 0)+b.y1-b.c1), 0)
 }
 
 // rowGroups finds the tables' header and footer row groups that pagination
@@ -2739,8 +2769,12 @@ func (g *pageGeom) placeRow(rc *rowCut, top, bottom float32, ends bool) {
 		if !ends {
 			ext += it.y1 - it.y0 // its bottom edge is on the next page
 		}
-		if ext > printEps {
-			sub.end = max(min(b.c1, it.y1), sub.top)
+		end := b.c1
+		if sub.less > 0 {
+			end = min(end, b.kidEnd)
+		}
+		if ext > printEps || sub.less > 0 {
+			sub.end = max(min(end, it.y1), sub.top)
 			sub.room = bottom - (sub.at + sub.end - sub.top)
 			sub.frags = []pageFrag{{bx: b.bx, grow: sub.room, move: ext, clip: printFar}}
 			for j := it.item + 1; j < b.next; j = g.boxes[j].next {
