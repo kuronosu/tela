@@ -44,7 +44,8 @@ import (
 // Each trim doubles the next delay (trimAfter, 2x, 4x... up to
 // maxTrimAfter): a compositor that needs a third buffer only now and then
 // gets its memory back within a second, and one that needs it regularly
-// reallocates it at most once a minute instead of every second.
+// reallocates it at most once a minute instead of every second. A chain that
+// did without a third buffer for maxTrimAfter starts again from trimAfter.
 
 // keepBuffers is the number of buffers a chain never trims below.
 const keepBuffers = 2
@@ -112,8 +113,10 @@ type swapchain struct {
 	// Now); nil never trims.
 	now func() time.Duration
 	// trims counts the trims made, which lengthen the next delay
-	// (trimDelay). A resize keeps it: it describes the compositor.
-	trims int
+	// (trimDelay), and trimmed is when the last one was. A resize keeps
+	// them: they describe the compositor.
+	trims   int
+	trimmed time.Duration
 }
 
 // acquire returns a free buffer of the given size, allocating one when
@@ -132,6 +135,9 @@ func (c *swapchain) acquire(size image.Point) (*shmBuffer, error) {
 		}
 	}
 	if best == nil {
+		if c.trims > 0 && len(c.bufs) >= keepBuffers && c.now()-c.trimmed >= maxTrimAfter {
+			c.trims = 0
+		}
 		b, err := c.alloc(size)
 		if err != nil {
 			return nil, err
@@ -147,7 +153,7 @@ func (c *swapchain) acquire(size image.Point) (*shmBuffer, error) {
 }
 
 // trimDelay is how long a buffer beyond keepBuffers stays unused before
-// trim destroys it: trimAfter, doubled by every trim made, at most
+// trim destroys it: trimAfter, doubled by every trim made (trims), at most
 // maxTrimAfter.
 func (c *swapchain) trimDelay() time.Duration {
 	d := trimAfter
@@ -199,7 +205,7 @@ func (c *swapchain) trim(now time.Duration) {
 		trimmed = true
 	}
 	if trimmed {
-		c.trims++
+		c.trims, c.trimmed = c.trims+1, now
 	}
 }
 
