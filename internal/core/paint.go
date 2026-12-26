@@ -1105,7 +1105,9 @@ func (p *painter) boxBody(e *Box) {
 // positioned ancestor or ancestor that contains positioned descendants
 // (containsPositioned), or the root, for absolute boxes, the nearest
 // ancestor that contains positioned descendants (or the root) for fixed
-// boxes. It agrees with layout (layout.Style.ContainingBlock and Fixed).
+// boxes. For one that a positioned inline element contains (inline.go), it is
+// the box with the paragraph, or the paragraph when it is in an atomic inline.
+// It agrees with layout (layout.Style.ContainingBlock and Fixed).
 // It reads the paint style of bx and its ancestors (paintStyle), so paint
 // and hit-testing see what was painted, and the scroll chain, which also
 // takes boxes laid out but not painted yet (ADR-176), their computed
@@ -1117,12 +1119,18 @@ func containingBlock(bx *Box) *Box {
 	}
 	switch cs.Position {
 	case style.PositionAbsolute:
-		a := bx.parent
+		c, a := bx, bx.parent
+		if an := bx.anchor; an != nil && an.parent == a && bx.anchorCB >= 0 {
+			return a
+		}
 		for a != nil && a.parent != nil && !containsPositioned(a) {
 			if acs := paintStyle(a); acs != nil && acs.Position != style.PositionStatic {
 				break
 			}
-			a = a.parent
+			if a.mode == modeParagraph && a.para != nil && a.para.atomCB(c) >= 0 {
+				break
+			}
+			c, a = a, a.parent
 		}
 		return a
 	case style.PositionFixed:

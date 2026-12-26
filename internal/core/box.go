@@ -205,6 +205,9 @@ type Box struct {
 	anchorOff int32
 	anchorBox int32
 	anchorCB  int32
+	// inlCB is inlineContains of an inline box at the last commit of its
+	// paragraph.
+	inlCB bool
 	// selTint reports an image that the static selection covers (textsel.go).
 	selTint bool
 
@@ -953,6 +956,7 @@ func (a *paraAssembler) reset() {
 // returns its index; closeInline ends it.
 func (a *paraAssembler) openInline(el *Element) int {
 	cs := el.box.cs
+	el.box.inlCB = inlineContains(el.box)
 	space := spaceStyle(el.box)
 	left, right := inlineEdges(cs, space, el.box.tree.scale)
 	pct, _ := percentEdges(cs, space)
@@ -990,7 +994,7 @@ func (a *paraAssembler) addOutOfFlow(el *Element, para *Box) {
 	a.boxes = append(a.boxes, text.InlineBox{ID: len(a.boxes), At: a.n, Anchor: true})
 	for i := len(a.stack) - 1; i >= 0; i-- {
 		k := a.stack[i]
-		if cs := a.inl[k].box.cs; cs != nil && (cs.Position == style.PositionRelative || cs.Position == style.PositionSticky) {
+		if a.inl[k].box.inlCB {
 			bx.anchorCB = int32(k)
 			break
 		}
@@ -1177,6 +1181,7 @@ func (p *paragraph) reshape(t *Tree, b *Box) {
 // of an inline element's style.
 type inlinePosition struct {
 	pos     style.Position
+	cb      bool // Box.inlCB
 	inset   style.Sides[style.Dim]
 	percent [3]float32 // of its left and right edges and its space-x-*
 }
@@ -1190,7 +1195,7 @@ func (p *paragraph) samePositions(a *paraAssembler) bool {
 	for k, el := range a.inl {
 		var ip inlinePosition
 		if cs := el.box.cs; cs != nil {
-			ip = inlinePosition{pos: cs.Position, inset: cs.Inset}
+			ip = inlinePosition{pos: cs.Position, cb: el.box.inlCB, inset: cs.Inset}
 			if a.inlines[k].Percent {
 				ip.percent = [3]float32{cs.Margin.Left.LP.Pct + cs.Padding.Left.Pct, cs.Margin.Right.LP.Pct + cs.Padding.Right.Pct}
 				if space := spaceStyle(el.box); space != nil {

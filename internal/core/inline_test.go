@@ -178,6 +178,53 @@ func TestAbsoluteInAtomicInline(t *testing.T) {
 	likeMounted(t, 200, 200, step("relative", ""), step("relative", "absolute"))
 }
 
+// An absolute box in an atomic inline of a span that is positioned, or has a
+// filter, is placed in the span, as Chromium 159 places it: from the first of
+// its fragments to the last.
+func TestAbsoluteInAtomicInlineOfSpan(t *testing.T) {
+	const long = "bb and more words that go on several lines "
+	doc := func(para, class, text, atom, abs string) Node {
+		return div(Class("relative p-1"), p(Class(para), Text("aa "),
+			span(Class(class), Text(text), span(Class(atom), Text("x"), span(Key("a"), Class("absolute size-[6px] bg-blue-500 "+abs))), Text(" cc")), Text(" dd")))
+	}
+	for _, c := range []struct {
+		class, text, atom, abs string
+		x, y                   float32
+	}{
+		{"relative px-2", "bb ", "inline-block", "right-0 top-0", 91.38, 6},
+		{"relative px-2", "bb ", "inline-block", "left-[3px] bottom-0", 29.27, 20},
+		{"relative px-2", "bb ", "inline-flex", "left-1/2 top-1/2", 61.81, 16},
+		{"relative border-2 left-[5px] top-[3px]", "bb ", "inline-block", "right-0 top-0", 82.38, 9},
+		{"relative px-2", long, "inline-block", "right-0 top-0", 181.45, 6},
+		{"relative px-2", long, "inline-flex", "left-[3px] bottom-0", 29.27, 44},
+		{"blur-[2px]", "bb ", "inline-block", "right-0 top-0", 75.38, 6},
+		{"relative px-2", "bb ", "inline-block relative", "left-0 top-0", 58.14, 4},
+		{"opacity-50", "bb ", "inline-block", "right-0 top-0", 234, 0},
+	} {
+		tr := newTestTree(t, 240, 120, doc("", c.class, c.text, c.atom, c.abs), nil)
+		tr.Frame()
+		if r := keyed(tr, "a").box.u; !near(r.X0, c.x, 0.06) || !near(r.Y0, c.y, 0.06) || r.Width() != 6 {
+			t.Errorf("%q, %q, %q: the box is at %.2f, %.2f, want %.2f, %.2f", c.class, c.atom, c.abs, r.X0, r.Y0, c.x, c.y)
+		}
+	}
+	var parts []Node
+	for _, class := range []string{"relative px-2", "", "relative top-1", "blur-sm", "relative px-2 bottom-1", "opacity-50"} {
+		for _, abs := range []string{"right-0 top-0", "left-1/2 bottom-0", ""} {
+			parts = append(parts, doc("", class, "bb ", "inline-block", abs))
+		}
+	}
+	likeFresh(t, func(part Node) Node { return part }, parts...)
+
+	// What the paragraph clips of the span, it clips of the box.
+	for _, atom := range []string{"inline-block", "contents"} {
+		tr := newTestTree(t, 240, 120, doc("h-6 overflow-hidden", "relative", "bb ", atom, "left-0 top-4 h-10 w-4"), nil)
+		tr.Frame()
+		if a, b := hitName(tr, 30, 24), hitName(tr, 30, 35); a != "a" || b == "a" {
+			t.Errorf("%s: %q in the paragraph and %q under it, want the box only in it", atom, a, b)
+		}
+	}
+}
+
 // An inline element that held a block, holds nothing, and is a block then:
 // it has the height of nothing.
 func TestInlineElementEmptied(t *testing.T) {

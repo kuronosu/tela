@@ -182,7 +182,7 @@ func (t *Tree) invalidateAfterRestyle(el, sp *Element, old, cs *style.ComputedSt
 	if inherited || old.TextOverflow != cs.TextOverflow || old.LineClamp != cs.LineClamp {
 		t.markBoxes(el) // its paragraph, or the one it is part of
 	}
-	if el.box.inPara != nil && inlineBoxChanged(old, cs, t.scale) {
+	if el.box.inPara != nil && (inlineBoxChanged(old, cs, t.scale) || el.box.inlCB != inlineContains(el.box)) {
 		t.markBoxes(el) // the edges of an inline element are laid out
 	}
 	if old.SpaceX != cs.SpaceX || old.SpaceY != cs.SpaceY {

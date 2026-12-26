@@ -593,13 +593,55 @@ func (b *Box) StaticPosition(c layout.Node, w float32) (x, y float32, right, ok 
 // of the first to the right edge of the last (empty when the last ends
 // before the first starts) and from the top of the first to the bottom of
 // the last, as Chromium does across lines (CSS 2.1 section 10.1 leaves it
-// undefined).
+// undefined). For an atomic inline c it is that of the absolute boxes that
+// escape c, its lines laid out already (measureInline).
 func (b *Box) ContainingBlock(c layout.Node, w float32) (gfx.Rect, bool) {
+	if cb, _ := c.(*Box); cb != nil && cb.parent == b {
+		return b.para.padding(b.para.atomCB(cb))
+	}
 	cb, p := b.anchoredIn(c, w)
-	if cb == nil || cb.anchorCB < 0 {
+	if cb == nil {
 		return gfx.Rect{}, false
 	}
-	k := int(cb.anchorCB)
+	return p.padding(int(cb.anchorCB))
+}
+
+// atomCB returns the inline element that is the containing block of the
+// absolute boxes that escape atomic inline c of the paragraph: the innermost
+// one around it that is one (Box.inlCB), or -1.
+func (p *paragraph) atomCB(c *Box) int {
+	if int(c.kidIdx) >= len(p.atomBox) {
+		return -1
+	}
+	bi := p.atomBox[c.kidIdx]
+	for k := len(p.inlines) - 1; k >= 0; k-- {
+		if in := &p.inlines[k]; in.BoxStart <= bi && bi < in.BoxEnd && p.inl[k] != nil && p.inl[k].box.inlCB {
+			return k
+		}
+	}
+	return -1
+}
+
+// inlineContains reports whether the inline element of box bx is the
+// containing block of the absolute boxes in it: it is positioned or has a
+// filter, by the style that its transitions go to (containsPositioned).
+func inlineContains(bx *Box) bool {
+	cs := bx.cs
+	if ba := bx.anim; ba != nil && ba.target != nil {
+		cs = ba.target
+	}
+	return cs != nil && (inlinePositioned(cs) || !cs.Filter.IsEmpty() || !cs.BackdropFilter.IsEmpty())
+}
+
+// inlinePositioned reports whether an inline element with style cs is
+// positioned: relative or sticky (an absolute one is out of flow).
+func inlinePositioned(cs *style.ComputedStyle) bool {
+	return cs.Position == style.PositionRelative || cs.Position == style.PositionSticky
+}
+
+// padding returns the containing block that inline element k makes
+// (Box.ContainingBlock), false for none.
+func (p *paragraph) padding(k int) (gfx.Rect, bool) {
 	cs := p.inlineStyle(k)
 	if cs == nil {
 		return gfx.Rect{}, false

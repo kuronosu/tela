@@ -1,5 +1,7 @@
 package layout
 
+import "github.com/kuronosu/tela/internal/gfx"
+
 // Inline formatting contexts with atomic inlines (CSS 2.1 sections 9.4.2
 // and 10.8; Blitz lays out Parley's inline boxes the same way). A block
 // container whose content is a paragraph lays the paragraph out itself
@@ -271,6 +273,7 @@ func (e *Engine) inline(n Node, ic InlineContainer, st *Style, in input) output 
 	a.off = point{border.l + padding.l, border.t + padding.t + out.contentShift}
 	ic.MeasureInline(MeasureInput{Width: cw, HasWidth: true, Height: ch, HasHeight: true,
 		AvailableWidth: DefiniteSpace(cw), AvailableHeight: DefiniteSpace(ch)}, a)
+	placer, _ := n.(InlinePlacer)
 	escapes := false
 	for i := range a.items {
 		it := &a.items[i]
@@ -284,7 +287,19 @@ func (e *Engine) inline(n Node, ic InlineContainer, st *Style, in input) output 
 		}
 		cst := c.LayoutStyle()
 		setLayoutOf(c, it.loc, it.out.size, it.border, it.padding, it.margin, it.sb, it.out.overflow, it.out.firstBaseline)
-		escapes = escapes || (it.out.escapes && cst.passesAbs())
+		if it.out.escapes && cst.passesAbs() {
+			var r gfx.Rect
+			inline := false
+			if placer != nil {
+				r, inline = placer.ContainingBlock(c, cw)
+			}
+			if inline {
+				in := border.add(st.gutterEdges())
+				out.overflow = out.overflow.union(e.layoutInInline(n, c, it.loc, r.Translate(a.off.x, a.off.y), out.size.sub(in.sum()), point{in.l, in.t}))
+			} else {
+				escapes = true
+			}
+		}
 		ol := point{it.loc.x - border.l, it.loc.y - border.t}
 		out.overflow = out.overflow.union(overflowContribution(ol, it.out.size, it.out.overflow, cst, st.isScrollContainer()))
 	}
@@ -298,6 +313,28 @@ func (e *Engine) inline(n Node, ic InlineContainer, st *Style, in input) output 
 	}
 	out.escapes = escapes
 	return out
+}
+
+// layoutInInline lays out the absolutely positioned boxes that escape c, the
+// atomic inline of n at loc, in r, the padding box of a positioned inline
+// element around c (from n's border box). It returns their contribution to the
+// scrollable overflow of n, whose padding box is area, at areaOffset.
+func (e *Engine) layoutInInline(n, c Node, loc point, r gfx.Rect, area size, areaOffset point) rect {
+	st := n.LayoutStyle()
+	in := size{fmax(r.X1-r.X0, 0), fmax(r.Y1-r.Y0, 0)}
+	var of rect
+	if e.walkEscaped(c, loc, false, in, point{r.X0, r.Y0}, st.Direction, false, &of) {
+		n.LayoutData().holdsFixed(c.LayoutData())
+	}
+	if of == (rect{}) {
+		return of
+	}
+	// It is measured from the start of r.
+	x, y := r.X0-areaOffset.x, r.Y0-areaOffset.y
+	if st.Direction == RTL {
+		x = area.w - x - in.w
+	}
+	return rect{l: of.l + x, r: of.r + x, t: of.t + y, b: of.b + y}
 }
 
 // measureInline calls MeasureInline like measure calls Measure.
