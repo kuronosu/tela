@@ -160,7 +160,7 @@ func randomGridStyle(rng *rand.Rand, st *Style) {
 	st.RowGap = []Dim{Px(0), Px(0), Px(2.1), Percent(0.03)}[rng.IntN(4)]
 	st.JustifyContent, st.AlignContent = aligns[rng.IntN(len(aligns))], aligns[rng.IntN(len(aligns))]
 	st.JustifyItems = []Align{AlignNormal, AlignNormal, AlignStart, AlignCenter}[rng.IntN(4)]
-	st.AlignItems = []Align{AlignNormal, AlignNormal, AlignStart, AlignCenter, AlignEnd}[rng.IntN(5)]
+	st.AlignItems = []Align{AlignNormal, AlignNormal, AlignStart, AlignCenter, AlignEnd, AlignBaseline, AlignBaseline}[rng.IntN(7)]
 	st.Direction = LTR
 	if rng.IntN(4) == 0 {
 		st.Direction = RTL

@@ -4,10 +4,7 @@
 
 package layout
 
-import (
-	"math"
-	"slices"
-)
+import "math"
 
 // trackSizer holds one run of the track sizing algorithm (CSS Grid 1
 // section 11.3) in axis a.
@@ -39,6 +36,7 @@ type trackSizer struct {
 	c     []gridContrib
 	set   *gridSizes
 	again *gridAgain
+	slot  *gridSlot // of the columns, for resolveBaselines
 
 	// order is the order to go through the items in, by increasing span
 	// and the ones that cross a flexible track last (nil: tree order).
@@ -62,11 +60,6 @@ func (ts *trackSizer) run(keyed bool, last *trackResult) bool {
 		if t.limit < t.base {
 			t.limit = t.base
 		}
-	}
-
-	// 11.5.1 Shim baseline-aligned items.
-	if a == horizontal && ts.m.baseline {
-		ts.resolveBaselines()
 	}
 
 	// Fixed tracks are final already (an intrinsic min can still grow
@@ -182,49 +175,73 @@ func (t *gridTrack) estimate(fromMax bool, basis opt) opt {
 
 // resolveBaselines computes the baselines of the items taking part in
 // baseline alignment in each row and their shims (only rows have
-// baselines in Tela).
+// baselines in Tela), before the columns are sized (11.5.1). The baselines
+// are kept (gridBases); an item whose shim changes is measured and placed
+// again.
 func (ts *trackSizer) resolveBaselines() {
 	m := ts.m
-	// The items of a row share its first line, whatever their span.
-	order := make([]int32, 0, len(m.items))
-	for i := range m.items {
-		if m.items[i].flags&itemBaseline != 0 {
-			order = append(order, int32(i))
+	if m.shims == nil {
+		m.shims = make([]float32, len(m.items))
+	}
+	b := &ts.slot.bases[0]
+	if ts.again != nil {
+		b = &ts.slot.bases[1]
+	}
+	if b.base == nil || b.inner != ts.inner {
+		b.inner = ts.inner
+		if b.base == nil {
+			b.base = make([]float32, len(m.items))
+		}
+		for i := range b.base {
+			b.base[i] = nan32
 		}
 	}
-	slices.SortStableFunc(order, func(a, b int32) int { return int(m.items[a].row.start) - int(m.items[b].row.start) })
-	m.shims = make([]float32, len(m.items))
-	baselines := make([]float32, len(order))
+	// The items of a row share its first line, whatever their span.
+	order := m.baseOrder
 	for i := 0; i < len(order); {
 		j := i + 1
 		for j < len(order) && m.items[order[j]].row.start == m.items[order[i]].row.start {
 			j++
 		}
-		row, bases := order[i:j], baselines[i:j]
+		row := order[i:j]
 		i = j
 		if len(row) <= 1 {
 			continue
 		}
 		maxBase := float32(math.Inf(-1))
-		for k, item := range row {
-			it := ts.box(int(item))
-			out := ts.e.child(ts.n, it.node, input{
-				run: performLayout, sizing: inherentSize, axis: axisBoth,
-				knownDefinite: boolSize{true, true}, parent: ts.inner,
-				avail: availSize{MinContentConstraint, MinContentConstraint},
-			})
-			h := out.size.h
-			b := out.firstBaseline.unwrapOr(h)
-			if it.st.OverflowY.isScrollContainer() {
-				b = fmax(fmin(b, h), 0)
+		for _, item := range row {
+			v := b.base[item]
+			if v != v {
+				v = ts.measureBaseline(int(item))
+				b.base[item] = v
 			}
-			bases[k] = b + it.st.Margin.Top.resolveOrZero(ts.inner.w)
-			maxBase = fmax(maxBase, bases[k])
+			maxBase = fmax(maxBase, v)
 		}
-		for k, item := range row {
-			m.shims[item] = maxBase - bases[k]
+		for _, item := range row {
+			if shim := maxBase - b.base[item]; shim != m.shims[item] {
+				m.shims[item] = shim
+				m.remeasure(item)
+			}
 		}
 	}
+}
+
+// measureBaseline returns the baseline of item i from the top of its margin
+// box. It lays the item out, but not in its area.
+func (ts *trackSizer) measureBaseline(i int) float32 {
+	it := ts.box(i)
+	out := ts.e.child(ts.n, it.node, input{
+		run: performLayout, sizing: inherentSize, axis: axisBoth,
+		knownDefinite: boolSize{true, true}, parent: ts.inner,
+		avail: availSize{MinContentConstraint, MinContentConstraint},
+	})
+	ts.m.move(i)
+	h := out.size.h
+	b := out.firstBaseline.unwrapOr(h)
+	if it.st.OverflowY.isScrollContainer() {
+		b = fmax(fmin(b, h), 0)
+	}
+	return b + it.st.Margin.Top.resolveOrZero(ts.inner.w)
 }
 
 // Contributions with margins (Taffy's IntrinsicSizeMeasurer). A

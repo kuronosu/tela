@@ -130,7 +130,7 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 	// 6. Track sizing.
 	s := m.slot(e, gridKey{availGrid, inner, innerMin, innerMax})
 	cols := trackSizer{e: e, n: n, m: m, a: horizontal, tracks: columns, other: rows, inner: inner, minSize: innerMin.w, maxSize: innerMax.w,
-		align: justifyContent, otherAlign: alignContent, avail: availGrid.w, fromMax: true, set: &m.cols, order: m.colOrder}
+		align: justifyContent, otherAlign: alignContent, avail: availGrid.w, fromMax: true, set: &m.cols, slot: s, order: m.colOrder}
 	if m.pctCols {
 		cols.set = &s.cols // each space has its percentages
 	}
@@ -197,6 +197,9 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 			g.clear(horizontal)
 		}
 		g.sortBaselines(m)
+		if m.baseline {
+			cols.resolveBaselines()
+		}
 		cols.run(false, nil)
 		rerunRows := (!avail.h.isDefinite() || !styled.h.ok) && m.pctRows
 		if rerunRows {
