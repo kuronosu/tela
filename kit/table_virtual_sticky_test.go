@@ -3,6 +3,8 @@ package kit_test
 import (
 	"bytes"
 	"fmt"
+	"image"
+	"image/draw"
 	"testing"
 	"time"
 
@@ -215,6 +217,33 @@ func TestTableVirtualStickyFooterInView(t *testing.T) {
 		if amount.X+amount.Width != root.X+root.Width-1 {
 			t.Errorf("the last footer cell is at %v, not at the end edge", amount)
 		}
+	}
+}
+
+// What scrolls under the sticky cells of the footer does not show through them,
+// with the pointer over the footer too.
+func TestTableStickyFooterOpaque(t *testing.T) {
+	t.Parallel()
+	mount := func(under string) *telatest.App {
+		app := mountPinned(t, "ltr", pinnedTable(1, func(tb *kit.Table[trow]) {
+			tb.RowHeight = 0
+			tb.Columns[3].Footer = h.Text(under)
+		}))
+		app.Scroll(telatest.ByTestID("s-table"), 60, 0)
+		app.Hover(telatest.ByTestID("s-f5"))
+		app.Advance(2 * time.Second)
+		return app
+	}
+	with, without := mount("3 banks"), mount("")
+	b := with.Bounds(telatest.ByTestID("s-f4"))
+	clip := image.Rect(int(b.X), int(b.Y), int(b.X+b.Width), int(b.Y+b.Height))
+	shot := func(a *telatest.App) []byte {
+		m := image.NewRGBA(clip)
+		draw.Draw(m, clip, a.Screenshot(), clip.Min, draw.Src)
+		return m.Pix
+	}
+	if !bytes.Equal(shot(with), shot(without)) {
+		t.Error("the text under a sticky footer cell shows through it")
 	}
 }
 

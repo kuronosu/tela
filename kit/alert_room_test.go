@@ -48,3 +48,19 @@ func TestAlertActionRoomFollowsTheAction(t *testing.T) {
 		}
 	}
 }
+
+// A word that does not fit, or a narrow alert, leaves the action at its corner.
+func TestAlertActionStaysInside(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ width, text string }{
+		{"w-96", "https://example.com/a/very/long/address/without/a/place/to/break/it/in/two/lines"},
+		{"w-40", "Restart the program to install it."},
+	} {
+		app := telatest.Mount(t, h.Div(h.Class(tc.width), kit.Alert{Icon: iconInfo, Title: "Update", Description: tc.text, Props: h.TestID("alert"),
+			Action: kit.Button{Size: kit.Xs, Text: "Undo", Props: h.TestID("undo")}}), telatest.Size(400, 200))
+		root, undo := app.Bounds(telatest.ByTestID("alert")), app.Bounds(telatest.ByTestID("undo"))
+		if got := root.X + root.Width - (undo.X + undo.Width); got != 13 {
+			t.Errorf("%s: the action is %v px from the end, want 13", tc.width, got)
+		}
+	}
+}

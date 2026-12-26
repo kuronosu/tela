@@ -53,7 +53,7 @@ func init() {
 		Action:      "col-start-3 row-start-1 -me-1 -mt-0.5 flex h-0 min-w-15 items-start justify-end ps-2",
 		Icon:        "size-4 translate-y-0.5 text-current",
 		Title:       "col-start-2 line-clamp-1 min-h-4 font-medium tracking-tight",
-		Description: "col-start-2 grid justify-items-start gap-1 text-sm text-muted-foreground",
+		Description: "col-start-2 grid min-w-0 justify-items-start gap-1 text-sm text-muted-foreground",
 		DescriptionVariants: map[Variant]string{
 			Destructive: "text-current/90",
 			Success:     "text-current/83",
