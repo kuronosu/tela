@@ -638,13 +638,15 @@ func mapLayoutStyle(b, parent *Box) layout.Style {
 			ls.Width = layout.FitContent
 		}
 	default:
-		// Block flow. A button in it is as wide as its content, whatever its
-		// display.
+		// Block flow. A button or a field-sizing: content field in it is as
+		// wide as its content, whatever its display, unless justify-self
+		// stretches it. The layout does it for the other fields.
 		mapInlineLevel(cs, parent.cs, &ls)
 		if b.el == nil {
 			ls.JustifySelf = layout.AlignStretch // lines, which the container's justify-items does not align
 		}
-		if b.kind == style.KindButton && inFlow(cs) && ls.Width.Unit == layout.UnitAuto {
+		if (b.kind == style.KindButton || b.kind.IsTextField() && !ls.Field) && inFlow(cs) &&
+			ls.Width.Unit == layout.UnitAuto && ls.JustifySelf != layout.AlignStretch {
 			ls.Width = layout.FitContent
 		}
 	}

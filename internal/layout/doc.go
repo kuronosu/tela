@@ -233,7 +233,8 @@
 //     whatever min height sets it, is not a basis for the percentages of the
 //     children (CSS 2.1 section 10.5); one from an aspect ratio is.
 //   - justify-self, and the container's justify-items, align the children
-//     of a block; an auto width is then fit-content.
+//     of a block; an auto width is then fit-content, as it always is for a
+//     text field that they do not stretch.
 //   - align-content also moves the lines of a block of text
 //     (Layout.ContentShift), and the content of a block that does not fit
 //     starts at its top whatever align-content says.

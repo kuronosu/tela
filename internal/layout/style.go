@@ -310,7 +310,8 @@ type Style struct {
 	Replaced bool
 	// Field marks a text field with a size of its own (an Input or a
 	// Textarea without field-sizing: content), which compresses when its
-	// width is a percentage (compress.go).
+	// width is a percentage (compress.go) and does not fill a block when it
+	// is auto.
 	Field bool
 	// Anonymous marks an anonymous block box whose inline content can have
 	// heights or insets in percent: they are of the height of its

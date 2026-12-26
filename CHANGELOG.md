@@ -284,6 +284,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - In a `Grid` with rows in percent whose height is a `min-h-*` or a `max-h-*`, images and `aspect-*` boxes with a height in percent have that of their row.
 - A `flex-wrap` row sized by its content takes the width of its items' content, not of their `basis-*`, as in a browser: `w-min` is as wide as the widest item, and items wider than the row shrink to it before they wrap.
 - The columns of a `w-min` `Grid` can be narrower than an item with a `min-w-*`, such as `min-w-0`, as in a browser. So can those of `fit-content()` in any grid, which are no wider than their limit.
+- An `Input` or a `Textarea` with `block`, `flex` or `grid` and no width has its own width in a `Div` that is not a flex or grid container, as on a line and in a browser; it filled the `Div`, which `w-full` does. `justify-self-stretch` fills it too, and works on a `Button`.
 - On Linux an app that starts hidden gets `Launch.AtStart` for the link or file that D-Bus started it to open.
 - `tela mcp`, and `tela dev` where it polls, see a write that keeps a file's size and puts back its modification time.
 - On Linux a window resized from its own edges or from `h.WindowResize` stops while its handles can still be grabbed, as on Windows and macOS; a card in a wide transparent margin could shrink past them.
