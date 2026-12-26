@@ -255,6 +255,35 @@ func TestTextSelFrameCostsWhatChanged(t *testing.T) {
 	}
 }
 
+// TestTextSelManyChanges: a frame that changes many of the selected
+// paragraphs, or makes something else inert, does not look for them in the
+// range one by one, nor walks it.
+func TestTextSelManyChanges(t *testing.T) {
+	var set func(int)
+	tr := newTestTree(t, 420, 800, div(manyParas(150), Component(func() Node {
+		var i int
+		i, set = UseStateSet(0)
+		kids := []Child{p(Key("x"), Inert(i%2 == 1), Text("Inert at times"))}
+		for k := range 200 {
+			kids = append(kids, p(Key(k), Text(fmt.Sprintf("Step %d", i+k))))
+		}
+		return div(kids...)
+	}), div(manyParas(150))), nil)
+	tr.Frame()
+	tr.selectAll()
+	tr.Frame()
+	set(10)
+	tr.Frame() // takes the marks of the paragraphs just selected
+	for i := 1; i < 6; i++ {
+		set(i)
+		tr.Frame()
+		if n := tr.tsel.touched; n > 1 {
+			t.Errorf("step %d: the frame looked for %d paragraphs in the range, want the inert one alone", i, n)
+		}
+		checkHighlights(t, tr, fmt.Sprintf("step %d", i))
+	}
+}
+
 // TestTextSelFollowsTheTree: with a range from the start of paragraph a to
 // the end offset of paragraph z, what a change of the tree puts in the range
 // is highlighted, and what it takes out is not.
