@@ -1142,7 +1142,7 @@ func containingBlock(bx *Box) *Box {
 			if acs := paintStyle(a); acs != nil && acs.Position != style.PositionStatic {
 				break
 			}
-			if a.mode == modeParagraph && a.para != nil && a.para.atomCB(c) >= 0 {
+			if a.mode == modeParagraph && c.anchorCB >= 0 {
 				break
 			}
 			c, a = a, a.parent

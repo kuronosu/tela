@@ -86,6 +86,13 @@ func (t *Tree) markPlace(b *Box) {
 	}
 }
 
+// markDeep marks box b and all that is below it for the next place: the
+// scroll space of the out-of-flow boxes there may be another.
+func (t *Tree) markDeep(b *Box) {
+	b.placeDeep = t.plc.gen + 1
+	t.markPlace(b)
+}
+
 // placeAll asks the next place to place every box.
 func (t *Tree) placeAll() { t.plc.all = true }
 

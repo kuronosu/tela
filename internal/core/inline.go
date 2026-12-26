@@ -607,29 +607,13 @@ func (b *Box) StaticPosition(c layout.Node, w float32) (x, y float32, right, ok 
 // escape c, its lines laid out already (measureInline).
 func (b *Box) ContainingBlock(c layout.Node, w float32) (gfx.Rect, bool) {
 	if cb, _ := c.(*Box); cb != nil && cb.parent == b {
-		return b.para.padding(b.para.atomCB(cb))
+		return b.para.padding(int(cb.anchorCB))
 	}
 	cb, p := b.anchoredIn(c, w)
 	if cb == nil {
 		return gfx.Rect{}, false
 	}
 	return p.padding(int(cb.anchorCB))
-}
-
-// atomCB returns the inline element that is the containing block of the
-// absolute boxes that escape atomic inline c of the paragraph: the innermost
-// one around it that is one (Box.inlCB), or -1.
-func (p *paragraph) atomCB(c *Box) int {
-	if int(c.kidIdx) >= len(p.atomBox) {
-		return -1
-	}
-	bi := p.atomBox[c.kidIdx]
-	for k := len(p.inlines) - 1; k >= 0; k-- {
-		if in := &p.inlines[k]; in.BoxStart <= bi && bi < in.BoxEnd && p.inl[k] != nil && p.inl[k].box.inlCB {
-			return k
-		}
-	}
-	return -1
 }
 
 // inlineContains reports whether the inline element of box bx is the
@@ -745,12 +729,8 @@ func (p *paragraph) noteLayers(blend bool) bool {
 
 // isGroup reports whether inline element k is painted as a group.
 func (p *paragraph) isGroup(k int) bool {
-	for i := range p.layers {
-		if l := &p.layers[i]; l.k == k {
-			return l.group
-		}
-	}
-	return false
+	i, ok := slices.BinarySearchFunc(p.layers, k, func(l inlineLayer, k int) int { return l.k - k })
+	return ok && p.layers[i].group
 }
 
 // lastIn returns the last inline element inside inline element k, k for none.
