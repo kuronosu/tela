@@ -483,9 +483,9 @@ func TestSubmitToNumberInput(t *testing.T) {
 func TestSubmitToPanics(t *testing.T) {
 	t.Parallel()
 	for want, build := range map[string]func() tela.Node{
-		"has only strings, numbers, pointers to numbers and bools": func() tela.Node { return Form(web.SubmitTo(web.UseMutation(formTags))) },
-		"SubmitTo on <div>: only Form":                             func() tela.Node { return Div(web.SubmitTo(web.UseMutation(formLeave))) },
-		"a zero MutationResult":                                    func() tela.Node { return Form(web.SubmitTo(web.MutationResult[web.None, web.None]{})) },
+		"has only strings, numbers, pointers to numbers, bools and files": func() tela.Node { return Form(web.SubmitTo(web.UseMutation(formTags))) },
+		"SubmitTo on <div>: only Form":                                    func() tela.Node { return Div(web.SubmitTo(web.UseMutation(formLeave))) },
+		"a zero MutationResult":                                           func() tela.Node { return Form(web.SubmitTo(web.MutationResult[web.None, web.None]{})) },
 	} {
 		func() {
 			defer func() {
