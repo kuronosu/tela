@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela/internal/video/codectest"
+	"github.com/kuronosu/tela/internal/video/head"
 	"github.com/kuronosu/tela/internal/video/media"
 	"github.com/kuronosu/tela/internal/video/sysdec/sysdectest"
 	_ "github.com/kuronosu/tela/video/codecs"
@@ -127,58 +128,125 @@ func TestOwnTakesOver(t *testing.T) {
 	}
 }
 
-// Frames between key frames may be of another size, which their packets say in a place
-// that is hard to find. They come in that of the key frame.
-//
-//	ffmpeg -f lavfi -i testsrc2=size=256x144:rate=10 -frames:v 6 -fflags +bitexact -flags +bitexact -pix_fmt yuv420p \
-//	  -c:v libsvtav1 -preset 8 -crf 55 -svtav1-params resize-mode=1:resize-denom=16:resize-kf-denom=8:pred-struct=1:lp=1 av1-resized.webm
-func TestResized(t *testing.T) {
-	need(t, media.AV1)
-	track, ps := sysdectest.Read(t, "testdata/av1-resized.webm")
-	var small []media.Frame
-	own, err := media.DecoderFor(track)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer own.Close()
-	for _, p := range ps {
-		frames, err := own.Decode(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		small = append(small, frames...)
-	}
-	frames, err := own.Flush()
-	if small = append(small, frames...); err != nil || len(small) != len(ps) {
-		t.Fatalf("%d frames, %v", len(small), err)
-	}
-	d, err := Video().New(track)
+// own is the frames of Tela's own decoder.
+func own(t *testing.T, track media.Track, ps []media.Packet) (out []media.Frame) {
+	t.Helper()
+	d, err := media.DecoderFor(track)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	n := 0
-	codectest.Decode(t, d, ps, func(f media.Frame) {
-		s := small[n]
-		if n++; f.Width != 256 || f.Height != 144 {
-			t.Fatalf("the frame %d is of %dx%d", n, f.Width, f.Height)
+	for _, p := range ps {
+		frames, err := d.Decode(p)
+		if err != nil {
+			t.Fatal(err)
 		}
-		k, off := f.Width/s.Width, 0
-		if n > 1 && k != 2 {
-			t.Fatalf("the frame %d of the file is of %dx%d", n, s.Width, s.Height)
-		}
-		for y := range s.Height {
-			for x := range s.Width {
-				a, b := int(f.Planes[0][y*k*f.Stride[0]+x*k]), int(s.Planes[0][y*s.Stride[0]+x])
-				off += max(a-b, b-a)
+		out = append(out, frames...)
+	}
+	frames, err := d.Flush()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(out, frames...)
+}
+
+// The frames of AV1 between key frames may be of another size, which their packets say in a
+// place that is hard to find. They come in that of the stream, also where the key frame is
+// smaller.
+//
+//	ffmpeg -f lavfi -i testsrc2=size=256x144:rate=10 -frames:v 6 -fflags +bitexact -flags +bitexact -pix_fmt yuv420p \
+//	  -c:v libsvtav1 -preset 8 -crf 55 -svtav1-params resize-mode=1:resize-denom=16:resize-kf-denom=8:pred-struct=1:lp=1 av1-resized.webm
+//
+// and av1-grown.webm with the two sizes the other way round.
+func TestResized(t *testing.T) {
+	need(t, media.AV1)
+	for _, c := range []struct {
+		file        string
+		first, next int // how many times smaller the first frame and the others are
+	}{{"av1-resized.webm", 1, 2}, {"av1-grown.webm", 2, 1}} {
+		t.Run(c.file, func(t *testing.T) {
+			track, ps := sysdectest.Read(t, "testdata/"+c.file)
+			as := own(t, track, ps)
+			if len(as) != len(ps) {
+				t.Fatalf("%d frames", len(as))
 			}
-		}
-		if mean := float64(off) / float64(s.Width*s.Height); mean > 8 {
-			t.Errorf("the frame %d is off by %.1f", n, mean)
-		}
-	})
-	if n != len(ps) {
-		t.Errorf("%d frames, want %d", n, len(ps))
+			d, err := Video().New(track)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer d.Close()
+			n := 0
+			codectest.Decode(t, d, ps, func(f media.Frame) {
+				s, k, off := as[n], c.next, 0
+				if n == 0 {
+					k = c.first
+				}
+				if n++; f.Width != 256 || f.Height != 144 || s.Width*k != 256 || s.Height*k != 144 {
+					t.Fatalf("the frame %d is of %dx%d, and in the file of %dx%d", n, f.Width, f.Height, s.Width, s.Height)
+				}
+				for y := range s.Height {
+					for x := range s.Width {
+						a, b := int(f.Planes[0][y*k*f.Stride[0]+x*k]), int(s.Planes[0][y*s.Stride[0]+x])
+						off += max(a-b, b-a)
+					}
+				}
+				if mean := float64(off) / float64(s.Width*s.Height); mean > 8 || k == 1 && off > 0 {
+					t.Errorf("the frame %d is off by %.1f", n, mean)
+				}
+			})
+			if n != len(ps) {
+				t.Errorf("%d frames, want %d", n, len(ps))
+			}
+		})
+	}
+}
+
+// Those of VP9 come as they are, and a stream of it may start at a frame that is not a
+// key frame but refers to no other. Of a packet that shows several, the last one counts.
+//
+// vp9-resized.ivf is testsrc2 in 96x54, 64x36, 128x72, 112x64 and 96x54, by libvpx with
+// vpx_codec_enc_config_set between the frames. vp9-intra.ivf is 8 frames of testsrc2 whose
+// key frame was made an intra-only one, in a superframe with one that shows it, after the
+// next two frames, which lack it.
+func TestVP9Frames(t *testing.T) {
+	need(t, media.VP9)
+	for _, c := range []struct {
+		file                 string
+		layers               bool
+		lacks, frames, sizes int
+	}{{"vp9-resized.ivf", false, 0, 18, 5}, {"vp9-resized.ivf", true, 0, 17, 5}, {"vp9-intra.ivf", false, 2, 8, 1}} {
+		t.Run(fmt.Sprint(c.file, c.layers), func(t *testing.T) {
+			track, ps := sysdectest.Read(t, "testdata/"+c.file)
+			if c.layers { // the last frame of a size and the first of the next one
+				ps[6].Data = head.Join(ps[5].Data, ps[6].Data)
+				ps = slices.Delete(ps, 5, 6)
+			}
+			var want, got []string
+			var sizes []string
+			for _, f := range own(t, track, ps[c.lacks:]) {
+				want = append(want, fmt.Sprint(f.PTS, codectest.Hash(f)))
+				sizes = append(sizes, fmt.Sprint(f.Width, f.Height))
+			}
+			if len(want) != c.frames || len(slices.Compact(sizes)) != c.sizes {
+				t.Fatalf("%d frames, of %v", len(want), sizes)
+			}
+			d, err := Video().New(track)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer d.Close()
+			for range 2 { // and after a seek to the start
+				got = nil
+				codectest.Decode(t, d, ps, func(f media.Frame) { got = append(got, fmt.Sprint(f.PTS, codectest.Hash(f))) })
+				if !slices.Equal(got, want) {
+					t.Errorf("the frames are\n%v, want\n%v", got, want)
+				}
+				if _, err := d.Decode(ps[len(ps)/2]); err != nil {
+					t.Error(err)
+				}
+				d.Reset()
+			}
+		})
 	}
 }
 

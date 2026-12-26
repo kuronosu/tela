@@ -2,8 +2,11 @@ package head
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/video/codectest"
@@ -202,5 +205,59 @@ func TestJoin(t *testing.T) {
 	}
 	if got := Join(three, three, three); got != nil {
 		t.Errorf("nine frames: %d bytes", len(got))
+	}
+}
+
+// The size of a frame that refers to others is that of one of them, and of one that is
+// shown again, its own.
+func TestVP9Sizes(t *testing.T) {
+	frame := func(parts ...string) (out []byte) {
+		b := strings.ReplaceAll(strings.Join(parts, ""), " ", "")
+		b += strings.Repeat("0", 7-(len(b)+7)%8)
+		for ; b != ""; b = b[8:] {
+			v, err := strconv.ParseUint(b[:8], 2, 8)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, byte(v))
+		}
+		return out
+	}
+	of := func(w, h int) string { return fmt.Sprintf("%016b%016b", w-1, h-1) }
+	const start, sync = "10 00 0 ", "01001001 10000011 01000010"
+	key := frame(start, "0 1 0", sync, "001 0", of(320, 180))
+	hidden := frame(start, "1 0 0", "1 00", sync, "00000100", of(640, 360)) // intra-only, to the slot 2
+	inter := func(refresh, found, size string) []byte {                     // of the slots 1, 2 and 3
+		return frame(start, "1 1 0", "00", refresh, "001 0 010 1 011 0", found, size)
+	}
+	var s VP9Sizes
+	for i, c := range []struct {
+		data []byte
+		w, h int
+	}{
+		{inter("00000001", "1", ""), 0, 0}, // refers to nothing
+		{key, 320, 180},
+		{inter("00000001", "1", ""), 320, 180},
+		{hidden, 0, 0},
+		{inter("00000000", "1", ""), 320, 180},
+		{inter("00001000", "01", ""), 640, 360},
+		{inter("00000010", "000", of(100, 50)), 100, 50},
+		{inter("00000000", "1", ""), 100, 50},
+		{inter("00000000", "001", ""), 640, 360},
+		{frame("10 00 1 010"), 640, 360}, // shown again
+		{Join(hidden, frame("10 00 1 000")), 320, 180},
+		{key[:8], 0, 0},
+	} {
+		if w, h := s.Next(c.data); w != c.w || h != c.h {
+			t.Errorf("the packet %d is of %dx%d, want %dx%d", i, w, h, c.w, c.h)
+		}
+	}
+	for i, c := range []struct {
+		data []byte
+		want bool
+	}{{key, false}, {hidden, true}, {Join(hidden, key), true}, {inter("00000000", "1", ""), false}, {hidden[:3], false}, {nil, false}} {
+		if got := Starts(media.VP9, c.data); got != c.want {
+			t.Errorf("Starts of the packet %d is %v", i, got)
+		}
 	}
 }

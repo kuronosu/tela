@@ -16,7 +16,7 @@ import (
 
 // Video returns the decoders of video.
 func Video() media.Platform {
-	return sysdec.Driver{Open: openVideo, AnyPixels: true, Sorted: true}.Platform()
+	return sysdec.Driver{Open: openVideo, AnyPixels: true, Sorted: true, AnyStart: true}.Platform()
 }
 
 // maxThreads is how many pictures it decodes at once. Two more give a tenth more pictures
@@ -51,13 +51,16 @@ type video struct {
 	// H.264 lack what they need.
 	from int64
 	sent []sent
+	// sizes are those of VP9, which come as they are.
+	sizes head.VP9Sizes
 }
 
 // gap goes between the last picture before a seek and the key frame after it, in units of
 // 100 ns: pictures that go before that one may come after it.
 const gap = 10e7
 
-// sent is a packet whose picture did not come. id is its time for sysdec.
+// sent is a packet whose picture did not come. id is its time for sysdec. The size is of
+// no use to VP8 and AV1.
 type sent struct {
 	at, id        int64
 	width, height int
@@ -88,9 +91,12 @@ func (v *video) start() error {
 	}
 	// On more threads the encoder, which only copies, would keep pictures too.
 	out := []string{"-c", "rawvideo", "-threads", "1", "-enc_time_base", "1:10000000"}
-	if v.units() {
-		// The packets say the size of each picture. In VP9 and AV1 that takes more than
-		// their headers, between key frames: those pictures come in the size of the first.
+	switch v.stream.Codec {
+	case media.AV1:
+		// The size of a picture between key frames takes more than its header. It comes in
+		// the largest one of the stream, and not in that of the first picture.
+		out = append(out, "-s", fmt.Sprintf("%dx%d", v.stream.Width, v.stream.Height))
+	default:
 		out = append(out, "-noautoscale")
 	}
 	if v.program.major >= 60 {
@@ -114,7 +120,11 @@ func (v *video) Decode(at int64, data []byte) ([]sysdec.Picture, error) {
 		// It would take the pictures for those that go on after the ones before.
 		v.stop()
 	}
+	if v.fresh && v.stream.Codec == media.VP9 && !head.IsKey(media.VP9, data) {
+		v.stop() // it has the frames that this one lacks, of another place
+	}
 	if v.p == nil {
+		v.sizes = head.VP9Sizes{}
 		if err := v.start(); err != nil {
 			return nil, err
 		}
@@ -137,6 +147,8 @@ func (v *video) Decode(at int64, data []byte) ([]sysdec.Picture, error) {
 	}
 	if v.units() {
 		v.params = v.params.Update(v.stream.Codec, data)
+	} else if v.stream.Codec == media.VP9 {
+		v.params.Width, v.params.Height = v.sizes.Next(data)
 	}
 	v.most = max(v.most, at)
 	if v.units() || head.Shown(v.stream.Codec, data) {
@@ -156,29 +168,46 @@ func (v *video) Decode(at int64, data []byte) ([]sysdec.Picture, error) {
 	return v.pictures(out, err)
 }
 
+// of is the packet of an output, -1 for none. One of VP9 may show several frames, the
+// layers of a picture: the program gives them all, each a unit of time after the one
+// before.
+func (v *video) of(o output) int {
+	for i, s := range slices.Backward(v.sent) {
+		if late := o.at - s.at; late == 0 || v.stream.Codec == media.VP9 && late > 0 && late < 8 {
+			return i
+		}
+	}
+	return -1
+}
+
 // pictures makes pictures of what came, or of what came before a failure.
 func (v *video) pictures(out []output, err error) (all []sysdec.Picture, _ error) {
 	for _, o := range out {
-		i := slices.IndexFunc(v.sent, func(s sent) bool { return s.at == o.at })
+		i := v.of(o)
 		if i < 0 || v.stream.Codec == media.H264 && o.at < v.from {
 			v.pool.Put(o.data)
 			continue
 		}
 		s := v.sent[i]
-		// Those before it do not come any more.
-		v.sent = slices.DeleteFunc(v.sent, func(s sent) bool { return s.at <= o.at })
 		p := sysdec.Picture{At: s.id, Frame: media.Frame{Width: s.width, Height: s.height, Chroma: media.Chroma420, BitDepth: 8}}
 		if !v.units() {
-			p.Width, p.Height, p.BitDepth = o.width, o.height, v.stream.BitDepth
-			p.Chroma = chromas[v.stream.Chroma]
+			if v.stream.Codec != media.VP9 {
+				p.Width, p.Height = o.width, o.height
+			}
+			p.BitDepth, p.Chroma = v.stream.BitDepth, chromas[v.stream.Chroma]
 		}
 		if !split(&p.Frame, o.data, v.units()) {
 			v.pool.Put(o.data)
+			if v.stream.Codec == media.VP9 {
+				continue // one of the smaller layers of the packet, which are not shown
+			}
 			if err == nil {
 				err = fmt.Errorf("a picture of %d bytes, which is not of %dx%d", len(o.data), p.Width, p.Height)
 			}
 			break
 		}
+		// Those before it do not come any more.
+		v.sent = slices.DeleteFunc(v.sent, func(s sent) bool { return s.at <= o.at })
 		p.Release = func() { v.pool.Put(o.data) }
 		all = append(all, p)
 	}
