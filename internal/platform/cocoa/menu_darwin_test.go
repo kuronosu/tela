@@ -497,7 +497,8 @@ func TestAppMenuKeys(t *testing.T) {
 }
 
 // TestPopupMenu chooses an item of a popup menu while its tracking loop
-// runs, then dismisses a second one.
+// runs, then dismisses a second one. It waits for that loop, as cancelPopup
+// does.
 func TestPopupMenu(t *testing.T) {
 	b := newBackend(t)
 	items := []platform.MenuItem{
@@ -525,7 +526,7 @@ func TestPopupMenu(t *testing.T) {
 		if _, ok := e.(platform.WakeEvent); !ok {
 			return false
 		}
-		if r := b.menus.popup; r != nil && r.menu != 0 && len(tracked) == round {
+		if r := b.menus.popup; r != nil && r.menu != 0 && tracking() && len(tracked) == round {
 			n := darwin.SendInt(r.menu, mtsel.numberOfItems)
 			tracked = append(tracked, fmt.Sprintf("round %d: tracking a menu of %d items", round, n))
 			if round == 0 {
@@ -539,6 +540,30 @@ func TestPopupMenu(t *testing.T) {
 	t.Logf("%s; answers %q", strings.Join(tracked, "; "), answers)
 	if fmt.Sprint(answers) != "[2 <nil> 0 <nil>]" {
 		t.Errorf("answers %q, want [2 <nil> 0 <nil>]", answers)
+	}
+}
+
+// TestQuitWithPopup quits while AppKit opens a popup menu, and while it is
+// open: Run returns.
+func TestQuitWithPopup(t *testing.T) {
+	for _, open := range []bool{false, true} {
+		b := newBackend(t)
+		quit := false
+		desktopRun(t, b, 30*time.Second, func(w *Window) {
+			if err := w.PopupMenu(platform.Point{X: 20, Y: 30}, []platform.MenuItem{{ID: 1, Label: "Open"}}, func(platform.MenuItemID, error) {}); err != nil {
+				t.Errorf("PopupMenu: %v", err)
+			}
+		}, func(w *Window, e platform.Event) bool {
+			if r := b.menus.popup; quit || r == nil || r.menu == 0 || open && !tracking() {
+				return false
+			}
+			t.Logf("quits while its loop runs: %v", tracking())
+			quit = true
+			return true
+		})
+		if !quit {
+			t.Error("the menu never opened")
+		}
 	}
 }
 

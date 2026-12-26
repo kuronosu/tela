@@ -172,6 +172,8 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 
 ### Fixed
 
+- A child in flow with positioned descendants is painted when its parent has more than 64 children: it was missing if no other child of its 64 was in flow.
+- macOS: an app that quits while a native context menu is still opening ends; the menu stayed open and held it.
 - `router`: a path that starts with several slashes (`//example.com/x`) is never read as another host, and a backslash in one is written `%5C`, which `UseParams` gives decoded.
 - `kit.Markdown` takes a time and makes a number of elements in proportion to the length of the document, whatever is in it: 3 KB of a wide table with short rows made 300,000 cells, 80 KB of `[a](b` or of `> ` took seconds and 20 KB of lists in lists 11 GB, and deep emphasis could end the program. Lists more than 25 deep, quotes more than 50 and tables of more than 1000 columns are shown as text, emphasis within a hundred others is plain, references add at most the length of the document (100 KB for a short one), and a link's destination has 32 parentheses within each other at most and, between `<` and `>`, no other `<`.
 - `underline-offset-*` moves the underline: it had no effect except in HTML pages.
