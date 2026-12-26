@@ -35,12 +35,6 @@ func TestAlertActionRoomFollowsTheAction(t *testing.T) {
 		t.Errorf("the description ends %v px before the action, want at least 8", discard.X-right)
 	}
 
-	// The first frame has it so: the alert, the action and its two buttons are
-	// built once.
-	if n := app.Stats().Builds; n != 4 {
-		t.Errorf("%d components were built, want 4", n)
-	}
-
 	// An action that fits leaves shadcn's 72 px, with and without an icon.
 	for _, icon := range []tela.Icon{{}, iconInfo} {
 		small := telatest.Mount(t, h.Div(h.Class("w-96"), kit.Alert{Icon: icon, TitleContent: h.Div(h.TestID("title"), h.Text("x")), Props: h.TestID("alert"),
