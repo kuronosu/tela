@@ -432,3 +432,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [438](438-files-in-page-forms.md) | 2026-12-25 | Files in the forms of `web.SubmitTo`: `web.File` and `kit.FileInput`; icons in the list of a select where the browser can; offline keeps the public pages of a server | amends 364, 365, 425 |
 | [440](440-what-printing-still-did-differently.md) | 2026-12-26 | Printing: absolute boxes never move a page's end, items paint past their strips, and images of pages round rectangles to whole pixels | amends 330, 334, 403 |
 | [441](441-dpop-in-oauth.md) | 2026-12-26 | `oauth.Config.DPoP` binds the tokens to a key kept with them (RFC 9449); a Bearer answer is accepted | amends 298, 401 |
+| [447](447-what-was-left-of-the-gpu-renderer.md) | 2026-12-26 | Explicit synchronization of dmabufs on Wayland (`wp_linux_drm_syncobj_v1`), atlas pictures gathered on WebGPU, and what the GPU renderer leaves | proposed; amends 283, 354 |
