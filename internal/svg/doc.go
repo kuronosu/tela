@@ -26,14 +26,16 @@
 // gradientTransform, href inheritance, pad/reflect/repeat, fx/fy/fr);
 // clipPath and mask (mask-type, a mask's own mask, color-interpolation
 // linearRGB in masks and gradients); the masks and the root's background of
-// CSS, in layers of gradients, images and mask elements (csslayers.go); text, tspan, tref
-// and textPath with every text property resvg supports (text.go);
+// CSS, in layers of gradients, images and mask elements (csslayers.go);
+// text, tspan, tref and textPath with every text property resvg supports
+// (text.go);
 // opacity, fill-opacity, stroke-opacity; fill, stroke and every stroke
 // property (pathLength scales dashes); transform, also on the root and in
 // CSS (3D functions too, flattened), after translate, rotate and scale,
 // about transform-origin (transform.go); mix-blend-mode and isolation; calc(), min(), max()
 // and clamp() in lengths, angles and numbers (calc.go);
-// the geometry properties of CSS (cssgeom.go); display and visibility; presentation attributes, the style
+// the geometry properties of CSS (cssgeom.go); display and visibility;
+// presentation attributes, the style
 // attribute and style sheets in style elements (type, class, id,
 // attribute and universal selectors, :first-child, compounds,
 // combinators, selector lists and specificity; css.go); inheritance;

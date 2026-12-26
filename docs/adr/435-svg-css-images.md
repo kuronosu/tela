@@ -17,8 +17,8 @@
   as the classes do. Chromium applies an operator only inside the clip of its
   layer.
 - **The limit of 2^19 characters of text stays:** an SVG may come from anywhere,
-  and it is a book. A declaration has at most 64 layers and 32 KB of text besides
-  its URLs.
+  and that is already the text of a book. A declaration has at most 64 layers and
+  32 KB of text besides its URLs.
 
 ## Why
 

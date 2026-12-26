@@ -1,15 +1,12 @@
 package svg
 
-import (
-	"strings"
-)
+import "strings"
 
 // What only CSS sets (a style sheet or a style attribute), besides
 // transforms: the geometry properties, which beat the attributes of the same
 // names (SVG 2, section 7), and the layers of masks and backgrounds
-// (csslayers.go). The geometry as
-// Chromium 154 does with an image: on a nested svg and on the root the
-// geometry properties change nothing, on a use only x and y do.
+// (csslayers.go). The former as Chromium 154 does with an image: on a nested
+// svg and on the root they change nothing, on a use only x and y do.
 
 // geomProp is a geometry property.
 type geomProp uint8
