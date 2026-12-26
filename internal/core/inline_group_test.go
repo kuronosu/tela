@@ -200,3 +200,23 @@ func TestInlineContainingBlockChanges(t *testing.T) {
 		})
 	}
 }
+
+// TestInlineContainingBlockClip makes a span the containing block of an
+// absolute box, which the clip of the paragraph cuts then: the list of the
+// scroll container that paints the box is recorded again.
+func TestInlineContainingBlockClip(t *testing.T) {
+	var set Setter[int]
+	root := Component(func() Node {
+		n, s := UseState(0)
+		set = s
+		return div(p(div(Class("relative overflow-auto"),
+			p(Class("overflow-clip"), span(Class([]string{"", "", "relative"}[n]),
+				p(Class("absolute"), Text("abc")), Text("one"))))),
+			span(Class([]string{"", "relative left-[10%]", "relative left-[10%]"}[n]), span(div(Class([]string{"", "mt-[5%]", "mt-[5%]"}[n])))))
+	})
+	x := newDamageHarness(t, root, 300, 200, 1, Config{}, 1)
+	for _, n := range []int{1, 2} {
+		set.Set(n)
+		x.frame("position")
+	}
+}
