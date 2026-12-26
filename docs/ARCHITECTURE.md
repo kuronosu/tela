@@ -68,7 +68,7 @@ func main() {
 | `github.com/go-text/typesetting` | Shaping (HarfBuzz port), bidi, segmentation, font discovery |
 | `golang.org/x/text` | `i18n`: language tags and matching (ADR-087; numbers and plurals are of `i18n` itself, from CLDR data, ADR-429); the test that checks XIM's character sets (ADR-231) |
 | `github.com/ebitengine/purego` | macOS backend; the GPU backend, only with the build tag `telagpu`, since it makes a Linux binary dynamically linked (on Windows it only wraps `syscall`; ADR-281) |
-| `github.com/godbus/dbus/v5` | Linux D-Bus: desktop services (portal, notifications, tray; ADR-178) and accessibility (AT-SPI) |
+| `github.com/godbus/dbus/v5` | Linux D-Bus: desktop services (portals, notifications, tray; ADR-178) and accessibility (AT-SPI) |
 | `github.com/yuin/goldmark` | `kit.Markdown` (ADR-298) |
 | `github.com/pion/opus` | Opus in `audio` (ADR-338) |
 | `github.com/gen2brain/vpx`, `github.com/gen2brain/gav1d` | VP8, VP9 and AV1 in `video` (ADR-341) |

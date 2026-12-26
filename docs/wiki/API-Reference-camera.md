@@ -47,9 +47,9 @@ The camera is on, with its light, and the user is asked for the permission, from
 
 ### Where it works
 
-On Linux, with the cameras that the kernel has as /dev/video\*, which are those of USB and of most laptops, on Windows, on macOS, where it was never tried on a real Mac, and in a browser, on a secure page (https, or localhost).
+On Linux, with the cameras that the kernel has as /dev/video\*, which are those of USB and of most laptops, and those that PipeWire has from libcamera, on Windows, on macOS, where it was never tried on a real Mac, and in a browser, on a secure page (https, or localhost).
 
-Linux asks the user for nothing. Windows has privacy settings that may refuse the camera: Err is [`ErrPermission`](#variables) and says where they are. macOS asks, with the text of Services.Camera in the [`tela.App`](API-Reference-tela#type-app), or in the name of the terminal that started the program. Without a text Err is [`ErrPermission`](#variables) and says what to do. Tela does not know which side a camera looks at on Linux and Windows, so [`Facing`](#func-facing) takes any there.
+Linux asks the user for nothing, but in a Flatpak, where its portal does. Windows has privacy settings that may refuse the camera: Err is [`ErrPermission`](#variables) and says where they are. macOS asks, with the text of Services.Camera in the [`tela.App`](API-Reference-tela#type-app), or in the name of the terminal that started the program. Without a text Err is [`ErrPermission`](#variables) and says what to do. Tela does not know which side a camera looks at on Windows, and on Linux only of those of libcamera, so [`Facing`](#func-facing) takes any if none is known to look there.
 
 The pictures go through the path of a video's frames (Texture.SubmitYUV). On the desktop another thread converts them, beside the app: 1280x720 as most cameras give it at 30 a second, MJPEG, takes about 10 ms each on Linux, and 5 on Windows. In a browser each is copied on the page's one thread, between the app's frames: the newest is taken when the last one is done, the others are dropped and none waits. At 1280x720 each takes about 8 ms of that thread when WebGPU draws the app, and about 26 ms when the CPU does, which at 30 a second leaves little for the rest: ask for less there with [`Size`](#func-size), as 640x480, which takes 12 ms, or with [`FrameRate`](#func-framerate).
 
@@ -61,7 +61,8 @@ telatest mounts the app with fake cameras: App.Camera gives them a picture, refu
 
 ```go
 const (
-    // AnySide is a camera whose side is not known, as none is on Linux and Windows.
+    // AnySide is a camera whose side is not known, as none is on Windows, nor on Linux
+    // but for those of libcamera.
     AnySide = device.AnySide
     // Front looks at the user.
     Front = device.Front
@@ -77,7 +78,8 @@ The sides of a [`Device`](#type-device), and what [`Facing`](#func-facing) takes
 ```go
 var (
     // ErrPermission: the user, the system's privacy settings, the page's
-    // Permissions-Policy or, on Linux, the owner of /dev/video* do not let the app
+    // Permissions-Policy or, on Linux, the owner of /dev/video* or the camera portal
+    // of a Flatpak do not let the app
     // use the camera. The user allows it there: opening it again asks nothing in
     // most browsers.
     ErrPermission = device.ErrPermission
@@ -195,7 +197,7 @@ It shows its background while there is no picture. Call it in the build of a com
 type Device = device.Info
 ```
 
-Device is a camera: the ID is what [`DeviceID`](#func-deviceid) takes, to keep in the settings; Name is for people, and Side where it looks. The ID is the same after a restart, and on Linux on another port too, unless two equal cameras without a serial number are connected. A browser says neither the ID nor the name before the user gave the permission once, and it is one entry with empty fields that tells that there is a camera.
+Device is a camera: the ID is what [`DeviceID`](#func-deviceid) takes, to keep in the settings; Name is for people, and Side where it looks. The ID is the same after a restart, and on Linux on another port too, unless two equal cameras without a serial number are connected. A browser, or a Flatpak, says neither the ID nor the name before the user gave the permission once, and it is one entry with empty fields that tells that there is a camera.
 
 `Device` is an alias of `device.Info`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 

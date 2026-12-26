@@ -11,7 +11,8 @@ import (
 // with errors.Is, to say what the user can do.
 var (
 	// ErrPermission: the user, the system's privacy settings, the page's
-	// Permissions-Policy or, on Linux, the owner of /dev/video* do not let the app
+	// Permissions-Policy or, on Linux, the owner of /dev/video* or the camera portal
+	// of a Flatpak do not let the app
 	// use the camera. The user allows it there: opening it again asks nothing in
 	// most browsers.
 	ErrPermission = device.ErrPermission

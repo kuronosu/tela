@@ -1,6 +1,7 @@
 // Package convert makes a media.Frame of a picture as the system of a computer
 // gives it: NV12, YUYV, UYVY or I420, or a JPEG file, in memory of the system's
-// that it wants back at once. The drivers of cameras share it (ADR-409).
+// that it wants back at once, and an image of one in RGB. The drivers of cameras
+// share it (ADR-409).
 //
 // This runs for every frame, so what is only moved is moved 8 bytes at a time and
 // into memory that is used again: a [Pool]'s.
@@ -10,8 +11,10 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"image"
 	"sync"
 
+	"github.com/kuronosu/tela/internal/orient"
 	"github.com/kuronosu/tela/internal/video/media"
 	"github.com/kuronosu/tela/internal/video/planes"
 )
@@ -25,6 +28,8 @@ const (
 	NV12                // Y, and Cb and Cr in pairs, 4:2:0
 	YUYV                // Y Cb Y Cr, 4:2:2; YUY2 in Windows, yuvs in macOS
 	UYVY                // Cb Y Cr Y, 4:2:2; 2vuy in macOS
+	RGBx                // R G B and a byte of nothing: of Pool.RGBA, not of Frame
+	BGRx                // B G R and a byte of nothing, as RGBx
 	MJPEG               // a JPEG file for each picture
 )
 
@@ -38,6 +43,10 @@ func (f Format) String() string {
 		return "YUYV"
 	case UYVY:
 		return "UYVY"
+	case RGBx:
+		return "RGBx"
+	case BGRx:
+		return "BGRx"
 	case MJPEG:
 		return "MJPEG"
 	}
@@ -49,14 +58,17 @@ type Picture struct {
 	Format        Format
 	Width, Height int
 	// Planes are those of the format, and Stride the bytes from a row of each to
-	// the next. MJPEG has the file in the first, and no stride. YUYV and UYVY may
-	// have a negative one: then the first row in memory is the last of the picture.
+	// the next. MJPEG has the file in the first, and no stride. The formats of one
+	// plane may have a negative one: then the first row in memory is the last of the
+	// picture.
 	Planes [3][]byte
 	Stride [3]int
 	// Matrix and FullRange are those of the samples. MJPEG has always JPEG's:
 	// BT.601 in its full range.
 	Matrix    media.Matrix
 	FullRange bool
+	// Turn makes the picture upright, if the sensor is not in its place.
+	Turn orient.Turn
 }
 
 // SetPlanes finds the planes in mem, where they follow each other without a gap
@@ -65,6 +77,8 @@ func (p *Picture) SetPlanes(mem []byte, stride int) {
 	p.Planes, p.Stride = [3][]byte{mem}, [3]int{stride}
 	if stride == 0 && (p.Format == YUYV || p.Format == UYVY) {
 		p.Stride[0] = 2 * ((p.Width + 1) &^ 1)
+	} else if stride == 0 && (p.Format == RGBx || p.Format == BGRx) {
+		p.Stride[0] = 4 * p.Width
 	} else if stride == 0 {
 		p.Stride[0] = p.Width
 	}
@@ -93,8 +107,9 @@ const spare = 4
 // Pool is the memory of the frames of a stream. Its zero value is ready, and it is
 // safe from any goroutine.
 type Pool struct {
-	mu   sync.Mutex
-	free []*buffer
+	mu     sync.Mutex
+	free   []*buffer
+	turned planes.Pool
 }
 
 // buffer is the memory of a frame. Its release is made once, so that a frame
@@ -129,6 +144,14 @@ func (p *Pool) get(n int) *buffer {
 // Frame returns p in memory of its own, which its Release gives back to the pool:
 // nothing of p is read after it. A picture that is cut is an error.
 func (pool *Pool) Frame(p *Picture) (media.Frame, error) {
+	m, err := pool.frame(p)
+	if err == nil {
+		planes.Turn(&m, p.Turn, &pool.turned)
+	}
+	return m, err
+}
+
+func (pool *Pool) frame(p *Picture) (media.Frame, error) {
 	if p.Format == MJPEG {
 		return decode(p)
 	}
@@ -182,6 +205,60 @@ func (pool *Pool) Frame(p *Picture) (media.Frame, error) {
 	m.Planes, m.Stride = [3][]byte{y, u, v}, [3]int{w, cw, cw}
 	m.Release = b.release
 	return m, nil
+}
+
+// RGBA returns p, which is RGBx or BGRx, as opaque pixels in memory of its own, which
+// release gives back to the pool: nothing of p is read after it. A picture that is cut
+// is an error.
+func (pool *Pool) RGBA(p *Picture) (img *image.RGBA, release func(), err error) {
+	w, h, stride, top := p.Width, p.Height, p.Stride[0], 0
+	if w <= 0 || h <= 0 || p.Format != RGBx && p.Format != BGRx {
+		return nil, nil, fmt.Errorf("a picture of %dx%d of the format %v", w, h, p.Format)
+	}
+	if stride < 0 {
+		stride = -stride
+		top = stride * (h - 1)
+	}
+	src := p.Planes[0]
+	if stride < 4*w || len(src) < stride*(h-1)+4*w {
+		return nil, nil, errShort
+	}
+	b := pool.get(4 * w * h)
+	for r := range h {
+		opaque(b.mem[4*w*r:][:4*w], src[top+r*p.Stride[0]:][:4*w], p.Format == BGRx)
+	}
+	if p.Turn != (orient.Turn{}) {
+		upright := pool.get(4 * w * h)
+		tw, th := p.Turn.Size(w, h)
+		p.Turn.Copy(upright.mem, 4*tw, b.mem, 4*w, w, h, 4)
+		b.release()
+		b, w, h = upright, tw, th
+	}
+	return &image.RGBA{Pix: b.mem, Stride: 4 * w, Rect: image.Rect(0, 0, w, h)}, b.release, nil
+}
+
+// opaque copies a row of pixels, and changes its blue for its red if swap is set.
+func opaque(dst, src []byte, swap bool) {
+	const (
+		alpha = 0xff000000ff000000
+		green = 0x0000ff000000ff00
+		low   = 0x000000ff000000ff
+	)
+	n := len(src) / 8
+	for i := range n {
+		a := binary.LittleEndian.Uint64(src[8*i : 8*i+8])
+		if swap {
+			a = a&green | a>>16&low | a&low<<16
+		}
+		binary.LittleEndian.PutUint64(dst[8*i:8*i+8], a|alpha)
+	}
+	if s := src[8*n:]; len(s) == 4 { // an odd width
+		d := dst[8*n:][:4]
+		d[0], d[1], d[2], d[3] = s[0], s[1], s[2], 0xff
+		if swap {
+			d[0], d[2] = d[2], d[0]
+		}
+	}
 }
 
 // rows copies h rows of w bytes, which are together in dst.

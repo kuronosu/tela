@@ -20,7 +20,7 @@ type fakeSystem struct {
 	cams    map[string]*fakeCam
 	changed func()
 	watches int
-	box     string
+	inSnap  bool
 }
 
 func newFake(cams map[string]*fakeCam) *fakeSystem {
@@ -53,7 +53,7 @@ func (s *fakeSystem) identity(node string) (id, index string) {
 	return "", ""
 }
 
-func (s *fakeSystem) sandbox() string { return s.box }
+func (s *fakeSystem) snap() bool { return s.inSnap }
 
 func (s *fakeSystem) watch(changed func()) func() {
 	s.mu.Lock()

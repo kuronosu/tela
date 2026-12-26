@@ -604,3 +604,33 @@ Module dependencies (ARCHITECTURE §2), not vendored. The modules with a section
 - **License:** zlib, Copyright (C) 1997-2026 Sam Lantinga
 - **Used in:** `internal/gamepad/hid/` (`sony.go`, `nintendo.go`)
 - **Notes:** The reports of the DualShock 4, the DualSense and the Switch Pro Controller, the commands that ready the last one, its calibration and the steps of its rumble (ADR-427). Both files keep the notice. Diverges from SDL: no lights, sensors, touchpads, Joy-Cons nor other makes; a stick goes by its calibration as it is, without extents that grow; a Switch Pro always sends its full report. The driver (`hid.go`) and the calls to Windows (`system_windows.go`) are Tela's.
+
+## PipeWire (ported code)
+
+- **Source:** https://gitlab.freedesktop.org/pipewire/pipewire (tag 1.6.2: `spa/include/spa/pod`, `spa/include/spa/param`, `src/modules/module-protocol-native`, `src/modules/module-client-node/remote-node.c`, `src/pipewire/stream.c`, `src/pipewire/private.h`)
+- **License:** MIT, Copyright © 2018 Wim Taymans
+- **Used in:** `internal/camera/device/pipewire/` (`pod.go`, `conn.go`, `registry.go`, `format.go`, `memory.go`, `stream.go`)
+- **Notes:** The client for the cameras of Linux (ADR-428): the message header and the opcodes, the encoding of SPA POD, the numbers of types, parameters and formats, the layout of a node's activation and of its buffers, and the steps by which a node of a client takes its turns, written again in Go for what a camera needs. The bytes of the PODs in `pod_test.go` were written by a C program with the installed headers. PipeWire itself is not linked, loaded or included.
+
+  ```
+  Copyright © 2018 Wim Taymans
+
+  Permission is hereby granted, free of charge, to any person obtaining a
+  copy of this software and associated documentation files (the "Software"),
+  to deal in the Software without restriction, including without limitation
+  the rights to use, copy, modify, merge, publish, distribute, sublicense,
+  and/or sell copies of the Software, and to permit persons to whom the
+  Software is furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice (including the next
+  paragraph) shall be included in all copies or substantial portions of the
+  Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+  THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+  DEALINGS IN THE SOFTWARE.
+  ```

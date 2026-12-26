@@ -13,7 +13,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Notifications (ADR-400):** on Linux and in the browser a click after the process ended, or the page closed, is lost, and `Notification.Open` with it. Linux needs the notification portal and D-Bus activation (`DBusActivatable` and a service file in every package), and then the desktop does not tell that a notification closed; the browser, a service worker. On Windows a click while the app starts, before `Run`, only raises the window.
 - **File watcher on Windows:** on FAT, which keeps no change time, the poller and `tela mcp` miss a write that keeps the size and puts back the modification time.
 - **Browser services (ADR-370, ADR-375):** Linux has no `Share`. macOS answers a silent share service only at the next `Share`.
-- **Camera (ADR-409, ADR-411, ADR-413):** Linux has only V4L2: no laptop cameras that need libcamera, and no portal, so a Flatpak needs `--device=all`. Windows refuses one that gives only H.264 or RGB. Neither knows which side a camera looks at. A camera that is unplugged and comes back waits for `Open`.
+- **Camera (ADR-409, ADR-411, ADR-413):** Windows refuses one that gives only H.264 or RGB. It does not know which side a camera looks at, nor does V4L2. A camera that is unplugged and comes back waits for `Open`.
 - **Cursors:** on X11 they are those of the core cursor font, not of the user's theme.
 - **Pointer lock (ADR-404):** on macOS and in some browsers the motion has the system's acceleration. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. When the system refuses a request later than a second, one made meanwhile is refused with it. `tela mcp` does not record the motion of a locked mouse.
 - **Touch (ADR-410):** on X11 a window that a finger drags by the app's own title bar does not snap, as in GTK. On the desktop a pen is a mouse. On Windows a field opens no touch keyboard.
@@ -182,7 +182,7 @@ On Hyprland, a headless sway, GNOME or KDE.
 - [ ] Printing: `TestLivePrint` (`internal/platform/internal/freedesktop`) with a print portal (GTK, GNOME or KDE), to a file
 - [ ] Drag and drop, and clipboard data (images, files, rich text), with real apps on Wayland and X11: only a drop from Nautilus into a Wayland window has been tried; text dropped into a field; text drags within a window, between windows and apps (move, and Ctrl to copy)
 - [ ] The drag autoscroll and the drag image; static text selection with real presses (double and triple click, Ctrl+C into another app)
-- [ ] Camera (ADR-409), tried with a Brio 100: the light goes out; unplugging
+- [ ] Camera (ADR-409), tried with a Brio 100: the light goes out; unplugging; one of libcamera, and a Flatpak (ADR-428)
 - [ ] Video: X11's pacing on a 144 Hz monitor (ADR-343)
 - [ ] `examples/notes`: sign in through a real browser with its demo server and a real one, the Secret Service's unlock prompts, desktop entry actions in the launchers (the entry is `NoDisplay`)
 - [ ] The Trash (portal and home); the Background portal in a Flatpak; "Open with" lists an app registered with `NoDisplay=true`; an open that D-Bus activates (`gapplication launch`) arrives with `AtStart`
