@@ -17,7 +17,7 @@ their original copyright notice. Add one section per source project.
 - **Source:** https://gitlab.freedesktop.org/wayland/wayland (wayland 1.26.0, `protocol/wayland.xml`) and https://gitlab.freedesktop.org/wayland/wayland-protocols (wayland-protocols 1.49)
 - **License:** MIT (X11-style; each file carries its own `<copyright>` block)
 - **Used in:** `internal/platform/wayland/protocols/xml/` (vendored unchanged), and the Go bindings generated from them in `internal/platform/wayland/protocols/*.go`
-- **Notes:** Files: `wayland.xml`, `xdg-shell.xml`, `viewporter.xml`, `fractional-scale-v1.xml`, `xdg-decoration-unstable-v1.xml`, `cursor-shape-v1.xml`, `tablet-v2.xml` (needed by cursor-shape), `text-input-unstable-v3.xml`, `xdg-foreign-unstable-v2.xml`, `pointer-gestures-unstable-v1.xml` (ADR-358), `idle-inhibit-unstable-v1.xml` (ADR-375), `primary-selection-unstable-v1.xml`, `pointer-constraints-unstable-v1.xml` and `relative-pointer-unstable-v1.xml` (from wayland-protocols 1.50, ADR-404), `linux-dmabuf-v1.xml` (stable; MIT, Copyright 2014, 2015 Collabora, Ltd.; ADR-283), and the staging `xdg-activation-v1.xml`, `xdg-dialog-v1.xml`, `xdg-toplevel-icon-v1.xml`, `xdg-session-management-v1.xml` and `ext-background-effect-v1.xml` (MIT, ADR-261). Every generated Go file reproduces its protocol's copyright text in its header, as `wayland-scanner` does.
+- **Notes:** Files: `wayland.xml`, `xdg-shell.xml`, `viewporter.xml`, `fractional-scale-v1.xml`, `xdg-decoration-unstable-v1.xml`, `cursor-shape-v1.xml`, `tablet-v2.xml` (needed by cursor-shape), `text-input-unstable-v3.xml`, `xdg-foreign-unstable-v2.xml`, `pointer-gestures-unstable-v1.xml` (ADR-358), `idle-inhibit-unstable-v1.xml` (ADR-375), `primary-selection-unstable-v1.xml`, `pointer-constraints-unstable-v1.xml` and `relative-pointer-unstable-v1.xml` (from wayland-protocols 1.50, ADR-404), `linux-dmabuf-v1.xml` (stable; MIT, Copyright 2014, 2015 Collabora, Ltd.; ADR-283), `linux-drm-syncobj-v1.xml` (staging, from 1.50; MIT, Copyright 2016 The Chromium Authors, 2017 Intel Corporation, 2018 Collabora, Ltd, 2021 Simon Ser; ADR-447), and the staging `xdg-activation-v1.xml`, `xdg-dialog-v1.xml`, `xdg-toplevel-icon-v1.xml`, `xdg-session-management-v1.xml` and `ext-background-effect-v1.xml` (MIT, ADR-261). Every generated Go file reproduces its protocol's copyright text in its header, as `wayland-scanner` does.
 
 ## go-wayland
 
@@ -481,7 +481,7 @@ Module dependencies (ARCHITECTURE §2), not vendored. The modules with a section
 
 - **Source:** https://github.com/shadcn-ui/ui, `apps/v4/registry/new-york-v4/ui/*.tsx` and the theming CSS of `apps/v4`, at commit `617134d5810bba521803b3ed787190bacbb80b35` (branch main, 2026-10-24). Every component of `kit` follows this one commit (`kit.ShadcnCommit`)
 - **License:** MIT, Copyright (c) 2023 shadcn
-- **Used in:** `kit/` (the class strings of the recipes in `button.go`, `badge.go`, `card.go`, `avatar.go`, `label.go`, `input.go`, `textarea.go`, `separator.go`, `skeleton.go`, `field.go`, `fieldset.go`, `checkbox.go`, `switch.go`, `radiogroup.go`, `toggle.go`, `togglegroup.go`, `slider.go`, `progress.go`, `dialog.go`, `alertdialog.go`, `popover.go`, `tooltip.go`, `menu.go` (the items and panel of `dropdownmenu.go`, `menubar.go` and `contextmenu.go`), `table.go` and the theme tokens in `kit.go`; each of these files carries the notice in its header), and the tests' copies of shadcn's own strings and markup in `kit/*_test.go`, `kit/harness_test.go` (the theme CSS) and `kit/testdata/chromium/`
+- **Used in:** `kit/` (the class strings of the recipes in `button.go`, `badge.go`, `card.go`, `avatar.go`, `label.go`, `input.go`, `fileinput.go`, `textarea.go`, `separator.go`, `skeleton.go`, `field.go`, `fieldset.go`, `checkbox.go`, `switch.go`, `radiogroup.go`, `toggle.go`, `togglegroup.go`, `slider.go`, `progress.go`, `dialog.go`, `alertdialog.go`, `popover.go`, `tooltip.go`, `menu.go` (the items and panel of `dropdownmenu.go`, `menubar.go` and `contextmenu.go`), `table.go` and the theme tokens in `kit.go`; each of these files carries the notice in its header), and the tests' copies of shadcn's own strings and markup in `kit/*_test.go`, `kit/harness_test.go` (the theme CSS) and `kit/testdata/chromium/`
 - **Notes:** The class strings are ported, translated for what Tela does not have (`data-[state=...]:` to `checked:` or `aria-*:`, `[&_svg]:` to classes on the icon slots, `has-[>svg]:` to a Go condition, `border` to `border border-border`; `kit/doc.go` and ADR-130 list every deviation). The recipes are data in Go, not shadcn's cva code; the components are written for Tela's hooks. The pages in `kit/testdata/chromium/` are shadcn's markup rendered by headless Chromium with Tailwind CSS 4.3.3 (MIT), as the oracle of the conformance tests.
 
   ```
@@ -604,3 +604,33 @@ Module dependencies (ARCHITECTURE §2), not vendored. The modules with a section
 - **License:** zlib, Copyright (C) 1997-2026 Sam Lantinga
 - **Used in:** `internal/gamepad/hid/` (`sony.go`, `nintendo.go`)
 - **Notes:** The reports of the DualShock 4, the DualSense and the Switch Pro Controller, the commands that ready the last one, its calibration and the steps of its rumble (ADR-427). Both files keep the notice. Diverges from SDL: no lights, sensors, touchpads, Joy-Cons nor other makes; a stick goes by its calibration as it is, without extents that grow; a Switch Pro always sends its full report. The driver (`hid.go`) and the calls to Windows (`system_windows.go`) are Tela's.
+
+## PipeWire (ported code)
+
+- **Source:** https://gitlab.freedesktop.org/pipewire/pipewire (tag 1.6.2: `spa/include/spa/pod`, `spa/include/spa/param`, `src/modules/module-protocol-native`, `src/modules/module-client-node/remote-node.c`, `src/pipewire/stream.c`, `src/pipewire/private.h`)
+- **License:** MIT, Copyright © 2018 Wim Taymans
+- **Used in:** `internal/camera/device/pipewire/` (`pod.go`, `conn.go`, `registry.go`, `format.go`, `memory.go`, `stream.go`)
+- **Notes:** The client for the cameras of Linux (ADR-428): the message header and the opcodes, the encoding of SPA POD, the numbers of types, parameters and formats, the layout of a node's activation and of its buffers, and the steps by which a node of a client takes its turns, written again in Go for what a camera needs. The bytes of the PODs in `pod_test.go` were written by a C program with the installed headers. PipeWire itself is not linked, loaded or included.
+
+  ```
+  Copyright © 2018 Wim Taymans
+
+  Permission is hereby granted, free of charge, to any person obtaining a
+  copy of this software and associated documentation files (the "Software"),
+  to deal in the Software without restriction, including without limitation
+  the rights to use, copy, modify, merge, publish, distribute, sublicense,
+  and/or sell copies of the Software, and to permit persons to whom the
+  Software is furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice (including the next
+  paragraph) shall be included in all copies or substantial portions of the
+  Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+  THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+  DEALINGS IN THE SOFTWARE.
+  ```

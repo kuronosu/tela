@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"reflect"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/kuronosu/tela/internal/gfx"
@@ -99,6 +100,7 @@ type MarkupNode struct {
 	Field  *MarkupField
 	Choice *MarkupChoice
 	Mark   Mark
+	Option int         // 1 + the option of a select that it is the icon of (OptionIcon)
 	Action *FormAction // of a Form
 	Button string      // the type of a button
 	For    string      // the ID a Label names
@@ -215,6 +217,22 @@ func (o Owner) MarkupLocale() string {
 		return ""
 	}
 	return o.t.markup.locale
+}
+
+// pageLocale is the locale of the page whose build phase runs, nil for none:
+// one at a time, since a build phase holds buildMu.
+var pageLocale atomic.Pointer[string]
+
+// PageLocale returns the locale of the visitor when the caller runs in the
+// build of a page, or in what a canvas of it draws, and "" elsewhere: for what
+// takes no Owner, such as i18n.T. Another goroutine, while the page is built,
+// is told apart by its stack, which nothing looks at but then. Any goroutine.
+func PageLocale() string {
+	l := pageLocale.Load()
+	if l == nil || !onStack(buildFramePC) {
+		return ""
+	}
+	return *l
 }
 
 // Markup reports whether the app is only a page being made (BuildMarkup),
@@ -604,7 +622,7 @@ func (b *markupBuilder) primitive(el *Element, comp string) *MarkupNode {
 	if n.Kind == style.KindButton {
 		n.Button = buttonType(d)
 	}
-	n.Mark = d.mark
+	n.Mark, n.Option = d.mark, d.option
 	var shown style.StateFlags
 	n.Choice, shown = d.choice.markup(el)
 	n.States |= shown

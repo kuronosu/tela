@@ -3,7 +3,13 @@ package mf
 import (
 	"bytes"
 	"context"
+	"crypto/md5"
+	"encoding/hex"
 	"errors"
+	"image"
+	"image/color"
+	"os"
+	"path/filepath"
 	"slices"
 	"syscall"
 	"testing"
@@ -169,6 +175,47 @@ func TestReadYUY2(t *testing.T) {
 	}
 }
 
+// Pictures in RGB, from the bottom up. Windows reads no such file of a width that is no
+// multiple of 4.
+func TestReadRGB(t *testing.T) {
+	needFiles(t)
+	const w, h, n = 68, 34, 5
+	sample := func(i, y, x, c int) byte { return byte(7*i + 3*y + 5*x + 50*c) }
+	for _, code := range []string{rgb24, rgb32} {
+		var pictures [][]byte
+		for i := range n {
+			var b []byte
+			for y := h - 1; y >= 0; y-- {
+				for x := range w {
+					b = append(b, sample(i, y, x, 2), sample(i, y, x, 1), sample(i, y, x, 0))
+					if code == rgb32 {
+						b = append(b, 0)
+					}
+				}
+			}
+			pictures = append(pictures, b)
+		}
+		seen := 0
+		err := play(t, write(t, avi(code, w, h, 30, pictures)), device.Config{}, func(i int, f device.Frame) {
+			seen++
+			if f.RGBA == nil || f.RGBA.Rect != image.Rect(0, 0, w, h) {
+				t.Fatalf("%q: %+v", code, f)
+			}
+			for y := range h {
+				for x := range w {
+					want := color.RGBA{sample(i, y, x, 0), sample(i, y, x, 1), sample(i, y, x, 2), 255}
+					if got := f.RGBA.RGBAAt(x, y); got != want {
+						t.Fatalf("%q, picture %d, %d,%d: %v, want %v", code, i, x, y, got, want)
+					}
+				}
+			}
+		})
+		if seen != n || !errors.Is(err, device.ErrNoCamera) {
+			t.Errorf("%q: %d pictures of %d, and %v", code, seen, n, err)
+		}
+	}
+}
+
 // Media Foundation decodes MJPEG as cameras give it: without Huffman tables, in its
 // full range, and with files that are not whole between the others.
 func TestReadMJPEG(t *testing.T) {
@@ -196,6 +243,36 @@ func TestReadMJPEG(t *testing.T) {
 		if seen < 4 || !errors.Is(err, device.ErrNoCamera) {
 			t.Errorf("%v: %d pictures, and %v", size, seen, err)
 		}
+	}
+}
+
+// The reader decodes H.264, in a clip of the decoders' tests: 130x74 is no multiple of
+// the 16 that a decoder's pictures are of.
+func TestReadH264(t *testing.T) {
+	needFiles(t)
+	path, err := filepath.Abs("../../../video/sysdec/testdata/h264-baseline.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	seen, sum := 0, md5.New()
+	err = play(t, path, device.Config{}, func(i int, f device.Frame) {
+		seen++
+		if f.Width != 130 || f.Height != 74 || f.Chroma != media.Chroma420 || f.Matrix != media.MatrixBT601 || !f.FullRange {
+			t.Fatalf("%dx%d, %v, %v, %v", f.Width, f.Height, f.Chroma, f.Matrix, f.FullRange)
+		}
+		for p := range f.Planes {
+			w, h := (f.Width+min(p, 1))>>min(p, 1), (f.Height+min(p, 1))>>min(p, 1)
+			for y := range h {
+				sum.Write(f.Planes[p][y*f.Stride[p]:][:w])
+			}
+		}
+	})
+	const want = "d1c41b4bcc9be470b60dc90a6ef904a8" // of testdata's README
+	if got := hex.EncodeToString(sum.Sum(nil)); seen != 24 || got != want || !errors.Is(err, device.ErrNoCamera) {
+		t.Errorf("%d pictures of 24, whose MD5 is %s, and %v", seen, got, err)
 	}
 }
 

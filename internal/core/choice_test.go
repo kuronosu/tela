@@ -43,15 +43,19 @@ func TestChoicesInAForm(t *testing.T) {
 		t.Helper()
 		got = nil
 		x.click(x.center("send"))
-		if s := fmt.Sprint(got); s != want {
+		var all []string
+		for _, f := range got {
+			all = append(all, f.Name+" "+f.Value)
+		}
+		if s := strings.Join(all, ", "); s != want {
 			t.Errorf("sent %s, want %s", s, want)
 		}
 	}
-	const first = "[{news on} {plan pro} {fruit a}]"
+	const first = "news on, plan pro, fruit a"
 	send(first)
 	x.click(x.center("terms"))
 	x.click(x.center("news"))
-	send("[{terms on} {plan pro} {fruit a}]")
+	send("terms on, plan pro, fruit a")
 	reset()
 	x.settle()
 	send(first)
@@ -98,7 +102,7 @@ func TestAheadChoices(t *testing.T) {
 		x := openAhead(t, app(), aheadState{focus: &terms, click: &aheadRef{button: true, at: 0, of: 1, words: "Send"}, fields: []aheadRef{
 			terms, ref(2, of, "news", "on", false), ref(3, of, "off", "on", true),
 			ref(4, of, "plan", "1", false), ref(5, of, "plan", "2", true), ref(6, of, "fruit", "b", false), ref(8, of, "gone", "on", true)}})
-		if want := []FormField{{"text", ""}, {"terms", "on"}, {"plan", "2"}, {"fruit", "b"}}; !reflect.DeepEqual(got, want) {
+		if want := []FormField{{Name: "text"}, {Name: "terms", Value: "on"}, {Name: "plan", Value: "2"}, {Name: "fruit", Value: "b"}}; !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: sent %v, want %v", name, got, want)
 		}
 		if f := focusedName(x.tree()); f != "terms" {

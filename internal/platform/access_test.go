@@ -176,6 +176,8 @@ func TestCheckAccessActionEvent(t *testing.T) {
 		{Action: AccessActionFocus},
 		{Node: 3, Action: AccessActionScrollBy, DX: float32(math.Inf(1))},
 		{Node: 3, Action: AccessActionSetSelection, Selection: AccessSelection{Anchor: -1}},
+		{Node: 1, Action: AccessActionSetSelection, Range: AccessTextRange{Anchor: AccessTextPosition{Node: 2}}},
+		{Node: 1, Action: AccessActionSetSelection, Range: AccessTextRange{AccessTextPosition{Node: 2}, AccessTextPosition{2, -1}}},
 		{Node: 3, Action: AccessActionSetValue, Value: "\xff"},
 		{Node: 3, Action: AccessActionSetNumber, Number: math.NaN()},
 		{Node: 3, Action: AccessActionSetNumber, Number: math.Inf(-1)},

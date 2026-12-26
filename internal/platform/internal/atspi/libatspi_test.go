@@ -26,7 +26,7 @@ from gi.repository import Atspi, GLib
 desk = Atspi.get_desktop(0)
 app = [a for a in (desk.get_child_at_index(i) for i in range(desk.get_child_count())) if a and a.get_name() == sys.argv[1]][0]
 frame = app.get_child_at_index(0)
-p, p2, area, plain, slider, table, link = (frame.get_child_at_index(i) for i in range(7))
+p, p2, area, plain, slider, table, link, p3 = (frame.get_child_at_index(i) for i in range(8))
 G, W = Atspi.TextGranularity, Atspi.CoordType.WINDOW
 for g, o in ((G.LINE, 12), (G.LINE, 20), (G.WORD, 11)):
     r = Atspi.Text.get_string_at_offset(p, o, g)
@@ -50,6 +50,10 @@ print('cell', cell.get_name(), *map(int, C.get_position(cell)), *C.get_row_colum
     [h.get_name() for h in C.get_column_header_cells(cell)], [h.get_name() for h in C.get_row_header_cells(cell)])
 print('extents', *map(int, T.get_row_column_extents_at_index(table, 3)), T.get_index_at(table, 1, 1), T.get_selected_rows(table))
 print('link', Atspi.Hyperlink.get_uri(link.get_hyperlink(), 0))
+H, L = Atspi.Hypertext, Atspi.Hyperlink
+k = H.get_link(p3, 0)
+print('links', Atspi.Text.get_text(p3, 0, -1), H.get_n_links(p3), H.get_link_index(p3, 6), L.get_start_index(k), L.get_end_index(k),
+    p3.get_child_at_index(0).get_role_name(), L.get_object(k, 0) == p3.get_child_at_index(0))  # Orca's _adjust_for_links
 E = Atspi.EditableText
 print('edit', E.copy_text(area, 0, 2), E.cut_text(area, 0, 1), E.paste_text(area, 1), E.delete_text(area, 1, 2))
 A, M, S = Atspi.CollectionMatchType.ALL, Atspi.CollectionMatchType, Atspi.StateType
@@ -124,7 +128,8 @@ func TestLibatspiText(t *testing.T) {
 	table.RowCount = 1000
 	link := el(48, "link", "Home")
 	link.URL = "https://example.com/"
-	u.Nodes[0].Children = append(u.Nodes[0].Children, 40, 48)
+	u.Nodes[0].Children = append(u.Nodes[0].Children, 40, 48, 50)
+	u.Nodes = append(u.Nodes, el(50, "paragraph", "", 51, 52), txt(51, "Read "), inlineLink(52, "https://example.com/", 53), txt(53, "this"))
 	u.Nodes = append(u.Nodes, table, el(41, "caption", "Everyone"), el(42, "row", "", 43, 44), el(43, "columnheader", "Name"), el(44, "columnheader", "Mail"),
 		el(45, "row", "", 46, 47), el(46, "rowheader", "Ana"), el(47, "cell", "ana@x.co"), link)
 	replaceTree(t, w, u)
@@ -165,8 +170,8 @@ func TestLibatspiText(t *testing.T) {
 		"The quick brown |0|16", "fox jumps|16|25", "brown |10|16", "blank ''|3|3", "extents 0 20 30 20", "offset 16",
 		"run 0 10 400 10.5 en-US", "run 10 19 700 11.3 es-CO", "locale en_US", "relations labelled-by:one two",
 		"table 2 2 Everyone None 1000", "cell ana@x.co 1 1 1 1 1 1 1 True ['Mail'] ['Ana']", "extents 1 1 1 1 1 0 3 []",
-		"link https://example.com/", "edit True True True True",
-		"find True ['Home'] ['Volume', 'Ana'] ['Name', 'Mail', 'ana@x.co'] ['Name'] ['People'] ['Volume'] [] True", "valuetext None", "ready",
+		"link https://example.com/", "links Read this 1 0 5 9 link True", "edit True True True True",
+		"find True ['Home', ''] ['Volume', 'Ana'] ['Name', 'Mail', 'ana@x.co'] ['Name'] ['People'] ['Volume'] [] True", "valuetext None", "ready",
 	}
 	if got := read("ready"); !slices.Equal(got, want) {
 		t.Errorf("libatspi reads\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

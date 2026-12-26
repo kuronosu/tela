@@ -506,14 +506,19 @@ func (c *canvasBox) run(f *canvas.Frame) (list *gfx.DisplayList, again bool) {
 		s.more = s.more || t.changed || t.repaint
 		t.changed, t.repaint = t.changed || changed, t.repaint || repaint
 	}()
+	record := func() { list, again = s.rec.Record(f, c.draw) }
 	if t.dev {
 		if drawGuard.Load() == nil {
 			guard := guardDraw
 			drawGuard.Store(&guard)
 		}
-		drawFrame(func() { list, again = s.rec.Record(f, c.draw) })
+		draw := record
+		record = func() { drawFrame(draw) }
+	}
+	if t.markup != nil && t.markup.locale != "" {
+		t.withBuildLock(record) // for PageLocale
 	} else {
-		list, again = s.rec.Record(f, c.draw)
+		record()
 	}
 	done = true
 	c.uses, c.using = c.using, nil
@@ -783,10 +788,14 @@ func inDraw() bool {
 	if drawing.Load() == 0 {
 		return false
 	}
-	at := drawFramePC()
+	return onStack(drawFramePC())
+}
+
+// onStack reports whether at, a return address as runtime.Callers records it,
+// is on the stack of the caller's goroutine.
+func onStack(at uintptr) bool {
 	var buf [64]uintptr
-	pcs := buf[:]
-	for {
+	for pcs := buf[:16]; ; { // it is near, most times
 		n := runtime.Callers(2, pcs)
 		if slices.Contains(pcs[:n], at) {
 			return true
@@ -794,6 +803,10 @@ func inDraw() bool {
 		if n < len(pcs) {
 			return false
 		}
-		pcs = make([]uintptr, 4*len(pcs)) // a deep stack: all of it
+		if len(pcs) < len(buf) {
+			pcs = buf[:]
+		} else {
+			pcs = make([]uintptr, 4*len(pcs)) // a deep stack: all of it
+		}
 	}
 }

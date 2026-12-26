@@ -19,9 +19,10 @@ type Notification struct {
 	// Icon is the notification's image, the same picture at one or more
 	// sizes; empty uses the app's icon. A browser does not show it.
 	Icon []image.Image
-	// Actions are buttons on the notification. A browser and Windows
-	// before 10 1809 show none, and later Windows the first five: keep
-	// every action reachable from the app too.
+	// Actions are buttons on the notification. Windows before 10 1809 shows
+	// none, and later Windows the first five; a browser shows them only for a
+	// site of tela build -web -offline, two in Chromium's. Keep every action
+	// reachable from the app too.
 	Actions []NotificationAction
 	// OnClick runs when the user clicks the notification itself, while the
 	// process that showed it runs.
@@ -38,7 +39,9 @@ type Notification struct {
 	Open string
 	// OnClose runs when the notification goes away without OnClick or an
 	// action: the user dismissed it, or it expired, as far as the OS
-	// reports it (not after [ShownNotification].Close).
+	// reports it (not after [ShownNotification].Close). On Linux a
+	// notification with an OnClose ends with the process, and its Open too:
+	// the desktops do not report the end of one that stays.
 	OnClose func()
 }
 
@@ -122,21 +125,25 @@ func (n ShownNotification) Close() error {
 // running (Launch.AtStart is set then). The process Windows starts so gets
 // "-ToastActivated" from COM, which may add "-Embedding", and Tela removes
 // both from os.Args before main runs, so an app that parses its flags never
-// sees them. On Linux and on the web a click reaches only the process, or
-// the page, that showed the notification: Open arrives there while it runs,
-// and a later click does nothing.
+// sees them.
+//
+// On Linux the desktop keeps a notification with a link after the process
+// ended, and a click starts the app, when the app is installed: by a package of
+// tela package (deb, flatpak), or by [RegisterApp], as an AppImage does. It
+// needs an app ID with a period ("com.example.notes"), xdg-desktop-portal 1.19
+// or a sandbox, and no OnClose. Another notification reaches only the process
+// that showed it.
+//
+// In a browser a click outlives the page in a site built with
+// tela build -web -offline, whose service worker shows the notifications: it
+// opens the app, or goes to another of its pages, with Open. In any other site,
+// and under tela dev -web, clicks end with the page: Open arrives there while it
+// runs, and a later click does nothing.
 func Notify(n Notification) (ShownNotification, error) {
 	if n.Title == "" {
 		panic("desktop.Notify: the Notification has no Title; give it a short summary, such as desktop.Notification{Title: \"Export finished\", Body: \"notes.pdf was saved.\"}")
 	}
-	pn := platform.Notification{Title: n.Title, Body: n.Body, Icon: n.Icon}
-	for i, a := range n.Actions {
-		if a.Label == "" {
-			panic(fmt.Sprintf("desktop.Notify: Actions[%d] has no Label; an action is a button with a text", i))
-		}
-		pn.Actions = append(pn.Actions, platform.NotificationAction{ID: strconv.Itoa(i + 1), Label: a.Label, Open: a.Open})
-	}
-	pn.Open = n.Open
+	pn := platformNotification(n)
 	if err := checkLinks(pn); err != nil {
 		return ShownNotification{}, err
 	}
@@ -148,8 +155,20 @@ func Notify(n Notification) (ShownNotification, error) {
 	if err != nil {
 		return ShownNotification{}, wrap("Notify", err)
 	}
+	n.Icon = nil // shown keeps the callbacks, for ever where the OS never says that it closed
 	notificationsOf(d).shown[id] = n
 	return ShownNotification{d: d, id: id}, nil
+}
+
+func platformNotification(n Notification) platform.Notification {
+	pn := platform.Notification{Title: n.Title, Body: n.Body, Icon: n.Icon, Open: n.Open, WantClosed: n.OnClose != nil}
+	for i, a := range n.Actions {
+		if a.Label == "" {
+			panic(fmt.Sprintf("desktop.Notify: Actions[%d] has no Label; an action is a button with a text", i))
+		}
+		pn.Actions = append(pn.Actions, platform.NotificationAction{ID: strconv.Itoa(i + 1), Label: a.Label, Open: a.Open})
+	}
+	return pn
 }
 
 // checkLinks returns the error of the first link of n that cannot be one.

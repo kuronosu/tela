@@ -607,24 +607,31 @@ var inSandbox = func() bool {
 // the first portal call on conn. A portal without the Registry (older
 // than 1.19) needs none; any refusal is ErrAppNotRegistered.
 func registerHostApp(conn *dbus.Conn, id string) error {
+	_, err := registerApp(conn, id)
+	return err
+}
+
+// registerApp is registerHostApp that also reports whether the portal is sure
+// of the app's ID, which one without the Registry guesses.
+func registerApp(conn *dbus.Conn, id string) (known bool, err error) {
 	if inSandbox() {
-		return nil
+		return true, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
-	err := conn.Object(portalName, portalPath).CallWithContext(ctx, ifaceRegistry+".Register", 0,
+	err = conn.Object(portalName, portalPath).CallWithContext(ctx, ifaceRegistry+".Register", 0,
 		id, map[string]dbus.Variant{}).Err
 	cancel()
 	if err == nil {
-		return nil
+		return true, nil
 	}
 	var de dbus.Error
 	if !errors.As(err, &de) {
-		return fmt.Errorf("freedesktop: registering the app ID %q with the portal: %v", id, err)
+		return false, fmt.Errorf("freedesktop: registering the app ID %q with the portal: %v", id, err)
 	}
 	switch de.Name {
 	case "org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.UnknownInterface",
 		"org.freedesktop.DBus.Error.UnknownObject":
-		return nil // an older portal identifies host apps without it
+		return false, nil // an older portal identifies host apps without it
 	}
 	msg := de.Name
 	if len(de.Body) > 0 {
@@ -632,7 +639,7 @@ func registerHostApp(conn *dbus.Conn, id string) error {
 			msg = s
 		}
 	}
-	return fmt.Errorf("%w: xdg-desktop-portal refused the app ID %q (%s); global shortcuts need a desktop entry %s.desktop: call desktop.RegisterApp in the installed program, or install one",
+	return false, fmt.Errorf("%w: xdg-desktop-portal refused the app ID %q (%s); global shortcuts need a desktop entry %s.desktop: call desktop.RegisterApp in the installed program, or install one",
 		platform.ErrAppNotRegistered, id, msg, id)
 }
 

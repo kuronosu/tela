@@ -414,6 +414,18 @@ func OnDragEnd[F ~func() | ~func(tela.DragEvent)](handler F) tela.Prop {
 	return onEvent[tela.DragEvent]("dragend", "OnDragEnd", handler)
 }
 
+// OnSelectionDragStart calls handler when the user starts to drag the selected
+// text from the element or from what is in it (React's onDragStart of a
+// selection; [OnDragStart] is the drag of the element itself). It bubbles.
+// e.DataTransfer has what the drag carries, the text and its HTML, and the
+// handler may change it. e.PreventDefault() cancels the drag: the press selects
+// text instead.
+//
+//	Div(OnSelectionDragStart(func(e tela.DragEvent) { e.PreventDefault() }), Text(terms))
+func OnSelectionDragStart[F ~func() | ~func(tela.DragEvent)](handler F) tela.Prop {
+	return onEvent[tela.DragEvent]("selectiondragstart", "OnSelectionDragStart", handler)
+}
+
 // Draggable makes the element the source of a drag and drop, like HTML's
 // draggable attribute: when a press on it becomes a drag, its OnDragStart
 // gets an empty e.DataTransfer to fill, and if the handler puts data in it

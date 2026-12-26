@@ -266,8 +266,9 @@ locale's Latin ones, as ICU does; an unknown or algorithmic system
 Tela says a few texts by itself: the names of the window buttons, the color
 picker and its value texts, "Choose date" and "Pick a date", a calendar's
 arrows, a combobox's button, a dialog's close
-button, an alert dialog's Cancel and Continue, the buttons of a number field, the video player's controls,
-the footnotes of `kit.Markdown`, the toasts, message boxes and the standard menu items. Each is a built-in
+button, an alert dialog's Cancel and Continue, the buttons of a number field, the two texts of a file field, the video player's controls,
+the footnotes of `kit.Markdown`, the toasts, message boxes, the standard menu items and the names of
+roles that VoiceOver says and macOS lacks (`tela.role.navigation`). Each is a built-in
 label with an ID and an English text ([`tela.Labels`](https://pkg.go.dev/github.com/kuronosu/tela#Labels)
 lists them). A catalog message with the ID as its key translates it, and no
 component needs to be told:

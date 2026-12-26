@@ -1,6 +1,7 @@
 package raster
 
 import (
+	"bytes"
 	"image"
 	"math"
 	"math/rand/v2"
@@ -220,6 +221,104 @@ func TestLayerOpaqueEqualsDirect(t *testing.T) {
 		if d := int(got.Pix[i]) - int(want.Pix[i]); d > 1 || d < -1 {
 			x, y := (i/4)%30, (i/4)/30
 			t.Fatalf("pixel (%d, %d): layer %v, direct %v", x, y, got.RGBAAt(x, y), want.RGBAAt(x, y))
+		}
+	}
+}
+
+// A layer that only fades one rectangle on pixel boundaries (a scrim) is
+// drawn without a surface, with the pixels it has through one, which the
+// same rectangle inside a clip needs; other layers still take theirs.
+func TestFadeRect(t *testing.T) {
+	const w, h = 90, 70
+	page := func(b *gfx.Builder) {
+		b.FillRect(gfx.Rect{X1: w, Y1: h}, gfx.LinearGradient{End: gfx.Pt(w, h), Stops: stops(indigo, rose, amber)})
+		b.FillPath(gfx.CirclePath(gfx.Pt(40, 30), 25), gfx.NonZero, sky.WithAlpha(0.6))
+	}
+	for _, c := range []struct {
+		name  string
+		rect  gfx.Rect
+		scale float32
+		alone bool // drawn without a surface
+	}{
+		{"window", gfx.Rect{X0: -5, Y0: -5, X1: w + 5, Y1: h + 5}, 1, true},
+		{"box", gfx.RectXYWH(10, 8, 60, 50), 1, true},
+		{"box x1.5", gfx.RectXYWH(10, 8, 40, 30), 1.5, true},
+		{"box x2", gfx.RectXYWH(3.5, 8, 40, 30), 2, true},
+		{"between pixels", gfx.RectXYWH(10.25, 8, 60, 50), 1, false},
+		{"between pixels x1.5", gfx.RectXYWH(11, 8, 40, 30), 1.5, false},
+	} {
+		for _, color := range []gfx.Color{gfx.Black.WithAlpha(0.5), rose, gfx.White.WithAlpha(0.03)} {
+			for _, op := range []float32{0.01, 0.37, 0.8, 1} {
+				for _, clip := range []func(*gfx.Builder){
+					nil,
+					func(b *gfx.Builder) { b.PushClipRect(gfx.RectXYWH(20.3, 0, 40, 70)) },
+					func(b *gfx.Builder) { b.PushClipRRect(gfx.NewRRect(gfx.RectXYWH(5, 5, 70, 50), 14)) },
+				} {
+					render := func(inner bool) (*image.RGBA, int) {
+						var r Renderer
+						img := image.NewRGBA(image.Rect(0, 0, int(w*c.scale), int(h*c.scale)))
+						r.Render(img, build(func(b *gfx.Builder) {
+							if color != rose { // rose: over transparent pixels
+								page(b)
+							}
+							if clip != nil {
+								clip(b)
+							}
+							b.PushLayer(op, gfx.SrcOver)
+							if inner {
+								b.PushClipRect(gfx.Rect{X0: -9, Y0: -9, X1: w + 9, Y1: h + 9})
+							}
+							b.FillRect(c.rect, color)
+							if inner {
+								b.PopClip()
+							}
+							b.PopLayer()
+							if clip != nil {
+								b.PopClip()
+							}
+						}), Options{Scale: c.scale, Workers: 1})
+						return img, len(r.free)
+					}
+					got, bufs := render(false)
+					want, surf := render(true)
+					if !bytes.Equal(got.Pix, want.Pix) {
+						t.Fatalf("%s, %v at %v, clip %v: not the pixels of its layer", c.name, color, op, clip != nil)
+					}
+					if (bufs < surf) != c.alone {
+						t.Errorf("%s, %v at %v, clip %v: %d buffers, %d with a clip inside", c.name, color, op, clip != nil, bufs, surf)
+					}
+				}
+			}
+		}
+	}
+}
+
+// The runs of one color of a layer's rows are blended as fills are: the
+// pixels are those of blendPixels.
+func TestCompositeRuns(t *testing.T) {
+	r := rand.New(rand.NewPCG(7, 8))
+	rounds := 3000
+	if testing.Short() {
+		rounds = 500
+	}
+	for range rounds {
+		n := 1 + r.IntN(6*flatRun)
+		src := randPixels(r, n)
+		for k := r.IntN(4); k > 0; k-- { // some long runs, transparent and opaque ones too
+			from := r.IntN(n)
+			c := randPixels(r, 1)
+			for i := from; i < min(from+1+r.IntN(4*flatRun), n); i++ {
+				copy(src[4*i:], c)
+			}
+		}
+		op := randBytes(r, 1)[0]
+		got := randPixels(r, n)
+		want := bytes.Clone(got)
+		blendPixelsGo(want, src, op, nil)
+		b := blitter{pix: got, stride: 4 * n}
+		b.composite(0, 0, src, op)
+		if !bytes.Equal(got, want) {
+			t.Fatalf("%d pixels at %d: not those of blendPixels", n, op)
 		}
 	}
 }

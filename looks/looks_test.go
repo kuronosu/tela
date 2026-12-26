@@ -1,16 +1,23 @@
 package looks_test
 
 import (
+	"bytes"
+	"fmt"
+	"image"
+	"image/draw"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/looks"
 	"github.com/kuronosu/tela/looks/adwaita"
 	"github.com/kuronosu/tela/looks/aqua"
 	"github.com/kuronosu/tela/looks/breeze"
 	"github.com/kuronosu/tela/looks/win11"
+	"github.com/kuronosu/tela/telatest"
 )
 
 var all = map[string]func() looks.Look{
@@ -111,6 +118,67 @@ func TestLookIsNew(t *testing.T) {
 		a.Theme.Colors["primary"] = tela.SchemeColor{}
 		if b.Style.Button.Root == "edited" || b.Theme.Colors["primary"] == (tela.SchemeColor{}) {
 			t.Errorf("%s: two calls share their style or theme", name)
+		}
+	}
+}
+
+// The scrollbar of a table is over its sticky header.
+func TestTableScrollbarOverTheHeader(t *testing.T) {
+	for name, f := range all {
+		l := f()
+		table := kit.Table[int]{Rows: make([]int, 60), Class: "h-40", Columns: []kit.Column[int]{
+			{Header: "A", HeaderProps: h.TestID("head"), Cell: func(int) tela.Node { return h.Text("a") }}}}
+		app := telatest.Mount(t, kit.StyleProvider{Style: l.Style, Children: h.Div(h.Class("w-60"), table)},
+			telatest.Size(240, 200), telatest.Theme(l.Theme))
+		b := app.Bounds(telatest.ByTestID("head"))
+		if b.X+b.Width <= 240-8 {
+			continue // the padding of the table has room for the bar (win11)
+		}
+		header := func() []byte {
+			m := image.NewRGBA(image.Rect(int(b.X), int(b.Y), int(b.X+b.Width), int(b.Y+b.Height)))
+			draw.Draw(m, m.Bounds(), app.Screenshot(), m.Bounds().Min, draw.Src)
+			return m.Pix
+		}
+		rest := header()
+		app.Scroll(telatest.ByTestID("head"), 0, 40)
+		if bytes.Equal(rest, header()) {
+			t.Errorf("%s: the header hides the scrollbar", name)
+		}
+	}
+}
+
+// What scrolls under a sticky cell does not show through it, in any state of
+// its row.
+func TestTableStickyCellsAreOpaque(t *testing.T) {
+	for name, f := range all {
+		l := f()
+		shots := map[string][]byte{}
+		for _, under := range []string{"", "under the sticky cell"} {
+			col := func(id, text string, sticky bool) kit.Column[int] {
+				return kit.Column[int]{Header: id, Width: "160px", Sticky: sticky, Cell: func(int) tela.Node { return h.Text(text) },
+					CellProps: func(r int) tela.Child { return h.TestID(fmt.Sprint(id, r)) }}
+			}
+			table := kit.Table[int]{Rows: []int{0, 1, 2}, Selected: func(r int) bool { return r == 1 }, Props: h.TestID("table"),
+				Columns: []kit.Column[int]{col("a", "a", true), col("b", under, false), col("c", "c", false)}}
+			app := telatest.Mount(t, kit.StyleProvider{Style: l.Style, Children: h.Div(h.Class("w-80"), table)},
+				telatest.Size(320, 200), telatest.Theme(l.Theme))
+			app.Scroll(telatest.ByTestID("table"), 100, 0)
+			for state, row := range map[string]string{"plain": "a0", "selected": "a1", "hovered": "a2"} {
+				if state == "hovered" {
+					app.Hover(telatest.ByTestID(row))
+				} else {
+					app.MouseMove(1, 199)
+				}
+				app.Advance(2 * time.Second)
+				b := app.Bounds(telatest.ByTestID(row))
+				// Past the round corners of some looks.
+				m := image.NewRGBA(image.Rect(int(b.X)+16, int(b.Y), int(b.X+b.Width), int(b.Y+b.Height)))
+				draw.Draw(m, m.Bounds(), app.Screenshot(), m.Bounds().Min, draw.Src)
+				if prev, ok := shots[state]; ok && !bytes.Equal(prev, m.Pix) {
+					t.Errorf("%s: the text under a sticky cell shows through a %s row", name, state)
+				}
+				shots[state] = m.Pix
+			}
 		}
 	}
 }

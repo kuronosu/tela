@@ -39,6 +39,9 @@ func (d *decl) encodeRequest(req any) ([]byte, error) {
 		d.warnLost("request", req)
 	}
 	body, err := wire.Marshal(req)
+	if e, ok := errors.AsType[*Error](err); ok {
+		return nil, e // a File over the limit
+	}
 	if err != nil {
 		return nil, fmt.Errorf("web: %s: the request cannot be sent: %w", d.name, err)
 	}

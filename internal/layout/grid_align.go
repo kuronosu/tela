@@ -242,7 +242,13 @@ func (e *Engine) positionGridItem(n, c Node, st *Style, area rect, shim float32,
 		k = k.applyAspectRatio(ratio).maybeClamp(minSize, maxSize)
 	}
 
-	out := e.performChildLayout(n, c, k, areaOpts, availSize{DefiniteSpace(minus.w), DefiniteSpace(minus.h)}, inherentSize)
+	// A height from the content is not definite for the item's own content,
+	// unless an aspect ratio gives it.
+	out := e.child(n, c, input{
+		run: performLayout, sizing: inherentSize, axis: axisBoth,
+		known: k, knownDefinite: boolSize{true, kh != keywordMeasure || st.Replaced || ratio.ok},
+		parent: areaOpts, avail: availSize{DefiniteSpace(minus.w), DefiniteSpace(minus.h)},
+	})
 	final := k.unwrapOr(out.size).maybeClamp(minSize, maxSize)
 
 	rtl := gs.dir == RTL

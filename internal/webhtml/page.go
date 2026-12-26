@@ -35,6 +35,9 @@ var baseCSS string
 //go:embed choice.css
 var choiceCSS string // of a page with fields of choice.go
 
+//go:embed select.css
+var selectCSS string // of a page with a select whose options have icons
+
 // Options say how the pages of a Renderer are.
 type Options struct {
 	// Config has the theme, the root's classes, the aliases and the color
@@ -568,6 +571,9 @@ func (e *emitter) stylesheet() string {
 
 	// The fonts that the page names.
 	text := rules.String() + family + e.inline.String()
+	if e.rich {
+		text += minSelect() // it has tokens
+	}
 	slants, chars := strings.Contains(text, "font-style:") || strings.Contains(e.page.Body, "<em"), others(e.page.Body, e.page.DarkBody, text)
 	for i := range r.fonts.faces {
 		f := &r.fonts.faces[i]
@@ -619,6 +625,9 @@ func (e *emitter) stylesheet() string {
 	if e.picks {
 		out.WriteString(minChoice() + "\n")
 	}
+	if e.rich {
+		out.WriteString(minSelect() + "\n")
+	}
 	out.WriteString("html{" + root + ";")
 	switch r.opt.Config.ColorScheme {
 	case core.ColorSchemeLight:
@@ -638,11 +647,12 @@ func (e *emitter) stylesheet() string {
 	return out.String()
 }
 
-// minBase and minChoice are base.css and choice.css without their comments and
+// minBase, minChoice and minSelect are the CSS files without their comments and
 // lines.
 var (
 	minBase   = sync.OnceValue(func() string { return minify(baseCSS) })
 	minChoice = sync.OnceValue(func() string { return minify(choiceCSS) })
+	minSelect = sync.OnceValue(func() string { return minify(selectCSS) })
 )
 
 func minify(s string) string {

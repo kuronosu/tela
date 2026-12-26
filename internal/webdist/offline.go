@@ -46,7 +46,7 @@ func (s Site) addWorker(dir string, p Program, assets map[string]bool, exts []st
 		return err
 	}
 	// The pages of an app with a server are the server's, made for who asks:
-	// the worker keeps the program's page alone, under a name that the server
+	// the worker installs the program's page alone, under a name that the server
 	// gives as it is.
 	served := s.Served && len(s.Screens) == 0 && p.Name != ""
 	shell := NotFoundName
@@ -77,7 +77,7 @@ func (s Site) addWorker(dir string, p Program, assets map[string]bool, exts []st
 	for _, ext := range exts {
 		copies = append(copies, [2]string{ext, formats[ext]})
 	}
-	config := map[string]any{"hashed": files, "z": copies, "pages": kept, "shell": shell, "wasm": p.Name}
+	config := map[string]any{"hashed": files, "z": copies, "pages": kept, "shell": shell, "served": served, "wasm": p.Name}
 	// The version names the worker's cache, which its install empties: another
 	// worker of the same files has another one, or it would empty that of the
 	// worker in use. A hashed file's name says its content.

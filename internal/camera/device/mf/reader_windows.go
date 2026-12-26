@@ -39,13 +39,17 @@ var (
 	iidIUnknown                = mfapi.GUID{Data4: [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46}}
 )
 
-// formats are those that Tela reads.
+// formats are those that Tela reads. The names of RGB are of a number, from the highest
+// byte of a pixel to the lowest.
 var formats = []struct {
 	subtype mfapi.GUID
 	format  convert.Format
 }{
 	{mfapi.FourCC("I420"), convert.I420}, {mfapi.FourCC("IYUV"), convert.I420}, {mfapi.FourCC("NV12"), convert.NV12},
-	{mfapi.FourCC("YUY2"), convert.YUYV}, {mfapi.FourCC("UYVY"), convert.UYVY}, {mfapi.FourCC("MJPG"), convert.MJPEG},
+	{mfapi.FourCC("YUY2"), convert.YUYV}, {mfapi.FourCC("UYVY"), convert.UYVY},
+	{mfapi.FourCC("\x16\x00\x00\x00"), convert.BGRx}, {mfapi.FourCC("\x15\x00\x00\x00"), convert.BGRx}, // MFVideoFormat_RGB32 and ARGB32
+	{mfapi.FourCC("\x14\x00\x00\x00"), convert.BGR}, // MFVideoFormat_RGB24
+	{mfapi.FourCC("MJPG"), convert.MJPEG}, {mfapi.FourCC("H264"), convert.H264},
 }
 
 // formatOf is the format of a media type.
@@ -138,7 +142,7 @@ func (r *reader) choose(i int) (l layout, err error) {
 	if err := r.reader.Call(readerSetNativeMediaType, firstVideoStream, uintptr(t.Object), uintptr(unsafe.Pointer(&flags))).Check("IMFSourceReaderEx::SetNativeMediaType"); err != nil {
 		return l, err
 	}
-	if f, _ := formatOf(t); f == convert.MJPEG {
+	if f, _ := formatOf(t); f == convert.MJPEG || f == convert.H264 { // the reader decodes them
 		nv12, err := mfapi.NewVideoType(mfapi.FourCC("NV12"))
 		if err != nil {
 			return l, err
@@ -165,6 +169,16 @@ func (r *reader) layout() (l layout, err error) {
 	w, h := t.Pair(&mfapi.FrameSize)
 	l.Format, l.Width, l.Height = f, int(w), int(h)
 	l.stride = int(int32(t.UINT32(&mfapi.Stride)))
+	switch { // as MFGetStrideForBitmapInfoHeader: from the bottom up, in words
+	case l.stride != 0:
+	case f == convert.BGRx:
+		l.stride = -4 * l.Width
+	case f == convert.BGR:
+		l.stride = -((3*l.Width + 3) &^ 3)
+	}
+	if x, y, w, h, ok := t.Aperture(); ok && x == 0 && y == 0 {
+		l.shownWide, l.shownTall = w, h
+	}
 	l.Matrix, l.FullRange = colors(t.UINT32(&mfapi.YUVMatrix), t.UINT32(&mfapi.NominalRange))
 	return l, nil
 }

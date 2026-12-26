@@ -88,7 +88,9 @@ import (
 //   - 31: platform contract v29 (ADR-412): AccessNode.AutomationID.
 //   - 32: platform contract v30 (ADR-414): SystemSettings.Pointers.
 //   - 33: platform contract v31 (ADR-417): AccessNode.Scroller and Origin.
-const ProtocolVersion = 33
+//   - 34: platform contract v32 (ADR-432): Notification.WantClosed.
+//   - 35: platform contract v33 (ADR-446): AccessActionEvent.Range.
+const ProtocolVersion = 35
 
 // magic opens the hello message.
 const magic = "TELA"
@@ -577,8 +579,12 @@ func (e *enc) event(ev platform.Event) {
 		e.f32(ev.DY)
 		e.i64(int64(ev.Selection.Anchor))
 		e.i64(int64(ev.Selection.Focus))
-		e.f64(ev.Number)           // version 24
-		e.boolean(ev.HasSelection) // version 25
+		e.f64(ev.Number)                                                                      // version 24
+		e.boolean(ev.HasSelection)                                                            // version 25
+		for _, p := range [...]platform.AccessTextPosition{ev.Range.Anchor, ev.Range.Focus} { // version 35
+			e.u64(uint64(p.Node))
+			e.i64(int64(p.Offset))
+		}
 	case platform.CaptionClickEvent:
 		e.u8(evCaptionClick)
 		e.point(ev.Pos)
@@ -721,6 +727,10 @@ func (d *dec) event() platform.Event {
 			Number:    d.f64(),
 
 			HasSelection: d.boolean(),
+			Range: platform.AccessTextRange{
+				Anchor: platform.AccessTextPosition{Node: platform.AccessID(d.u64()), Offset: int(d.i64())},
+				Focus:  platform.AccessTextPosition{Node: platform.AccessID(d.u64()), Offset: int(d.i64())},
+			},
 		}
 	case evCaptionClick:
 		return platform.CaptionClickEvent{Pos: d.point(), Time: d.dur()}
@@ -1006,7 +1016,8 @@ func (e *enc) notification(n platform.Notification) {
 		e.str(a.Label)
 		e.str(a.Open) // version 26
 	}
-	e.str(n.Open) // version 26
+	e.str(n.Open)           // version 26
+	e.boolean(n.WantClosed) // version 34
 }
 
 func (d *dec) notification() platform.Notification {
@@ -1015,7 +1026,7 @@ func (d *dec) notification() platform.Notification {
 	for range c {
 		n.Actions = append(n.Actions, platform.NotificationAction{ID: d.str(), Label: d.str(), Open: d.str()})
 	}
-	n.Open = d.str()
+	n.Open, n.WantClosed = d.str(), d.boolean()
 	return n
 }
 

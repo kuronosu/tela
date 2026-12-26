@@ -43,6 +43,9 @@ type Driver struct {
 	// FromKey is whether, once it starts at a key frame of H.264 that is no IDR, a picture
 	// shown before that one stops it, for it may need others from before. It gets none.
 	FromKey bool
+	// AnyStart is whether it takes a stream of VP9 that starts at a frame that is no key
+	// frame but refers to no other (head.Starts), and leaves out those that lack one.
+	AnyStart bool
 	// Gone reports whether an error is that the system took the decoder back, or has
 	// none for now: it is asked for again until it is there. It may be nil.
 	Gone func(error) bool
@@ -67,7 +70,7 @@ type Stream struct {
 	//
 	// The frames after a key frame of VP9 and AV1 may be smaller or larger than it, and
 	// one of AV1 smaller than its stream: the size of a Picture is what the system says
-	// that it is.
+	// that it is, or what head.VP9Sizes does.
 	nal.Params
 	Codec media.Codec
 	// Box is the avcC or hvcC box of the track, as the file has it, or the vpcC or av1C
@@ -81,6 +84,8 @@ type Stream struct {
 type Codec interface {
 	// Decode takes a packet, and returns the pictures that are ready, of any packet.
 	// After an error the codec is closed.
+	// The first packet, and the next one after Flush and Reset, is a key frame, or what
+	// Driver.AnyStart says.
 	//
 	// at is the time of the packet in units of 100 ns, from a start of its own: no
 	// other has the same, and they are in the order the pictures are shown, for the
@@ -94,7 +99,7 @@ type Codec interface {
 	// frame that others need (head.Shown), and gives one at most.
 	Decode(at int64, data []byte) ([]Picture, error)
 	// Flush returns the pictures that are left. Afterwards, as after Reset, the
-	// next packet is a key frame, with the parameter sets.
+	// packet of H.264 and H.265 comes with the parameter sets.
 	Flush() ([]Picture, error)
 	// Reset drops all that it has.
 	Reset() error
@@ -261,7 +266,7 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 	if d.closed {
 		return nil, codec.ErrClosed
 	}
-	if d.key && !p.Key || len(p.Data) == 0 {
+	if d.key && !p.Key && !(d.AnyStart && head.Starts(d.file.Codec, p.Data)) || len(p.Data) == 0 {
 		return nil, nil
 	}
 	var before []media.Frame
@@ -440,8 +445,8 @@ func cut(f *media.Frame, p nal.Params) {
 	}
 	left, top, w, h := size*p.Left, p.Top, size*p.Width, p.Height
 	for i, plane := range f.Planes {
-		if i == 1 {
-			left, top, w, h = left/2, top/2, size*((p.Width+1)/2), (h+1)/2
+		if i == 1 { // what is cut is odd only of a stream without colors
+			left, top, w, h = size*(p.Left/2), top/2, size*((p.Width+1)/2), (h+1)/2
 		}
 		stride := f.Stride[i]
 		for y := range h {

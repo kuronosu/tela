@@ -170,7 +170,9 @@ const (
 	// by AccessActionEvent.DX and DY logical pixels.
 	AccessActionScrollBy
 	// AccessActionSetSelection sets the caret and selection of a text
-	// field to AccessActionEvent.Selection.
+	// field to AccessActionEvent.Selection. The root lists it for the text
+	// outside fields, whose selection (AccessUpdate.Selection) becomes
+	// AccessActionEvent.Range (contract v33, ADR-446).
 	AccessActionSetSelection
 	// AccessActionShowMenu opens the context menu of the node, as the
 	// ContextMenu key does (AXShowMenu, AT-SPI's "show-context-menu").
@@ -727,8 +729,8 @@ func finite(vs ...float32) bool {
 }
 
 // CheckAccessActionEvent returns why e could not come from a bridge, or
-// "": an unknown action, node 0, a scroll or a number that is not finite
-// or a negative selection offset.
+// "": an unknown action, node 0, a scroll or a number that is not finite,
+// a negative selection offset or a range with one end.
 func CheckAccessActionEvent(e AccessActionEvent) string {
 	switch {
 	case !e.Action.Valid():
@@ -741,6 +743,8 @@ func CheckAccessActionEvent(e AccessActionEvent) string {
 		return fmt.Sprintf("the number %g is not finite", e.Number)
 	case e.Selection.Anchor < 0 || e.Selection.Focus < 0:
 		return fmt.Sprintf("negative selection %+v", e.Selection)
+	case (e.Range.Anchor.Node == 0) != (e.Range.Focus.Node == 0) || e.Range.Anchor.Offset < 0 || e.Range.Focus.Offset < 0:
+		return fmt.Sprintf("invalid range %+v", e.Range)
 	case !utf8.ValidString(e.Value):
 		return "a value that is not valid UTF-8"
 	}

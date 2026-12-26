@@ -87,7 +87,7 @@ Pausing and seeking do not wait for what was buffered: it is replaced, and the c
 
 ### In a browser
 
-A page may sound once the user clicked, tapped or pressed a key in it. What plays before, with [`Autoplay`](#func-autoplay) for example, waits for that with its position still, and is not an error. The microphone needs a page over https or on localhost ([`ErrNoDevice`](#variables) elsewhere) and the user's permission ([`ErrPermission`](#variables)), and [`OpenInput`](#func-openinput) and [`Record`](#func-record) wait for the answer, so they go on a goroutine: in an event handler they would stop the page. A page plays on the browser's default output, and does not know the others.
+A page may sound once the user clicked, tapped or pressed a key in it. What plays before, with [`Autoplay`](#func-autoplay) for example, waits for that with its position still, and is not an error. The microphone needs a page over https or on localhost ([`ErrNoDevice`](#variables) elsewhere) and the user's permission ([`ErrPermission`](#variables)), and [`OpenInput`](#func-openinput) and [`Record`](#func-record) wait for the answer, so they go on a goroutine: in an event handler they would stop the page. A page plays on the browser's default output; Chromium's browsers list the others once the user allowed a microphone, and only they play on one.
 
 AAC plays with the browser's decoder: packet by packet on a page from https or localhost. Elsewhere, and in a browser without WebCodecs' AudioDecoder, a file is decoded whole when it is opened, which is for up to 256 MB of samples (11 minutes in stereo at 48 kHz) and not for a [`Stream`](#func-stream) or a [`Live`](#func-live). A longer one, and a browser that has no AAC, are [`ErrUnsupported`](#variables), with the reason.
 

@@ -687,7 +687,7 @@ func TestRecordMatchesDraw(t *testing.T) {
 	b1 := gfx.NewBuilder()
 	d.Draw(b1, dst, opts)
 	b2 := gfx.NewBuilder()
-	d.DrawRecorded(b2, dst, d.Record(opts))
+	d.DrawRecorded(b2, dst, d.Record(opts), opts)
 	l1, l2 := b1.Finish(), b2.Finish()
 	if l1.Len() != l2.Len() {
 		t.Fatalf("Draw:\n%s\nDrawRecorded:\n%s", l1, l2)

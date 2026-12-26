@@ -60,10 +60,11 @@ func Bytes(data []byte) Source { return Source{audio.Bytes(data)} }
 // the player does not want it any more. key identifies the stream, as the key
 // of an element does: the URL is a good one. See audio.Stream.
 //
-// Only a file that plays from its start without going back plays from a
-// stream: WebM and Matroska as a live encoder writes them, IVF, and an MP4
+// A stream plays WebM and Matroska as a live encoder writes them, IVF, and an MP4
 // whose index comes first (ffmpeg's -movflags +faststart, or a fragmented
-// one). Another MP4 fails with an error that wraps [ErrNotSeekable]. A player
+// one). An MP4 with its index at its end is kept in memory and starts once it is
+// whole; with more than 64 MB before the index it fails with an error that wraps
+// [ErrNotSeekable]. A player
 // cannot seek in a stream, nor loop it.
 func Stream(key string, open func(ctx context.Context) (io.ReadCloser, error)) Source {
 	if open == nil {

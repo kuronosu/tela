@@ -39,7 +39,7 @@ fields that only the camera sets.
 
 | Option | |
 |---|---|
-| `Facing(camera.Front)`, `Facing(camera.Back)` | The camera on that side, if there is one. On Linux, on Windows and for a USB camera of a Mac Tela does not know the side: any |
+| `Facing(camera.Front)`, `Facing(camera.Back)` | The camera on that side, if there is one. Tela does not know the side on Windows, nor of a USB camera, nor on Linux but [of libcamera's](#on-linux): then any |
 | `DeviceID(id)` | One of `camera.UseDevices()`, and no other |
 | `Size(w, h)`, `FrameRate(fps)` | Wishes: 1280 by 720 and 30 without them; the camera gives the nearest |
 | `Mirror(true)` | `View` shows it as a mirror, as people expect of a front camera. Photos and frames are never mirrored |
@@ -83,7 +83,7 @@ during the call; `f.Image()` is a copy to keep.
 
 | `errors.Is(err, ...)` | |
 |---|---|
-| `camera.ErrPermission` | The user said no, or took it back, or the page's `Permissions-Policy` forbids it. Most browsers do not ask again: the user allows it in the settings of the site. On Linux, the user may not open `/dev/video*`; on Windows and macOS, its privacy settings |
+| `camera.ErrPermission` | The user said no, or took it back, or the page's `Permissions-Policy` forbids it. Most browsers do not ask again: the user allows it in the settings of the site. On Linux, the user may not open `/dev/video*`, or said no to the portal of a Flatpak; on Windows and macOS, its privacy settings |
 | `camera.ErrInsecure` | The page is not on https, nor on localhost |
 | `camera.ErrNoCamera` | There is none, or it was unplugged |
 | `camera.ErrInUse` | Another program has it, or another `UseCamera` of the app |
@@ -105,7 +105,9 @@ during the call; `f.Image()` is a copy to keep.
 It uses the cameras that the kernel has as `/dev/video*` (V4L2): those of USB, and of
 most laptops. Whoever is at the computer may open them, and the system asks nothing, so
 ask in the app. Through SSH, or in a session that the system does not know, the user has
-to be in the group `video`.
+to be in the group `video`. After those it lists the ones that only PipeWire has, from
+libcamera, as in some laptops and tablets. Tela speaks to it directly: there is nothing
+to install with the app.
 
 - Of what the camera has, Tela takes the size and the rate nearest to yours, and then
   what costs least. Most USB cameras give 1280 by 720 at 30 a second only as MJPEG, which
@@ -114,10 +116,16 @@ to be in the group `video`.
 - The ID is made of the model and the serial number of the camera, so it is the same
   after a restart and on another port. Of two equal ones without a serial number, one has
   its port in it.
-- Some laptops have a camera that works only through libcamera, which Tela does not use:
-  `Err` says so. A USB camera works beside it.
-- Tela does not use the camera portal. A Flatpak sees the cameras with `--device=all` in
-  the `finish-args` of its manifest, and a snap with its `camera` interface connected.
+- A camera of libcamera needs PipeWire, its session manager (WirePlumber) and its plugin
+  for libcamera, which some systems have in a package of its own: `Err` says so. Those
+  cameras tell their side, so `Facing` works with them. Their light may stay on for some
+  seconds after the app closes one, until PipeWire turns it off.
+- In a Flatpak the cameras come through the camera portal, which asks the user the first
+  time and needs no permission in the manifest. Before that, `Devices` says only that
+  there is one. After a no, `Err` is `camera.ErrPermission`, and the portal does not ask
+  again until the user allows it in the settings of the system. An app that has
+  `--device=all` opens the cameras of the kernel, without asking.
+- A snap needs its `camera` interface connected.
 
 ## On Windows
 

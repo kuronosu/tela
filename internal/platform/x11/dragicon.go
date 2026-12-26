@@ -271,26 +271,14 @@ func (s connServer) createDragIcon(r image.Rectangle, argb bool, pix []byte, bou
 		}
 	}
 	size := r.Size()
-	pm, err := xproto.NewPixmapId(b.conn)
-	if err != nil {
-		return 0
-	}
-	gc, err := xproto.NewGcontextId(b.conn)
-	if err != nil {
-		return 0
-	}
 	win, err := xproto.NewWindowId(b.conn)
 	if err != nil {
 		return 0
 	}
-	xproto.CreatePixmap(b.conn, depth, pm, xproto.Drawable(b.root), uint16(size.X), uint16(size.Y))
-	xproto.CreateGC(b.conn, gc, xproto.Drawable(pm), xproto.GcGraphicsExposures, []uint32{0})
-	for _, c := range splitForRequests(image.Rectangle{Max: size}, b.maxRequest, putImageHeaderLen(b.bigRequests)) {
-		big := b.bigRequests && putImageHeader+4*c.Dx()*c.Dy() > 0xffff*4
-		b.reqBuf = encodePutImage(b.reqBuf, big, xproto.Drawable(pm), gc, depth, pix, size.X, c)
-		b.conn.NewRequest(b.reqBuf, b.conn.NewCookie(false, false))
+	pm := b.newPixmap(depth, size, pix)
+	if pm == 0 {
+		return 0
 	}
-	xproto.FreeGC(b.conn, gc)
 	// Save-under, like GTK's temporary windows: the server may keep
 	// what the image covers instead of making the windows below redraw.
 	mask := uint32(xproto.CwBackPixmap | xproto.CwBorderPixel | xproto.CwOverrideRedirect | xproto.CwSaveUnder)
@@ -328,3 +316,25 @@ func (s connServer) moveIcon(win xproto.Window, x, y int) {
 func (s connServer) mapIcon(win xproto.Window) { xproto.MapWindow(s.b.conn, win) }
 
 func (s connServer) destroyIcon(win xproto.Window) { xproto.DestroyWindow(s.b.conn, win) }
+
+// newPixmap makes a pixmap of a depth with 32 bits per pixel and the pixels pix
+// (a ZPixmap, stride 4*size.X), or returns 0.
+func (b *Backend) newPixmap(depth byte, size image.Point, pix []byte) xproto.Pixmap {
+	pm, err := xproto.NewPixmapId(b.conn)
+	if err != nil {
+		return 0
+	}
+	gc, err := xproto.NewGcontextId(b.conn)
+	if err != nil {
+		return 0
+	}
+	xproto.CreatePixmap(b.conn, depth, pm, xproto.Drawable(b.root), uint16(size.X), uint16(size.Y))
+	xproto.CreateGC(b.conn, gc, xproto.Drawable(pm), xproto.GcGraphicsExposures, []uint32{0})
+	for _, c := range splitForRequests(image.Rectangle{Max: size}, b.maxRequest, putImageHeaderLen(b.bigRequests)) {
+		big := b.bigRequests && putImageHeader+4*c.Dx()*c.Dy() > 0xffff*4
+		b.reqBuf = encodePutImage(b.reqBuf, big, xproto.Drawable(pm), gc, depth, pix, size.X, c)
+		b.conn.NewRequest(b.reqBuf, b.conn.NewCookie(false, false))
+	}
+	xproto.FreeGC(b.conn, gc)
+	return pm
+}

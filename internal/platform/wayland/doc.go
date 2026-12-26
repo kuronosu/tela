@@ -68,6 +68,9 @@
 //     and what happens at a hide, a resize and a change of kind. Without
 //     the global, and for transparent windows, the window reports no
 //     feedback and frames go through wl_shm.
+//   - wp_linux_drm_syncobj_manager_v1 (optional, version 1, bound with the
+//     first dmabuf buffer): the compositor says on a timeline when its GPU
+//     has finished reading a buffer (dmabufsync.go, ADR-447).
 //
 // # Loop
 //

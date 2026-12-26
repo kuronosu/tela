@@ -2,15 +2,19 @@
 // it keeps every file of one build, and opens the app from them when there is
 // no network. The network comes first for all whose name stays, so that a new
 // build shows at the next load; a file whose name has the hash of its content
-// comes from the cache first. Nothing is added after the install: a cache is
-// one build, whole. It never answers for a function, a stream or a socket of
-// the app's server (_tela/), nor for any file that it does not have.
+// comes from the cache first. Nothing is added after the install, for a cache is
+// one build, whole, but the pages of the app's server that the visitor saw and
+// that are the same for everyone, in a cache of their own (ADR-438). It never
+// answers for a function, a stream or a socket of the app's server (_tela/), nor
+// for any file that it does not have.
+// It also shows the notifications of the pages (ADR-442), so that a click
+// reaches the app after its page closed.
 //
 // CONFIG: version, of all the files and of this one; hashed, the files whose name has their
 // hash, as [name, has compressed copies]; z, those copies as [extension,
 // DecompressionStream format]; pages, the files whose name stays; shell, the
-// page of any address; wasm, the program's file, "" for a site without one,
-// whose pages say the version.
+// page of any address; served, whether the app has a server; wasm, the program's
+// file, "" for a site without one, whose pages say the version.
 ((cfg) => {
 	const root = new URL('./', location.href);
 	const prefix = 'tela ' + root.href + ' '; // one app of many on a host
@@ -18,6 +22,7 @@
 	const hashed = new Set(cfg.hashed.map((f) => f[0]));
 	const pages = new Set(cfg.pages);
 	const url = (file) => new URL(file, root).href;
+	const seen = name + ' seen';
 	// A host may answer an unknown path with a page, HTML or XHTML: a file
 	// that is not there yet, in the middle of a deploy, for one.
 	const isPage = (r) => /html/i.test(r.headers.get('content-type'));
@@ -91,14 +96,29 @@
 
 	self.addEventListener('activate', (e) => e.waitUntil((async () => {
 		for (const k of await caches.keys()) {
-			if (k.startsWith(prefix) && k != name) await caches.delete(k);
+			if (k.startsWith(prefix) && k != name && k != seen) await caches.delete(k);
 		}
 	})()));
 
 	const cached = async (file) => (await caches.open(name)).match(url(file), { ignoreVary: true });
 
+	// see keeps a page of the app's server for when there is no network, the last
+	// 50. A server says "public" only of a page that did not read who asks: one of
+	// a visitor's own would be there for the next who uses the browser. An error of
+	// the server's says nothing of the page, and leaves the one there is.
+	const see = async (url, r) => {
+		if (r.status >= 500) return;
+		const cache = await caches.open(seen);
+		const text = r.ok && !r.redirected && isPage(r) && /\bpublic\b/.test(r.headers.get('cache-control')) && await r.clone().text();
+		if (!text || text.includes('.wasm') && !text.includes(cfg.wasm)) return cache.delete(url, { ignoreVary: true });
+		await cache.put(url, r);
+		for (const k of (await cache.keys()).slice(0, -50)) await cache.delete(k, { ignoreVary: true });
+	};
+
 	// open is the page to show for an address without a network.
-	const open = async (path) => {
+	const open = async (path, url) => {
+		const last = await caches.match(url, { cacheName: seen, ignoreVary: true });
+		if (last) return last;
 		const p = path.replace(/\/$/, '');
 		for (const file of [p || 'index.html', p ? p + '/index.html' : '', cfg.shell, 'index.html']) {
 			const r = pages.has(file) && await cached(file);
@@ -106,6 +126,44 @@
 		}
 		return Response.error();
 	};
+
+	// A page asks to show a notification, and is told on the port why not, if so.
+	// Its data says which page it is, for the click.
+	self.addEventListener('message', (e) => {
+		const n = e.data?.telaNotify;
+		if (!n) return;
+		n.options.data.telaFrom = e.source.id;
+		e.waitUntil(self.registration.showNotification(n.title, n.options).then(
+			() => e.ports[0].postMessage(''),
+			(err) => e.ports[0].postMessage(String(err)),
+		));
+	});
+
+	// notified tells the page that showed a notification of its click or its end.
+	// Once that page closed, the link of a click goes to another page of the app,
+	// or to one opened for it.
+	const notified = (e, closed) => {
+		const n = e.notification;
+		const d = n.data;
+		if (!d?.telaFrom) return;
+		if (!closed) n.close();
+		e.waitUntil((async () => {
+			const all = (await clients.matchAll({ type: 'window', includeUncontrolled: true })).filter((c) => c.url.startsWith(root.href));
+			const own = all.find((c) => c.id == d.telaFrom);
+			if (own) {
+				own.postMessage({ tela: { tag: n.tag, action: e.action, closed } });
+				if (!closed) await own.focus();
+				return;
+			}
+			const link = !closed && (e.action ? d.links[e.action] : d.open);
+			if (!link) return;
+			const to = all[0] || await clients.openWindow(root.href);
+			to?.postMessage({ tela: { link, start: !all[0] } });
+			await all[0]?.focus();
+		})());
+	};
+	self.addEventListener('notificationclick', (e) => notified(e, false));
+	self.addEventListener('notificationclose', (e) => notified(e, true));
 
 	self.addEventListener('fetch', (e) => {
 		const r = e.request;
@@ -119,7 +177,10 @@
 		if (hashed.has(path)) {
 			e.respondWith(cached(path).then((c) => c || fetch(r)));
 		} else if (r.mode == 'navigate') {
-			e.respondWith(fetch(r).catch(() => open(path)));
+			e.respondWith(fetch(r).then((page) => {
+				if (cfg.served) e.waitUntil(see(r.url, page.clone()));
+				return page;
+			}, () => open(path, r.url)));
 		} else if (pages.has(path)) {
 			e.respondWith(fetch(r).catch(async () => (await cached(path)) || Response.error()));
 		}

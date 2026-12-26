@@ -57,7 +57,7 @@ func benchDrawRecorded(b *testing.B, name string, size float32) {
 	list := d.Record(Options{CurrentColor: gfx.Black})
 	b.ReportAllocs()
 	for b.Loop() {
-		d.DrawRecorded(bld, gfx.RectXYWH(0, 0, size, size), list)
+		d.DrawRecorded(bld, gfx.RectXYWH(0, 0, size, size), list, Options{CurrentColor: gfx.Black})
 		bld.Finish()
 	}
 }

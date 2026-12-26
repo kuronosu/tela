@@ -64,7 +64,47 @@ const (
 	StringUnsavedReason = "tela.session.unsaved"
 )
 
-// StringIDs lists the IDs above.
+// RoleNames are the roles that a backend says by name where the system has no
+// words for them (AXRoleDescription, Cocoa), with their names in English, those
+// of WebKit and Chromium. RoleString is the ID of the app's.
+var RoleNames = map[string]string{
+	"alert":         "alert",
+	"alertdialog":   "alert dialog",
+	"application":   "application",
+	"article":       "article",
+	"banner":        "banner",
+	"complementary": "complementary",
+	"contentinfo":   "content information",
+	"definition":    "definition",
+	"deletion":      "deletion",
+	"dialog":        "dialog",
+	"document":      "document",
+	"figure":        "figure",
+	"form":          "form",
+	"heading":       "heading",
+	"insertion":     "insertion",
+	"log":           "log",
+	"main":          "main",
+	"marquee":       "marquee",
+	"math":          "math",
+	"navigation":    "navigation",
+	"note":          "note",
+	"region":        "region",
+	"search":        "search",
+	"separator":     "separator",
+	"status":        "status",
+	"switch":        "switch",
+	"tab":           "tab",
+	"tabpanel":      "tab panel",
+	"term":          "term",
+	"timer":         "timer",
+	"tooltip":       "tooltip",
+}
+
+// RoleString returns the ID of the name of a role of RoleNames.
+func RoleString(role string) string { return "tela.role." + role }
+
+// StringIDs lists the constants above.
 var StringIDs = []string{
 	StringMessageOK, StringMessageCancel, StringMessageYes, StringMessageNo,
 	StringMenuAbout, StringMenuServices, StringMenuHide, StringMenuHideOthers, StringMenuShowAll,

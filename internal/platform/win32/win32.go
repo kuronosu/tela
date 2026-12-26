@@ -57,7 +57,9 @@ type Backend struct {
 	// touch_windows.go
 	pointers     [16]pointerInfo
 	fingerCursor fingerCursor
-	msg          msg
+	// touchKeyboard is in touchkeyboard_windows.go.
+	touchKeyboard touchKeyboard
+	msg           msg
 	// settings are the system settings as last read (see settings.go).
 	settings platform.SystemSettings
 	// The mode the popup menus were last set to (menutheme_windows.go).

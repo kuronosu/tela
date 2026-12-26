@@ -137,9 +137,10 @@ type layer struct {
 
 	// Partial recording (record.go). hoist is the hoisted box whose
 	// painting opened a chunk (paintHoisted: its own chunk, or that of a
-	// clipping ancestor), sc the stacking context that painted it; nil for
+	// clipping ancestor), sc the stacking context that painted it and within
+	// the paragraph of the inline group it is in (painter.within); nil for
 	// other layers.
-	hoist, sc *Box
+	hoist, sc, within *Box
 	// piece is, for a chunk, the piece of its hoisted box that it paints:
 	// for an outline item, sc is its outline root (paint.go, "Outlines").
 	piece boxPiece
@@ -391,7 +392,9 @@ func (t *Tree) paintPhase(full bool) *gfx.DisplayList {
 	p.full = place
 	if place {
 		t.la.places++
-		t.tsel.stale = t.tsel.stale || !full // it takes the marks of the boxes (checkSel)
+		if !full {
+			t.checkSel() // the place takes the marks of the boxes
+		}
 		// A frame that builds, restyles or lays out places the boxes whose
 		// place can have changed (place.go); what needs every box placed
 		// again (a box that starts or stops being a layer, a content that
@@ -547,7 +550,7 @@ func (p *painter) enter(s *scroller, lead, hoist, sc *Box) int {
 		box = s.box
 	}
 	l, kept := p.openLayer(layerChunk, box, s, lead, hoist)
-	l.sc = sc
+	l.sc, l.within = sc, p.within
 	if kept {
 		return enterKept
 	}

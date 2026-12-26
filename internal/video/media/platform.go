@@ -87,8 +87,17 @@ func notRegistered(c Codec, err error) error {
 }
 
 // DecoderFor makes the decoder of a track: the platform's, with the registered
-// one behind it, or the registered one, or else it returns the error of Check.
+// one behind it, or the registered one, or else it returns the error of Check. It
+// makes another where the packets are of another (Packet.Config).
 func DecoderFor(t Track) (Decoder, error) {
+	d, err := decoderFor(t)
+	if err != nil {
+		return nil, err
+	}
+	return &changing{track: t, d: d}, nil
+}
+
+func decoderFor(t Track) (Decoder, error) {
 	mu.RLock()
 	own, p := registry[t.Codec], platform
 	if ownFirst && own != nil {

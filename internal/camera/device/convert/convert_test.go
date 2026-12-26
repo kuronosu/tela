@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
+	"github.com/kuronosu/tela/internal/orient"
 	"github.com/kuronosu/tela/internal/video/media"
 )
 
@@ -161,6 +162,88 @@ func TestBottomUp(t *testing.T) {
 }
 
 // What the memory holds is less than a picture: no plane leaves it.
+func TestRGBA(t *testing.T) {
+	var pool Pool
+	for _, f := range []Format{RGBx, BGRx, BGR} {
+		for _, w := range []int{1, 2, 5, 8} {
+			for _, pad := range []int{0, 12} {
+				const h = 3
+				n := f.pixel()
+				stride := n*w + pad
+				mem, want := make([]byte, stride*h), []byte(nil)
+				for i := range mem {
+					mem[i] = byte(7*i + 1)
+				}
+				for y := range h {
+					for x := range w {
+						s := mem[y*stride+n*x:]
+						if f != RGBx {
+							want = append(want, s[2], s[1], s[0], 255)
+						} else {
+							want = append(want, s[0], s[1], s[2], 255)
+						}
+					}
+				}
+				p := Picture{Format: f, Width: w, Height: h}
+				p.SetPlanes(mem, pad*stride/max(pad, 1)) // 0 without padding
+				img, release, err := pool.RGBA(&p)
+				if err != nil {
+					t.Fatalf("%v %d+%d: %v", f, w, pad, err)
+				}
+				if img.Rect != image.Rect(0, 0, w, h) || !bytes.Equal(img.Pix, want) {
+					t.Errorf("%v %d+%d: %v\n%v, want\n%v", f, w, pad, img.Rect, img.Pix, want)
+				}
+				release()
+				// From the last row to the first.
+				p.SetPlanes(mem, -stride)
+				if img, _, err = pool.RGBA(&p); err != nil || !bytes.Equal(img.Pix[:4*w], want[4*w*(h-1):]) {
+					t.Errorf("%v %d+%d upside down: %v", f, w, pad, err)
+				}
+				p.SetPlanes(mem[:len(mem)-pad-1], stride)
+				if _, _, err := pool.RGBA(&p); err == nil {
+					t.Errorf("%v %d+%d: one that is cut was read", f, w, pad)
+				}
+			}
+		}
+	}
+	p := Picture{Format: NV12, Width: 2, Height: 2}
+	if _, _, err := pool.RGBA(&p); err == nil {
+		t.Error("NV12 was read as RGB")
+	}
+	p.Format = RGBx
+	p.SetPlanes(make([]byte, 16), 0)
+	if _, err := pool.Frame(&p); err == nil {
+		t.Error("RGBx was read as planes")
+	}
+}
+
+func TestTurn(t *testing.T) {
+	var pool Pool
+	quarter := orient.Turn{Swap: true, FlipX: true} // clockwise
+	p := Picture{Format: RGBx, Width: 3, Height: 2, Turn: quarter}
+	p.SetPlanes([]byte{1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0}, 0)
+	img, _, err := pool.RGBA(&p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []byte
+	for i := 0; i < len(img.Pix); i += 4 {
+		got = append(got, img.Pix[i])
+	}
+	if want := []byte{4, 1, 5, 2, 6, 3}; img.Rect != image.Rect(0, 0, 2, 3) || !bytes.Equal(got, want) {
+		t.Errorf("%v %v, want %v", img.Rect, got, want)
+	}
+	p = Picture{Format: NV12, Width: 4, Height: 2, Turn: quarter}
+	p.SetPlanes([]byte{1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 20, 21}, 0)
+	m, err := pool.Frame(&p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Width != 2 || m.Height != 4 || !bytes.Equal(m.Planes[0], []byte{5, 1, 6, 2, 7, 3, 8, 4}) || !bytes.Equal(m.Planes[1], []byte{10, 20}) || !bytes.Equal(m.Planes[2], []byte{11, 21}) {
+		t.Errorf("%dx%d %v", m.Width, m.Height, m.Planes)
+	}
+}
+
 func TestSetPlanesShort(t *testing.T) {
 	for _, f := range []Format{I420, NV12, YUYV, UYVY, MJPEG} {
 		for n := range 40 {

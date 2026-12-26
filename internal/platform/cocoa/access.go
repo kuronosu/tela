@@ -879,47 +879,8 @@ func axRole(n *platform.AccessNode) (role, subrole string) {
 	return "AXGroup", ""
 }
 
-// axRoleDescriptions are the AXRoleDescriptions of the roles whose AXRole
-// and AXSubrole AppKit's NSAccessibilityRoleDescription does not describe
-// (it says "group" for a web subrole it does not know), in the words of
-// WebKit and Chromium, in English. Where AppKit has a description, which is
-// localized, that one is used (axPickDescription).
-var axRoleDescriptions = map[string]string{
-	"alert":         "alert",
-	"alertdialog":   "alert dialog",
-	"application":   "application",
-	"article":       "article",
-	"banner":        "banner",
-	"complementary": "complementary",
-	"contentinfo":   "content information",
-	"definition":    "definition",
-	"deletion":      "deletion",
-	"dialog":        "dialog",
-	"document":      "document",
-	"figure":        "figure",
-	"form":          "form",
-	"heading":       "heading",
-	"insertion":     "insertion",
-	"log":           "log",
-	"main":          "main",
-	"marquee":       "marquee",
-	"math":          "math",
-	"navigation":    "navigation",
-	"note":          "note",
-	"region":        "region",
-	"search":        "search",
-	"separator":     "separator",
-	"status":        "status",
-	"switch":        "switch",
-	"tab":           "tab",
-	"tabpanel":      "tab panel",
-	"term":          "term",
-	"timer":         "timer",
-	"tooltip":       "tooltip",
-}
-
 // axPickDescription chooses the role description of an element with role and
-// subrole between own, the bridge's ("" for none), and system, what
+// subrole, when the app gives none, between own, the bridge's ("" for none), and system, what
 // NSAccessibilityRoleDescription says of both. It is AppKit's when it knows
 // the subrole, that is when it says something else than base, what it says of
 // the role alone; or a heading, a role it has since macOS 26 (it answers
@@ -936,14 +897,16 @@ func axPickDescription(own, role, subrole, system, base string) string {
 	return own
 }
 
-// axRoleDescription returns the bridge's own role description of n, "" when
-// AppKit's (NSAccessibilityRoleDescription of the role and subrole) is
-// right.
-func axRoleDescription(n *platform.AccessNode) string {
-	if n.Kind != platform.AccessElement {
-		return ""
+// axRoleDescription returns the role description of n: app, the text the app
+// gave for its role in its language (platform.RoleString), and own, the English
+// one of the roles that AppKit does not describe (platform.RoleNames: it says
+// "group" for a web subrole it does not know). Both are "" where AppKit's
+// NSAccessibilityRoleDescription, which is localized, is right.
+func axRoleDescription(strs platform.Strings, n *platform.AccessNode) (app, own string) {
+	if own = platform.RoleNames[n.Role]; own == "" || n.Kind != platform.AccessElement {
+		return "", ""
 	}
-	return axRoleDescriptions[n.Role]
+	return strs[platform.RoleString(n.Role)], own
 }
 
 // childrenPresentational reports whether the children of n are not
@@ -1206,6 +1169,22 @@ func (v *axTree) textSelection(n *platform.AccessNode) (loc, length int, ok bool
 	return loc, length, true
 }
 
+// selectText returns the action that selects length UTF-16 units of n's text
+// from loc: in a field, or in the text outside fields with the root's action.
+func (v *axTree) selectText(n *platform.AccessNode, loc, length int) platform.AccessActionEvent {
+	s, _ := axText(n)
+	from, to := u16ToCP(s, loc), u16ToCP(s, loc+length)
+	e := platform.AccessActionEvent{Node: n.ID, Action: platform.AccessActionSetSelection}
+	if n.Kind != platform.AccessText {
+		e.Selection = platform.AccessSelection{Anchor: from, Focus: to}
+		return e
+	}
+	e.Node = v.tree.Root()
+	e.Range = platform.AccessTextRange{Anchor: platform.AccessTextPosition{Node: n.ID, Offset: from},
+		Focus: platform.AccessTextPosition{Node: n.ID, Offset: to}}
+	return e
+}
+
 // u16Range returns the UTF-16 range of the code points from start to end of
 // s.
 func u16Range(s string, start, end int) (loc, n int) {
@@ -1454,6 +1433,10 @@ func axAllows(v *axTree, n *platform.AccessNode, sel string) (allowed, known boo
 	case axSelSetValue:
 		return takesValue(n), true
 	case axSelSetSelectedRange:
+		if n.Kind == platform.AccessText {
+			root, ok := v.tree.Node(v.tree.Root())
+			return ok && root.Actions.Has(platform.AccessActionSetSelection), true
+		}
 		return isText && has(platform.AccessActionSetSelection), true
 	case axSelSetExpanded, axSelSetDisclosed:
 		if sel == axSelSetDisclosed && !v.outlineRow(n) {

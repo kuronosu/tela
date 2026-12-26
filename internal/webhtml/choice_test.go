@@ -7,6 +7,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
+	"github.com/kuronosu/tela/desktop"
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/webhtml"
 	"github.com/kuronosu/tela/kit"
@@ -52,6 +53,8 @@ func fruit(name, def string, disabled ...string) tela.Node {
 	return kit.Select[string]{Name: name, AriaLabel: "Fruit", Placeholder: "One", DefaultValue: ptr(def), Items: []kit.SelectItem[string]{
 		{Value: "fig", Label: "fig"}, {Value: "a b", Label: "A <b>", Group: "G"}, {Value: "c", Label: "C", Group: "G", Disabled: len(disabled) > 0}, {Value: "d", Label: "D"}}}
 }
+
+var anIcon = tela.Icon{SVG: `<svg viewBox="0 0 1 1"><path d="M0 0"/></svg>`}
 
 func ptr(s string) *string {
 	if s == "" {
@@ -101,6 +104,10 @@ func TestChoiceFields(t *testing.T) {
 		{"read-only radios", radios(aria.RadioGroupOptions[int]{DefaultValue: new(2), ReadOnly: true}, Name("n")), `<input type="radio" value="1" disabled name="n"><input type="radio" value="2" checked name="n">`},
 		{"select", fruit("a", ""), `<select name="a" aria-label="Fruit"><option value="" selected disabled hidden>One</option>` + list},
 		{"chosen", fruit("a", "d"), `<select name="a" aria-label="Fruit">` + strings.Replace(list, `"d"`, `"d" selected`, 1)},
+		{"file", kit.FileInput{Name: "a", ID: "x", AriaLabel: "A", Filters: []desktop.FileFilter{{Name: "P", Patterns: []string{"*.png", "*.jpg"}}}}, `<input type="file" accept=".png,.jpg" name="a" aria-label="A">`},
+		{"file, disabled", kit.FileInput{Name: "a", Disabled: true}, `<input type="file" name="a" disabled>`},
+		{"icons", kit.Select[string]{Name: "a", DefaultValue: new("c"), Items: []kit.SelectItem[string]{{Value: "b", Label: "B", Icon: anIcon}, {Value: "c", Label: "C"}}},
+			`<select class="tela-rich" name="a"><button><selectedcontent></selectedcontent></button><option value="b"><span><svg viewBox="0 0 1 1" class="t1" aria-hidden="true"><path d="M0 0"></path></svg></span>B</option><option value="c" selected>C</option></select>`},
 		{"chosen, disabled", fruit("a", "c", "c"), `<select name="a" aria-label="Fruit">` + strings.Replace(list, `"c"`, `"c" selected disabled`, 1)},
 	} {
 		body, p := inForm(t, nil, c.node)
@@ -178,6 +185,13 @@ func TestChoiceNeeds(t *testing.T) {
 	}
 	if _, p := inForm(t, nil, checkbox(aria.ToggleOptions{}, Name("nowhere"))); len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], `the request of the form has no field "nowhere"`) {
 		t.Errorf("the warnings are %q", p.Warnings)
+	}
+	// The icons of the options are only in those.
+	p := render(t, webhtml.Options{Served: true}, "/", tela.C(func() tela.Node {
+		return Form(kit.Select[string]{Name: "a", Items: []kit.SelectItem[string]{{Value: "b", Label: "B", Icon: anIcon}}})
+	}))
+	if strings.Contains(p.Body, "M0 0") || strings.Contains(p.CSS, "tela-rich") {
+		t.Errorf("an icon outside of its option:\n%s", p.Body)
 	}
 	// In another form it is the button it was, and needs the program.
 	for _, on := range []bool{true, false} {

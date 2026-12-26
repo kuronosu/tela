@@ -34,7 +34,7 @@ func (l *Layout) Geometry() *Geometry {
 		if l.ioff != nil {
 			g.coff = l.coff
 		}
-		l.geom, l.geomShared = g, true
+		l.geom, l.geomShared, l.clusShared = g, true, true
 	}
 	return l.geom
 }

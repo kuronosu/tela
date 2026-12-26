@@ -197,8 +197,8 @@ func IsKey(c media.Codec, data []byte) bool {
 	case media.VP8:
 		return len(data) >= 3 && data[0]&1 == 0
 	case media.VP9:
-		key, _, ok := vp9Start(&bits{b: data})
-		return ok && key
+		h := startVP9(&bits{b: data})
+		return h.key && !h.bad
 	case media.AV1:
 		return av1Key(data)
 	}
@@ -213,8 +213,7 @@ func Shown(c media.Codec, data []byte) bool {
 		return len(data) == 0 || data[0]&0x10 != 0
 	case media.VP9:
 		for _, f := range superframe(data) {
-			r := &bits{b: f}
-			if _, shown, ok := vp9Start(r); !ok || shown {
+			if h := startVP9(&bits{b: f}); h.bad || h.shown {
 				return true
 			}
 		}
@@ -312,42 +311,57 @@ func Join(packets ...[]byte) []byte {
 	return slices.Concat(slices.Concat(frames...), index, []byte{mark})
 }
 
-// vp9Start reads the start of an uncompressed header, up to show_frame.
-func vp9Start(r *bits) (key, shown, ok bool) {
-	_, key, shown, ok = vp9Profile(r)
-	return key, shown, ok
+// vp9Start is the start of an uncompressed header.
+type vp9Start struct {
+	profile         int
+	existing        bool // it shows a frame of before, and that is all
+	key, shown, bad bool
 }
 
-func vp9Profile(r *bits) (profile int, key, shown, ok bool) {
+func startVP9(r *bits) (h vp9Start) {
 	if r.u(2) != 2 {
-		return 0, false, false, false
+		return vp9Start{bad: true}
 	}
-	profile = r.u(1) | r.u(1)<<1
-	if profile == 3 {
+	h.profile = r.u(1) | r.u(1)<<1
+	if h.profile == 3 {
 		r.u(1)
 	}
-	if r.u(1) == 1 { // show_existing_frame
-		return profile, false, true, !r.bad
+	if h.existing = r.u(1) == 1; h.existing {
+		h.shown = true
+	} else {
+		h.key = r.u(1) == 0
+		h.shown = r.u(1) == 1
 	}
-	key = r.u(1) == 0
-	if r.bad {
-		return profile, false, false, false
-	}
-	return profile, key, r.u(1) == 1, true
+	h.bad = r.bad
+	return h
 }
 
 // vp9 reads the uncompressed header of a key frame, up to its size.
 func vp9(p nal.Params, data []byte) (nal.Params, bool) {
 	r := &bits{b: data}
-	profile, key, _, ok := vp9Profile(r)
-	if !ok || !key {
+	h := startVP9(r)
+	if h.bad || !h.key {
 		return p, false
 	}
 	r.u(1) // error_resilient_mode
-	if r.u(24) != 0x498342 {
+	if r.u(24) != vp9Sync {
 		return p, false
 	}
-	q := nal.Params{Profile: profile, Level: p.Level, BitDepth: 8, Chroma: c420}
+	q := vp9Color(r, h.profile)
+	q.Level = p.Level
+	q.Width, q.Height = r.u(16)+1, r.u(16)+1
+	if r.bad {
+		return p, false
+	}
+	return q, true
+}
+
+// vp9Sync is the frame_sync_code.
+const vp9Sync = 0x498342
+
+// vp9Color reads a color_config.
+func vp9Color(r *bits, profile int) nal.Params {
+	q := nal.Params{Profile: profile, BitDepth: 8, Chroma: c420}
 	if profile >= 2 {
 		q.BitDepth = 10 + 2*r.u(1)
 	}
@@ -373,11 +387,97 @@ func vp9(p nal.Params, data []byte) (nal.Params, bool) {
 	case 5:
 		q.Matrix = media.MatrixBT2020
 	}
-	q.Width, q.Height = r.u(16)+1, r.u(16)+1
-	if r.bad {
-		return p, false
+	return q
+}
+
+// VP9Sizes follows the size of the pictures of a stream of VP9, which between key frames
+// may be that of one that they refer to.
+type VP9Sizes struct{ refs [8]size }
+
+type size struct{ w, h int }
+
+// Next reads a packet, and returns the size of the picture that it shows, the last one if
+// there are more, or 0 if it shows none or refers to one that did not come.
+func (s *VP9Sizes) Next(data []byte) (width, height int) {
+	for _, f := range superframe(data) {
+		if of, shown := s.frame(f); shown {
+			width, height = of.w, of.h
+		}
 	}
-	return q, true
+	return width, height
+}
+
+func (s *VP9Sizes) frame(data []byte) (of size, shown bool) {
+	r := &bits{b: data}
+	h := startVP9(r)
+	if h.bad {
+		return of, false
+	}
+	if h.existing {
+		return s.refs[r.u(3)], true
+	}
+	refresh, sized := 0xff, false
+	if intra := vp9Intra(r, h); h.key || intra {
+		r.u(24) // frame_sync_code
+		if h.key || h.profile > 0 {
+			vp9Color(r, h.profile)
+		}
+		if intra {
+			refresh = r.u(8)
+		}
+	} else {
+		refresh = r.u(8)
+		var refs [3]int
+		for i := range refs {
+			refs[i] = r.u(3)
+			r.u(1)
+		}
+		for i := 0; i < len(refs) && !sized; i++ {
+			sized, of = r.u(1) == 1, s.refs[refs[i]]
+		}
+	}
+	if !sized {
+		of = size{r.u(16) + 1, r.u(16) + 1}
+	}
+	if r.bad {
+		return size{}, false
+	}
+	for i := range s.refs {
+		if refresh>>i&1 == 1 {
+			s.refs[i] = of
+		}
+	}
+	return of, h.shown
+}
+
+// vp9Intra reads what follows the start of a header, up to intra_only, which it returns,
+// and reset_frame_context.
+func vp9Intra(r *bits, h vp9Start) (intra bool) {
+	resilient := r.u(1) == 1
+	if h.key {
+		return false
+	}
+	intra = !h.shown && r.u(1) == 1
+	if !resilient {
+		r.u(2)
+	}
+	return intra
+}
+
+// Starts reports whether a decoder can start at a packet that is no key frame: one of
+// VP9 with a frame that refers to no other. Those that refer to what was before it give no
+// picture.
+func Starts(c media.Codec, data []byte) bool {
+	if c != media.VP9 {
+		return false
+	}
+	for _, f := range superframe(data) {
+		r := &bits{b: f}
+		if h := startVP9(r); !h.bad && !h.existing && vp9Intra(r, h) && r.u(24) == vp9Sync {
+			return true
+		}
+	}
+	return false
 }
 
 // ---- AV1 ----

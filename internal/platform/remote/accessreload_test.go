@@ -219,6 +219,23 @@ func TestAccessReloadKeepsPlace(t *testing.T) {
 	if id("Save") != save || id("Moved") != moved {
 		t.Error("the nodes of the old build have other IDs")
 	}
+	// The ends of a range are B's texts too, and one of A's is no range.
+	var two platform.AccessID
+	hw.AccessTree().Walk(func(n *platform.AccessNode, _ int) bool {
+		if n.Kind == platform.AccessText {
+			two = n.ID
+		}
+		return true
+	})
+	sel := func(id platform.AccessID, at int) platform.AccessTextRange {
+		return platform.AccessTextRange{Anchor: platform.AccessTextPosition{Node: id}, Focus: platform.AccessTextPosition{Node: id, Offset: at}}
+	}
+	for _, r := range []platform.AccessTextRange{sel(1<<50, 1), sel(two, 2)} {
+		hw.Inject(platform.AccessActionEvent{Node: hw.AccessTree().Root(), Action: platform.AccessActionSetSelection, Range: r})
+	}
+	if got := b.waitEvent("a selection", isType[platform.AccessActionEvent]); got != (platform.AccessActionEvent{Node: 1, Action: platform.AccessActionSetSelection, Range: sel(8, 2)}) {
+		t.Errorf("B got %+v", got)
+	}
 	if hw.AccessIgnored() != 0 {
 		t.Errorf("%d updates ignored", hw.AccessIgnored())
 	}

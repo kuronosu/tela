@@ -48,7 +48,6 @@ func Provider(tag string, children ...tela.Child) tela.Node {
 //
 // In a page that a server makes (web.Pages) it is the visitor's, from the
 // request's Accept-Language, unless [SetLocale] or a [Provider] chose one.
-// [T], [Locale] and the other functions that are not hooks keep the server's.
 //
 //	func Clock() tela.Node {
 //	    loc := i18n.UseLocale() // rebuilds on a language change
@@ -60,7 +59,7 @@ func Provider(tag string, children ...tela.Child) tela.Node {
 // the methods of [UseFormatter].
 func UseLocale() string {
 	provided := tela.UseContext(localeContext)
-	cur, set := tela.UseState(Locale())
+	cur, set := tela.UseState(current().locale)
 	tela.UseEffect(func() func() {
 		if provided != "" {
 			return nil

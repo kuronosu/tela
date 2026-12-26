@@ -32,7 +32,8 @@ Tela by hand on one yet.
 
 - **Drawing on the GPU:** on Linux and Windows it is Vulkan, with the build tag
   `telagpu`. A browser needs WebGPU, which it gives to pages over `https` or
-  `localhost`. Without a GPU the CPU draws the same picture.
+  `localhost`. Without a GPU the CPU draws the same picture. On Wayland, windows use
+  explicit synchronization where the compositor has it.
 - **Frames from another renderer:** the same build tag. Without a GPU, and on
   macOS, the frame is copied. A browser takes images and video frames only.
 - **Lock of the mouse:** on Wayland the compositor decides whether it gives it. The
@@ -44,7 +45,8 @@ Tela by hand on one yet.
   button that the user presses, on pages over `https`.
 - **Touch:** new on Linux and Windows, and not yet tried on a real touch screen.
   X11 needs XInput 2.2 (2012). Outside a browser a pen moves the pointer, as a
-  mouse.
+  mouse. On Windows a field that a finger or a pen focuses opens the touch
+  keyboard, which may cover it.
 - **Clipboard in a browser:** the browser decides which types a page may read,
   and may ask the user.
 - **Dragging out:** in a browser, inside the app a drag carries everything. Other
@@ -89,7 +91,7 @@ Wayland and X11 are the same here, except where a note says so.
 | [File dialogs](Windows-and-Desktop#dialogs) | Partly | Yes | Yes | Yes |
 | [Message boxes](Windows-and-Desktop#message-boxes) | Yes | Yes | Yes | Yes |
 | [Notifications](Windows-and-Desktop#notifications) | Yes | Yes | Partly | Partly |
-| [A notification clicked after the app exited](Windows-and-Desktop#notifications) | No | Yes | Yes | No |
+| [A notification clicked after the app exited](Windows-and-Desktop#a-click-after-the-app-ended) | Partly | Yes | Yes | Partly |
 | [Tray icon](Windows-and-Desktop#the-tray) | Partly | Yes | Yes | No |
 | [Native menus](Desktop-Integration#native-menus) | No | Yes | Yes | No |
 | [Global shortcuts](Desktop-Integration#global-shortcuts) | Partly | Yes | Yes | No |
@@ -114,16 +116,18 @@ Wayland and X11 are the same here, except where a note says so.
   GNOME Keyring or KWallet; location needs GeoClue; shortcuts on Wayland are
   bound by the portal, which asks the user, and Hyprland assigns no keys; the
   number on the icon shows in KDE's task bar and in some docks. The tasks, and
-  shortcuts on Wayland, need the desktop entry that `desktop.RegisterApp` writes.
+  shortcuts on Wayland, need the desktop entry that `desktop.RegisterApp` writes. A
+  notification outlives the app only when the app is installed and gave it an `Open`
+  and no `OnClose`, and outside a flatpak needs xdg-desktop-portal 1.19.
 - **macOS**: notifications, links, file types and starting at login need the app
   in a bundle, which `tela run` and `tela build` make. Location needs
   `Services.Location` in the app too.
 - **Windows**: an MSIX package cannot turn on its own start at login. Sharing, and
   notifications that outlive the app, need Windows 10 1809.
 - **Browser**: files are in the browser's storage. What needs permission asks the
-  user, and location needs `https`. A notification has no buttons. Sharing and the
-  number on the icon depend on the browser, and the number on the page being
-  installed as an app.
+  user, and location needs `https`. A notification has buttons, and outlives the
+  page, only in a site of `tela build -web -offline`. Sharing and the number on the
+  icon depend on the browser, and the number on the page being installed as an app.
 
 ## Sound, video and camera
 
@@ -139,8 +143,8 @@ Wayland and X11 are the same here, except where a note says so.
 | [Camera](Camera) | Yes | Yes | Partly | Yes |
 
 - **On Linux** the camera needs a `/dev/video*` that the user may open, as those of USB
-  have. Some laptops' cameras need libcamera, which Tela does not use, and Flatpak
-  gives an app none without `--device=all`. VP8, VP9, AV1, AAC, H.264 and HEVC play
+  have, or PipeWire with its plugin for libcamera, as some laptops' do. In a Flatpak its
+  portal asks the user. VP8, VP9, AV1, AAC, H.264 and HEVC play
   with the [`ffmpeg` program](Video#on-linux), 4.4 or later, if it is installed.
 - **On Windows** the privacy settings may keep the camera from an app. VP8, VP9 and AV1
   need the free "VP9 Video Extensions" and "AV1 Video Extension" of the Microsoft Store,

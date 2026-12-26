@@ -208,6 +208,9 @@ func (l *Layout) canon(p textPos, a Affinity) Cursor {
 	if a != Upstream || p.j > 0 {
 		return Cursor{p.off, Downstream}
 	}
+	if len(l.clusters) > 0 && l.clusters[0].flags&cfBox == 0 && p.off == l.clusterText(0) {
+		return Cursor{p.off, Downstream} // the start of the text, with nothing before it
+	}
 	up := l.caretFor(p, Upstream)
 	down := l.caretFor(p, Downstream)
 	if up.line == down.line && up.x == down.x {

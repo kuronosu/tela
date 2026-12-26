@@ -22,9 +22,10 @@ import (
 // command can touch has the same value in both frames: the draw commands
 // whose bounds contain it are matched one to one, in the same order, and
 // so are the pushes around them (a push's bounds contain its block, so an
-// unmatched one would damage the pixel); they nest the same way and paint
-// the same thing in the same state, and a block whose content does not
-// touch the pixel leaves it alone (a group composites transparent pixels
+// unmatched one, or one whose pop is not matched with it, would damage the
+// pixel); they nest the same way and paint the same thing in the same
+// state, and a block whose content does not touch the pixel leaves it alone
+// (a group composites transparent pixels
 // there; one whose operator changes the pixel all the same,
 // gfx.BlendMode.Unbounded, has the bounds of its clip, which differ only
 // where an unmatched push around it does). The damage is therefore the device bounds of
@@ -262,22 +263,38 @@ func (d *damager) run() Damage {
 	for i := range pairB {
 		pairB[i] = -1
 	}
+	kb := 0 // the next matched command of seqB
+	for k, i := range seqA {
+		if matchedA[k] {
+			for !matchedB[kb] {
+				kb++
+			}
+			pairB[seqB[kb]] = i
+			kb++
+		}
+	}
+	// A push whose pop has another partner than its own holds other
+	// commands: both blocks are damaged, as those of unmatched ones.
+	for j, i := range pairB {
+		if m := B.Match(j); i >= 0 && m >= 0 && pairB[m] != A.Match(i) {
+			pairB[j] = -1
+		}
+	}
 	d.kind = rectNew
-	for k, j := range seqB {
-		if !matchedB[k] {
+	for _, j := range seqB {
+		if pairB[j] < 0 {
 			d.pos = 2 * j
 			d.add(d.devB(j))
 		}
 	}
 	d.kind = rectOld
-	kb := 0 // the next matched command of seqB
-	for k, i := range seqA {
-		for kb < len(seqB) && !matchedB[kb] {
+	kb = 0
+	for _, i := range seqA {
+		for kb < len(seqB) && pairB[seqB[kb]] < 0 {
 			kb++
 		}
-		if matchedA[k] {
+		if kb < len(seqB) && pairB[seqB[kb]] == i {
 			j := seqB[kb]
-			pairB[j] = i
 			kb++
 			if d.unitA[i] < 0 && A.LayerReach(i) > 0 && A.BoundsAt(i) != B.BoundsAt(j) {
 				d.recut(i, j)
@@ -1406,7 +1423,8 @@ func subtract(a, b image.Rectangle) []image.Rectangle {
 // backdropClosure damages the output of every backdrop filter of the new
 // frame that reads damaged pixels: the part of its output within its reach
 // of the damaged pixels it reads (raster.BackdropOutputRegion), or its
-// whole output inside a layer with filters, which spreads it further. Only
+// whole output inside a layer with filters, which spreads it further, or
+// when what it reads was cut elsewhere (groupRead). Only
 // the damage of what is painted before the filter counts (rpos): a filter
 // reads the pixels painted before it, so a change of its element's
 // content, painted after it, changes no pixel it reads and its damage is
@@ -1433,6 +1451,26 @@ func (d *damager) backdropClosure(shifts []Shift) {
 		rd := d.devRect(read)
 		var o image.Rectangle
 		changed, shifted := false, false
+		old := -1 // the filter of the old frame it is matched with
+		if p := s.pairB[i]; p >= 0 {
+			for ; ka < na; ka++ {
+				if j, _, _, _ := A.Backdrop(ka); j >= p {
+					if j == p {
+						old = ka
+					}
+					break
+				}
+			}
+		}
+		if old >= 0 {
+			was := d.groupRead(A, old)
+			if u := d.unitB[i]; u >= 0 {
+				was = was.Add(image.Pt(d.ub[u].dx, d.ub[u].dy))
+			}
+			if was != d.groupRead(B, k) {
+				changed, shifted, o = true, true, d.devB(i)
+			}
+		}
 		for m, r := range d.rects {
 			if d.rpos[m] >= 2*i || !r.Overlaps(rd) {
 				continue
@@ -1451,22 +1489,31 @@ func (d *damager) backdropClosure(shifts []Shift) {
 		d.pos = 2 * i
 		d.add(o)
 		s.carry[k], s.patch[k] = -1, -1
-		if p := s.pairB[i]; p >= 0 && d.unitB[i] < 0 && (!changed || (!shifted && !inFilter)) {
-			for ka < na {
-				if j, _, _, _ := A.Backdrop(ka); j >= p {
-					if j == p {
-						if changed {
-							s.patch[k] = ka
-						} else {
-							s.carry[k] = ka
-						}
-					}
-					break
-				}
-				ka++
-			}
+		if d.unitB[i] < 0 && !changed {
+			s.carry[k] = old
+		} else if d.unitB[i] < 0 && !shifted && !inFilter {
+			s.patch[k] = old
 		}
 	}
+}
+
+// groupRead returns the pixels that the k-th backdrop filter of dl, cut by a
+// clip, reads in the layers around it, empty when there are none: their
+// surfaces are as large as their content, and the filter mirrors the pixels
+// at their edges, which move with content that the filter does not read.
+func (d *damager) groupRead(dl *gfx.DisplayList, k int) (r image.Rectangle) {
+	i, read, _, _ := dl.Backdrop(k)
+	if dl.BoundsAt(i) == read {
+		return r
+	}
+	enc, _ := enclosingAll(dl, i)
+	for _, j := range enc {
+		if _, ok := dl.At(j).(gfx.PushLayer); ok {
+			read = read.Intersect(dl.BoundsAt(j))
+			r = d.devRect(read)
+		}
+	}
+	return r
 }
 
 // refiltered returns the pixels of the k-th backdrop filter of the new frame

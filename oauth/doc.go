@@ -39,6 +39,15 @@
 // 9700 §4.14), and the session is signed out ([ErrSignedOut]). A token never
 // appears in an error message or a log: [Token] prints as "[redacted]".
 //
+// # DPoP
+//
+// With Config.DPoP the server binds the tokens to a key (RFC 9449): an ES256
+// key made at each sign-in, kept in the secure storage with the tokens. The
+// token requests and those of [Session.Client] carry a proof signed with it,
+// with the server's nonce when it gives one:
+//
+//	cfg := oauth.Config{Issuer: "https://login.example.com", ClientID: "notes", DPoP: true}
+//
 // # Testing
 //
 // Package oauthtest is a fake server that approves, denies or expires,

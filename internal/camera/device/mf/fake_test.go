@@ -1,6 +1,7 @@
 package mf
 
 import (
+	"cmp"
 	"slices"
 	"sync"
 	"testing"
@@ -67,17 +68,18 @@ type fakeCam struct {
 	errs     map[string]error // what an operation fails with
 	question chan bool        // to the user, open until they answer, if there is one
 
-	mu     sync.Mutex
-	cond   *sync.Cond
-	asked  int // times that it was asked for, also those that wait for the user
-	open   int
-	starts int
-	source *fakeSource // that is on
-	now    layout
-	chosen convert.Mode
-	held   int // pictures that were not given back
-	read   int // pictures that were read
-	wrong  []string
+	mu      sync.Mutex
+	cond    *sync.Cond
+	asked   int // times that it was asked for, also those that wait for the user
+	open    int
+	starts  int
+	source  *fakeSource // that is on
+	now     layout
+	chosen  convert.Mode
+	decoded int // rows of the pictures of its decoder, 0 for those of the mode
+	held    int // pictures that were not given back
+	read    int // pictures that were read
+	wrong   []string
 }
 
 func webcam(name string) *fakeCam {
@@ -113,8 +115,8 @@ func (s *fakeSource) choose(i int) (layout, error) {
 	defer c.mu.Unlock()
 	c.chosen = c.list[i]
 	c.now.Format, c.now.Width, c.now.Height = c.chosen.Format, c.chosen.Width, c.chosen.Height
-	if c.now.Format == convert.MJPEG {
-		c.now.Format = convert.NV12
+	if c.now.Format == convert.MJPEG || c.now.Format == convert.H264 {
+		c.now.Format, c.now.Height = convert.NV12, cmp.Or(c.decoded, c.now.Height)
 	}
 	return c.now, c.errs["choose"]
 }

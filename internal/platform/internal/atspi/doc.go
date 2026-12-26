@@ -66,7 +66,7 @@
 //     steps.
 //   - Text: text fields (their value, the caret and selection from the
 //     field), texts and the elements that fold their text (view.go), with
-//     what is selected of them, which an AT can read but not set;
+//     what is selected of them, which an AT sets with the root's action;
 //     granularities in text.go; visual lines, extents, the offset at a
 //     point and the runs of attributes in textlayout.go, from the layouts
 //     and styles of the tree. Without a layout, a line is a paragraph and
@@ -82,17 +82,12 @@
 //     item's default action where it has none.
 //   - Table and TableCell: a table, grid or treegrid and its cells (table.go):
 //     positions count what is in the tree, attributes the whole table.
-//   - Hyperlink: a link's URL.
+//   - Hypertext: the links in the text of an element, whose words are in it
+//     (link.go).
+//   - Hyperlink: a link's URL, and its place in the text around it.
 //
 // Every one has Collection too (collection.go): the objects below it that
 // match a rule, which is how Orca finds the next heading or button.
-//
-// There is no Hypertext: a paragraph with a link has a label for each text
-// and the link as children, in order, and no text of its own. Chromium gives
-// the paragraph a text with U+FFFC in the link's place, but only Orca's web
-// script, which it loads for the browser engines, puts the link's words back;
-// the default one, which reads Tela, drops the character, and the words with
-// it.
 //
 // Roles follow W3C Core-AAM 1.2 (roles.go); a protected field is a
 // password text. A query on a node that is gone answers

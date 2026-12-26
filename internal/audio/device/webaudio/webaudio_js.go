@@ -25,6 +25,13 @@
 // converts what the context plays: converting each node by itself would click
 // where two meet.
 //
+// # Outputs
+//
+// A context plays on the output that the user chose in the system or in the
+// browser. With setSinkId, which Chromium's browsers have, it plays on another:
+// there is a context for each. A browser names those only to a page that the
+// user let use a microphone. Elsewhere there is the default one alone.
+//
 // # Permission to sound
 //
 // A browser lets a page sound once the user did something in it. Until then a
@@ -105,17 +112,26 @@ func call(v js.Value, method string) {
 // closer is a stream.
 type closer interface{ Close() error }
 
+// bus is what a context plays: streams of one rate, on one output.
+type bus struct {
+	rate int
+	sink string // the output's ID, "" for the default one
+}
+
 // Driver is the page's sound.
 type Driver struct {
 	class js.Value // AudioContext
-	main  *graph   // at the device's own rate
+	main  *graph   // at the device's own rate, on the default output
 
 	mu       sync.Mutex
 	closed   bool
-	graphs   map[int]*graph // by rate
+	graphs   map[bus]*graph
 	streams  map[closer]struct{}
 	watchers map[*byte]func()
-	mics     []device.Info // found by the last findMicrophones
+	mics     []device.Info // found by the last findDevices
+	outs     []device.Info // and the outputs but the default one
+	listed   bool          // findDevices had an answer
+	named    bool          // which says the outputs that there are
 
 	gesture   js.Func // something the user did
 	listening bool    // for it
@@ -132,21 +148,21 @@ func Open(_, _ string) (*Driver, error) {
 	if !class.Truthy() {
 		return nil, fmt.Errorf("%w: this browser has no Web Audio", device.ErrNoDevice)
 	}
-	d := &Driver{class: class, graphs: map[int]*graph{}, streams: map[closer]struct{}{}, watchers: map[*byte]func(){}}
-	g, err := d.newGraph(0)
+	d := &Driver{class: class, graphs: map[bus]*graph{}, streams: map[closer]struct{}{}, watchers: map[*byte]func(){}}
+	g, err := d.newGraph(bus{})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", device.ErrNoDevice, err)
 	}
 	d.main = g
-	d.graphs[g.rate] = g
+	d.graphs[bus{rate: g.rate}] = g
 	d.gesture = js.FuncOf(func(js.Value, []js.Value) any { d.resume(); return nil })
 	d.visible = js.FuncOf(func(js.Value, []js.Value) any { d.resume(); return nil })
-	d.changed = js.FuncOf(func(js.Value, []js.Value) any { d.findMicrophones(); return nil })
+	d.changed = js.FuncOf(func(js.Value, []js.Value) any { d.findDevices(); return nil })
 	global.Get("document").Call("addEventListener", "visibilitychange", d.visible)
 	if m := media(); m.Truthy() {
 		m.Call("addEventListener", "devicechange", d.changed)
 	}
-	d.findMicrophones()
+	d.findDevices()
 	return d, nil
 }
 
@@ -193,22 +209,84 @@ func (d *Driver) listen() {
 	}
 }
 
-// graph returns the context of a rate.
-func (d *Driver) graph(rate int) (*graph, error) {
+// graph returns the context of a bus.
+func (d *Driver) graph(b bus) (*graph, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.closed {
 		return nil, device.ErrClosed
 	}
-	if g := d.graphs[rate]; g != nil {
+	if g := d.graphs[b]; g != nil {
 		return g, nil
 	}
-	g, err := d.newGraph(rate)
+	g, err := d.newGraph(b)
 	if err != nil {
 		return nil, err
 	}
-	d.graphs[rate] = g
+	d.graphs[b] = g
 	return g, nil
+}
+
+// chooses reports whether a context can play on another output than the
+// default one: those of Chromium's browsers can.
+func (d *Driver) chooses() bool {
+	return d.class.Get("prototype").Get("setSinkId").Type() == js.TypeFunction
+}
+
+// sink returns the output that a stream's device names, "" for the default one.
+func (d *Driver) sink(id string) (string, error) {
+	if id == "" || id == defaultOutput {
+		return "", nil
+	}
+	if !d.chooses() {
+		return "", fmt.Errorf("%w: %q; this browser plays a page on the default output only", device.ErrNoDevice, id)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	// Before the browser answers, one saved from an earlier visit is tried.
+	if d.listed && !slices.ContainsFunc(d.outs, func(o device.Info) bool { return o.ID == id }) {
+		return "", fmt.Errorf("%w: %q", device.ErrNoDevice, id)
+	}
+	return id, nil
+}
+
+// refused ends the streams of a context that the browser put on no output.
+func (d *Driver) refused(g *graph, why js.Value) {
+	d.mu.Lock()
+	closed := d.closed
+	delete(d.graphs, bus{g.rate, g.sink})
+	streams := slices.Collect(maps.Keys(d.streams))
+	d.mu.Unlock()
+	if closed {
+		return
+	}
+	err := fmt.Errorf("%w: %q: the browser does not play on it (%s)", device.ErrNoDevice, g.sink, errorName(why))
+	for _, s := range streams {
+		if o, ok := s.(*output); ok && o.g == g && o.cfg.Failed != nil {
+			go o.cfg.Failed(err)
+		}
+	}
+	g.close()
+}
+
+// reroute moves each context to its output, or to the default one while that
+// one is not there.
+func (d *Driver) reroute() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.named {
+		return
+	}
+	for b, g := range d.graphs {
+		if b.sink == "" {
+			continue
+		}
+		to := ""
+		if slices.ContainsFunc(d.outs, func(o device.Info) bool { return o.ID == b.sink }) {
+			to = b.sink
+		}
+		g.route(to)
+	}
 }
 
 func (d *Driver) check() error {
@@ -237,8 +315,8 @@ func (d *Driver) forget(s closer) {
 	d.mu.Unlock()
 }
 
-// defaultOutput is the ID of the only output there is for a page: what the user
-// chose in the system, or in the browser.
+// defaultOutput is the ID of the output that the user chose in the system, or in
+// the browser.
 const defaultOutput = "default"
 
 // OpenOutput implements device.Driver.
@@ -250,10 +328,11 @@ func (d *Driver) OpenOutput(cfg device.Config) (device.Stream, error) {
 	if err != nil {
 		return nil, err
 	}
-	if cfg.Device != "" && cfg.Device != defaultOutput {
-		return nil, fmt.Errorf("%w: %q; a page plays on the default one", device.ErrNoDevice, cfg.Device)
+	sink, err := d.sink(cfg.Device)
+	if err != nil {
+		return nil, err
 	}
-	g, err := d.graph(f.Rate)
+	g, err := d.graph(bus{f.Rate, sink})
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +346,8 @@ func (d *Driver) OpenOutput(cfg device.Config) (device.Stream, error) {
 
 // Devices implements device.Driver. It does not wait for the browser, which
 // tells the microphones some moments after the driver is opened: the watchers
-// hear of it. They have no name until the user lets the page use one.
+// hear of it. They have no name until the user lets the page use one, and the
+// outputs but the default one are listed once the user did.
 func (d *Driver) Devices() ([]device.Info, error) {
 	if err := d.check(); err != nil {
 		return nil, err
@@ -275,7 +355,7 @@ func (d *Driver) Devices() ([]device.Info, error) {
 	list := []device.Info{{ID: defaultOutput, Name: "Default output", Default: true, Format: d.main.format()}}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return append(list, d.mics...), nil
+	return append(append(list, d.mics...), d.outs...), nil
 }
 
 // Watch implements device.Driver.
@@ -365,7 +445,8 @@ type graph struct {
 	d     *Driver
 	ctx   js.Value
 	rate  int
-	burst int64 // how many frames it draws at once
+	sink  string // the output it was made for
+	burst int64  // how many frames it draws at once
 	state js.Func
 	// loaded is closed once it is known whether there is a worklet.
 	loaded chan struct{}
@@ -373,6 +454,7 @@ type graph struct {
 	mu      sync.Mutex
 	worklet bool // the context has the processors
 	on      bool // it runs
+	routing bool // the browser has not put it on its output yet
 	members map[member]struct{}
 	idle    *time.Timer
 	clock   device.Clock // what is heard
@@ -381,9 +463,10 @@ type graph struct {
 	closed  bool
 }
 
-// newGraph makes a context, of the device's rate if rate is 0.
-func (d *Driver) newGraph(rate int) (*graph, error) {
-	g := &graph{d: d, members: map[member]struct{}{}, loaded: make(chan struct{})}
+// newGraph makes a context, of the device's rate if b's is 0.
+func (d *Driver) newGraph(b bus) (*graph, error) {
+	rate := b.rate
+	g := &graph{d: d, sink: b.sink, members: map[member]struct{}{}, loaded: make(chan struct{})}
 	opts := global.Get("Object").New()
 	opts.Set("latencyHint", "interactive")
 	if rate != 0 {
@@ -409,7 +492,30 @@ func (d *Driver) newGraph(rate int) (*graph, error) {
 		g.restLater()
 	}
 	g.load()
+	if g.sink != "" {
+		g.routing = true
+		g.route(g.sink)
+	}
 	return g, nil
+}
+
+// route puts the context on an output, "" for the default one. Its streams give
+// it nothing until it is there the first time.
+func (g *graph) route(sink string) {
+	done := func(why js.Value, ok bool) {
+		g.mu.Lock()
+		first := g.routing
+		g.routing = false
+		g.mu.Unlock()
+		if !ok && first {
+			g.d.refused(g, why)
+			return
+		}
+		g.changed()
+	}
+	if err := try(func() { settle(g.ctx.Call("setSinkId", sink), done) }); err != nil {
+		go done(js.Undefined(), false) // the lock of the driver may be held
+	}
 }
 
 // load asks for the processors, where the page has their script and browsers
@@ -530,7 +636,7 @@ func (g *graph) want() {
 func (g *graph) running() bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.on
+	return g.on && !g.routing
 }
 
 // join runs the context for a stream that starts.

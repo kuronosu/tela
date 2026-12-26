@@ -36,6 +36,8 @@ import (
 //     Text interface over the text joined (a line break between blocks),
 //     as a GTK label or a browser's paragraph holds its text. A heading,
 //     a paragraph, a list item or a link with plain text is one object.
+//     The links inside a line of its text are its only children, and their
+//     words are in its text all the same (hypertext, link.go).
 //   - Any other text is an object of its own, a label (ROLE_LABEL) named
 //     by its text with the Text interface.
 
@@ -67,6 +69,8 @@ type vnode struct {
 	// text is the content of the Text interface when hasText.
 	text    string
 	hasText bool
+	// links are the links in text, in order.
+	links []linkSpan
 }
 
 var emptyRoot = platform.AccessNode{Kind: platform.AccessRoot}
@@ -174,6 +178,14 @@ func (b *viewBuilder) expose(n *platform.AccessNode, parent platform.AccessID, i
 	case n.Kind == platform.AccessElement && childrenPresentational(n.Role):
 	case n.Kind == platform.AccessElement && v.foldable(n):
 		x.text, x.hasText = v.foldText(n), true
+	case n.Kind == platform.AccessElement && v.linkedText(n):
+		x.text, x.hasText = v.foldText(n), true
+		x.links = v.linksIn(n)
+		for i, l := range x.links {
+			c, _ := v.tree.Node(l.id)
+			b.child(c, n.ID, i)
+			x.children = append(x.children, l.id)
+		}
 	default:
 		b.collect(n.Children, x)
 	}
@@ -218,10 +230,10 @@ func (b *viewBuilder) child(c *platform.AccessNode, parent platform.AccessID, in
 
 // passes reports whether the exposed node of an ancestor of n reads n's
 // subtree: n is an ignored or text-level element (a container's children
-// are found through ignored nodes, a text is folded through both), not a
-// text field.
+// are found through ignored nodes, a text is folded through both) or a link
+// (whose words are in the text around it), not a text field.
 func passes(n *platform.AccessNode) bool {
-	return n.Kind == platform.AccessElement && (n.Ignored() || textLevel(n)) && !textField(n)
+	return n.Kind == platform.AccessElement && (n.Ignored() || textLevel(n) || isLink(n)) && !textField(n)
 }
 
 // updateView returns the view of t, made from old, the view of the tree
@@ -347,7 +359,7 @@ func diffViews(a, b *view) string {
 		case x == nil:
 			diff = fmt.Sprintf("node %d is not exposed", k)
 		case x.n != y.n && !x.n.Equal(y.n), x.parent != y.parent, x.index != y.index, x.role != y.role,
-			x.text != y.text, x.hasText != y.hasText, !slices.Equal(x.children, y.children):
+			x.text != y.text, x.hasText != y.hasText, !slices.Equal(x.children, y.children), !slices.Equal(x.links, y.links):
 			diff = fmt.Sprintf("node %d: %+v, full %+v", k, *x, *y)
 		}
 		return diff == ""
@@ -391,25 +403,30 @@ func (b *viewBuilder) exposedAlone(id platform.AccessID, o *vnode) bool {
 // file), at least one text.
 func (v *view) foldable(n *platform.AccessNode) bool {
 	found := false
-	var only func(ids []platform.AccessID) bool
-	only = func(ids []platform.AccessID) bool {
-		for _, id := range ids {
-			c, ok := v.tree.Node(id)
-			switch {
-			case !ok:
-			case c.Kind == platform.AccessText:
-				found = true
-			case c.Kind == platform.AccessElement && (c.Ignored() || textLevel(c)) && !textField(c):
-				if !only(c.Children) {
-					return false
-				}
-			default:
+	return v.onlyText(n, func(c *platform.AccessNode) bool {
+		found = true
+		return c.Kind == platform.AccessText
+	}) && found
+}
+
+// onlyText reports whether what element n holds, through ignored and
+// text-level elements, are texts and nodes that f accepts: it calls f with
+// each until one is not.
+func (v *view) onlyText(n *platform.AccessNode, f func(c *platform.AccessNode) bool) bool {
+	for _, id := range n.Children {
+		c, ok := v.tree.Node(id)
+		if !ok {
+			continue
+		}
+		if c.Kind == platform.AccessElement && (c.Ignored() || textLevel(c)) && !textField(c) {
+			if !v.onlyText(c, f) {
 				return false
 			}
+		} else if !f(c) {
+			return false
 		}
-		return true
 	}
-	return len(n.Children) > 0 && only(n.Children) && found
+	return true
 }
 
 // foldText returns the text under n, a line break between blocks (the

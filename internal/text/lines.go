@@ -12,7 +12,8 @@ import (
 // 0), balanced or prettified as ParagraphStyle.WrapStyle asks, applies
 // line-clamp and text-overflow, computes the line boxes and aligns the
 // lines in a box of width maxWidth, or of the widest line when maxWidth is
-// infinite (see AlignTo). It never shapes again.
+// infinite (see AlignTo). It shapes nothing but the parts of the words that
+// it breaks inside a ligature (cut.go).
 func (l *Layout) BreakLines(maxWidth float32) {
 	switch {
 	case maxWidth != maxWidth:
@@ -22,22 +23,21 @@ func (l *Layout) BreakLines(maxWidth float32) {
 	}
 	l.maxWidth = maxWidth
 	l.ownLines(true)
-	n := len(l.clusters)
+	l.uncut(0)
 	l.intrinsic()
-	if cap(l.cadv) < n {
-		l.cadv = make([]float32, n)
-		l.cx = make([]float32, n)
-		l.cline = make([]int32, n)
-	}
-	l.cadv, l.cx, l.cline = l.cadv[:n], l.cx[:n], l.cline[:n]
-	tabs := l.cadv // tab advances land in cadv, copied to the clusters below
+	l.attachEdges()
+	tabs := slices.Grow(l.cadv[:0], len(l.clusters))[:len(l.clusters)] // tab advances, copied to the clusters below
 	l.lines, l.items, l.ellipses = l.lines[:0], l.items[:0], l.ellipses[:0]
-	l.breakLines(maxWidth, false, boxOwn, tabs, func(c0, c1 int32, reason BreakReason, hy bool) {
+	tabs = l.breakLines(maxWidth, false, boxOwn, tabs, func(c0, c1 int32, reason BreakReason, hy bool) {
 		l.lines = append(l.lines, l.newLine(c0, c1, reason, hy))
 	})
 	if l.para.WrapStyle != TextWrapAuto {
 		l.applyWrapStyle(maxWidth, tabs) // text-wrap: balance, pretty (wrapstyle.go)
 	}
+	n := len(l.clusters) // with those of the words that the lines cut
+	l.cadv = slices.Grow(tabs[:0], n)[:n]
+	l.cx = slices.Grow(l.cx[:0], n)[:n]
+	l.cline = slices.Grow(l.cline[:0], n)[:n]
 	for i := range l.clusters {
 		if l.clusters[i].flags&cfTab != 0 {
 			l.clusters[i].adv = tabs[i]
@@ -149,8 +149,8 @@ func (l *Layout) clusterAdvance(ln *lineData, i int32) float32 {
 // unkernEnd sets the end adjustment of hyphenated line ln: its last glyph
 // takes its nominal advance, as if the text after the break had not been
 // shaped with it (Blink shapes again the end of a line broken inside a
-// word, so the kerning with the next line's first letter goes away; this
-// is the only reshaping Tela does, and only for the advance).
+// word, so the kerning with the next line's first letter goes away; Tela
+// does so only for a word cut inside a cluster).
 func (l *Layout) unkernEnd(ln *lineData) {
 	ln.endc, ln.enda = -1, 0
 	if ln.hyphen < 0 {
@@ -467,7 +467,7 @@ func (l *Layout) faceBox(f *Face, size float32) (over, under float32) {
 // boxExtents returns how far a baseline-relative inline box extends above
 // and below the baseline; ps is the style of its span.
 func boxExtents(b *InlineBox, ps *styleInfo) (over, under float32) {
-	h := max(0, b.Height)
+	h := b.Height
 	switch b.Align {
 	case BoxMiddle:
 		return h/2 + ps.xHeight/2, h/2 - ps.xHeight/2

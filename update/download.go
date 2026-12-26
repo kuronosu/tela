@@ -21,12 +21,19 @@ import (
 // ([ErrHashMismatch]). progress, when not nil, is called on Download's
 // goroutine as bytes arrive, with the bytes done and the total.
 //
+// When the manifest has a patch for the installed version that is less than
+// half the artifact, Download fetches the patch and makes the artifact from it
+// and the installed files, in a few seconds more; the total is then the
+// patch's. The result has the artifact's SHA-256 or it is not used: Download
+// then fetches the whole artifact, as it does when anything else fails, and
+// progress starts again with its total.
+//
 // An interrupted download resumes where it stopped on the next call when
 // the server supports range requests, and a file already downloaded is
 // not fetched again. Cancel it with ctx. A [Check] removes the downloads of
 // other releases that were not applied, once they are a day old.
 func (u *Update) Download(ctx context.Context, progress func(done, total int64)) error {
-	if len(u.Artifact.SHA256) != sha256.Size*2 || u.Artifact.Size < 0 {
+	if !validSum(u.Artifact.SHA256) || u.Artifact.Size < 0 {
 		return fmt.Errorf("update: the manifest's artifact has no valid sha256 and size")
 	}
 	dir, err := cacheDir()
@@ -42,6 +49,27 @@ func (u *Update) Download(ctx context.Context, progress func(done, total int64))
 		}
 		return nil
 	}
+	// A whole download that began goes on.
+	if st, err := os.Stat(final + ".part"); err != nil || st.Size() == 0 {
+		if p := u.patch(); p != nil {
+			if err := u.downloadPatch(ctx, p, final, progress); err == nil {
+				u.ready(final)
+				return nil
+			} else if ctx.Err() != nil {
+				return err
+			}
+		}
+	}
+	if err := fetchFile(ctx, u.cfg.client(), u.url, total, u.Artifact.SHA256, final, progress); err != nil {
+		return err
+	}
+	u.ready(final)
+	return nil
+}
+
+// fetchFile downloads url to the file final, by way of final.part, which a
+// later call goes on with. The file has the size total and the SHA-256 sum.
+func fetchFile(ctx context.Context, c *http.Client, url string, total int64, sum, final string, progress func(done, total int64)) error {
 	part := final + ".part"
 	h := sha256.New()
 	var done int64
@@ -54,14 +82,13 @@ func (u *Update) Download(ctx context.Context, progress func(done, total int64))
 	// that ended between its last write and the rename.
 	n, err := io.Copy(h, f)
 	switch {
-	case err == nil && n == total && strings.EqualFold(hex.EncodeToString(h.Sum(nil)), u.Artifact.SHA256):
+	case err == nil && n == total && strings.EqualFold(hex.EncodeToString(h.Sum(nil)), sum):
 		if err := f.Close(); err != nil {
 			return err
 		}
 		if err := os.Rename(part, final); err != nil {
 			return err
 		}
-		u.ready(final)
 		if progress != nil {
 			progress(total, total)
 		}
@@ -78,14 +105,14 @@ func (u *Update) Download(ctx context.Context, progress func(done, total int64))
 		}
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return fmt.Errorf("update: %w", err)
 	}
 	if done > 0 {
 		req.Header.Set("Range", "bytes="+strconv.FormatInt(done, 10)+"-")
 	}
-	res, err := u.cfg.client().Do(req)
+	res, err := c.Do(req)
 	if err != nil {
 		return fmt.Errorf("update: %w", err)
 	}
@@ -104,7 +131,7 @@ func (u *Update) Download(ctx context.Context, progress func(done, total int64))
 			}
 		}
 	default:
-		return fmt.Errorf("update: GET %s: %s", u.url, res.Status)
+		return fmt.Errorf("update: GET %s: %s", url, res.Status)
 	}
 	if progress != nil {
 		progress(done, total)
@@ -122,19 +149,15 @@ func (u *Update) Download(ctx context.Context, progress func(done, total int64))
 	if w.done < total {
 		return fmt.Errorf("update: download: %w after %d of %d bytes", io.ErrUnexpectedEOF, w.done, total)
 	}
-	if got := hex.EncodeToString(h.Sum(nil)); !strings.EqualFold(got, u.Artifact.SHA256) {
+	if got := hex.EncodeToString(h.Sum(nil)); !strings.EqualFold(got, sum) {
 		f.Close() // Windows deletes no open file
 		os.Remove(part)
-		return fmt.Errorf("%w: SHA-256 %s, want %s", ErrHashMismatch, got, u.Artifact.SHA256)
+		return fmt.Errorf("%w: SHA-256 %s, want %s", ErrHashMismatch, got, sum)
 	}
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(part, final); err != nil {
-		return err
-	}
-	u.ready(final)
-	return nil
+	return os.Rename(part, final)
 }
 
 type progressWriter struct {
@@ -150,6 +173,12 @@ func (p *progressWriter) Write(b []byte) (int, error) {
 		p.progress(min(p.done, p.total), p.total)
 	}
 	return n, err
+}
+
+// validSum reports whether sum is a SHA-256 in hex, which names files too.
+func validSum(sum string) bool {
+	b, err := hex.DecodeString(sum)
+	return err == nil && len(b) == sha256.Size
 }
 
 // verifyFile checks the size and SHA-256 of the file at path.

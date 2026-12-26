@@ -289,9 +289,12 @@ compresses, it does not know that rule: let the server do it.
 
 With catalogs of package `i18n`, a page that the server makes is in the
 visitor's language: the first of the request's `Accept-Language` that the app
-has, else its fallback. `i18n.UseT` and `UseLocale` follow it, and a kept page
+has, else its fallback. All of `i18n` follows it while a component is built,
+`i18n.T` and `FormatDate` as the hooks, and so do Tela's own labels. A kept page
 is kept for each language apart. `i18n.SetLocale` or an `i18n.Provider` wins.
-`i18n.T`, which is no hook, keeps the server's language.
+What runs outside a build has the server's language: the functions of
+`web.Query`, a goroutine, and a text made once, in a package variable or in
+`main`.
 
 A static site has no server to make pages, so a route with parameters lists
 the pages that `tela build -web` writes for it:
@@ -328,7 +331,7 @@ func ContactPage() tela.Node {
 }
 ```
 
-- **The request** is a struct of strings, numbers and bools; each field gets the
+- **The request** is a struct of strings, numbers, bools and [files](#files); each field gets the
   text of the input with its `Name`, the name in the JSON. A number that is none
   is an error before the handler, which checks the rest: nothing in the page does.
   An empty text is 0, or nil for a pointer to a number, as `*int`.
@@ -349,8 +352,10 @@ func ContactPage() tela.Node {
 
   A `kit.Switch` is as a `kit.Checkbox`. What is not checked or chosen is not sent:
   it is false, `""`, 0 or nil. `Required` is only announced: the handler checks it.
-  Without the program they are the browser's own fields with the look of `kit`: the
-  list of a select is the browser's, and Enter on a checkbox sends the form. One of
+  Without the program they are the browser's own fields with the look of `kit`, and
+  Enter on a checkbox sends the form. The list of a select has the look of `kit` and
+  the icons of the items in Chromium's browsers (since 135) and in Safari 27; in the
+  others, Firefox among them, it is the system's, with the text alone. One of
   your own is `Button(box.Props, Name("terms"), ...)` with
   [`aria.UseCheckbox`](Aria), and shows its state with `checked:` and
   `group-checked:`, since nothing is built again.
@@ -373,8 +378,49 @@ set up. Without a good token (the cookies were deleted, or are blocked) the func
 does not run: the page comes again with what was typed and `send.Err`, a
 `web.Forbidden` that says to send it again. A test that posts a form by hand sends
 the cookie and the field `_tela` of the page. A proxy that limits
-the calls by their address has to count the `POST` of a page too. There are no
-files in such a form.
+the calls by their address has to count the `POST` of a page too.
+
+### Files
+
+A `web.File` in the request is the file of the `kit.FileInput` with its name:
+
+```go
+type Report struct {
+	What  string   `json:"what"`
+	Photo web.File `json:"photo"`
+}
+
+var Send = web.Mutation[Report, web.None]("report.send", web.MaxRequest(10<<20))
+
+// In the form.
+kit.Field{Label: "Photo", Children: kit.FileInput{Name: "photo",
+	Filters: []desktop.FileFilter{{Name: "Images", Patterns: []string{"*.png", "*.jpg"}}}}},
+
+// In the server.
+Send.Handle(func(ctx context.Context, r Report) (web.None, error) {
+	photo, err := r.Photo.Open()
+	if err != nil {
+		return web.None{}, err // nobody chose one, for example
+	}
+	defer photo.Close()
+	...
+})
+```
+
+- **The limit** is `web.MaxRequest`, for all that the form sends: 1 MB unless the
+  function says another. Over it the page comes again with `send.Err` and what was
+  typed. A proxy has its own: nginx refuses over 1 MB until its
+  `client_max_body_size` says more, with a page of its own.
+- **On the server** the files over 1 MB in all are in the folder for temporary
+  files (`TMPDIR`) until the handler returns: read them before.
+- **Do not trust it.** `Filters` help who chooses and check nothing; `Name` is what
+  the visitor's file is called, without folders: look at the content, and save it
+  under a name of your own.
+- **After an error** the visitor chooses the file again: no page can do it for them.
+- **From a program** the file goes in the JSON of the call, a third larger, and both
+  ends have it in memory. For large files, or with a progress, send it with
+  `web.Fetch` to an `http.Handler` of yours (`web.Handle`). `web.NewFile` makes one
+  to call the function without a form, as in a test.
 
 ### The same rules in the page and the server
 
@@ -544,7 +590,10 @@ web.Configure(web.TrustProxies("127.0.0.1", "::1")) // or "10.0.0.0/8"
 Then `web.Request(ctx).URL.Scheme` is what the visitor used, `https` or `http`,
 for a redirect address or a link in a mail, and the pages say their own address
 with it. The proxy that connects to the server has to set the header (in nginx,
-`proxy_set_header X-Forwarded-Proto $scheme;`; Caddy does by itself).
+`proxy_set_header X-Forwarded-Proto $scheme;`; Caddy does by itself). No other
+header of a proxy is read, since nothing in the server goes by the address of the
+visitor: a limit of your own takes it from `web.Request(ctx).Header`, from the last
+address that your proxy wrote in `X-Forwarded-For`, as the others are what anyone sent.
 
 Streams need no setting there: the server asks nginx not to buffer them, and
 sends an empty line every 15 seconds when there is nothing to say. Sockets need
@@ -592,15 +641,21 @@ hide.
 
 - **What it keeps**: the program, the fonts (all of them, about 5 MB compressed
   with Tela's own, so that any text shows) and the pages of the build. For an app
-  with a server it keeps the page of the program alone: the pages that the server
-  makes are for who asked for them.
+  with a server it keeps the page of the program, and the last 50 pages that the
+  visitor opened with it there and that the server says are the same for everyone:
+  those with a `web.Head{MaxAge: ...}` that read nothing of who asks. No other page
+  is kept, since the next person at the same browser would see it: offline, its
+  address opens the program.
 - **What it never keeps** or answers: functions, streams and sockets
   (`/_tela/...`), and any request that is not for a file of the build. Offline, a
   `web.UseQuery` fails as any call does, and the app says what it wants to then.
   Keep what has to be there with `os` or `tela.UseSetting`.
+- **Notifications** are shown by the worker, so a click after the page closed
+  [opens the app](Windows-and-Desktop#a-click-after-the-app-ended) with their `Open`,
+  and they have buttons where the browser does.
 - **A new build** shows at the next load: the network comes first for the pages,
-  and the worker takes the new files beside and deletes the former ones. Nothing
-  is added to what it keeps after that, so a page and a program are of one build.
+  and the worker takes the new files beside and deletes the former ones, with the
+  pages of the server, so a page and a program are of one build.
 - **Where**: browsers run service workers on `https` and on `localhost` only.
   A browser may empty what a site keeps when the disk is short.
 - With `web.Handler` it needs no setting: it fits its `Content-Security-Policy`.
@@ -706,10 +761,14 @@ web.SetServer(server.URL, web.HTTPClient(&http.Client{Jar: jar}))
   does.
 - A request, or a message of a socket's client, is 1 MB at most, and a call that
   is no stream or socket takes 30 seconds at most, unless its function says
-  otherwise (`web.MaxRequest`, `web.Timeout`); send files to a handler of your
-  own (`web.Handle`).
+  otherwise (`web.MaxRequest`, `web.Timeout`); send large files to a handler of
+  your own (`web.Handle`).
 - The color scheme of a page is the app's. With `dark:` classes a page follows
   the visitor's.
+- A browser runs the program several times slower than a desktop, on one
+  processor. Show a list of hundreds of rows with `h.VirtualList`, which builds
+  those in view: the first frame of 300 rows of three texts takes about 0.05 s
+  instead of 0.22.
 - The server builds components one at a time, about 0.4 ms for a page of text and
   27 ms for a full dashboard, so a `Build` must not wait for anything: that is
   what a query is for. Give what is the same for everyone a `MaxAge`.

@@ -365,14 +365,11 @@ func (b *Builder) recordBackdrop(c BackdropFilter, bb, read Rect) {
 	idx := b.record(c, bb)
 	reach := FiltersOutset(c.Filters) * b.ctm.MaxScale()
 	b.backdrop = max(b.backdrop, reach)
-	inFilter := false
+	var layers float32
 	for i := range b.stack {
-		if b.stack[i].kind == kindLayer && b.stack[i].reach > 0 {
-			inFilter = true
-			break
-		}
+		layers += b.stack[i].reach
 	}
-	b.bds = append(b.bds, backdropRef{idx: int32(idx), read: read, reach: reach, inFilterLay: inFilter})
+	b.bds = append(b.bds, backdropRef{idx: int32(idx), read: read, reach: reach, layers: layers})
 }
 
 // ---------------------------------------------------------------------------

@@ -69,6 +69,10 @@ type Layout struct {
 	inlines []inlineData
 	cin     []int32
 	ext     []float32
+	pull    []float32 // pullAt; nil without negative end edges
+	pulls   bool      // an inline edge or a box has a negative width
+	percent bool      // an inline has edges in percent (Inline.Percent)
+	extOld  bool      // ext and pull are not those of the inlines' edges
 	frags   []fragData
 	istyle  int     // style index of Paragraph.Inlines[0]
 	fseen   []int32 // scratch of buildFrags
@@ -88,9 +92,11 @@ type Layout struct {
 	hiddenFrom int32 // first cluster dropped by LineClamp, or len(clusters)
 	// geom is the Geometry of the lines, nil until asked for; geomShared
 	// reports that some Geometry has the arrays lines, cx, cadv and cline
-	// (geometry.go), which ownLines replaces before they change.
+	// (geometry.go), which ownLines replaces before they change; clusShared,
+	// that one has clusters, which replaceClusters does.
 	geom       *Geometry
 	geomShared bool
+	clusShared bool
 
 	levels []uint8 // scratch of buildItems: the levels of one line's items
 
@@ -102,11 +108,16 @@ type Layout struct {
 	hyphenates bool
 
 	scanX []float32
-	hpts  []int32
+	hpts  []hyphenPoint
 	hlocs []int32
 	hword []rune
 	hat   []int32
 	cends [2]int32
+
+	// cuts are the words broken inside a cluster (cut.go); softIn reports a
+	// cluster with an opportunity inside.
+	cuts   []cutData
+	softIn bool
 
 	// inkHits keeps the skip-ink intercepts of the glyphs (skipink.go),
 	// made by the first paint that needs one.
@@ -163,6 +174,7 @@ type run struct {
 	r0, r1  int32 // processed runes
 	c0, c1  int32 // clusters
 	box     int32 // inline box index for runBox
+	script  language.Script
 	// lang is the language of the run's style (TextStyle.Language), the
 	// one shaping used; hyphenation and other language rules read it.
 	lang language.Language
@@ -187,6 +199,7 @@ const (
 	cfInvisible                          // controls and format characters: no letter-spacing
 	cfCursive                            // a letter of a cursive script: no letter-spacing
 	cfTag                                // with cfBox: the placeholder of an empty inline (inline.go)
+	cfSoftInside                         // may have a soft wrap opportunity inside (cut.go)
 )
 
 // cluster is the unit of line breaking, positioning, hit-testing and

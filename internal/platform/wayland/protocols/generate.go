@@ -5,6 +5,7 @@
 // wayland-protocols 1.49 (xdg-shell, viewporter, fractional-scale-v1,
 // xdg-decoration-unstable-v1, cursor-shape-v1, tablet-v2,
 // text-input-unstable-v3, xdg-foreign-unstable-v2, linux-dmabuf-v1 (ADR-283),
+// linux-drm-syncobj-v1 (staging, from 1.50, ADR-447),
 // pointer-gestures-unstable-v1 (ADR-358), idle-inhibit-unstable-v1 (ADR-375),
 // primary-selection-unstable-v1 (its protocol is wp_primary_selection_unstable_v1),
 // and the staging xdg-activation-v1, xdg-dialog-v1,

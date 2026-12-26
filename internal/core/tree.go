@@ -254,10 +254,12 @@ type Tree struct {
 
 	// Work queues of the phases (UI thread).
 	buildQ, styleQ, boxQ []*Element
-	restyled             []*Box
-	remapQ, remapSelfQ   []*Box
-	remapGen             uint64 // numbers the remap passes (Box.mappedAt)
-	frame                uint64 // frame counter: the validity of per-frame scratch state
+	// styles are the shared styles of the style phase that runs (computeStyle).
+	styles             map[styleKey]*style.ComputedStyle
+	restyled           []*Box
+	remapQ, remapSelfQ []*Box
+	remapGen           uint64 // numbers the remap passes (Box.mappedAt)
+	frame              uint64 // frame counter: the validity of per-frame scratch state
 	// frameStart is frame at the start of the current Frame: the passes
 	// inside it (a rerun, a virtual list's relayout) advance frame so that
 	// their structure is built again, and a box styled for the first time

@@ -23,7 +23,10 @@ const structuralStates = style.StateFirst | style.StateLast | style.StateOnly | 
 // (ARCHITECTURE section 10: no cascade, only inheritance).
 func (t *Tree) stylePhase() {
 	t.inStyle = true
-	defer func() { t.inStyle = false }()
+	defer func() {
+		t.inStyle = false
+		clear(t.styles) // the next phase may have another viewport or scheme
+	}()
 	if t.autoStale {
 		t.checkAutoDirs()
 	}
@@ -76,7 +79,7 @@ func (t *Tree) restyle(el *Element) {
 		Classes: bx.classes, Props: el.node.d.props, Scheme: styleScheme(el.node.d.scheme),
 		Dir: t.styleDir(el), Lang: styleLang(el),
 	}
-	cs := style.Compute(&t.cx, in)
+	cs := t.computeStyle(el, in)
 	if el == t.root {
 		// The root is the viewport (scroll.go).
 		cs.OverflowX, cs.OverflowY = viewportOverflow(cs.OverflowX), viewportOverflow(cs.OverflowY)
@@ -141,6 +144,40 @@ func (t *Tree) restyle(el *Element) {
 	}
 }
 
+// styleKey is all that style.Compute reads of an element whose style may be
+// shared (computeStyle).
+type styleKey struct {
+	parent             *style.ComputedStyle
+	classes            [4]*style.Classes
+	state, group, peer style.StateFlags
+	lang               string
+	kind               style.Kind
+	scheme             style.Scheme
+	dir                style.Dir
+	link               bool
+}
+
+// computeStyle returns the style of el for in. The elements of a style phase
+// with equal inputs share one, as the rows of a list and then the children of
+// those: nothing changes a style after its restyle, and those that restyle
+// itself changes are not shared.
+func (t *Tree) computeStyle(el *Element, in style.Input) *style.ComputedStyle {
+	k := styleKey{parent: in.Parent, state: in.State, group: in.Group, peer: in.Peer, lang: in.Lang,
+		kind: in.Kind, scheme: in.Scheme, dir: in.Dir, link: in.Link}
+	if d := el.node.d; el == t.root || el.box.portal || d.chrome || d.snap != nil || len(in.Props) > 0 || copy(k.classes[:], in.Classes) < len(in.Classes) {
+		return style.Compute(&t.cx, in)
+	}
+	cs := t.styles[k]
+	if cs == nil {
+		cs = style.Compute(&t.cx, in)
+		if t.styles == nil {
+			t.styles = map[styleKey]*style.ComputedStyle{}
+		}
+		t.styles[k] = cs
+	}
+	return cs
+}
+
 // animBefore returns the style the animations of box bx start from
 // (beforeChange): old, the style it had, or nil for a new box (whose
 // first styled frame it records) and for a box that mounted or was shown
@@ -182,7 +219,7 @@ func (t *Tree) invalidateAfterRestyle(el, sp *Element, old, cs *style.ComputedSt
 	if inherited || old.TextOverflow != cs.TextOverflow || old.LineClamp != cs.LineClamp {
 		t.markBoxes(el) // its paragraph, or the one it is part of
 	}
-	if el.box.inPara != nil && inlineBoxChanged(old, cs, t.scale) {
+	if el.box.inPara != nil && (inlineBoxChanged(old, cs, t.scale) || el.box.inlCB != inlineContains(el.box)) {
 		t.markBoxes(el) // the edges of an inline element are laid out
 	}
 	if old.SpaceX != cs.SpaceX || old.SpaceY != cs.SpaceY {
@@ -395,14 +432,14 @@ func atomicStyle(cs *style.ComputedStyle) bool {
 }
 
 // inlineBoxChanged reports whether the layout of an inline element's box
-// changed at display scale k: the widths of its edges (inlineEdges; any
-// change of its margins, which decide whether it takes a space-x-*), or its
-// position and insets (a relative one moves with its content and is
-// the containing block of its absolute children, ADR-268).
+// changed at display scale k: the widths of its edges (inlineEdges), its
+// margins, which decide whether it takes a space-x-*, its padding, position or
+// insets (a relative one moves with its content, and its padding box is the
+// containing block of its absolute children, ADR-268).
 func inlineBoxChanged(a, b *style.ComputedStyle, k float32) bool {
 	al, ar := inlineEdges(a, nil, k)
 	bl, br := inlineEdges(b, nil, k)
-	return al != bl || ar != br || a.Margin != b.Margin || a.Position != b.Position || a.Inset != b.Inset
+	return al != bl || ar != br || a.Padding != b.Padding || a.Margin != b.Margin || a.Position != b.Position || a.Inset != b.Inset
 }
 
 // ---------------------------------------------------------------------
@@ -482,8 +519,14 @@ func (t *Tree) remapKid(p, k *Box) {
 	ls := mapLayoutStyle(k, p)
 	keepGrid(&ls, &k.ls)
 	if ls != k.ls {
+		old := k.ls
 		k.ls = ls
-		t.engine.MarkDirty(k)
+		old.AspectRatio, old.NoNaturalSize = ls.AspectRatio, ls.NoNaturalSize
+		if ls.Replaced && old == ls {
+			t.engine.MarkContent(k, false) // another picture
+		} else {
+			t.engine.MarkDirty(k)
+		}
 		t.markPlace(k)
 	}
 }
@@ -638,13 +681,15 @@ func mapLayoutStyle(b, parent *Box) layout.Style {
 			ls.Width = layout.FitContent
 		}
 	default:
-		// Block flow. A button in it is as wide as its content, whatever its
-		// display.
+		// Block flow. A button or a field-sizing: content field in it is as
+		// wide as its content, whatever its display, unless justify-self
+		// stretches it. The layout does it for the other fields.
 		mapInlineLevel(cs, parent.cs, &ls)
 		if b.el == nil {
 			ls.JustifySelf = layout.AlignStretch // lines, which the container's justify-items does not align
 		}
-		if b.kind == style.KindButton && inFlow(cs) && ls.Width.Unit == layout.UnitAuto {
+		if (b.kind == style.KindButton || b.kind.IsTextField() && !ls.Field) && inFlow(cs) &&
+			ls.Width.Unit == layout.UnitAuto && ls.JustifySelf != layout.AlignStretch {
 			ls.Width = layout.FitContent
 		}
 	}
@@ -745,8 +790,8 @@ func hasBorderWidth(cs *style.ComputedStyle) bool {
 func mapEdges(cs *style.ComputedStyle, ls *layout.Style, k float64) {
 	ls.Margin = layout.Edges{Top: zeroDimOf(cs.Margin.Top), Right: zeroDimOf(cs.Margin.Right),
 		Bottom: zeroDimOf(cs.Margin.Bottom), Left: zeroDimOf(cs.Margin.Left)}
-	ls.Padding = layout.Edges{Top: lpDim(cs.Padding.Top), Right: lpDim(cs.Padding.Right),
-		Bottom: lpDim(cs.Padding.Bottom), Left: lpDim(cs.Padding.Left)}
+	ls.Padding = layout.Edges{Top: paddingDim(cs.Padding.Top), Right: paddingDim(cs.Padding.Right),
+		Bottom: paddingDim(cs.Padding.Bottom), Left: paddingDim(cs.Padding.Left)}
 	ls.Border = layout.Edges{Top: layout.Px(snapLineWidth(cs.Border.Top.Width, k)), Right: layout.Px(snapLineWidth(cs.Border.Right.Width, k)),
 		Bottom: layout.Px(snapLineWidth(cs.Border.Bottom.Width, k)), Left: layout.Px(snapLineWidth(cs.Border.Left.Width, k))}
 }
@@ -888,6 +933,13 @@ func zeroDimOf(d style.Dim) layout.Dim {
 // parts (calc(100% - 2rem)), a layout calc value.
 func lpDim(lp style.LP) layout.Dim {
 	return layout.Calc(lp.Px, lp.Pct/100)
+}
+
+// paddingDim is lpDim for a padding, which is never negative.
+func paddingDim(lp style.LP) layout.Dim {
+	d := lpDim(lp)
+	d.NotNegative = d.Unit == layout.UnitCalc
+	return d
 }
 
 // lpDimPct maps a length-percentage whose percentage part may be written

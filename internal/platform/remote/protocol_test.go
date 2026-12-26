@@ -62,7 +62,8 @@ var eventSamples = []platform.Event{
 	platform.AppMenuEvent{Item: 78},
 	platform.AccessibilityEvent{Active: true},
 	platform.AccessActionEvent{Node: 1<<41 | 9, Action: platform.AccessActionSetSelection, Value: "ana@example.com", DX: -2.5, DY: 40,
-		Selection: platform.AccessSelection{Anchor: 7, Focus: 3}, HasSelection: true, Number: 37.5},
+		Selection: platform.AccessSelection{Anchor: 7, Focus: 3}, HasSelection: true, Number: 37.5,
+		Range: platform.AccessTextRange{Anchor: platform.AccessTextPosition{Node: 1<<41 | 4, Offset: 2}, Focus: platform.AccessTextPosition{Node: 1<<41 | 3}}},
 	platform.MediaSessionEvent{Action: platform.MediaSeekTo, Position: 83 * time.Second, Offset: time.Second, Volume: 0.5}, // version 22
 	platform.MediaSessionEvent{Action: platform.MediaSetRepeat, Shuffle: true, Repeat: platform.MediaRepeatAll},            // version 30
 	platform.PointerEvent{Action: platform.PointerMove, Pos: platform.Point{X: 5, Y: 6}, Motion: platform.Point{X: -1.5, Y: 2}, Time: time.Second},
@@ -283,7 +284,7 @@ func TestDesktopEncodings(t *testing.T) {
 	mb := platform.MessageBoxOptions{Kind: platform.MessageQuestion, Title: "Quit?", Text: "Unsaved", Buttons: platform.ButtonsYesNoCancel}
 	e.messageBox(mb, 2)
 	n := platform.Notification{Title: "Saved", Body: "notes.txt", Icon: []image.Image{small},
-		Actions: []platform.NotificationAction{{ID: "open", Label: "Open", Open: "notes:open?id=3"}}, Open: "notes:open"}
+		Actions: []platform.NotificationAction{{ID: "open", Label: "Open", Open: "notes:open?id=3"}}, Open: "notes:open", WantClosed: true}
 	e.notification(n)
 	tray := platform.TrayOptions{Icon: []image.Image{icon}, Tooltip: "Notes", Template: true, Menu: []platform.MenuItem{
 		{ID: 1, Label: "Show"}, {Separator: true},

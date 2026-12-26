@@ -543,6 +543,7 @@ func (t *Tree) syncBehaviorProps(el *Element, old, d *desc) {
 		t.updateFocus(el, old)
 	}
 	if old.animLayout != d.animLayout || old.layoutID != d.layoutID {
+		el.box.wantsLanim = d.wantsLayoutAnim()
 		t.markPlace(el.box) // its place makes its layout animation state
 	}
 	if old.float != d.float {
@@ -692,6 +693,7 @@ func (t *Tree) mount(parent *Element, e *flatEntry) *Element {
 	case nodeElement:
 		el.kind = elemPrimitive
 		el.box = newBox(t, el, d.elem)
+		el.box.wantsLanim = d.wantsLayoutAnim()
 		el.istate = style.StateEnabled
 		if d.disabled {
 			el.istate = style.StateDisabled

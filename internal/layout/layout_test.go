@@ -357,7 +357,7 @@ func TestMarkContent(t *testing.T) {
 	// The same measurements ("HHH\u200bHH" breaks like "HH\u200bHHH"):
 	// the cell alone runs.
 	cell.measure = ahemMeasure("HHH\u200bHH")
-	e.MarkContent(cell)
+	e.MarkContent(cell, false)
 	runs := e.runs
 	compute(&e, root, 800, 600)
 	if n := e.runs - runs; n == 0 || n > 10 {
@@ -370,7 +370,7 @@ func TestMarkContent(t *testing.T) {
 
 	// Wider content: the row and the grid run again.
 	cell.measure = ahemMeasure("HHHHHHHHHHHH")
-	e.MarkContent(cell)
+	e.MarkContent(cell, false)
 	runs = e.runs
 	compute(&e, root, 800, 600)
 	if n := e.runs - runs; n < 3 {
@@ -384,13 +384,53 @@ func TestMarkContent(t *testing.T) {
 	// MarkContent and then MarkDirty in the same frame: dirty wins.
 	cell.style.Padding = EdgesAll(Px(3))
 	cell.measure = ahemMeasure("HH")
-	e.MarkContent(cell)
+	e.MarkContent(cell, false)
 	e.MarkDirty(cell)
 	compute(&e, root, 800, 600)
 	checkIncremental(t, root)
 	if n, err := CheckFull(root, DefiniteSpace(800), DefiniteSpace(600)); err != nil {
 		t.Errorf("CheckFull: %v at %v", err, n)
 	}
+}
+
+// TestMarkContentLongList checks that a change that a row of a long list
+// absorbs lays out that row alone, whether it is of a text or of a picture,
+// and that several changes check each container once.
+func TestMarkContentLongList(t *testing.T) {
+	picture := func(w, h float32) (float32, func(MeasureInput) Measurement) { return w / h, naturalMeasure(w, h) }
+	var rows, labels, pics []*testNode
+	for range 300 {
+		pic := box(styleOf(func(s *Style) { s.Replaced, s.Width, s.MaxWidth = true, Px(20), Percent(1) }))
+		pic.style.AspectRatio, pic.measure = picture(10, 10)
+		label := text("HHH")
+		labels, pics = append(labels, label), append(pics, pic)
+		rows = append(rows, box(styleOf(func(s *Style) { s.Display = DisplayFlex }), pic, label, text("H\u200bH\u200bH")))
+	}
+	root := box(DefaultStyle(), box(DefaultStyle(), rows...))
+	var e Engine
+	compute(&e, root, 200, 300)
+	run := func(name string, most int, changed ...*testNode) {
+		t.Helper()
+		for _, n := range changed {
+			e.MarkContent(n, false)
+		}
+		runs := e.runs
+		compute(&e, root, 200, 300)
+		if n := e.runs - runs; n > most {
+			t.Errorf("%s: %d layout runs, want at most %d", name, n, most)
+		}
+		checkIncremental(t, root)
+	}
+	labels[200].measure = ahemMeasure("HHHHH")
+	run("a longer text", 12, labels[200])
+	pics[100].style.AspectRatio, pics[100].measure = picture(30, 30)
+	run("another picture", 12, pics[100])
+	// Taller: the list and the root run too, once for the three rows.
+	for i, n := range labels[:3] {
+		n.measure = ahemMeasure("HHHH\u200bHHHH\u200bHHHHHHHHHHHH")
+		pics[i].style.AspectRatio, pics[i].measure = picture(10, 40)
+	}
+	run("three taller rows", 80, append(labels[:3:3], pics[:3]...)...)
 }
 
 // TestRelayoutBoundary checks that a change inside a fixed-size box with
@@ -416,7 +456,7 @@ func TestRelayoutBoundary(t *testing.T) {
 	if !root.data.cache.hasFinal || !row.data.cache.hasFinal {
 		t.Error("MarkDirty invalidated ancestors above the relayout boundary")
 	}
-	if len(e.pending) != 1 || e.pending[0] != Node(boundary) {
+	if len(e.pending) != 1 || e.pending[0].node != Node(boundary) {
 		t.Errorf("pending boundaries %v, want the boundary", e.pending)
 	}
 	runs := e.runs
@@ -511,6 +551,26 @@ func checkIncremental(t *testing.T, root *testNode) {
 	e.Compute(fresh, root.space.w, root.space.h)
 	if msg := compareTrees(root, fresh, "root"); msg != "" {
 		t.Errorf("incremental layout differs from a fresh one: %s", msg)
+	}
+	for _, n := range nodes(root) {
+		checkFits(t, n)
+	}
+}
+
+// checkFits checks the widths that grid n keeps of its rows (gridState.fits)
+// with the rows'.
+func checkFits(t *testing.T, n *testNode) {
+	t.Helper()
+	m := n.data.grid
+	if m == nil {
+		return
+	}
+	for i, f := range m.fits {
+		if it := &m.items[i]; f.fits == f.fits && it.flags&itemChanged == 0 {
+			if c := &n.children[it.child].data.cache; !c.lent || c.fits != f.fits {
+				t.Errorf("a grid keeps that a row needs %v, which needs %v (lent %v)", f.fits, c.fits, c.lent)
+			}
+		}
 	}
 }
 
@@ -735,7 +795,7 @@ func TestIncrementalRandom(t *testing.T) {
 				}
 			}
 			if content {
-				e.MarkContent(n)
+				e.MarkContent(n, false)
 			} else {
 				e.MarkDirty(n)
 			}

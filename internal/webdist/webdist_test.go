@@ -115,7 +115,7 @@ func TestStripJS(t *testing.T) {
 		t.Errorf("with a notice: %q", got)
 	}
 	const tight = "// about\nconst f = (a, b) => {\n\tif (a in b) return 'x: ' + a - -1;\n\tlet c = [`; ${a} `], d = \" = \";\n};\n"
-	if got, want := string(tightJS([]byte(tight))), "const f=(a,b)=>{\nif(a in b)return 'x: ' + a - -1;\nlet c=[`; ${a} `],d=\" = \";\n};"; got != want {
+	if got, want := string(tightJS([]byte(tight))), "const f=(a,b)=>{if(a in b)return 'x: ' + a - -1;let c=[`; ${a} `],d=\" = \"};"; got != want {
 		t.Errorf("tight: got %q, want %q", got, want)
 	}
 }

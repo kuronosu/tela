@@ -36,6 +36,16 @@ var invoices = []Invoice{
 	{"INV010", "Pending", "PayPal", 21000},
 }
 
+// manyInvoices are the n rows of the long table.
+func manyInvoices(n int) []Invoice {
+	rows := make([]Invoice, n)
+	for i := range rows {
+		rows[i] = invoices[i%len(invoices)]
+		rows[i].ID = fmt.Sprintf("2026-%05d", i+1)
+	}
+	return rows
+}
+
 func money(cents int) string { return fmt.Sprintf("$%d.%02d", cents/100, cents%100) }
 
 // Member is a row of the sort demos.
@@ -101,6 +111,7 @@ func tablePage() tela.Node {
 	hidden, setHidden := tela.UseState(kit.SortState{})
 	query, setQuery := tela.UseState("a")
 	found, setFound := tela.UseState(kit.SortState{Column: "relevance", Direction: kit.Other})
+	many := tela.UseMemo(func() []Invoice { return manyInvoices(10_000) })
 	total := 0
 	for _, i := range invoices[:5] {
 		total += i.Cents
@@ -191,6 +202,18 @@ func tablePage() tela.Node {
 					{Header: tr("table.method", "Method"), Width: "160px", Cell: func(i Invoice) tela.Node { return Text(method(i.Method)) }},
 					{Header: tr("table.amount", "Amount"), Width: "120px", Align: kit.AlignRight, Class: "tabular-nums", Cell: func(i Invoice) tela.Node { return Text(money(i.Cents)) }},
 					{Header: tr("table.action", "Action"), Width: "140px", Cell: func(i Invoice) tela.Node {
+						return kit.Button{Variant: kit.Outline, Size: kit.Sm, Text: tr("table.view", "View {id}", "id", i.ID)}
+					}},
+				}}),
+		demo(tr("table.longDemo", "Long"), tr("table.longNote", "With RowHeight only the rows in view exist, of 10,000 here. The first and the last columns are Sticky."), col,
+			kit.Table[Invoice]{
+				Class: "h-64 max-w-xl", AriaLabel: tr("table.all", "All the invoices"), Rows: many, RowKey: func(i Invoice) any { return i.ID }, RowHeight: 49,
+				Columns: []kit.Column[Invoice]{
+					{Header: tr("table.invoice", "Invoice"), Width: "110px", Sticky: true, Class: "font-medium", Cell: func(i Invoice) tela.Node { return Text(i.ID) }},
+					{Header: tr("table.status", "Status"), Width: "140px", Cell: func(i Invoice) tela.Node { return statusBadge(i.Status) }},
+					{Header: tr("table.method", "Method"), Width: "200px", Cell: func(i Invoice) tela.Node { return Text(method(i.Method)) }},
+					{Header: tr("table.amount", "Amount"), Width: "140px", Align: kit.AlignRight, Class: "tabular-nums", Cell: func(i Invoice) tela.Node { return Text(money(i.Cents)) }},
+					{Header: tr("table.action", "Action"), Width: "170px", Sticky: true, Cell: func(i Invoice) tela.Node {
 						return kit.Button{Variant: kit.Outline, Size: kit.Sm, Text: tr("table.view", "View {id}", "id", i.ID)}
 					}},
 				}}),

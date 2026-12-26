@@ -5,6 +5,7 @@ import (
 	"weak"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/gfx/cssimage"
 	"github.com/kuronosu/tela/internal/layout"
 	"github.com/kuronosu/tela/internal/style"
 	"github.com/kuronosu/tela/internal/svg"
@@ -257,16 +258,9 @@ func borderObscuresEdge(cs *style.ComputedStyle, g *boxGeom) bool {
 	return true
 }
 
-// bgAxis is the tiling of a background layer along one axis: tiles of
-// size, the first at start, every period, over [from, to) tiles.
-type bgAxis struct {
-	size, start, period float32
-	from, to            int
-}
-
 // manyTiles reports whether tilings ax × ay have too many tiles to paint them
 // one by one (bgtiles.go).
-func manyTiles(ax, ay bgAxis) bool { return (ax.to-ax.from)*(ay.to-ay.from) > maxBgTiles }
+func manyTiles(ax, ay cssimage.Axis) bool { return (ax.To-ax.From)*(ay.To-ay.From) > maxBgTiles }
 
 // paintBgLayer paints one background image layer whose positioning area
 // is area, clipped to clip (CSS Backgrounds 3 sections 3.6 to 3.9): the
@@ -349,7 +343,7 @@ func (p *painter) paintBgLayer(l *style.BackgroundLayer, area gfx.Rect, clip gfx
 // and repeat-y repeat along one axis, round rescales a tile to a whole
 // number of tiles in the area, and snap rounds the size of the other
 // tiles to whole device pixels (image and document tiles).
-func (p *painter) bgAxes(l *style.BackgroundLayer, area, cb gfx.Rect, tw, th float32, snap bool) (ax, ay bgAxis) {
+func (p *painter) bgAxes(l *style.BackgroundLayer, area, cb gfx.Rect, tw, th float32, snap bool) (ax, ay cssimage.Axis) {
 	aw, ah := area.Width(), area.Height()
 	rx, ry := l.Repeat, l.Repeat
 	switch l.Repeat {
@@ -362,26 +356,26 @@ func (p *painter) bgAxes(l *style.BackgroundLayer, area, cb gfx.Rect, tw, th flo
 	// positioned with that size (a centered image whose size is not whole
 	// is placed by its rounded size).
 	if rx == style.RepeatRound {
-		tw = aw / float32(max(1, math.Round(float64(aw/tw))))
+		tw = cssimage.RoundTile(tw, aw)
 	} else if snap {
 		tw = p.snapSize(tw)
 	}
 	if ry == style.RepeatRound {
-		th = ah / float32(max(1, math.Round(float64(ah/th))))
+		th = cssimage.RoundTile(th, ah)
 	} else if snap {
 		th = p.snapSize(th)
 	}
-	return bgTiling(rx, tw, area.X0, aw, l.PosX, cb.X0, cb.X1), bgTiling(ry, th, area.Y0, ah, l.PosY, cb.Y0, cb.Y1)
+	return cssimage.Tiling(rx, tw, area.X0, aw, l.PosX, cb.X0, cb.X1), cssimage.Tiling(ry, th, area.Y0, ah, l.PosY, cb.Y0, cb.Y1)
 }
 
 // eachTile calls draw with the tiles of tilings ax × ay that meet cb, row
 // by row. snapped snaps the edges of every tile to device pixels (skipping
 // those left empty).
-func (p *painter) eachTile(ax, ay bgAxis, cb gfx.Rect, snapped bool, draw func(tile gfx.Rect)) {
-	for j := ay.from; j < ay.to; j++ {
-		for i := ax.from; i < ax.to; i++ {
-			tx, ty := ax.start+float32(float32(i)*ax.period), ay.start+float32(float32(j)*ay.period)
-			tile := gfx.Rect{X0: tx, Y0: ty, X1: tx + ax.size, Y1: ty + ay.size}
+func (p *painter) eachTile(ax, ay cssimage.Axis, cb gfx.Rect, snapped bool, draw func(tile gfx.Rect)) {
+	for j := ay.From; j < ay.To; j++ {
+		for i := ax.From; i < ax.To; i++ {
+			tx, ty := ax.Start+float32(float32(i)*ax.Period), ay.Start+float32(float32(j)*ay.Period)
+			tile := gfx.Rect{X0: tx, Y0: ty, X1: tx + ax.Size, Y1: ty + ay.Size}
 			if snapped {
 				tile = gfx.Rect{X0: p.snap(tx), Y0: p.snap(ty), X1: p.snap(tile.X1), Y1: p.snap(tile.Y1)}
 				if tile.Empty() {
@@ -412,8 +406,9 @@ func (p *painter) paintBgDoc(l *style.BackgroundLayer, doc *svg.Doc, area gfx.Re
 	}
 	cb := clip.Rect
 	ax, ay := p.bgAxes(l, area, cb, tw, th, true)
-	list := doc.Record(svg.Options{CurrentColor: gfx.Black, Fonts: p.t.fonts, FontsGen: p.t.fontsGen})
-	draw := func(tile gfx.Rect) { doc.DrawRecorded(p.b, tile, list) }
+	opts := svg.Options{CurrentColor: gfx.Black, Fonts: p.t.fonts, FontsGen: p.t.fontsGen}
+	list := doc.Record(opts)
+	draw := func(tile gfx.Rect) { doc.DrawRecorded(p.b, tile, list, opts) }
 	if manyTiles(ax, ay) {
 		p.repeatTiles(ax, ay, clip, true, bgTileKey{doc: weak.Make(doc), fontsGen: p.t.fontsGen}, nil, draw)
 		return
@@ -473,37 +468,14 @@ func bgTileSizeOf(l *style.BackgroundLayer, iw, ih, aw, ah float32) (float32, fl
 	return iw, ih
 }
 
-// bgTiling returns the tiling along one axis of tiles of size t in the
-// positioning area [a0, a0+a) at position pos, repeated per mode over the
-// painting area [c0, c1).
-func bgTiling(mode style.BackgroundRepeat, t, a0, a float32, pos style.LP, c0, c1 float32) bgAxis {
-	ax := bgAxis{size: t, start: a0 + pos.Resolve(a-t), period: t, from: 0, to: 1}
-	switch mode {
-	case style.RepeatNone:
-		return ax
-	case style.RepeatSpace:
-		n := int(math.Floor(float64(a / t)))
-		if n < 2 {
-			return ax // one tile, placed by the position
-		}
-		// Whole tiles from edge to edge, the space shared between them.
-		ax.start = a0
-		ax.period = t + (a-float32(float32(n)*t))/float32(n-1)
-	}
-	const far = 1 << 30 // so that the tiles of both axes fit an int
-	ax.from = int(min(max(math.Floor(float64((c0-ax.start)/ax.period)), -far), far))
-	ax.to = int(min(max(math.Ceil(float64((c1-ax.start)/ax.period)), -far), far))
-	return ax
-}
-
 // paintImageTiles draws the tiles of an image layer under clip. The edges
 // of every tile snap to device pixels on both axes, repeating or not, as
 // Blink snaps them (ADR-079).
-func (p *painter) paintImageTiles(img *gfx.Image, ax, ay bgAxis, clip gfx.RRect) {
+func (p *painter) paintImageTiles(img *gfx.Image, ax, ay cssimage.Axis, clip gfx.RRect) {
 	// The mip level whose size is the smallest that is not smaller than
 	// the tile in device pixels (Chromium's choice for downscaled images).
-	kx := float64(float64(ax.size)*p.scale) / float64(img.Width())
-	ky := float64(float64(ay.size)*p.scale) / float64(img.Height())
+	kx := float64(float64(ax.Size)*p.scale) / float64(img.Width())
+	ky := float64(float64(ay.Size)*p.scale) / float64(img.Height())
 	src := img
 	if k := max(kx, ky); k > 0 && k < 1 {
 		if n := int(math.Floor(math.Log2(1 / k))); n > 0 {

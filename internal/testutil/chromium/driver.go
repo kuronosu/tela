@@ -203,6 +203,36 @@ func (p *Page) NewTab() *Page {
 	return tab
 }
 
+// Worker returns the service worker of the browser's pages, once there is
+// one, to call Eval on; its other methods are a page's.
+func (p *Page) Worker() *Page {
+	p.t.Helper()
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		var list []struct{ Type, WebSocketDebuggerUrl string }
+		if r, err := http.Get("http://127.0.0.1:" + p.port + "/json/list"); err == nil {
+			_ = json.NewDecoder(r.Body).Decode(&list)
+			r.Body.Close()
+		}
+		for _, x := range list {
+			if x.Type != "service_worker" {
+				continue
+			}
+			ws, err := dialWS(x.WebSocketDebuggerUrl)
+			if err != nil {
+				p.t.Fatal(err)
+			}
+			w := &Page{t: p.t, ws: ws, replies: map[int]chan reply{}, port: p.port}
+			p.t.Cleanup(ws.close)
+			go w.read()
+			w.Call("Runtime.enable", nil, nil)
+			return w
+		}
+		if time.Now().After(end) {
+			p.t.Fatal("no service worker in 20 s")
+		}
+	}
+}
+
 // Crash kills the page's process, which tells the page nothing. The page
 // answers no other call.
 func (p *Page) Crash() {

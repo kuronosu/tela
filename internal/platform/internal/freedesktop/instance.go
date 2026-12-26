@@ -14,6 +14,7 @@ import (
 	"github.com/godbus/dbus/v5"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/assoc"
 )
 
 // Single instance (ADR-209, ADR-210) over the session bus.
@@ -36,10 +37,14 @@ import (
 //     arguments, Open one whose Args are the URIs (file: URIs as local
 //     paths, like a command line), both LaunchOpened (the desktop, not a
 //     process of the app, asks) and with the platform_data's
-//     activation-token (or desktop-startup-id) as Token; the app has no
-//     actions, so ActivateAction is an error. Tela does not install the
-//     D-Bus service file that DBusActivatable needs (package assoc writes
-//     .desktop files only); the interface answers when the app runs.
+//     activation-token (or desktop-startup-id) as Token. The only action
+//     is the click on a notification (notifyportal.go); ActivateAction of
+//     another is an error. With the app's D-Bus service file, which the
+//     packages and desktop.RegisterApp write (package assoc), the bus starts
+//     the app for these calls.
+//
+// An app that is not a single instance takes the name too when it has a service
+// file (SetAppID), and the bus calls it instead of starting another process.
 //
 // The call that started the process (D-Bus activation) has AtStart: the bus
 // holds it until the name has an owner, and activationFence tells it from
@@ -69,35 +74,16 @@ func (d *Desktop) ClaimInstance(appID string, launch platform.Launch) (bool, err
 	if d.isClosed() {
 		return false, errClosed
 	}
-	if d.instances.conns[appID] != nil {
-		return true, nil
-	}
 	name := instanceBusName(appID)
-	path := busNamePath(name)
 	for range 3 {
-		fence := &activationFence{}
-		conn, err := d.dial(dbus.WithIncomingInterceptor(fence.incoming))
+		conn, err := d.ownInstance(appID)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("freedesktop: ClaimInstance: %w", err)
 		}
-		if err := d.exportInstance(conn, path, fence); err != nil {
-			conn.Close()
-			return false, fmt.Errorf("freedesktop: ClaimInstance: cannot export the launch method: %w", err)
-		}
-		reply, err := requestName(conn, name)
-		if err != nil {
-			conn.Close()
-			return false, fmt.Errorf("freedesktop: ClaimInstance: cannot request the bus name %s: %w", name, err)
-		}
-		if reply == dbus.RequestNameReplyPrimaryOwner || reply == dbus.RequestNameReplyAlreadyOwner {
-			if d.instances.conns == nil {
-				d.instances.conns = map[string]*dbus.Conn{}
-			}
-			d.instances.conns[appID] = conn
-			fence.raise(conn)
+		if conn == nil {
 			return true, nil
 		}
-		err = forwardLaunch(conn, name, path, launch)
+		err = forwardLaunch(conn, name, busNamePath(name), launch)
 		conn.Close()
 		if err == nil {
 			return false, nil
@@ -107,6 +93,49 @@ func (d *Desktop) ClaimInstance(appID string, launch platform.Launch) (bool, err
 		}
 	}
 	return false, fmt.Errorf("freedesktop: ClaimInstance: the owner of the bus name %s keeps going away", name)
+}
+
+// ownInstance takes the bus name of appID, unless this process has it. When
+// another process has it, ownInstance returns the connection that asked, to call
+// that process with, and the caller closes it. UI thread.
+func (d *Desktop) ownInstance(appID string) (taken *dbus.Conn, err error) {
+	if d.instances.conns[appID] != nil {
+		return nil, nil
+	}
+	name := instanceBusName(appID)
+	fence := &activationFence{}
+	conn, err := d.dial(dbus.WithIncomingInterceptor(fence.incoming))
+	if err != nil {
+		return nil, err
+	}
+	if err := d.exportInstance(conn, busNamePath(name), fence); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("cannot export the launch method: %w", err)
+	}
+	reply, err := requestName(conn, name)
+	if err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("cannot request the bus name %s: %w", name, err)
+	}
+	if reply != dbus.RequestNameReplyPrimaryOwner && reply != dbus.RequestNameReplyAlreadyOwner {
+		return conn, nil
+	}
+	if d.instances.conns == nil {
+		d.instances.conns = map[string]*dbus.Conn{}
+	}
+	d.instances.conns[appID] = conn
+	fence.raise(conn)
+	return nil, nil
+}
+
+// answersClicks reports whether the clicks on the app's portal notifications
+// come to this process: it has the app's bus name, or could take it.
+func (d *Desktop) answersClicks(appID string) bool {
+	conn, err := d.ownInstance(appID)
+	if conn != nil {
+		conn.Close()
+	}
+	return conn == nil && err == nil
 }
 
 // activationFence tells which calls came with the process's start: those
@@ -246,7 +275,11 @@ func (d *Desktop) exportInstance(conn *dbus.Conn, path dbus.ObjectPath, fence *a
 			launch(platform.Launch{Args: args, Token: platformDataToken(data)}, platform.LaunchOpened, fence.atStart(&msg))
 			return nil
 		},
-		"ActivateAction": func(action string, _ []dbus.Variant, _ map[string]dbus.Variant) *dbus.Error {
+		"ActivateAction": func(msg dbus.Message, action string, params []dbus.Variant, data map[string]dbus.Variant) *dbus.Error {
+			if action == noteAction {
+				d.onPortalClick(params, platformDataToken(data), fence.atStart(&msg))
+				return nil
+			}
 			return dbus.NewError("org.freedesktop.DBus.Error.NotSupported", []any{fmt.Sprintf("the app has no action %q", action)})
 		},
 	}, path, ifaceApplication); err != nil {
@@ -310,7 +343,7 @@ func platformDataToken(data map[string]dbus.Variant) string {
 // replaced by '_', cut to 200 bytes ("notes" gives
 // "dev.telaui.Instance.h<hash>_notes").
 func instanceBusName(appID string) string {
-	if validBusName(appID) {
+	if assoc.ValidBusName(appID) {
 		return appID
 	}
 	sum := sha256.Sum256([]byte(appID))
@@ -327,30 +360,6 @@ func instanceBusName(appID string) string {
 		}
 	}
 	return b.String()
-}
-
-// validBusName reports whether s is a valid well-known D-Bus name: at
-// most 255 bytes, two or more '.'-separated elements of ASCII letters,
-// digits, '_' and '-', none empty or starting with a digit.
-func validBusName(s string) bool {
-	if s == "" || len(s) > 255 {
-		return false
-	}
-	elems := strings.Split(s, ".")
-	if len(elems) < 2 {
-		return false
-	}
-	for _, e := range elems {
-		if e == "" || e[0] >= '0' && e[0] <= '9' {
-			return false
-		}
-		for i := 0; i < len(e); i++ {
-			if !isBusNameChar(e[i]) {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 func isBusNameChar(c byte) bool {

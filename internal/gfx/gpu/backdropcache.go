@@ -434,11 +434,14 @@ func planBackdrops(dl *gfx.DisplayList, scale float32, region, bounds image.Rect
 	for k := n - 1; k >= 0; k-- {
 		needs[k] = reg
 		_, _, reach, inFilter := dl.Backdrop(k)
-		if !(reach > 0) {
+		if !(reach > 0) || !raster.BackdropReaches(dl, scale, k, reg) {
 			continue
 		}
+		if inFilter {
+			return bounds, nil
+		}
 		need := reg
-		if c != nil && c.top[k] && !raster.BackdropReadRegion(dl, scale, k, reg).Empty() {
+		if c != nil && c.top[k] {
 			if c.hit(k) {
 				continue // drawn from the cache: it reads nothing
 			}
@@ -448,12 +451,6 @@ func planBackdrops(dl *gfx.DisplayList, scale float32, region, bounds image.Rect
 			}
 		}
 		rd := raster.BackdropReadRegion(dl, scale, k, need).Intersect(bounds)
-		if rd.Empty() {
-			continue
-		}
-		if inFilter {
-			return bounds, nil
-		}
 		reg = reg.Union(rd)
 	}
 	return reg, needs

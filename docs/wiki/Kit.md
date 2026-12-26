@@ -291,7 +291,7 @@ kit.Field{Label: "Email", Description: "We never share it.", Error: errs.Email,
 	Children: kit.Input{Type: "email", Value: &email, OnValueChange: setEmail.Set}}
 ```
 
-`Input`, `Textarea`, `NumberInput`, `Select`, `DatePicker`, `DateRangePicker`, `ColorInput`,
+`Input`, `Textarea`, `NumberInput`, `FileInput`, `Select`, `DatePicker`, `DateRangePicker`, `ColorInput`,
 `Checkbox` and `Switch` take the field's id (a `ColorPicker` gives it to its hex
 field and is named by the label); a `RadioGroup` or a `ToggleGroup` is named by the
 label, and a `RadioGroup` takes the description and the invalid state too.
@@ -589,7 +589,9 @@ kit.Progress{Value: 62, AriaLabel: "Storage used"}
 ```
 
 With a `Name`, a checkbox, a switch, a radio group and a `Select` are fields of a form of
-[`web.SubmitTo`](Web-Apps#forms), also in a page without the program.
+[`web.SubmitTo`](Web-Apps#forms), also in a page without the program. So is the file of a
+[`kit.FileInput{Name: "photo"}`](Web-Apps#files), which is only for such a form: elsewhere
+ask for a file with `desktop.OpenFile`.
 
 A value that changes many times a second goes in a deferred form, read later
 than the component's build. `Progress.ValueFn` is read when the bar is painted
@@ -614,7 +616,7 @@ kit.ToggleGroup[string]{AriaLabel: "View", ValueFn: view.Get, OnValueChange: vie
 
 ### Text and selection
 
-`Input`, `Textarea`, `NumberInput` ([below](#numbers-numberinput)), `Field`, `Select`.
+`Input`, `Textarea`, `NumberInput` ([below](#numbers-numberinput)), `FileInput`, `Field`, `Select`.
 
 ```go
 kit.Input{Placeholder: "Search...", AriaLabel: "Search", Value: &q, OnValueChange: setQ.Set}
@@ -798,8 +800,8 @@ props these components are made of, and what each platform does are in
 ### Data
 
 `Tabs`, `Table`. A `Table[T]` shows rows of any type through columns, sorts by a
-header (`aria-sort`, Enter and Space) and keeps its header and leading columns in
-place when it scrolls.
+header (`aria-sort`, Enter and Space) and keeps in place its header, and its first
+and last columns that are `Sticky`, when it scrolls.
 
 ```go
 kit.Tabs[string]{DefaultValue: new("account"), Tabs: []kit.Tab[string]{
@@ -824,7 +826,9 @@ handler: events from the row's cells reach it).
 A table builds every row. For thousands of them give `RowHeight`, the height of
 each row (37 in the default style), and a height to the table (`Class: "h-96"`):
 only the rows in view exist. The `Width` of its columns is then in px or `fr`, since
-they cannot follow their content, and none can be `Sticky`.
+they cannot follow their content. Its footer and caption stay in view below the
+rows; with `Sticky` columns they come after the last row, as in a table without
+`RowHeight`.
 
 ### Dates and color
 
@@ -935,5 +939,5 @@ drive the sidebar with the keyboard alone and assert its aria snapshot.
 - **`NumberInput`** has no format options (a currency, a percentage, a unit): write them in its label.
 - **`Toaster`** has no swipe to dismiss, no promise helper (show a `Loading` toast and replace it) and no rich colors.
 - **Dates**: no time of day and no typed date segments; `Calendar` has no year and month dropdowns, week numbers or multiple-date mode.
-- **`Table`**: no column resizing or editing, and no selection of its own: `Selected` marks the rows you say (`aria-selected`), and you handle the clicks (`RowProps`). It is virtual only when `RowHeight` is set (fixed row height, no `Sticky` columns).
+- **`Table`**: no column resizing or editing, and no selection of its own: `Selected` marks the rows you say (`aria-selected`), and you handle the clicks (`RowProps`). It is virtual only when `RowHeight` is set (fixed row height).
 - There is no `tela add <component>` to copy a component's source into your project (shadcn's model); customize by recipes.

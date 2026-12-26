@@ -414,6 +414,11 @@ type Notification struct {
 	// comes back again ([NotificationLaunch]). A backend whose
 	// notifications end with the process ignores it.
 	Open string
+	// WantClosed asks for the NotificationClosed event (contract v32, ADR-432):
+	// Linux then shows the notification where the desktop reports it, though
+	// it ends with the process there and Open with it. The other backends
+	// report what they can either way.
+	WantClosed bool
 }
 
 // TrayID identifies a tray icon of this process; never 0.

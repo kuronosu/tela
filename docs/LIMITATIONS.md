@@ -10,63 +10,59 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### Platform and desktop
 
-- **Notifications (ADR-400):** on Linux and in the browser a click after the process ended, or the page closed, is lost, and `Notification.Open` with it. Linux needs the notification portal and D-Bus activation (`DBusActivatable` and a service file in every package), and then the desktop does not tell that a notification closed; the browser, a service worker. On Windows a click while the app starts, before `Run`, only raises the window.
-- **File watcher on Windows:** on FAT, which keeps no change time, the poller and `tela mcp` miss a write that keeps the size and puts back the modification time.
+- **Notifications (ADR-400, ADR-432, ADR-442):** in the browser, without `tela build -web -offline`, a click after the page closed is lost, with its `Open`. On Linux too for one with an `OnClose`, or with an xdg-desktop-portal before 1.19. On Windows a click while the app starts, before `Run`, only raises the window.
+- **File watcher on Windows:** on FAT, which keeps no change time, the poller misses a write that keeps the size and puts back the modification time, and `tela mcp` one of a file over 256 KB.
 - **Browser services (ADR-370, ADR-375):** Linux has no `Share`. macOS answers a silent share service only at the next `Share`.
-- **Camera (ADR-409, ADR-411, ADR-413):** Linux has only V4L2: no laptop cameras that need libcamera, and no portal, so a Flatpak needs `--device=all`. Windows refuses one that gives only H.264 or RGB. Neither knows which side a camera looks at. A camera that is unplugged and comes back waits for `Open`.
-- **Cursors:** on X11 they are those of the core cursor font, not of the user's theme.
-- **Pointer lock (ADR-404):** on macOS and in some browsers the motion has the system's acceleration. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. When the system refuses a request later than a second, one made meanwhile is refused with it. `tela mcp` does not record the motion of a locked mouse.
-- **Touch (ADR-410):** on X11 a window that a finger drags by the app's own title bar does not snap, as in GTK. On the desktop a pen is a mouse. On Windows a field opens no touch keyboard.
-- **Gamepads (ADR-407):** on Linux one that does not follow the kernel's gamepad specification (some generic ones, a left Joy-Con alone) is missing or has its buttons elsewhere. On Windows only XInput's, four at most, DualShock 4, DualSense and Switch Pro (ADR-427). On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
-- **AT-SPI (ADR-387):** no Hypertext: Orca drops U+FFFC with the link's words. Announcements need Orca 45. On Wayland the extents on the screen are those in the window. No screen reader, on any system, can select the app's text outside fields.
-- **NSAccessibility (ADR-376):** role descriptions are in English where AppKit has none; `AXFontName` has the family; no `AXColumn` elements, no scroll bars, no scroll by an amount. CI's client runs inside the app.
-- **UI Automation (ADR-387):** two scrolls that a client asks for before the app answers the first count from the same offset. A client that asks for the window's text after an update has it made again (17 ms for 10,000 texts, off the UI thread).
-- **Packaging and updates (ADR-295, ADR-296):**
-  - Delta updates are not written: a manifest's `patches` is read and ignored.
-  - The flatpak bundle was never built (no `flatpak-builder` here), and no other squashfs reader checked the AppImage's.
-  - A Windows zip swap that is killed between the renames of the program itself leaves a folder with no program to start; the old one is in `.update\old`.
+- **Camera (ADR-409, ADR-411, ADR-413):** Windows does not know which side a camera looks at, nor does V4L2. A camera that is unplugged and comes back waits for `Open`.
+- **Pointer lock (ADR-404):** on macOS and in some browsers the motion has the system's acceleration. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut.
+- **Touch (ADR-410):** on X11 a window that a finger drags by the app's own title bar does not snap, as in GTK. On the desktop a pen is a mouse. On Windows the touch keyboard may cover the field.
+- **Gamepads (ADR-407):** on Linux one that does not follow the kernel's gamepad specification (some generic ones, a left Joy-Con alone) is missing or has its buttons elsewhere. On Windows only XInput's, four at most, DualShock 4, DualSense and Switch Pro, and these three not while there is a virtual pad of ViGEmBus, as DS4Windows makes (ADR-427). On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
+- **AT-SPI (ADR-387, ADR-446):** announcements need Orca 45. On Wayland the extents on the screen are those in the window. Selecting in several paragraphs, one by one, keeps the last.
+- **NSAccessibility (ADR-376):** `AXFontName` has the family; no `AXColumn` elements, no scroll bars, no scroll by an amount. CI's client runs inside the app.
+- **UI Automation (ADR-387):** a client that asks for the window's text after an update has it made again (17 ms for 10,000 texts, off the UI thread).
+- **Packaging and updates (ADR-295, ADR-434):** the flatpak bundle was never built: `flatpak-builder` is not here, and a container without privileges refuses its sandbox. A patch is refused, for the whole file, when the Go that built the installed app compresses otherwise than the one that made it. On a volume without hard links (FAT) a Windows zip swap that is killed between the renames of the program leaves none to start; the old one is in `.update\old`.
 
 ### Text and fonts
 
-- **Hyphenation (ADR-270):** a word does not break inside a ligature (`of-fice` in Source Serif 4, where ffi is one glyph), but at its other points; Chromium shapes both halves again.
-- **Fonts (ADR-269):** in text whose language is not Chinese, Japanese or Korean, an installed CJK family that has every character wins over one that lacks some, so Japanese with a Chinese name in it may be all in a Chinese font. An installed family is emboldened by the @font-face rule (from 600, if it has nothing from 600); Chromium on Linux emboldens a named one more than 200 above its weight.
-- **Font memory (ADR-279):** go-text keeps its own copy of the outlines of a variable font without HVAR or GPOS lookups, of a CFF font without GPOS lookups, of any font with kerx, and always of CFF2.
+- **Ligatures (ADR-448):** a word breaks inside one only at a hyphen, and not where a `Span` starts; Chromium also does for `break-all` and `break-words`.
+- **Font memory (ADR-279):** go-text keeps its own copy of the outlines of a variable font without HVAR or GPOS lookups, of a CFF font without GPOS lookups, of any font with kerx, and always of CFF2. None of the 741 fonts of a Linux desktop is one, and 5 of 547 that programs bring, 2.7 MiB at most; macOS is not measured.
 - **Selection (ADR-271):**
-  - The copy is plain text only, and an app cannot cancel the drag of a selection.
-  - A selection that covers more than 256 rows of a `VirtualList` is cleared when the row of one of its ends unmounts. One with both ends outside the list copies only the rows that are mounted.
+  - A copy's HTML has no sizes or pictures, and bullets for numbers.
+  - A selection that covers more than 256 rows of a `VirtualList` is cleared when the row of one of its ends unmounts. One with both ends outside the list copies only the mounted rows.
 - **i18n (ADR-266, ADR-429):** number skeletons have no measure units, and `unit-width-full-name` names only a currency (a percent keeps its sign): the names of Intl's 45 units are 107 KB more in every program with messages, all of CLDR's 500 KB. A compact amount with the currency's name takes the plural form of the rounded number, ICU of the unrounded one ("1,2 tys. złotych" for 1234 in Polish, ICU "złote").
 
 ### Layout, drawing and input
 
-- **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted. An `absolute` element in an atomic inline (a button) of a `relative` span is placed by the positioned box around the paragraph.
-- **Layout against Chromium:** a `min-h-*` over `h-fit` gives its height to a child in percent when the box is `absolute` or an item of a grid or a flex row. Too wide are a `w-min flex-wrap` row with an item whose basis passes its content, and a `w-min` grid with a canvas of `min-w-0`. A `block` field without a width fills its block. An `absolute` shrink-to-fit column with percentages has the wrong height. In text, a `Span`'s padding and margins in percent count as 0 (ADR-066), `w-min` and `w-max` of a box are ignored for a `w-fit` text, and a negative margin wider than its box pulls nothing.
-- **kit:** an `Input` whose `EndContent` is wider than 24 px or comes after an `IconEnd`, and an `Alert` whose `Action` is over 60 px, rebuild once after mount (ADR-263). A `Table` with `RowHeight` has no `Sticky` columns.
-- **SVG (ADR-095, ADR-329):** in CSS, ignored are `min()`, `max()` and `clamp()`, the `translate`, `scale` and `rotate` properties, gradients and images in the root's `background`, and a `mask` with more than one layer or with a gradient. Text past 2^19 characters is not drawn.
+- **Spans (ADR-439):** in an `absolute` box on pages, positioned ones are painted after their paragraph, not among the stacking context's other boxes, and a blur of one that a page breaks takes in the lines of the next. Their clip paths and masks are not painted.
+- **Layout against Chromium:** a `gap-y` in percent of a flex box as tall as its content counts (0 in Chromium), and columns that an item of a `w-max` grid spans can be too wide. A `w-min` text with a `Span` whose end margin is negative can be wider. A `calc()` gap with a percentage is narrower in a `w-fit` grid.
+- **kit:** an `Input` whose `EndContent` is wider than 24 px or comes after an `IconEnd` rebuilds once after mount (ADR-263, ADR-445).
+- **SVG (ADR-095, ADR-435):** in CSS, gradients interpolate in sRGB or Oklab only, and `image-set()` is not read. By design, text past 2^19 characters is not drawn: files come from anywhere.
 - **Printing against Chromium (ADR-330, ADR-334):**
-  - Text that overflows a row's item sideways is torn after a break: each item would need a list of its own.
-  - An absolute box that sticks out of its containing block is kept whole, which can end the page earlier; Chromium cuts it.
-  - At a resolution that is not a multiple of 96 dpi, a light line can show between the items of a broken row that touch, or that are over a translucent container, and where a page's part meets the fill below it.
-  - After a forced break, a stretched item keeps all its height that is left, so the row can be taller.
-- **Markdown, OAuth (ADR-298):** `kit.Markdown` builds the blocks out of view. `oauth` has no DPoP.
+  - What overflows a row's item sideways is torn only from an item with a broken row in it, or when it is positioned.
+  - In a PDF, a viewer that anti-aliases can show a line between items that touch, and where the parts of a split box meet if it is translucent or a shadow or long line crosses there.
+  - After a break, a box with a height of its own keeps what the break left of it empty; Chromium counts the page's end as used.
+  - Cut at the end of the page's part are the shadow of a `Span` or an `inline-block` on its last line, and at a repeated table header's edge an `absolute` box that sticks out of it. Below that end, an `absolute` box whose line moved on shows without the boxes in it.
+  - An `overflow-hidden` box that only an `absolute` child overflows moves whole to the next page (ADR-328).
+- **Markdown (ADR-298):** `kit.Markdown` builds the blocks out of view: a first frame of 15 ms with 100, 0.8 s with 5000 (ADR-445).
 
 ### Performance
 
-- **Damage and backdrops (ADR-200, ADR-275):** drawn whole are the first theme switch over a backdrop after a rest, a frame that removes a dialog's scrim, and those whose first difference always moves. Backdrop filters are not cached inside layers (opacity, blend, filter or mask groups), over content that changes in every frame, or while they change size or place. Planning is O(commands × rectangles × snapshots). The snapshot of an element growing over 16 px a frame is retaken every other frame.
+- **Damage and backdrops (ADR-200, ADR-275, ADR-444):** drawn whole are the first theme switch over a backdrop after a rest, the frame that removes a scrim that does not fade (30 ms at 2880x1800), and those whose first difference always moves. Backdrop filters are not cached inside layers (opacity, blend, filter or mask groups), over content that changes in every frame, or while they change size or place (a glass dialog that scales: 12 to 20 ms a frame). The snapshot of an element growing over 16 px a frame is retaken every other frame.
 - **Occlusion (ADR-275):** only opaque colors, linear gradients and opaque images from 64x64 device pixels, not turned, scaled or in layers, hide what is below.
-- **Layout (ADR-280):** a cell that changes the width of an `auto` or `fr` column places every cell of the columns that moved: about 11 ms in a `kit.Table` of 2000 rows without `RowHeight`. A grid with items aligned by their baselines sizes its tracks from every item at each change (2 ms with 300). `MarkContent` does not check images, paragraphs with atomic inlines or anchored boxes, nor ancestors with over 32 children (2 ms in a list of 3000 rows).
-- **Recording (ADR-274):** every paint appends all the lists to the frame, a box with many leaf children is recorded whole when one changes, and rotations and skews can grow the damage a little.
-- **Memory:** the frame's list is made again for each frame. Images that nothing shows, but the last 4 MB, are decoded again when they come back (25 ms of a theme switch). On Wayland, the doubled delay of the buffer trim never shrinks back.
-- **Static selection:** a frame that changes over 64 paragraphs, or what is inert, walks the whole selected range.
+- **Layout (ADR-280):** a cell that changes the width of an `auto` or `fr` column places every cell of the columns that moved: about 7.5 ms in a `kit.Table` of 2000 rows without `RowHeight`. A row of a list that changes its height, or an image in a column of a flex row, lays out the whole list (2 to 4 ms with 3000 rows).
+- **Recording (ADR-274):** every paint appends all the lists, a box is recorded whole when a leaf child changes (0.5 ms for 1000), and rotations and skews can grow the damage a little.
+- **Memory:** the frame's list is made again for each frame. Images that nothing shows, but the last 4 MB, are decoded again when they come back (25 ms of a theme switch).
+- **Static selection:** a frame that makes over 64 elements inert (a modal) walks the range: 12 ms for 10,000 paragraphs.
 
 ### GPU
 
 - **Backends:** there is no Metal device (macOS uses the CPU rasterizer under `telagpu`) and no D3D11, by the owner's choice.
-- **Speed (ADR-281 to ADR-289):** on the UHD 630 at x2, 14 to 18 of the 704 frames of the dashboard's session take over 16.7 ms: those that draw the whole window or blur a large backdrop for the first time. The theme switch takes 39 ms on the RTX 3060 Ti, 29 of them build and layout. WebGPU copies each new atlas picture apart.
-- **Robustness:** a window with an image pattern, a layer, a mask or a backdrop larger than the device's largest texture is drawn by the CPU rasterizer.
-- **Presenting:** no explicit sync (`wp_linux_drm_syncobj_v1`), no version 6 feedback, no implicit modifiers (readback). An interactive resize makes a target and a buffer per frame (1.3 to 1.8 ms). Core cannot answer a backend that asks for a full frame when nothing changed.
+- **Speed (ADR-281 to ADR-289):** on the UHD 630 at x2, 14 to 18 of the 704 frames of the dashboard's session take over 16.7 ms: those that draw the whole window or blur a large backdrop for the first time. A theme switch that decodes the other wallpaper takes 39 ms on the RTX 3060 Ti.
+- **Robustness:** a window with an image pattern larger than the device's textures (16384 pixels on the UHD 630, 8192 in a browser) is drawn by the CPU rasterizer.
+- **Presenting:** no explicit sync on X11, no version 6 feedback, no implicit modifiers (readback). An interactive resize makes a target and a buffer per frame (1.3 to 1.8 ms).
 - **Turned corners:** the tip of a rotated elliptical corner under 2 pixels thin is up to 90 levels off in a pixel.
 - **CI** draws with Mesa's lavapipe: real GPUs' drivers are tried by hand.
-- **Textures (ADR-315):** memory that the GPU does not take is copied through its mapping, which is slow from NVIDIA video memory. Planes in several dmabufs are refused.
+- **Textures (ADR-315):** memory that the GPU does not take is copied through its mapping, which is slow from NVIDIA video memory. Dmabufs are RGB, all their planes in one: no NV12 of cameras or VA-API.
 - **Intel Arc (Meteor Lake, Linux, Mesa 26.2.5; cause unknown):** dmabuf imports read wrong pixels, so the gate fails there (`TestImportStrides`, `TestVulkanDrawsTheScene`, `TestPainterOnTheWindow`), and so do core's `TestTextureGPU*`. Reading a frame back, which a window without dmabufs does in every frame, is slow (8.4 ms for `examples/canvas`).
 
 ### Audio and video
@@ -76,23 +72,22 @@ A phase that works in the area, or an application that needs one, moves it into 
   - On macOS, HE-AAC that only the packets declare plays as plain AAC, without its highs.
 - **Video files (ADR-341):**
   - On Windows, AV1 of 4K decodes some 50 pictures a second.
-  - With `ffmpeg`, VP9 and AV1 whose size changes between key frames keep the first size. VP9 without a key frame shows nothing.
-  - An MP4 whose codec or its configuration changes midway stops there. Of a fragmented one only the first edit counts. Without seeks no MP4 with `moov` after `mdat` plays.
-  - `Duration` is 0 for a file that does not say it when its last fragments or clusters take over 1 MB (an MP4 without `mfra`, a live Matroska).
+  - An MP4 whose sound changes its rate or its channels midway is silent from there. A fragmented one takes no edit that goes back in it. Without seeks one of over 64 MB with `moov` after `mdat` does not play.
+  - `Duration` is 0 for a file that does not say it when its last fragments or clusters take over 16 MB (an MP4 without `mfra`, a live Matroska).
 
 ### Web
 
-- A list's first frame is slow (0.15 s for 300 rows). Pages do not have the `tela.FontURL` fonts of files with `//go:build js`.
-- Two tabs that rewrite one big file may keep the earlier one; a hidden tab that is killed can lose the last change of a file over 100 KB.
-- A drag takes out of the page only what is text, and one file of up to 32 MB in the browsers that take it (`DownloadURL`: Chromium's); another tab of the app gets no files or images. One of a finger or a pen stays in the page. Of a proxy's headers only `X-Forwarded-Proto` is read.
-- Sound uses the default output. 1080p video needs WebGPU and https.
-- In a server's pages `i18n.T` and Tela's own labels keep the server's language; `i18n.UseLocale` gives the visitor's. Forms without the program send no files, and the list of a select in them has no icons. Offline, an app with a server opens only the program's page.
+- The first frame of 300 rows takes 0.15 s before it is drawn: half is shaping their text and a third layout. `h.VirtualList` builds only those in view.
+- Of two tabs that rewrite one big file, one closed moments after its change may lose it to the other.
+- A drag takes out of the page only what is text, and one file of up to 32 MB in the browsers that take it (`DownloadURL`: Chromium's); another tab of the app gets no files or images. One of a finger or a pen stays in the page.
+- Outputs: Chromium's browsers only, after allowing a microphone. 1080p video needs WebGPU and https.
+- A server's page of an app with fewer than two catalogs has its numbers and dates in the server's locale until the program runs. In a form without the program the list of a select has icons only where the browser has `appearance: base-select` (not in Firefox). Offline, a page that reads something of the visitor opens as the program's page.
 
 ### Tools and tests
 
-- **`tela dev` on Windows:** AF_UNIX sometimes misses that the other side ended, so a receive starts again every 250 ms.
-- **`tela mcp --attach` (ADR-308):** `test` cannot replay the app's state from before the recording: it mounts a fresh screen. The recording ends at an action that fails part-way, or on a window with another's title. `film` uses the wall clock. An action waits 5 s for an app that draws without end.
-- **`telatest`:** while a sound plays, only real time limits a wait.
+- **`tela dev` on Windows:** AF_UNIX loses one end of stream in some 1500, so a receive starts again every 250 ms.
+- **`tela mcp --attach` (ADR-308):** `test` cannot replay the app's state from before the recording: it mounts a fresh screen. `film` uses the wall clock.
+- **`telatest`:** a wait is bounded in real time, so how far it plays a sound depends on the machine; `App.Advance` does not.
 - **Codec tests** skip the test vectors missing from `~/.cache/tela/{vp8,vp9,av1,opus}-vectors`; a CI job fetches them (ADR-386).
 
 ## Live checks (not blocking)
@@ -142,7 +137,7 @@ This session gates v1.0's "macOS supported".
 
 The project's VM has no GPU, scale 1 and square corners. Checks marked (VM) need only a person at it. In PowerShell `TELA_LIVE=1 cmd` is `$env:TELA_LIVE=1; cmd`.
 
-- [ ] Camera (ADR-411), tried only through RDP: `TestLiveCamera` of `internal/camera/device/mf` with a local one; the light goes out; unplugged, held by another program, the privacy switches, and in an MSIX
+- [ ] Camera (ADR-411), tried only through RDP: `TestLiveCamera` of `internal/camera/device/mf` with a local one; the light goes out; unplugged, held by another program, the privacy switches, and in an MSIX; one with only H.264 (how late)
 - [ ] Scales above 100%: the rectangles that UI Automation gets, two monitors of different DPI
 - [ ] Narrator on `login`, and NVDA and Narrator on incremental updates, lines, tables and the rectangle after a scroll (ADR-277, ADR-376, ADR-417)
 - [ ] Windows 11: rounded corners and Mica; a frameless window with a client-area backdrop may hide the snap layouts flyout
@@ -162,6 +157,7 @@ The project's VM has no GPU, scale 1 and square corners. Checks marked (VM) need
 - [ ] Direct3D textures (ADR-345), which have never run: `go test -c -tags telagpu ./internal/gfx/gpu`, then `TELA_LIVE=1 gpu.test.exe -test.run TestLiveD3D11 -test.v`. The D3D12 path and the window have no live test
 - [ ] `FrameEvent.Refresh` with two monitors, a change of frequency only and RDP; `examples/texture` without a GPU
 - [ ] IMEs in Japanese, Korean and Chinese: the candidate window's place at 150%, reconversion
+- [ ] The touch keyboard (ADR-437), never seen open: on a tablet a tap in a field opens it and one elsewhere closes it, with a hardware keyboard and without
 - [ ] Pointer lock (ADR-404): `TELA_LIVE=1 go test -run TestLivePointerLock ./internal/platform/win32/` with its window in front; then with a real mouse the unit of the motion, one of 8000 Hz, Alt+Tab, Win+L and a UAC prompt during a lock, and turning past the edge in a remote desktop and a virtual machine
 
 ### Browsers
@@ -176,21 +172,22 @@ On Hyprland, a headless sway, GNOME or KDE.
 
 - [ ] A real touch screen (ADR-410), tried only with made-up fingers (KWin, Xwayland, Windows), on Wayland, X11 and Windows: fling a list; select text and move its handles; a long press with `OnContextMenu`; two fingers on `examples/whiteboard`; a mouse between touches; tap, double tap and drag a title bar that the app draws, resize from an edge; a `Draggable` dropped in another app; a gesture of the system; a screen that is unplugged or turns
 - [ ] `pointer-coarse:` (ADR-414), tried on fake devices only: `kit.NumberInput` on a machine with a touch screen while its mouse comes and goes, and on a Windows convertible that turns into a tablet
-- [ ] Orca on `login`: lines, labels, errors, announcements and the rectangle after a scroll (ADR-376, ADR-417)
+- [ ] Orca on `login`: lines, labels, errors, announcements and the rectangle after a scroll (ADR-376, ADR-417); a paragraph with links read whole, selecting it (ADR-446)
 - [ ] The primary selection (ADR-406): selected text pasted with a middle click, to and from another app, on Wayland and X11
 - [ ] DevTools: `tela dev --devtools ./examples/hello` on Wayland and X11 (its window beside the app, picking and highlighting, the profiler, resizes down to 760x440), and `tela mcp --attach` on the same session
+- [ ] `Notification.Open` of an installed app on GNOME and KDE (ADR-432): a click after it quit starts it, focused
 - [ ] Printing: `TestLivePrint` (`internal/platform/internal/freedesktop`) with a print portal (GTK, GNOME or KDE), to a file
 - [ ] Drag and drop, and clipboard data (images, files, rich text), with real apps on Wayland and X11: only a drop from Nautilus into a Wayland window has been tried; text dropped into a field; text drags within a window, between windows and apps (move, and Ctrl to copy)
 - [ ] The drag autoscroll and the drag image; static text selection with real presses (double and triple click, Ctrl+C into another app)
-- [ ] Camera (ADR-409), tried with a Brio 100: the light goes out; unplugging
+- [ ] Camera (ADR-409), tried with a Brio 100: the light goes out; unplugging; one of libcamera, and a Flatpak (ADR-428)
 - [ ] Video: X11's pacing on a 144 Hz monitor (ADR-343)
 - [ ] `examples/notes`: sign in through a real browser with its demo server and a real one, the Secret Service's unlock prompts, desktop entry actions in the launchers (the entry is `NoDisplay`)
 - [ ] The Trash (portal and home); the Background portal in a Flatpak; "Open with" lists an app registered with `NoDisplay=true`; an open that D-Bus activates (`gapplication launch`) arrives with `AtStart`
-- [ ] X11: scale 2 (`Xft.dpi`), window positions and interactive moves on mutter, KWin and xfwm4 (`_NET_REQUEST_FRAME_EXTENTS` before the map, a title bar below the panel, mutter's `_GTK_WORKAREAS_D<n>`), several monitors and one that is gone (`RRGetMonitors`, Xorg 1.18+), a compositing manager that starts without MANAGER (an old picom), a touchpad fling with xf86-input-libinput
+- [ ] X11: scale 2 (`Xft.dpi`), the cursors' size and a theme changed in the settings, window positions and interactive moves on mutter, KWin and xfwm4 (`_NET_REQUEST_FRAME_EXTENTS` before the map, a title bar below the panel, mutter's `_GTK_WORKAREAS_D<n>`), several monitors and one that is gone (`RRGetMonitors`, Xorg 1.18+), a compositing manager that starts without MANAGER (an old picom), a touchpad fling with xf86-input-libinput
 - [ ] Wayland where the compositor has them (sway does not): maximize, the window menu, icons, `xdg-dialog`, session restore, the suspended state on GNOME or KWin
 - [ ] The fallback title bar on GNOME on Wayland: its look, `button-layout` from GNOME Tweaks, the resize band above it, double and right click; a file dialog modal to its window, a link opened with the focus
 - [ ] Transparent windows on Hyprland: clicks on the margin and the shadow reach the window below, resizing by hand (Wayland and Xwayland) without flicker; the blur behind a card on KDE Plasma 6.5+ (`ext-background-effect-v1`, and `_KDE_NET_WM_BLUR_BEHIND_REGION` on KWin X11)
 - [ ] A lone Alt after the compositor's Alt+drag does not open the menu bar
-- [ ] GPU: `TestLiveDmabuf` on a visible workspace (its pixels, by eye), a frame of the UHD 630 composited by the RTX 3060 Ti, dmabuf presents on native Xorg with a Mesa driver (`TestLiveDmabufServer` tells what a server offers), the dashboard with `telagpu` on Wayland at scale 2 and through a resize, back on the GPU after a sleep and a driver reset
+- [ ] GPU: `TestLiveDmabuf` on a visible workspace (its pixels, by eye; it logs explicit sync, tried on sway only), a frame of the UHD 630 composited by the RTX 3060 Ti, dmabuf presents on native Xorg with a Mesa driver (`TestLiveDmabufServer` tells what a server offers), the dashboard with `telagpu` on Wayland at scale 2 and through a resize, back on the GPU after a sleep and a driver reset
 - [ ] Textures: `examples/texture` at scale 2 and 60 fps on a visible Wayland workspace, imports on AMD and on Intel `xe`, a real device loss, a window moved between outputs of different rates
 - [ ] `tela dev` reloads while the window is minimized, on a compositor that sends the suspended state and on one that does not (ADR-310)

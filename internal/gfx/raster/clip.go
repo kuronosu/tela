@@ -88,8 +88,7 @@ func (r *Renderer) clipRect(rect gfx.Rect) {
 	}
 	x0, y0 := apply(m, gfx.Pt(rect.X0, rect.Y0))
 	x1, y1 := apply(m, gfx.Pt(rect.X1, rect.Y1))
-	X0, Y0 := Snap(clampLim(min(x0, x1))), Snap(clampLim(min(y0, y1)))
-	X1, Y1 := Snap(clampLim(max(x0, x1))), Snap(clampLim(max(y0, y1)))
+	X0, Y0, X1, Y1 := r.rectFixed(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
 	// The pixels that the rectangle touches, and those it covers fully.
 	outer := image.Rect(int(X0>>fracBits), int(Y0>>fracBits), int((X1+one-1)>>fracBits), int((Y1+one-1)>>fracBits))
 	full := rectNoSwap(int((X0+one-1)>>fracBits), int((Y0+one-1)>>fracBits), int(X1>>fracBits), int(Y1>>fracBits))
@@ -275,7 +274,7 @@ func (r *Renderer) pushLayer(i int, c gfx.PushLayer) {
 	// The layer's root-space bounds (its content, clipped by the clip at
 	// PushLayer; that clip for an unbounded operator) in device pixels.
 	r.narrow(r.devBounds(r.dl.BoundsAt(i)))
-	if r.skipping {
+	if r.skipping || r.fadeRect(i, &c, op) {
 		return
 	}
 	b := &r.blit
@@ -290,6 +289,43 @@ func (r *Renderer) pushLayer(i int, c gfx.PushLayer) {
 	b.pix, b.stride, b.origin, b.cm = buf, 4*rect.Dx(), rect.Min, clipMask{}
 	r.surfBounds = rect
 	r.skipping = op == 0
+}
+
+// fadeRect draws the layer of the PushLayer c at index i, with the opacity
+// op, without a surface, and reports whether it did: a layer that only fades
+// (source-over, no mask; pushLayer took the filters) one rectangle filled
+// with a color, whose device edges fall on pixel boundaries. On the layer's
+// surface its pixels would be that color, exactly, and compositing them is
+// the blend of a fill with the coverage op, clip masks included. A scrim
+// that fades in is such a layer, over the whole window (gpu.Encoder.fades).
+func (r *Renderer) fadeRect(i int, c *gfx.PushLayer, op uint8) bool {
+	if op == 0 || c.Blend != gfx.SrcOver || c.Mask.List != nil || r.dl.Match(i) != i+2 || !r.ctm.IsAxisAligned() {
+		return false
+	}
+	f, ok := r.dl.At(i + 1).(gfx.FillRect)
+	if !ok {
+		return false
+	}
+	color, ok := f.Paint.(gfx.Color)
+	if !ok {
+		return false
+	}
+	x0, y0 := apply(&r.ctm, gfx.Pt(f.Rect.X0, f.Rect.Y0))
+	x1, y1 := apply(&r.ctm, gfx.Pt(f.Rect.X1, f.Rect.Y1))
+	var e [4]int64 // coverRect's edges
+	for k, v := range [4]float64{min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)} {
+		if e[k] = Snap(clampLim(v)); e[k]&(one-1) != 0 {
+			return false
+		}
+	}
+	b := &r.blit
+	b.setShader(r.solidFor(color))
+	rect := image.Rect(int(e[0]>>fracBits), int(e[1]>>fracBits), int(e[2]>>fracBits), int(e[3]>>fracBits)).Intersect(b.clip)
+	for y := rect.Min.Y; y < rect.Max.Y; y++ {
+		b.run(y, rect.Min.X, rect.Dx(), op)
+	}
+	r.skipping = true // the rectangle, until the pop
+	return true
 }
 
 // renderMask renders the mask m of a layer that composites the device

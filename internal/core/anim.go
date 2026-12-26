@@ -772,9 +772,9 @@ func (t *Tree) animApply(bx *Box, old, u *style.ComputedStyle) {
 	case changed:
 		t.repaint = true
 	}
-	if same {
+	if same || bx.inPara != nil {
 		// The layers that read what changed are recorded again
-		// (record.go).
+		// (record.go), those of the paragraph of an inline element.
 		t.noteStyle(bx, old)
 	}
 	if bx.deferPaint && changed {

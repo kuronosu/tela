@@ -31,8 +31,9 @@ func (e *edit) time(v int64, timescale uint64) time.Duration {
 
 // readEdits reads the edit list. The empty edits before a real one delay it.
 // The length of all of them is the track's, as ffmpeg reads it: an Opus
-// track's pre-skip is not part of it. Of a fragmented file only the first real
-// one counts, as in ffmpeg.
+// track's pre-skip is not part of it. A fragmented file has those that go forward in
+// the media (track.forward), and goes on to its end after one alone, whose length
+// may be that of the samples of the movie box.
 func (t *track) readEdits(b []byte, m *movie) error {
 	p := buf{b: b}
 	v, _ := p.full()
@@ -56,6 +57,7 @@ func (t *track) readEdits(b []byte, m *movie) error {
 			continue
 		}
 		e := edit{at: at, from: max(mt, 0), to: math.MaxInt64}
+		before := t.info.Duration
 		if dur > 0 {
 			e.to = satAdd(e.from, cio.Ticks(length, 1, t.timescale))
 			at = time.Duration(satAdd(int64(at), int64(length)))
@@ -67,7 +69,12 @@ func (t *track) readEdits(b []byte, m *movie) error {
 			}
 		}
 		t.edits = append(t.edits, e)
-		if dur == 0 || m.frag {
+		if n := len(t.edits); m.frag && n > 1 && t.back(n-1) {
+			t.edits = t.edits[:n-1]
+			t.info.Duration = before
+			break
+		}
+		if dur == 0 {
 			break // to the end of the media
 		}
 		if len(t.edits) > maxEdits {
@@ -82,7 +89,70 @@ func (t *track) readEdits(b []byte, m *movie) error {
 	if len(t.edits) == 1 {
 		t.edits = nil // it is all in empty and mediaTime
 	}
+	t.forward = m.frag && t.edits != nil
 	return nil
+}
+
+// showing is the edit that shows the media at a tick, or the one after it if none does;
+// len(t.edits) after the last.
+func (t *track) showing(v int64) int {
+	i := 0
+	for i < len(t.edits) && v >= t.edits[i].to {
+		i++
+	}
+	return i
+}
+
+// reached is when a tick is shown, or else the edit after it starts; math.MaxInt64
+// after the last.
+func (t *track) reached(v int64) time.Duration {
+	if !t.forward {
+		return t.time(v)
+	}
+	i := t.showing(v)
+	if i == len(t.edits) {
+		return math.MaxInt64
+	}
+	e := &t.edits[i]
+	if i > 0 && v < e.from {
+		return e.at
+	}
+	return e.time(v, t.timescale)
+}
+
+// ends is when a sample shown at a time ends, or its edit if it does before.
+func (t *track) ends(v int64, dur uint32) time.Duration {
+	end := time.Duration(satAdd(int64(t.reached(v)), int64(cio.Time(int64(dur), 1, t.timescale))))
+	if !t.forward {
+		return end
+	}
+	i := t.showing(v)
+	if i == len(t.edits) || i > 0 && satAdd(v, int64(dur)) <= t.edits[i].from {
+		return 0
+	}
+	return min(end, t.edits[i].time(t.edits[i].to, t.timescale))
+}
+
+// forwardTime is when a sample of a fragmented file with several edits is shown:
+// media.Hidden for a frame that none shows, and wanted false for one that nothing after
+// it needs. The sound before an edit has the times before it, as in shown.
+func (t *track) forwardTime(s sample) (at time.Duration, wanted bool) {
+	v := satAdd(s.dts, s.cto)
+	i := t.showing(v)
+	if i == len(t.edits) {
+		return media.Hidden, t.info.Kind == media.KindVideo && satAdd(s.dts, -t.early) < t.edits[i-1].to
+	}
+	e := &t.edits[i]
+	switch end := satAdd(v, int64(s.dur)); {
+	case i == 0 || v >= e.from:
+	case t.info.Kind != media.KindVideo:
+		return e.time(v, t.timescale), cio.Time(satAdd(e.from, -end), 1, t.timescale) < preroll
+	case end <= e.from:
+		return media.Hidden, true
+	default:
+		return e.at, true // the frame of its start
+	}
+	return e.time(v, t.timescale), true
 }
 
 // use makes the times of the track those of an edit.
@@ -118,7 +188,7 @@ func (t *track) more() bool {
 			c.done = true
 			return false
 		}
-		if t.edits == nil || satAdd(c.dts, -t.early) < t.edits[t.edit].to {
+		if t.edits == nil || t.forward || satAdd(c.dts, -t.early) < t.edits[t.edit].to {
 			return true
 		}
 		if t.edit+1 == len(t.edits) {
@@ -165,6 +235,10 @@ func (t *track) back(i int) bool {
 // edit shows. The sound before an edit has the times before it, which played.
 func (t *track) shown(s sample) time.Duration {
 	v := satAdd(s.dts, s.cto)
+	if t.forward {
+		at, _ := t.forwardTime(s)
+		return at
+	}
 	if t.edits == nil || t.info.Kind != media.KindVideo {
 		return t.time(v)
 	}
@@ -184,17 +258,29 @@ func (t *track) shown(s sample) time.Duration {
 	}
 }
 
+// decoded is when a sample of a tick is decoded: without the edits of a fragmented file
+// but the first.
+func (t *track) decoded(v int64) time.Duration {
+	if t.forward {
+		return t.edits[0].time(v, t.timescale)
+	}
+	return t.time(v)
+}
+
 // place is where the frame of a tick goes among the others (media.Packet).
 func (t *track) place(v int64) time.Duration {
-	if t.edits == nil {
+	switch {
+	case t.edits == nil:
 		return t.time(v)
+	case t.forward: // nothing jumps
+		return t.edits[0].time(v, t.timescale)
 	}
 	return t.edits[t.part].time(v, t.timescale)
 }
 
 // entry is a sample entry other than the one that the track tells of.
 type entry struct {
-	err error // it cannot follow that one
+	config *media.Track // of media.Packet, for one that that one's decoder does not take
 	// headers go before each key frame: the ones of AV1, which may not be in it.
 	headers []byte
 }
@@ -225,9 +311,9 @@ func (t *track) readEntries(b []byte) {
 		if i == int(first-1) {
 			continue
 		}
-		o := track{info: media.Track{ID: t.info.ID, Kind: kind}}
+		o := track{info: media.Track{ID: t.info.ID, Kind: kind, Turn: t.info.Turn}}
 		o.readEntry(c)
-		if e := t.follow(&o.info); e.err != nil || e.headers != nil {
+		if e := t.follow(&o.info); e.config != nil || e.headers != nil {
 			if t.others == nil {
 				t.others = map[uint32]entry{}
 			}
@@ -258,7 +344,7 @@ func (t *track) follow(o *media.Track) (e entry) {
 		}
 	}
 	if !same {
-		e.err = fmt.Errorf("mp4: track %d goes on with other %s, of another configuration than its %s: %w", t.info.ID, o.CodecName, t.info.CodecName, media.ErrUnsupported)
+		e.config = o
 	}
 	return e
 }

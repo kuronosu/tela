@@ -197,7 +197,14 @@ func Search() tela.Node {
 Text outside fields can be selected with the mouse and copied, as on the web: a press
 and a drag select across paragraphs, Shift+click extends, a double click selects a
 word and a triple click a paragraph; Ctrl+C (Command+C on a Mac) copies, Ctrl+A
-selects all, and the cursor is the I-beam over selectable text. `select-none` turns
+selects all, and the cursor is the I-beam over selectable text. A copy carries the
+plain text and its HTML, so a word processor or a mail keeps the headings, lists,
+tables, links, code, bold, italics and colors; the tags come from the elements and
+their roles, and sizes are left out. The selected text can be dragged too, with the
+same data:
+[`OnSelectionDragStart`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnSelectionDragStart),
+on any element around it, changes `e.DataTransfer`, or cancels the drag with
+`e.PreventDefault()`. `select-none` turns
 it off for a subtree, or for a span in the middle of a text, which the copy leaves
 out (`select-text` turns it back on), `select-all` selects an element whole, and
 `selection:bg-* selection:text-*` color the highlight, as in a field. On Linux what

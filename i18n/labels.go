@@ -33,7 +33,7 @@ func catalogLabel(id string, args ...any) (string, bool) { return Formatter{}.lo
 // locale for the places that have no tree (the title bar, native boxes).
 func (f Formatter) Label(id string, args ...any) string {
 	english := core.LabelEnglish(id, args...) // checks the ID
-	if f.d == nil || f.d.name == Locale() {
+	if f.d == nil || f.d.name == current().locale {
 		if s, ok := core.LabelFromSource(id, args...); ok {
 			return s
 		}

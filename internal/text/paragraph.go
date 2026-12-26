@@ -518,6 +518,10 @@ type Inline struct {
 	Depth       int
 	Style       TextStyle
 	Left, Right float32
+	// Percent reports edges with a part in percent of the width of the lines,
+	// which Left and Right leave out: the intrinsic widths count them so, and
+	// SetInlineEdges gives the whole ones for a width.
+	Percent     bool
 	UnicodeBidi UnicodeBidi
 	Direction   Direction
 }

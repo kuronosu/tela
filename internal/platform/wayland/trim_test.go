@@ -214,7 +214,8 @@ func TestThirdBufferNotChurned(t *testing.T) {
 
 // TestSwapchainTrimRules: trim keeps keepBuffers, the newest frame and the
 // buffers the compositor holds; the delay doubles per trim up to
-// maxTrimAfter.
+// maxTrimAfter, and starts over when the chain did without another buffer
+// for that long.
 func TestSwapchainTrimRules(t *testing.T) {
 	setTrim(t, time.Second, 5*time.Second)
 	allocs := 0
@@ -250,5 +251,15 @@ func TestSwapchainTrimRules(t *testing.T) {
 			t.Fatalf("delay after %d trims = %v, want %v", c.trims, got, want)
 		}
 		c.trims++
+	}
+	for _, q := range []struct{ quiet, want time.Duration }{{maxTrimAfter - 1, maxTrimAfter}, {maxTrimAfter, trimAfter}} {
+		c.trimmed = clock
+		clock += q.quiet
+		for _, b := range c.bufs {
+			b.busy = true
+		}
+		if _, err := c.acquire(size); err != nil || c.trimDelay() != q.want {
+			t.Errorf("another buffer %v after the last trim: delay %v (%v), want %v", q.quiet, c.trimDelay(), err, q.want)
+		}
 	}
 }

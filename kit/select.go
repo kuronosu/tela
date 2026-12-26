@@ -196,7 +196,8 @@ type Select[K comparable] struct {
 	// Name is the field of the request that a form with web.SubmitTo sends the
 	// chosen key as; the keys are then strings, numbers or bools. In a page
 	// without the program leave the value to the component (DefaultValue): it is a
-	// select of the browser there, with its list, without the icons of the items.
+	// select of the browser there, with its list, which has the icons of the items
+	// in Chromium and Safari 27.
 	Name string
 	// Size is Default (36 px) or Sm (32 px).
 	Size Size
@@ -309,7 +310,8 @@ func (s Select[K]) Build() tela.Node {
 		check = selectCheck
 	}
 	placeholder := st.Placeholder
-	if s.Name != "" && core.InPage() {
+	inPage := s.Name != "" && core.InPage()
+	if inPage {
 		// The browser may choose an option without the program.
 		placeholder = ""
 		for c := range strings.FieldsSeq(st.Placeholder) {
@@ -320,11 +322,18 @@ func (s Select[K]) Build() tela.Node {
 		sel.TriggerProps, h.Type("button"),
 		cls(st.Root, pick("Select", "Size", st.Sizes, s.Size), when(!hasCurrent, placeholder), s.Class),
 		s.Props,
-		h.Span(sel.ValueProps, cls(st.Value), icon(currentItem.Icon, st.ValueIcon), h.Text(sel.Value)),
+		h.Span(sel.ValueProps, cls(st.Value), h.If(!inPage, icon(currentItem.Icon, st.ValueIcon)), h.Text(sel.Value)),
 		icon(ic, st.Icon),
 	}
 	if s.Name != "" {
 		kids = append(kids, h.Name(s.Name), core.OptionGroups(func(i int) string { return s.Items[i].Group }))
+	}
+	if inPage {
+		for i, it := range s.Items {
+			if it.Icon != (tela.Icon{}) {
+				kids = append(kids, h.Span(core.OptionIcon(i), icon(it.Icon, st.ItemIcon)))
+			}
+		}
 	}
 	id := s.ID
 	if id == "" {

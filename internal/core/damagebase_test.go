@@ -3,9 +3,11 @@ package core
 import (
 	"fmt"
 	"image"
+	"math/rand/v2"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx/raster"
+	"github.com/kuronosu/tela/internal/style"
 )
 
 // The bases of damaged rectangles (damagebase.go, ADR-275): a rectangle
@@ -172,6 +174,71 @@ func TestOverlayFromFramebuffer(t *testing.T) {
 	}
 }
 
+// TestOverlayOverSmallChange opens a scrim in the frame in which two items of
+// a menu under it change, painted before or after the rest of the page: the
+// scrim is still drawn over the framebuffer, but where they are, and so is a
+// glass box that comes with it, whose blur reads in the piece beside one item
+// the pixels of the piece beside the other.
+func TestOverlayOverSmallChange(t *testing.T) {
+	for _, tc := range []struct {
+		scale        float32
+		early, glass bool
+	}{{1, true, false}, {1.5, false, false}, {1, false, true}, {1.5, true, true}} {
+		t.Run(fmt.Sprintf("x%g/early=%v/glass=%v", tc.scale, tc.early, tc.glass), func(t *testing.T) {
+			var set func(bool)
+			root := Component(func() Node {
+				open, s := UseStateSet(false)
+				set = s
+				item := "absolute left-[4px] h-[60px] w-6 bg-slate-500"
+				if open {
+					item = "absolute left-[4px] h-[60px] w-6 bg-rose-500"
+				}
+				menu := div(div(Class(item+" top-[50px]")), div(Class(item+" top-[110px]")))
+				kids := []Child{Class("relative h-screen bg-linear-to-br from-indigo-500 to-rose-500")}
+				if tc.early {
+					kids = append(kids, menu)
+				}
+				for i := range 40 {
+					kids = append(kids, div(Key(i), Class("absolute h-8 w-40 rounded-lg border border-white/30 bg-white/10"), Style(style.Translate(float32(40+170*(i%3)), float32(10+36*(i/4)))), Textf("Order %d", i)))
+				}
+				if !tc.early {
+					kids = append(kids, menu)
+				}
+				if open {
+					kids = append(kids, div(Class("absolute inset-0 bg-black/50")))
+					if tc.glass {
+						kids = append(kids, div(Class("absolute left-[250px] top-[60px] h-[100px] w-[300px] rounded-xl border border-white/30 bg-white/30 backdrop-blur-xl")))
+					}
+				}
+				return div(kids...)
+			})
+			tr := newTestTree(t, 600, 400, root, nil)
+			tr.SetScale(tc.scale)
+			tr.Frame()
+			w, h := int(600*tc.scale+0.5), int(400*tc.scale+0.5)
+			fb := image.NewRGBA(image.Rect(0, 0, w, h))
+			var r raster.Renderer
+			tr.RasterizeFrame(fb, &r, true)
+			set(true)
+			tr.Frame()
+			d := tr.RasterizeFrame(fb, &r, false)
+			checkFull(t, tr, fb, tc.scale, "scrim", d)
+			based := 0
+			for k, pl := range d.plans {
+				if pl.base == baseFB {
+					based += d.Rects[k].Dx() * d.Rects[k].Dy()
+				}
+			}
+			if d.Full || based < w*h/2 {
+				t.Errorf("full %v, %d of %d pixels drawn over the framebuffer: want most (plans %+v)", d.Full, based, w*h, d.plans)
+			}
+			set(false)
+			tr.Frame()
+			checkFull(t, tr, fb, tc.scale, "scrim gone", tr.RasterizeFrame(fb, &r, false))
+		})
+	}
+}
+
 // TestSnapshotsTrimmed: the snapshots are memory the next frame may use;
 // a window at rest drops them (TrimRaster), and one with nothing worth
 // snapshotting (solid boxes) takes none.
@@ -215,5 +282,81 @@ func TestSnapshotsTrimmed(t *testing.T) {
 	}
 	if n := tr2.lay.snapBytes(); n != 0 {
 		t.Errorf("a page of solid boxes holds %d bytes of snapshots", n)
+	}
+}
+
+// TestRandomOverlays: scrims and glass boxes come, fade and go over a page of
+// boxes that change in the same frames, on a grid, so that their edges meet:
+// every frame has the pixels of a full rasterization, whatever its bases.
+func TestRandomOverlays(t *testing.T) {
+	const w, h, cell = 240, 180, 20
+	colors := []string{"bg-white/20", "bg-rose-500", "bg-sky-400/60", "bg-slate-900 rounded-lg", "bg-amber-300 border-2 border-white"}
+	fades := []string{"", "", "opacity-20", "opacity-50", "opacity-90"}
+	seeds, based := uint64(60), 0
+	if testing.Short() {
+		seeds = 15
+	}
+	for seed := range seeds {
+		r := rand.New(rand.NewPCG(seed, 444))
+		type box struct {
+			x, y, w, h, color, fade int
+			scrim                   bool
+		}
+		random := func(size int) box {
+			return box{x: r.IntN(w / cell), y: r.IntN(h / cell), w: 1 + r.IntN(size), h: 1 + r.IntN(size), color: r.IntN(len(colors)), fade: r.IntN(len(fades))}
+		}
+		page := make([]box, 40)
+		for i := range page {
+			page[i] = random(3)
+		}
+		var over []box
+		var build func(func(int) int)
+		tr := newTestTree(t, w, h, Component(func() Node {
+			_, build = UseStateUpdate(0)
+			kids := []Child{Class("relative h-screen bg-linear-to-br from-indigo-500 to-amber-300")}
+			add := func(b box, class string) {
+				kids = append(kids, div(Class(fmt.Sprintf("absolute left-[%dpx] top-[%dpx] w-[%dpx] h-[%dpx] %s", b.x*cell, b.y*cell, b.w*cell, b.h*cell, class))))
+			}
+			for _, b := range page {
+				add(b, colors[b.color])
+			}
+			for _, b := range over {
+				if b.scrim {
+					kids = append(kids, div(Class("absolute inset-0 bg-black/50 "+fades[b.fade])))
+				} else {
+					add(b, "bg-white/30 backdrop-blur-md "+fades[b.fade])
+				}
+			}
+			return div(kids...)
+		}), nil)
+		scale := []float32{1, 1.5, 2}[seed%3]
+		tr.SetScale(scale)
+		fb := image.NewRGBA(image.Rect(0, 0, int(w*scale), int(h*scale)))
+		var ras raster.Renderer
+		for step := range 25 {
+			tr.Frame()
+			d := tr.RasterizeFrame(fb, &ras, step == 0)
+			checkFull(t, tr, fb, scale, fmt.Sprintf("seed %d, step %d", seed, step), d)
+			for _, pl := range d.plans {
+				if pl.base != baseNone {
+					based++
+				}
+			}
+			for range r.IntN(3) {
+				page[r.IntN(len(page))].color = r.IntN(len(colors))
+			}
+			switch n := len(over); {
+			case n > 0 && r.IntN(4) == 0:
+				over = over[:r.IntN(n)]
+			case n < 4 && r.IntN(3) == 0:
+				over = append(over, box{scrim: true, fade: r.IntN(len(fades))}, random(9))
+			case n > 0:
+				over[r.IntN(n)].fade = r.IntN(len(fades))
+			}
+			build(func(n int) int { return n + 1 })
+		}
+	}
+	if based < int(seeds) {
+		t.Errorf("%d rectangles drawn from a base in %d programs: too few", based, seeds)
 	}
 }

@@ -28,7 +28,7 @@ Controls of your own: read the time in `TextFn` or a slider's `ValueSource`, nev
 
 **The clock is the sound.** Each frame is shown when the speaker plays its time; late frames are dropped. Muted, the sound plays at volume 0 on the same clock. Without a sound track or a device it follows the computer's clock. `Seek` shows the exact frame, also paused, and the sound starts with it; `video.Loop(true)` has no gap.
 
-**Rules and options** are audio's: a new source loads paused unless `Autoplay(true)`; `Muted(true)` starts muted (autoplaying videos usually are); `InitialVolume`, `OnEnded`, `OnError`, `OutputDevice`, `Name`. **Sources**: `video.Path`, `FS`, `File`, `Bytes`, `Stream(key, open)`, `Live(key, open)` (a broadcast: `Pause` closes the connection, `Play` opens another). A `Stream` plays WebM as live encoders write it, IVF, or an MP4 whose index is first; another MP4 fails with `video.ErrNotSeekable`. A stream does not seek or loop.
+**Rules and options** are audio's: a new source loads paused unless `Autoplay(true)`; `Muted(true)` starts muted (autoplaying videos usually are); `InitialVolume`, `OnEnded`, `OnError`, `OutputDevice`, `Name`. **Sources**: `video.Path`, `FS`, `File`, `Bytes`, `Stream(key, open)`, `Live(key, open)` (a broadcast: `Pause` closes the connection, `Play` opens another). A `Stream` plays WebM as live encoders write it, IVF, an MP4 whose index is first, or another once it is whole (over 64 MB, `video.ErrNotSeekable`). A stream does not seek or loop.
 
 **Media keys and now playing:** `video.UseMediaSession(v, video.MediaSession{Title: "Trailer", OnNext: next})`, as in recipe audio.
 

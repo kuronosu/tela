@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"sort"
 
 	"github.com/kuronosu/tela/internal/fmath"
 	"github.com/kuronosu/tela/internal/gfx"
@@ -447,12 +448,24 @@ func (rp *ramp) place(t float64) int {
 		return len(segs) * rampSize
 	}
 	k := 0
+	if len(segs) > linearSegs {
+		k = rp.search(t)
+	}
 	for k+1 < len(segs) && t >= segs[k+1].o0 {
 		k++
 	}
 	s := &segs[k]
 	i := int(float64(t*s.scale) + s.bias)
 	return k*rampSize + min(max(i, 0), rampSize-1)
+}
+
+// linearSegs is how many segments are looked at one by one.
+const linearSegs = 16
+
+// search returns the segment of t, one of many: a repeated conic gradient has
+// thousands.
+func (rp *ramp) search(t float64) int {
+	return max(sort.Search(len(rp.segs), func(i int) bool { return rp.segs[i].o0 > t })-1, 0)
 }
 
 // entry returns the premultiplied color of a place.
@@ -476,6 +489,9 @@ func (rp *ramp) at(t float64) *[4]uint8 {
 	}
 	segs := rp.segs
 	k := 0
+	if len(segs) > linearSegs {
+		k = rp.search(t)
+	}
 	for k+1 < len(segs) && t >= segs[k+1].o0 {
 		k++
 	}
@@ -570,6 +586,18 @@ func newRamp(stops []gfx.GradientStop, interp gfx.ColorSpace) *ramp {
 type rampCache struct {
 	entries [32]*ramp
 	next    int
+	segs    int // of the entries
+}
+
+// maxRampSegs bounds the segments that a rampCache keeps, of 1 KB each (the
+// last ramp may have more).
+const maxRampSegs = 1 << 14
+
+func (c *rampCache) drop(i int) {
+	if e := c.entries[i]; e != nil {
+		c.segs -= len(e.segs)
+		c.entries[i] = nil
+	}
 }
 
 func (c *rampCache) get(stops []gfx.GradientStop, interp gfx.ColorSpace) *ramp {
@@ -579,8 +607,14 @@ func (c *rampCache) get(stops []gfx.GradientStop, interp gfx.ColorSpace) *ramp {
 		}
 	}
 	e := newRamp(stops, interp)
+	n := len(c.entries)
+	c.drop(c.next)
 	c.entries[c.next] = e
-	c.next = (c.next + 1) % len(c.entries)
+	c.next = (c.next + 1) % n
+	c.segs += len(e.segs)
+	for i := 0; i < n-1 && c.segs > maxRampSegs; i++ { // the oldest first
+		c.drop((c.next + i) % n)
+	}
 	return e
 }
 

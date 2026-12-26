@@ -228,10 +228,10 @@ func newAxis(center, below, above int) axis {
 		a.center = 2048
 	}
 	if a.below == 0xFFF || a.below == 0 {
-		a.below = a.center * 7 / 10
+		a.below = max(1, a.center*7/10)
 	}
 	if a.above == 0xFFF || a.above == 0 {
-		a.above = a.center * 7 / 10
+		a.above = max(1, a.center*7/10)
 	}
 	return a
 }

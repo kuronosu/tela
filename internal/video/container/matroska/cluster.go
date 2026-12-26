@@ -148,8 +148,9 @@ func startsCluster(b []byte) bool {
 	return false
 }
 
-// maxTail is how much of the end of a file is searched for its last Clusters.
-const maxTail = 1 << 20
+// maxTail is how much of the end of a file is searched for its last Clusters, in parts
+// that double: 8 reads at most, of as much as twice the last Cluster.
+const maxTail = 16 << 20
 
 // lastEnd is when the blocks of the last Clusters end, 0 if they are not in the
 // last part of the file. A block without a duration lasts as long as the one

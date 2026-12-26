@@ -42,18 +42,111 @@ const (
 // has no geometry of its own (inPara), and a display: contents primitive
 // lifts its children into its parent.
 type Box struct {
-	tree *Tree
-	el   *Element // nil for anonymous boxes
+	// What the place of a box reads of each of its children (paint.go:
+	// aggKids) comes first, together: the thousands of cells of a table are
+	// not in the processor's caches, and each line of memory read of them
+	// costs more than what is done with it.
+
+	// Partial places (place.go): placeDirty marks the box for the next
+	// place, dirtyBelow a box below it; placeDeep is the place in which
+	// its whole subtree is placed; placedKids and placedCB are its
+	// children and whether it contained positioned boxes at its last
+	// place; listed says which list of the sticky boxes and floating
+	// elements it is in.
+	placeDirty, dirtyBelow bool
+	placedCB               bool
+	listed                 uint8
+	hasListed              bool // a listed box is below it
+	// hiddenAtom reports an atomic inline that its paragraph's
+	// text-overflow or line-clamp hides: it is not painted nor hit.
+	hiddenAtom bool
+	// hasPart reports positioned or stacking descendants (painter.collect
+	// skips subtrees without them).
+	hasPart bool
+	// blendDesc reports descendants with a mix-blend-mode in the box's
+	// stacking context scope (not inside nested stacking contexts): a
+	// stacking context with them is an isolated group (cssfx.go).
+	blendDesc bool
+	// Outlines (paint.go, "Outlines"): oitem reports that the box paints
+	// an outline, which its outline root paints after its in-flow
+	// content when the box is painted in flow, ioutl that its inline
+	// elements do (a paragraph that does not clip), and outl that a
+	// descendant painted in flow by the same outline root is either:
+	// decided when the box is placed (a style that starts or stops
+	// painting an outline places the boxes again, anim.go).
+	oitem, ioutl, outl bool
+	// grp reports that the box's painting is recorded apart, in a group
+	// of its own (record.go, "Groups"); wt is the weight of its painting
+	// (the boxes it paints in its list outside groups, a drawing as two,
+	// and for a stacking context the participants it paints), and parts
+	// how many participants of its enclosing stacking context are below
+	// it, both as of its last place and at most groupMin.
+	grp       bool
+	wt, parts uint16
+	placeDeep uint64
+	parent    *Box // layout parent; nil for the root and boxes not in the tree
+	cs        *style.ComputedStyle
+	// Paint pass scratch state (painter.place): the paint-phase style and
+	// the unsnapped border box where it is painted (u: its layout
+	// position without the scroll offsets, in the coordinates of the
+	// scroll space it is painted in; see layer.go). space is that scroll
+	// space: the nearest scroll container with a content layer on the
+	// box's containing-block chain (nil for the window).
+	pcs *style.ComputedStyle
+	sb  styleBits
+	// anim holds the running transitions and keyframe animation of the box
+	// (anim.go); nil when none.
+	anim *boxAnim
+	// lanim is the layout animation state of a box whose element has
+	// AnimateLayout or LayoutID (layoutanim.go); nil otherwise.
+	lanim *layoutAnim
+	// flt is the state of a floating element (floating.go): its own scroll
+	// space, its Place function and its size limits; nil for other boxes.
+	flt   *floatState
+	space *scroller
+	// ink contains what the box paints in flow (painter.paintFlow: its
+	// decorations, content, scrollbars and outline, and its in-flow
+	// descendants, or the scrollport of a scroller's content layer), in u
+	// coordinates: layers skip boxes whose ink misses their interest rect
+	// (layer.go).
+	ink gfx.Rect
+	// hitBounds contains everything the box and its descendants paint
+	// that can be hit (their border boxes, transformed), in the
+	// coordinates of its scroll space, after the box's own transform
+	// (hitSub before it): a hit test skips a subtree whose bounds miss
+	// the point (hit.go).
+	hitBounds, hitSub gfx.Rect
+
+	u          gfx.Rect
+	tree       *Tree
+	el         *Element // nil for anonymous boxes
+	placedKids kidsRef
+	// kidIdx is the box's index in its parent's children; runs holds the
+	// sums of the children of a box with more than aggChunk (paint.go:
+	// aggChunks).
+	kidIdx int32
+	// wantsLanim reports that the element asks for a layout animation
+	// (layoutanim.go).
+	wantsLanim bool
+	kind       style.Kind
+	mode       boxMode
+	runs       *kidRuns
+	kids       []*Box // layout children
+	para       *paragraph
+	// scr is the scroll state of a scroll container (scroll.go).
+	scr *scroller
+	// stick is the scroll space of a sticky box (sticky.go), nil until it
+	// is first painted sticky; the box is in it when space == stick.
+	stick *scroller
+
+	ls layout.Style
+	ld layout.Data
+
 	// owner is the primitive whose box structure created this box: el,
 	// or the enclosing primitive of an anonymous box.
 	owner *Element
-	kind  style.Kind
+	anon  []*Box // anonymous boxes of this box's structure, reused between passes
 
-	parent *Box   // layout parent; nil for the root and boxes not in the tree
-	kids   []*Box // layout children
-	anon   []*Box // anonymous boxes of this box's structure, reused between passes
-
-	cs       *style.ComputedStyle
 	anonFrom *style.ComputedStyle // anonymous boxes: the owner's style cs inherits from
 	// anonLines: an anonymous paragraph box that holds all the in-flow
 	// content of its owner takes the owner's text-overflow and line-clamp.
@@ -67,12 +160,6 @@ type Box struct {
 	// relayoutQueued: in Tree.relayoutQ. needsPaint: in Tree.paintQ.
 	relayoutQueued bool
 	needsPaint     bool
-
-	ls layout.Style
-	ld layout.Data
-
-	mode boxMode
-	para *paragraph
 
 	// Img and Icon: a raster image (from Src, SrcImage or a decoded
 	// source) and the source given by SrcPath, SrcBytes, SrcFS or an
@@ -110,58 +197,24 @@ type Box struct {
 	inPara *Box
 	// anchor is, for an out-of-flow box in a paragraph's inline content,
 	// that paragraph's box (structure.go), anchorOff the byte offset of
-	// its place in the text, anchorBox the index of its anchor in the
-	// paragraph's boxes (text.InlineBox.Anchor) and anchorCB the inline
-	// element of the paragraph that is its containing block, or -1
+	// its place in the text and anchorBox the index of its anchor in the
+	// paragraph's boxes (text.InlineBox.Anchor). anchorCB is the inline
+	// element of the paragraph that is its containing block, or that of the
+	// absolute boxes that escape an atomic inline, or -1
 	// (layout.InlinePlacer, ADR-268).
 	anchor    *Box
 	anchorOff int32
 	anchorBox int32
 	anchorCB  int32
-	// hiddenAtom reports an atomic inline that its paragraph's
-	// text-overflow or line-clamp hides: it is not painted nor hit.
-	hiddenAtom bool
+	// inlCB is inlineContains of an inline box at the last commit of its
+	// paragraph.
+	inlCB bool
 	// selTint reports an image that the static selection covers (textsel.go).
 	selTint bool
 
-	// Paint pass scratch state (painter.place): the paint-phase style and
-	// the unsnapped border box where it is painted (u: its layout
-	// position without the scroll offsets, in the coordinates of the
-	// scroll space it is painted in; see layer.go). space is that scroll
-	// space: the nearest scroll container with a content layer on the
-	// box's containing-block chain (nil for the window).
-	pcs   *style.ComputedStyle
-	u     gfx.Rect
-	space *scroller
-	// hitBounds contains everything the box and its descendants paint
-	// that can be hit (their border boxes, transformed), in the
-	// coordinates of its scroll space, after the box's own transform
-	// (hitSub before it): a hit test skips a subtree whose bounds miss
-	// the point (hit.go).
-	hitBounds, hitSub gfx.Rect
-	// ink contains what the box paints in flow (painter.paintFlow: its
-	// decorations, content, scrollbars and outline, and its in-flow
-	// descendants, or the scrollport of a scroller's content layer), in u
-	// coordinates: layers skip boxes whose ink misses their interest rect
-	// (layer.go). hasPart reports positioned or stacking descendants
-	// (painter.collect skips subtrees without them).
-	ink     gfx.Rect
-	hasPart bool
 	// ilay reports a paragraph whose positioned inline elements are
 	// painted by its stacking context (inline.go, "Painting").
 	ilay bool
-	// Outlines (paint.go, "Outlines"): oitem reports that the box paints
-	// an outline, which its outline root paints after its in-flow
-	// content when the box is painted in flow, ioutl that its inline
-	// elements do (a paragraph that does not clip), and outl that a
-	// descendant painted in flow by the same outline root is either:
-	// decided when the box is placed (a style that starts or stops
-	// painting an outline places the boxes again, anim.go).
-	oitem, ioutl, outl bool
-	// blendDesc reports descendants with a mix-blend-mode in the box's
-	// stacking context scope (not inside nested stacking contexts): a
-	// stacking context with them is an isolated group (cssfx.go).
-	blendDesc bool
 	// layerSC reports whether the box is a layer of its own (a stacking
 	// context with paint-phase deferred props, layer.go) at the last full
 	// recording.
@@ -176,15 +229,6 @@ type Box struct {
 	rout          paintOut
 	rinAt, routAt uint64
 	rinN, routN   int32
-	sb            styleBits
-	// grp reports that the box's painting is recorded apart, in a group
-	// of its own (record.go, "Groups"); wt is the weight of its painting
-	// (the boxes it paints in its list outside groups, a drawing as two,
-	// and for a stacking context the participants it paints), and parts
-	// how many participants of its enclosing stacking context are below
-	// it, both as of its last place and at most groupMin.
-	grp       bool
-	wt, parts uint16
 	// glayer is the box's group layer, nil when it has none (adopt);
 	// rcol is what a stacking context that collects its participants
 	// through it read (kdep), rcolAt and rcolN as for rin.
@@ -193,25 +237,11 @@ type Box struct {
 	rcolAt uint64
 	rcolN  int32
 
-	// anim holds the running transitions and keyframe animation of the box
-	// (anim.go); nil when none.
-	anim *boxAnim
-	// lanim is the layout animation state of a box whose element has
-	// AnimateLayout or LayoutID (layoutanim.go); nil otherwise.
-	lanim *layoutAnim
 	// pic is the picture kept of a box with will-change-transform while its
 	// transform changes (picture.go).
 	pic *boxPicture
-	// scr is the scroll state of a scroll container (scroll.go).
-	scr *scroller
 	// portal marks the box of a Portal: a portal layer (portal.go).
 	portal bool
-	// stick is the scroll space of a sticky box (sticky.go), nil until it
-	// is first painted sticky; the box is in it when space == stick.
-	stick *scroller
-	// flt is the state of a floating element (floating.go): its own scroll
-	// space, its Place function and its size limits; nil for other boxes.
-	flt *floatState
 	// fld is the state of a text field (field.go).
 	fld *field
 
@@ -230,24 +260,6 @@ type Box struct {
 	// mappedAt is Tree.remapGen when its layout style was last mapped.
 	remapQueued, remapSelf bool
 	mappedAt               uint64
-
-	// Partial places (place.go): placeDirty marks the box for the next
-	// place, dirtyBelow a box below it; placeDeep is the place in which
-	// its whole subtree is placed; placedKids and placedCB are its
-	// children and whether it contained positioned boxes at its last
-	// place; listed says which list of the sticky boxes and floating
-	// elements it is in.
-	placeDirty, dirtyBelow bool
-	placeDeep              uint64
-	placedKids             kidsRef
-	placedCB               bool
-	listed                 uint8
-	hasListed              bool // a listed box is below it
-	// kidIdx is the box's index in its parent's children; runs holds the
-	// sums of the children of a box with more than aggChunk (paint.go:
-	// aggChunks).
-	kidIdx int32
-	runs   *kidRuns
 }
 
 func newBox(t *Tree, el *Element, kind style.Kind) *Box {
@@ -401,18 +413,11 @@ func (t *Tree) updateImage(el *Element) {
 
 // markContent tells layout that the content of box b changed (its
 // paragraph's text or text styles, its image, its field's text) and not
-// its layout style: layout measures it again and lays out its ancestors
-// only if its results changed (layout.Engine.MarkContent, ADR-280). A
-// paragraph whose parent reads more of it than its size, its atomic
-// inlines (its children) or the out-of-flow boxes anchored in its text,
-// is marked dirty.
+// its layout style nor its children: layout measures it again and lays out
+// its ancestors only if its results changed (layout.Engine.MarkContent,
+// ADR-280).
 func (t *Tree) markContent(b *Box) {
-	// The layout around a replaced box measures it by itself (layout, replaced.go).
-	if len(b.kids) > 0 || b.para != nil && hasAnchors(b.para.boxes) || b.LayoutStyle().Replaced {
-		t.engine.MarkDirty(b)
-		return
-	}
-	t.engine.MarkContent(b)
+	t.engine.MarkContent(b, b.para != nil && hasAnchors(b.para.boxes))
 }
 
 // hasAnchors reports whether a paragraph's inline boxes hold the place of
@@ -473,14 +478,17 @@ type paragraph struct {
 	inkAt [3]float32
 	// relOff is the largest relative offset of its inline elements
 	// (offsetInlines), which the ink includes, and posInl the positioned
-	// ones (relative or sticky), painted after the rest (inline.go).
+	// ones (relative or sticky) and those that are groups (inlineGroups),
+	// painted after the rest (inline.go).
 	relOff float32
 	posInl []int
 	// layers are those of posInl at the last place with their z-indexes,
 	// and zver counts the changes of their order among the boxes of the
-	// stacking context (noteLayers).
+	// stacking context (noteLayers); blends reports that one of them or an
+	// atomic inline blends with what is behind it.
 	layers []inlineLayer
 	zver   uint32
+	blends bool
 	// height is the height that insets of its inline elements in percent
 	// refer to, NaN if it is not definite (layout.InlineHeight).
 	height float32
@@ -507,6 +515,10 @@ type paragraph struct {
 	// edgeK is the display scale the inlines' edges were assembled at:
 	// their border widths are snapped to its device pixels (ADR-273).
 	edgeK float32
+	// percent reports inline elements with margins or padding in percent, and
+	// edgeW is the width that the layout has them for (setBasis).
+	percent bool
+	edgeW   float32
 	// spanEls are the elements whose styles the spans have (span i is
 	// style i+1 of the layout), for TextColorFn (paint.go).
 	spanEls []*Element
@@ -599,6 +611,7 @@ func (p *paragraph) prepare(t *Tree, w float32) {
 	if p.lay == nil {
 		return
 	}
+	p.setBasis(w)
 	if !p.sized && len(p.final) == len(p.atoms) && len(p.atoms) > 0 {
 		// A size query changed the atomic inlines since the layout:
 		// give them back their sizes.
@@ -612,7 +625,7 @@ func (p *paragraph) prepare(t *Tree, w float32) {
 		return
 	}
 	const eps = 1.0 / 1024 // text's fitting tolerance
-	if maxW := p.lay.MaxContentWidth(); p.brokeAt >= maxW && w+eps >= maxW {
+	if maxW := p.lay.UnbrokenWidth(); p.brokeAt >= maxW && w+eps >= maxW {
 		if p.alignedAt != w { // lines broken at +Inf stay aligned at w across paints
 			p.lay.AlignTo(w)
 			p.alignedAt = w
@@ -622,10 +635,10 @@ func (p *paragraph) prepare(t *Tree, w float32) {
 	p.breakAt(t, w)
 }
 
-// offsetInlines marks the positioned inline elements of the paragraph
-// (text.Layout.SetInlinePositioned) and gives the layout the relative
-// offsets of those with position: relative (SetInlineOffset), for a
-// content box of width w, the containing block of their insets (CSS 2.1
+// offsetInlines marks the inline elements of the paragraph that are painted
+// on their own (posInl; text.Layout.SetInlinePositioned) and gives the layout
+// the relative offsets of those with position: relative (SetInlineOffset),
+// for a content box of width w, the containing block of their insets (CSS 2.1
 // section 9.4.3, as Chromium moves a relative span with its content):
 // left wins over right in a left-to-right paragraph, right in a
 // right-to-left one, top over bottom. Percentages of left and right are of
@@ -642,7 +655,7 @@ func (p *paragraph) offsetInlines(w float32) {
 	for k := range p.inl {
 		var dx, dy float32
 		cs := p.inlineStyle(k)
-		pos := cs != nil && (cs.Position == style.PositionRelative || cs.Position == style.PositionSticky)
+		pos := cs != nil && (inlinePositioned(cs) || inlineGroups(p.inl[k].box))
 		if pos {
 			p.posInl = append(p.posInl, k)
 			if cs.Position == style.PositionRelative {
@@ -732,8 +745,8 @@ func (p *paragraph) inkRect(c gfx.Point) gfx.Rect {
 		r := gfx.Rect{X0: 0, Y0: 0, X1: l.Width(), Y1: l.Height()}
 		for i := range l.NumLines() {
 			ln := l.Line(i)
-			r.X0 = min(r.X0, ln.X)
-			r.X1 = max(r.X1, ln.X+ln.Width+ln.Hanging)
+			x0, x1 := l.LineExtent(i)
+			r.X0, r.X1 = min(r.X0, x0), max(r.X1, x1)
 			r.Y1 = max(r.Y1, ln.Top+ln.Height)
 		}
 		p.ink, p.inkAt = r.Outset(2*p.em+1+p.relOff), key
@@ -761,15 +774,22 @@ func (p *paragraph) measure(t *Tree, in layout.MeasureInput) layout.Measurement 
 		// CSS fit-content: min(max-content, max(min-content, available)).
 		w = min(maxW, max(minW, in.AvailableWidth.Value))
 	}
-	if w >= maxW {
-		// Every width at or above max-content gives the same lines.
-		if p.brokeAt < maxW {
+	// The width of the lines.
+	lineW := w
+	if in.Final && !in.HasWidth && in.AvailableWidth.Kind == layout.Definite {
+		lineW = max(w, in.AvailableWidth.Value)
+	}
+	p.setBasis(lineW)
+	one := l.UnbrokenWidth()
+	if lineW >= one {
+		// Every width from there on gives the same lines.
+		if !(p.brokeAt >= one) {
 			p.breakAt(t, float32(math.Inf(1)))
 		}
 	} else {
-		p.breakAt(t, w)
+		p.breakAt(t, lineW)
 	}
-	m := layout.Measurement{Width: w, Height: l.Height()}
+	m := layout.Measurement{Width: w, Height: l.Height(), ReadsWidth: p.percent || one != maxW}
 	if in.HasHeight {
 		m.Height = in.Height
 	}
@@ -818,7 +838,9 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 	full, moved := a.Full(), false
 	// perf: every request breaks the lines again (the boxes' sizes depend
 	// on the width).
-	oneLine := lineW >= maxW
+	p.setBasis(lineW)
+	one := l.UnbrokenWidth()
+	oneLine := lineW >= one
 	for i, bi := range p.atomBox {
 		s := a.Size(i, lineW)
 		p.setAtom(bi, s)
@@ -865,7 +887,7 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 			}
 		}
 	}
-	m := layout.Measurement{Width: w, Height: l.Height()}
+	m := layout.Measurement{Width: w, Height: l.Height(), ReadsWidth: p.percent || one != maxW}
 	if in.HasHeight {
 		m.Height = in.Height
 	}
@@ -938,10 +960,13 @@ func (a *paraAssembler) reset() {
 // returns its index; closeInline ends it.
 func (a *paraAssembler) openInline(el *Element) int {
 	cs := el.box.cs
-	left, right := inlineEdges(cs, spaceStyle(el.box), el.box.tree.scale)
+	el.box.inlCB = inlineContains(el.box)
+	space := spaceStyle(el.box)
+	left, right := inlineEdges(cs, space, el.box.tree.scale)
+	pct, _ := percentEdges(cs, space)
 	in := text.Inline{
 		ID: len(a.inlines), Start: a.n, End: a.n, BoxStart: len(a.boxes), BoxEnd: len(a.boxes),
-		Depth: a.open, Style: cs.TextStyle(), Left: left, Right: right,
+		Depth: a.open, Style: cs.TextStyle(), Left: left, Right: right, Percent: pct,
 	}
 	if d := el.node.d; d != nil && d.dir != dirNone {
 		// HTML's dir isolates the text of an inline element
@@ -964,20 +989,31 @@ func (a *paraAssembler) closeInline(k int) {
 
 // addOutOfFlow records out-of-flow element el at the end of the content of
 // the paragraph of box para: its place on the line, an anchor box of the
-// text (text.InlineBox.Anchor), and the innermost open inline element that
-// is positioned (relative or sticky), its containing block (ADR-268).
+// text (text.InlineBox.Anchor), and its containing block (ADR-268).
 func (a *paraAssembler) addOutOfFlow(el *Element, para *Box) {
 	a.oof = append(a.oof, el)
 	bx := el.box
-	bx.anchor, bx.anchorOff, bx.anchorBox, bx.anchorCB = para, int32(a.n), int32(len(a.boxes)), -1
+	bx.anchor, bx.anchorOff, bx.anchorBox = para, int32(a.n), int32(len(a.boxes))
+	a.contain(bx)
 	a.boxes = append(a.boxes, text.InlineBox{ID: len(a.boxes), At: a.n, Anchor: true})
-	for i := len(a.stack) - 1; i >= 0; i-- {
-		k := a.stack[i]
-		if cs := a.inl[k].box.cs; cs != nil && (cs.Position == style.PositionRelative || cs.Position == style.PositionSticky) {
-			bx.anchorCB = int32(k)
-			break
+}
+
+// contain sets the containing block that the open inline elements give to
+// out-of-flow box or atomic inline bx: the innermost that contains absolute
+// boxes (inlineContains).
+func (a *paraAssembler) contain(bx *Box) {
+	cb := int32(-1)
+	for _, k := range a.stack {
+		if a.inl[k].box.inlCB {
+			cb = int32(k)
 		}
 	}
+	if (cb < 0) != (bx.anchorCB < 0) {
+		// The scroll space of bx, or of the absolute boxes in it, may be
+		// another (containingBlock).
+		bx.tree.markDeep(bx)
+	}
+	bx.anchorCB = cb
 }
 
 // inlineEdges returns the widths that the left and right edges of an
@@ -985,8 +1021,8 @@ func (a *paraAssembler) addOutOfFlow(el *Element, para *Box) {
 // padding (CSS inline boxes; percentages and auto margins count as 0), at
 // display scale k. space is as in edgeWidths.
 func inlineEdges(cs, space *style.ComputedStyle, k float32) (left, right float32) {
-	e := edgeWidths(cs, space, k)
-	return e.margin.Left + e.border.Left + e.padding.Left, e.margin.Right + e.border.Right + e.padding.Right
+	e := edgeWidths(cs, space, k, 0)
+	return e.left(), e.right()
 }
 
 // addAtom adds the atomic inline whose box is b: an inline box sized at
@@ -994,6 +1030,7 @@ func inlineEdges(cs, space *style.ComputedStyle, k float32) (left, right float32
 func (a *paraAssembler) addAtom(b *Box) {
 	a.atomBox = append(a.atomBox, len(a.boxes))
 	a.atoms = append(a.atoms, b)
+	a.contain(b)
 	a.boxes = append(a.boxes, text.InlineBox{ID: len(a.boxes), At: a.n, Align: b.cs.VerticalAlign})
 }
 
@@ -1086,8 +1123,8 @@ func (t *Tree) commitParagraph(b *Box, a *paraAssembler) bool {
 		p.edgeK = t.scale
 	}
 	if p != nil && !p.samePositions(a) {
-		// A relative inline element moved: its absolute children are laid
-		// out again (offsetInlines).
+		// A relative inline element moved, or its edges did: its absolute
+		// children are laid out again (offsetInlines).
 		t.engine.MarkDirty(b)
 		t.dirty()
 	}
@@ -1133,6 +1170,7 @@ func (t *Tree) commitParagraph(b *Box, a *paraAssembler) bool {
 // b is laid out again.
 func (t *Tree) shapeParagraph(b *Box, p *paragraph) {
 	p.final, p.sized, p.fragAt = nil, false, [3]float32{}
+	p.edgeW = float32(math.NaN())
 	t.semGeomBox(b) // the bounds of its texts and inline elements
 	t.markPlace(b)
 	p.inkAt = [3]float32{}
@@ -1155,14 +1193,20 @@ func (p *paragraph) reshape(t *Tree, b *Box) {
 	t.shapeParagraph(b, p)
 }
 
-// inlinePosition is what offsetInlines reads of an inline element's style.
+// inlinePosition is what offsetInlines, setBasis and padding read of an inline
+// element's style. The edges are those of one with some in percent and of a
+// containing block, whose padding box they place.
 type inlinePosition struct {
-	pos   style.Position
-	inset style.Sides[style.Dim]
+	pos     style.Position
+	cb      bool // Box.inlCB
+	inset   style.Sides[style.Dim]
+	margin  style.Sides[style.Dim]
+	padding style.Sides[style.LP]
+	space   float32 // the percentage of its space-x-*
 }
 
 // samePositions reports whether the inline elements assembled in a have
-// the positions and insets that p recorded, and records them.
+// the positions, insets and edges that p recorded, and records them.
 func (p *paragraph) samePositions(a *paraAssembler) bool {
 	old := p.positions
 	same := len(old) == len(a.inl)
@@ -1170,7 +1214,13 @@ func (p *paragraph) samePositions(a *paraAssembler) bool {
 	for k, el := range a.inl {
 		var ip inlinePosition
 		if cs := el.box.cs; cs != nil {
-			ip = inlinePosition{cs.Position, cs.Inset}
+			ip = inlinePosition{pos: cs.Position, cb: el.box.inlCB, inset: cs.Inset}
+			if ip.cb || a.inlines[k].Percent {
+				ip.margin, ip.padding = cs.Margin, cs.Padding
+				if space := spaceStyle(el.box); space != nil {
+					ip.space = space.SpaceX.Pct
+				}
+			}
 		}
 		if same && old[k] != ip { // read before the append writes index k
 			same = false
@@ -1190,10 +1240,11 @@ func hasContentBoxes(boxes []text.InlineBox) bool {
 	return false
 }
 
-// inlineEdged reports whether an inline has a left or right edge.
+// inlineEdged reports whether an inline has a left or right edge, of any
+// width in percent.
 func inlineEdged(ins []text.Inline) bool {
 	for i := range ins {
-		if ins[i].Left != 0 || ins[i].Right != 0 {
+		if ins[i].Left != 0 || ins[i].Right != 0 || ins[i].Percent {
 			return true
 		}
 	}
@@ -1213,7 +1264,7 @@ func sameInlinesBy(a, b []text.Inline, same func(a, b *text.TextStyle) bool) boo
 	for i := range a {
 		x, y := &a[i], &b[i]
 		if x.ID != y.ID || x.Start != y.Start || x.End != y.End || x.BoxStart != y.BoxStart || x.BoxEnd != y.BoxEnd ||
-			x.Depth != y.Depth || x.Left != y.Left || x.Right != y.Right || x.UnicodeBidi != y.UnicodeBidi ||
+			x.Depth != y.Depth || x.Left != y.Left || x.Right != y.Right || x.Percent != y.Percent || x.UnicodeBidi != y.UnicodeBidi ||
 			x.Direction != y.Direction || !same(&x.Style, &y.Style) {
 			return false
 		}
@@ -1257,6 +1308,13 @@ func (p *paragraph) setElements(a *paraAssembler, b *Box) {
 	clear(p.atoms)
 	p.atoms = append(p.atoms[:0], a.atoms...)
 	p.atomBox = append(p.atomBox[:0], a.atomBox...)
+	p.percent, p.edgeW = false, float32(math.NaN())
+	for k := range p.inl {
+		if cs := p.inlineStyle(k); cs != nil && !p.percent {
+			x, y := percentEdges(cs, spaceStyle(p.inl[k].box))
+			p.percent = x || y
+		}
+	}
 	if len(p.atoms) == 0 {
 		p.atoms = nil
 	}

@@ -25,15 +25,17 @@
 // # Where it works
 //
 // On Linux, with the cameras that the kernel has as /dev/video*, which are those of
-// USB and of most laptops, on Windows, on macOS, where it was never tried on a real
-// Mac, and in a browser, on a secure page (https, or localhost).
+// USB and of most laptops, and those that PipeWire has from libcamera, on Windows, on
+// macOS, where it was never tried on a real Mac, and in a browser, on a secure page
+// (https, or localhost).
 //
-// Linux asks the user for nothing. Windows has privacy settings that may refuse the
-// camera: Err is [ErrPermission] and says where they are. macOS asks, with the text of
+// Linux asks the user for nothing, but in a Flatpak, where its portal does. Windows
+// has privacy settings that may refuse the camera: Err is [ErrPermission] and says
+// where they are. macOS asks, with the text of
 // Services.Camera in the [tela.App], or in the name of the terminal that started the
 // program. Without a text Err is [ErrPermission] and says what to do.
-// Tela does not know which side a camera looks at on Linux and Windows, so [Facing]
-// takes any there.
+// On Windows Tela does not know which side a camera looks at, and on Linux it knows
+// only that of libcamera's, so [Facing] takes any if none is known to look there.
 //
 // The pictures go through the path of a video's frames (Texture.SubmitYUV). On
 // the desktop another thread converts them, beside the app: 1280x720 as most cameras

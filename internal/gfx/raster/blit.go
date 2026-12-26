@@ -1,6 +1,7 @@
 package raster
 
 import (
+	"bytes"
 	"encoding/binary"
 	"image"
 	"math"
@@ -369,8 +370,37 @@ func (b *blitter) compositeRow(y, x int, src []uint8, op uint8, m []uint8) {
 	n := len(src) / 4
 	row := b.pix[b.offset(x, y):]
 	row = row[: 4*n : 4*n]
+	if m == nil {
+		// Runs of one color (the background of a dialog that fades) are
+		// blended as a fill's are: the same bits, some four times sooner.
+		from := 0
+		for i := 0; i+flatRun <= n; i += flatRun {
+			if !flat(src[4*i : 4*(i+flatRun)]) {
+				continue
+			}
+			j := i + flatRun
+			for j+flatRun <= n && flat(src[4*(j-1):4*(j+flatRun)]) {
+				j += flatRun
+			}
+			blendPixels(row[4*from:4*i], src[4*from:4*i], op, nil)
+			if c := [4]uint8(src[4*i:]); c[3] == 255 && op == 255 {
+				fillColor(row[4*i:4*j], c)
+			} else if c[3] != 0 {
+				b.blendColor(row[4*i:4*j], c, op)
+			}
+			from, i = j, j-flatRun
+		}
+		row, src = row[4*from:], src[4*from:]
+	}
 	blendPixels(row, src, op, m)
 }
+
+// flatRun is the length of the runs of equal pixels that compositeRow
+// looks for: some of them pay for the tables of blendColor.
+const flatRun = 128
+
+// flat reports whether the pixels of p, at least one, are all equal.
+func flat(p []uint8) bool { return bytes.Equal(p[4:], p[:len(p)-4]) }
 
 // shade returns the shader's colors of n pixels, to be read only: in the
 // scratch buffer, or where they are.

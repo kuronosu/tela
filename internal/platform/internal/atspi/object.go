@@ -157,6 +157,7 @@ func (h *handler) LookupObject(path dbus.ObjectPath) (dbus.ServerObject, bool) {
 	}
 	o := &object{b: h.b, kind: objFrame, wid: uint32(wid)}
 	if node {
+		ns = strings.TrimSuffix(ns, linkSuffix)
 		id, err := strconv.ParseUint(ns, 10, 64)
 		if err != nil || id == 0 {
 			return nil, false
@@ -293,6 +294,9 @@ func (c *call) interfaces() []string {
 	if c.isCell() {
 		out = append(out, ifaceTableCell)
 	}
+	if hypertext(c.v) {
+		out = append(out, ifaceHypertext)
+	}
 	if isLink(n) {
 		out = append(out, ifaceHyperlink)
 	}
@@ -344,6 +348,8 @@ func (c *call) dispatch(ifc, name string) ([]any, error) {
 			f = c.table
 		case ifaceTableCell:
 			f = c.tableCell
+		case ifaceHypertext:
+			f = c.hypertext
 		case ifaceHyperlink:
 			f = c.hyperlink
 		case ifaceCache:
@@ -412,12 +418,14 @@ func (c *call) ints(n int) ([]int, error) {
 
 // --- actions ---
 
-// request posts an AT's request on the call's node to the UI thread.
+// request posts an AT's request on the call's node, or e's, to the UI thread.
 func (c *call) request(e platform.AccessActionEvent) bool {
 	if c.v == nil || c.v.n.ID == 0 {
 		return false
 	}
-	e.Node = c.v.n.ID
+	if e.Node == 0 {
+		e.Node = c.v.n.ID
+	}
 	if platform.CheckAccessActionEvent(e) != "" {
 		return false
 	}
@@ -536,8 +544,7 @@ func (c *call) props(ifc string) (map[string]dbus.Variant, error) {
 	case ifaceTableCell:
 		return c.cellProps(), nil
 	case ifaceHyperlink:
-		// No offsets: the parent has no text that the link is in (doc.go).
-		return map[string]dbus.Variant{"NAnchors": mv(int32(1)), "StartIndex": mv(int32(-1)), "EndIndex": mv(int32(-1))}, nil
+		return c.linkProps(), nil
 	}
 	return map[string]dbus.Variant{}, nil
 }
@@ -917,6 +924,9 @@ func (c *call) text(name string) ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if !textField(c.v.n) {
+			return []any{false}, nil // no caret
+		}
 		o = min(max(o, 0), n)
 		return []any{c.setSelection(o, o)}, nil
 	case "GetNSelections":
@@ -953,8 +963,11 @@ func (c *call) text(name string) ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if i != 0 || !c.v.n.HasSelection {
-			return []any{false}, nil // a static text has no action for it
+		if s, e, ok := c.textSelection(); i != 0 || !ok || s == e && !c.v.n.HasSelection {
+			return []any{false}, nil
+		}
+		if !c.v.n.HasSelection {
+			return []any{c.selectStatic(platform.AccessTextRange{})}, nil
 		}
 		f := clampOffset(c.v.n.Selection.Focus, n)
 		return []any{c.setSelection(f, f)}, nil
@@ -1019,12 +1032,25 @@ func (c *call) textSelection() (start, end int, ok bool) {
 	return c.s.view.selectedRange(c.v)
 }
 
+// setSelection selects between two offsets of the text: in a field, or in the
+// text of the app, which has one selection in all of the window.
 func (c *call) setSelection(anchor, focus int) bool {
+	if !textField(c.v.n) {
+		r, ok := c.s.view.textRange(c.v, anchor, focus)
+		return ok && c.selectStatic(r)
+	}
 	if !c.v.n.Actions.Has(platform.AccessActionSetSelection) {
 		return false
 	}
 	return c.request(platform.AccessActionEvent{Action: platform.AccessActionSetSelection,
 		Selection: platform.AccessSelection{Anchor: anchor, Focus: focus}})
+}
+
+// selectStatic makes r the selection of the text outside fields.
+func (c *call) selectStatic(r platform.AccessTextRange) bool {
+	root := c.s.root()
+	return root != nil && root.n.Actions.Has(platform.AccessActionSetSelection) &&
+		c.request(platform.AccessActionEvent{Node: root.n.ID, Action: platform.AccessActionSetSelection, Range: r})
 }
 
 // --- org.a11y.atspi.EditableText ---
@@ -1253,34 +1279,6 @@ func (c *call) refOrNull(x *vnode) ref {
 		return c.b.nullRef()
 	}
 	return c.b.ref(c.w, x)
-}
-
-// --- org.a11y.atspi.Hyperlink ---
-
-func isLink(n *platform.AccessNode) bool { return n.Kind == platform.AccessElement && n.Role == "link" }
-
-// hyperlink says where a link leads: one anchor, the link itself.
-func (c *call) hyperlink(name string) ([]any, error) {
-	if name == "IsValid" {
-		return []any{true}, nil
-	}
-	i, err := c.int(0)
-	if err != nil {
-		return nil, err
-	}
-	switch name {
-	case "GetObject":
-		if i != 0 {
-			return []any{c.b.nullRef()}, nil
-		}
-		return []any{c.b.ref(c.w, c.v)}, nil
-	case "GetURI":
-		if i != 0 {
-			return []any{""}, nil
-		}
-		return []any{c.v.n.URL}, nil
-	}
-	return nil, unknownMethod(ifaceHyperlink, name)
 }
 
 // --- org.a11y.atspi.Cache ---

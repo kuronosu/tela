@@ -48,7 +48,10 @@ type InlinePlacer interface {
 	// the element's first and last fragments, from the left edge of the
 	// first to the right edge of the last (at least empty) and from the
 	// top of the first to the bottom of the last (CSS 2.1 section 10.1,
-	// as Chromium does across lines); ok is false otherwise.
+	// as Chromium does across lines); ok is false otherwise. For an atomic
+	// inline c of the paragraph, whose lines are laid out in a content box
+	// of that width, it is that of the absolutely positioned boxes that
+	// escape c, from the content box.
 	ContainingBlock(c Node, width float32) (r gfx.Rect, ok bool)
 }
 
@@ -107,6 +110,9 @@ type Measurement struct {
 	// content (a textarea, as high as its rows); else it is Height.
 	ContentHeight    float32
 	HasContentHeight bool
+	// ReadsWidth is set when the content would not be the same in a wider
+	// box that it fits in (percentages of the width).
+	ReadsWidth bool
 	// Clipped is set for a node that never shows more than its box (an
 	// input, whose text and default width may be larger): it has no
 	// scrollable overflow.
@@ -160,6 +166,8 @@ func (l *Layout) ScrollHeight() float32 {
 	return fmax(0, l.ScrollableOverflow.Y1+fmin(l.ScrollbarSize.H, l.Size.H)-l.Size.H+l.Border.Top+l.Border.Bottom)
 }
 
+func (r rect) toGfx() gfx.Rect { return gfx.Rect{X0: r.l, Y0: r.t, X1: r.r, Y1: r.b} }
+
 func insets(r rect) Insets { return Insets{Top: r.t, Right: r.r, Bottom: r.b, Left: r.l} }
 
 // Data is the layout state that layout keeps on each node: the computed
@@ -176,13 +184,12 @@ type Data struct {
 
 	// last is the input of the node's last full layout, out its output:
 	// relayout boundaries are re-laid out from them.
-	last       input
-	lastOut    output
-	hasLast    bool
-	boundary   bool // the node is a relayout boundary (see MarkDirty)
-	needLayout bool // the node is a dirty relayout boundary
-	// contentDirty: the node is in Engine.content (MarkContent).
-	contentDirty bool
+	last         input
+	lastOut      output
+	hasLast      bool
+	boundary     bool // the node is a relayout boundary (see MarkDirty)
+	needLayout   bool // the node is a dirty relayout boundary
+	contentDirty bool // the node is in Engine.content (MarkContent)
 	// gridItem is 1 + the node's index among the items of the grid that
 	// last laid it out (gridState.items), 0 for no item.
 	gridItem int32
@@ -190,6 +197,9 @@ type Data struct {
 	// static is the static position of an absolutely positioned node,
 	// relative to its parent's border box, recorded by the parent.
 	static staticPos
+
+	anchors bool // MarkContent's argument
+	queued  bool // the node is in Engine.checks
 }
 
 // Layout returns the node's computed layout. It is not rounded: paint snaps
@@ -233,7 +243,7 @@ func (d *Data) setLayout(loc point, sz size, border, padding, margin rect, scrol
 		Padding:            insets(padding),
 		Margin:             insets(margin),
 		ScrollbarSize:      gfx.Size{W: scrollbar.x, H: scrollbar.y},
-		ScrollableOverflow: gfx.Rect{X0: overflow.l, Y0: overflow.t, X1: overflow.r, Y1: overflow.b},
+		ScrollableOverflow: overflow.toGfx(),
 		FirstBaseline:      baseline.v,
 		HasBaseline:        baseline.ok,
 		ContentShift:       shift,

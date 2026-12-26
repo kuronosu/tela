@@ -11,39 +11,6 @@ import (
 	"github.com/kuronosu/tela/internal/platform"
 )
 
-// extensions returns the file name extensions of the patterns (".png" of
-// "*.png", ".gz" of "*.tar.gz"), and nil when one of them is not of that
-// kind: a browser filters by extension only.
-func extensions(patterns []string) []string {
-	var out []string
-	for _, p := range patterns {
-		ext := ""
-		if i := strings.LastIndexByte(p, '.'); i > 0 && p[0] == '*' {
-			ext = p[i:]
-		}
-		if len(ext) < 2 || len(ext) > 16 || strings.ContainsAny(ext, "*?[]{}, ") {
-			return nil
-		}
-		out = append(out, ext)
-	}
-	return out
-}
-
-// acceptList is the accept attribute of a file input for a dialog's filters:
-// all the types together, since the browser shows no list to choose from;
-// empty for every file.
-func acceptList(filters []platform.FileFilter) string {
-	var all []string
-	for _, f := range filters {
-		exts := extensions(f.Patterns)
-		if exts == nil {
-			return ""
-		}
-		all = append(all, exts...)
-	}
-	return strings.Join(all, ",")
-}
-
 // saveName is the suggested name of a file to save, one element of a path.
 func saveName(opts platform.FileDialogOptions) string {
 	name := opts.Name
@@ -54,7 +21,7 @@ func saveName(opts platform.FileDialogOptions) string {
 		return name
 	}
 	for _, f := range opts.Filters {
-		if exts := extensions(f.Patterns); exts != nil {
+		if exts := platform.FilterExtensions(f.Patterns); exts != nil {
 			return "untitled" + exts[0]
 		}
 	}

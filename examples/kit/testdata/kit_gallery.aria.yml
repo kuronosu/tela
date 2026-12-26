@@ -1,5 +1,5 @@
 - banner:
-  - text: Tela kit 40 components Style
+  - text: Tela kit 41 components Style
   - radiogroup "Style":
     - radio "Default" [checked]
     - radio "Rounded"
@@ -25,6 +25,7 @@
   - tab "Dropdown Menu"
   - tab "Field"
   - tab "Field Set"
+  - tab "File Input"
   - tab "Input"
   - tab "Label"
   - tab "Markdown"
@@ -51,7 +52,7 @@
 - tabpanel "Introduction":
   - text: TELA / KIT
   - heading "Hello, kit." [level=1]
-  - text: Components, woven with Go. 40 components. Light and dark. Every one restyled with a class string.
+  - text: Components, woven with Go. 41 components. Light and dark. Every one restyled with a class string.
   - heading "What it is" [level=2]
   - paragraph: "kit is shadcn/ui for Go: buttons, dialogs, menus, date pickers and the rest, with the same look. Each component is built on the behavior hooks of package aria, which handle the keyboard, the focus and what a screen reader reads, and is styled by a recipe, a plain set of class strings, and by the theme's color tokens, so light and dark need no extra classes."
   - paragraph: "Change a recipe and every component of that kind changes: the Rounded style in the header is kit.DefaultStyle() with about forty edited class strings. Switch the language in the header to see the same pages in Spanish and, mirrored, in Arabic."
@@ -59,7 +60,7 @@
   - paragraph: Wrap the app in kit.App, then write components as structs or h elements.
   - text: "func Hello() tela.Node { return tela.C(hello) } func hello() tela.Node { name := tela.UseValue(\"\") return Div(Class(\"flex max-w-sm flex-col gap-3 p-6\"), kit.Input{Placeholder: \"Your name\", Bind: name}, kit.Button{Text: \"Hello, \" + name.Get()}) } func main() { tela.Main(kit.App(tela.App{Title: \"Hello\", Root: Hello()})) }"
   - heading "Components" [level=2]
-  - paragraph: 40 pages, each with its variants, sizes and states. Choose one.
+  - paragraph: 41 pages, each with its variants, sizes and states. Choose one.
   - button "Alert"
   - button "Alert Dialog"
   - button "Avatar"
@@ -77,6 +78,7 @@
   - button "Dropdown Menu"
   - button "Field"
   - button "Field Set"
+  - button "File Input"
   - button "Input"
   - button "Label"
   - button "Markdown"

@@ -96,7 +96,7 @@ func (d *Driver) OpenInput(cfg device.Config) (device.Stream, error) {
 		}
 		return nil, fmt.Errorf("%w: this browser gives pages no microphone", device.ErrNoDevice)
 	}
-	g, err := d.graph(f.Rate)
+	g, err := d.graph(bus{rate: f.Rate})
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +127,7 @@ func (d *Driver) OpenInput(cfg device.Config) (device.Stream, error) {
 	if !a.ok {
 		return nil, refusal(a.v, cfg.Device)
 	}
-	d.findMicrophones() // they have names now
+	d.findDevices() // they have names now
 	s := &input{g: g, cfg: cfg, format: f, tracks: a.v, wake: make(chan struct{}, 1), clock: device.NewClock(f.Rate)}
 	if err := try(func() {
 		s.source = g.ctx.Call("createMediaStreamSource", a.v)
@@ -169,9 +169,9 @@ func refusal(v js.Value, id string) error {
 
 func (s *input) track() js.Value { return s.tracks.Call("getAudioTracks").Index(0) }
 
-// findMicrophones asks the browser for them, and tells the watchers when it
+// findDevices asks the browser for them, and tells the watchers when it
 // answers something new.
-func (d *Driver) findMicrophones() {
+func (d *Driver) findDevices() {
 	m := media()
 	if !m.Truthy() || m.Get("enumerateDevices").Type() != js.TypeFunction {
 		return
@@ -181,24 +181,40 @@ func (d *Driver) findMicrophones() {
 			if !ok {
 				return
 			}
-			var list []device.Info
+			var list, outs []device.Info
+			chooses, named := d.chooses(), false
 			for i := range v.Length() {
 				x := v.Index(i)
-				if x.Get("kind").String() != "audioinput" {
-					continue
+				info := device.Info{ID: x.Get("deviceId").String(), Name: x.Get("label").String()}
+				switch x.Get("kind").String() {
+				case "audioinput":
+					info.Input, info.Default = true, len(list) == 0
+					info.Format = pcm.Format{Rate: d.main.rate, Channels: 1}
+					if info.Name == "" {
+						info.Name = "Microphone"
+					}
+					list = append(list, info)
+				case "audiooutput":
+					named = named || info.ID != ""
+					// Without the user's permission they have no ID, and
+					// Chromium lists the default one again, under two names.
+					if !chooses || info.ID == "" || info.ID == defaultOutput || info.ID == "communications" {
+						continue
+					}
+					info.Format = d.main.format()
+					if info.Name == "" {
+						info.Name = "Speaker"
+					}
+					outs = append(outs, info)
 				}
-				info := device.Info{ID: x.Get("deviceId").String(), Name: x.Get("label").String(), Input: true,
-					Default: len(list) == 0, Format: pcm.Format{Rate: d.main.rate, Channels: 1}}
-				if info.Name == "" {
-					info.Name = "Microphone"
-				}
-				list = append(list, info)
 			}
 			d.mu.Lock()
-			same := slices.Equal(list, d.mics)
-			d.mics = list
+			same := slices.Equal(list, d.mics) && slices.Equal(outs, d.outs)
+			same = same && named == d.named
+			d.mics, d.outs, d.listed, d.named = list, outs, true, named
 			d.mu.Unlock()
 			if !same {
+				d.reroute()
 				d.tellWatchers()
 			}
 		})

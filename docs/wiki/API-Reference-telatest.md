@@ -183,7 +183,7 @@ if !app.Audio().Sounds()[0].Playing {
 }
 ```
 
-Settling does not wait for a player that plays, and does not move the clock for it; it is named by [`PendingSound`](#type-pendingkind) and counts for [`App.ExpectIdle`](#func-app-expectidle). The waits of the expectations do, so one that a song does not meet plays it to its end. Settling does wait for the files of the players, and not for the data of an audio.Stream, which the test may control.
+Settling does not wait for a player that plays, and does not move the clock for it; it is named by [`PendingSound`](#type-pendingkind) and counts for [`App.ExpectIdle`](#func-app-expectidle). The waits of the expectations do, so one that a song does not meet plays it to its end. A wait lasts [`Timeout`](#func-timeout) of real time, so how far into a long sound it gets depends on the machine: go to a late moment with [`App.Advance`](#func-app-advance), which plays the same everywhere. Settling does wait for the files of the players, and not for the data of an audio.Stream, which the test may control.
 
 ### Cameras
 

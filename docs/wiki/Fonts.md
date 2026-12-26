@@ -27,7 +27,8 @@ A named family, `font-['Fira_Code']` (`_` for a space), is the installed family
 of that name, and a character the families before it cannot draw (Japanese,
 Hebrew, Thai...) comes from an installed font that has it. For Chinese,
 Japanese and Korean set the language ([`h.Lang`](https://pkg.go.dev/github.com/kuronosu/tela/h#Lang)
-or `i18n.Provider`): it picks a font of that region.
+or `i18n.Provider`): it picks a font of that region. Without it, only kana,
+Bopomofo and Hangul say whose font to take.
 
 The theme can put a family first: `theme.FontSans = "Geist"` (see
 [Theming](Theming)).
@@ -157,6 +158,12 @@ var fonts = []tela.Font{
 	tela.FontURL("Noto Sans JP", "https://example.com/NotoSansJP.ttf").Scripts("Jpan"),
 }
 ```
+
+The [pages](Web-Apps#pages) that a visitor gets before the program are made by
+the app as built for another system. They have the fonts of its `App`: give that
+build the same family with `FontData`, in a file with `//go:build !js`, or, in an
+app for the web only, leave the build tag out. `tela build -web` says which fonts
+they lack.
 
 A relative address is a file of the package's folder, which `tela build -web`
 copies. The files are TrueType, OpenType or WOFF, not WOFF2, and another host must

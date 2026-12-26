@@ -38,6 +38,9 @@ type Session struct {
 	// was issued: another one would not change its mind.
 	refused string
 
+	nonceMu sync.Mutex
+	nonces  map[string]string // the DPoP-Nonce of each server
+
 	// listenMu is one of its own for the UI thread, which must not wait for
 	// the user as mu may.
 	listenMu  sync.Mutex
@@ -103,12 +106,23 @@ func (s *Session) loadLocked() error {
 		return fmt.Errorf("oauth: reading the stored tokens: %w", err)
 	}
 	s.loaded = true
-	var t Token
-	if json.Unmarshal(b, &t) != nil || t.AccessToken == "" {
+	var st storedToken
+	if json.Unmarshal(b, &st) != nil || st.AccessToken == "" {
 		return nil // not ours, or damaged: signed out, and the next sign-in replaces it
 	}
-	s.tok = &t
+	if st.DPoPKey != nil || st.TokenType == "DPoP" {
+		if st.key, err = parseDPoPKey(st.DPoPKey); err != nil {
+			return nil // the tokens are of no use without it
+		}
+	}
+	s.tok = &st.Token
 	return nil
+}
+
+// storedToken is the secret: the token, and the key it is bound to.
+type storedToken struct {
+	Token
+	DPoPKey []byte `json:"dpop_key,omitempty"`
 }
 
 // Replaced in tests.
@@ -129,7 +143,14 @@ func (s *Session) save() error {
 		}
 		return nil
 	}
-	b, err := json.Marshal(t)
+	st := storedToken{Token: *t}
+	if t.key != nil {
+		var err error
+		if st.DPoPKey, err = t.key.priv.Bytes(); err != nil {
+			return fmt.Errorf("oauth: storing the DPoP key: %w", err)
+		}
+	}
+	b, err := json.Marshal(st)
 	if err != nil {
 		return err
 	}
@@ -156,11 +177,12 @@ func (s *Session) signedIn(t Token) error {
 }
 
 // Token returns an access token that is valid now and for the refresh
-// margin, refreshing it first if it is not. It returns [ErrSignedOut] when
-// there is none to refresh or the server refused to (the stored tokens are
-// then deleted). It blocks while the secure storage asks the user to unlock
-// it and while the server answers; call it from a goroutine (the transport
-// of [Session.Client] does).
+// margin, refreshing it first if it is not (one of TokenType "DPoP", of
+// Config.DPoP, works only through [Session.Client]). It returns
+// [ErrSignedOut] when there is none to refresh or the server refused to (the
+// stored tokens are then deleted). It blocks while the secure storage asks
+// the user to unlock it and while the server answers; call it from a
+// goroutine (the transport of [Session.Client] does).
 func (s *Session) Token(ctx context.Context) (Token, error) {
 	s.mu.Lock()
 	if err := s.loadLocked(); err != nil {
@@ -294,7 +316,15 @@ func (s *Session) dropExpiredLocked() {
 func (s *Session) refresh(f *flight, old Token, gen int) {
 	ctx, cancel := context.WithTimeout(context.Background(), refreshTimeout)
 	defer cancel()
-	nt, err := s.tokenRequest(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {old.RefreshToken}})
+	var nt Token
+	var err error
+	key := old.key
+	if key == nil { // Config.DPoP, on tokens from before it
+		key, err = s.newKey(ctx)
+	}
+	if err == nil {
+		nt, err = s.tokenRequest(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {old.RefreshToken}}, key)
+	}
 
 	var oe *Error
 	grantGone := errors.As(err, &oe) && oe.Code == "invalid_grant"
@@ -396,10 +426,10 @@ func (s *Session) revokeTokens(ctx context.Context, t Token) error {
 	// grant (RFC 7009 §2.1); the access token is revoked too, for
 	// servers that keep them apart.
 	if t.RefreshToken != "" {
-		err = s.revoke(ctx, endpoint, t.RefreshToken, "refresh_token")
+		err = s.revoke(ctx, endpoint, t.RefreshToken, "refresh_token", t.key)
 	}
 	if t.AccessToken != "" {
-		if aerr := s.revoke(ctx, endpoint, t.AccessToken, "access_token"); t.RefreshToken == "" {
+		if aerr := s.revoke(ctx, endpoint, t.AccessToken, "access_token", t.key); t.RefreshToken == "" {
 			err = aerr
 		}
 	}
@@ -423,12 +453,12 @@ func (s *Session) revokeURL(ctx context.Context) (string, error) {
 }
 
 // revoke sends one revocation request (RFC 7009 §2.1).
-func (s *Session) revoke(ctx context.Context, endpoint, token, hint string) error {
+func (s *Session) revoke(ctx context.Context, endpoint, token, hint string, key *dpopKey) error {
 	form := url.Values{"token": {token}, "token_type_hint": {hint}, "client_id": {s.cfg.ClientID}}
 	if s.cfg.ClientSecret != "" && s.cfg.SecretInBody {
 		form.Set("client_secret", s.cfg.ClientSecret)
 	}
-	if _, err := s.post(ctx, endpoint, form); err != nil {
+	if _, err := s.post(ctx, endpoint, form, key); err != nil {
 		return fmt.Errorf("oauth: revoking the %s: %w", hint, err)
 	}
 	return nil
@@ -461,17 +491,18 @@ func (s *Session) notify(signedIn bool, storeErr error) {
 }
 
 // Client returns an HTTP client that sends the access token as a bearer
-// token (RFC 6750) in every request, refreshing it when it is about to
-// expire. A request fails with [ErrSignedOut] when there is no account.
-// ctx bounds the client: after it is done every request fails with its
-// error.
+// token (RFC 6750) in every request, or with its DPoP proof (RFC 9449 §7)
+// when it is one of Config.DPoP, refreshing it when it is about to expire. A
+// request fails with [ErrSignedOut] when there is no account. ctx bounds the
+// client: after it is done every request fails with its error.
 //
 // A request that the server answers with 401 is sent once more with a
 // refreshed token (the server may have revoked the one it had before it
 // expired), if its body can be read again: it has none, or has GetBody, as
 // those http.NewRequest makes from a bytes.Buffer, bytes.Reader or
 // strings.Reader do. When there is no newer token, or the server answers 401
-// again, the answer is the server's.
+// again, the answer is the server's. An API that asks for a nonce in the DPoP
+// proof gets the request once more with it, on the same terms.
 //
 // The token goes only to https URLs (http to a loopback host is accepted,
 // for tests). A redirect to another host does not carry it, nor do those that
@@ -514,7 +545,7 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	resp, err := t.send(req, req.Body, tok)
-	if err != nil || resp.StatusCode != http.StatusUnauthorized {
+	if err != nil || resp.StatusCode != http.StatusUnauthorized || nonceAsked(resp) {
 		return resp, err
 	}
 	if req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
@@ -530,22 +561,51 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			return resp, nil
 		}
 	}
-	// Reading what is left of a short answer keeps the connection.
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
-	resp.Body.Close()
+	discard(resp)
 	resp, err = t.send(req, body, tok)
-	if err == nil && resp.StatusCode == http.StatusUnauthorized {
+	if err == nil && resp.StatusCode == http.StatusUnauthorized && !nonceAsked(resp) {
 		t.s.refuse(tok.AccessToken)
 	}
 	return resp, err
 }
 
-// send sends a copy of req with body and tok.
+// send sends a copy of req with body and tok, and another when the API asks for
+// a nonce in the proof and the body can be read again.
 func (t *transport) send(req *http.Request, body io.ReadCloser, tok Token) (*http.Response, error) {
-	r := req.Clone(req.Context())
-	r.Body = body
-	r.Header.Set("Authorization", "Bearer "+tok.AccessToken)
-	return t.base.RoundTrip(r)
+	asked := "" // the nonce of the refusal: the answer of another request may bring an older one
+	for again := true; ; again = false {
+		r := req.Clone(req.Context())
+		r.Body = body
+		if tok.TokenType != "DPoP" { // stored tokens may name none
+			r.Header.Set("Authorization", "Bearer "+tok.AccessToken)
+			return t.base.RoundTrip(r)
+		}
+		r.Header.Set("Authorization", "DPoP "+tok.AccessToken)
+		used, err := t.s.prove(r, tok.key, asked, tok.AccessToken)
+		if err != nil {
+			if body != nil {
+				body.Close()
+			}
+			return nil, err
+		}
+		resp, err := t.base.RoundTrip(r)
+		if err != nil {
+			return nil, err
+		}
+		t.s.noteNonce(r.URL, resp.Header)
+		asked = resp.Header.Get("DPoP-Nonce")
+		if !again || !nonceAsked(resp) || asked == "" || asked == used {
+			return resp, nil
+		}
+		if req.GetBody != nil {
+			if body, err = req.GetBody(); err != nil {
+				return resp, nil
+			}
+		} else if body != nil && body != http.NoBody {
+			return resp, nil // the body was read
+		}
+		discard(resp)
+	}
 }
 
 // redirectedAway reports whether the redirects that led to req left the host

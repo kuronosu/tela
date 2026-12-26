@@ -3,9 +3,14 @@
 package x11
 
 import (
+	"cmp"
+	"image"
+	"math"
+
 	"github.com/kuronosu/tela/internal/platform/x11/internal/xgb/xproto"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/internal/xcursor"
 )
 
 // Glyph indices in the core "cursor" font (X11/cursorfont.h).
@@ -37,10 +42,7 @@ const (
 //
 // The core font predates CSS cursors, so several shapes have no glyph and
 // fall back to the closest one or to left_ptr (context-menu, alias, copy,
-// zoom-in/out, vertical-text). winit and GTK load the user's Xcursor theme
-// by CSS name first and only fall back to the core font; theme loading
-// (Xcursor files, or the RENDER-based cursors Xwayland supports) is a later
-// improvement.
+// zoom-in/out, vertical-text).
 func cursorGlyph(c platform.Cursor) (glyph uint16, ok bool) {
 	switch c {
 	case platform.CursorNone:
@@ -102,8 +104,14 @@ func (b *Backend) cursorFor(c platform.Cursor) xproto.Cursor {
 	return id
 }
 
-// createCursor creates the server cursor for c, or returns 0.
+// createCursor creates the server cursor for c, or returns 0: the user's
+// theme's, else, as winit and GTK do, the core font's.
 func (b *Backend) createCursor(c platform.Cursor) xproto.Cursor {
+	if c != platform.CursorNone {
+		if id := b.createThemeCursor(c); id != 0 {
+			return id
+		}
+	}
 	glyph, ok := cursorGlyph(c)
 	if !ok {
 		id, err := xproto.NewCursorId(b.conn)
@@ -158,4 +166,133 @@ func (b *Backend) createInvisibleCursor(id xproto.Cursor) bool {
 	xproto.FreeGC(b.conn, gc)
 	xproto.FreePixmap(b.conn, pix)
 	return true
+}
+
+// The cursors of the user's Xcursor theme (internal/xcursor, shared with
+// Wayland), made with the RENDER extension: the server animates them itself.
+//
+//   - The theme and the size are the environment's, else XSETTINGS'
+//     (xsettings.go), else the resources Xcursor.theme and Xcursor.size.
+//   - A size that is set is in physical pixels, as for every X client: GNOME
+//     and KDE write it already scaled. Only the default follows Xft.dpi.
+
+// cursorChoice is a theme and a size, "" and 0 when unknown.
+type cursorChoice struct {
+	theme string
+	size  int
+}
+
+// cursorTheme is what the cursors are made from.
+type cursorTheme struct {
+	render    renderExt
+	resources cursorChoice // of RESOURCE_MANAGER
+	used      cursorChoice // of b.cursors; zero before the first one
+
+	// XSETTINGS (xsettings.go).
+	watched   bool
+	xsettings cursorChoice
+	selection xproto.Atom   // _XSETTINGS_S<screen>
+	settings  xproto.Atom   // _XSETTINGS_SETTINGS
+	owner     xproto.Window // of the selection, 0 without a manager
+}
+
+// cursorChoice returns the user's theme and size.
+func (b *Backend) cursorChoice() cursorChoice {
+	b.watchXSettings()
+	t := &b.theme
+	theme, size := xcursor.User(cmp.Or(t.xsettings.theme, t.resources.theme),
+		cmp.Or(max(t.xsettings.size, 0), max(t.resources.size, 0), int(math.Round(xcursor.DefaultSize*b.scale))))
+	return cursorChoice{theme, size}
+}
+
+// createThemeCursor creates the theme's cursor for c, or returns 0.
+func (b *Backend) createThemeCursor(c platform.Cursor) xproto.Cursor {
+	if !b.ensureRender() {
+		return 0
+	}
+	if b.theme.used == (cursorChoice{}) {
+		b.theme.used = b.cursorChoice()
+	}
+	images, err := xcursor.Load(b.theme.used.theme, xcursor.Names(c), b.theme.used.size)
+	if err != nil {
+		return 0
+	}
+	if !b.theme.render.animated {
+		images = images[:1]
+	}
+	frames := make([]animFrame, len(images))
+	for i, img := range images {
+		frames[i] = animFrame{b.createImageCursor(img), uint32(img.Delay.Milliseconds())}
+		if frames[i].cursor == 0 {
+			b.freeFrames(frames[:i])
+			return 0
+		}
+	}
+	if len(frames) == 1 {
+		return frames[0].cursor
+	}
+	defer b.freeFrames(frames) // the animated cursor holds them
+	id, err := xproto.NewCursorId(b.conn)
+	if err != nil || !b.check(createAnimCursorRequest(b.theme.render.opcode, id, frames)) {
+		return 0
+	}
+	return id
+}
+
+func (b *Backend) freeFrames(frames []animFrame) {
+	for _, f := range frames {
+		xproto.FreeCursor(b.conn, f.cursor)
+	}
+}
+
+// createImageCursor creates a cursor of one image, or returns 0.
+func (b *Backend) createImageCursor(img xcursor.Image) xproto.Cursor {
+	pic, err := b.conn.NewId()
+	if err != nil {
+		return 0
+	}
+	id, err := xproto.NewCursorId(b.conn)
+	if err != nil {
+		return 0
+	}
+	pm := b.newPixmap(32, image.Pt(img.Width, img.Height), img.Pix)
+	if pm == 0 {
+		return 0
+	}
+	op := b.theme.render.opcode
+	b.sendRequest(createPictureRequest(op, pic, pm, b.theme.render.argb32))
+	ok := b.check(createCursorRequest(op, id, pic, img.HotX, img.HotY))
+	b.sendRequest(freePictureRequest(op, pic))
+	xproto.FreePixmap(b.conn, pm)
+	if !ok {
+		return 0
+	}
+	return id
+}
+
+// updateCursors makes the cursors of the windows again if the user's theme or
+// size changed.
+func (b *Backend) updateCursors() {
+	if b.theme.used == (cursorChoice{}) {
+		return // none was made
+	}
+	now := b.cursorChoice()
+	if now == b.theme.used {
+		return
+	}
+	b.theme.used = now
+	old := b.cursors
+	b.cursors = map[platform.Cursor]xproto.Cursor{}
+	if none, ok := old[platform.CursorNone]; ok {
+		b.cursors[platform.CursorNone] = none
+		delete(old, platform.CursorNone)
+	}
+	for _, w := range b.loop.Windows() {
+		b.srv.setCursor(w.id, w.shown)
+	}
+	for _, id := range old { // a grab that shows one keeps it
+		if id != 0 {
+			xproto.FreeCursor(b.conn, id)
+		}
+	}
 }

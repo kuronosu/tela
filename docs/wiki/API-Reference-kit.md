@@ -52,6 +52,8 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type FieldSet`](#type-fieldset): [`Build`](#func-fieldset-build)
   - [`type FieldSetStyle`](#type-fieldsetstyle)
   - [`type FieldStyle`](#type-fieldstyle)
+  - [`type FileInput`](#type-fileinput): [`Build`](#func-fileinput-build)
+  - [`type FileInputStyle`](#type-fileinputstyle)
   - [`type Form`](#type-form): [`UseForm`](#func-useform) · [`Field`](#func-formt-field) · [`Get`](#func-formt-get) · [`Latest`](#func-formt-latest) · [`List`](#func-formt-list) · [`OnSubmit`](#func-formt-onsubmit) · [`Refuse`](#func-formt-refuse) · [`Reset`](#func-formt-reset) · [`Update`](#func-formt-update) · [`Validate`](#func-formt-validate)
   - [`type FormField`](#type-formfield): [`Error`](#func-formfieldv-error) · [`Get`](#func-formfieldv-get) · [`Refuse`](#func-formfieldv-refuse) · [`Set`](#func-formfieldv-set)
   - [`type FormList`](#type-formlist): [`Add`](#func-formliste-add) · [`Error`](#func-formliste-error) · [`Field`](#func-formliste-field) · [`Key`](#func-formliste-key) · [`Len`](#func-formliste-len) · [`List`](#func-formliste-list) · [`Move`](#func-formliste-move) · [`Remove`](#func-formliste-remove)
@@ -210,7 +212,7 @@ kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, 
 
 ### What is there
 
-Button, Badge, Alert, Card, Avatar, AvatarGroup, Label, Input, Textarea, NumberInput, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and Toaster; the overlays Dialog, AlertDialog, Popover and Tooltip; the menus DropdownMenu, Menubar and ContextMenu; the controls that choose: Checkbox, Switch, RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and Progress; the dates: Calendar, RangeCalendar, DatePicker and DateRangePicker; [`Markdown`](#type-markdown) and [`Video`](#type-video); and the [`TitleBar`](#type-titlebar) and [`WindowControls`](#type-windowcontrols) of a frameless window (below). [`UseForm`](#func-useform) checks what the user writes in them. A [`ColorPicker`](#type-colorpicker) chooses a [`tela.Color`](API-Reference-tela#type-color) with an area for the saturation and brightness, a hue slider, an optional alpha slider, a hex field and optional swatches; a [`ColorInput`](#type-colorinput) is the same behind a button that shows the color (the look of both is the kit's own, shadcn/ui has no color picker):
+Button, Badge, Alert, Card, Avatar, AvatarGroup, Label, Input, Textarea, NumberInput, FileInput, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and Toaster; the overlays Dialog, AlertDialog, Popover and Tooltip; the menus DropdownMenu, Menubar and ContextMenu; the controls that choose: Checkbox, Switch, RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and Progress; the dates: Calendar, RangeCalendar, DatePicker and DateRangePicker; [`Markdown`](#type-markdown) and [`Video`](#type-video); and the [`TitleBar`](#type-titlebar) and [`WindowControls`](#type-windowcontrols) of a frameless window (below). [`UseForm`](#func-useform) checks what the user writes in them. A [`ColorPicker`](#type-colorpicker) chooses a [`tela.Color`](API-Reference-tela#type-color) with an area for the saturation and brightness, a hue slider, an optional alpha slider, a hex field and optional swatches; a [`ColorInput`](#type-colorinput) is the same behind a button that shows the color (the look of both is the kit's own, shadcn/ui has no color picker):
 
 ```go
 kit.ColorPicker{Value: &color, OnValueChange: setColor.Set, Alpha: true,
@@ -246,7 +248,7 @@ day, setDay := tela.UseState(aria.Date{})
 kit.DatePicker{Value: &day, OnValueChange: setDay.Set, Min: aria.Today()}
 ```
 
-A [`Field`](#type-field) is the usual way to put a label, a control, help text and an error together: it ties them with an id, so the label names the control and clicking it focuses the control, and the control is described by the error or the help text. Input, Textarea, NumberInput, Select, DatePicker, DateRangePicker, ColorInput, Checkbox and Switch take the field's id; a ColorPicker gives it to its hex field.
+A [`Field`](#type-field) is the usual way to put a label, a control, help text and an error together: it ties them with an id, so the label names the control and clicking it focuses the control, and the control is described by the error or the help text. Input, Textarea, NumberInput, FileInput, Select, DatePicker, DateRangePicker, ColorInput, Checkbox and Switch take the field's id; a ColorPicker gives it to its hex field.
 
 ```go
 kit.Field{Label: "Email", Description: "We never share it.", Error: errs.Email,
@@ -465,7 +467,7 @@ kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: "Payment fa
 
 The variants are [`Default`](#type-variant) and [`Destructive`](#type-variant), as in shadcn, and the tones [`Success`](#type-variant), [`Warning`](#type-variant) and [`Info`](#type-variant) that [`Badge`](#type-badge) has.
 
-Action puts a button (or a few) at the top end corner, shadcn's AlertAction: a way to undo, retry or dismiss. The alert keeps 72 px free at its end for it, shadcn's pe-18, which holds an action up to 60 px wide; a wider one (two buttons) makes the room as wide as the action as laid out, with the corner's 12 px and 8 px between it and the text. Class can still set the padding ("pe-32").
+Action puts a button (or a few) at the top end corner, shadcn's AlertAction: a way to undo, retry or dismiss. The alert keeps 72 px free at its end for it, as shadcn's pr-18 does, or more for a wide one (two buttons): its width, the corner's 12 px and 8 px between it and the text.
 
 ```go
 kit.Alert{Title: "Update available", Description: "Restart to install it.",
@@ -639,9 +641,12 @@ type AlertStyle struct {
     WithIcon string
     // Icon is what the Icon slot has.
     Icon string
-    // WithAction is added to Root when the alert has an Action: room for
-    // the action at the end (shadcn's has-data-[slot=alert-action]:pr-18).
-    // Action is the box of the Action slot, at the top end corner.
+    // WithAction is added to Root when the alert has an Action. Action is
+    // the box of the Action slot, at the top end corner: a third column of the
+    // grid, as wide as the action and a gap, which adds nothing to the height
+    // (h-0). It is 60 px or more, so that the texts end 72 px before the edge as
+    // with shadcn's has-data-[slot=alert-action]:pr-18, or earlier for a wide
+    // action.
     WithAction, Action string
     // Title and Description are the two texts, in the second column.
     Title, Description string
@@ -1739,9 +1744,10 @@ type Column[T any] struct {
     // and the last are the start and the end of the line (see ColumnAlign).
     Align ColumnAlign
     // Sticky keeps the column in place when the table scrolls
-    // horizontally. Sticky columns come first, and every sticky column
-    // but the last has a Width in px ("160px"), since the next one sticks
-    // right after it.
+    // horizontally. The sticky columns are the first ones, which stay at the
+    // start edge, the last ones, which stay at the end edge, or both. One with
+    // another between it and the middle of the table has a Width in px
+    // ("160px"), since the next one sticks right after it.
     Sticky bool
     // Footer is the column's cell of the footer row; the row is drawn when
     // any column has one. FooterSpan, 2 or more, makes it span that many
@@ -2700,6 +2706,61 @@ type FieldStyle struct {
 ```
 
 FieldStyle is the recipe of [`Field`](#type-field) (shadcn/ui's Field, FieldLabel, FieldContent, FieldDescription and FieldError).
+
+### type FileInput
+
+```go
+type FileInput struct {
+    // Name is the field of the request, a web.File.
+    Name string
+    // Filters are the types of files to choose from, every one without any. They
+    // are a help and no check: the handler gets what anyone sent.
+    Filters []desktop.FileFilter
+    // Disabled makes the field inert and dims it.
+    Disabled bool
+    // Invalid marks the file as wrong, as [Input]'s does. A [Field] with an Error
+    // sets it.
+    Invalid bool
+    // ID is the field's id, for a [Label]'s For. Inside a [Field] it defaults to
+    // the field's.
+    ID string
+    // AriaLabel names a field that has no label of its own.
+    AriaLabel string
+    // Class is added after the recipe's classes.
+    Class string
+    // Props are more props for the element.
+    Props tela.Child
+}
+```
+
+FileInput is a field for a file of a form with web.SubmitTo, HTML's \<input type="file"\>: a press opens the system's dialog, and the form sends the file as the field Name of its request, a web.File.
+
+```go
+kit.Field{Label: "Photo", Children: kit.FileInput{Name: "photo",
+    Filters: []desktop.FileFilter{{Name: "Images", Patterns: []string{"*.png", "*.jpg"}}}}}
+```
+
+In a page without the program it is the browser's own, with its texts in the language of the browser. A program that does something else with a file asks for it with desktop.OpenFile.
+
+#### func (FileInput) Build
+
+```go
+func (i FileInput) Build() tela.Node
+```
+
+Build returns the button that asks for the file.
+
+### type FileInputStyle
+
+```go
+type FileInputStyle struct {
+    Root string
+    // Button is the text that asks for a file and Name that of the chosen one.
+    Button, Name string
+}
+```
+
+FileInputStyle is the recipe of [`FileInput`](#type-fileinput) (shadcn/ui's Input of the type "file").
 
 ### type Form
 
@@ -4618,7 +4679,8 @@ type Select[K comparable] struct {
     // Name is the field of the request that a form with web.SubmitTo sends the
     // chosen key as; the keys are then strings, numbers or bools. In a page
     // without the program leave the value to the component (DefaultValue): it is a
-    // select of the browser there, with its list, without the icons of the items.
+    // select of the browser there, with its list, which has the icons of the items
+    // in Chromium and Safari 27.
     Name string
     // Size is Default (36 px) or Sm (32 px).
     Size Size
@@ -5125,6 +5187,7 @@ type Style struct {
     DropdownMenu   MenuStyle
     Field          FieldStyle
     FieldSet       FieldSetStyle
+    FileInput      FileInputStyle
     Input          InputStyle
     Label          LabelStyle
     Markdown       MarkdownStyle
@@ -5474,7 +5537,7 @@ kit.Table[Invoice]{Sort: &sort, OnSortChange: setSort.Set, ...}
 
 ##### Layout
 
-The table is a CSS grid, one track per column from its Width. A column of Width "auto" (the default) is as wide as its widest cell and shares the space the container leaves; "1fr" columns divide it by weight, and "200px" ones keep their size. The header sticks to the top of the container, so a table in a container with a height (Class: "max-h-80") scrolls its rows under the header; columns with Sticky stay at the left when the table scrolls sideways.
+The table is a CSS grid, one track per column from its Width. A column of Width "auto" (the default) is as wide as its widest cell and shares the space the container leaves; "1fr" columns divide it by weight, and "200px" ones keep their size. The header sticks to the top of the container, so a table in a container with a height (Class: "max-h-80") scrolls its rows under the header; the first columns with Sticky stay at the left when the table scrolls sideways, and the last ones at the right.
 
 Rows are keyed by RowKey, so the state of the components in a row's cells follows the row when the order changes. Without RowKey a row's key is its position in the sorted rows.
 
@@ -5482,7 +5545,11 @@ The look is the pinned shadcn commit's table, with the deviations in [`TableStyl
 
 ##### Long tables
 
-Every row is built, laid out and painted, however far it is from the visible ones, so a table of thousands of rows (or one rebuilt by a parent that animates) pays for all of them in each frame that is not a scroll. RowHeight makes the table virtual: only the rows in view, and a few more on each side, exist (h.VirtualList), at a cost that does not depend on the number of rows. The rows are all RowHeight tall, and the table needs a height of its own (Class: "h-96", "max-h-96" or "flex-1" in a column). Because a row is no longer a part of one grid, the columns must not depend on their content: give them px, fr or minmax() Widths (an "auto" column takes the same share as "1fr"), and there are no Sticky columns. The header stays above the rows, the table scrolls sideways when the columns are wider than it, a classic scrollbar (tela.App.ClassicScrollbars, the class scrollbar-classic) takes width from the rows but not from the header and the footer, which are outside the list that scrolls: they end where the rows end (the rows tell the table their width, and the header and footer take the difference as padding at their end, in either text direction, in the frame after the scrollbar appears or goes), so the columns line up with overlay and classic bars. The table has aria-rowcount and its rows aria-rowindex, since most of them are not in the tree. Sorting, Selected, RowProps, RowKey (state follows the row), the footer and Empty work as in a plain table.
+Every row is built, laid out and painted, however far it is from the visible ones, so a table of thousands of rows (or one rebuilt by a parent that animates) pays for all of them in each frame that is not a scroll. RowHeight makes the table virtual: only the rows in view, and a few more on each side, exist (h.VirtualList), at a cost that does not depend on the number of rows. The rows are all RowHeight tall, and the table needs a height of its own (Class: "h-96", "max-h-96" or "flex-1" in a column). Because a row is no longer a part of one grid, the columns must not depend on their content: give them px, fr or minmax() Widths (an "auto" column takes the same share as "1fr"). The header stays above the rows, the footer and the caption below them, and the table scrolls sideways when the columns are wider than it. A classic scrollbar (tela.App.ClassicScrollbars, the class scrollbar-classic) takes width from the rows but not from the header and the footer, which are outside the list that scrolls: they end where the rows end (the rows tell the table their width, and the header and footer take the difference as padding at their end, in either text direction, in the frame after the scrollbar appears or goes), so the columns line up with overlay and classic bars.
+
+With Sticky columns a virtual table scrolls both ways in one container, as a plain one does: the footer and the caption come after the last row instead of staying in view (FooterClass: "sticky bottom-0 bg-background" on every column keeps the footer), and Props (h.Ref, h.OnScroll) are those of the element that scrolls.
+
+The table has aria-rowcount and its rows aria-rowindex, since most of them are not in the tree. Sorting, Selected, RowProps, RowKey (state follows the row), the footer and Empty work as in a plain table.
 
 ```go
 kit.Table[Order]{Rows: orders, RowHeight: 37, Class: "h-96", ...}
@@ -5576,7 +5643,8 @@ Build returns the table.
 type TableStyle struct {
     // Root is the scrolling container (shadcn's table-container). Give the
     // table a height with Class (max-h-96) to scroll it vertically with its
-    // header kept in place.
+    // header kept in place. It is isolated so that its scrollbars are over the
+    // sticky cells, which have a z-index.
     Root string
     // Table is the grid; the column tracks are added by the component.
     // It is as wide as its columns and at least as wide as the container,
@@ -5609,9 +5677,9 @@ type TableStyle struct {
     HeadSticky, HeadStickyColumn string
     // StickyColumn is added to the body cells of a sticky column, with an
     // opaque background so that the cells that scroll under it do not show;
-    // StickyColumnHover keeps it opaque on a hovered row (a translucent
-    // bg-muted/50 would show them), StickyColumnSelected on a selected
-    // one and StickyColumnFooter in the footer.
+    // StickyColumnHover keeps it opaque on a hovered row, the footer's too (a
+    // translucent bg-muted/50 would show them), StickyColumnSelected on a
+    // selected one and StickyColumnFooter in the footer.
     StickyColumn, StickyColumnHover, StickyColumnSelected, StickyColumnFooter string
     // Caption is the caption (shadcn's caption-bottom: below the rows).
     Caption string

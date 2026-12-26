@@ -141,7 +141,8 @@ const (
 	// sets): core opens its menu as the ContextMenu key does.
 	ActionShowMenu
 	// ActionSetSelection: a text field (Input, Textarea) whose caret and
-	// selection can be moved (Node.Selection), editable or read-only.
+	// selection can be moved (Node.Selection), editable or read-only, and
+	// the root, for the text outside fields.
 	ActionSetSelection
 	// ActionSetNumber: a range widget that takes a value at once and not
 	// only steps (core.OnSetNumber, which the sliders of package aria have;

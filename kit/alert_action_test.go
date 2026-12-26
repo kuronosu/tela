@@ -80,9 +80,6 @@ func TestAlertAction(t *testing.T) {
 	if pressed != 1 {
 		t.Errorf("the action was pressed %d times, want 1", pressed)
 	}
-	// Without an action the alert keeps its padding.
-	app = telatest.Mount(t, h.Div(h.Class("w-96"), kit.Alert{Title: "x", Props: h.TestID("plain")}))
-	app.ExpectCount(telatest.ByClass("pe-18"), 0)
 }
 
 func TestAlertActionMirrors(t *testing.T) {

@@ -2,6 +2,7 @@ package telatest
 
 import (
 	"encoding/json"
+	"slices"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/internal/core"
@@ -32,7 +33,15 @@ const (
 // theme and root class. [Size] and [Dark] change nothing: a page adapts to
 // the browser's window.
 func SiteJSON(root tela.Component, kind SiteKind, opts ...Option) (js []byte, err error) {
-	cfg, _, err := headlessSetup(root, opts)
+	// Those of tela.FontURL are for the browser alone: the pages name them.
+	var fonts []core.Font
+	cfg, _, err := headlessSetup(root, append(slices.Clone(opts), func(c *config) {
+		fonts = c.coreFonts()
+		c.fonts = slices.DeleteFunc(slices.Clone(c.fonts), func(f tela.Font) bool {
+			_, _, ok := core.Font(f).Fetched()
+			return ok
+		})
+	}))
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +50,7 @@ func SiteJSON(root tela.Component, kind SiteKind, opts ...Option) (js []byte, er
 		return nil, err
 	}
 	defer recovered(&err)
-	site, err := webhtml.RenderSite(core.Node(node), webhtml.Options{Config: cfg.coreConfig(), Fonts: cfg.coreFonts(), Defaults: stdfonts.Sources(), Wait: cfg.timeout}, webhtml.SiteKind(kind))
+	site, err := webhtml.RenderSite(core.Node(node), webhtml.Options{Config: cfg.coreConfig(), Fonts: fonts, Defaults: stdfonts.Sources(), Wait: cfg.timeout}, webhtml.SiteKind(kind))
 	if err != nil {
 		return nil, err
 	}

@@ -86,6 +86,13 @@ func (t *Tree) markPlace(b *Box) {
 	}
 }
 
+// markDeep marks box b and all that is below it for the next place: the
+// scroll space of the out-of-flow boxes there may be another.
+func (t *Tree) markDeep(b *Box) {
+	b.placeDeep = t.plc.gen + 1
+	t.markPlace(b)
+}
+
 // placeAll asks the next place to place every box.
 func (t *Tree) placeAll() { t.plc.all = true }
 
@@ -293,6 +300,9 @@ func (t *Tree) checkPlace(p *painter) {
 		got, want := snaps[i], snapOf(b)
 		if b.deferPaint && got.pcs != nil && want.pcs != nil && sameStyle(got.pcs, want.pcs, false) {
 			got.pcs = want.pcs
+		}
+		if *b.bits() != bitsOf(b.pcs, b.cs) {
+			panic(fmt.Sprintf("tela: %s: a style of %s changed after its place read it", envCheckLayout, t.describeBox(b)))
 		}
 		if got != want {
 			panic(fmt.Sprintf("tela: %s: a partial place of %s differs from a full one:\npartial: %+v\nfull:    %+v", envCheckLayout, t.describeBox(b), got, want))

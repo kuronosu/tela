@@ -830,6 +830,7 @@ func (t *Tree) dropScroller(bx *Box) {
 		return
 	}
 	bx.scr = nil
+	t.markDeep(bx)
 	t.scr.removeScroller(s)
 	if t.scr.wheel.s == s {
 		t.scr.wheel = wheelLatch{hist: t.scr.wheel.hist[:0]}

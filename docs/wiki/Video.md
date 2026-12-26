@@ -91,11 +91,14 @@ as VP9: `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`.
 
 A sound that is not decoded is left out
 with a dev warning, which says why, and the picture plays alone. Of several tracks of a kind, the default one plays.
+An MP4 may go on in another codec, or in the same one with other parameters: the picture
+does too, and the sound if its rate and its channels are the same (else silence).
 
 The sources are [those of audio](Audio#sources-and-formats): `video.Path`, `FS`,
 `File`, `Bytes`, `Stream(key, open)` and `Live(key, open)`. A `Stream` is read once: it plays WebM as a live encoder
 writes it, IVF, and an MP4 whose index comes first (ffmpeg's
-`-movflags +faststart`, or a fragmented one); another MP4 fails with
+`-movflags +faststart`, or a fragmented one). An MP4 with its index at its end
+starts once it is whole, kept in memory; over 64 MB it fails with
 `video.ErrNotSeekable`. A stream does not seek or loop. A `Live`, for a broadcast or
 a camera, is a `Stream` whose connection `Pause` ends: `Play` opens another and
 shows what is on now, and the last frame stays until it comes.

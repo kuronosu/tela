@@ -41,7 +41,7 @@ const Schema = 1
 //	        "url": "notes-1.2.0-linux-amd64.AppImage",
 //	        "size": 48213504,
 //	        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-//	        "patches": [{"from": "1.1.0", "fromSha256": "…", "kind": "zstd-patch", "url": "…", "size": 812, "sha256": "…"}]
+//	        "patches": [{"from": "1.1.0", "fromSha256": "…", "kind": "tela-bsdiff-1", "url": "…", "size": 812, "sha256": "…"}]
 //	      }]
 //	    }]
 //	  }
@@ -124,8 +124,8 @@ type Artifact struct {
 	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256"`
 	// Patches are the ways to make this file from an older one, for
-	// delta updates. This version of Tela downloads the full file and
-	// reads none; a client ignores kinds it does not know.
+	// delta updates (tela update manifest -patches). A client without the
+	// older one downloads the full file.
 	Patches []Patch `json:"patches,omitempty"`
 }
 
@@ -136,8 +136,8 @@ type Patch struct {
 	// artifact for the same target, which the patch applies to.
 	From       string `json:"from"`
 	FromSHA256 string `json:"fromSha256"`
-	// Kind names the patch algorithm. A client skips kinds it does not
-	// know.
+	// Kind names the patch algorithm, "tela-bsdiff-1" for those that Tela
+	// makes. A client skips kinds it does not know.
 	Kind string `json:"kind"`
 	// URL, Size and SHA256 are the patch file's, as an Artifact's.
 	URL    string `json:"url"`

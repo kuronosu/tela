@@ -93,7 +93,8 @@ func UseUpdate(cfg Config) State {
 		total := u.Artifact.Size
 		setSt.Set(State{Status: Downloading, Update: u, Total: total})
 		last := int64(-1)
-		err = u.Download(ctx, func(done, total int64) {
+		err = u.Download(ctx, func(done, all int64) {
+			total = all // a patch's is not the artifact's
 			// One state per percent, not per buffer.
 			if pc := done * 100 / max(total, 1); pc != last {
 				last = pc

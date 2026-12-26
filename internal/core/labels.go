@@ -57,6 +57,10 @@ var labelDefaults = map[string]string{
 	"tela.color.hex":             "Hex",
 	"tela.color.picker":          "Color picker",
 
+	// kit.FileInput.
+	"tela.fileinput.choose": "Choose file",
+	"tela.fileinput.none":   "No file chosen",
+
 	// kit's date pickers: the name of the popover and its calendar.
 	"tela.datepicker.choose": "Choose date",
 
@@ -138,6 +142,14 @@ var labelDefaults = map[string]string{
 	// (UseUnsavedChanges).
 	"tela.session.awake":   "The app keeps the screen on",
 	"tela.session.unsaved": "There are unsaved changes",
+}
+
+// The names of roles (platform.RoleNames), "tela.role.navigation": "navigation",
+// that VoiceOver says.
+func init() {
+	for role, name := range platform.RoleNames {
+		labelDefaults[platform.RoleString(role)] = name
+	}
 }
 
 // LabelSource answers a label ID with the text in the app's language, or

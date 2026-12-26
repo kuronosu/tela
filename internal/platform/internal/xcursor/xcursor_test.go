@@ -68,15 +68,17 @@ func TestDecodeBroken(t *testing.T) {
 			}
 		}
 	}
-	// An animation whose entries are all the same large image.
-	big := xcursortest.File(xcursortest.Image{Nominal: 24, Width: maxSide, Height: maxSide})
+	// Animations whose entries are all the same image.
 	le := binary.LittleEndian
-	bomb := le.AppendUint32(slices.Clone(big[:12]), 1000)
-	for range 1000 {
-		bomb = le.AppendUint32(append(bomb, big[16:24]...), 16+12*1000)
-	}
-	if _, err := Decode(bytes.NewReader(append(bomb, big[chunk:]...)), 24); err == nil {
-		t.Error("no error with an animation of 4 GB")
+	for _, bomb := range []struct{ side, frames int }{{maxSide, 1000}, {1, maxEntries}} {
+		img := xcursortest.File(xcursortest.Image{Nominal: 24, Width: bomb.side, Height: bomb.side})
+		file := le.AppendUint32(slices.Clone(img[:12]), uint32(bomb.frames))
+		for range bomb.frames {
+			file = le.AppendUint32(append(file, img[16:24]...), uint32(16+12*bomb.frames))
+		}
+		if _, err := Decode(bytes.NewReader(append(file, img[chunk:]...)), 24); err == nil {
+			t.Errorf("no error with %+v", bomb)
+		}
 	}
 }
 
@@ -151,4 +153,50 @@ func cleaned(paths []string) (out []string) {
 		out = append(out, filepath.Clean(p))
 	}
 	return out
+}
+
+func TestLoadFrames(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XCURSOR_PATH", dir)
+	frame := func(delay int) xcursortest.Image {
+		return xcursortest.Image{Nominal: 24, Width: 1, Height: 1, Delay: delay}
+	}
+	xcursortest.Theme(t, dir, "mine", "", map[string][]byte{
+		"wait": xcursortest.File(frame(50), frame(0)),
+		"text": xcursortest.File(frame(0), frame(0)),
+	})
+	for c, want := range map[platform.Cursor][]time.Duration{
+		platform.CursorWait: {50 * time.Millisecond, minDelay},
+		platform.CursorText: {0},
+	} {
+		frames, err := Load("mine", Names(c), 24)
+		var got []time.Duration
+		for _, f := range frames {
+			got = append(got, f.Delay)
+		}
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%v: delays %v, %v, want %v", c, got, err, want)
+		}
+	}
+}
+
+func TestUser(t *testing.T) {
+	for _, tc := range []struct {
+		envTheme, envSize, theme string
+		size                     int
+		wantTheme                string
+		wantSize                 int
+	}{
+		{"", "", "", 0, DefaultTheme, DefaultSize},
+		{"", "", "Yaru", 32, "Yaru", 32},
+		{"Mine", "48", "Yaru", 32, "Mine", 48},
+		{"", "-1", "", -3, DefaultTheme, DefaultSize},
+		{"", "big", "", 5000, DefaultTheme, maxSize},
+	} {
+		t.Setenv("XCURSOR_THEME", tc.envTheme)
+		t.Setenv("XCURSOR_SIZE", tc.envSize)
+		if theme, size := User(tc.theme, tc.size); theme != tc.wantTheme || size != tc.wantSize {
+			t.Errorf("%+v: %q, %d", tc, theme, size)
+		}
+	}
 }

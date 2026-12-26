@@ -12,9 +12,10 @@ import (
 // xrdb and by GTK/Qt settings daemons) holds lines "spec: value". A spec is
 // a sequence of components joined by bindings: "." (tight, the next level)
 // or "*" (loose, any number of levels); "?" matches any single component.
-// Tela only needs one resource, Xft.dpi (name "Xft.dpi", class "Xft.Dpi"),
-// which is what Gio queries through XrmGetResource and winit through its
-// resource-database crate.
+// Tela needs Xft.dpi (class "Xft.Dpi"), which Gio queries through
+// XrmGetResource and winit through its resource-database crate, and
+// Xcursor.theme and Xcursor.size, which libXcursor asks for with XGetDefault
+// and so with its class, "Program.Name".
 
 // defaultDPI is the DPI of scale 1 on X11, as in every toolkit.
 const defaultDPI = 96
@@ -23,8 +24,8 @@ const defaultDPI = 96
 // or 1 if Xft.dpi is absent or not a usable number (it must give a scale in
 // [0.25, 16]).
 func scaleFromResources(db string) float64 {
-	dpi, ok := lookupXftDPI(db)
-	if !ok {
+	dpi, err := strconv.ParseFloat(lookupResource(db, [2]string{"Xft", "dpi"}, [2]string{"Xft", "Dpi"}), 64)
+	if err != nil {
 		return 1
 	}
 	s := dpi / defaultDPI
@@ -34,10 +35,17 @@ func scaleFromResources(db string) float64 {
 	return s
 }
 
-// lookupXftDPI returns the value of the best Xft.dpi entry in db.
-func lookupXftDPI(db string) (float64, bool) {
-	name := [2]string{"Xft", "dpi"}
-	class := [2]string{"Xft", "Dpi"}
+// cursorFromResources returns Xcursor.theme and Xcursor.size, "" and 0 if they
+// are absent.
+func cursorFromResources(db string) cursorChoice {
+	class := [2]string{"Program", "Name"}
+	size, _ := strconv.Atoi(lookupResource(db, [2]string{"Xcursor", "size"}, class))
+	return cursorChoice{lookupResource(db, [2]string{"Xcursor", "theme"}, class), size}
+}
+
+// lookupResource returns the value of the best entry in db for a resource, ""
+// without one.
+func lookupResource(db string, name, class [2]string) string {
 	var best [2]int
 	var value string
 	found := false
@@ -58,14 +66,7 @@ func lookupXftDPI(db string) (float64, bool) {
 		}
 		best, value, found = score, strings.TrimSpace(line[colon+1:]), true
 	}
-	if !found {
-		return 0, false
-	}
-	dpi, err := strconv.ParseFloat(value, 64)
-	if err != nil {
-		return 0, false
-	}
-	return dpi, true
+	return value
 }
 
 // Per-level match quality, compared level by level from the first one

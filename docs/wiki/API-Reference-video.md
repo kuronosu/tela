@@ -528,7 +528,7 @@ Stream is a video that is read once, forward, as it comes: a film of the network
 
 open is called when it is first to be played, not before, on a goroutine of the player's, and again when it is played again after its end; the context is done, and the reader closed, when the player does not want it any more. key identifies the stream, as the key of an element does: the URL is a good one. See audio.Stream.
 
-Only a file that plays from its start without going back plays from a stream: WebM and Matroska as a live encoder writes them, IVF, and an MP4 whose index comes first (ffmpeg's -movflags +faststart, or a fragmented one). Another MP4 fails with an error that wraps [`ErrNotSeekable`](#variables). A player cannot seek in a stream, nor loop it.
+A stream plays WebM and Matroska as a live encoder writes them, IVF, and an MP4 whose index comes first (ffmpeg's -movflags +faststart, or a fragmented one). An MP4 with its index at its end is kept in memory and starts once it is whole; with more than 64 MB before the index it fails with an error that wraps [`ErrNotSeekable`](#variables). A player cannot seek in a stream, nor loop it.
 
 #### func (Source) IsZero
 

@@ -30,7 +30,7 @@ var newPages = []struct {
 	{"Progress", 950, true, true},
 	{"Separator", 1250, true, false},
 	{"Skeleton", 1250, true, true},
-	{"Table", 2650, true, false},
+	{"Table", 3050, true, false},
 	{"Toast", 600, false, false},
 	{"ToggleGroup", 950, true, false},
 	{"Tooltip", 800, false, false},
@@ -86,7 +86,7 @@ var arabicPages = []struct {
 }{
 	{"AlertDialog", 650}, {"Calendar", 2500}, {"Card", 1150}, {"Checkbox", 850},
 	{"ColorInput", 650}, {"ColorPicker", 1050}, {"DatePicker", 750}, {"DateRangePicker", 650},
-	{"Dialog", 600}, {"FieldSet", 900}, {"Introduction", 1900}, {"Label", 600},
+	{"Dialog", 600}, {"FieldSet", 900}, {"FileInput", 700}, {"Introduction", 1900}, {"Label", 600},
 	{"NumberInput", 800}, {"Popover", 600}, {"RadioGroup", 800}, {"RangeCalendar", 1250}, {"Select", 650},
 	{"Slider", 700}, {"Switch", 750}, {"Tabs", 950}, {"Textarea", 750},
 	{"TitleBar", 2700}, {"Toggle", 550},

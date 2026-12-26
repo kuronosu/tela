@@ -25,6 +25,7 @@ const (
 	maxEntries = 0x10000 // libXcursor's
 	maxSide    = 1024
 	maxPixels  = 1 << 22 // of all the frames of one size: 60 of 256x256 fit
+	maxFrames  = 1 << 10 // of one size: X11 makes a cursor of each, with a round trip
 )
 
 // Image is a cursor, or a frame of an animated one.
@@ -95,7 +96,7 @@ func Decode(r io.ReaderAt, size int) ([]Image, error) {
 		if w == 0 || h == 0 || w > maxSide || h > maxSide || hotX > w || hotY > h {
 			return nil, fmt.Errorf("xcursor: an image of %dx%d with its hotspot at %d,%d", w, h, hotX, hotY)
 		}
-		if pixels += int(w * h); pixels > maxPixels {
+		if pixels += int(w * h); pixels > maxPixels || len(frames) == maxFrames {
 			return nil, errors.New("xcursor: the animation is too large")
 		}
 		img := Image{

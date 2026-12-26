@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/build"
 	"go/format"
+	"io"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -83,14 +86,26 @@ func testFileName(fn string) string {
 		}
 		b.WriteRune(unicode.ToLower(r))
 	}
-	return b.String() + "_test.go"
+	name := b.String() + "_test.go"
+	if !nameMatches(build.Context{}, name) { // "two_windows_test.go" is for Windows alone
+		name = b.String() + "_ui_test.go"
+	}
+	return name
+}
+
+// nameMatches reports whether the Go file name is built in ctx, by the system
+// and the architecture that it may end in.
+func nameMatches(ctx build.Context, name string) bool {
+	ctx.OpenFile = func(string) (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("package p")), nil }
+	ok, err := ctx.MatchFile("", name)
+	return ok || err != nil
 }
 
 // generateTestSource writes the test for the segments in.
 func generateTestSource(in testgenInput) ([]byte, error) {
 	var body []string
 	checks, steps := 0, 0
-	usesTime, usesTela := false, false
+	usesTime, usesTela, usesDir := false, false, false
 	first := true
 	for _, seg := range in.Segments {
 		if len(seg.steps) == 0 {
@@ -101,12 +116,17 @@ func generateTestSource(in testgenInput) ([]byte, error) {
 			return nil, err
 		}
 		usesTela = usesTela || tela
+		// The direction the session mounted a screen in is an h.Dir around it,
+		// as the prefer tool put it (telaMCPDirection in mcp_runner.go).
+		usesDir = usesDir || seg.mount.Prefer.Direction != ""
 		body = append(body, mount...)
 		first = false
 		for _, st := range seg.steps {
 			lines, t, tl := stepLines(st, seg)
-			usesTime, usesTela = usesTime || t, usesTela || tl
-			steps++
+			if st.failed == "" {
+				usesTime, usesTela = usesTime || t, usesTela || tl
+				steps++
+			}
 			ex := expectations(st.before, st.after)
 			for _, l := range ex {
 				if !strings.HasPrefix(l, "//") {
@@ -121,6 +141,9 @@ func generateTestSource(in testgenInput) ([]byte, error) {
 					}
 				}
 			}
+			if st.failed != "" {
+				lines = failedLines(st.failed, lines)
+			}
 			body = append(body, st.pre...)
 			body = append(body, lines...)
 			body = append(body, st.post...)
@@ -133,11 +156,14 @@ func generateTestSource(in testgenInput) ([]byte, error) {
 	b.WriteString(testgenMarker + ": each action is an action the agent took,\n")
 	b.WriteString("// and each check is what the screen showed after it. Edit it freely; the test tool\n")
 	b.WriteString("// replaces the file only while it still begins with this comment.\n\n")
-	// The direction the session mounted a screen in is an h.Dir around it,
-	// as the prefer tool put it (telaMCPDirection in mcp_runner.go).
-	all := strings.Join(body, "\n")
-	usesDir := strings.Contains(all, "direction(")
-	usesI18n := strings.Contains(all, "i18n.SetLocale(")
+	// By the start of the lines: what the app shows is inside them.
+	starts := func(prefix string) bool {
+		return slices.ContainsFunc(body, func(l string) bool { return strings.HasPrefix(l, prefix) })
+	}
+	usesI18n := starts("i18n.")
+	if !starts("app.") { // only a locale was set
+		body = append(body, "_ = app")
+	}
 	if usesDir {
 		body = append(strings.Split(directionHelper, "\n"), body...)
 		usesTela = true
@@ -168,6 +194,25 @@ func generateTestSource(in testgenInput) ([]byte, error) {
 		return nil, fmt.Errorf("the generated test does not parse (a bug of tela mcp): %v\n%s", err, b.String())
 	}
 	return out, nil
+}
+
+// failedLines is what a test has in place of an action that failed
+// part-way: why, and the action as a comment.
+func failedLines(why string, lines []string) []string {
+	// In one line, without what a Go file cannot have in a comment (a NUL, a
+	// byte order mark).
+	why = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return ' '
+		}
+		return r
+	}, why)), " ")
+	out := []string{"// Not replayed, as it failed part-way (" + why + ").",
+		"// A step below may need what it changed."}
+	for _, l := range lines {
+		out = append(out, "// "+l)
+	}
+	return out
 }
 
 // mountLines are the lines that mount the screen of seg: app := or app =
@@ -291,7 +336,9 @@ func stepLines(st mcpStep, seg *mcpSegment) (lines []string, usesTime, usesTela 
 			}
 		}
 	case "hover":
-		if r.At != nil {
+		if r.DX != 0 || r.DY != 0 {
+			lines = append(lines, fmt.Sprintf("app.MouseMoveBy(%s, %s)", fnum(r.DX), fnum(r.DY)))
+		} else if r.At != nil {
 			lines = append(lines, fmt.Sprintf("app.MouseMove(%s, %s)", fnum(r.At.X), fnum(r.At.Y)))
 		} else if r.Loc != nil {
 			lines = append(lines, fmt.Sprintf("app.Hover(%s)", loc(r.Loc)))
@@ -329,7 +376,11 @@ func stepLines(st mcpStep, seg *mcpSegment) (lines []string, usesTime, usesTela 
 	case "wait":
 		if r.Ms > 0 {
 			usesTime = true
-			lines = append(lines, fmt.Sprintf("app.Advance(%s * time.Millisecond)", fnum(r.Ms)))
+			if r.Ms == math.Trunc(r.Ms) {
+				lines = append(lines, fmt.Sprintf("app.Advance(%s * time.Millisecond)", fnum(r.Ms)))
+			} else { // a Duration constant has no fraction
+				lines = append(lines, fmt.Sprintf("app.Advance(%d * time.Microsecond)", int64(math.Round(r.Ms*1000))))
+			}
 		}
 		if r.Text != "" {
 			lines = append(lines, fmt.Sprintf("app.ExpectText(%s)", strconv.Quote(r.Text)))
@@ -362,9 +413,6 @@ type sessionTest struct {
 	rec      *mcpRecorder
 	contract contract
 	hasApp   bool
-	// partial writes the steps up to an action that broke the recording,
-	// for a session that cannot mount its screen afresh.
-	partial bool
 	// touch makes a change to the test file (the headless server keeps the
 	// change from rebuilding its instance); nil runs it as is.
 	touch func(change func() error) error
@@ -457,6 +505,9 @@ func writeSessionTest(ctx context.Context, o *mcpOut, st sessionTest, fn, path s
 	case filepath.Dir(path) != pkgDir:
 		o.fail(fmt.Sprintf("path %s: the test must be in the package's directory, %s (a relative path is relative to it)", path, pkgDir))
 		return o.result()
+	case !nameMatches(build.Default, filepath.Base(path)):
+		o.fail(fmt.Sprintf("path %s: go test does not run it here, as a name that ends in a system or an architecture is for that one alone; give another", path))
+		return o.result()
 	}
 	// A file of the tool's is replaced, and kept to put back when the new
 	// test does not vet. Lstat, so that a symlink (to a file outside the
@@ -483,19 +534,15 @@ func writeSessionTest(ctx context.Context, o *mcpOut, st sessionTest, fn, path s
 		return o.result()
 	}
 	if st.rec.interrupted() {
-		switch {
-		case !st.partial:
-			o.fail("nothing to write: an action was cancelled while it ran, or acted where a test of the screen cannot follow, so the recording after it would not match. Call open to mount the screen afresh (state reset) and act again, then call test")
-			return o.result()
-		case st.rec.count() == 0:
-			o.fail("nothing to write: the first action was cancelled or failed part-way, or acted on a window a test cannot name (two with its title), so there is no recording to replay. Save a source file (tela dev builds the app again and the recording starts over) and act again, then call test")
-			return o.result()
-		}
-		o.notes = append(o.notes, "The test stops before an action that was cancelled or failed part-way, or acted on a window a test cannot name (two with its title): what was done from there on is not in it. Save a source file to record again.")
+		o.fail("nothing to write: an action was cancelled while it ran, so the recording after it would not match. Call open to mount the screen afresh (state reset) and act again, then call test")
+		return o.result()
 	}
 	if st.rec.count() == 0 {
 		o.fail("nothing to write: no acting call (click, fill, press, hover, scroll, drag, wait, resize, prefer) has been made since the screen was mounted or the source was last rebuilt. Act on the screen, then call test")
 		return o.result()
+	}
+	if n := st.rec.failures(); n > 0 {
+		o.notes = append(o.notes, fmt.Sprintf("Not replayed: %s that failed part-way; the test has a comment where each was, and a step after it may fail for what it left undone.", plural(n, "action")))
 	}
 	in := testgenInput{Pkg: st.pkgName, Func: fn, Segments: st.rec.segs, Contract: st.contract, HasApp: st.hasApp}
 	write := func() ([]byte, error) {

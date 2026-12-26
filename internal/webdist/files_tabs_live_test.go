@@ -111,6 +111,17 @@ func TestLiveFilesHidden(t *testing.T) {
 	time.Sleep(time.Second)
 	next := openTab(t, p.NewTab(), url)
 	next.expect(`["doc", "small", "moved", "large"].map(s => size("/home/web/" + s)).join()`, "3000001,90003,10485760,ENOENT")
+
+	// A large file that is rewritten goes once the former write is kept, and not
+	// at its turn, 3 s here, which a page killed meanwhile does not reach.
+	tab = openTab(t, p.NewTab(), url)
+	tab.Eval(hide, nil)
+	tab.Eval(`write("/home/web/twice", new Uint8Array(3e7)); 0`, nil)
+	tab.Eval(`write("/home/web/twice", new Uint8Array(30000001)); 0`, nil)
+	time.Sleep(2 * time.Second)
+	tab.Crash()
+	time.Sleep(time.Second)
+	openTab(t, p.NewTab(), url).expect(`size("/home/web/twice")`, "30000001")
 }
 
 // TestLiveFilesClosed writes after the browser closed the database: with the
@@ -263,8 +274,7 @@ func TestLiveFilesTabs(t *testing.T) {
 	both(`read("/home/web/busy/new")`, "b")
 
 	// The second of two writes of a large file waits, 2 s here: what the other
-	// tab writes meanwhile is later than it. (Not so when the database takes
-	// longer than that for the first: the second goes before the news comes.)
+	// tab writes meanwhile is later than it.
 	b.Eval(`var began = Date.now(); write("/home/web/race", new Uint8Array(2e7)); 0`, nil)
 	b.Eval(`write("/home/web/race", new Uint8Array(2e7).fill(65)); 0`, nil)
 	a.Eval(`write("/home/web/race", "late"); 0`, nil)
@@ -274,6 +284,18 @@ func TestLiveFilesTabs(t *testing.T) {
 	t.Logf("the other tab had the later write after %.0f ms", took)
 	time.Sleep(2500 * time.Millisecond)
 	both(`read("/home/web/race")`, "late")
+
+	// The same when the news does not reach it in time, as with a slow
+	// database: what waited is written after the later change, and the tab that
+	// has that one writes it again.
+	b.Eval(`write("/home/web/race", new Uint8Array(2e7)); 0`, nil)
+	b.Eval(`write("/home/web/race", new Uint8Array(2e7).fill(65)); 0`, nil)
+	a.Eval(`var post = BroadcastChannel.prototype.postMessage; BroadcastChannel.prototype.postMessage = () => {}
+		write("/home/web/race", "last"); 0`, nil)
+	time.Sleep(300 * time.Millisecond)
+	a.Eval(`BroadcastChannel.prototype.postMessage = post; 0`, nil)
+	time.Sleep(2500 * time.Millisecond)
+	both(`read("/home/web/race")`, "last")
 
 	// Both write all the time: at the end all agree.
 	const storm = `(async () => { for (let i = 0; i < 300; i++) {

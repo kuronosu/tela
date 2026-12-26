@@ -57,6 +57,8 @@ func roundedStyle() *kit.Style {
 	// Fields: pills with a little more room.
 	swap(&s.Input.Root, "rounded-md", "rounded-full")
 	swap(&s.Input.Root, "px-3", "px-4")
+	swap(&s.FileInput.Root, "rounded-md", "rounded-full")
+	swap(&s.FileInput.Root, "px-3", "px-4")
 	swap(&s.NumberInput.Root, "rounded-md", "rounded-full")
 	swapIn(s.NumberInput.Inputs, "", "px-3", "ps-4 pe-2")
 	swapIn(s.NumberInput.Inputs, kit.NumberEnd, "ps-3", "ps-4")

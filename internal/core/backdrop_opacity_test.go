@@ -5,6 +5,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/kuronosu/tela/internal/gfx/raster"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/style"
 )
@@ -140,4 +141,46 @@ func TestBackdropOpacityDamage(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestFadingGlassKeepsBlur: a glass panel that fades draws the blur that its
+// first frame computed, whatever fades with it, and filters again when what
+// lies under it changes.
+func TestFadingGlassKeepsBlur(t *testing.T) {
+	var fade, move *Value[float32]
+	root := Component(func() Node {
+		fade, move = UseValue(float32(0)), UseValue(float32(0))
+		return div(Class("relative h-[160px] w-[300px] bg-linear-to-r from-indigo-500 to-amber-300"),
+			div(Class("absolute top-[60px] size-10 rounded-full bg-rose-500"), Style(style.TranslateFn(func() (float32, float32) { return move.Get(), 0 }))),
+			div(Class("absolute left-[20px] top-[20px] h-[120px] w-[200px] rounded-xl bg-white/20 p-4 backdrop-blur-xl"),
+				Style(style.OpacityFn(func() float32 { return fade.Get() })), Text("Glass")))
+	})
+	tr := newTestTree(t, 300, 160, root, nil)
+	tr.SetScale(1.5)
+	tr.Frame()
+	fb := image.NewRGBA(image.Rect(0, 0, 450, 240))
+	var r raster.Renderer
+	tr.RasterizeFrame(fb, &r, true)
+	step := func(what string, filters bool) {
+		t.Helper()
+		tr.Frame()
+		_, before := tr.lay.bdc.Stats()
+		d := tr.RasterizeFrame(fb, &r, false)
+		_, after := tr.lay.bdc.Stats()
+		checkFull(t, tr, fb, 1.5, what, d)
+		if (after > before) != filters {
+			t.Errorf("%s: %d backdrop pixels filtered, want some: %v", what, after-before, filters)
+		}
+	}
+	for i := 1; i <= 8; i++ {
+		fade.Set(float32(i) / 8)
+		step(fmt.Sprintf("fade in %d", i), i == 1)
+	}
+	for i := 7; i > 0; i-- {
+		fade.Set(float32(i) / 8)
+		step(fmt.Sprintf("fade out %d", i), false)
+	}
+	fade.Set(0.5)
+	move.Set(30)
+	step("the ball moves under it", true)
 }

@@ -10,13 +10,13 @@ import (
 // Filter drops what a demuxer reads after a seek and before where the seek
 // landed, for the containers whose seeks land on a cluster or a fragment
 // rather than on a packet: the packets of the video track before its key
-// frame at T, and those of the other tracks that end before T. A packet of
+// frame, and those of the other tracks that end before T. A packet of
 // unknown duration that starts before T is held back until the next one of
 // its track says whether it reaches T. A seek to the start drops none of the
 // others: what comes before it (AAC's first packet) is for their decoders.
 type Filter struct {
 	on        bool
-	t         time.Duration
+	t, key    time.Duration
 	video     int
 	waitVideo bool
 	done      map[int]bool
@@ -24,9 +24,9 @@ type Filter struct {
 }
 
 // Reset starts filtering for a seek that reached t; video is the track ID
-// of the video, or -1 when there is none.
-func (f *Filter) Reset(t time.Duration, video int) {
-	*f = Filter{on: true, t: t, video: video, waitVideo: video >= 0,
+// of the video, or -1 when there is none, and key the Place of its key frame.
+func (f *Filter) Reset(t, key time.Duration, video int) {
+	*f = Filter{on: true, t: t, key: key, video: video, waitVideo: video >= 0,
 		done: map[int]bool{}, held: map[int]media.Packet{}}
 }
 
@@ -40,7 +40,7 @@ func (f *Filter) Push(q []media.Packet, p media.Packet) []media.Packet {
 	}
 	if p.Track == f.video {
 		if f.waitVideo {
-			if !p.Key || p.PTS < f.t {
+			if !p.Key || p.Place < f.key {
 				return q
 			}
 			f.waitVideo = false

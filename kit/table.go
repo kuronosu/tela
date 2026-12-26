@@ -80,7 +80,8 @@ type SortState struct {
 type TableStyle struct {
 	// Root is the scrolling container (shadcn's table-container). Give the
 	// table a height with Class (max-h-96) to scroll it vertically with its
-	// header kept in place.
+	// header kept in place. It is isolated so that its scrollbars are over the
+	// sticky cells, which have a z-index.
 	Root string
 	// Table is the grid; the column tracks are added by the component.
 	// It is as wide as its columns and at least as wide as the container,
@@ -113,9 +114,9 @@ type TableStyle struct {
 	HeadSticky, HeadStickyColumn string
 	// StickyColumn is added to the body cells of a sticky column, with an
 	// opaque background so that the cells that scroll under it do not show;
-	// StickyColumnHover keeps it opaque on a hovered row (a translucent
-	// bg-muted/50 would show them), StickyColumnSelected on a selected
-	// one and StickyColumnFooter in the footer.
+	// StickyColumnHover keeps it opaque on a hovered row, the footer's too (a
+	// translucent bg-muted/50 would show them), StickyColumnSelected on a
+	// selected one and StickyColumnFooter in the footer.
 	StickyColumn, StickyColumnHover, StickyColumnSelected, StickyColumnFooter string
 	// Caption is the caption (shadcn's caption-bottom: below the rows).
 	Caption string
@@ -137,7 +138,7 @@ type TableStyle struct {
 
 func init() {
 	defaultStyle.Table = TableStyle{
-		Root:   "relative w-full overflow-auto",
+		Root:   "relative isolate w-full overflow-auto",
 		Table:  "grid w-max min-w-full text-sm",
 		Header: "table-header-group",
 		Body:   "contents",
@@ -194,9 +195,10 @@ type Column[T any] struct {
 	// and the last are the start and the end of the line (see ColumnAlign).
 	Align ColumnAlign
 	// Sticky keeps the column in place when the table scrolls
-	// horizontally. Sticky columns come first, and every sticky column
-	// but the last has a Width in px ("160px"), since the next one sticks
-	// right after it.
+	// horizontally. The sticky columns are the first ones, which stay at the
+	// start edge, the last ones, which stay at the end edge, or both. One with
+	// another between it and the middle of the table has a Width in px
+	// ("160px"), since the next one sticks right after it.
 	Sticky bool
 	// Footer is the column's cell of the footer row; the row is drawn when
 	// any column has one. FooterSpan, 2 or more, makes it span that many
@@ -271,8 +273,8 @@ func (c Column[T]) sortable() bool { return c.Sort != nil || c.Sortable }
 // the space the container leaves; "1fr" columns divide it by weight, and
 // "200px" ones keep their size. The header sticks to the top of the
 // container, so a table in a container with a height (Class: "max-h-80")
-// scrolls its rows under the header; columns with Sticky stay at the left
-// when the table scrolls sideways.
+// scrolls its rows under the header; the first columns with Sticky stay at
+// the left when the table scrolls sideways, and the last ones at the right.
 //
 // Rows are keyed by RowKey, so the state of the components in a row's cells
 // follows the row when the order changes. Without RowKey a row's key is its
@@ -293,19 +295,25 @@ func (c Column[T]) sortable() bool { return c.Sort != nil || c.Sortable }
 // height of its own (Class: "h-96", "max-h-96" or "flex-1" in a column).
 // Because a row is no longer a part of one grid, the columns must not depend
 // on their content: give them px, fr or minmax() Widths (an "auto" column
-// takes the same share as "1fr"), and there are no Sticky columns. The
-// header stays above the rows, the table scrolls sideways when the columns
-// are wider than it, a classic scrollbar (tela.App.ClassicScrollbars, the
-// class scrollbar-classic) takes width from the rows but not from the
+// takes the same share as "1fr"). The header stays above the rows, the
+// footer and the caption below them, and the table scrolls sideways when the
+// columns are wider than it. A classic scrollbar (tela.App.ClassicScrollbars,
+// the class scrollbar-classic) takes width from the rows but not from the
 // header and the footer, which are outside the list that scrolls: they end
 // where the rows end (the rows tell the table their width, and the header
 // and footer take the difference as padding at their end, in either text
 // direction, in the frame after the scrollbar appears or goes), so the
-// columns line up with overlay and classic bars. The table has
-// aria-rowcount and its rows aria-rowindex, since most of them are not in
-// the tree. Sorting, Selected,
-// RowProps, RowKey (state follows the row), the footer and Empty work as in
-// a plain table.
+// columns line up with overlay and classic bars.
+//
+// With Sticky columns a virtual table scrolls both ways in one container, as
+// a plain one does: the footer and the caption come after the last row
+// instead of staying in view (FooterClass: "sticky bottom-0 bg-background"
+// on every column keeps the footer), and Props (h.Ref, h.OnScroll) are those
+// of the element that scrolls.
+//
+// The table has aria-rowcount and its rows aria-rowindex, since most of them
+// are not in the tree. Sorting, Selected, RowProps, RowKey (state follows
+// the row), the footer and Empty work as in a plain table.
 //
 //	kit.Table[Order]{Rows: orders, RowHeight: 37, Class: "h-96", ...}
 type Table[T any] struct {
@@ -394,12 +402,18 @@ func (t Table[T]) Build() tela.Node {
 	if len(cols) == 0 {
 		return h.Div(cls(s.Root, t.Class), t.Props)
 	}
-	offsets := t.checkColumns()
+	insets := t.checkColumns()
 
 	// The tracks. In a virtual table every row is a grid of its own, so a
 	// track must not depend on the content of its row: auto and fr tracks
 	// get a minimum of 0.
 	virtual := t.RowHeight > 0
+	// A sticky cell sticks to the nearest scroll container. With sticky
+	// columns a virtual table is therefore laid out as a plain one: one scroll
+	// container, and in its grid a list of rows without a scroll of its own.
+	// Without them (boxed) the rows scroll in a list between the header and
+	// the footer, which stay in view, and the table only scrolls sideways.
+	boxed := virtual && !slices.ContainsFunc(insets, func(in string) bool { return in != "" })
 	tracks := make([]string, len(cols))
 	for i, c := range cols {
 		w := strings.TrimSpace(c.Width)
@@ -445,7 +459,7 @@ func (t Table[T]) Build() tela.Node {
 	// The header.
 	headCells := make([]tela.Child, len(cols))
 	for i, c := range cols {
-		headCells[i] = t.headCell(s, c, i, i == sortedBy, cur, offsets[i], func(next SortState) {
+		headCells[i] = t.headCell(s, c, i == sortedBy, cur, insets[i], func(next SortState) {
 			if t.Sort == nil {
 				setState.Set(next)
 			}
@@ -456,15 +470,13 @@ func (t Table[T]) Build() tela.Node {
 	}
 	// In a virtual table a row is a grid of its own, with the same tracks as
 	// the header and the others.
-	rowGrid := ""
-	if virtual {
-		rowGrid = "grid w-full " + gridCols
-	}
-	// The header and the footer are outside the list that scrolls the rows,
-	// and a classic scrollbar takes width inside it, so their rows end where
-	// the rows' do. The list is built only when there are rows.
-	edgeGrid := rowGrid
-	if virtual && len(t.Rows) > 0 && rowWidth > 0 {
+	rowGrid := "grid w-full " + gridCols
+	// The header and the footer of a boxed table are outside the list that
+	// scrolls the rows, and a classic scrollbar takes width inside it, so
+	// their rows end where the rows' do. The list is built only when there are
+	// rows.
+	edgeGrid := when(boxed, rowGrid)
+	if boxed && len(t.Rows) > 0 && rowWidth > 0 {
 		edgeGrid += gutterClass(headWidth - rowWidth)
 	}
 	header := h.Div(cls(s.Header), h.Role("rowgroup"),
@@ -477,16 +489,23 @@ func (t Table[T]) Build() tela.Node {
 	case nrows == 0 && t.Empty != nil:
 		nrows = 1
 		body = h.Div(cls(s.Body), h.Role("rowgroup"),
-			h.Div(cls(s.Row, rowGrid), h.Role("row"), when2(virtual, func() tela.Child { return h.AriaRowIndex(2) }),
+			h.Div(cls(s.Row, when(boxed, rowGrid)), h.Role("row"), when2(virtual, func() tela.Child { return h.AriaRowIndex(2) }),
 				h.Div(cls(joinClass(s.Cell, t.CellClass, s.Empty)), h.Role("cell"), core.AriaColSpan(len(t.Columns)), t.Empty)))
 	case virtual && nrows > 0:
-		props := []tela.Prop{h.Role("rowgroup"), h.ItemHeight(t.RowHeight), h.Class("min-h-0 flex-1")}
+		// In the grid the list is as wide as the columns, which are not as wide
+		// as the rows that happen to be built (w-0).
+		props := []tela.Prop{h.Role("rowgroup"), h.ItemHeight(t.RowHeight),
+			h.Class(when(boxed, "min-h-0 flex-1"), when(!boxed, "col-span-full w-0 min-w-full overflow-visible"))}
 		if t.RowKey != nil {
 			props = append(props, h.ItemKey(func(n int) any { return t.RowKey(rowAt(n)) }))
 		}
 		body = h.VirtualList(nrows, nil, func(n int) tela.Node {
 			row := rowAt(n)
-			return tableRow{Kids: t.rowKids([]tela.Child{cls(s.Row, rowGrid), h.Role("row"), h.AriaRowIndex(n + 2)}, s, offsets, row, n == nrows-1), Width: setRowWidth}
+			kids := t.rowKids([]tela.Child{cls(s.Row, rowGrid), h.Role("row"), h.AriaRowIndex(n + 2)}, s, insets, row, n == nrows-1)
+			if !boxed {
+				return h.Div(kids...)
+			}
+			return tableRow{Kids: kids, Width: setRowWidth}
 		}, props...)
 	default:
 		rows := make([]tela.Child, nrows)
@@ -496,32 +515,38 @@ func (t Table[T]) Build() tela.Node {
 			if t.RowKey != nil {
 				key = t.RowKey(row)
 			}
-			rows[n] = h.Div(t.rowKids([]tela.Child{h.Key(key), cls(s.Row), h.Role("row")}, s, offsets, row, n == nrows-1)...)
+			rows[n] = h.Div(t.rowKids([]tela.Child{h.Key(key), cls(s.Row), h.Role("row")}, s, insets, row, n == nrows-1)...)
 		}
 		body = h.Div(cls(s.Body), h.Role("rowgroup"), h.Fragment(rows...))
 	}
 
-	footer := t.footer(s, offsets, edgeGrid, nrows+2)
+	footer := t.footer(s, insets, edgeGrid, nrows+2)
 	parts := []tela.Child{cls(s.Table, gridCols, t.TableClass), h.Role("table")}
+	if boxed {
+		// The header and the rows are in a column, not in a grid.
+		parts[0] = cls(s.Table, "flex min-h-0 flex-1 flex-col", t.TableClass)
+	}
 	if virtual {
-		// The header and the rows are in a column, not in a grid; the
-		// header row and the footer row count.
+		// The header row and the footer row count.
 		count := 1 + nrows
 		if footer != nil {
 			count++
 		}
-		parts = []tela.Child{cls(s.Table, "flex min-h-0 flex-1 flex-col", t.TableClass), h.Role("table"), h.AriaRowCount(count)}
+		parts = append(parts, h.AriaRowCount(count))
 	}
 	switch {
 	case t.Caption != "":
 		// The caption comes first in the tree, as an HTML table's does,
 		// and sits in the grid's last row (caption-side: bottom).
 		last := 2 + nrows
+		if virtual && len(t.Rows) > 0 {
+			last = 3 // the list is one row of the grid
+		}
 		if footer != nil {
 			last++
 		}
 		parts = append(parts, h.AriaLabelledBy(captionRef),
-			h.Div(cls(s.Caption, when(!virtual, "row-start-"+strconv.Itoa(last)), when(virtual, "order-last"), t.CaptionClass), h.Role("caption"), h.Ref(captionRef), h.Text(t.Caption)))
+			h.Div(cls(s.Caption, when(!boxed, "row-start-"+strconv.Itoa(last)), when(boxed, "order-last"), t.CaptionClass), h.Role("caption"), h.Ref(captionRef), h.Text(t.Caption)))
 	case t.AriaLabel != "":
 		parts = append(parts, h.AriaLabel(t.AriaLabel))
 	}
@@ -530,14 +555,14 @@ func (t Table[T]) Build() tela.Node {
 		parts = append(parts, footer)
 	}
 	root := cls(s.Root, t.Class)
-	if virtual {
+	if boxed {
 		// Only the rows scroll vertically; the table scrolls sideways.
 		root = cls(s.Root, "flex flex-col overflow-x-auto overflow-y-hidden", t.Class)
 	}
 	return h.Div(root, t.Props, h.Div(parts...))
 }
 
-// A tableRow is a row of a virtual table. It reports its width, the width of
+// A tableRow is a row of a virtual table that scrolls its rows in a list. It reports its width, the width of
 // the content box of the list that scrolls the rows, to the table, which
 // gives the header and the footer the same.
 type tableRow struct {
@@ -583,14 +608,14 @@ func virtualTrack(w string) string {
 	return w
 }
 
-// rowCells returns the cells of a body row. The cells of a virtual table clip their content and have no sticky
-// column.
-func (t Table[T]) rowCells(s *TableStyle, offsets []float32, row T, last bool) []tela.Child {
+// rowCells returns the cells of a body row. The cells of a virtual table
+// clip their content.
+func (t Table[T]) rowCells(s *TableStyle, insets []string, row T, last bool) []tela.Child {
 	virtual := t.RowHeight > 0
 	cells := make([]tela.Child, len(t.Columns))
 	for j, c := range t.Columns {
 		classes := joinClass(s.Cell, s.Aligns[c.Align], t.CellClass, when(virtual, "min-w-0 overflow-hidden"),
-			when(c.Sticky && !virtual, t.stickyClass(s, offsets[j], false)), c.Class, when(last, s.CellWithLastRow))
+			stickyClass(s, insets[j], false), c.Class, when(last, s.CellWithLastRow))
 		var props tela.Child
 		if c.CellProps != nil {
 			props = c.CellProps(row)
@@ -603,31 +628,33 @@ func (t Table[T]) rowCells(s *TableStyle, offsets []float32, row T, last bool) [
 // rowKids returns the props and children of a body row: base, then what
 // Selected and RowProps give, then the cells. last tells that it is the
 // last row.
-func (t Table[T]) rowKids(base []tela.Child, s *TableStyle, offsets []float32, row T, last bool) []tela.Child {
+func (t Table[T]) rowKids(base []tela.Child, s *TableStyle, insets []string, row T, last bool) []tela.Child {
 	if t.Selected != nil {
 		base = append(base, h.AriaSelected(t.Selected(row)))
 	}
 	if t.RowProps != nil {
 		base = append(base, t.RowProps(row))
 	}
-	return append(base, h.Fragment(t.rowCells(s, offsets, row, last)...))
+	return append(base, h.Fragment(t.rowCells(s, insets, row, last)...))
 }
 
-// stickyClass is the classes of a cell of a sticky column that starts left
-// px from the container's start edge (its left, or its right under a
-// right-to-left direction); footer picks the footer's background.
-func (t Table[T]) stickyClass(s *TableStyle, left float32, footer bool) string {
-	l := stickyLeft(left)
-	if footer {
-		return joinClass(s.StickyColumn, l, s.StickyColumnFooter)
+// stickyClass is the classes of a cell of a column with the inset class
+// inset, "" when the column is not sticky; footer picks the footer's
+// background.
+func stickyClass(s *TableStyle, inset string, footer bool) string {
+	switch {
+	case inset == "":
+		return ""
+	case footer:
+		return joinClass(s.StickyColumn, inset, s.StickyColumnFooter, s.StickyColumnHover)
 	}
-	return joinClass(s.StickyColumn, l, s.StickyColumnHover, s.StickyColumnSelected)
+	return joinClass(s.StickyColumn, inset, s.StickyColumnHover, s.StickyColumnSelected)
 }
 
 // footer returns the footer row group, or nil when no column has a footer.
 // rowGrid is added to the classes of its row (a virtual table's, whose rows
 // are grids) and index is the row's aria-rowindex in that table.
-func (t Table[T]) footer(s *TableStyle, offsets []float32, rowGrid string, index int) tela.Child {
+func (t Table[T]) footer(s *TableStyle, insets []string, rowGrid string, index int) tela.Child {
 	has := false
 	for _, c := range t.Columns {
 		has = has || c.Footer != nil
@@ -640,8 +667,12 @@ func (t Table[T]) footer(s *TableStyle, offsets []float32, rowGrid string, index
 		c := t.Columns[i]
 		span := max(c.FooterSpan, 1)
 		span = min(span, len(t.Columns)-i)
+		inset := insets[i]
+		if strings.HasPrefix(inset, "end-") {
+			inset = insets[i+span-1] // from the end of the last column it covers
+		}
 		classes := joinClass(s.Cell, s.Aligns[c.Align], t.CellClass, s.FooterCell, when(span > 1, "col-span-"+strconv.Itoa(span)),
-			when(c.Sticky && t.RowHeight <= 0, t.stickyClass(s, offsets[i], true)), c.FooterClass, "border-b-0")
+			stickyClass(s, inset, true), c.FooterClass, "border-b-0")
 		cells = append(cells, h.Div(cls(classes), h.Role("cell"), when2(span > 1, func() tela.Child { return core.AriaColSpan(span) }), c.FooterProps, c.Footer))
 		i += span - 1
 	}
@@ -649,10 +680,11 @@ func (t Table[T]) footer(s *TableStyle, offsets []float32, rowGrid string, index
 		h.Div(cls(s.Row, rowGrid), h.Role("row"), when2(t.RowHeight > 0, func() tela.Child { return h.AriaRowIndex(index) }), h.Fragment(cells...)))
 }
 
-// headCell returns the header cell of column c (the i-th).
-func (t Table[T]) headCell(s *TableStyle, c Column[T], i int, sorted bool, cur SortState, left float32, set func(SortState)) tela.Child {
+// headCell returns the header cell of column c, with the inset class inset
+// ("" when it is not sticky).
+func (t Table[T]) headCell(s *TableStyle, c Column[T], sorted bool, cur SortState, inset string, set func(SortState)) tela.Child {
 	classes := joinClass(s.Head, s.Aligns[c.Align], s.HeadSticky, t.HeadClass,
-		when(c.Sticky && t.RowHeight <= 0, joinClass(s.HeadStickyColumn, stickyLeft(left))), when(c.sortable(), "group"), c.HeaderClass)
+		when(inset != "", joinClass(s.HeadStickyColumn, inset)), when(c.sortable(), "group"), c.HeaderClass)
 	kids := []tela.Child{cls(classes), h.Role("columnheader"), c.HeaderProps}
 	var content tela.Component = h.Text(c.Header)
 	if c.HeaderContent != nil {
@@ -693,13 +725,13 @@ func (t Table[T]) headCell(s *TableStyle, c Column[T], i int, sorted bool, cur S
 	return h.Div(append(kids, btn)...)
 }
 
-// stickyLeft is the inline-start inset class of a sticky cell: left-N in a
-// left-to-right table and right-N in a right-to-left one.
-func stickyLeft(left float32) string {
-	if left > 0 {
-		return "start-[" + strconv.FormatFloat(float64(left), 'f', -1, 32) + "px]"
+// stickyInset is the inset class of a cell that sticks px from side, start
+// or end: the left or the right, as the direction of the text says.
+func stickyInset(side string, px float32) string {
+	if px > 0 {
+		return side + "-[" + strconv.FormatFloat(float64(px), 'f', -1, 32) + "px]"
 	}
-	return "start-0"
+	return side + "-0"
 }
 
 // nextSort is the state after pressing the header of column id: ascending,
@@ -718,52 +750,65 @@ func nextSort(cur SortState, id string, always bool) SortState {
 	return SortState{}
 }
 
-// checkColumns validates the columns and returns the left offset of each
-// sticky column. Mistakes panic in dev mode with an actionable message and
-// are tolerated otherwise.
-func (t Table[T]) checkColumns() []float32 {
-	offsets := make([]float32, len(t.Columns))
+// checkColumns validates the columns and returns the inset class of each,
+// "" for one that is not sticky. Mistakes panic in dev mode with an
+// actionable message and are tolerated otherwise.
+func (t Table[T]) checkColumns() []string {
 	seen := map[string]int{}
-	var left float32
-	sticky := true
 	dev := devMode()
 	if dev && t.RowHeight < 0 {
 		panic(fmt.Sprintf("kit: Table RowHeight is %v; it is the height of every row in px (37 for the default look), or 0 to build every row", t.RowHeight))
 	}
-	for i, c := range t.Columns {
-		if dev {
-			if c.Sticky && t.RowHeight > 0 {
-				panic(fmt.Sprintf("kit: Table column %q is Sticky, which a virtual table (RowHeight %v) does not support: its rows are separate grids; drop Sticky or RowHeight", c.Header, t.RowHeight))
-			}
-			if c.Cell == nil {
-				panic(fmt.Sprintf("kit: Table column %d (%q) has no Cell; set Cell: func(row T) tela.Node { return h.Text(...) }", i, c.Header))
-			}
-			if c.id() == "" {
-				panic(fmt.Sprintf("kit: Table column %d has neither ID nor Header; sorting and keys need a name", i))
-			}
-			if j, dup := seen[c.id()]; dup {
-				panic(fmt.Sprintf("kit: Table columns %d and %d are both named %q; give one a different ID", j, i, c.id()))
-			}
-			seen[c.id()] = i
-		}
-		if !c.Sticky {
-			sticky = false
-			continue
-		}
-		if !sticky {
-			if dev {
-				panic(fmt.Sprintf("kit: Table column %q is Sticky but follows a column that is not; sticky columns must be the first ones", c.Header))
-			}
-			continue
-		}
-		offsets[i] = left
-		w, ok := pxWidth(c.Width)
-		if !ok && i+1 < len(t.Columns) && t.Columns[i+1].Sticky && dev {
-			panic(fmt.Sprintf("kit: Table column %q is Sticky and followed by another sticky column, so its Width must be in px (\"160px\"), not %q", c.Header, c.Width))
-		}
-		left += w
+	n := len(t.Columns)
+	// The first columns, up to start, stick to the start edge and the last
+	// ones, from end, to the end edge.
+	start, end := 0, n
+	for start < n && t.Columns[start].Sticky {
+		start++
 	}
-	return offsets
+	for end > start && t.Columns[end-1].Sticky {
+		end--
+	}
+	for i, c := range t.Columns {
+		if !dev {
+			break
+		}
+		if c.Cell == nil {
+			panic(fmt.Sprintf("kit: Table column %d (%q) has no Cell; set Cell: func(row T) tela.Node { return h.Text(...) }", i, c.Header))
+		}
+		if c.id() == "" {
+			panic(fmt.Sprintf("kit: Table column %d has neither ID nor Header; sorting and keys need a name", i))
+		}
+		if j, dup := seen[c.id()]; dup {
+			panic(fmt.Sprintf("kit: Table columns %d and %d are both named %q; give one a different ID", j, i, c.id()))
+		}
+		seen[c.id()] = i
+		if c.Sticky && i >= start && i < end {
+			panic(fmt.Sprintf("kit: Table column %q is Sticky between columns that are not; sticky columns must be the first ones or the last ones", c.Header))
+		}
+	}
+	insets := make([]string, n)
+	// next is the place of the column that sticks after column i, on the
+	// side of the middle.
+	next := func(px float32, i int, more bool) float32 {
+		c := t.Columns[i]
+		w, ok := pxWidth(c.Width)
+		if !ok && more && dev {
+			panic(fmt.Sprintf("kit: Table column %q is Sticky, with another sticky column between it and the middle, so its Width must be in px (\"160px\"), not %q", c.Header, c.Width))
+		}
+		return px + w
+	}
+	var px float32
+	for i := range start {
+		insets[i] = stickyInset("start", px)
+		px = next(px, i, i+1 < start)
+	}
+	px = 0
+	for i := n - 1; i >= end; i-- {
+		insets[i] = stickyInset("end", px)
+		px = next(px, i, i > end)
+	}
+	return insets
 }
 
 // pxWidth parses a width like "160px".

@@ -63,6 +63,7 @@ var pages = []page{
 	{"DropdownMenu", "Dropdown Menu", "kit.DropdownMenu[K]", "A menu of actions that opens from a button.", tela.C(dropdownMenuPage), false},
 	{"Field", "Field", "kit.Field", "A control with its label, help text and error, tied together so the label names the control.", tela.C(fieldPage), false},
 	{"FieldSet", "Field Set", "kit.FieldSet", "A group of fields under a legend, which names the group and a radio or toggle group inside it.", tela.C(fieldSetPage), false},
+	{"FileInput", "File Input", "kit.FileInput", "A field for a file of a form, which the system's dialog chooses.", tela.C(fileInputPage), false},
 	{"Input", "Input", "kit.Input", "A single-line text field, controlled or not.", tela.C(inputPage), false},
 	{"Label", "Label", "kit.Label", "The caption of a form control. Clicking it focuses the control it names.", tela.C(labelPage), false},
 	{"Markdown", "Markdown", "kit.Markdown", "A CommonMark document with GFM tables, task lists and strikethrough, in the theme's tokens, with selectable text, links and images from the app's assets.", tela.C(markdownPage), false},

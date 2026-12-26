@@ -69,3 +69,20 @@ func TestRegisterAppWithoutApp(t *testing.T) {
 		t.Errorf("the entry is still there (%v)", err)
 	}
 }
+
+// What starts an app in an AppImage is its file, not the folder that it was
+// extracted to; a program that an AppImage started is itself.
+func TestInstalledExecutable(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := filepath.Join(t.TempDir(), "Notes.AppImage")
+	t.Setenv("APPIMAGE", img)
+	for dir, want := range map[string]string{filepath.Dir(exe): img, t.TempDir(): exe, "": exe} {
+		t.Setenv("APPDIR", dir)
+		if got, err := installedExecutable(); got != want || err != nil {
+			t.Errorf("APPDIR=%q: %q, %v; want %q", dir, got, err, want)
+		}
+	}
+}

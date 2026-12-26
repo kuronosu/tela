@@ -19,6 +19,7 @@ import (
 //
 //	/usr/bin/<package>
 //	/usr/share/applications/<ID>.desktop
+//	/usr/share/dbus-1/services/<ID>.service
 //	/usr/share/metainfo/<ID>.metainfo.xml
 //	/usr/share/mime/packages/<ID>.xml   (with file types)
 //	/usr/share/icons/hicolor/...
@@ -104,6 +105,10 @@ func (f debFormat) Write(job Job) ([]Output, error) {
 	files, err := usrFiles(app, prog, job.Time)
 	if err != nil {
 		return nil, err
+	}
+	if s := DBusService(app, "/usr/bin/"+app.Package); s != nil {
+		files = append(files, file{path: "usr/share/" + servicePath(app), mode: 0o644, data: s})
+		sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
 	}
 	data, err := tarGz(files, job.Time)
 	if err != nil {

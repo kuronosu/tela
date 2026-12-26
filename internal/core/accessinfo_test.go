@@ -420,6 +420,40 @@ func TestAccessStaticSelection(t *testing.T) {
 	}
 }
 
+// TestAccessSelectStatic: a bridge selects text outside fields, in either
+// direction, and nothing; text that cannot be selected stays as it is.
+func TestAccessSelectStatic(t *testing.T) {
+	x := newAccess(t, div(Class("select-text"),
+		p(Text("first "), strong(Text("bold")), Text(" end")), p(Text("second")),
+		p(Class("select-none"), Text("none")), p(Class("select-all"), Text("whole"))))
+	x.on()
+	at := func(text string, off int) platform.AccessTextPosition {
+		return platform.AccessTextPosition{Node: x.node("text", text).ID, Offset: off}
+	}
+	root := x.w.AccessTree().Root()
+	sel := func(a, f platform.AccessTextPosition) {
+		x.w.Inject(platform.AccessActionEvent{Node: root, Action: platform.AccessActionSetSelection, Range: platform.AccessTextRange{Anchor: a, Focus: f}})
+		x.drain()
+	}
+	check := func(text string, want platform.AccessTextRange) {
+		t.Helper()
+		if got := x.h.tree.SelectedText(); got != text || x.w.AccessTree().Selection() != want {
+			t.Errorf("%q selected, %+v, want %q, %+v", got, x.w.AccessTree().Selection(), text, want)
+		}
+	}
+	a, f := at("bold", 1), at("second", 3)
+	sel(a, f)
+	check("old end\nsec", platform.AccessTextRange{Anchor: a, Focus: f})
+	sel(f, a)
+	check("old end\nsec", platform.AccessTextRange{Anchor: f, Focus: a})
+	sel(at("none", 0), at("none", 4))
+	check("old end\nsec", platform.AccessTextRange{Anchor: f, Focus: a})
+	sel(platform.AccessTextPosition{}, platform.AccessTextPosition{})
+	check("", platform.AccessTextRange{})
+	sel(at("whole", 1), at("whole", 2))
+	check("whole", platform.AccessTextRange{Anchor: at("whole", 0), Focus: at("whole", 5)})
+}
+
 // TestTabStopWarning: a tab stop with neither a role nor a name warns once
 // in dev mode; one with either, a field, a button and a scroll container do
 // not.

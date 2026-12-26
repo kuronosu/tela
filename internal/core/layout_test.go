@@ -102,6 +102,48 @@ func TestInlineBlockButtonFitContent(t *testing.T) {
 	}
 }
 
+// TestBlockFieldWidth: in block flow a text field or a button has a width of
+// its own, unless justify-self stretches it (Chromium 159).
+func TestBlockFieldWidth(t *testing.T) {
+	text := textWidth(t, "abc")
+	for _, c := range []struct {
+		name  string
+		el    func(...Child) Node
+		class string
+		want  float32
+	}{
+		{"button", button, "block", text},
+		{"button, stretched", button, "block justify-self-stretch", 600},
+		{"field-sizing-content", textarea, "block field-sizing-content", text},
+		{"field-sizing-content, stretched", textarea, "block field-sizing-content justify-self-stretch", 600},
+		{"field-sizing-content, w-full", textarea, "block field-sizing-content w-full", 600},
+		{"stretched", input, "block justify-self-stretch", 600},
+		{"w-full", input, "block w-full", 600},
+	} {
+		args := []Child{Key("f"), Class(c.class)}
+		if c.name[0] == 'b' {
+			args = append(args, Text("abc"))
+		} else {
+			args = append(args, DefaultValue("abc"))
+		}
+		tr := newTestTree(t, 600, 300, div(c.el(args...)), nil)
+		tr.Frame()
+		if got := mustFind(t, tr, "f").Rect.Width(); got < c.want-0.01 || got > c.want+0.01 {
+			t.Errorf("%s: %g wide, want %g", c.name, got, c.want)
+		}
+	}
+	// A field of a fixed size is as wide as one on a line.
+	tr := newTestTree(t, 600, 300, div(input(Key("inline")), input(Key("block"), Class("block")), textarea(Key("area"), Class("block"))), nil)
+	tr.Frame()
+	own := mustFind(t, tr, "inline").Rect.Width()
+	if got := mustFind(t, tr, "block").Rect.Width(); got != own || own == 600 {
+		t.Errorf("a block Input is %g wide, an inline one %g", got, own)
+	}
+	if got := mustFind(t, tr, "area").Rect.Width(); got == 600 {
+		t.Error("a block Textarea fills its block")
+	}
+}
+
 func TestAnonymousParagraphs(t *testing.T) {
 	tr := newTestTree(t, 400, 300, div(Key("d"),
 		Text("before "), strong(Text("bold")),

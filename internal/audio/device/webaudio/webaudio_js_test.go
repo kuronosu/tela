@@ -120,7 +120,7 @@ func open(t testing.TB, rates ...int) (*Driver, func(d *Driver, rate int) *recor
 	rec := record(t)
 	recordable(t, d.main)
 	for _, r := range rates {
-		g, err := d.graph(r)
+		g, err := d.graph(bus{rate: r})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -362,7 +362,7 @@ func TestRates(t *testing.T) {
 	}
 	s.Start()
 	begins(t, s, 0)
-	if at := follows(t, s, d.graphs[44100]); int64(n) < at {
+	if at := follows(t, s, d.graphs[bus{rate: 44100}]); int64(n) < at {
 		t.Errorf("it is at %d, of %d given", at, n)
 	}
 }
@@ -440,7 +440,7 @@ func TestRestUnused(t *testing.T) {
 	if at := d.main.ctx.Get("state").String(); at != "suspended" {
 		t.Errorf("the main context, which plays nothing, is %s", at)
 	}
-	if at := d.graphs[44100].ctx.Get("state").String(); at != "running" {
+	if at := d.graphs[bus{rate: 44100}].ctx.Get("state").String(); at != "running" {
 		t.Errorf("the context that plays is %s", at)
 	}
 	s.Close()
@@ -568,5 +568,78 @@ func TestCapture(t *testing.T) {
 	list, err := d.Devices()
 	if err != nil || len(list) < 2 || !list[1].Input || list[1].Name == "" || list[1].Name == "Microphone" {
 		t.Errorf("once it is allowed, the devices are %+v, %v", list, err)
+	}
+}
+
+// Chromium's fake devices have outputs besides the default one.
+func TestOutputs(t *testing.T) {
+	d, _ := open(t)
+	tap = nil // the recorders are by rate, and here are two contexts of one
+	answered := func(yes bool) {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.listed = yes
+	}
+	for listed := false; !listed; sleep(10 * time.Millisecond) {
+		d.mu.Lock()
+		listed = d.listed
+		d.mu.Unlock()
+	}
+	none := device.Config{Device: "none", Process: func([]float32) {}}
+	if _, err := d.OpenOutput(none); !errors.Is(err, device.ErrNoDevice) {
+		t.Fatalf("an output that is not there: %v", err)
+	}
+	// Before the browser's answer it is tried, and the browser refuses it.
+	answered(false)
+	refused := make(chan error, 1)
+	none.Failed = func(err error) { refused <- err }
+	s, err := d.OpenOutput(none)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Start()
+	select {
+	case err = <-refused:
+	case <-time.After(5 * time.Second):
+	}
+	s.Close()
+	answered(true)
+	if !errors.Is(err, device.ErrNoDevice) {
+		t.Fatalf("an output that the browser refuses: %v", err)
+	}
+
+	in, err := d.OpenInput(device.Config{Process: func([]float32) {}}) // the permission
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	var id string
+	for end := time.Now().Add(5 * time.Second); id == ""; sleep(20 * time.Millisecond) {
+		list, err := d.Devices()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range list {
+			if !x.Input && !x.Default {
+				id = x.ID
+			}
+		}
+		if time.Now().After(end) {
+			t.Fatalf("no other output: %v", list)
+		}
+	}
+	s = sine(t, d, device.Config{Device: id, Failed: func(err error) { t.Error(err) }})
+	defer s.Close()
+	g := d.graphs[bus{48000, id}]
+	for end := time.Now().Add(5 * time.Second); ; sleep(20 * time.Millisecond) {
+		if at, _, ok := s.Position(); ok && at > 4800 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("it does not play")
+		}
+	}
+	if got := g.ctx.Get("sinkId").String(); got != id {
+		t.Errorf("it plays on %q, want %q", got, id)
 	}
 }

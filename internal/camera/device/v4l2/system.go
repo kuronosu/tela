@@ -27,8 +27,8 @@ type system interface {
 	// watch calls changed when a node comes, goes or gets another owner. It
 	// returns nil when it cannot.
 	watch(changed func()) (stop func())
-	// sandbox names the sandbox that the app runs in, or is "".
-	sandbox() string
+	// snap is whether the app runs in the sandbox of a snap.
+	snap() bool
 }
 
 // file is an open node.
@@ -100,15 +100,7 @@ func (l linux) identity(node string) (id, index string) {
 	return id + "-" + read(dir, "bInterfaceNumber"), index
 }
 
-func (l linux) sandbox() string {
-	if _, err := os.Stat("/.flatpak-info"); err == nil {
-		return "Flatpak"
-	}
-	if os.Getenv("SNAP") != "" {
-		return "Snap"
-	}
-	return ""
-}
+func (l linux) snap() bool { return os.Getenv("SNAP") != "" }
 
 func (l linux) watch(changed func()) (stop func()) {
 	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)

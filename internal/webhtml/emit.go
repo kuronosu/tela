@@ -40,6 +40,7 @@ type emitter struct {
 	sent  *core.SentForm
 	forms map[string]int
 	picks bool // the page has fields of choice.go
+	rich  bool // and a select whose options have icons
 
 	page *Page
 }
@@ -82,6 +83,7 @@ type place struct {
 	form                             *sentTo
 	inPick                           bool // in an element with a field over it (choice.go)
 	value                            bool // directly in one with a select, which has the text
+	inOption                         bool // the place of an icon (core.OptionIcon)
 	ancestors                        []ancestor
 }
 
@@ -362,7 +364,7 @@ func (e *emitter) element(n *core.MarkupNode, p place) *rule {
 		e.warn(n, "an element that the program places next to another is left out")
 		return nil
 	}
-	if n.Mark == core.MarkOff && !p.inPick {
+	if n.Mark == core.MarkOff && !p.inPick || n.Option > 0 && !p.inOption {
 		return nil
 	}
 	pick := isPick(n, &p)
@@ -457,6 +459,9 @@ func (e *emitter) element(n *core.MarkupNode, p place) *rule {
 			method = "post" // to the address of the page
 		}
 		e.attr("method", method)
+		if method == "post" && n.Action.Files {
+			e.attr("enctype", "multipart/form-data")
+		}
 		e.html.WriteString(" novalidate")
 	case "label":
 		if n.For != "" {
@@ -475,7 +480,10 @@ func (e *emitter) element(n *core.MarkupNode, p place) *rule {
 	}
 	e.html.WriteByte('>')
 	if pick {
-		e.pick(n, r, p.form)
+		in := p
+		in.cx, in.phrasing, in.inButton = cx, true, true
+		in.cx.divided, in.cx.picks.own = false, false
+		e.pick(n, r, in)
 	}
 	switch tag {
 	case "input":

@@ -14,13 +14,13 @@ import (
 	"strings"
 
 	"github.com/kuronosu/tela/internal/core"
-	"github.com/kuronosu/tela/internal/wire"
 )
 
-// isForm reports whether r is what a browser sends for a form without files.
+// isForm reports whether r is what a browser sends for a form, with files or
+// without.
 func isForm(r *http.Request) bool {
 	t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	return r.Method == "POST" && err == nil && t == "application/x-www-form-urlencoded" && r.Header.Get("Content-Encoding") == ""
+	return r.Method == "POST" && err == nil && (t == "application/x-www-form-urlencoded" || t == filesType) && r.Header.Get("Content-Encoding") == ""
 }
 
 // serveForm answers a form of a page that the browser sent by itself, to the
@@ -35,7 +35,10 @@ func (h *handler) serveForm(w *clientWriter, r *http.Request, name string) {
 		refuse(w, Errorf(Forbidden, "This form was not sent from a page of this server."))
 		return
 	}
-	d, sent, e := readForm(w, r)
+	d, sent, e := h.readForm(w, r)
+	if sent != nil {
+		defer sent.removeFiles()
+	}
 	if d == nil {
 		refuse(w, e)
 		return
@@ -94,18 +97,18 @@ func (h *handler) serveForm(w *clientWriter, r *http.Request, name string) {
 // callForm calls a function with the fields of a form, inside its middleware
 // and its limits.
 func (h *handler) callForm(r *http.Request, x *exchange, d *decl, run runner, fields []core.FormField) ([]byte, error) {
-	form, err := wire.FormOf(d.req)
+	form, err := d.formOf()
 	if err != nil {
 		return nil, Errorf(Invalid, "%s does not take a form", d.name)
 	}
-	body, err := formRequest(form, fields)
+	body, files, err := formRequest(form, fields)
 	if err != nil {
 		// As a JSON that cannot be read: who may not call does not learn of it.
 		run = d.within(func(context.Context, []byte, link) ([]byte, error) { return nil, err })
 	} else if int64(len(body)) > d.maxRequest {
 		return nil, d.tooLarge()
 	}
-	return d.invoke(withExchange(r.Context(), x), run, body, link{})
+	return d.invoke(withExchange(r.Context(), x), run, body, link{files: files})
 }
 
 // refuse answers a form without a page.
@@ -114,26 +117,32 @@ func refuse(w http.ResponseWriter, e *Error) {
 	http.Error(w, e.Error(), e.Code.status())
 }
 
+// maxFields is how many fields a form has at most, as in package multipart: each
+// takes many times the memory of its bytes.
+const maxFields = 1000
+
+func tooMany() *Error {
+	return Errorf(TooLarge, "The form has more than %d fields.", maxFields)
+}
+
 // readForm reads a form and finds the mutation that it is for, nil without one.
 // The error is for the page when there is one, else for refuse.
-func readForm(w *clientWriter, r *http.Request) (d *decl, sent *sentForm, _ *Error) {
+func (h *handler) readForm(w *clientWriter, r *http.Request) (d *decl, sent *sentForm, _ *Error) {
+	if t, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); t == filesType {
+		return h.readFiles(w, r, params["boundary"])
+	}
 	// The first field, which the page wrote (webhtml), is a short one and names
 	// the function, whose limit is that of the rest.
 	in := bufio.NewReaderSize(r.Body, 512)
 	first, _ := in.ReadSlice('&')
 	key, ok := strings.CutPrefix(strings.TrimSuffix(string(first), "&"), core.FormKey+"=")
 	key, err := url.QueryUnescape(key)
-	parts := strings.Split(key, ":")
-	if !ok || err != nil || len(parts) < 3 || len(parts) > 4 {
-		return nil, nil, Errorf(Invalid, "This is not a form of a page of this server.")
+	if !ok || err != nil {
+		key = ""
 	}
-	at, err := strconv.Atoi(parts[2])
-	if d = lookup(parts[0]); d == nil || d.kind != kindMutation || err != nil {
-		return nil, nil, Errorf(Unimplemented, "This server does not take this form; the page may be of another version of it.")
-	}
-	sent = &sentForm{SentForm: core.SentForm{Key: parts[0] + ":" + parts[1], At: at}}
-	if len(parts) == 4 {
-		sent.token = parts[3]
+	d, sent, e := formNamed(key)
+	if e != nil {
+		return nil, nil, e
 	}
 	var b []byte
 	if r.ContentLength <= d.maxRequest+int64(len(first)) {
@@ -155,12 +164,40 @@ func readForm(w *clientWriter, r *http.Request) (d *decl, sent *sentForm, _ *Err
 		if err != nil || err2 != nil {
 			return nil, nil, Errorf(Invalid, "The form cannot be read.")
 		}
-		if name != "" {
-			// HTML sends a line break as two characters, whatever the field had.
-			sent.Fields = append(sent.Fields, core.FormField{Name: name, Value: strings.ReplaceAll(value, "\r\n", "\n")})
+		if name == "" {
+			continue
 		}
+		if len(sent.Fields) == maxFields {
+			return d, sent, tooMany()
+		}
+		sent.add(name, value)
 	}
 	return d, sent, nil
+}
+
+// formNamed returns the mutation that a form is for, and the form without its
+// fields, from what the page wrote in its field core.FormKey.
+func formNamed(key string) (*decl, *sentForm, *Error) {
+	parts := strings.Split(key, ":")
+	if len(parts) < 3 || len(parts) > 4 {
+		return nil, nil, Errorf(Invalid, "This is not a form of a page of this server.")
+	}
+	at, err := strconv.Atoi(parts[2])
+	d := lookup(parts[0])
+	if d == nil || d.kind != kindMutation || err != nil {
+		return nil, nil, Errorf(Unimplemented, "This server does not take this form; the page may be of another version of it.")
+	}
+	sent := &sentForm{SentForm: core.SentForm{Key: parts[0] + ":" + parts[1], At: at}}
+	if len(parts) == 4 {
+		sent.token = parts[3]
+	}
+	return d, sent, nil
+}
+
+// add adds a field with a text.
+func (s *sentForm) add(name, value string) {
+	// HTML sends a line break as two characters, whatever the field had.
+	s.Fields = append(s.Fields, core.FormField{Name: name, Value: strings.ReplaceAll(value, "\r\n", "\n")})
 }
 
 // body is the rest of a body that something reads through a buffer.

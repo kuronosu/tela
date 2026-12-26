@@ -46,13 +46,13 @@ type DisplayList struct {
 
 // backdropRef is a BackdropFilter command of a list: its index, the
 // root-space bounds of its shape before clipping (the pixels its filters
-// read), the root-space reach of its filters, and whether it lies inside a
-// layer with filters.
+// read), the root-space reach of its filters, and that of the filters of the
+// layers around it (0 for none).
 type backdropRef struct {
-	idx         int32
-	read        Rect
-	reach       float32
-	inFilterLay bool
+	idx    int32
+	read   Rect
+	reach  float32
+	layers float32
 }
 
 // Tag returns the tag of command i: the value of Builder.SetTag when it
@@ -86,8 +86,12 @@ func (d *DisplayList) NumBackdrops() int { return len(d.backdrops) }
 // filters.
 func (d *DisplayList) Backdrop(k int) (i int, read Rect, reach float32, inFilterLayer bool) {
 	b := d.backdrops[k]
-	return int(b.idx), b.read, b.reach, b.inFilterLay
+	return int(b.idx), b.read, b.reach, b.layers > 0
 }
+
+// BackdropOutset returns how far beyond its bounds, in root space, the
+// layers with filters around the k-th BackdropFilter spread what it paints.
+func (d *DisplayList) BackdropOutset(k int) float32 { return d.backdrops[k].layers }
 
 // Len returns the number of commands.
 func (d *DisplayList) Len() int { return len(d.cmds) }

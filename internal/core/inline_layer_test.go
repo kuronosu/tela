@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"fmt"
 	"testing"
 )
@@ -140,5 +141,54 @@ func TestInlineLayerZChange(t *testing.T) {
 	x.frame("leave")
 	if got := hitName(x.tree(), 5, 24+22); got != "s2" {
 		t.Errorf("after leaving, over the next row's: %s, want s2", got)
+	}
+}
+
+// On pages, a positioned inline element is painted over the block after its
+// paragraph, and under it with a negative z-index, on every page it is split
+// across, as in a PDF of Chromium's. In an absolute box beside a broken row,
+// which pages place on its own, it stays with the box.
+func TestInlineLayerOnPages(t *testing.T) {
+	const red, green, blue, white = "#ff0000", "#00ff00", "#0000ff", "#ffffff"
+	span := func(class string) Node {
+		return p(Class("whitespace-pre"), span(Class("pr-10 pb-5 bg-[#ff0000] "+class), Text("aa\nbb\ncc\ndd")))
+	}
+	at := func(pages []PrintPage, page, x, y int) string {
+		c := rasterPage(pages[page], 400, 1000).RGBAAt(x, y)
+		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
+	}
+	doc := func(class string) Node {
+		return div(Class("text-[16px] leading-[24px]"), block("952", "bg-[#00ff00]"), span(class), block("100", "bg-[#0000ff]"))
+	}
+	for _, c := range []struct {
+		class string
+		over  string // where the span's padding meets the block
+	}{{"relative", red}, {"relative -z-10", blue}, {"", blue}} {
+		pages := paginate(t, 400, 1000, doc(c.class))
+		wantCuts(t, pages, 0, 1000, 1000, 1148)
+		// The last line, the second of its page, has the end padding.
+		for _, q := range []struct {
+			page, x, y int
+			want       string
+		}{{0, 5, 900, green}, {0, 200, 990, white}, {1, 45, 36, red}, {1, 45, 58, c.over}, {1, 45, 80, blue}} {
+			if got := at(pages, q.page, q.x, q.y); got != q.want {
+				t.Errorf("%q: page %d at (%d, %d) is %s, want %s", c.class, q.page, q.x, q.y, got, q.want)
+			}
+		}
+	}
+	// The absolute box is beside a row that a page breaks.
+	aside := func(class string) Node {
+		return div(Class("relative text-[16px] leading-[24px]"),
+			div(Class("absolute left-[200px] top-[960px]"), span(class)),
+			div(Class("flex"), div(Class("w-[100px]"), lines(60, "")), div(Class("w-[100px]"), lines(60, ""))))
+	}
+	pos, plain := paginate(t, 400, 1000, aside("relative")), paginate(t, 400, 1000, aside(""))
+	if len(pos) != len(plain) || len(pos) < 2 {
+		t.Fatalf("%d and %d pages, want the same and more than one", len(pos), len(plain))
+	}
+	for i := range pos {
+		if !bytes.Equal(rasterPage(pos[i], 400, 1000).Pix, rasterPage(plain[i], 400, 1000).Pix) {
+			t.Errorf("page %d: a positioned span in an absolute box is not where it is without a position", i)
+		}
 	}
 }

@@ -253,3 +253,26 @@ func TestInlineValidation(t *testing.T) {
 		}()
 	}
 }
+
+// TestInlinePercentEdges: SetInlineEdges changes the lines and not the
+// intrinsic widths, whenever these are read.
+func TestInlinePercentEdges(t *testing.T) {
+	st := TextStyle{Size: 16, LineHeight: LineHeightPixels(24)}
+	l := NewLayout(layoutCollection(t), &Paragraph{Text: "ab cd", Default: st, Inlines: []Inline{{End: 5, Style: st, Left: 5, Percent: true}}})
+	maxW := l.MaxContentWidth()
+	if !l.SetInlineEdges(0, 25, 40) || l.SetInlineEdges(0, 25, 40) {
+		t.Error("SetInlineEdges does not report the change")
+	}
+	l.SetBoxIntrinsic(0, 0, 0) // no box
+	if got := l.UnbrokenWidth(); math.Abs(float64(got-maxW-60)) > 0.01 {
+		t.Errorf("one line needs %g, want %g", got, maxW+60)
+	}
+	l.BreakLines(maxW)
+	if l.NumLines() != 2 || l.MaxContentWidth() != maxW {
+		t.Errorf("%d lines, max-content %g, want 2 and %g", l.NumLines(), l.MaxContentWidth(), maxW)
+	}
+	l.BreakLines(maxW + 60)
+	if fr := l.InlineFragments(nil); l.NumLines() != 1 || len(fr) != 1 || math.Abs(float64(fr[0].X1-fr[0].X0-maxW-60)) > 0.01 {
+		t.Errorf("%d lines, fragments %v", l.NumLines(), fr)
+	}
+}

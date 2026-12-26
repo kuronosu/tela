@@ -160,3 +160,27 @@ func TestBackdropPerPixelBands(t *testing.T) {
 	r.Render(img, dl, Options{Scale: 2, Workers: 6})
 	sameImages(t, "banded per-pixel backdrop", img, full)
 }
+
+// TestBackdropInFilterRegion renders the pixels under a backdrop filter that
+// only the blur of the layer around it brings there.
+func TestBackdropInFilterRegion(t *testing.T) {
+	dl := build(func(b *gfx.Builder) {
+		b.FillRect(gfx.RectXYWH(0, 0, 80, 80), gfx.White)
+		b.PushLayer(1, gfx.SrcOver, gfx.Blur{StdDev: 3})
+		b.FillRect(gfx.RectXYWH(0, 0, 80, 26), gfx.Black)
+		b.BackdropFilter(gfx.RRectFromRect(gfx.RectXYWH(0, 4, 80, 40)), gfx.Blur{StdDev: 8})
+		b.PopLayer()
+	})
+	full := image.NewRGBA(image.Rect(0, 0, 80, 80))
+	NewRenderer().Render(full, dl, Options{})
+	for y := 40; y < 60; y++ {
+		reg := image.Rect(0, y, 80, 80)
+		img := image.NewRGBA(full.Rect)
+		NewRenderer().Render(img, dl, Options{Region: reg})
+		for x := range 80 {
+			if got, want := img.RGBAAt(x, y), full.RGBAAt(x, y); got != want {
+				t.Fatalf("region %v: pixel (%d, %d) = %v, want %v", reg, x, y, got, want)
+			}
+		}
+	}
+}

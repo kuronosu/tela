@@ -4306,7 +4306,7 @@ Div(Class("rounded-lg border-2 border-dashed p-8", over),
 
 OnDragEnter and OnDragLeave follow HTML: they fire when the element under the drag changes (enter on the new one, then leave on the old one), and they bubble, so a container also gets them as the drag moves between its children; a container that tracks "is the drag over me" counts them (enter adds one, leave removes one) or uses OnDragOver.
 
-Text fields take text by default, as HTML's do: an editable Input or Textarea accepts a drag that offers text, shows a caret where the text would go, and the drop inserts it at the drop point and selects it (an insertFromDrop edit, with OnBeforeInput and OnChange) unless an OnDrop handler calls e.PreventDefault(). A field's selected text can be dragged too: the field's OnDragStart gets it as text, and a drop moves it (a deleteByDrag edit in the source), or copies it while Ctrl (Option on a Mac) is held.
+Text fields take text by default, as HTML's do: an editable Input or Textarea accepts a drag that offers text, shows a caret where the text would go, and the drop inserts it at the drop point and selects it (an insertFromDrop edit, with OnBeforeInput and OnChange) unless an OnDrop handler calls e.PreventDefault(). A field's selected text can be dragged too: the field's OnDragStart gets it as text, and a drop moves it (a deleteByDrag edit in the source), or copies it while Ctrl (Option on a Mac) is held. The selected text outside fields is copied, with its HTML; h.OnSelectionDragStart gets it first.
 
 `DragEvent` is an alias of `core.DragEvent`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
@@ -4958,7 +4958,7 @@ FontURL returns the font of files that a web page fetches when text first needs 
 
 Until a file arrives, text is drawn with the next font that has its characters, or keeps its place without them, and is laid out again then; a page's first frame waits for the fonts of its text up to a second. FontURL is for web builds only: on another system [`Run`](#func-run) returns an error.
 
-Pages made ahead of the program (tela build -web, web.Pages) are made by the app as built for another system: they name the fonts of that App. Those of FontURL count there, and are read from the package's folder or the site for their weights; an App whose other build has no such font (a //go:build js file alone declares it) has pages without it. Give that build the same files with [`FontData`](#func-fontdata), or, in an app for the web only, this FontURL.
+Pages made ahead of the program (tela build -web, web.Pages) are made by the app as built for another system: they name the fonts of that App. Those of FontURL count there, and are read from the package's folder or the site for their weights; an App whose other build has no such font (a //go:build js file alone declares it) has pages without it, which tela build -web says. Give that build the same files with [`FontData`](#func-fontdata), or, in an app for the web only, this FontURL.
 
 ```go
 //go:build js
@@ -5452,12 +5452,12 @@ The buttons of a [`Gamepad`](#type-gamepad).
 ### type Gradient
 
 ```go
-type Gradient = style.Gradient
+type Gradient = cssimage.Gradient
 ```
 
 Gradient is a background gradient; build one with [`LinearGradient`](#func-lineargradient).
 
-`Gradient` is an alias of `style.Gradient`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+`Gradient` is an alias of `cssimage.Gradient`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
 ```go
 type Gradient struct {
@@ -5507,12 +5507,12 @@ Paint returns the paint of the gradient for a box with the given rectangle, in t
 ### type GradientStop
 
 ```go
-type GradientStop = style.ColorStop
+type GradientStop = cssimage.ColorStop
 ```
 
 GradientStop is a color stop of a gradient; build one with [`Stop`](#func-stop) or [`StopAt`](#func-stopat).
 
-`GradientStop` is an alias of `style.ColorStop`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+`GradientStop` is an alias of `cssimage.ColorStop`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
 ```go
 type ColorStop struct {

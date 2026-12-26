@@ -27,7 +27,7 @@ func TestDialogOptions(t *testing.T) {
 		{[]platform.FileFilter{filter("Make*")}, `C:\a\b.txt`, "", "b.txt"},
 		{[]platform.FileFilter{filter("*.[ch]")}, "..", "", "untitled"},
 	} {
-		if got := acceptList(tc.filters); got != tc.accept {
+		if got := platform.AcceptList(tc.filters); got != tc.accept {
 			t.Errorf("%v: accept %q, want %q", tc.filters, got, tc.accept)
 		}
 		if got := saveName(platform.FileDialogOptions{Name: tc.name, Filters: tc.filters}); got != tc.save {

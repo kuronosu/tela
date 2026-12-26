@@ -92,6 +92,9 @@ func powerRequest(reason string) (windows.Handle, error) {
 	for _, p := range powerRequests {
 		if r, _, e := set.Call(uintptr(h), p.kind); r == 0 {
 			_ = windows.CloseHandle(h)
+			if e == syscall.Errno(windows.ERROR_NOT_SUPPORTED) { // a virtual machine without power states
+				return 0, fmt.Errorf("win32: KeepAwake: this computer does not take a %s: %w", p.name, platform.ErrUnsupported)
+			}
 			return 0, winError("PowerSetRequest("+p.name+")", e)
 		}
 	}

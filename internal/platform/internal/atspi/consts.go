@@ -36,6 +36,7 @@ const (
 	ifaceCollection   = "org.a11y.atspi.Collection"
 	ifaceTable        = "org.a11y.atspi.Table"
 	ifaceTableCell    = "org.a11y.atspi.TableCell"
+	ifaceHypertext    = "org.a11y.atspi.Hypertext"
 	ifaceHyperlink    = "org.a11y.atspi.Hyperlink"
 	ifaceCache        = "org.a11y.atspi.Cache"
 	eventObjectIface  = "org.a11y.atspi.Event.Object"

@@ -68,7 +68,7 @@ func main() {
 | `github.com/go-text/typesetting` | Shaping (HarfBuzz port), bidi, segmentation, font discovery |
 | `golang.org/x/text` | `i18n`: language tags and matching (ADR-087; numbers and plurals are of `i18n` itself, from CLDR data, ADR-429); the test that checks XIM's character sets (ADR-231) |
 | `github.com/ebitengine/purego` | macOS backend; the GPU backend, only with the build tag `telagpu`, since it makes a Linux binary dynamically linked (on Windows it only wraps `syscall`; ADR-281) |
-| `github.com/godbus/dbus/v5` | Linux D-Bus: desktop services (portal, notifications, tray; ADR-178) and accessibility (AT-SPI) |
+| `github.com/godbus/dbus/v5` | Linux D-Bus: desktop services (portals, notifications, tray; ADR-178) and accessibility (AT-SPI) |
 | `github.com/yuin/goldmark` | `kit.Markdown` (ADR-298) |
 | `github.com/pion/opus` | Opus in `audio` (ADR-338) |
 | `github.com/gen2brain/vpx`, `github.com/gen2brain/gav1d` | VP8, VP9 and AV1 in `video` (ADR-341) |
@@ -142,7 +142,7 @@ func main() {
 │ internal/text    Fonts, shaping, paragraphs, glyph cache      │
 ├───────────────────────────────────────────────────────────────┤
 │ internal/gfx     Geometry, color, paths, DisplayList          │
-│ internal/gfx/raster   CPU rasterizer, tiles, layers           │
+│ internal/gfx/{raster,cssimage}  CPU rasterizer; CSS gradients │
 ├───────────────────────────────────────────────────────────────┤
 │ internal/platform  Backend interface + events                 │
 │   ├ wayland ├ x11 ├ win32 ├ cocoa ├ web ├ headless └ remote   │
@@ -158,7 +158,7 @@ platform → gfx → text → svg → canvas → style → layout → {anim, ges
 ```
 
 - `platform` does not know `gfx`; it receives an `*image.RGBA` framebuffer and damage rects.
-- Leaf packages that import nothing from Tela (`internal/fmath`, `internal/utf16x`, `internal/editdist`, `internal/plist` (ADR-227), `internal/appver` (ADR-294), `internal/darwin`, macOS over purego (ADR-222), `internal/vk`, Vulkan (ADR-281), `internal/mfapi`, Media Foundation (ADR-411), `internal/watch`, the file watcher (ADR-253, ADR-259), `internal/wire` (ADR-351), `internal/gfm`, `form` and `internal/ws`, WebSockets (ADR-357)) may be imported by every layer, `platform` included (ADR-189).
+- Leaf packages that import nothing from Tela (`internal/fmath`, `internal/utf16x`, `internal/editdist`, `internal/delta`, `internal/plist` (ADR-227), `internal/appver` (ADR-294), `internal/darwin`, macOS over purego (ADR-222), `internal/vk`, Vulkan (ADR-281), `internal/mfapi`, Media Foundation (ADR-411), `internal/watch`, the file watcher (ADR-253, ADR-259), `internal/wire` (ADR-351), `internal/gfm`, `form` and `internal/ws`, WebSockets (ADR-357)) may be imported by every layer, `platform` included (ADR-189).
 - `layout` does not know `core`; it works on a layout-node interface that `core` implements.
 - **Public API:** `tela`, `h`, `desktop`, `audio` (ADR-338), `video` (ADR-341), `camera` (ADR-372), `update`, `router`, `oauth` (ADR-298), `web` (ADR-351), `form`, `i18n`, `aria`, `kit`, `telatest`, `cmd/tela`.
 - `internal/{audio,video,camera,gamepad}/…` (ADR-338, ADR-341, ADR-407) import only leaf packages; `core` reads `gamepad`.
@@ -524,7 +524,7 @@ type Handler interface{ HandleEvent(w Window, e Event) } // never called re-entr
 - `Run` does not return when the last window closes; quitting is app policy (`core`/`tela`).
 - Backends share the OS-independent half of the loop (`internal/platform/internal/loop`: queue, wake/quit, frame pacing; ADR-050) and keep only their OS I/O.
 - **Desktop (ADR-178):** windows also take state (minimize, maximize, fullscreen, visibility, always-on-top, min/max size, position where the OS allows it), a parent and modality, hit regions for custom title bars, and on Windows 11 title bar colors and a system backdrop (Mica, Acrylic; ADR-187); backends expose OS services (open URI, file dialogs, message boxes, notifications, tray icons, drag and drop, clipboard formats, native menus, global shortcuts, single instance, scheme and file-type registration and secrets, ADR-209; contract v3, ADR-210: registration lives in `internal/platform/assoc` and works without a running app, and secrets and registration block and are safe from any goroutine; `MoveToTrash` too, which never deletes, ADR-216; `Desktop.SetAppID` gives the services the app's ID, and `RegisterApp` writes the app's own desktop entry, which the Linux GlobalShortcuts portal needs, ADR-217). The Linux services are shared by Wayland and X11 over D-Bus. `Backend.Desktop()` returns them; window control methods are requests whose outcome arrives as `WindowStateEvent`/`ConfigureEvent` (ADR-179). The exact contract is in `doc.go`.
-- **Later contracts:** v6 transparent windows (ADR-249); v7 caption clicks (ADR-252); v8 built-in strings (ADR-251); v9 launch sources (ADR-253); v10 resize handles (ADR-257); v11 `LaunchEvent.AtStart`, menu access keys, roles (ADR-259); v12 resize floors and blur behind transparent windows (ADR-261); v13–v14 the GPU's presenters (ADR-283, ADR-289); v15 `NotificationEvent.Earlier` (ADR-297); v16 start at login, tasks, recent documents (ADR-298); v17 `SystemSettings.LightMode` (ADR-304); v18 `FrameEvent.Refresh` (ADR-317); v19 `Desktop.Print` (ADR-327); v20 `Desktop.SetMediaSession` (ADR-340); v21 the touchpad's pinch (ADR-358); v22 optional browser services (ADR-370); v23, v24 a fuller accessibility tree (ADR-376, ADR-387); v25 notification links (ADR-400); v26 access key cues (ADR-403); v27 pointer lock (ADR-404); v28 shuffle and repeat (ADR-408); v29 `AutomationID` (ADR-412); v30 coarse pointers (ADR-414); v31 accessibility bounds from the scroll container (ADR-417).
+- **Later contracts:** v6 transparent windows (ADR-249); v7 caption clicks (ADR-252); v8 built-in strings (ADR-251); v9 launch sources (ADR-253); v10 resize handles (ADR-257); v11 `LaunchEvent.AtStart`, menu access keys, roles (ADR-259); v12 resize floors and blur behind transparent windows (ADR-261); v13–v14 GPU presenters (ADR-283, ADR-289); v15 `NotificationEvent.Earlier` (ADR-297); v16 start at login, tasks, recent documents (ADR-298); v17 `SystemSettings.LightMode` (ADR-304); v18 `FrameEvent.Refresh` (ADR-317); v19 `Desktop.Print` (ADR-327); v20 `Desktop.SetMediaSession` (ADR-340); v21 the touchpad's pinch (ADR-358); v22 optional browser services (ADR-370); v23, v24 fuller accessibility (ADR-376, ADR-387); v25 notification links (ADR-400); v26 access key cues (ADR-403); v27 pointer lock (ADR-404); v28 shuffle and repeat (ADR-408); v29 `AutomationID` (ADR-412); v30 coarse pointers (ADR-414); v31 scrolled accessibility bounds (ADR-417); v32 `Notification.WantClosed` (ADR-432); v33 selections (ADR-446).
 - The IME is driven by `Window.SetTextInput` (cursor area, purpose, surrounding text; nil = no text field) and `ResetTextInput` (ADR-068).
 
 ### Backends

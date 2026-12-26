@@ -78,13 +78,14 @@ func isProp(name string) bool {
 		return true
 	}
 	_, ok := textPropNames[name]
-	return ok || name == "font" || name == "marker" || extraProps[name]
+	return ok || name == "font" || name == "marker" || extraProps[name] || strings.HasPrefix(name, "-webkit-mask")
 }
 
 // extraProps are the CSS properties outside propNames and textPropNames
 // that declareAny records.
-var extraProps = map[string]bool{"transform": true, "transform-origin": true, "transform-box": true, "mask-mode": true, "background-color": true,
-	"background": true, "mask-image": true,
+var extraProps = map[string]bool{"transform": true, "translate": true, "rotate": true, "scale": true, "transform-origin": true, "transform-box": true, "background": true, "background-color": true,
+	"background-image": true, "background-position": true, "background-size": true, "background-repeat": true, "background-origin": true, "background-clip": true,
+	"mask-image": true, "mask-position": true, "mask-size": true, "mask-repeat": true, "mask-origin": true, "mask-clip": true, "mask-mode": true, "mask-composite": true,
 	"mix-blend-mode": true, "isolation": true}
 
 func (p tprop) inherited() bool { return p < tAlignmentBaseline }

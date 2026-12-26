@@ -109,8 +109,11 @@ func outerSize(s size) output { return output{size: s} }
 // per-depth buffers kept here would remove most allocations of a cold
 // layout.
 type Engine struct {
-	pending []Node // dirty relayout boundaries
+	pending []dirtyBoundary
 	content []Node // nodes passed to MarkContent since the last Compute
+	// checks holds, by their depth, the containers to be checked
+	// (settleContent).
+	checks [][]Node
 
 	// KeepGrids makes every grid keep what it works out, not only the ones
 	// of gridKeepMin items or more, so that tests of small trees cover it.
@@ -134,6 +137,13 @@ type Engine struct {
 	// Statistics for tests: Measure calls and uncached layout runs.
 	measureCalls int
 	runs         int
+}
+
+// dirtyBoundary is a dirty relayout boundary with the baselines that its
+// ancestors know.
+type dirtyBoundary struct {
+	node        Node
+	first, last opt
 }
 
 // Runs returns the number of layout algorithm runs since the Engine was
@@ -223,8 +233,11 @@ func (e *Engine) layout(n Node, in input) output {
 		out = e.fixedPass(n, st, in, out)
 	}
 	d.cache.store(&in, out)
-	if row {
+	if row && (!d.cache.lent || e.needs > d.cache.fits) {
 		d.cache.fits = fmax(d.cache.fits, e.needs)
+		if d.parent != nil {
+			d.parent.LayoutData().childFits(d)
+		}
 	}
 	if in.run == performLayout {
 		if (leaf || inlineContainer(n) != nil) && d.hasLast && inlineHeightChanged(st, &d.last, &in) {
@@ -265,9 +278,9 @@ func (e *Engine) ratioHeight(n Node, st *Style, in input, algo func(*Engine, Nod
 	w, wDefinite := in.known.w, in.knownDefinite.w
 	var minH, maxH opt
 	if own {
-		// A height style of its own (or a sizing keyword) is the
-		// algorithm's.
-		if h := st.Height; !h.IsAuto() && (h.resolveSize(in.parent.h).ok || h.isSizingKeyword()) {
+		// A height style of its own is the algorithm's. The keywords for the
+		// height of the content are auto here, as in Blink.
+		if h := st.Height; !h.IsAuto() && (h.resolveSize(in.parent.h).ok || h.isStretch()) {
 			return algo(e, n, st, in)
 		}
 		if !w.ok {

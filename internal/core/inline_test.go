@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"image"
+	"slices"
 	"strings"
 	"testing"
 
@@ -175,6 +176,53 @@ func TestAbsoluteInAtomicInline(t *testing.T) {
 	likeMounted(t, 200, 200, step("", "absolute"), step("translate-x-2", "absolute"))
 	likeMounted(t, 200, 200, step("relative", "absolute"), step("", "absolute"))
 	likeMounted(t, 200, 200, step("relative", ""), step("relative", "absolute"))
+}
+
+// An absolute box in an atomic inline of a span that is positioned, or has a
+// filter, is placed in the span, as Chromium 159 places it: from the first of
+// its fragments to the last.
+func TestAbsoluteInAtomicInlineOfSpan(t *testing.T) {
+	const long = "bb and more words that go on several lines "
+	doc := func(para, class, text, atom, abs string) Node {
+		return div(Class("relative p-1"), p(Class(para), Text("aa "),
+			span(Class(class), Text(text), span(Class(atom), Text("x"), span(Key("a"), Class("absolute size-[6px] bg-blue-500 "+abs))), Text(" cc")), Text(" dd")))
+	}
+	for _, c := range []struct {
+		class, text, atom, abs string
+		x, y                   float32
+	}{
+		{"relative px-2", "bb ", "inline-block", "right-0 top-0", 91.38, 6},
+		{"relative px-2", "bb ", "inline-block", "left-[3px] bottom-0", 29.27, 20},
+		{"relative px-2", "bb ", "inline-flex", "left-1/2 top-1/2", 61.81, 16},
+		{"relative border-2 left-[5px] top-[3px]", "bb ", "inline-block", "right-0 top-0", 82.38, 9},
+		{"relative px-2", long, "inline-block", "right-0 top-0", 181.45, 6},
+		{"relative px-2", long, "inline-flex", "left-[3px] bottom-0", 29.27, 44},
+		{"blur-[2px]", "bb ", "inline-block", "right-0 top-0", 75.38, 6},
+		{"relative px-2", "bb ", "inline-block relative", "left-0 top-0", 58.14, 4},
+		{"opacity-50", "bb ", "inline-block", "right-0 top-0", 234, 0},
+	} {
+		tr := newTestTree(t, 240, 120, doc("", c.class, c.text, c.atom, c.abs), nil)
+		tr.Frame()
+		if r := keyed(tr, "a").box.u; !near(r.X0, c.x, 0.06) || !near(r.Y0, c.y, 0.06) || r.Width() != 6 {
+			t.Errorf("%q, %q, %q: the box is at %.2f, %.2f, want %.2f, %.2f", c.class, c.atom, c.abs, r.X0, r.Y0, c.x, c.y)
+		}
+	}
+	var parts []Node
+	for _, class := range []string{"relative px-2", "", "relative top-1", "blur-sm", "relative px-2 bottom-1", "opacity-50"} {
+		for _, abs := range []string{"right-0 top-0", "left-1/2 bottom-0", ""} {
+			parts = append(parts, doc("", class, "bb ", "inline-block", abs))
+		}
+	}
+	likeFresh(t, func(part Node) Node { return part }, parts...)
+
+	// What the paragraph clips of the span, it clips of the box.
+	for _, atom := range []string{"inline-block", "contents"} {
+		tr := newTestTree(t, 240, 120, doc("h-6 overflow-hidden", "relative", "bb ", atom, "left-0 top-4 h-10 w-4"), nil)
+		tr.Frame()
+		if a, b := hitName(tr, 30, 24), hitName(tr, 30, 35); a != "a" || b == "a" {
+			t.Errorf("%s: %q in the paragraph and %q under it, want the box only in it", atom, a, b)
+		}
+	}
 }
 
 // An inline element that held a block, holds nothing, and is a block then:
@@ -482,4 +530,154 @@ func TestVisibilityInParagraph(t *testing.T) {
 			likeMounted(t, 200, 60, from, to)
 		}
 	}
+}
+
+// inlineCase is a paragraph in a box 400 px wide and how Chromium 159 lays it
+// out: its size and the rectangles of its element with the key "box", one for
+// each fragment of an inline one.
+type inlineCase struct {
+	name, class string // the paragraph's classes
+	content     []Child
+	w, h        float32
+	box         [][4]float32
+}
+
+func (c *inlineCase) check(t *testing.T) {
+	t.Helper()
+	tr := newTestTree(t, 400, 600, div(Class("w-[400px]"), p(append([]Child{Key("p"), Class(c.class)}, c.content...)...)), nil)
+	tr.Frame()
+	pb, el := keyed(tr, "p").box, keyed(tr, "box")
+	got := [][4]float32{{pb.u.Width(), pb.u.Height()}}
+	rects := []gfx.Rect{el.box.u}
+	if el.box.inPara != nil {
+		rects = pb.para.inlineRects(el, nil)
+	}
+	for _, r := range rects {
+		got = append(got, [4]float32{r.X0, r.Y0, r.Width(), r.Height()})
+	}
+	want := append([][4]float32{{c.w, c.h}}, c.box...)
+	if !slices.EqualFunc(got, want, func(a, b [4]float32) bool {
+		return near(a[0], b[0], 0.05) && near(a[1], b[1], 0.05) && near(a[2], b[2], 0.05) && near(a[3], b[3], 0.05)
+	}) {
+		t.Errorf("%s: the paragraph's size and the box's rectangles are %.2f, want %.2f", c.name, got, want)
+	}
+}
+
+// TestInlineSizingKeywords: what a box adds to the width of a text that takes
+// the width of its content follows the width of its own class.
+func TestInlineSizingKeywords(t *testing.T) {
+	ab := func(class string) []Child {
+		return []Child{Text("a "), span(Key("box"), Class("inline-block "+class), Text("one two three")), Text(" b")}
+	}
+	flex := []Child{Text("a "), span(Key("box"), Class("inline-flex w-min"), span(Text("one two")), span(Text("three four"))), Text(" b")}
+	for _, c := range []inlineCase{
+		{"w-min in w-fit", "w-fit", ab("w-min"), 66.27, 72, [][4]float32{{13.36, 0, 38.75, 72}}},
+		{"w-max in w-fit", "w-fit", ab("w-max"), 130.92, 24, [][4]float32{{13.36, 0, 103.41, 24}}},
+		{"w-min max-w-5 in w-fit", "w-fit", ab("w-min max-w-5"), 47.52, 72, [][4]float32{{13.36, 0, 20, 72}}},
+		{"w-min min-w-20 in w-fit", "w-fit", ab("w-min min-w-20"), 107.52, 48, [][4]float32{{13.36, 0, 80, 48}}},
+		{"inline-flex w-min in w-fit", "w-fit", flex, 94.39, 48, [][4]float32{{13.36, 0, 66.88, 48}}},
+		{"w-min in w-min", "w-min", ab("w-min"), 38.75, 120, [][4]float32{{0, 24, 38.75, 72}}},
+		{"w-max in w-min", "w-min", ab("w-max"), 103.41, 72, [][4]float32{{0, 24, 103.41, 24}}},
+		{"w-max with padding in w-min", "w-min", ab("w-max px-[5px] mx-[7px]"), 127.41, 72, [][4]float32{{7, 24, 113.41, 24}}},
+	} {
+		c.check(t)
+	}
+}
+
+// TestInlineBoxEdges: a box is never narrower or lower than its padding, is on
+// the baseline of its last line, also of one in a flex box, and
+// the length of a calc() of its edges counts in the width of a text that takes
+// the width of its content.
+func TestInlineBoxEdges(t *testing.T) {
+	ab := func(class string) []Child {
+		return []Child{Text("a "), span(Key("box"), Class(class), Text("x")), Text(" b")}
+	}
+	for _, c := range []inlineCase{
+		{"inline-flex narrower than its padding", "", ab("inline-flex w-[20px] px-[24px]"), 400, 24, [][4]float32{{13.36, 0, 48, 24}}},
+		{"in w-fit", "w-fit", ab("inline-flex w-[20px] px-[24px]"), 75.52, 24, [][4]float32{{13.36, 0, 48, 24}}},
+		{"by its max-width", "w-fit", ab("inline-flex max-w-[20px] px-[24px]"), 75.52, 24, [][4]float32{{13.36, 0, 48, 24}}},
+		{"inline-block", "w-fit", ab("inline-block w-[20px] px-[24px]"), 75.52, 24, [][4]float32{{13.36, 0, 48, 24}}},
+		{"lower", "", ab("inline-flex h-[20px] py-[24px]"), 400, 48, [][4]float32{{13.36, 0, 8.67, 48}}},
+		{"a flex box in a block", "w-fit", []Child{div(Key("box"), Class("flex w-[20px] px-[24px]"), Text("x"))}, 48, 24, [][4]float32{{0, 0, 48, 24}}},
+		{"flex in inline-block", "", []Child{Text("a "), span(Key("box"), Class("inline-block"), span(Class("flex"), Text("x")))}, 400, 24, [][4]float32{{13.36, 0, 8.67, 24}}},
+		{"calc padding", "w-fit", ab("inline-block px-[calc(10%+5px)]"), 46.19, 48, [][4]float32{{13.36, 0, 27.89, 24}}},
+		{"calc margin", "w-fit", ab("inline-flex ml-[calc(10%+5px)]"), 41.19, 48, [][4]float32{{22.47, 0, 8.67, 24}}},
+		{"calc padding in w-min", "w-min", ab("inline-block px-[calc(10%+5px)]"), 18.67, 72, [][4]float32{{0, 24, 22.39, 24}}},
+		{"calc padding below 0", "w-fit", ab("inline-block px-[calc(10%-30px)]"), 36.19, 24, [][4]float32{{13.36, 0, 8.67, 24}}},
+		{"calc padding of a block", "w-fit", []Child{div(Key("box"), Class("px-[calc(10%+5px)]"), Text("x"))}, 18.67, 24, [][4]float32{{0, 0, 18.67, 24}}},
+	} {
+		c.check(t)
+	}
+}
+
+// TestInlineNegativeMargins: a margin larger than its box pulls what follows,
+// and counts in the widths of the text, whose parts it does not hide.
+func TestInlineNegativeMargins(t *testing.T) {
+	box := Key("box")
+	next := func(class string) []Child { // the box is what follows
+		return []Child{Text("aaaaaaaa"), span(Class("inline-block w-5 "+class), Text("xx")), span(box, Class("inline-block"), Text("next"))}
+	}
+	own := func(class string) []Child {
+		return []Child{Text("aaaa"), span(box, Class("inline-block size-5 "+class)), Text("next")}
+	}
+	for _, c := range []inlineCase{
+		{"left", "", next("-ml-10"), 400, 24, [][4]float32{{51.25, 0, 32.42, 24}}},
+		{"right", "", next("-mr-10"), 400, 24, [][4]float32{{51.25, 0, 32.42, 24}}},
+		{"left in w-fit", "w-fit", next("-ml-10"), 83.67, 24, [][4]float32{{51.25, 0, 32.42, 24}}},
+		{"left in w-min", "w-min", next("-ml-10"), 71.25, 48, [][4]float32{{0, 24, 32.42, 24}}},
+		{"top", "", own("-mt-10"), 400, 24, [][4]float32{{35.63, -2, 20, 20}}},
+		{"bottom", "", own("-mb-10"), 400, 24, [][4]float32{{35.63, 38, 20, 20}}},
+		{"first, before a word that does not fit", "w-5", []Child{span(Class("inline-block w-[10px] -ml-[30px]")), span(box, Text("longword"))},
+			20, 48, [][4]float32{{0, 26, 70, 20}}},
+		{"first, in w-min", "w-min", []Child{span(Class("inline-block w-[10px] -ml-[30px]")), span(box, Text("longword"))},
+			70, 24, [][4]float32{{-20, 2, 70, 20}}},
+		{"of an inline element, before its text", "w-5", []Child{span(Class("-ml-[90px]"), Text("aa ")), span(box, Text("longword"))},
+			20, 24, [][4]float32{{-67.73, 2, 70, 20}}},
+		{"of an inline element, after text that does not fit", "w-5", []Child{span(Class("-mr-[90px]"), Text("aa ")), span(box, Text("longword"))},
+			20, 48, [][4]float32{{0, 26, 70, 20}}},
+	} {
+		c.check(t)
+	}
+}
+
+// TestInlineEdgesInPercent: the padding and margins in percent of an inline
+// element are of the width of its paragraph's content box, on every side, and
+// count as 0 in the width that the paragraph takes from its content.
+func TestInlineEdgesInPercent(t *testing.T) {
+	ab := func(class, txt string) []Child {
+		return []Child{Text("a "), span(Key("box"), Class(class), Text(txt)), Text(" b")}
+	}
+	const long = "some more words that go on several lines"
+	for _, c := range []inlineCase{
+		{"padding", "", ab("px-[10%]", "abc"), 400, 24, [][4]float32{{13.36, 2, 107.67, 20}}},
+		{"padding and margin", "", ab("pl-[10%] ml-[5%]", "abc"), 400, 24, [][4]float32{{33.36, 2, 67.67, 20}}},
+		{"above and below", "", ab("py-[10%]", "abc"), 400, 24, [][4]float32{{13.36, -38, 27.67, 100}}},
+		{"calc", "", ab("px-[calc(10%+5px)]", "abc"), 400, 24, [][4]float32{{13.36, 2, 117.67, 20}}},
+		{"negative", "", ab("ml-[-10%]", "abc"), 400, 24, [][4]float32{{-26.64, 2, 27.67, 20}}},
+		{"empty", "", ab("px-[10%]", ""), 400, 24, [][4]float32{{13.36, 2, 80, 20}}},
+		{"lines", "", ab("px-[10%]", long), 400, 48, [][4]float32{{13.36, 2, 312.56, 20}, {0, 26, 74.59, 20}}},
+		{"lines of 150 px", "w-[150px]", ab("px-[10%]", long), 150, 72, [][4]float32{{13.36, 2, 98.88, 20}, {0, 26, 126.06, 20}, {0, 50, 107.78, 20}}},
+		{"w-fit", "w-fit", ab("px-[10%]", "abc"), 55.19, 48, [][4]float32{{13.36, 2, 38.7, 20}}},
+		{"margin in w-fit", "w-fit", ab("mr-[10%]", "abc"), 55.19, 48, [][4]float32{{13.36, 2, 27.67, 20}}},
+		{"calc in w-fit", "w-fit", ab("px-[calc(10%+5px)]", "abc"), 65.19, 48, [][4]float32{{13.36, 2, 50.7, 20}}},
+		{"negative in w-fit", "w-fit", ab("ml-[-10%]", "abc"), 55.19, 24, [][4]float32{{7.84, 2, 27.67, 20}}},
+		{"w-min", "w-min", ab("px-[10%]", "abc"), 27.67, 72, [][4]float32{{0, 26, 33.2, 20}}},
+		{"w-max", "w-max", ab("px-[10%]", "abc"), 55.19, 48, [][4]float32{{13.36, 2, 38.7, 20}}},
+		{"in a padded paragraph", "w-fit px-5", ab("px-[10%]", "abc"), 95.19, 48, [][4]float32{{13.36, 2, 38.7, 20}}},
+		{"in another", "", []Child{Text("a "), span(Class("px-[10%]"), Text("x "), span(Key("box"), Class("px-[10%]"), Text("y"))), Text(" b")}, 400, 24, [][4]float32{{66.47, 2, 88.91, 20}}},
+	} {
+		c.check(t)
+	}
+	var parts []Node
+	for _, class := range []string{"", "px-[10%]", "px-[20%]", "py-[20%]", "py-[10%]", "ml-[-5%]", "px-2"} {
+		parts = append(parts, p(ab(class+" bg-red-500", long)...))
+	}
+	for _, width := range []string{"w-fit", "w-[250px]"} {
+		likeFresh(t, func(part Node) Node { return div(Class(width), part) }, parts...)
+	}
+	var sizes []Node
+	for _, width := range []string{"w-[390px]", "w-[380px]", "w-[150px]", "w-fit"} {
+		sizes = append(sizes, div(Class(width), p(ab("px-[10%] bg-red-500", "abc")...)))
+	}
+	likeFresh(t, func(part Node) Node { return div(part) }, sizes...)
 }

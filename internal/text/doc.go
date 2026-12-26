@@ -290,12 +290,12 @@
 // NewLayout lays out a Paragraph (a UTF-8 string, styled spans by byte
 // offsets, inline boxes and inlines) once; BreakLines breaks, aligns and
 // positions it at any width without shaping again (Parley's model: shape
-// once, break many times). Inline boxes are atomic placeholders (an
-// inline-block, an icon) whose size the caller may change with SetBoxSize
-// and SetBoxIntrinsic before breaking again; inlines are CSS inline boxes
-// (spans, links) whose edges take space on the lines and whose fragments
-// the caller decorates (inline.go, whose top comment is the reference).
-// The pipeline:
+// once, break many times), except a word that a line ends inside a ligature
+// of (cut.go). Inline boxes are atomic placeholders (an inline-block, an
+// icon) whose size the caller may change with SetBoxSize and SetBoxIntrinsic
+// before breaking again; inlines are CSS inline boxes (spans, links) whose
+// edges take space on the lines and whose fragments the caller decorates
+// (inline.go, whose top comment is the reference). The pipeline:
 //
 //  1. Text preparation (prepare.go): text-transform with full case
 //     mappings ("ß" to "SS", final sigma, Turkish dotted i, capitalize at
@@ -423,13 +423,13 @@
 // TestChromiumSynthetic compares synthetic bold and oblique (a font with
 // one Regular face, in four styles at 14, 24 and 40 px): the ink of every
 // cell is within 2.2% of Chromium's, as close as the face drawn as it is.
-// TestChromiumHyphens compares 45 paragraphs with soft hyphens and
+// TestChromiumHyphens compares 83 paragraphs with soft hyphens and
 // hyphens: auto (English, Spanish, French; alignments, spans, right to
-// left, balance, pretty, line-clamp, min-content): the same breaks, line
-// edges with the hyphen within 0.024 px.
+// left, balance, pretty, line-clamp, min-content, points inside
+// ligatures): the same breaks, line edges with the hyphen within 0.12 px.
 // Not implemented: vertical-align on spans, reshaping across emergency
-// breaks
-// (an Arabic word broken by overflow-wrap keeps its joining forms).
+// breaks (an Arabic word broken by overflow-wrap keeps its joining forms,
+// and a ligature is not broken).
 //
 // # Hyphenation
 //
@@ -445,7 +445,8 @@
 // start with a capital do not break. Line breaking hyphenates only the
 // word at the point a line overflows (the rest of a word broken before
 // counts as a word), never the last word of a paragraph unless it starts
-// its line; min-content widths take every point of every word; text-wrap
+// its line; a point inside a ligature shapes both parts of the word again
+// (cut.go); min-content widths take every point of every word; text-wrap
 // balance and pretty add the points as candidates with Minikin's hyphen
 // penalty. The hyphen is U+2010 in the first font of the style that has
 // it when the style's first available font has U+2010, else U+002D,

@@ -159,3 +159,46 @@ func TestBackdropStackedDamage(t *testing.T) {
 		})
 	}
 }
+
+// TestBackdropGroupGrows grows a group with a box that its backdrop filter
+// does not read. A clip cuts the filter, whose shape goes on where the group
+// had no pixels: it mirrors them at an edge that moves.
+func TestBackdropGroupGrows(t *testing.T) {
+	var set Setter[int]
+	root := Component(func() Node {
+		n, s := UseState(0)
+		set = s
+		return div(Class("w-40 opacity-90"),
+			div(Class("absolute top-0 left-0 h-3 w-8 bg-slate-900")),
+			div(Class("absolute top-0 left-0 h-6 w-8 overflow-hidden"), div(Class("h-20 backdrop-blur-sm"))),
+			div(Class("absolute top-0 left-30 w-4 bg-red-500"), Style(style.Height(float32(10+n)))))
+	})
+	x := newDamageHarness(t, root, 160, 120, 2, Config{}, 1)
+	for _, n := range []int{30, 60, 5} {
+		set.Set(n)
+		x.frame("height")
+	}
+	if x.partial != 3 {
+		t.Errorf("%d partial frames, want 3", x.partial)
+	}
+}
+
+// TestGroupEndsEarlier has a group of two paragraphs become one of the first
+// only: its push and its pop find equal ones in the other frame, but of
+// different layers, and the backdrop filter left out of it is damaged.
+func TestGroupEndsEarlier(t *testing.T) {
+	var set Setter[int]
+	root := Component(func() Node {
+		n, s := UseState(0)
+		set = s
+		return div(div(Class("rotate-6"),
+			p(Class([]string{"", "relative z-0"}[n]), span(Class("inline-block mix-blend-multiply"), Text("ab")), Text("one two")),
+			div(Class("relative h-4 w-6 bg-white shadow-lg backdrop-invert"),
+				div(Class("absolute size-2 bg-green-700 mix-blend-multiply")))))
+	})
+	x := newDamageHarness(t, root, 120, 80, 1.5, Config{}, 1)
+	for _, n := range []int{1, 0, 1} {
+		set.Set(n)
+		x.frame("z-index")
+	}
+}

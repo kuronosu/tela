@@ -70,6 +70,12 @@ type Options struct {
 	// backdrop filters from Snap.At on, the pixels a later render with
 	// From = Snap.At over the region reads from its base (see Snapshot).
 	Snap *Snapshot
+	// SnapRects rounds to whole device pixels the edges of the upright
+	// rectangles that the list fills, draws images in and clips to (unless
+	// nothing would be left of one): those that meet, meet at the same pixel,
+	// where two anti-aliased edges would let what is below show between them.
+	// For a list recorded at another scale (a page at a printer's resolution).
+	SnapRects bool
 }
 
 // Snapshot holds the pixels of a render just before one of its commands
@@ -203,6 +209,7 @@ type Renderer struct {
 	// that the current render (a band) copied its part of them. target
 	// and renderClip are the destination and region of the current render.
 	from       int
+	snapRects  bool // Options.SnapRects
 	snap       *Snapshot
 	snapped    bool
 	target     *image.RGBA
@@ -315,8 +322,8 @@ func (r *Renderer) Render(dst *image.RGBA, dl *gfx.DisplayList, opts Options) {
 	r.glyphs = opts.GlyphCache
 	r.strk = &r.strokes
 	r.dest = dst.Rect
-	r.from = from
-	defer func() { r.from, r.snap = 0, nil }()
+	r.from, r.snapRects = from, opts.SnapRects
+	defer func() { r.from, r.snapRects, r.snap = 0, false, nil }()
 	src := dst // the pixels the render starts from
 	if opts.Base != nil {
 		src = opts.Base
@@ -779,7 +786,22 @@ func (r *Renderer) coverRect(rect gfx.Rect) {
 // fillRectDevice fills a device-space rectangle (x0 <= x1, y0 <= y1). The
 // parts beyond ±coordLimit are outside every region, so clamping is exact.
 func (r *Renderer) fillRectDevice(x0, y0, x1, y1 float64) {
-	r.fillRectFixed(Snap(clampLim(x0)), Snap(clampLim(y0)), Snap(clampLim(x1)), Snap(clampLim(y1)))
+	r.fillRectFixed(r.rectFixed(x0, y0, x1, y1))
+}
+
+// rectFixed returns the edges of an upright device-space rectangle in fixed
+// point, on whole pixels with Options.SnapRects.
+func (r *Renderer) rectFixed(x0, y0, x1, y1 float64) (X0, Y0, X1, Y1 int64) {
+	if r.snapRects {
+		x0r, y0r, x1r, y1r := gfx.RoundDevice(x0), gfx.RoundDevice(y0), gfx.RoundDevice(x1), gfx.RoundDevice(y1)
+		if x0r < x1r {
+			x0, x1 = x0r, x1r
+		}
+		if y0r < y1r {
+			y0, y1 = y0r, y1r
+		}
+	}
+	return Snap(clampLim(x0)), Snap(clampLim(y0)), Snap(clampLim(x1)), Snap(clampLim(y1))
 }
 
 // fillRectFixed fills the fixed-point rectangle [X0, X1) x [Y0, Y1). The

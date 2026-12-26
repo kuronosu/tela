@@ -101,11 +101,11 @@ func (p Profile) Build() tela.Node {
 }
 ```
 
-OpenID Connect: `Issuer: "https://…"` replaces the URLs. Tests use `oauth/oauthtest`.
+OpenID Connect: `Issuer: "https://…"` replaces URLs. `DPoP: true`: RFC 9449. Tests: `oauthtest`.
 
 ## Updates (`tela/update`)
 
-Publish with `tela update keygen`, `tela package`, `tela update manifest` and `tela update sign`. The app checks, downloads and applies:
+Publish with `tela update keygen`, `tela package`, `tela update manifest` (`-patches 3`: deltas) and `tela update sign`. In the app:
 
 ```go
 package shell

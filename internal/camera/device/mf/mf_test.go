@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -61,7 +62,13 @@ func open(t *testing.T, c *fakeCam, w, h int) *opened {
 	o := &opened{frames: make(chan device.Frame, 1000), failed: make(chan error, 100)}
 	go c.shoot(yuyv(w, h, 0), 0)
 	s, err := driver(c).Open(t.Context(), device.Config{Width: w, Height: h, Rate: 30,
-		Frame: func(f device.Frame) { o.frames <- f }, Failed: func(err error) { o.failed <- err }})
+		Frame: func(f device.Frame) {
+			select {
+			case o.frames <- f:
+			default: // a camera without a pause gave more than the test took: Close waits for this function
+				f.Done()
+			}
+		}, Failed: func(err error) { o.failed <- err }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,6 +138,59 @@ func TestUsualMode(t *testing.T) {
 	if f := next(t, frames); f.Width != 1280 || c.chosen != c.list[3] {
 		t.Errorf("%dx%d, of %+v", f.Width, f.Height, c.chosen)
 	}
+	s.Close()
+	c.isFree(t)
+}
+
+// Pictures in RGB, whose rows are from the bottom up as they are in Windows.
+func TestRGB(t *testing.T) {
+	c := webcam("")
+	c.list = []convert.Mode{{Format: convert.BGR, Width: 2, Height: 2, Rate: 30}}
+	c.now.stride = -8
+	go c.shoot([]byte{1, 2, 3, 4, 5, 6, 0, 0, 7, 8, 9, 10, 11, 12, 0, 0}, 0)
+	frames := make(chan device.Frame, 1)
+	s, err := driver(c).Open(t.Context(), device.Config{Frame: func(f device.Frame) { frames <- f }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := next(t, frames)
+	want := []byte{9, 8, 7, 255, 12, 11, 10, 255, 3, 2, 1, 255, 6, 5, 4, 255}
+	if w, h := f.Size(); w != 2 || h != 2 || f.RGBA == nil || !bytes.Equal(f.RGBA.Pix, want) {
+		t.Errorf("%+v", f)
+	}
+	f.Done()
+	s.Close()
+	c.isFree(t)
+}
+
+// H.264 is taken from a camera that gives nothing else, and the rows that its decoder
+// adds are not shown.
+func TestH264(t *testing.T) {
+	c := webcam("")
+	h264 := convert.Mode{Format: convert.H264, Width: 1280, Height: 720, Rate: 30}
+	c.list = []convert.Mode{h264, {Format: convert.YUYV, Width: 160, Height: 120, Rate: 5}}
+	o := open(t, c, 160, 120)
+	o.Close()
+	if c.chosen != c.list[1] {
+		t.Errorf("the mode is %+v", c.chosen)
+	}
+
+	c = webcam("")
+	c.list = []convert.Mode{h264}
+	const tall = 736
+	go c.tell(answer{changed: true, picture: &fakePicture{c: c, mem: slices.Concat(bytes.Repeat([]byte{1}, 1280*tall), bytes.Repeat([]byte{2}, 1280*tall/2))}})
+	c.now.shownWide, c.now.shownTall = 1280, 720
+	c.decoded = tall
+	frames := make(chan device.Frame, 1)
+	s, err := driver(c).Open(t.Context(), device.Config{Frame: func(f device.Frame) { frames <- f }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := next(t, frames)
+	if f.Width != 1280 || f.Height != 720 || f.Chroma != media.Chroma420 || f.Planes[0][1280*720-1] != 1 || f.Planes[1][0] != 2 {
+		t.Errorf("%dx%d, %v", f.Width, f.Height, f.Chroma)
+	}
+	f.Done()
 	s.Close()
 	c.isFree(t)
 }
@@ -274,6 +334,7 @@ func TestCloseRace(t *testing.T) {
 		o := open(t, c, 64, 16)
 		go func() {
 			for c.shoot(yuyv(64, 16, 1), 0) {
+				runtime.Gosched() // on one processor the camera and the driver would run alone
 			}
 		}()
 		if i%2 == 0 {

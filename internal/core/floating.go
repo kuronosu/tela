@@ -363,10 +363,10 @@ func (t *Tree) floatPhase(p *painter) (replaced bool) {
 			break
 		}
 		t.floatRelayout()
+		t.checkSel() // the place takes the marks of the relayout
 		p.full = true
 		p.place(t.rootBox, nil)
 		replaced = true
-		t.tsel.stale = true // the marks of the relayout are taken (checkSel)
 	}
 	t.floatRetries(first)
 	if F.moved && len(t.stickies) > 0 {

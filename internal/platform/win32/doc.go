@@ -132,6 +132,8 @@
 //     are not used: they do nothing to a finger that is not DefWindowProc's.
 //   - While the mouse rests on a see-through part of a transparent window,
 //     fingers go through the whole window ("Transparent windows").
+//   - A field that a finger or a pen focuses opens the touch keyboard
+//     (touchkeyboard_windows.go, ADR-437).
 //
 // # Pointer lock
 //

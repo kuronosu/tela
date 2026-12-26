@@ -274,4 +274,18 @@ func TestInkOfInlineElements(t *testing.T) {
 	likeFresh(t, func(part Node) Node {
 		return div(div(Class("h-[700px]")), div(Text("one "), part))
 	}, part(""), part("relative -top-[400px]"), part("shadow-[0_0_0_400px_#f00]"))
+	// Text that a negative margin pulls into the window from its right.
+	for _, class := range []string{"-mr-[4800px]", "inline-block w-0 -mr-[4800px]"} {
+		tr := newTestTree(t, 400, 300, div(Class("h-40 overflow-x-hidden overflow-y-auto"),
+			div(Class("ml-[5000px] h-60 w-[100px] whitespace-nowrap"), span(Class(class)), Text("text"))), nil)
+		dl, _ := tr.Frame()
+		painted := false
+		for _, c := range dl.All() {
+			_, glyphs := c.(gfx.DrawGlyphRun)
+			painted = painted || glyphs
+		}
+		if !painted {
+			t.Errorf("%s: the text is not painted", class)
+		}
+	}
 }

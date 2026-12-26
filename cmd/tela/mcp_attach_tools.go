@@ -101,8 +101,8 @@ var attachDefs = func() []attachToolDef {
 			act("Click"), append(append(elementProps("element"), point...),
 				schemaProp{"button", "string", `"left" (default) or "right"`, []string{"left", "right"}},
 				schemaProp{"double", "boolean", "Double-click", nil}), (*attachSession).toolClick),
-		def("hover", `Move the pointer over an element (or to x, y), so its hover: styles and tooltips apply, and return the new snapshot. Example: {"ref": "e3"}`,
-			act("Hover"), append(elementProps("element"), point...), (*attachSession).toolHover),
+		def("hover", `Move the pointer over an element (or to x, y), so its hover: styles and tooltips apply, and return the new snapshot. With dx, dy instead, move the mouse by that much: the motion an element that has it locked (RequestPointerLock) gets; press Escape releases it. Example: {"ref": "e3"} or {"dx": 40}`,
+			act("Hover"), append(append(elementProps("element"), point...), moveBy...), (*attachSession).toolHover),
 		def("fill", `Replace the text of a text field the way a person does: click it, select all, type the text (OnChange fires for each character); submit: true presses Enter afterwards. Returns the new snapshot. Example: {"ref": "e7", "text": "ana@example.com"}`,
 			act("Fill a field"), append(elementProps("field"),
 				schemaProp{"text", "string", "The new value", nil},
@@ -478,8 +478,8 @@ func (s *attachSession) act(ctx context.Context, o *mcpOut, w toolsWindow, done 
 	if err := do(); err != nil {
 		o.fail(err.Error())
 		s.collectLogs(ctx, o)
-		if recorded {
-			s.rec.interrupt() // part of it may have happened
+		if recorded { // part of it may have happened
+			s.record(mcpStep{req: req, failed: err.Error()}, on, w)
 		}
 		return o.result()
 	}
@@ -487,7 +487,10 @@ func (s *attachSession) act(ctx context.Context, o *mcpOut, w toolsWindow, done 
 		f.frames, f.err = s.filmWindow(ctx, w, f.span, f.every)
 		f.ran = true
 	}
-	_, settled := s.settle(ctx, w.ID, start)
+	_, settled, drawing := s.settle(ctx, w.ID, start)
+	if on != "" {
+		on = s.retitled(ctx, w, on)
+	}
 	aw := s.win(w.ID)
 	if ps, err := s.conn.Profiles(ctx, w.ID, from); err == nil {
 		aw.action = ps
@@ -495,13 +498,17 @@ func (s *attachSession) act(ctx context.Context, o *mcpOut, w toolsWindow, done 
 	o.frames = framesLine(profileFrames(aw.action))
 	snap, err := s.snapshot(ctx, w)
 	if err != nil {
-		if on == "" || !s.closed(ctx, w.ID) {
+		gone, check := s.closed(ctx, w)
+		if on == "" || !gone {
 			o.fail(err.Error())
+			if recorded {
+				s.record(mcpStep{req: req, failed: "it ran, but the window could not be read afterwards: " + err.Error()}, on, w)
+			}
 			return o.result()
 		}
 		// The action closed its own window, another than the first.
 		if recorded {
-			s.record(mcpStep{req: req, before: before, after: before, post: []string{fmt.Sprintf("app.ExpectNoWindow(%s)", strconv.Quote(w.Title))}}, on, w)
+			s.record(mcpStep{req: req, before: before, after: before, post: []string{check}}, on, w)
 		}
 		o.screen = ""
 		o.head = done + " Its window closed."
@@ -509,7 +516,10 @@ func (s *attachSession) act(ctx context.Context, o *mcpOut, w toolsWindow, done 
 		return o.result()
 	}
 	o.head = done
-	if !settled {
+	switch {
+	case drawing:
+		o.notes = append(o.notes, "The app goes on drawing (an endless animation, a video) with nothing else pending: the snapshot does not wait for it to stop.")
+	case !settled:
 		o.notes = append(o.notes, fmt.Sprintf("The app was still drawing frames after %v (an animation?): the snapshot is of that moment.", s.max))
 	}
 	if recorded {
@@ -527,8 +537,7 @@ func (s *attachSession) act(ctx context.Context, o *mcpOut, w toolsWindow, done 
 // recordBefore returns the plain snapshot of window w before an acting
 // call, the expression the test names w by ("" for the app's first
 // window, which it mounts), and whether the call is recorded for the test
-// tool. A test finds another window by its title: a call on one whose
-// title several windows have breaks the recording.
+// tool.
 func (s *attachSession) recordBefore(ctx context.Context, w toolsWindow) (before, on string, ok bool) {
 	ws, err := s.conn.Windows(ctx)
 	if err != nil {
@@ -542,25 +551,11 @@ func (s *attachSession) recordBefore(ctx context.Context, w toolsWindow) (before
 		if len(s.rec.segs) == 0 {
 			m := mcpMount{W: round2(float64(first.Width)), H: round2(float64(first.Height)), SizeSet: true, Scale: first.Scale, Dark: first.Dark}
 			s.rec.reset(m)
-			s.rec.segs[0].sizes, s.rec.segs[0].dark = map[string][2]float64{"": {m.W, m.H}}, m.Dark
+			s.rec.segs[0].sizes, s.rec.segs[0].dark = map[uint32][2]float64{first.ID: {m.W, m.H}}, m.Dark
 		}
 	}
 	if first.ID != w.ID {
-		named := 0
-		for _, x := range ws {
-			if x.Active && x.Title == w.Title {
-				named++
-			}
-		}
-		if named != 1 {
-			mount() // so that the interruption is kept
-			s.rec.interrupt()
-			return "", "", false
-		}
-		on = fmt.Sprintf("app.Window(%s)", strconv.Quote(w.Title))
-	}
-	if s.rec.interrupted() {
-		return "", "", false
+		on = windowExpr(ws, w)
 	}
 	snap, err := s.snapshot(ctx, w)
 	if err != nil {
@@ -568,6 +563,43 @@ func (s *attachSession) recordBefore(ctx context.Context, w toolsWindow) (before
 	}
 	mount()
 	return snap.plain, on, true
+}
+
+// windowAt is how a test names window w by its place among ws in the order
+// the windows opened, which is that of their IDs.
+func windowAt(ws []toolsWindow, w toolsWindow) string {
+	i := 0
+	for _, x := range ws {
+		if x.Active && x.ID < w.ID {
+			i++
+		}
+	}
+	return fmt.Sprintf("app.WindowAt(%d)", i)
+}
+
+// windowExpr is how a test names window w, which is not the first: by its
+// title, which reads best, else, when other windows have it too, by
+// windowAt.
+func windowExpr(ws []toolsWindow, w toolsWindow) string {
+	if slices.ContainsFunc(ws, func(x toolsWindow) bool { return x.Active && x.ID != w.ID && x.Title == w.Title }) {
+		return windowAt(ws, w)
+	}
+	return fmt.Sprintf("app.Window(%s)", strconv.Quote(w.Title))
+}
+
+// retitled is on, or windowAt when the action changed the window's title:
+// the checks after it could not find the window by the old one.
+func (s *attachSession) retitled(ctx context.Context, w toolsWindow, on string) string {
+	ws, err := s.conn.Windows(ctx)
+	if err != nil {
+		return on
+	}
+	for _, x := range ws {
+		if x.ID == w.ID && x.Title != w.Title {
+			return windowAt(ws, w)
+		}
+	}
+	return on
 }
 
 // record adds a step on window w, as it was before the action, with the
@@ -587,8 +619,8 @@ func (s *attachSession) record(st mcpStep, on string, w toolsWindow) {
 		st.pre = append(st.pre, fmt.Sprintf("app.SetDarkMode(%v)", w.Dark))
 	}
 	size := [2]float64{round2(st.w), round2(st.h)}
-	if size[0] > 0 && size[1] > 0 && seg.sizes[on] != size {
-		seg.sizes[on] = size
+	if size[0] > 0 && size[1] > 0 && seg.sizes[w.ID] != size {
+		seg.sizes[w.ID] = size
 		target := on
 		if target == "" {
 			target = "app"
@@ -598,10 +630,27 @@ func (s *attachSession) record(st mcpStep, on string, w toolsWindow) {
 	s.rec.add(st, "")
 }
 
-// closed reports whether window id is no longer open.
-func (s *attachSession) closed(ctx context.Context, id uint32) bool {
+// closed reports whether window w is no longer open, and the line a test
+// checks it with: the windows left, when one of them has w's title.
+func (s *attachSession) closed(ctx context.Context, w toolsWindow) (bool, string) {
 	ws, err := s.conn.Windows(ctx)
-	return err == nil && !slices.ContainsFunc(ws, func(w toolsWindow) bool { return w.ID == id })
+	if err != nil {
+		return false, ""
+	}
+	left, named := 0, false
+	for _, x := range ws {
+		if x.ID == w.ID {
+			return false, ""
+		}
+		if x.Active {
+			left++
+			named = named || x.Title == w.Title
+		}
+	}
+	if named {
+		return true, fmt.Sprintf("app.ExpectWindowCount(%d)", left)
+	}
+	return true, fmt.Sprintf("app.ExpectNoWindow(%s)", strconv.Quote(w.Title))
 }
 
 // ---------------------------------------------------------------------
@@ -817,11 +866,18 @@ func (s *attachSession) toolHover(ctx context.Context, args json.RawMessage) mcp
 	var a struct {
 		attachArgs
 		elementArgs
-		X *float64 `json:"x"`
-		Y *float64 `json:"y"`
+		X  *float64 `json:"x"`
+		Y  *float64 `json:"y"`
+		DX float64  `json:"dx"`
+		DY float64  `json:"dy"`
 	}
 	if err := decodeArgs(args, &a); err != nil {
 		o.fail(err.Error())
+		return o.result()
+	}
+	by := a.DX != 0 || a.DY != 0
+	if by && (a.given() || a.X != nil || a.Y != nil) {
+		o.fail(errMoveBy)
 		return o.result()
 	}
 	if !s.begin(ctx, &o) {
@@ -830,7 +886,17 @@ func (s *attachSession) toolHover(ctx context.Context, args json.RawMessage) mcp
 	var w toolsWindow
 	var x, y float32
 	var desc string
-	req := mcpReq{Op: "hover"}
+	req := mcpReq{Op: "hover", DX: a.DX, DY: a.DY}
+	if by {
+		w, err := s.window(ctx, a.Window)
+		if err != nil {
+			o.fail(err.Error())
+			return o.result()
+		}
+		return s.act(ctx, &o, w, fmt.Sprintf("Moved the mouse by (%g, %g).", a.DX, a.DY), req, func() error {
+			return s.conn.MoveBy(ctx, w.ID, float32(a.DX), float32(a.DY))
+		})
+	}
 	if !a.given() && a.X != nil && a.Y != nil {
 		var err error
 		if w, err = s.window(ctx, a.Window); err == nil {

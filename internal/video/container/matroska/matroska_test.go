@@ -687,14 +687,22 @@ func TestLastDuration(t *testing.T) {
 		t.Errorf("duration %v of a source that cannot seek, %v", d.Duration(), err)
 	}
 	// Only what is in the end of the file is read.
-	for _, long := range []bool{false, true} {
+	for _, c := range []struct {
+		frame, last int // the sizes of a frame, and of those of the last Cluster
+		want        time.Duration
+		limit       int64
+	}{
+		{4 << 10, 4 << 10, ms(20000), 400 << 10}, // the last frame lasts as long as the one before
+		{50 << 10, 50 << 10, ms(20000), 2700 << 10},
+		{4 << 10, 700 << 10, 0, 17 << 20},
+	} {
 		f := file{tracks: [][]byte{videoTrack(1, "V_VP9", 32, 32)}}
 		for cl := range 20 {
 			var blocks [][]byte
 			for i := range 25 {
-				n := 4 << 10
-				if long {
-					n = 50 << 10
+				n := c.frame
+				if cl == 19 {
+					n = c.last
 				}
 				blocks = append(blocks, simpleBlock(1, int16(i*40), i%5 == 0, noLacing, make([]byte, n)))
 			}
@@ -706,12 +714,8 @@ func TestLastDuration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := ms(20000) // the last frame lasts as long as the one before
-		if long {
-			want = 0
-		}
-		if d.Duration() != want || r.N > 1400<<10 || !long && r.N > 400<<10 {
-			t.Errorf("duration %v, want %v, with %d bytes read of %d", d.Duration(), want, r.N, len(b))
+		if d.Duration() != c.want || r.N > c.limit {
+			t.Errorf("duration %v, want %v, with %d bytes read of %d", d.Duration(), c.want, r.N, len(b))
 		}
 		t.Logf("%d bytes read of %d", r.N, len(b))
 	}

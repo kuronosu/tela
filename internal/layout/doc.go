@@ -76,9 +76,10 @@
 // boundary. The next Compute runs the algorithms of the dirty nodes only;
 // clean subtrees are reused from their caches (a second Compute with
 // nothing dirty does no work). Engine.MarkContent(n) records that only the
-// content of leaf n changed (its text, its image): the next Compute lays n
+// content of leaf n changed (its text, its picture): the next Compute lays n
 // out again for the requests its cache holds and goes up only while the
-// results change, through ancestors cheap to check (ADR-280). A request's
+// results change, the deepest containers first and each of them once, unless
+// one has too many children to check (ADR-280). A request's
 // parent height resolves only the node's own percentage heights, so it is
 // not part of the request of a node without them: a column whose height
 // changes keeps its items' layouts. A flex row with room for its items keeps
@@ -229,8 +230,12 @@
 //     (Style.ratioLimits). Taffy transfers every limit into the other axis
 //     and has no content minimum. A width from the content gives the height
 //     too, also of absolutely positioned boxes.
+//   - A height that comes from the content, by auto or by a keyword and
+//     whatever min height sets it, is not a basis for the percentages of the
+//     children (CSS 2.1 section 10.5); one from an aspect ratio is.
 //   - justify-self, and the container's justify-items, align the children
-//     of a block; an auto width is then fit-content.
+//     of a block; an auto width is then fit-content, as it always is for a
+//     text field that they do not stretch.
 //   - align-content also moves the lines of a block of text
 //     (Layout.ContentShift), and the content of a block that does not fit
 //     starts at its top whatever align-content says.
@@ -253,7 +258,12 @@
 //   - A track holding a span-1 item gets a finite growth limit even when
 //     the item's contributions are zero; when space beyond the limits is
 //     distributed, fit-content() arguments cap only max-content
-//     contributions, and auto counts as a max-content maximum.
+//     contributions, and auto counts as a max-content maximum. A
+//     fit-content() track is no wider than its argument but for the minimum
+//     contribution of an item.
+//   - The auto columns of a grid sized by its content are as wide as the
+//     minimum contributions of the items, where CSS Grid 2 section 12.5
+//     has the limited min-content ones.
 //   - The automatic minimum size of an item looks at the tracks it spans,
 //     and the min size of the other axis does not transfer through the
 //     aspect ratio into its minimum contribution. A percentage min size

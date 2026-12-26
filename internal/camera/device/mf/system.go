@@ -44,10 +44,12 @@ type answer struct {
 }
 
 // layout is how the pictures of a camera are in memory: a convert.Picture without
-// its planes, and the stride of the rows that do not say theirs.
+// its planes, the stride of the rows that do not say theirs, and the size of the part to
+// show, from the first pixel, 0 for all: the pictures of a decoder may have more rows.
 type layout struct {
 	convert.Picture
-	stride int
+	stride               int
+	shownWide, shownTall int
 }
 
 // picture is one in the memory of the system, used by one goroutine at a time.

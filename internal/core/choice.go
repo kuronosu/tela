@@ -8,9 +8,10 @@ import (
 )
 
 // Choice is what a form sends of an element that is no text field: a checkbox, a
-// radio or a select, which a hook of package aria makes of a button. It is sent,
-// as HTML does it, when the element has a Name; and internal/webhtml writes the
-// element as that field of HTML, for a browser without the program (ADR-425).
+// radio or a select, which a hook of package aria makes of a button, or the file of
+// a kit.FileInput. It is sent, as HTML does it, when the element has a Name; and
+// internal/webhtml writes the element as that field of HTML, for a browser without
+// the program (ADR-425).
 type Choice struct {
 	Kind ChoiceKind
 	// On says that a checkbox or a radio is checked. Value is what a radio sends.
@@ -21,6 +22,10 @@ type Choice struct {
 	Options     func() []ChoiceOption
 	Placeholder string
 	Group       func(i int) string
+	// File returns the chosen file, nil for none, and Accept is what HTML's accept
+	// says of the files that can be.
+	File   func() *FormFile
+	Accept string
 	// NoText is the type of the keys when a form cannot send it (FormText).
 	NoText string
 	// ReadOnly says that only the app changes it.
@@ -28,9 +33,9 @@ type Choice struct {
 	// Followed says that the app has the value, or a func for its changes: only
 	// the program can do with them what the app says.
 	Followed bool
-	// Set does what the user does to choose value: one of a select, and for the
-	// others "" to uncheck and another to check. Reset brings back the default,
-	// nil for a value that the app has.
+	// Set does what the user does to choose value: one of a select, the path of a
+	// file, and for the others "" to uncheck and another to check. Reset brings
+	// back the default, nil for a value that the app has.
 	Set   func(value string)
 	Reset func()
 }
@@ -43,9 +48,10 @@ const (
 	ChoiceCheckbox ChoiceKind = iota // a switch too
 	ChoiceRadio
 	ChoiceSelect
+	ChoiceFile
 )
 
-func (k ChoiceKind) String() string { return [...]string{"checkbox", "radio", "select"}[k] }
+func (k ChoiceKind) String() string { return [...]string{"checkbox", "radio", "select", "file"}[k] }
 
 // ChoiceOption is an option of a select.
 type ChoiceOption struct {
@@ -56,16 +62,19 @@ type ChoiceOption struct {
 // CheckedValue is what a checkbox without a value sends in HTML.
 const CheckedValue = "on"
 
-// sent returns what a form sends for c, and false for nothing.
-func (c *Choice) sent() (value string, ok bool) {
+// sent returns what a form sends for c, whose name is name, and false for nothing.
+func (c *Choice) sent(name string) (FormField, bool) {
 	switch c.Kind {
 	case ChoiceCheckbox:
-		return CheckedValue, c.On
+		return FormField{Name: name, Value: CheckedValue}, c.On
 	case ChoiceRadio:
-		return c.Value, c.On
+		return FormField{Name: name, Value: c.Value}, c.On
+	case ChoiceFile:
+		f := c.File()
+		return FormField{Name: name, File: f}, f != nil
 	}
 	o, ok := c.chosen()
-	return o.Value, ok && !o.Disabled
+	return FormField{Name: name, Value: o.Value}, ok && !o.Disabled
 }
 
 // chosen returns the option of a select that is on.
@@ -100,6 +109,12 @@ func OptionGroups(group func(i int) string) Prop {
 			d.choice.Group = group
 		}
 	}}
+}
+
+// OptionIcon marks what a select has in it for the ith of its options: in a page
+// (InPage) internal/webhtml puts it in that one.
+func OptionIcon(i int) Prop {
+	return Prop{name: "OptionIcon", apply: func(d *desc) { d.option = i + 1 }}
 }
 
 // Mark says that an element shows that a choice is on (ChoiceMark).
@@ -180,7 +195,14 @@ func (c *Choice) markup(el *Element) (*MarkupChoice, style.StateFlags) {
 		}
 	}
 	if c.Kind == ChoiceSelect {
-		if _, ok := c.chosen(); !ok {
+		own := *c
+		// Their texts are a function of the app's, in the page's language as what is
+		// built (PageLocale).
+		var all []ChoiceOption
+		el.tree.withBuildLock(func() { all = c.Options() })
+		own.Options = func() []ChoiceOption { return all }
+		m.Choice = &own
+		if _, ok := own.chosen(); !ok {
 			return m, style.StatePlaceholderShown
 		}
 	}

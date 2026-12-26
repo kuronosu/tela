@@ -298,8 +298,9 @@ func TestTableMistakesPanicInDevMode(t *testing.T) {
 		{"no cell", []kit.Column[trow]{{Header: "A"}}, `column 0 ("A") has no Cell`},
 		{"no name", []kit.Column[trow]{{Cell: col("", false, "").Cell}}, "neither ID nor Header"},
 		{"duplicate", []kit.Column[trow]{col("a", false, ""), col("a", false, "")}, `both named "a"`},
-		{"sticky after plain", []kit.Column[trow]{col("a", false, ""), col("b", true, "")}, `column "b" is Sticky but follows a column that is not`},
-		{"sticky width", []kit.Column[trow]{col("a", true, "1fr"), col("b", true, "")}, `Width must be in px`},
+		{"sticky between plain", []kit.Column[trow]{col("a", false, ""), col("b", true, ""), col("c", false, "")}, `column "b" is Sticky between columns that are not`},
+		{"sticky width", []kit.Column[trow]{col("a", true, "1fr"), col("b", true, "")}, `column "a" is Sticky, with another sticky column between`},
+		{"sticky width at the end", []kit.Column[trow]{col("a", false, ""), col("b", true, ""), col("c", true, "1fr")}, `column "c" is Sticky, with another sticky column between`},
 	} {
 		cols := tc.cols
 		_, err := telatest.AriaSnapshot(tela.C(func() tela.Node { return kit.Table[trow]{Columns: cols} }))

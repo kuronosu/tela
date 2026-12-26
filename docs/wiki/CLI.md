@@ -741,7 +741,7 @@ services are not reachable through the tools yet.
 | `snapshot` | The aria snapshot (the YAML of `tela inspect`), each element that can be acted on marked `[ref=eN]` |
 | `screenshot` | A PNG of the window, or of one element (`ref`) with an 8 px margin |
 | `click` | Clicks an element, or a point (`x`, `y`); `button: "right"`, `double: true` |
-| `hover` | Moves the pointer over an element |
+| `hover` | Moves the pointer over an element, or a point (`x`, `y`); with `dx`, `dy` moves the mouse by that much, the motion that an element which has it locked gets |
 | `fill` | Replaces the text of a field; `submit: true` presses Enter after |
 | `press` | Presses a key or combo in Playwright's syntax (`Enter`, `Shift+Tab`, `Control+a`), on the focused element or on one it focuses first |
 | `scroll` | Scrolls the wheel over an element by `dx`, `dy`; without an element, at a point (`x`, `y`) or over the largest scroll container that can move that way; the answer says when nothing moved |
@@ -916,12 +916,12 @@ because the app, its clock and its window are yours and `tela dev`'s:
 | `windows` | Lists ID, title, logical size, display scale and which window has the keyboard focus |
 | `snapshot` | The real window's aria snapshot. After a `tela dev` reload, refs are matched again by role, name and position, and the result says the app was built again |
 | `screenshot` | The frame the window presents, in real pixels at the display's scale |
-| `click`, `hover`, `fill`, `press`, `scroll`, `drag` | Inject pointer, key and text events into the real window, wait until the app stops drawing (at most 5 s: an animation never settles) and answer with the new snapshot. The element is scrolled into view and refused when another one covers it. `fill` selects all and types, so `OnChange` fires per character. `press` with a `ref` clicks the field to focus it, and refuses an element a click would activate (use `Tab`). `testId` is not available |
+| `click`, `hover`, `fill`, `press`, `scroll`, `drag` | Inject pointer, key and text events into the real window, wait until the app stops drawing (at most 5 s) and answer with the new snapshot. An app that draws without end (a spinner, a video) is not waited for so long: once half a second of its frames built no component and laid out no box, and it has no transition, scroll, timer, load or update pending, the answer comes and says so. The element is scrolled into view and refused when another one covers it. `fill` selects all and types, so `OnChange` fires per character. `press` with a `ref` clicks the field to focus it, and refuses an element a click would activate (use `Tab`). `testId` is not available |
 | `wait` | Waits real time (`ms`, at most 60 s) and/or up to 10 s for a `text` to appear or `textGone` to go |
 | `inspect`, `state`, `perf`, `logs` | Read the running app and what `tela dev` logged (dev warnings and errors and the app's standard error; standard output is not kept) |
 | `lint` | `tela lint -json` on the session's package |
 | `film` | Takes the frames the window presents every `every` ms of real time over `span` ms, after an `action` or not; `apng` writes in the module of `tela dev`'s package |
-| `test` | Writes the acting calls since the last build as a `telatest` test, which mounts the screen headlessly at the window's size and scale. Another window is `app.Window(title)`, and a window resized or a system gone dark between two actions is replayed. The app's state when recording started is not in the test: act from a fresh start. An action that failed part-way, or on a window whose title another one has, ends the recording: the test holds what came before |
+| `test` | Writes the acting calls since the last build as a `telatest` test, which mounts the screen headlessly at the window's size and scale. Another window is `app.Window(title)`, or `app.WindowAt(n)`, by the order they opened, when others have the title or the action changes it, and a window resized or a system gone dark between two actions is replayed. An action that failed part-way is left as a comment, and the recording goes on. The app's state when recording started is not in the test: act from a fresh start |
 | `resize`, `open`, `prefer` | Not available: the window and the system's preferences are yours; use the headless server |
 | `check`, `verify` | Not served: they judge the package's source, not a window; use the headless server, or [the commands](#tela-check-and-tela-verify) |
 
@@ -1295,7 +1295,10 @@ version as the go command stamps it, else `0.0.0`.
 Each Linux package holds the program as `usr/bin/<name>` (`/app/bin/<name>` in
 the flatpak) with its freedesktop.org metadata: `<AppID>.desktop` (`StartupWMClass` is the app ID, which Tela sets as
 the Wayland app ID and the X11 class; `MimeType` has the file types and schemes
-the app opens), the AppStream `<AppID>.metainfo.xml`, a shared-mime-info package
+the app opens), in the deb and the flatpak a D-Bus service file
+`share/dbus-1/services/<AppID>.service`, which starts the app for a click on a
+[notification](Windows-and-Desktop#a-click-after-the-app-ended) that outlived it (the
+`AppID` needs a period), the AppStream `<AppID>.metainfo.xml`, a shared-mime-info package
 for the file types and the icon in the hicolor theme.
 
 **Same bytes.** The same inputs (the program's source, the go toolchain, tela's
@@ -1370,8 +1373,7 @@ manifest for `org.freedesktop.Platform` 25.08 that installs the prebuilt files o
 | `Services.Files` | `--filesystem=home` |
 | `Services.Microphone` | `--socket=pulseaudio` |
 | `Services.Bluetooth` | `--allow=bluetooth` |
-| `Services.Location`, `GlobalShortcuts` | none: their portals ask the user |
-| `Services.Camera` | none, and tela says so: [package `camera`](Camera#on-linux) needs `--device=all`, which gives the app every device, so you add it |
+| `Services.Camera`, `Location`, `GlobalShortcuts` | none: their portals ask the user |
 | `Services.Contacts`, `Calendars`, `Photos` | none: flatpak has no permission for them (tela says so) |
 
 The file chooser, settings, trash and open-URI portals need no permission, and
@@ -1606,8 +1608,8 @@ tela update sign -key file [-key file...] [-o file] <manifest>
 Make the ed25519 key that signs an app's updates, add a release to its update
 manifest from the packaged files (sizes, SHA-256 sums, targets read from the
 file names; the whole output folder of `tela package` may be given, and what
-is not a package of the release is skipped) and sign the manifest for package
-`update`. The whole flow, with `examples/notes` shipped from start to update,
+is not a package of the release is skipped), with `-patches` the patches from
+older versions, and sign the manifest for package `update`. The whole flow, with `examples/notes` shipped from start to update,
 the manifest's format and its flags are on the [Updates](Updates) page.
 
 ## Debug overlays

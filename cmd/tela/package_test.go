@@ -281,6 +281,7 @@ func TestPackageLinux(t *testing.T) {
 	}
 	wantFiles := []string{
 		"./usr/bin/notes", "./usr/share/applications/dev.example.Notes.desktop",
+		"./usr/share/dbus-1/services/dev.example.Notes.service",
 		"./usr/share/metainfo/dev.example.Notes.metainfo.xml", "./usr/share/mime/packages/dev.example.Notes.xml",
 		"./usr/share/icons/hicolor/16x16/apps/dev.example.Notes.png", "./usr/share/icons/hicolor/512x512/apps/dev.example.Notes.png",
 		"./usr/share/icons/hicolor/scalable/apps/dev.example.Notes.svg",
@@ -303,6 +304,9 @@ func TestPackageLinux(t *testing.T) {
 		if !strings.Contains(desktop, want) {
 			t.Errorf("the desktop entry lacks %q:\n%s", want, desktop)
 		}
+	}
+	if got := string(contents["./usr/share/dbus-1/services/dev.example.Notes.service"]); got != "[D-BUS Service]\nName=dev.example.Notes\nExec=/usr/bin/notes\n" {
+		t.Errorf("the D-Bus service file:\n%s", got)
 	}
 	if v, err := exec.LookPath("desktop-file-validate"); err == nil {
 		p := filepath.Join(t.TempDir(), "dev.example.Notes.desktop")
@@ -347,11 +351,16 @@ func TestPackageLinux(t *testing.T) {
 			t.Errorf("finish-args lack %s: %v", want, m.FinishArgs)
 		}
 	}
-	if !strings.Contains(stderr, "Services.Camera: package camera needs --device=all") {
+	if !strings.Contains(stderr, "Services.Camera: through the Camera portal") {
 		t.Errorf("the camera's mapping is not said:\n%s", stderr)
 	}
 	if t1["notes-1.2.0-rc.1-linux-amd64-flatpak/files/notes"] == nil || !slices.Contains(m.Modules[0].BuildCommands, "install -Dm755 notes /app/bin/notes") {
 		t.Errorf("the flatpak's program: %v", m.Modules[0].BuildCommands)
+	}
+
+	if got := string(t1["notes-1.2.0-rc.1-linux-amd64-flatpak/files/dev.example.Notes.service"]); got != "[D-BUS Service]\nName=dev.example.Notes\nExec=/app/bin/notes\n" ||
+		!slices.Contains(m.Modules[0].BuildCommands, "install -Dm644 dev.example.Notes.service /app/share/dbus-1/services/dev.example.Notes.service") {
+		t.Errorf("the flatpak's D-Bus service file: %q, %v", got, m.Modules[0].BuildCommands)
 	}
 
 	// The arm64 AppImage's runtime.
@@ -399,4 +408,13 @@ func TestPackageLinux(t *testing.T) {
 			t.Errorf("%v wrote %s", tc.args, empty)
 		}
 	}
+}
+
+func readFileBytes(t *testing.T, p string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

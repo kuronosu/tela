@@ -228,3 +228,36 @@ func TestWhole(t *testing.T) {
 		}
 	}
 }
+
+// A packet of a stream without colors may cut an odd number of columns and rows, and its
+// picture comes in 4:2:0 all the same.
+func TestCutOdd(t *testing.T) {
+	for _, depth := range []int{8, 10} {
+		size := (depth + 7) / 8
+		f := media.Frame{Width: 4, Height: 4, BitDepth: depth}
+		for i := range f.Planes {
+			w, h := 4, 4
+			if i > 0 {
+				w, h = 2, 2
+			}
+			f.Stride[i] = size * w
+			for n := range w * h {
+				f.Planes[i] = append(f.Planes[i], []byte{byte(n), 0xee}[:size]...)
+			}
+		}
+		cut(&f, nal.Params{Left: 1, Top: 1, Width: 3, Height: 3})
+		for i, want := range [][]byte{{5, 6, 7, 9, 10, 11, 13, 14, 15}, {0, 1, 2, 3}, {0, 1, 2, 3}} {
+			w := 3
+			if i > 0 {
+				w = 2
+			}
+			var got []byte
+			for n := range want {
+				got = append(got, f.Planes[i][n/w*f.Stride[i]+n%w*size])
+			}
+			if f.Width != 3 || f.Height != 3 || !bytes.Equal(got, want) {
+				t.Errorf("%d bits: the plane %d has %v, want %v", depth, i, got, want)
+			}
+		}
+	}
+}

@@ -20,6 +20,9 @@ import (
 // The tests of this file read an AVI file with Media Foundation in the place of a
 // camera: the same media source, reader, types and buffers, but for the device.
 
+// The codes of RGB for avi: BI_RGB is 0, whatever the bits.
+const rgb24, rgb32 = "\x00\x00\x00\x00", "RGB4"
+
 // avi is a file of pictures with a format of a camera's.
 func avi(fourCC string, w, h, rate int, frames [][]byte) []byte {
 	le := binary.LittleEndian
@@ -44,8 +47,11 @@ func avi(fourCC string, w, h, rate int, frames [][]byte) []byte {
 	n, uw, uh, ur := uint32(len(frames)), uint32(w), uint32(h), uint32(rate)
 	code := le.Uint32([]byte(fourCC))
 	bits := uint32(16)
-	if fourCC == "MJPG" {
+	switch fourCC {
+	case "MJPG", rgb24:
 		bits = 24
+	case rgb32:
+		bits, code = 32, 0
 	}
 	main := words(1000000/ur, most*ur, 0, 0x10, n, 0, 1, most, uw, uh, 0, 0, 0, 0)
 	stream := append([]byte("vids"), words(code, 0, 0, 0, 1, ur, 0, n, most, 0xffffffff, 0, 0, uh<<16|uw)...)

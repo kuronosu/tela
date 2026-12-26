@@ -29,9 +29,6 @@ import (
 // (Nowhere): the frames then follow the clock of the computer.
 
 const (
-	// jitter is how far a packet's time may be from the end of the one before
-	// it and still follow it without a gap or an overlap.
-	jitter = 10 * time.Millisecond
 	// behind is how far the sound may be behind the other tracks, where it
 	// may be absent (sound.absent), before it is taken for absent there:
 	// silence plays up to them, less behind.
@@ -54,6 +51,13 @@ type sound struct {
 	// system decodes AAC in place of codec: a packet's samples come later.
 	system aac.Decoder
 	ready  []aac.Block // of system
+	// base is the track, and config what its packets are of (media.Packet.Config).
+	// mute is whether nothing decodes them: silence, and warn, which may be nil, is
+	// told why, once.
+	base   media.Track
+	config *media.Track
+	mute   bool
+	warn   func(why string)
 	format pcm.Format
 	length int64 // in frames, -1 if unknown
 	// last is where the sound track ends, as the file says, in frames; -1 if
@@ -89,6 +93,9 @@ type sound struct {
 // packets, unless they go to video.
 func newSound(ctx context.Context, dmx media.Demuxer, a *media.Track, video sink, g *gate) (*sound, error) {
 	s := &sound{dmx: dmx, track: -1, video: video, gate: g, ctx: ctx, next: -1, last: -1}
+	if a != nil {
+		s.base = *a
+	}
 	if a != nil && video == nil && dmx.Duration() > 0 {
 		media.Select(dmx, a.ID) // else the end of the other tracks is that of the file
 	}
@@ -259,12 +266,14 @@ func (s *sound) Read(dst []float32) (int, error) {
 			b := s.ready[0]
 			s.ready[0] = aac.Block{}
 			s.ready = s.ready[1:]
-			if (pcm.Format{Rate: b.Rate, Channels: b.Channels}) == s.format { // which does not change
-				s.pend, s.pendAt = b.Samples, aac.Place(b.At, s.next, b.Rate)
-				s.next = s.pendAt + int64(len(b.Samples))/ch
-				if s.pendAt < s.last && s.last < s.next { // the rest is what filled the encoder's last packet
-					s.pend = s.pend[:(s.last-s.pendAt)*ch]
-				}
+			samples := b.Samples
+			if f := (pcm.Format{Rate: b.Rate, Channels: b.Channels}); f != s.format {
+				s.lacks(fmt.Sprintf("goes on at %d Hz in %d channels, and began at %d Hz in %d", f.Rate, f.Channels, s.format.Rate, s.format.Channels))
+				samples = s.silence(f.Duration(int64(len(samples) / f.Channels)))
+			}
+			s.place(samples, aac.Place(b.At, s.next, s.format.Rate))
+			if s.pendAt < s.last && s.last < s.next { // the rest is what filled the encoder's last packet
+				s.pend = s.pend[:(s.last-s.pendAt)*ch]
 			}
 			continue
 		case s.dmx == nil: // silence to the end, which is known
@@ -377,7 +386,21 @@ func (s *sound) readPacket() error {
 		if s.format.Duration(s.pos)-p.PTS-p.Duration < s.preroll { // or it is of no use to a seek
 			s.ready, err = s.system.Decode(p)
 		}
-		return err
+		if p.Config == nil || !errors.Is(err, media.ErrUnsupported) {
+			return err
+		}
+		s.lacks(err.Error())
+		if len(s.ready) == 0 {
+			s.pass(p)
+		}
+		return nil
+	}
+	if p.Config != s.config {
+		s.change(p.Config)
+	}
+	if s.mute {
+		s.pass(p)
+		return nil
 	}
 	n, state := s.codec.Duration(p.Data, s.state)
 	s.state = state
@@ -389,14 +412,55 @@ func (s *sound) readPacket() error {
 	if n == 0 {
 		return nil
 	}
-	at := s.frames(p.PTS)
-	if s.next >= 0 && abs(at-s.next) <= s.frames(jitter) {
-		at = s.next
-	}
-	s.next = at + int64(n)
+	s.place(buf, aac.Place(p.PTS, s.next, s.format.Rate))
 	s.end = max(s.end, s.next)
-	s.pend, s.pendAt = buf, at
 	return nil
+}
+
+// place has Read give samples at a frame.
+func (s *sound) place(samples []float32, at int64) {
+	s.pend, s.pendAt = samples, at
+	s.next = at + int64(len(samples)/s.format.Channels)
+}
+
+// silence is that of a packet, whose time a damaged file may say wrong.
+func (s *sound) silence(d time.Duration) []float32 {
+	return make([]float32, s.frames(min(max(d, 0), time.Second))*int64(s.format.Channels))
+}
+
+// lacks says why a part of the sound is silence.
+func (s *sound) lacks(why string) {
+	if s.warn != nil {
+		s.warn(why)
+		s.warn = nil
+	}
+}
+
+// pass plays silence for a packet that is not decoded.
+func (s *sound) pass(p media.Packet) {
+	s.place(s.silence(p.Duration), aac.Place(p.PTS, s.next, s.format.Rate))
+}
+
+// change goes on with the packets of another configuration: the player has one format,
+// that of the first ones, and nothing here makes it of another.
+func (s *sound) change(config *media.Track) {
+	s.config, s.mute = config, true
+	t := s.base
+	if config != nil {
+		t = *config
+	}
+	codec, err := newCodec(t)
+	if err != nil {
+		s.lacks(err.Error())
+		return
+	}
+	info := codec.Info()
+	if info.Format != s.format {
+		s.lacks(fmt.Sprintf("goes on at %d Hz in %d channels, and began at %d Hz in %d", info.Format.Rate, info.Format.Channels, s.format.Rate, s.format.Channels))
+		return
+	}
+	s.codec, s.state, s.mute = codec, 0, false
+	s.buf = make([]float32, info.MaxFrames*info.Format.Channels)
 }
 
 // Close ends the decoder of the system, if there is one.
@@ -405,13 +469,6 @@ func (s *sound) Close() error {
 		return nil
 	}
 	return s.system.Close()
-}
-
-func abs(x int64) int64 {
-	if x < 0 {
-		return -x
-	}
-	return x
 }
 
 // SeekFrame implements pcm.Decoder. The next Read waits until the frame of the

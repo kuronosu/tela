@@ -516,7 +516,14 @@ func TestUIATextThroughVtables(t *testing.T) {
 		t.Errorf("rectangles %v", got)
 	}
 	if hr := uiaCall(*sel, 16); hr != uiaEInvalidOperation {
-		t.Errorf("Select on static text = %#x", hr)
+		t.Errorf("Select on static text, without the root's action = %#x", hr)
+	}
+	root := u.Nodes[0]
+	root.Actions = platform.AccessActionsOf(platform.AccessActionSetSelection)
+	b.apply(&platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{root}, Selection: u.Selection})
+	hr := uiaCall(*sel, 16)
+	if acts := b.takeActions(); hr != sOK || !slices.Equal(acts, []platform.AccessActionEvent{{Node: 1, Action: platform.AccessActionSetSelection, Range: u.Selection}}) {
+		t.Errorf("Select on static text = %#x with %+v", hr, acts)
 	}
 	// Lines, as they wrap.
 	moved := new(int32)
@@ -746,8 +753,8 @@ func TestUIAScrollThroughVtables(t *testing.T) {
 	set := func(x, y float64) uint32 { // through the double-argument thunk
 		return uiaCall(sp, 4, doubles(x, y)...)
 	}
-	expect("SetScrollPercent(-, 50)", set(-1, 50), sOK, 75)
-	expect("SetScrollPercent(-, 25)", set(-1, 25), sOK, 0) // where it is
+	expect("SetScrollPercent(-, 50)", set(-1, 50), sOK, -12.5) // from the page asked for
+	expect("SetScrollPercent(-, 50) again", set(-1, 50), sOK, 0)
 	expect("SetScrollPercent(50, -)", set(50, -1), uiaEInvalidOperation, 0)
 	expect("SetScrollPercent(-, 101)", set(-1, 101), eInvalidArg, 0)
 

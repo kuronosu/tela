@@ -378,6 +378,21 @@ func TestAXFocusNotes(t *testing.T) {
 	step("", platform.AccessUpdate{Selection: v.tree.Selection()})
 	step("AXSelectedTextChanged 13", platform.AccessUpdate{Selection: platform.AccessTextRange{Anchor: at(13, 0), Focus: at(13, 1)}})
 	step("AXSelectedTextChanged 13", platform.AccessUpdate{})
+
+	// An AT sets it with the root's action.
+	if ok, _ := axAllows(v, v.node(13), axSelSetSelectedRange); ok {
+		t.Error("a text's selection can be set without the root's action")
+	}
+	root := nodes[0]
+	root.Actions = platform.AccessActionsOf(platform.AccessActionSetSelection)
+	step("", platform.AccessUpdate{Nodes: []platform.AccessNode{root}})
+	if ok, _ := axAllows(v, v.node(13), axSelSetSelectedRange); !ok {
+		t.Error("a text's selection cannot be set")
+	}
+	want := platform.AccessActionEvent{Node: 1, Action: platform.AccessActionSetSelection, Range: platform.AccessTextRange{Anchor: at(13, 1), Focus: at(13, 3)}}
+	if e := v.selectText(v.node(13), 1, 2); e != want {
+		t.Errorf("setting a text's selection asks for %+v, want %+v", e, want)
+	}
 }
 
 func TestAXOutlineRows(t *testing.T) {

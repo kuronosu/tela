@@ -28,6 +28,10 @@ import (
 //     from the space (gridKey). A container is asked for several sizes in one
 //     Compute (its max-content width, then its layout in a known width), so
 //     it keeps the results of each (gridSlot).
+//   - The baseline of an item (gridBases) follows from its own results and
+//     from the size of the container. The space above it (gridState.shims)
+//     follows from the baselines of its row, and is an input of its
+//     contributions: they are measured again when it changes.
 //   - Where an item is follows from the offsets of its lines and from its own
 //     layout: only the items that changed, and those of the tracks that
 //     moved, are laid out in their areas again (gridState.place).
@@ -147,6 +151,17 @@ type gridSlot struct {
 	rowResult  trackResult
 	widths     []gridWidth
 	widthsHeld bool // no min-content width changed in the height of the rows
+
+	// bases are the baselines for the first column pass and for the second.
+	bases [2]gridBases
+}
+
+// gridBases are the baselines of the items aligned by them, from the top of
+// their margin boxes, in a container of one inner size: NaN until they are
+// measured.
+type gridBases struct {
+	inner optSize
+	base  []float32 // by item
 }
 
 func (s *gridSlot) forget() {
@@ -187,7 +202,16 @@ type gridState struct {
 	colOrder, rowOrder []int32
 	first              int32 // the item that gives the container's baseline
 	baseline           bool  // items are aligned by their baselines
-	shims              []float32
+	// baseOrder are these items by their first row, and shims what the last
+	// column pass gave each item (gridBox.shim): what the state keeps of
+	// their contributions was measured with it.
+	baseOrder []int32
+	shims     []float32
+
+	// fits are the widths that the items which are plain rows need, NaN
+	// where it is not known (trackSizer.keepsHeight): the boxes of the
+	// items are not looked at. A row whose width is here was lent.
+	fits []rowFit
 
 	// outOfFlow are the children that are hidden or absolutely positioned,
 	// and fixed reports a fixed one.
@@ -286,7 +310,7 @@ func (e *Engine) gridStateOf(n Node, st *Style, colReps, colCount, rowReps, rowC
 		d.grid = nil
 	}
 	m := e.newGridState(n, st, colReps, colCount, rowReps, rowCount)
-	m.kept = (len(m.items) >= gridKeepMin || e.KeepGrids) && !e.fresh && !m.baseline
+	m.kept = (len(m.items) >= gridKeepMin || e.KeepGrids) && !e.fresh
 	if m.kept {
 		d.grid = m
 	}
@@ -302,18 +326,34 @@ func (m *gridState) update(n Node, st *Style) bool {
 			return false
 		}
 		it.flags &^= itemChanged | itemRestyled
-		m.cols.change(i)
+		m.remeasure(i)
+		if m.fits != nil {
+			m.fits[i].fits = nan32
+		}
 		for _, s := range m.slots {
-			s.cols.change(i)
-			s.rows.change(i)
-			if s.widths != nil {
-				s.widths[i].key = unsetKey
+			for k := range s.bases {
+				if b := s.bases[k].base; b != nil {
+					b[i] = nan32
+				}
 			}
 		}
-		m.move(int(i))
 	}
 	m.changed = emptied(m.changed)
 	return true
+}
+
+// remeasure records that what was measured of item i may not hold, nor its
+// place in its area.
+func (m *gridState) remeasure(i int32) {
+	m.cols.change(i)
+	for _, s := range m.slots {
+		s.cols.change(i)
+		s.rows.change(i)
+		if s.widths != nil {
+			s.widths[i].key = unsetKey
+		}
+	}
+	m.move(int(i))
 }
 
 // emptied returns s without elements, and without its memory if that is of
@@ -433,6 +473,14 @@ func (e *Engine) newGridState(n Node, st *Style, colReps, colCount, rowReps, row
 		m.intrinsicCols = m.intrinsicCols || it.is(itemIntrinsic, horizontal)
 		m.baseline = m.baseline || it.flags&itemBaseline != 0
 	}
+	if m.baseline {
+		for i := range m.items {
+			if m.items[i].flags&itemBaseline != 0 {
+				m.baseOrder = append(m.baseOrder, int32(i))
+			}
+		}
+		slices.SortStableFunc(m.baseOrder, func(a, b int32) int { return int(m.items[a].row.start) - int(m.items[b].row.start) })
+	}
 	m.colOrder, m.rowOrder = m.spanOrder(horizontal), m.spanOrder(vertical)
 	m.first = m.firstItem()
 	m.changed, m.moved = nil, nil
@@ -536,13 +584,16 @@ func (m *gridState) trim() {
 // that the estimates of the other axis, which the items are measured in,
 // are those of r. It reports whether the sizes are those of r.
 func (ts *trackSizer) size(r *trackResult, sameAreas bool) bool {
+	if ts.a == horizontal && ts.m.baseline {
+		ts.resolveBaselines()
+	}
 	keyed := r.ok && sameAreas && (!r.ran || ts.set.version == r.version)
 	if keyed {
 		setAlignAdj(ts.other, r.adj)
+		for i := range ts.tracks {
+			ts.tracks[i].base = r.base[i] // recheck reads the fixed ones
+		}
 		if !r.ran || !ts.recheck() {
-			for i := range ts.tracks {
-				ts.tracks[i].base = r.base[i]
-			}
 			return true
 		}
 	}

@@ -78,6 +78,7 @@ func TestCursorGlyph(t *testing.T) {
 func TestCursorFailureIsCached(t *testing.T) {
 	b, _ := fakeBackend(1)
 	b.cursors = map[platform.Cursor]xproto.Cursor{}
+	b.theme.render.checked = true   // the server has no RENDER
 	b.cursorFt, b.fontOK = 1, false // the font failed to open earlier
 	for range 3 {
 		if id := b.cursorFor(platform.CursorText); id != 0 {
@@ -718,7 +719,7 @@ func TestScaleChangeReconfigures(t *testing.T) {
 	r := &recorder{}
 	b.dispatch(r)
 	r.take()
-	// Simulate what updateScale does after reading a new Xft.dpi.
+	// Simulate what updateResources does after reading a new Xft.dpi.
 	b.scale = 1.5
 	b.queueConfigure(w)
 	b.dispatch(r)

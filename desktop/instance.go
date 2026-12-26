@@ -38,7 +38,7 @@ type Launch struct {
 	// click started it. On macOS Launch Services hands
 	// them just after the start, and on Linux D-Bus does, with the
 	// org.freedesktop.Application Open call that it activated the app
-	// for. On Windows and Linux a file or link the app was started
+	// for, or the click on a notification. On Windows and Linux a file or link the app was started
 	// with is normally on its command line, so in the LaunchStart launch.
 	// A LaunchForwarded launch, another process's start, never is. An app
 	// that restores its last session at start can skip it when such a
@@ -387,6 +387,10 @@ func UseLaunch(f func(Launch)) {
 				st.closing = true
 				tela.Post(func() { st.given = true })
 			}
+		}
+		// A browser's worker may hold the click that opened the page (ADR-442).
+		if h, ok := d.Services().(interface{ HearNotifications() }); ok {
+			h.HearNotifications()
 		}
 		return d.Listen(func(e platform.Event) {
 			if le, ok := e.(platform.LaunchEvent); ok {
