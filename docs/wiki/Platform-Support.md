@@ -73,6 +73,10 @@ Tela by hand on one yet.
 - **Position on Wayland:** an app cannot place its windows. The compositor puts
   them back where they were if it has session restore.
 - **Transparent windows on X11** need a compositor running.
+- **Hyprland** does not tell an app whether its window is maximized. On Wayland
+  `State().Maximized` is true for a window that asked and grew, not for one that the
+  user maximized with the keys. On X11 a title bar of the app's does not move the
+  window, nor do its edges resize it.
 - **Material:** Windows 11 22H2; on Wayland a compositor that offers background
   blur, and on X11 KWin, both for transparent windows.
 - **Icon:** on Wayland a compositor may only use the one of the app's desktop

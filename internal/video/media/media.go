@@ -204,17 +204,17 @@ const (
 	MatrixBT2020
 )
 
-// Frame is a decoded picture in YCbCr (or, from a browser that has converted it,
-// in RGBA): planes of 8-bit samples, or, above 8
-// bits, of 16-bit samples in native endianness. Release gives its memory
-// back to the decoder; nothing reads the frame after it.
+// Frame is a decoded picture in YCbCr (or, from a browser that has converted
+// it, in RGBA): planes of 8-bit samples, or, above 8 bits, of 16-bit samples in
+// native endianness. Release gives its memory back to the decoder; nothing reads
+// the frame after it.
 type Frame struct {
 	// Width and Height are the picture's size in luma samples, cropped.
 	Width, Height int
 	Chroma        Chroma
 	// BitDepth is 8, 10 or 12.
 	BitDepth int
-	// Planes are Y, Cb and Cr (Cb and Cr nil for ChromaMono); Stride is the
+	// Planes are Y, Cb and Cr (Cb and Cr nil for ChromaMono and RGBA); Stride is the
 	// distance between rows in bytes.
 	Planes [3][]byte
 	Stride [3]int

@@ -158,11 +158,12 @@ Each app in [`examples/`](examples) has a README and tests, and most
 | [login](examples/login) | Fields with errors, a password meter, a fake request |
 | [chat](examples/chat) | One reducer for the state, a virtualized message list, a growing composer |
 | [notes](examples/notes) | A desktop app: files, tray, preferences, SQLite, sign-in and sync |
-| [player](examples/player) | An audio player whose seek bar moves without building anything |
+| [player](examples/player) | A music and video player whose seek bar moves without building anything |
 | [canvas](examples/canvas) | A chart, a particle field and a sketch pad |
 | [whiteboard](examples/whiteboard) | A board that several people draw on at once, with its server |
 | [texture](examples/texture) | A scene the app draws on the GPU, inside a rounded card |
 | [kit](examples/kit) | The gallery of components, in light and dark, two styles and three languages |
+| [hello](examples/hello) | The smallest screen that looks like something |
 
 <p align="center">
   <img src="docs/images/kit.png" alt="kit gallery, light, the Introduction" width="49%">

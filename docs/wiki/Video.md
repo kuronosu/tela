@@ -173,6 +173,8 @@ the picture. Nothing changes in the app's code.
 - **AAC has nothing behind it**: on a page over plain http, or in a browser
   without it (Safari before 26 has no `AudioDecoder`), the picture plays without
   sound and a dev warning says why. Opus and Vorbis always play.
+- **Firefox on Linux** gives its decoders' frames converted to RGB. They look the
+  same, and take more memory and longer to copy.
 
 A 1080p video at 30 frames a second shows every frame and takes the page's
 thread 8 to 16 ms for each, with WebGPU. Without it the CPU rasterizer converts
