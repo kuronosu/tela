@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kuronosu/tela/internal/darwin"
@@ -46,6 +47,11 @@ type Backend struct {
 	mu      sync.Mutex
 	source  uintptr // CFRunLoopSource: Wake, Quit and follow-up passes
 	stopped bool
+
+	// accStrings are the app's texts (menuState.strings) for the
+	// accessibility bridge, which an in-process client asks off the main
+	// thread.
+	accStrings atomic.Pointer[platform.Strings]
 
 	// UI-thread state.
 	handler    platform.Handler

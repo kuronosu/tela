@@ -687,13 +687,21 @@ func elementMethods() []darwin.Method {
 			return 0
 		}),
 		obj(axSelRoleDescription, func(c axCall) darwin.ID {
+			var strs platform.Strings
+			if p := c.w.b.accStrings.Load(); p != nil {
+				strs = *p
+			}
+			app, own := axRoleDescription(strs, c.n)
+			if app != "" {
+				return darwin.AutoString(app)
+			}
 			r, s := axRole(c.n)
 			sub := darwin.ID(0)
 			if s != "" {
 				sub = axStr(s)
 			}
 			system := darwin.AccessibilityRoleDescription(axStr(r), sub)
-			if own := axRoleDescription(c.n); own != "" {
+			if own != "" {
 				base := darwin.AccessibilityRoleDescription(axStr(r), 0)
 				return darwin.AutoString(axPickDescription(own, r, s, darwin.GoString(system), darwin.GoString(base)))
 			}

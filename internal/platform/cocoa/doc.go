@@ -566,8 +566,9 @@
 //     rectangle recorded at each update and window move, and the
 //     activation and actions reach the loop through a locked inbox.
 //   - Attributes: role, subrole and role description (Core-AAM; AppKit's
-//     localized description where it knows the subrole, an English one for
-//     the web subroles it calls "group"), the name as accessibilityLabel
+//     localized description where it knows the subrole, and for the web
+//     subroles it calls "group" the app's text (Desktop.SetStrings), else an
+//     English one), the name as accessibilityLabel
 //     (AXDescription), or as AXTitleUIElement when it is the text of a
 //     control's only label, or as the value of an option, the description as
 //     accessibilityHelp, the placeholder, the value (text, 0/1/2 for
