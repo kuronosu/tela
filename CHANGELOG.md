@@ -192,6 +192,7 @@ Apps for the browser, with their pages and their server (from ADR-350 on); forms
 - On Hyprland `OnDragEnd` gets the effect of the drop: it was always `DropNone`.
 - HTML dropped or pasted from Chromium on X11 is read: it comes in UTF-16.
 - The tabs of `kit.Tabs` are buttons, as in shadcn/ui: their labels showed the text cursor and could be selected.
+- `aria.UseTabs`: a tab made with a `Button` does not submit the form around it.
 - Orca says the error of a field once, and not the tooltip of an icon button that repeats its name.
 - DevTools shows the size that the app's window has now, not the one it opened with.
 - The hover follows what a layout puts under a mouse that rests, as in Chromium: rows inserted above, a box or a dialog that opens, moves or goes. `hover:`, the enter and leave events and the cursor waited for the mouse to move. So the button that opened a modal dialog or menu is not drawn hovered behind it, which a golden shows. A tooltip, a menu bar's menu or a calendar's range still wait for it, also after a scroll.

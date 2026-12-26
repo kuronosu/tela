@@ -216,6 +216,25 @@ func ExampleUseTabs() {
 	// - tabpanel "password": password settings
 }
 
+// A tab made with a Button does not submit the form around it, unless its Type
+// says so.
+func TestTabsInAForm(t *testing.T) {
+	for typ, want := range map[string]int{"": 0, "submit": 1} {
+		submits := 0
+		app := telatest.MountFunc(t, func() tela.Node {
+			tabs := aria.UseTabs(aria.TabsOptions[string]{Keys: []string{"a", "b"}, AriaLabel: "Tabs"})
+			return Form(OnSubmit(func() { submits++ }), Div(tabs.Props,
+				Button(tabs.TabProps("a"), Text("a")),
+				Button(tabs.TabProps("b"), If(typ != "", Type(typ)), Text("b"))))
+		})
+		app.Click(tab("b"))
+		app.ExpectFocused(tab("b"))
+		if submits != want {
+			t.Errorf("a tab of type %q submits %d times, want %d", typ, submits, want)
+		}
+	}
+}
+
 // A tab list has no typeahead (React Aria's TabsKeyboardDelegate has no
 // getKeyForSearch): typing a letter moves neither the focus nor the
 // selection, so the panel never disagrees with the focused tab.

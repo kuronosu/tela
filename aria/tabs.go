@@ -57,8 +57,11 @@ type TabsResult[K comparable] struct {
 // TabProps returns the props of the tab with key k: the "tab" role,
 // aria-selected, aria-controls (the panel, while selected), the ref, a tab
 // stop on the selected tab (the arrows move between the others) and the
-// handlers. It is [Collection.ItemProps].
-func (r TabsResult[K]) TabProps(k K) tela.Prop { return r.ItemProps(k) }
+// handlers. It is [Collection.ItemProps], and a tab made with a Button does
+// not submit the form around it.
+func (r TabsResult[K]) TabProps(k K) tela.Prop {
+	return core.MergeProps(core.DefaultButtonType("button"), r.ItemProps(k))
+}
 
 // PanelProps returns the props of the panel of the tab with key k: the
 // "tabpanel" role, named by the tab, the ref that the tab's aria-controls

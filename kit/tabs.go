@@ -238,7 +238,7 @@ func (t Tabs[K]) Build() tela.Node {
 		case t.Variant == TabsLine:
 			indicator = h.Span(cls(s.Indicator, s.IndicatorOrientations[orient]))
 		}
-		triggers = append(triggers, h.Button(tabs.TabProps(tab.Value), h.Type("button"), h.Key(tab.Value), cls(triggerClass),
+		triggers = append(triggers, h.Button(tabs.TabProps(tab.Value), h.Key(tab.Value), cls(triggerClass),
 			icon(tab.Icon, s.Icon), h.Text(tab.Label), indicator))
 		if tab.Value == current && tab.Content != nil {
 			panel = h.Div(tabs.PanelProps(tab.Value), cls(s.Content, t.ContentClass), tab.Content)
