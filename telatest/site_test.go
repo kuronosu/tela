@@ -43,6 +43,10 @@ func TestSiteJSON(t *testing.T) {
 			t.Errorf("kind %d: %+v", kind, p)
 		}
 	}
+	app.Fonts = []tela.Font{tela.FontURL("Lora", "https://example.com/Lora.ttf").Sans()} // for a browser alone
+	if js, err := telatest.SiteJSON(app.Root, telatest.SiteAuto, telatest.FromApp(app)); err != nil || !strings.Contains(string(js), "https://example.com/Lora.ttf") {
+		t.Errorf("no font of tela.FontURL: %v\n%s", err, js)
+	}
 	bad := tela.C(func() tela.Node { panic("no") })
 	if _, err := telatest.SiteJSON(bad, telatest.SiteAuto); err == nil || !strings.Contains(err.Error(), "no") {
 		t.Errorf("a component that panics: %v", err)

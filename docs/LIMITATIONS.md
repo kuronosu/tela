@@ -77,7 +77,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### Web
 
-- A list's first frame is slow (0.15 s for 300 rows). Pages do not have the `tela.FontURL` fonts of files with `//go:build js`.
+- A list's first frame is slow (0.15 s for 300 rows).
 - Two tabs that rewrite one big file may keep the earlier one; a hidden tab that is killed can lose the last change of a file over 100 KB.
 - A drag takes out of the page only what is text, and one file of up to 32 MB in the browsers that take it (`DownloadURL`: Chromium's); another tab of the app gets no files or images. One of a finger or a pen stays in the page.
 - Sound uses the default output. 1080p video needs WebGPU and https.

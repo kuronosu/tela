@@ -261,6 +261,19 @@ func buildSite(goBin string, opts buildOptions, t *buildTarget, site webdist.Sit
 	if err != nil {
 		return err
 	}
+	if len(site.Screens) > 0 {
+		tags := goflagsTags(t.goflags)
+		if opts.Tags != "" {
+			tags = tagsValue(opts.Tags)
+		}
+		missing, err := fontsOnlyInProgram(t, tags)
+		if err != nil {
+			return err
+		}
+		for _, m := range missing {
+			fmt.Fprintln(stderr, "tela build:", m)
+		}
+	}
 	if opts.Static.on {
 		site.Served = false
 	}
