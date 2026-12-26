@@ -24,27 +24,20 @@ func (l *Layout) BreakLines(maxWidth float32) {
 	l.maxWidth = maxWidth
 	l.ownLines(true)
 	l.uncut(0)
-	n := len(l.clusters)
 	l.intrinsic()
 	l.attachEdges()
-	if cap(l.cadv) < n {
-		l.cadv = make([]float32, n)
-		l.cx = make([]float32, n)
-		l.cline = make([]int32, n)
-	}
-	l.cadv, l.cx, l.cline = l.cadv[:n], l.cx[:n], l.cline[:n]
-	tabs := l.cadv // tab advances land in cadv, copied to the clusters below
+	tabs := slices.Grow(l.cadv[:0], len(l.clusters))[:len(l.clusters)] // tab advances, copied to the clusters below
 	l.lines, l.items, l.ellipses = l.lines[:0], l.items[:0], l.ellipses[:0]
 	tabs = l.breakLines(maxWidth, false, boxOwn, tabs, func(c0, c1 int32, reason BreakReason, hy bool) {
 		l.lines = append(l.lines, l.newLine(c0, c1, reason, hy))
 	})
-	if len(l.cuts) > 0 {
-		n = len(l.clusters)
-		l.cadv, l.cx, l.cline = tabs[:n], slices.Grow(l.cx[:0], n)[:n], slices.Grow(l.cline[:0], n)[:n]
-	}
 	if l.para.WrapStyle != TextWrapAuto {
 		l.applyWrapStyle(maxWidth, tabs) // text-wrap: balance, pretty (wrapstyle.go)
 	}
+	n := len(l.clusters) // with those of the words that the lines cut
+	l.cadv = slices.Grow(tabs[:0], n)[:n]
+	l.cx = slices.Grow(l.cx[:0], n)[:n]
+	l.cline = slices.Grow(l.cline[:0], n)[:n]
 	for i := range l.clusters {
 		if l.clusters[i].flags&cfTab != 0 {
 			l.clusters[i].adv = tabs[i]
