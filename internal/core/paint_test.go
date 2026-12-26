@@ -250,3 +250,21 @@ func TestHostScale(t *testing.T) {
 		t.Errorf("presents = %d, want 2", h.Presents())
 	}
 }
+
+// TestManyChildrenPaintPositionedParent checks that a child in flow that has
+// positioned descendants is painted whatever the number of its siblings: a box
+// with more than aggChunk children culls them by runs.
+func TestManyChildrenPaintPositionedParent(t *testing.T) {
+	for _, n := range []int{aggChunk - 1, aggChunk, 3 * aggChunk} {
+		kids := []Child{Class("size-full")}
+		for i := range n {
+			kids = append(kids, div(Key(i), Class("absolute")))
+			if i == n/2 {
+				kids = append(kids, div(Key("shown"), Class("h-10 w-20 bg-red-500"), div(Class("relative size-4 bg-blue-500"))))
+			}
+		}
+		if s := paintDump(t, 100, 100, 1, div(kids...)); strings.Count(s, "FillRect") != 2 {
+			t.Errorf("with %d siblings:\n%s", n, s)
+		}
+	}
+}

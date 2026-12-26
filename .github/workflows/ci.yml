@@ -42,7 +42,7 @@ jobs:
         run: go run ./internal/gate -tests=false
       - name: GPU backend tests (build tag telagpu, ADR-281)
         # Without a GPU the device tests skip; the binding layouts and the
-        # encoder still run. Core's GPU tests do not run here.
+        # encoder still run. The job test-gpu has a device.
         env:
           CGO_ENABLED: "0"
         run: go test -tags telagpu ./internal/vk/... ./internal/gfx/gpu/...
@@ -206,6 +206,30 @@ jobs:
         env:
           TELA_CHROMIUM: "1"
         run: go test -timeout 20m -run '^(TestBuildWeb|TestBuildServer|TestDevWebServerInChromium|TestBuildOffline|TestOfflineServer|TestBuildPages|TestFormInChromium|TestLocationInChromium|TestSocketInChromium)$' ./cmd/tela ./web
+
+  test-gpu:
+    name: test (GPU, Mesa's lavapipe)
+    # The GPU renderer (build tag telagpu) and the windows that core draws
+    # with it, on a Vulkan device that runs on the processor.
+    if: github.event_name != 'push' || !startsWith(github.ref, 'refs/heads/') || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install lavapipe
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+      - name: go test (core)
+        run: go test -count=1 -tags telagpu -timeout 20m -run 'GPU|D3D|ManyBackground' ./internal/core
+      - name: go test (renderer)
+        # One pixel of conic_x1 is on the seam of a gradient, where the last
+        # bit of the device's atan chooses the color.
+        if: success() || failure()
+        run: go test -count=1 -tags telagpu -timeout 20m -skip 'TestCompare/.*/conic_x1$' ./internal/vk ./internal/gfx/gpu
 
   icons-lucide:
     name: icons/lucide (separate module)

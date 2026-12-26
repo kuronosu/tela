@@ -1,4 +1,4 @@
-// Package xinput is the gamepad driver of Windows (ADR-407), over XInput:
+// Package xinput is the gamepad driver of Windows for the pads of XInput (ADR-407):
 // xinput1_4.dll, or xinput9_1_0.dll where it is missing. SDL's XInput driver
 // was the reference.
 //

@@ -50,8 +50,11 @@ func (w *Window) UnlockPointer() { w.endLock(false) }
 // tracking reports whether AppKit runs a loop of its own for the mouse.
 func tracking() bool {
 	mode := darwin.Send(darwin.SendClass(app.runLoop, plsel.currentRunLoop), plsel.currentMode)
-	return mode != 0 && darwin.GoString(mode) == "NSEventTrackingRunLoopMode"
+	return mode != 0 && darwin.GoString(mode) == trackingMode
 }
+
+// trackingMode is the name of a constant of AppKit and its value.
+const trackingMode = "NSEventTrackingRunLoopMode"
 
 func (w *Window) lockMouse() bool {
 	w.setPassing(false) // a transparent window (transparent_darwin.go)

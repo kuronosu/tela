@@ -58,8 +58,8 @@ type numberingSources struct {
 // fetchNumbering vendors the number data of every CLDR locale: the
 // default numbering system, the symbols and standard patterns
 // (numberFormats.json), the currency symbols (currencySymbols.json), and
-// for the generated locales the compact patterns and the currency names
-// (localeNumbers.json); plus the digits of the numeric systems, the
+// for the generated locales the compact patterns, the currency names and
+// the percent and per mille units (localeNumbers.json); plus the digits of the numeric systems, the
 // currency digits and the regions' currencies, and what scriptAliases is
 // made from.
 func fetchNumbering(dir string, src numberingSources) error {
@@ -77,7 +77,7 @@ func fetchNumbering(dir string, src numberingSources) error {
 	}
 	locs := avail.AvailableLocales.Full
 
-	current, err := fetchCurrencyData(dir, src.cldrJSON)
+	listed, err := fetchCurrencyData(dir, src.cldrJSON)
 	if err != nil {
 		return err
 	}
@@ -133,12 +133,27 @@ func fetchNumbering(dir string, src numberingSources) error {
 				r.err = fmt.Errorf("%s currencies.json: %v", loc, err)
 				return
 			}
-			r.symbols = currencySymbolsOf(curs, current)
+			r.symbols = currencySymbolsOf(curs, listed)
 			if generated[loc] || loc == "und" {
-				ln, err := digestLocaleNumbers(nums, curs, current)
+				ln, err := digestLocaleNumbers(nums, curs, listed)
 				if err != nil {
 					r.err = fmt.Errorf("%s: %v", loc, err)
 					return
+				}
+				if generated[loc] {
+					doc, err := fetchJSON(src.cldrJSON, "cldr-units-full", loc, "units.json")
+					if err != nil {
+						r.err = err
+						return
+					}
+					short, err := dig(doc, "main", loc, "units", "short")
+					if err == nil {
+						err = digestUnitPatterns(&ln, short)
+					}
+					if err != nil {
+						r.err = fmt.Errorf("%s: %v", loc, err)
+						return
+					}
 				}
 				r.local = &ln
 			}
@@ -209,6 +224,9 @@ func fetchNumbering(dir string, src numberingSources) error {
 	if err := os.WriteFile(filepath.Join(dir, defaultSystemsFile), append(out, '\n'), 0o644); err != nil {
 		return err
 	}
+	if err := fetchPlurals(dir, src.cldrJSON); err != nil {
+		return err
+	}
 	if err := fetchSystems(dir, src.cldrJSON); err != nil {
 		return err
 	}
@@ -216,7 +234,7 @@ func fetchNumbering(dir string, src numberingSources) error {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, "fetched", defaultSystemsFile+",", numberFormatsFile+",", currencySymbolsFile+",",
-		localeNumbersFile+",", numberingSystemsFile+",", currencyDataFile+",", likelySubtagsFile, "and", icuLocalesFile)
+		localeNumbersFile+",", numberingSystemsFile+",", currencyDataFile+",", cardinalFile+",", ordinalFile+",", likelySubtagsFile, "and", icuLocalesFile)
 	return nil
 }
 

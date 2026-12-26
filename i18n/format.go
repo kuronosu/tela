@@ -203,6 +203,17 @@ type numberConfig struct {
 	numbering        string // a numbering system of a skeleton ("" the locale's)
 	rounding         Rounding
 
+	// What only skeletons set.
+	permille        bool   // stylePercent with the per mille sign
+	cash            bool   // the currency's cash digits and increment
+	increment       uint64 // rounds to a multiple of it over 10^incrementDigits
+	incrementDigits int
+	integerWidth    bool // minInteger and maxInteger (-1: any) digits
+	minInteger      int
+	maxInteger      int
+	exponentDigits  int // at least
+	exponentSign    SignDisplayMode
+
 	// The formats with much data (400 KB of symbols, names and patterns in
 	// every locale) are set by what asks for them, setCurrency,
 	// setCurrencyDisplay and setNotation, and called through these fields:
@@ -210,6 +221,7 @@ type numberConfig struct {
 	currencyText func(d *locData, code string, m CurrencyDisplayMode) string
 	currencyName func(d *locData, n num, c numberConfig, nl *numberLocale) string
 	compact      func(d *locData, n num, c numberConfig, nl *numberLocale, kind compactKind, amount bool) (formatted, *numberPattern)
+	unitCompact  func(d *locData, n num, c numberConfig, nl *numberLocale) string // a percentage's
 }
 
 // setCurrency makes the number an amount in a currency ("" the locale's,
@@ -223,7 +235,7 @@ func (c *numberConfig) setCurrencyDisplay(m CurrencyDisplayMode) {
 }
 
 func (c *numberConfig) setNotation(m NotationMode) {
-	c.notation, c.compact = m, (*locData).compact
+	c.notation, c.compact, c.unitCompact = m, (*locData).compact, (*locData).compactPercent
 }
 
 func defaultNumberConfig() numberConfig { return numberConfig{minFrac: -1, maxFrac: -1} }
@@ -323,8 +335,8 @@ func SignDisplay(m SignDisplayMode) NumberOption {
 // "EUR", "-₹12,34,567.50" in Hindi. The digits after the decimal
 // separator are the currency's (2, 0 for "JPY", 3 for "BHD"), unless
 // [MinFractionDigits] or [MaxFractionDigits] say otherwise. A currency
-// that ended before 2020, and a code that is not one, is written with its code
-// ("XYZ 1,234.50"). It panics if code is not three ASCII letters.
+// that ended has its symbol and name too; a code that no country uses or
+// used is written as it is ("XYZ 1,234.50"). It panics if code is not three ASCII letters.
 func Currency(code string) NumberOption {
 	if len(code) != 3 || !isASCIILetters(code) {
 		panic(fmt.Sprintf("i18n: Currency(%q): not an ISO 4217 currency code; use three letters, such as \"USD\", \"EUR\" or \"JPY\"", code))

@@ -480,3 +480,27 @@ var numberTable = map[string]numberSymbols{
 	"zh/latn":          {".", ",", "-", "+", "%", "E", "∞", "NaN", "", "", "\u00a0", 3, 1, 5, 6, 1},
 	"zu/latn":          {".", ",", "-", "+", "%", "E", "∞", "NaN", "", "", "\u00a0", 3, 1, 5, 6, 1},
 }
+
+// perMilleSymbols are the per mille signs of numberTable's rows whose sign is
+// not "‰".
+var perMilleSymbols = map[string]string{
+	"ar/arab":         "؉",
+	"az-Arab/arabext": "؉",
+	"bgn/arabext":     "؉",
+	"ckb/arab":        "؉",
+	"dv/arab":         "؉",
+	"fa-AF/arabext":   "؉",
+	"fa/arabext":      "؉",
+	"ha-Arab/arab":    "؉",
+	"ks/arabext":      "؉",
+	"lrc/arabext":     "؉",
+	"mzn/arabext":     "؉",
+	"pa-Arab/arabext": "؉",
+	"ps/arabext":      "؉",
+	"sd/arab":         "؉",
+	"sdh/arab":        "؉",
+	"ug/arabext":      "؉",
+	"und/arab":        "؉",
+	"und/arabext":     "؉",
+	"uz-Arab/arabext": "؉",
+}

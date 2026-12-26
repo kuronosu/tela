@@ -21,6 +21,10 @@ type localeText struct{ loc, text string }
 // the short, long and currency texts ("": the next row).
 type compactRow struct{ key, short, long, currency string }
 
+// unitPatternRow is a generated row of the percent and per mille units'
+// patterns: the locale and their plural forms ("": the ancestor's).
+type unitPatternRow struct{ loc, percent, permille string }
+
 // currencyNameRow is a generated row of currency names: the locale, the
 // unit pattern ("": the ancestor's) and the names.
 type currencyNameRow struct{ loc, unit, names string }
@@ -34,6 +38,25 @@ func currencyDigitsOf(code string) int {
 		}
 	}
 	return 2
+}
+
+// cashOf returns the digits of a currency's cash amounts and the increment
+// they are rounded to, in units of the last digit (0: none), without the
+// increment's trailing zeros (DKK's 50 at 2 digits is 5 at 1, as ICU writes
+// it).
+func cashOf(code string) (digits int, increment uint64) {
+	for i := 0; i+6 <= len(currencyCash); i += 6 {
+		if currencyCash[i:i+3] != code {
+			continue
+		}
+		digits = int(currencyCash[i+3] - '0')
+		increment = uint64(currencyCash[i+4]-'0')*10 + uint64(currencyCash[i+5]-'0')
+		for increment > 0 && increment%10 == 0 && digits > 0 {
+			increment, digits = increment/10, digits-1
+		}
+		return digits, increment
+	}
+	return currencyDigitsOf(code), 0
 }
 
 // regionCurrency returns the current currency of a region ("" if none).
@@ -195,17 +218,7 @@ func (d *locData) currencyName(n num, c numberConfig, nl *numberLocale) string {
 	var f formatted
 	var text string
 	if c.notation == NotationCompact && !n.nan && !n.inf {
-		kind := compactShort
-		if c.compactDisplay == CompactLong {
-			kind = compactLong
-		}
-		var p *numberPattern
-		f, p = c.compact(d, n, dc, nl, kind, true)
-		if p == nil {
-			p = nl.pattern(nl.decimalPat)
-		}
-		pre, suf := p.affixes(signOf(c.signDisplay, n, f.zero))
-		text = nl.assemble(pre, f.body, suf, "", signOf(c.signDisplay, n, f.zero))
+		f, text = d.compactNumber(n, dc, nl, true)
 	} else {
 		p := nl.pattern(nl.decimalPat)
 		f = d.digitsOfAmount(n, dc, nl, p, c.currency)
@@ -213,7 +226,7 @@ func (d *locData) currencyName(n num, c numberConfig, nl *numberLocale) string {
 		pre, suf := p.affixes(sign)
 		text = nl.assemble(pre, f.body, suf, "", sign)
 	}
-	cat := pluralOf(d.tag, f.ip, f.fp)
+	cat := pluralOf(d.tag, f.ip, f.fp, f.exp)
 	unit, name := "{0} {1}", c.currency
 	unitFound, nameFound := false, false
 	for _, loc := range d.generatedChain() {
@@ -233,6 +246,56 @@ func (d *locData) currencyName(n num, c numberConfig, nl *numberLocale) string {
 	return strings.NewReplacer("{0}", text, "{1}", name).Replace(unit)
 }
 
+// compactNumber writes a number in compact notation with its sign, without
+// a currency or unit: what a currency's name or a percent's pattern goes
+// around.
+func (d *locData) compactNumber(n num, c numberConfig, nl *numberLocale, amount bool) (formatted, string) {
+	var f formatted
+	var p *numberPattern
+	if n.nan || n.inf {
+		f = d.digitsOf(n, c, nl, nl.pattern(nl.decimalPat), amount)
+	} else {
+		kind := compactShort
+		if c.compactDisplay == CompactLong {
+			kind = compactLong
+		}
+		f, p = c.compact(d, n, c, nl, kind, amount)
+	}
+	if p == nil {
+		p = nl.pattern(nl.decimalPat)
+	}
+	sign := signOf(c.signDisplay, n, f.zero)
+	pre, suf := p.affixes(sign)
+	return f, nl.assemble(pre, f.body, suf, "", sign)
+}
+
+// compactPercent writes a percentage (or per mille) in compact notation as
+// ICU does: with the unit's pattern ("1,2\u00a0mil\u00a0%", "1,2\u00a0t pct." in Danish),
+// not the locale's percent pattern.
+func (d *locData) compactPercent(n num, c numberConfig, nl *numberLocale) string {
+	f, text := d.compactNumber(n, c, nl, false)
+	cat := pluralOf(d.tag, f.ip, f.fp, f.exp)
+	pattern := "{0}%"
+	if c.permille {
+		pattern = "{0}‰"
+	}
+	for _, loc := range d.generatedChain() {
+		i := sort.Search(len(unitPatterns), func(i int) bool { return unitPatterns[i].loc >= loc })
+		if i == len(unitPatterns) || unitPatterns[i].loc != loc {
+			continue
+		}
+		group := unitPatterns[i].percent
+		if c.permille {
+			group = unitPatterns[i].permille
+		}
+		if group != "" {
+			pattern = pluralForm(group, cat)
+			break
+		}
+	}
+	return strings.Replace(pattern, "{0}", text, 1)
+}
+
 // digitsOfAmount is digitsOf for an amount written with the decimal
 // pattern: the currency's digits and separators (de-AT groups amounts
 // with "." and other numbers with a space).
@@ -243,8 +306,9 @@ func (d *locData) digitsOfAmount(n num, c numberConfig, nl *numberLocale, p *num
 	r := roundingOf(c, currencyDigitsOf(code), true)
 	q := r.apply(n.dec, n.neg)
 	ip, fp := r.fraction(q)
+	ip, shown := c.integerDigits(ip, fp)
 	g := groupingOf(c.grouping, p, int(nl.minGroup), false)
-	return formatted{body: nl.body(ip, fp, g, true), zero: q.isZero(), ip: ip, fp: fp}
+	return formatted{body: nl.body(ip, fp, g, true), zero: q.isZero(), ip: shown, fp: fp}
 }
 
 // ---------------------------------------------------------------------
@@ -374,13 +438,17 @@ func (d *locData) compact(n num, c numberConfig, nl *numberLocale, kind compactK
 	ip, fp := r.fraction(q)
 	plain := nl.pattern(nl.decimalPat)
 	g := groupingOf(c.grouping, plain, int(nl.minGroup), true)
-	f := formatted{body: nl.body(ip, fp, g, amount), zero: q.isZero(), ip: ip, fp: fp}
+	ip, shown := c.integerDigits(ip, fp)
+	f := formatted{body: nl.body(ip, fp, g, amount), zero: q.isZero(), ip: shown, fp: fp}
 	final := q.magnitude() + shift
 	if q.isZero() || shift == 0 || final < 3 {
 		return f, nil
 	}
 	group := t.group(final)
-	src := pluralForm(group, pluralOf(d.tag, ip, fp))
+	// ICU picks the pattern's form from the number before the exponent ("1
+	// millón"), and a currency's name from the whole ("de euros").
+	f.exp = shift
+	src := pluralForm(group, pluralOf(d.tag, ip, fp, 0))
 	if !n.neg && string(q.digits) == "1" && q.exp == 1 {
 		if s, ok := formOf(group, '1'); ok {
 			src = s // CLDR's explicit 1: "mille" in French

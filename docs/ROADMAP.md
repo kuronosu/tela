@@ -11,9 +11,9 @@
 
 ## Current status
 
-- **Done:** phases 1–35. `v0.15.0` (2026-12-25) has phase 35 (Web) and all that followed it; the one released before is `v0.14.16`. Versions follow ADR-208.
-- **In progress:** nothing. What was open here and in the limitations is written (ADR-383 to ADR-426), its code reviewed in twelve areas and its documents read again.
-- **Next step:** the owner's: the tag `v0.15.0`, and what waits below.
+- **Done:** phases 1–35, and what was open here and in the limitations (ADR-383 to ADR-426). The last version released is `v0.14.16`; the next is `v0.15.0`, by the owner's decision, with phase 35 (Web) and all that followed it. Versions follow ADR-208.
+- **In progress:** the known limitations that can be closed on this machine, all of them for `v0.15.0`, by the owner's decision of 2026-12-25 (ADR-427 to ADR-448).
+- **Next step:** their review, the whole suite and CI, and the owner's tag.
 
 ### Waits for the owner
 

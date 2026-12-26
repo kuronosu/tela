@@ -268,3 +268,19 @@ func TestUnsupportedLetter(t *testing.T) {
 		}
 	}
 }
+
+// The committed plurals_gen.go is what the generator makes of the vendored
+// plural rules.
+func TestPluralsFileIsCurrent(t *testing.T) {
+	want, err := generatePlurals("cldr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile("../../plurals_gen.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Error("i18n/plurals_gen.go is out of date; run \"go generate ./i18n\"")
+	}
+}

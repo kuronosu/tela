@@ -26,6 +26,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 
 ### Added
 
+- Number skeletons take rounding increments, cash digits, integer width, per mille and exponent options: `precision-increment/0.05`, `precision-currency-cash`, `integer-width/##00` and `000`, `integer-width-trunc`, `permille`, `scientific/+ee/sign-always`, `E00`, `E+!0` (ADR-429).
 - An indeterminate checkbox, for "select all" with only some selected: `Indeterminate` in `kit.Checkbox` and in `aria.ToggleOptions` (read by `aria.UseCheckbox`) draws a dash and announces the box as mixed, `h.AriaCheckedMixed()` does it by hand, and the `aria-[checked=mixed]:` variant styles it (ADR-424).
 - Package `web`, one app with a client and a server (ADR-351): functions declared once (`web.Query`, `web.Mutation`, `web.Stream`) that run in process in a desktop app or a test, and over HTTP from a browser or, with `web.SetServer`, from a desktop client; the hooks `web.UseQuery` and `web.UseMutation` (shared answers, `StaleTime`, `Invalidates`, `Optimistic`); `web.Handler` and `web.ListenAndServe` for the functions and the built site, with cross-origin protection, limits, a Content-Security-Policy and compressed files; `web.Sessions` in an encrypted cookie; `web.Fetch`; `web.WithFakes` for tests. See the recipe `docs/llms/web.md`.
 - Web apps are drawn by the GPU, through WebGPU, in the browsers and on the machines that have it, without a build tag (ADR-354): the same frames as the CPU rasterizer's, which draws everywhere else, while the device opens and after one is lost. A page chooses with `telaOptions = { renderer: "cpu" }`. A site whose own server sends a Content-Security-Policy adds the hash of the renderer's script, which the browser's console names, to `script-src`; `web.Handler` has it already.
@@ -115,7 +116,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
   - `ElementRef.RequestPointerLock`, `ExitPointerLock` and `PointerLocked`, with `h.OnPointerLockChange`: the mouse hidden and held in place, all its events for one element. The first Escape always releases it.
   - `MovementX` and `MovementY` in `tela.MouseEvent` and `tela.PointerEvent`, as in the DOM.
   - `tela.UseGameInput(view)`: the mouse, the keys and the gamepads as state, read once a frame from any goroutine: `f.Mouse.MovementX`, `f.Keys.Down("KeyW")`, `f.Pad(0).LeftX`, with `Pressed`, `Released` and `Axis`. A quick press is not missed. A loop that rests waits in `Wait`, and a canvas that reads it is drawn again by itself.
-  - Gamepads on every system, by the place of their buttons, with their sticks, triggers and rumble.
+  - Gamepads on every system, by the place of their buttons, with their sticks, triggers and rumble. On Windows, those of XInput, the DualShock 4, the DualSense and the Switch Pro Controller (ADR-427).
   - `telatest`: `App.MouseMoveBy` and `App.RefusePointerLock`; `App.KeyDown` and `App.KeyUp` (a modifier held so counts for the clicks, moves and keys that follow), a button for `App.MouseDown` and `App.MouseUp`, and `App.ConnectGamepad`.
   - `examples/texture` has a camera: a click on the planet or the mountains, then the mouse, W A S D, the arrows, the wheel or a gamepad.
 - `kit.App(tela.App{...})` gives the window what the kit needs: its theme, unless the app sets one, and `bg-background text-foreground` under its `RootClass` (ADR-382). The apps of `tela new -template web` had no kit theme: their corners are now those of the kit.
@@ -142,6 +143,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 
 ### Changed
 
+- Plurals follow CLDR 48, as ICU's: 1,000,000 takes `many` in Spanish, French, Italian, Portuguese and Catalan (a message's `many` case is now used there), also in a compact amount's currency name ("1 M euros" in Spanish, was "1 M euro"), and Icelandic and Macedonian pick ICU's forms. A compact percentage uses the percent unit's pattern ("1,2 t pct." in Danish) (ADR-429).
 - An image whose width or height a `min-*` or `max-*` class changes keeps its proportions, as in a browser: a picture wider than its container, which `max-w-full` narrows by default, was drawn at its full height. The paragraph around an inline one has its height too, and a grid no longer stretches an image that has no alignment of its own. The same holds in flex rows and columns, in grids and for absolutely positioned images, with both `max-w-*` and `max-h-*`, and with padding or a border, which are added around the picture's own proportions.
 - A `w-full` field or image no longer keeps what is around it wide, as in a browser: a flex item, a grid column or a `w-fit` box that holds one can become narrower than the field's own 200 px or the image's natural width, so forms fit a phone. It holds for a width in percent of `Input`, `Textarea` (not with `field-sizing-content`) and images, and for an image's max width in percent, which is every image's by default; `min-w-*` keeps it wider.
 - Lines break where a browser breaks them (Chromium's rules between ASCII characters): not after the slashes of `https://example.com/a/b`, `and/or` or `1/2`, so a URL without `break-words` overflows a narrow box; after the hyphens of a date or a phone number, and before punctuation that follows a space.
@@ -170,6 +172,8 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 
 ### Fixed
 
+- A child in flow with positioned descendants is painted when its parent has more than 64 children: it was missing if no other child of its 64 was in flow.
+- macOS: an app that quits while a native context menu is still opening ends; the menu stayed open and held it.
 - `router`: a path that starts with several slashes (`//example.com/x`) is never read as another host, and a backslash in one is written `%5C`, which `UseParams` gives decoded.
 - `kit.Markdown` takes a time and makes a number of elements in proportion to the length of the document, whatever is in it: 3 KB of a wide table with short rows made 300,000 cells, 80 KB of `[a](b` or of `> ` took seconds and 20 KB of lists in lists 11 GB, and deep emphasis could end the program. Lists more than 25 deep, quotes more than 50 and tables of more than 1000 columns are shown as text, emphasis within a hundred others is plain, references add at most the length of the document (100 KB for a short one), and a link's destination has 32 parentheses within each other at most and, between `<` and `>`, no other `<`.
 - `underline-offset-*` moves the underline: it had no effect except in HTML pages.
@@ -239,7 +243,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - Installed fonts: a variable font counts with every weight that it has, so it is no longer passed over, or drawn emboldened, for a family with a file of that weight. Text whose language is Chinese, Japanese or Korean is in a font of that region, also when it has some characters that only another one has.
 - An emoji in italic text is slanted, as in a browser.
 - The language of an `i18n.Provider` above a `Window` reaches that window: its CJK font, glyph forms and hyphenation.
-- `i18n.Currency` writes the symbol and the name of the currencies that ended since 2020, such as BGN and HRK ("5,00 лв." in Bulgarian): it wrote their code.
+- `i18n.Currency` writes the symbol and the name of the currencies that ended, such as BGN, HRK or DEM ("5,00 лв." in Bulgarian): it wrote their code.
 - `examples/notes`: with Caps Lock on, Ctrl+D no longer deletes the open note, as only Ctrl+Shift+D should.
 - `kit.Textarea{Rows: n}` is n lines tall and scrolls, as its documentation says; `Rows` did nothing. Leave `Rows` out for a field that grows with its text.
 - `examples/dashboard`, also a template of `tela new`: deleting a task frees its place, so the board no longer says that it is full after twelve new ones, and a new task for a full column says so and is no longer announced as created.

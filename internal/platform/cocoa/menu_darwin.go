@@ -166,14 +166,11 @@ func (b *Backend) startMenus() {
 }
 
 // stopMenus puts the default bar back and drops the popups that wait, when
-// Run returns (before the windows close). An open popup was cancelled by
-// Quit already.
+// Run returns (before the windows close). None is open: its tracking loop
+// runs inside Run's, and Quit cancelled it.
 func (b *Backend) stopMenus() {
 	m := &b.menus
 	m.popups = nil
-	if m.popup != nil && m.popup.menu != 0 {
-		darwin.Send(m.popup.menu, msel.cancelTracking)
-	}
 	if m.target == 0 {
 		return
 	}
@@ -191,10 +188,27 @@ func (b *Backend) stopMenus() {
 // waits for the app's decision is woken to look again (quit_darwin.go).
 func (b *Backend) menusAfterPass() {
 	m := &b.menus
-	if b.loop.Quitting() && m.popup != nil && m.popup.menu != 0 {
-		darwin.Send(m.popup.menu, msel.cancelTracking)
+	if b.loop.Quitting() && m.popup != nil {
+		b.cancelPopup(m.popup)
 	}
 	b.wakeQuitWait()
+}
+
+// cancelPopup closes r's menu, if it is still open. AppKit turns the run loop
+// in the default mode while it opens a menu, and a cancelTracking that comes
+// then is not only lost: no later one closes that menu. So that one waits for
+// the tracking loop.
+func (b *Backend) cancelPopup(r *popupRequest) {
+	switch {
+	case b.menus.popup != r || r.menu == 0:
+	case tracking():
+		darwin.Send(r.menu, msel.cancelTracking)
+	case !r.cancelled:
+		r.cancelled = true
+		darwin.RunLoopPerformBlock(b.runLoop, uintptr(darwin.AppKitString(trackingMode)), func() {
+			b.guard(func() { b.cancelPopup(r) })
+		})
+	}
 }
 
 // SetAppMenu sets NSApp.mainMenu to the app's bar (appMenuBarPlan): the
@@ -533,6 +547,8 @@ type popupRequest struct {
 	done   func(platform.MenuItemID, error)
 	menu   darwin.ID // the NSMenu while its tracking loop runs
 	chosen platform.MenuItemID
+	// cancelled: cancelPopup waits for the tracking loop.
+	cancelled bool
 }
 
 // errPopupClosed is returned by PopupMenu on a closed window.
