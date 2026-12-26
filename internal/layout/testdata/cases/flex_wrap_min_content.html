@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>The width of a wrapping flex row from the content of its items, not from their bases</title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 400px;">
+  <div style="display: block; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; flex: 0 1 60px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; flex: 0 0 60px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; flex: 1 1 60px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; flex: 0 1 60px; max-width: 45px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; flex: 0 1 60px; min-width: 50px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; flex: 0 1 60px; margin: 0 5px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; width: 60px; flex-basis: 20px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; flex: 1 1 0;">HHH&#8203;HH</div><div style="display: block; flex: 1 1 0;">HHH&#8203;HH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: fit-content; column-gap: 5px;"><div style="display: block; flex: 0 1 200px;">HHH&#8203;HH</div><div style="display: block; flex: 0 1 60px;">HHH&#8203;HH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: fit-content; column-gap: 5px;"><div style="display: block; width: 20px; flex-basis: 60px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: fit-content; column-gap: 5px;"><div style="display: block; flex: 0 1 60px; min-width: 0;">HHH&#8203;HH</div></div></div>
+  <div style="display: flex; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; flex: 0 1 60px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: flex; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; flex: 0 0 60px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: flex; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; flex: 1 1 60px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: flex; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; flex: 0 1 60px; max-width: 45px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: flex; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; flex: 0 1 60px; min-width: 50px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: flex; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; flex: 0 1 60px; margin: 0 5px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: flex; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; width: 60px; flex-basis: 20px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: flex; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block; flex: 1 1 0;">HHH&#8203;HH</div><div style="display: block; flex: 1 1 0;">HHH&#8203;HH</div></div></div>
+  <div style="display: flex; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: fit-content; column-gap: 5px;"><div style="display: block; flex: 0 1 200px;">HHH&#8203;HH</div><div style="display: block; flex: 0 1 60px;">HHH&#8203;HH</div></div></div>
+  <div style="display: flex; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: fit-content; column-gap: 5px;"><div style="display: block; width: 20px; flex-basis: 60px;">HHH&#8203;HH</div><div style="display: block;">HHH&#8203;HH</div></div></div>
+  <div style="display: flex; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: fit-content; column-gap: 5px;"><div style="display: block; flex: 0 1 60px; min-width: 0;">HHH&#8203;HH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: flex; flex-wrap: wrap; width: min-content;"><div style="display: block;">H</div><div style="display: block;">H</div><div style="display: block;">HHHH</div><div style="display: block;">H</div></div></div>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>A block text field without a width has its own, not that of its block</title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 400px;">
+  <div style="display: block; width: 300px;"><input style="display: block;"></div>
+  <div style="display: block; width: 100px;"><input style="display: block;"></div>
+  <div style="display: block; width: 300px;"><input style="display: block; margin: 0 5px;"></div>
+  <div style="display: block; width: 100px;"><input style="display: block; margin: 0 5px;"></div>
+  <div style="display: block; width: 300px;"><input style="display: block; padding: 0 5px;"></div>
+  <div style="display: block; width: 100px;"><input style="display: block; padding: 0 5px;"></div>
+  <div style="display: block; width: 300px;"><input style="display: block; max-width: 60px;"></div>
+  <div style="display: block; width: 100px;"><input style="display: block; max-width: 60px;"></div>
+  <div style="display: block; width: 300px;"><input style="display: block; min-width: 100%;"></div>
+  <div style="display: block; width: 100px;"><input style="display: block; min-width: 100%;"></div>
+  <div style="display: block; width: 300px;"><input style="display: block; width: 100%;"></div>
+  <div style="display: block; width: 100px;"><input style="display: block; width: 100%;"></div>
+  <div style="display: block; width: 300px;"><input style="display: block; width: stretch;"></div>
+  <div style="display: block; width: 100px;"><input style="display: block; width: stretch;"></div>
+  <div style="display: block; width: 300px;"><input style="display: block; justify-self: stretch;"></div>
+  <div style="display: block; width: 100px;"><input style="display: block; justify-self: stretch;"></div>
+  <div style="display: block; width: 300px;"><input style="display: block; justify-self: center;"></div>
+  <div style="display: block; width: 100px;"><input style="display: block; justify-self: center;"></div>
+  <div style="display: block; width: 300px;"><input style="display: block; aspect-ratio: 2;"></div>
+  <div style="display: block; width: 100px;"><input style="display: block; aspect-ratio: 2;"></div>
+  <div style="display: block; width: 300px;"><input style="display: block; margin: 0 auto;"></div>
+  <div style="display: block; width: 100px;"><input style="display: block; margin: 0 auto;"></div>
+  <div style="display: block; width: 300px; direction: rtl;"><input style="display: block;"></div>
+  <div style="display: block; width: 300px; justify-items: end;"><input style="display: block;"></div>
+  <div style="display: block; width: 300px; justify-items: stretch;"><input style="display: block;"></div>
+  <div style="display: block; width: 300px;"><textarea style="display: block;"></textarea></div>
+  <div style="display: block; width: 100px;"><textarea style="display: block;"></textarea></div>
+  <div style="display: block; width: 300px;"><textarea style="display: block; margin: 0 5px;"></textarea></div>
+  <div style="display: block; width: 100px;"><textarea style="display: block; margin: 0 5px;"></textarea></div>
+  <div style="display: block; width: 300px;"><textarea style="display: block; padding: 0 5px;"></textarea></div>
+  <div style="display: block; width: 100px;"><textarea style="display: block; padding: 0 5px;"></textarea></div>
+  <div style="display: block; width: 300px;"><textarea style="display: block; max-width: 60px;"></textarea></div>
+  <div style="display: block; width: 100px;"><textarea style="display: block; max-width: 60px;"></textarea></div>
+  <div style="display: block; width: 300px;"><textarea style="display: block; min-width: 100%;"></textarea></div>
+  <div style="display: block; width: 100px;"><textarea style="display: block; min-width: 100%;"></textarea></div>
+  <div style="display: block; width: 300px;"><textarea style="display: block; width: 100%;"></textarea></div>
+  <div style="display: block; width: 100px;"><textarea style="display: block; width: 100%;"></textarea></div>
+  <div style="display: block; width: 300px;"><textarea style="display: block; width: stretch;"></textarea></div>
+  <div style="display: block; width: 100px;"><textarea style="display: block; width: stretch;"></textarea></div>
+  <div style="display: block; width: 300px;"><textarea style="display: block; justify-self: stretch;"></textarea></div>
+  <div style="display: block; width: 100px;"><textarea style="display: block; justify-self: stretch;"></textarea></div>
+  <div style="display: block; width: 300px;"><textarea style="display: block; justify-self: center;"></textarea></div>
+  <div style="display: block; width: 100px;"><textarea style="display: block; justify-self: center;"></textarea></div>
+  <div style="display: block; width: 300px;"><textarea style="display: block; aspect-ratio: 2;"></textarea></div>
+  <div style="display: block; width: 100px;"><textarea style="display: block; aspect-ratio: 2;"></textarea></div>
+  <div style="display: block; width: 300px;"><textarea style="display: block; margin: 0 auto;"></textarea></div>
+  <div style="display: block; width: 100px;"><textarea style="display: block; margin: 0 auto;"></textarea></div>
+  <div style="display: block; width: 300px; direction: rtl;"><textarea style="display: block;"></textarea></div>
+  <div style="display: block; width: 300px; justify-items: end;"><textarea style="display: block;"></textarea></div>
+  <div style="display: block; width: 300px; justify-items: stretch;"><textarea style="display: block;"></textarea></div>
+</div>
+
+</body>
+</html>

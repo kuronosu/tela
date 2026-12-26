@@ -107,7 +107,30 @@ import (
 // Recorded again for wrapping flex containers with padding whose size comes from
 // their content: their new case (flex_wrap_fit_content) and one of the 200 random
 // trees; every Taffy fixture and earlier case hashes as before.
-const wantLayoutDigest uint64 = 0x741494c1c149100f
+//
+// Recorded again for the heights that come from the content, which are no basis
+// for percentages: their new case (content_height_percent) and 12 of the 200
+// random trees; every Taffy fixture and earlier case hashes as before.
+//
+// Recorded again for the rows in percent of a grid whose min or max height sets
+// its height: only their new case (grid_percent_rows_limits).
+//
+// Recorded again for the width of a wrapping row from its content, which no
+// longer counts the flex bases: its new case (flex_wrap_min_content) and 22 of
+// the 200 random trees; every Taffy fixture and earlier case hashes as before.
+//
+// Recorded again for the columns of a grid sized by its content, which take the
+// minimum contributions: their new case (grid_min_width_zero) and 6 of the 200
+// random trees; every Taffy fixture and earlier case hashes as before.
+//
+// Recorded again for the block text fields, which no longer fill their block:
+// only their new case (block_field_width).
+//
+// Recorded again for the absolute boxes sized by their content, whose height is
+// that of the content at their width: their new case (absolute_percent_content)
+// and 8 of the 200 random trees; every Taffy fixture and earlier case hashes as
+// before.
+const wantLayoutDigest uint64 = 0x6bd113f0562f3f42
 
 // layoutDigest hashes the layouts of the Taffy
 // fixtures, Tela's cases and random trees with fractional sizes.

@@ -353,7 +353,9 @@ func (e *Engine) blockInFlow(n Node, run runMode, items []blockItem, outerW floa
 			// Sizing keywords resolve directly or by measuring the child.
 			var keywordW opt
 			width := it.sizeStyle.w
-			if aligned && !it.size.w.ok && !width.isSizingKeyword() {
+			// So is that of a text field that nothing stretches.
+			fit := aligned || it.st.Field && justify == AlignNormal
+			if fit && !it.size.w.ok && !width.isSizingKeyword() {
 				width = FitContent
 			}
 			switch k, space, exact := resolveSizingKeyword(width, some(stretchW), some(innerW)); k {

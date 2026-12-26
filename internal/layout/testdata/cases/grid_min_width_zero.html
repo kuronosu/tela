@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>The columns of a grid sized by its content are as narrow as the min width of the items lets them</title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 400px;">
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content;"><canvas width="60" height="20" style=""></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: auto auto;"><canvas width="60" height="20" style=""></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: 1fr;"><canvas width="60" height="20" style=""></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: fit-content(30px);"><canvas width="60" height="20" style=""></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content;"><canvas width="60" height="20" style="min-width: 0;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: auto auto;"><canvas width="60" height="20" style="min-width: 0;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: 1fr;"><canvas width="60" height="20" style="min-width: 0;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: fit-content(30px);"><canvas width="60" height="20" style="min-width: 0;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content;"><canvas width="60" height="20" style="min-width: 10px; margin: 0 5px;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: auto auto;"><canvas width="60" height="20" style="min-width: 10px; margin: 0 5px;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: 1fr;"><canvas width="60" height="20" style="min-width: 10px; margin: 0 5px;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: fit-content(30px);"><canvas width="60" height="20" style="min-width: 10px; margin: 0 5px;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content;"><canvas width="60" height="20" style="min-width: 50%; padding: 0 5px;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: auto auto;"><canvas width="60" height="20" style="min-width: 50%; padding: 0 5px;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: 1fr;"><canvas width="60" height="20" style="min-width: 50%; padding: 0 5px;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: fit-content(30px);"><canvas width="60" height="20" style="min-width: 50%; padding: 0 5px;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: auto auto;"><canvas width="60" height="20" style="min-width: 0; grid-column: span 2;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: 1fr 1fr;"><canvas width="60" height="20" style="min-width: 0; grid-column: span 2;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: max-content;"><canvas width="60" height="20" style="min-width: 0;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: max-content; grid-template-columns: fit-content(30px);"><canvas width="60" height="20" style="min-width: 0;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; grid-template-columns: fit-content(30px) 1fr;"><canvas width="60" height="20" style="min-width: 0;"></canvas><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content;"><div style="display: block;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: auto auto;"><div style="display: block;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: 1fr;"><div style="display: block;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: fit-content(30px);"><div style="display: block;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content;"><div style="display: block; min-width: 0;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: auto auto;"><div style="display: block; min-width: 0;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: 1fr;"><div style="display: block; min-width: 0;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: fit-content(30px);"><div style="display: block; min-width: 0;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content;"><div style="display: block; min-width: 10px; margin: 0 5px;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: auto auto;"><div style="display: block; min-width: 10px; margin: 0 5px;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: 1fr;"><div style="display: block; min-width: 10px; margin: 0 5px;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: fit-content(30px);"><div style="display: block; min-width: 10px; margin: 0 5px;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content;"><div style="display: block; min-width: 50%; padding: 0 5px;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: auto auto;"><div style="display: block; min-width: 50%; padding: 0 5px;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: 1fr;"><div style="display: block; min-width: 50%; padding: 0 5px;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: fit-content(30px);"><div style="display: block; min-width: 50%; padding: 0 5px;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: auto auto;"><div style="display: block; min-width: 0; grid-column: span 2;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: min-content; grid-template-columns: 1fr 1fr;"><div style="display: block; min-width: 0; grid-column: span 2;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: max-content;"><div style="display: block; min-width: 0;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; width: max-content; grid-template-columns: fit-content(30px);"><div style="display: block; min-width: 0;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+  <div style="display: block; width: 100px;"><div style="display: grid; grid-template-columns: fit-content(30px) 1fr;"><div style="display: block; min-width: 0;">HH&#8203;HHHH</div><div style="display: block;">HH&#8203;HHH</div></div></div>
+</div>
+
+</body>
+</html>

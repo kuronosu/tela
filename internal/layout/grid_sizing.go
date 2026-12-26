@@ -411,7 +411,11 @@ func (ts *trackSizer) resolveIntrinsic() {
 	// Items are processed by increasing span, the ones crossing flexible
 	// tracks last, all together. The order inside a batch does not matter:
 	// a track takes the largest of what its items ask for.
-	constrained := ts.avail.Kind != Definite
+	//
+	// The columns of a grid sized by its content take the minimum
+	// contributions too, not the limited min-content ones of css-grid-2
+	// section 12.5 (Blink): min-w-0 lets an item be narrower than its content.
+	constrained := a == vertical && ts.avail.Kind != Definite
 	for off := 0; off < len(items); {
 		span := items[at(off)].span(a)
 		isFlex := items[at(off)].is(itemFlexible, a)
@@ -613,9 +617,9 @@ func (ts *trackSizer) sizeSingleSpan(lo, hi int, constrained bool) {
 				base = fmax(base, ts.minContent(i))
 			}
 		case tfAuto:
-			// Under a min- or max-content constraint, the limited
-			// min-content contribution, except for scroll containers,
-			// whose automatic minimum (zero) wins (as in browsers).
+			// The limited min-content contribution where constrained,
+			// except for scroll containers, whose automatic minimum
+			// (zero) wins (as in browsers).
 			var space float32
 			if constrained && !it.is(itemScrolls, a) {
 				minimum := ts.minimum(i)
@@ -625,19 +629,12 @@ func (ts *trackSizer) sizeSingleSpan(lo, hi int, constrained bool) {
 			}
 			base = fmax(base, space)
 		}
-		var minContentLimit opt
-		if !it.is(itemScrolls, a) {
-			minContentLimit = some(ts.minContent(i))
-		}
 		maxContent := ts.maxContent(i)
 		minContent := ts.minContent(i)
 		t.base = base
 
 		switch {
 		case t.max.kind == tfFitContent:
-			if minContentLimit.ok {
-				t.limitPlanned = fmax(t.limitPlanned, minContentLimit.v)
-			}
 			t.limitPlanned = fmax(t.limitPlanned, fmin(maxContent, t.fitContentLimit(basis)))
 			t.limitSet = true
 		case t.max.isMaxContentAlike() || (t.max.usesPercentage() && !basis.ok):
