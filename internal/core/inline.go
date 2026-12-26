@@ -61,10 +61,11 @@ import (
 // descendants after in-flow content (appendix E, step 8): in tree order
 // with the atomic inlines and the out-of-flow boxes of the paragraph's
 // content, by its z-index, which makes it the stacking context of what it
-// holds. It is under the overflow clip of the paragraph. On pages it is
-// painted after the rest of its paragraph instead. A relative one is moved
-// by its insets with everything it holds (box.go: offsetInlines;
-// text.Layout.SetInlineOffset, ADR-268).
+// holds. It is under the overflow clip of the paragraph. In an absolute box
+// on pages it is painted after the rest of its paragraph instead
+// (inlineLayersOnPages). A relative one is moved by its insets with
+// everything it holds (box.go: offsetInlines; text.Layout.SetInlineOffset,
+// ADR-268).
 //
 // # Hit-testing
 //
@@ -682,6 +683,19 @@ func (p *paragraph) noteLayers() {
 func (bx *Box) withAnchor() bool {
 	a := bx.anchor
 	return a != nil && a.ilay && a.parent == bx.parent && a.kidIdx < bx.kidIdx
+}
+
+// inlineLayersOnPages reports whether the stacking context of paragraph box bx
+// paints its positioned inline elements on pages: not those of an absolutely
+// positioned box that is no stacking context, which pages can place on its own
+// with what it paints (printAbs).
+func inlineLayersOnPages(bx *Box) bool {
+	for ; bx != nil && !stacking(bx); bx = bx.parent {
+		if bx.pcs != nil && bx.pcs.Position == style.PositionAbsolute {
+			return false
+		}
+	}
+	return true
 }
 
 // collectInlines appends to p.items the positioned inline elements of
