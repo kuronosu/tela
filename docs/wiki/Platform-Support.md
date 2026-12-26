@@ -118,7 +118,7 @@ Wayland and X11 are the same here, except where a note says so.
   number on the icon shows in KDE's task bar and in some docks. The tasks, and
   shortcuts on Wayland, need the desktop entry that `desktop.RegisterApp` writes. A
   notification outlives the app only when the app is installed and gave it an `Open`
-  and no `OnClose`.
+  and no `OnClose`, and outside a flatpak needs xdg-desktop-portal 1.19.
 - **macOS**: notifications, links, file types and starting at login need the app
   in a bundle, which `tela run` and `tela build` make. Location needs
   `Services.Location` in the app too.
