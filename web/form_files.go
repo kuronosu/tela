@@ -25,8 +25,6 @@ const (
 	// browser shows no answer before it sent the whole form, but an error of its
 	// own, and the visitor would lose what was typed.
 	readPast = 64 << 20
-	// maxParts is how many fields a form has at most, as in package multipart.
-	maxParts = 1000
 )
 
 var errPast = errors.New("the form is much too large")
@@ -73,7 +71,7 @@ func (h *handler) readFiles(w *clientWriter, r *http.Request, boundary string) (
 	in.left += d.maxRequest
 	left, memory := d.maxRequest, int64(filesInMemory)
 	keep := isTokenOf(sent.token, h.formSecret(r))
-	for range maxParts {
+	for range maxFields + 1 {
 		p, err := parts.NextPart()
 		if err == io.EOF {
 			if left < 0 {
@@ -99,7 +97,7 @@ func (h *handler) readFiles(w *clientWriter, r *http.Request, boundary string) (
 		}
 	}
 	w.Header().Set("Connection", "close")
-	return d, sent, d.tooLarge()
+	return d, sent, tooMany()
 }
 
 // read adds the field p. left is what the form may still have, less than zero

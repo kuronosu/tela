@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -158,6 +159,19 @@ func TestFormFiles(t *testing.T) {
 			t.Fatalf("%s: left %v", c.what, left)
 		}
 	}
+
+	// Many fields take much more memory than their bytes.
+	for many, status := range map[int]int{1000: 303, 1001: 413} {
+		parts := slices.Repeat([]part{{"x", "", ""}}, many)
+		parts[0] = part{"what", "", "typed"}
+		if w := sendFiles(h, key, parts...); w.Code != status {
+			t.Errorf("%d parts: %d, want %d", many, w.Code, status)
+		}
+		if w := sendForm(h, "/", key+"&what=typed"+strings.Repeat("&x", many-1)); w.Code != status {
+			t.Errorf("%d fields: %d, want %d", many, w.Code, status)
+		}
+	}
+	gotReport()
 
 	// Without the token nothing is kept and the function is not called.
 	name, _, _ := strings.Cut(strings.ReplaceAll(strings.TrimPrefix(key, "_tela="), "%3A", ":"), ":0:")
