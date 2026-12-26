@@ -44,7 +44,7 @@ A phase that works in the area, or an application that needs one, moves it into 
   - An absolute box that sticks out of its containing block is kept whole, which can end the page earlier; Chromium cuts it.
   - At a resolution that is not a multiple of 96 dpi, a light line can show between the items of a broken row that touch, or that are over a translucent container, and where a page's part meets the fill below it.
   - After a forced break, a stretched item keeps all its height that is left, so the row can be taller.
-- **Markdown, OAuth (ADR-298):** `kit.Markdown` builds the blocks out of view. `oauth` has no DPoP.
+- **Markdown (ADR-298):** `kit.Markdown` builds the blocks out of view.
 
 ### Performance
 

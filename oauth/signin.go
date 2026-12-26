@@ -63,6 +63,10 @@ func (s *Session) SignIn(ctx context.Context) error {
 	if _, err := s.endpoint(ctx, "SignIn", tokenEndpoint); err != nil {
 		return err
 	}
+	key, err := s.newKey(ctx)
+	if err != nil {
+		return err
+	}
 	verifier := randomString(32)
 	state := randomString(24)
 
@@ -109,7 +113,7 @@ func (s *Session) SignIn(ctx context.Context) error {
 	published := make(chan *serverMetadata, 1)
 	go func() { published <- s.metadata(mctx) }()
 
-	authURL := s.authURL(authorize, redirect, state, challengeS256(verifier))
+	authURL := s.authURL(authorize, redirect, state, challengeS256(verifier), key)
 	open := cfg.Open
 	if open == nil {
 		open = func(u string) error { return openBrowser(ctx, u) }
@@ -147,7 +151,7 @@ func (s *Session) SignIn(ctx context.Context) error {
 		"code":          {got.code},
 		"redirect_uri":  {redirect},
 		"code_verifier": {verifier},
-	})
+	}, key)
 	if err != nil {
 		err = fmt.Errorf("oauth: exchanging the code: %w", err)
 		got.reply <- err
@@ -159,8 +163,8 @@ func (s *Session) SignIn(ctx context.Context) error {
 }
 
 // authURL builds the authorization request (RFC 6749 §4.1.1, RFC 7636
-// §4.3).
-func (s *Session) authURL(authorize, redirect, state, challenge string) string {
+// §4.3), which names the DPoP key the code is for (RFC 9449 §10).
+func (s *Session) authURL(authorize, redirect, state, challenge string, key *dpopKey) string {
 	cfg := &s.cfg
 	u, _ := url.Parse(authorize) // validated
 	q := u.Query()
@@ -176,6 +180,9 @@ func (s *Session) authURL(authorize, redirect, state, challenge string) string {
 	q.Set("state", state)
 	q.Set("code_challenge", challenge)
 	q.Set("code_challenge_method", "S256")
+	if key != nil {
+		q.Set("dpop_jkt", key.thumbprint())
+	}
 	u.RawQuery = q.Encode()
 	return u.String()
 }

@@ -31,6 +31,8 @@ type serverMetadata struct {
 	// ResponsesHaveIssuer says that every authorization response has "iss"
 	// (RFC 9207 §3).
 	ResponsesHaveIssuer bool `json:"authorization_response_iss_parameter_supported"`
+	// DPoPAlgs are the algorithms of the proofs it takes (RFC 9449 §5.1).
+	DPoPAlgs []string `json:"dpop_signing_alg_values_supported"`
 }
 
 // Where RFC 8414 and OpenID Connect Discovery put the metadata: the first

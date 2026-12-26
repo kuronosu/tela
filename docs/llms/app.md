@@ -101,7 +101,7 @@ func (p Profile) Build() tela.Node {
 }
 ```
 
-OpenID Connect: `Issuer: "https://…"` replaces the URLs. Tests use `oauth/oauthtest`.
+OpenID Connect: `Issuer: "https://…"` replaces URLs. `DPoP: true`: RFC 9449. Tests: `oauthtest`.
 
 ## Updates (`tela/update`)
 

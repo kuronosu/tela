@@ -428,3 +428,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [433](433-selected-text-as-html.md) | 2026-12-25 | A copy and a drag of static text carry HTML too, by kinds and roles, without sizes; `h.OnSelectionDragStart` changes or cancels the drag | amends 271 |
 | [434](434-delta-updates.md) | 2026-12-25 | Delta updates: `tela update manifest -patches n`, bsdiff over the uncompressed bytes (`internal/delta`), the whole file when one fails; a zip folder's program is replaced in one step | amends 296 |
 | [438](438-files-in-page-forms.md) | 2026-12-25 | Files in the forms of `web.SubmitTo`: `web.File` and `kit.FileInput`; icons in the list of a select where the browser can; offline keeps the public pages of a server | amends 364, 365, 425 |
+| [441](441-dpop-in-oauth.md) | 2026-12-26 | `oauth.Config.DPoP` binds the tokens to a key kept with them (RFC 9449); a Bearer answer is accepted | amends 298, 401 |
