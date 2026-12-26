@@ -106,11 +106,16 @@ type Layout struct {
 	hyphenates bool
 
 	scanX []float32
-	hpts  []int32
+	hpts  []hyphenPoint
 	hlocs []int32
 	hword []rune
 	hat   []int32
 	cends [2]int32
+
+	// cuts are the words broken inside a cluster (cut.go); softIn reports a
+	// cluster with an opportunity inside.
+	cuts   []cutData
+	softIn bool
 
 	// inkHits keeps the skip-ink intercepts of the glyphs (skipink.go),
 	// made by the first paint that needs one.
@@ -167,6 +172,7 @@ type run struct {
 	r0, r1  int32 // processed runes
 	c0, c1  int32 // clusters
 	box     int32 // inline box index for runBox
+	script  language.Script
 	// lang is the language of the run's style (TextStyle.Language), the
 	// one shaping used; hyphenation and other language rules read it.
 	lang language.Language
@@ -191,6 +197,7 @@ const (
 	cfInvisible                          // controls and format characters: no letter-spacing
 	cfCursive                            // a letter of a cursive script: no letter-spacing
 	cfTag                                // with cfBox: the placeholder of an empty inline (inline.go)
+	cfSoftInside                         // may have a soft wrap opportunity inside (cut.go)
 )
 
 // cluster is the unit of line breaking, positioning, hit-testing and

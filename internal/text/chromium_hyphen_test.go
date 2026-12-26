@@ -12,6 +12,8 @@ import (
 	"testing"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/kuronosu/tela/internal/assets/fonts/sourceserif4"
 )
 
 // The hyphenation comparison lays out the paragraphs of chromiumHyphenCases here
@@ -195,6 +197,41 @@ var chromiumHyphenCases = []chromiumHyphenCase{
 		{text: "The typographi", style: hyStyle(16, HyphensAuto, "en")}, hyAnchor,
 		{text: "cal text", style: hyStyle(16, HyphensAuto, "en")},
 	}},
+	// A point inside a ligature (ffi, ff, fi in Source Serif 4): both halves
+	// are shaped again.
+	{name: "lig-soft", width: 52, base: ligStyle(HyphensManual, ""), spans: one1(ligShy, ligStyle(HyphensManual, ""))},
+	{name: "lig-soft-wide", width: 150, base: ligStyle(HyphensManual, ""), spans: one1(ligShy, ligStyle(HyphensManual, ""))},
+	{name: "lig-soft-narrow", width: 20, base: ligStyle(HyphensManual, ""), spans: one1(ligShy, ligStyle(HyphensManual, ""))},
+	{name: "lig-soft-none", width: 52, base: ligStyle(HyphensNone, ""), spans: one1(ligShy, ligStyle(HyphensNone, ""))},
+	{name: "lig-soft-min-content", minWidth: true, base: ligStyle(HyphensManual, ""), spans: one1(ligShy, ligStyle(HyphensManual, ""))},
+	{name: "lig-soft-rest", width: 58, base: ligStyle(HyphensManual, ""), spans: one1("o\u00adf\u00adf\u00adi\u00adc\u00ade of\u00adfice of\u00adfi\u00adcers", ligStyle(HyphensManual, ""))},
+	{name: "lig-soft-balance", width: 150, para: ParagraphStyle{WrapStyle: TextWrapBalance}, base: ligStyle(HyphensManual, ""), spans: one1(ligShy, ligStyle(HyphensManual, ""))},
+	{name: "lig-soft-min-content-inside", minWidth: true, base: ligStyle(HyphensManual, ""), spans: one1("of\u00adfice of", ligStyle(HyphensManual, ""))},
+	{name: "lig-soft-rtl", width: 60, para: ParagraphStyle{Direction: DirectionRTL}, base: hyStyle(16, HyphensManual, ""), spans: one1("ال\u00adسل\u00adام عل\u00adيكم", hyStyle(16, HyphensManual, ""))},
+	{name: "lig-soft-justify", width: 110, para: ParagraphStyle{Align: AlignJustify}, base: ligStyle(HyphensManual, ""), spans: one1(ligShy, ligStyle(HyphensManual, ""))},
+	{name: "lig-auto", width: 60, base: ligStyle(HyphensAuto, "en"), spans: one1(ligText, ligStyle(HyphensAuto, "en"))},
+	{name: "lig-auto-wide", width: 140, base: ligStyle(HyphensAuto, "en"), spans: one1(ligText, ligStyle(HyphensAuto, "en"))},
+	{name: "lig-auto-justify", width: 110, para: ParagraphStyle{Align: AlignJustify}, base: ligStyle(HyphensAuto, "en"), spans: one1(ligText, ligStyle(HyphensAuto, "en"))},
+	{name: "lig-auto-overflow", width: 18, base: ligStyle(HyphensAuto, "en"), spans: one1(ligText, ligStyle(HyphensAuto, "en"))},
+	{name: "lig-auto-min-content", minWidth: true, base: ligStyle(HyphensAuto, "en"), spans: one1("office of", ligStyle(HyphensAuto, "en"))},
+	{name: "lig-auto-spans", width: 60, base: ligStyle(HyphensAuto, "en"), spans: []chromiumSpan{
+		{text: "The of", style: ligStyle(HyphensAuto, "en")},
+		{text: "fice and officers", style: ligStyle(HyphensAuto, "en", func(s *TextStyle) { s.Decoration.Lines = DecorationUnderline })},
+		{text: " are difficult to find", style: ligStyle(HyphensAuto, "en")},
+	}},
+	{name: "lig-auto-balance", width: 150, para: ParagraphStyle{WrapStyle: TextWrapBalance}, base: ligStyle(HyphensAuto, "en"), spans: one1(ligText, ligStyle(HyphensAuto, "en"))},
+	{name: "lig-auto-pretty", width: 150, para: ParagraphStyle{WrapStyle: TextWrapPretty}, base: ligStyle(HyphensAuto, "en"), spans: one1(ligText, ligStyle(HyphensAuto, "en"))},
+	{name: "lig-zwsp", width: 36, base: ligStyle(HyphensManual, ""), spans: one1("af\u200bfine of\u200bfice dif\u200bfi\u200bcult", ligStyle(HyphensManual, ""))},
+}
+
+const (
+	ligShy  = "An ef\u00adfi\u00adcient of\u00adfice of of\u00adfi\u00adcers and dif\u00adfi\u00adcult traf\u00adfic"
+	ligText = "The efficient office has sufficient officers, and a difficult official affiliation affects the traffic"
+)
+
+// ligStyle is the style of the cases with ligatures.
+func ligStyle(h Hyphens, lang string, mods ...func(*TextStyle)) TextStyle {
+	return hyStyle(18, h, lang, append([]func(*TextStyle){func(s *TextStyle) { s.Families = []string{"Source Serif 4"} }}, mods...)...)
 }
 
 // hySpans are spans of hyphenated text in English, every second one underlined
@@ -255,6 +292,7 @@ func chromiumHyphenHTML() string {
 	var b strings.Builder
 	b.WriteString("<!doctype html>\n<html><head><meta charset=\"utf-8\"><style>\n")
 	b.WriteString(chromiumFonts)
+	b.WriteString("\n@font-face { font-family: \"Source Serif 4\"; src: url(\"../../../assets/fonts/sourceserif4/SourceSerif4-opsz-wght.ttf\"); font-weight: 200 900; }")
 	b.WriteString("\nhtml, body { margin: 0; padding: 0; background: #fff; }\n.case { margin: 0 0 40px 8px; }\n</style></head><body>\n")
 	for i := range chromiumHyphenCases {
 		c := &chromiumHyphenCases[i]
@@ -450,6 +488,9 @@ func hyphenLines(l *Layout) [][3]float64 {
 // dictionaries of the hyphen packages.
 func hyphenCollection(t testing.TB) *Collection {
 	c := testCollection(t)
+	if _, err := c.Register(sourceserif4.Upright, sourceserif4.Family); err != nil {
+		t.Fatal(err)
+	}
 	c.SetHyphenators([]*Hyphenator{testHyphenUS(), testHyphenGB(), testHyphenES(), testHyphenFR()})
 	return c
 }

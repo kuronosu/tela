@@ -12,7 +12,8 @@ import (
 // 0), balanced or prettified as ParagraphStyle.WrapStyle asks, applies
 // line-clamp and text-overflow, computes the line boxes and aligns the
 // lines in a box of width maxWidth, or of the widest line when maxWidth is
-// infinite (see AlignTo). It never shapes again.
+// infinite (see AlignTo). It shapes nothing but the parts of the words that
+// it breaks inside a ligature (cut.go).
 func (l *Layout) BreakLines(maxWidth float32) {
 	switch {
 	case maxWidth != maxWidth:
@@ -22,6 +23,7 @@ func (l *Layout) BreakLines(maxWidth float32) {
 	}
 	l.maxWidth = maxWidth
 	l.ownLines(true)
+	l.uncut(0)
 	n := len(l.clusters)
 	l.intrinsic()
 	l.attachEdges()
@@ -33,9 +35,13 @@ func (l *Layout) BreakLines(maxWidth float32) {
 	l.cadv, l.cx, l.cline = l.cadv[:n], l.cx[:n], l.cline[:n]
 	tabs := l.cadv // tab advances land in cadv, copied to the clusters below
 	l.lines, l.items, l.ellipses = l.lines[:0], l.items[:0], l.ellipses[:0]
-	l.breakLines(maxWidth, false, boxOwn, tabs, func(c0, c1 int32, reason BreakReason, hy bool) {
+	tabs = l.breakLines(maxWidth, false, boxOwn, tabs, func(c0, c1 int32, reason BreakReason, hy bool) {
 		l.lines = append(l.lines, l.newLine(c0, c1, reason, hy))
 	})
+	if len(l.cuts) > 0 {
+		n = len(l.clusters)
+		l.cadv, l.cx, l.cline = tabs[:n:n], make([]float32, n), make([]int32, n)
+	}
 	if l.para.WrapStyle != TextWrapAuto {
 		l.applyWrapStyle(maxWidth, tabs) // text-wrap: balance, pretty (wrapstyle.go)
 	}

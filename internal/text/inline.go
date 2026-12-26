@@ -674,6 +674,10 @@ func (l *Layout) SetBoxIntrinsic(i int, minWidth, maxWidth float32) {
 // intrinsic computes the min- and max-content widths when they are stale.
 func (l *Layout) intrinsic() {
 	if math.IsNaN(float64(l.minContent)) || math.IsNaN(float64(l.maxContent)) {
+		if len(l.cuts) > 0 {
+			l.uncutWhile(l.intrinsic)
+			return
+		}
 		if l.percent {
 			// Percentages count as 0 in them.
 			kept := slices.Clone(l.inlines)

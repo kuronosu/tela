@@ -10,8 +10,8 @@ import (
 // forced break characters (UAX #14 mandatory breaks), and, when the
 // white-space mode wraps, soft wrap opportunities from UAX #14 adjusted for
 // word-break, break-spaces and inline boxes (always an opportunity on both
-// sides, CSS Text 3, section 5.1). Opportunities inside a cluster (a
-// ligature) are dropped.
+// sides, CSS Text 3, section 5.1). Those inside a cluster (a ligature) have
+// cfSoftInside instead (cut.go).
 func (l *Layout) setBreaks(segs []uint8) {
 	ws := l.para.WhiteSpace
 	wrap := ws.wraps()
@@ -131,13 +131,15 @@ const fitEpsilon = 1.0 / 1024
 // boxes: their own, or their min- or max-content widths (SetBox) for the
 // intrinsic widths. With minContent, words are hyphenated at every point
 // of their dictionary (Blink's fast min-content), not as what is left of
-// them after a hyphen.
-func (l *Layout) breakLines(maxW float32, minContent bool, sizes boxSizes, tabs []float32, emit func(c0, c1 int32, reason BreakReason, hy bool)) {
+// them after a hyphen. A line that ends inside a cluster cuts it (cut.go),
+// which changes the clusters from its word on, not with minContent; the
+// caller puts back those of earlier lines (uncut). breakLines returns tabs, longer by the clusters added.
+func (l *Layout) breakLines(maxW float32, minContent bool, sizes boxSizes, tabs []float32, emit func(c0, c1 int32, reason BreakReason, hy bool)) []float32 {
 	cl := l.clusters
 	n := int32(len(cl))
 	if n == 0 {
 		emit(0, 0, BreakNone, false)
-		return
+		return tabs
 	}
 	if cap(l.scanX) < int(n)+1 {
 		l.scanX = make([]float32, n+1)
@@ -145,13 +147,22 @@ func (l *Layout) breakLines(maxW float32, minContent bool, sizes boxSizes, tabs 
 	l.scanX = l.scanX[:n+1]
 	limit := maxW + fitEpsilon
 	for start := int32(0); start < n; {
+		cuts := len(l.cuts)
 		end, reason, hy, over := l.breakLine(start, limit, minContent, sizes, tabs)
 		if hy && !over {
 			w := l.scanX[end]
 			if hw := l.hyphenFor(l.hyphenStyle(start, end)).width; w <= limit && w+hw > limit {
 				// The hyphen does not fit: break again in the width
 				// without it.
+				l.uncut(cuts)
 				end, reason, hy, _ = l.breakLine(start, limit-hw, minContent, sizes, tabs)
+			}
+		}
+		if len(l.cuts) > cuts {
+			cl = l.clusters
+			n = int32(len(cl))
+			if d := len(cl) - len(tabs); tabs != nil && d > 0 {
+				tabs = append(tabs, make([]float32, d)...)
 			}
 		}
 		if end == n && cl[n-1].flags&cfNewline != 0 {
@@ -159,11 +170,12 @@ func (l *Layout) breakLines(maxW float32, minContent bool, sizes boxSizes, tabs 
 			if l.para.FinalLine {
 				emit(n, n, BreakNone, false)
 			}
-			return
+			return tabs
 		}
 		emit(start, end, reason, hy)
 		start = end
 	}
+	return tabs
 }
 
 // breakLine returns where the line that starts at cluster start ends when
@@ -227,8 +239,11 @@ func (l *Layout) breakLine(start int32, limit float32, minContent bool, sizes bo
 			continue
 		}
 		if !over && wrap {
-			if k := l.hyphenateBefore(start, i, opp, minContent); k > start {
+			if k := l.hyphenateBefore(start, i, opp, limit, minContent); k > start {
 				return k, BreakSoft, true, false
+			}
+			if k, hy := l.softBeforeInside(start, i, opp, limit, minContent); k > start {
+				return k, BreakSoft, hy, false
 			}
 		}
 		if opp > start {
@@ -239,14 +254,22 @@ func (l *Layout) breakLine(start int32, limit float32, minContent bool, sizes bo
 		}
 		if !over && wrap {
 			over = true
-			if k := l.hyphenateAfter(start, i, minContent); k > start {
-				// Clusters up to k are scanned: their x is needed.
-				for j := i; j < k; j++ {
+			if p := l.hyphenateAfter(start, i, minContent); p.c > start || p.in > 0 {
+				// Clusters up to it are scanned: their x is needed.
+				for j := i; j < p.c; j++ {
 					l.scanX[j] = x
 					x += l.clusterWidth(j, x, sizes, tabs)
 				}
-				l.scanX[k] = x
-				return k, BreakSoft, true, true
+				l.scanX[p.c] = x
+				if p.in > 0 {
+					p.c = l.endInside(start, p.c, p.in, float32(math.Inf(1)), minContent)
+				}
+				return p.c, BreakSoft, true, true
+			}
+		}
+		if wrap && c.flags&cfSoftInside != 0 {
+			if k, hy := l.softAfterInside(start, i, minContent); k > start {
+				return k, BreakSoft, hy, true
 			}
 		}
 		over = true
@@ -312,7 +335,7 @@ func (l *Layout) hyphenWord(start, i, opp int32, whole bool) (ws, we int32, ok b
 	for we > i+1 && outsideWord(cl[we-1].flags) {
 		we--
 	}
-	return ws, we, true
+	return ws, we, cl[we-1].r1-cl[ws].r0 >= hyphenMinWord
 }
 
 // breakableSpace reports the white space Blink's line breaker skips around
@@ -327,24 +350,26 @@ func outsideWord(f clusterFlag) bool {
 	return breakableSpace(f) || f&cfTag != 0
 }
 
-// hyphenPoints returns the clusters of the word [ws, we) that start a
-// hyphenation point, in increasing order (a point inside a cluster, a
-// ligature, is not one). Each part of the word (hyphenPart) breaks inside it,
+// hyphenPoint is a hyphenation point: before cluster c, or inside it before
+// rune in, when that is not 0 (cut.go).
+type hyphenPoint struct{ c, in int32 }
+
+// hyphenPoints returns the hyphenation points of the word [ws, we) from rune r0
+// of its first cluster on, in increasing order. Each part of the word (hyphenPart) breaks inside it,
 // not at its ends, at the points that the dictionary of its style has in the
 // word from the part on, as Blink hyphenates the items of a word one by one:
 // "hyphen<b>ation</b>" breaks only after "hy".
-func (l *Layout) hyphenPoints(ws, we int32) []int32 {
+func (l *Layout) hyphenPoints(r0, ws, we int32) []hyphenPoint {
 	cl := l.clusters
 	r1 := cl[we-1].r1
 	out := l.hpts[:0]
-	for p := ws; p < we; {
-		e := l.hyphenPart(p, we)
-		h := l.sinfo[cl[p].style].hyph
-		if h == nil || e-p <= hyphenMinPrefix {
-			p = e
+	k := ws
+	for e := r0; r0 < r1; r0 = e {
+		e = l.hyphenPart(r0, ws, we)
+		h := l.sinfo[l.text.style[r0]].hyph
+		if h == nil || e-r0 <= hyphenMinPrefix {
 			continue
 		}
-		r0 := cl[p].r0
 		word := l.text.runes[r0:r1]
 		var at []int32 // the rune of each rune of word, when placeholders are left out
 		if l.hasPlaceholders() && slices.ContainsFunc(l.text.box[r0:r1], l.isPlaceholder) {
@@ -358,38 +383,39 @@ func (l *Layout) hyphenPoints(ws, we int32) []int32 {
 			word, at = l.hword, l.hat
 		}
 		l.hlocs = h.points(word, l.hlocs[:0])
-		k := p
 		for _, q := range l.hlocs {
 			r := r0 + q
 			if at != nil {
 				r = at[q]
 			}
-			for k < e && cl[k].r0 < r {
+			if r >= e {
+				break
+			}
+			for cl[k].r1 <= r {
 				k++
 			}
-			if k < e && cl[k].r0 == r {
-				out = append(out, k)
+			if cl[k].r0 == r {
+				out = append(out, hyphenPoint{c: k})
+			} else if l.cutsClusters() && l.insideCluster(k, r) {
+				out = append(out, hyphenPoint{k, r})
 			}
 		}
-		p = e
 	}
 	l.hpts = out
 	return out
 }
 
-// hyphenPart returns the end of the part of the word that ends before we
-// which starts at cluster p: the text of one element, up to a tag, an
-// out-of-flow box or a change of style.
-func (l *Layout) hyphenPart(p, we int32) int32 {
-	cl := l.clusters
-	e := p + 1
-	for e < we && (cl[e].flags|cl[e-1].flags)&cfTag == 0 && cl[e].style == cl[p].style {
-		e++
+// hyphenPart returns the end of the part of the word [ws, we) which starts at
+// rune r: the text of one element, up to a placeholder or a change of style.
+func (l *Layout) hyphenPart(r, ws, we int32) int32 {
+	cl, pt := l.clusters, &l.text
+	e := r + 1
+	for r1 := cl[we-1].r1; e < r1 && pt.box[e-1] < 0 && pt.box[e] < 0 && pt.style[e] == pt.style[r]; e++ {
 	}
 	for i := range l.inlines {
 		for _, c := range [...]int32{l.inlines[i].c0, l.inlines[i].c1} {
-			if p < c && c < e {
-				e = c
+			if ws < c && c < we && r < cl[c].r0 {
+				e = min(e, cl[c].r0)
 			}
 		}
 	}
@@ -398,50 +424,52 @@ func (l *Layout) hyphenPart(p, we int32) int32 {
 
 // hyphenateBefore returns the cluster before which the line that starts at
 // start ends with a hyphen when cluster i does not fit (hyphens: auto):
-// the last hyphenation point of the word of i that is not after i, else
+// the last hyphenation point of the word of i that fits in limit, else
 // 0 (Blink's ShapingLineBreaker::Hyphenate backwards). Blink does not
 // hyphenate the last word of a paragraph, unless it starts the line or
 // is the paragraph's only word.
-func (l *Layout) hyphenateBefore(start, i, opp int32, minContent bool) int32 {
+func (l *Layout) hyphenateBefore(start, i, opp int32, limit float32, minContent bool) int32 {
 	ws, we, ok := l.hyphenWord(start, i, opp, minContent)
-	if !ok || we-ws < hyphenMinWord {
+	if !ok {
 		return 0
 	}
 	if !minContent && opp > start && l.lastWord(opp, we) {
 		return 0
 	}
-	var best int32
-	for _, k := range l.hyphenPoints(ws, we) {
-		if k > i {
-			break
-		}
-		if k > start {
-			best = k
+	for _, p := range slices.Backward(l.hyphenPoints(l.clusters[ws].r0, ws, we)) {
+		switch {
+		case p.c > i:
+		case p.in > 0:
+			if k := l.endInside(start, p.c, p.in, limit, minContent); k > start {
+				return k
+			}
+		case p.c > start:
+			return p.c
 		}
 	}
-	return best
+	return 0
 }
 
-// hyphenateAfter returns the cluster before which an overflowing line that
-// starts at start ends with a hyphen: the first hyphenation point of the
-// word of i (the first cluster that does not fit) not before i, else 0
+// hyphenateAfter returns where an overflowing line that starts at start
+// ends with a hyphen: the first hyphenation point of the word of i (the
+// first cluster that does not fit) not before i, else the zero one
 // (Blink's ShapingLineBreaker::Hyphenate forwards). With minContent, the
 // first point of the whole word after start.
-func (l *Layout) hyphenateAfter(start, i int32, minContent bool) int32 {
+func (l *Layout) hyphenateAfter(start, i int32, minContent bool) hyphenPoint {
 	ws, we, ok := l.hyphenWord(start, i, -1, minContent)
-	if !ok || we-ws < hyphenMinWord {
-		return 0
+	if !ok {
+		return hyphenPoint{}
 	}
 	from := i
 	if minContent {
 		from = start + 1
 	}
-	for _, k := range l.hyphenPoints(ws, we) {
-		if k >= from {
-			return k
+	for _, p := range l.hyphenPoints(l.clusters[ws].r0, ws, we) {
+		if p.c >= from {
+			return p
 		}
 	}
-	return 0
+	return hyphenPoint{}
 }
 
 // lastWord reports whether the word that starts after the opportunity at

@@ -220,7 +220,7 @@ func TestScoreLines(t *testing.T) {
 	l := wrapLayout(t, "x", ParagraphStyle{}, 16, 160)
 	var c []wrapCand
 	for i, p := range []float32{0, 100, 130, 160, 190, 220, 250} {
-		c = append(c, wrapCand{at: int32(i), noBreak: p, ifBreak: p})
+		c = append(c, wrapCand{r: int32(i), noBreak: p, ifBreak: p})
 	}
 	c[len(c)-2].penalty += orphanPenalty
 	if ends := l.scoreLines(c, 160, true); !slices.Equal(ends, []int{2, 6}) {
@@ -241,7 +241,7 @@ func TestBisectWidth(t *testing.T) {
 	// few for the score line breaker: the width is bisected to 1 px.
 	s := wrapTexts[3]
 	g := greedyOf(t, s, ParagraphStyle{}, 16, 200)
-	w, ok := g.bisectWidth(200, g.NumLines(), -1, g.advFunc(nil))
+	w, ok := g.bisectWidth(200, g.NumLines(), int32(len(g.text.runes)), g.advFunc(nil))
 	if !ok || !(w < 200) {
 		t.Fatalf("bisected width %g, %v", w, ok)
 	}

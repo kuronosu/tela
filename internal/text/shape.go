@@ -298,7 +298,7 @@ func (l *Layout) shapeRun(f *Face, r0, r1 int32, level uint8, script language.Sc
 
 	m := f.Metrics()
 	ri := int32(len(l.runs))
-	rn := run{kind: runText, level: level, face: f, size: si.size, r0: r0, r1: r1, box: -1, lang: si.lang,
+	rn := run{kind: runText, level: level, face: f, size: si.size, r0: r0, r1: r1, box: -1, lang: si.lang, script: script,
 		ascent: l.qround(m.Ascent, si.size), descent: l.qround(m.Descent, si.size), gap: l.qround(m.LineGap, si.size)}
 
 	// Glyphs, scaled from font units to px.
@@ -343,14 +343,17 @@ func (l *Layout) shapeRun(f *Face, r0, r1 int32, level uint8, script language.Sc
 		for k := p; k < q; k++ {
 			atomOf[k] = a
 		}
-		graph := uint16(1)
+		graph, flags := uint16(1), clusterFlag(0)
 		for k := p + 1; k < q; k++ {
-			if segs[int(r0)+k]&segGrapheme != 0 && pt.src[int(r0)+k] > pt.src[int(r0)+k-1] {
+			if s := segs[int(r0)+k]; s&segGrapheme != 0 && pt.src[int(r0)+k] > pt.src[int(r0)+k-1] {
 				graph++
+				if s&segSoft != 0 {
+					flags, l.softIn = cfSoftInside, true
+				}
 			}
 		}
 		l.clusters = append(l.clusters, cluster{r0: r0 + int32(p), r1: r0 + int32(q), g0: -1, g1: -1, run: ri,
-			style: pt.style[int(r0)+p], graph: graph})
+			style: pt.style[int(r0)+p], graph: graph, flags: flags})
 		p = q
 	}
 	for k := range shaped {
@@ -372,7 +375,7 @@ func (l *Layout) shapeRun(f *Face, r0, r1 int32, level uint8, script language.Sc
 		for g := cl.g0; g < cl.g1; g++ {
 			adv += l.glyphs[g].adv
 		}
-		cl.flags = clusterFlags(pt.runes[cl.r0:cl.r1])
+		cl.flags |= clusterFlags(pt.runes[cl.r0:cl.r1])
 		if cl.flags&cfInvisible != 0 {
 			// Controls and lone format characters draw nothing and take no
 			// space (HarfBuzz hides default ignorables but not C0 and C1

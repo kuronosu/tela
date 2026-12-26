@@ -11,14 +11,15 @@ package text
 
 import (
 	"math"
+	"sort"
 	"unicode/utf16"
 )
 
 // This file holds text-wrap-style (ParagraphStyle.WrapStyle): balanced and
 // pretty lines, as Blink chooses them. Both start from the greedy lines
 // that BreakLines computed and only move line breaks, reusing the shaping,
-// the clusters and the break opportunities (nothing is shaped again); the
-// lines are then built, truncated and aligned in the full width like
+// the clusters and the break opportunities (nothing is shaped again but a word
+// cut inside a ligature, cut.go); the lines are then built, truncated and aligned in the full width like
 // greedy ones. The intrinsic widths never go through here.
 //
 // Balance (Blink's LineBreakStrategy::Balance) tries two algorithms:
@@ -86,7 +87,7 @@ const (
 )
 
 // wrapCand is a break candidate (Blink's LineBreakCandidate): a line can
-// end before cluster at. Positions are from the start of the lines being
+// end before rune r. Positions are from the start of the lines being
 // broken: noBreak is where the next line starts (after the white space
 // that hangs or is removed at the break), ifBreak where this line's
 // content ends if it breaks here (before that white space; its hyphen
@@ -94,7 +95,7 @@ const (
 // reports a line that ends with a hyphen (after a soft hyphen or at a
 // hyphenation point).
 type wrapCand struct {
-	at               int32
+	r                int32
 	noBreak, ifBreak float32
 	penalty          float32
 	hy               bool
@@ -196,23 +197,28 @@ func (l *Layout) balance(maxW float32, tabs []float32) {
 			break
 		}
 	}
-	if m > 1 && m <= balanceMaxLines && !l.scoreDisabled() && !l.overflows(0, m, maxW, adv) &&
-		l.scoreBreaks(0, m, maxW, true) {
-		return
+	if m > 1 && m <= balanceMaxLines && !l.scoreDisabled() && !l.overflows(0, m, maxW, adv) {
+		ends := l.lineEnds()
+		l.uncut(0)
+		ok := l.scoreBreaks(ends, 0, m, maxW, true)
+		l.setLines(ends)
+		if ok {
+			return
+		}
 	}
 
 	// Bisection of the available width.
 	if l.hasForcedBreak() || !(maxW > 0) {
 		return
 	}
-	num, stopAt := 0, int32(-1)
+	num, stopAt := 0, int32(len(l.text.runes))
 	if clamp > 0 && clamp <= balanceMaxLines {
 		if clamp == 1 {
 			return
 		}
 		num = min(clamp, len(l.lines))
 		if len(l.lines) > clamp {
-			stopAt = l.lines[clamp].c0
+			stopAt = l.startRune(l.lines[clamp].c0)
 		}
 	} else {
 		// Because this is an estimate, it may be twice the limit.
@@ -224,10 +230,13 @@ func (l *Layout) balance(maxW float32, tabs []float32) {
 	if num <= 1 || l.overflows(0, num, maxW, adv) {
 		return
 	}
+	greedy := l.lineEnds()
 	w, ok := l.bisectWidth(maxW, num, stopAt, adv)
 	if !ok {
+		l.setLines(greedy)
 		return
 	}
+	l.uncut(0)
 	l.lines = l.lines[:0]
 	l.breakLines(w, false, boxOwn, tabs, func(c0, c1 int32, reason BreakReason, hy bool) {
 		l.lines = append(l.lines, l.newLine(c0, c1, reason, hy))
@@ -241,6 +250,7 @@ func (l *Layout) pretty(maxW float32) {
 	}
 	adv := l.advFunc(nil) // no tabs: scoreDisabled
 	clamp := l.para.LineClamp
+	var parts [][2]int // the lines to choose again
 	for s := 0; s < len(l.lines); {
 		e := s + 1 // the part [s, e): up to a forced break or the end
 		for e < len(l.lines) && l.lines[e-1].reason != BreakForced {
@@ -253,13 +263,22 @@ func (l *Layout) pretty(maxW float32) {
 			end = clamp
 		}
 		if start := max(s, end-prettyMaxLines); end-start > 1 && !l.overflows(s, end, maxW, adv) && l.prettyWorth(start, end, maxW) {
-			l.scoreBreaks(start, end, maxW, false)
+			parts = append(parts, [2]int{start, end})
 		}
 		if end < e {
-			return
+			break
 		}
 		s = e
 	}
+	if len(parts) == 0 {
+		return
+	}
+	ends := l.lineEnds()
+	l.uncut(0)
+	for _, p := range parts {
+		l.scoreBreaks(ends, p[0], p[1], maxW, false)
+	}
+	l.setLines(ends)
 }
 
 // prettyWorth reports whether the lines [start, end) are worth
@@ -294,12 +313,16 @@ func (l *Layout) prettyLastLine(li int, maxW float32) bool {
 func layoutUnitsFloor(v float32) int64 { return int64(math.Floor(float64(v) * 64)) }
 func layoutUnitsCeil(v float32) int64  { return int64(math.Ceil(float64(v) * 64)) }
 
-// scoreBreaks chooses the breaks of the lines [la, lb) of l.lines by
-// scores (Blink's ScoreLineBreaker::Optimize) and replaces them, when the
-// result has as many lines. balanced selects text-wrap: balance (the last
+// scoreBreaks chooses the breaks of the lines [la, lb), whose ends are in
+// ends, by scores (Blink's ScoreLineBreaker::Optimize) and replaces them there,
+// when the result has as many lines. No cluster may be cut. balanced selects text-wrap: balance (the last
 // line is scored like the others) over pretty.
-func (l *Layout) scoreBreaks(la, lb int, maxW float32, balanced bool) bool {
-	cands := l.wrapCandidates(la, lb)
+func (l *Layout) scoreBreaks(lines []lineEnd, la, lb int, maxW float32, balanced bool) bool {
+	start := int32(0)
+	if la > 0 {
+		start = lines[la-1].r
+	}
+	cands := l.wrapCandidates(start, lines[lb-1].r)
 	// The sentinels at both ends and at least 3 break opportunities.
 	if len(cands) < 5 {
 		return false
@@ -329,32 +352,25 @@ func (l *Layout) scoreBreaks(la, lb int, maxW float32, balanced bool) bool {
 	if len(ends) != lb-la {
 		return false
 	}
-	lastReason := l.lines[lb-1].reason
-	lastHy := l.lines[lb-1].hyphen >= 0
-	start := l.lines[la].c0
-	for k, ci := range ends {
-		end := cands[ci].at
-		reason, hy := BreakSoft, cands[ci].hy
-		if k == len(ends)-1 {
-			reason, hy = lastReason, lastHy
-		}
-		l.lines[la+k] = l.newLine(start, end, reason, hy)
-		start = end
+	for k, ci := range ends[:len(ends)-1] { // the last end stays
+		lines[la+k] = lineEnd{cands[ci].r, BreakSoft, cands[ci].hy}
 	}
 	return true
 }
 
-// wrapCandidates returns the break candidates of the lines [la, lb) of
-// l.lines (Blink's LineBreakCandidateContext): a sentinel at their start,
-// every soft wrap opportunity inside them, and their end. Like Blink's, an
+// wrapCandidates returns the break candidates of the lines from rune r0 to
+// rune r1 (Blink's LineBreakCandidateContext): a sentinel at their start,
+// every soft wrap opportunity inside them, and their end. One inside a cluster
+// (cut.go) is at the x of the cluster's start. Like Blink's, an
 // opportunity before white space that hangs at a break (after an inline
 // box) is the one after that white space. Line widths follow lineWidth:
 // the advances without the white space that hangs at the break, plus every
 // inline edge on the line. The greedy lines end at soft opportunities:
 // emergency breaks keep balancing away (overflows).
-func (l *Layout) wrapCandidates(la, lb int) []wrapCand {
-	c0, c1 := l.lines[la].c0, l.lines[lb-1].c1
+func (l *Layout) wrapCandidates(r0, r1 int32) []wrapCand {
 	cl := l.clusters
+	c0 := int32(sort.Search(len(cl), func(i int) bool { return cl[i].r1 > r0 }))
+	c1 := int32(sort.Search(len(cl), func(i int) bool { return cl[i].r1 > r1 }))
 	// Prefix sums of the advances and of the inline edges from c0.
 	n := c1 - c0
 	adv := make([]float32, n+1)
@@ -372,9 +388,32 @@ func (l *Layout) wrapCandidates(la, lb int) []wrapCand {
 			t++ // trailing placeholders alone hang nothing (lineWidth)
 		}
 		e := ext[at-c0]
-		return wrapCand{at: at, noBreak: adv[at-c0] + e, ifBreak: adv[t-c0] + e}
+		return wrapCand{r: l.startRune(at), noBreak: adv[at-c0] + e, ifBreak: adv[t-c0] + e}
 	}
-	cands := []wrapCand{{at: c0}}
+	cands := []wrapCand{{r: r0}}
+	// hyphenated adds a candidate before rune r, of cluster k, whose line ends
+	// with a hyphen.
+	hyphenated := func(k, r int32, style uint16) {
+		x := adv[k-c0] + ext[k-c0]
+		cands = append(cands, wrapCand{r: r, noBreak: x, ifBreak: x + l.hyphenFor(style).width, hy: true})
+	}
+	// inside adds the opportunities inside cluster i.
+	inside := func(i int32) {
+		if cl[i].flags&cfSoftInside == 0 {
+			return
+		}
+		for r := max(cl[i].r0, r0) + 1; r < cl[i].r1; r++ {
+			if !l.softInside(i, r) {
+				continue
+			}
+			if l.text.runes[r-1] == softHyphen {
+				hyphenated(i, r, cl[i].style)
+			} else {
+				x := adv[i-c0] + ext[i-c0]
+				cands = append(cands, wrapCand{r: r, noBreak: x, ifBreak: x})
+			}
+		}
+	}
 	// points adds the hyphenation points of the word [ws, end) (hyphens:
 	// auto; Blink's LineBreaker::AppendCandidates), each a candidate whose
 	// line ends with a hyphen. White space and placeholders at its ends
@@ -390,28 +429,33 @@ func (l *Layout) wrapCandidates(la, lb int) []wrapCand {
 		for ws < we && outsideWord(cl[ws].flags) {
 			ws++
 		}
-		if !l.hyphenates || we-ws < hyphenMinWord {
+		if !l.hyphenates || we <= ws || cl[we-1].r1-cl[ws].r0 < hyphenMinWord {
 			return
 		}
-		for _, k := range l.hyphenPoints(ws, we) {
-			if k > ws && k < we {
-				x := adv[k-c0] + ext[k-c0]
-				cands = append(cands, wrapCand{at: k, noBreak: x, ifBreak: x + l.hyphenFor(l.hyphenStyle(ws, k)).width, hy: true})
+		for _, p := range l.hyphenPoints(max(cl[ws].r0, r0), ws, we) {
+			if p.in > 0 {
+				hyphenated(p.c, p.in, cl[p.c].style)
+			} else {
+				hyphenated(p.c, cl[p.c].r0, l.hyphenStyle(ws, p.c))
 			}
 		}
 	}
 	// soft marks a candidate after a soft hyphen: its line ends with a
 	// hyphen.
-	soft := func(c wrapCand) wrapCand {
-		if l.softHyphenBefore(c.at) {
-			c.ifBreak += l.hyphenFor(l.hyphenStyle(c0, c.at)).width
+	soft := func(c wrapCand, at int32) wrapCand {
+		if l.softHyphenBefore(at) {
+			c.ifBreak += l.hyphenFor(l.hyphenStyle(c0, at)).width
 			c.hy = true
 		}
 		return c
 	}
 	prev := c0
+	if c0 < c1 {
+		inside(c0)
+	}
 	for i := c0 + 1; i < c1; i++ {
 		if cl[i].flags&cfSoftBefore == 0 {
+			inside(i)
 			continue
 		}
 		points(prev, i)
@@ -422,13 +466,16 @@ func (l *Layout) wrapCandidates(la, lb int) []wrapCand {
 		if at == c1 {
 			break // the end of the lines is the last candidate
 		}
-		cands = append(cands, soft(cand(at, prev)))
+		cands = append(cands, soft(cand(at, prev), at))
 		prev, i = at, at // an opportunity at the end of the white space is this one
+		inside(at)
 	}
 	if prev < c1 {
 		points(prev, c1)
 	}
-	return append(cands, cand(c1, prev))
+	last := cand(c1, prev)
+	last.r = r1
+	return append(cands, last)
 }
 
 // scoreLines is Blink's ScoreLineBreaker::ComputeScores and
@@ -523,9 +570,9 @@ func (l *Layout) estimateLines(maxW float32) int {
 
 // bisectWidth is Blink's BisectAvailableWidth: the narrowest width,
 // between 80% of the mean width of the first num greedy lines and maxW,
-// at which greedy breaking still ends the paragraph (or reaches the
-// cluster stopAt, when it is not negative) within num lines and without
-// overflow, to 1 px, in LayoutUnits. It reports false when that is maxW
+// at which greedy breaking still reaches rune stopAt (the end of the
+// paragraph, or of a clamp) within num lines and without
+// overflow, to 1 px, in LayoutUnits. The lines must be set again after it. It reports false when that is maxW
 // itself: the greedy lines stay.
 func (l *Layout) bisectWidth(maxW float32, num int, stopAt int32, adv func(int32) float32) (float32, bool) {
 	var sum int64
@@ -544,11 +591,11 @@ func (l *Layout) bisectWidth(maxW float32, num int, stopAt int32, adv func(int32
 	const epsilon = 64 // 1 px: narrower steps are worthless
 	tabs := make([]float32, len(l.clusters))
 	tadv := l.advFunc(tabs)
-	n := int32(len(l.clusters))
 	for lower+epsilon < upper {
 		mid := (upper + lower) / 2
 		w := float32(mid) / 64
 		count, done, ok := 0, false, true
+		l.uncut(0)
 		l.breakLines(w, false, boxOwn, tabs, func(c0, c1 int32, reason BreakReason, hy bool) {
 			if done || !ok {
 				return
@@ -558,7 +605,7 @@ func (l *Layout) bisectWidth(maxW float32, num int, stopAt int32, adv func(int32
 				ok = false
 				return
 			}
-			if c1 >= n || (stopAt >= 0 && c1 >= stopAt) {
+			if l.startRune(c1) >= stopAt {
 				done = true
 			} else if count == num {
 				ok = false
