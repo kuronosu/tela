@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/aria"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/router"
@@ -151,5 +152,27 @@ func TestFormLanguage(t *testing.T) {
 	kept = made
 	if get(h, at, es...); made == kept {
 		t.Error("the page after the form is an old one")
+	}
+}
+
+// The options of a select, whose texts the app gives with a function, are in the
+// visitor's language too.
+func TestOptionsLanguage(t *testing.T) {
+	err := i18n.Load(fstest.MapFS{
+		"en.json": {Data: []byte(`{"fig": "Fig"}`)},
+		"es.json": {Data: []byte(`{"fig": "Higo"}`)},
+	}, "*.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = i18n.Unload() })
+	h := web.Handler(web.Pages(tela.App{Root: tela.C(func() tela.Node {
+		s := aria.UseSelect(aria.SelectOptions[string]{Keys: []string{"fig"}, TextValue: func(k string) string { return i18n.T(k) }})
+		return Form(web.SubmitTo(web.UseMutation(formJoin)), Button(s.TriggerProps, Name("email"), Text("Fruit")))
+	})}))
+	for lang, want := range map[string]string{"es": ">Higo</option>", "en": ">Fig</option>"} {
+		if s := get(h, "/", "Accept-Language", lang).Body.String(); !strings.Contains(s, want) {
+			t.Errorf("%s: no %s in\n%s", lang, want, brief(s))
+		}
 	}
 }
