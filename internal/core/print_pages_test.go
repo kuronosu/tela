@@ -536,6 +536,9 @@ func TestPrintAbsoluteInGroups(t *testing.T) {
 		{"a filter", div(sp, k(), el(div, "relative invert h-[20px]", short), k()), [][]string{
 			{"45: 0-100 cccccc, 100-220 ff00ff, 220-300 ffff00"}, {"45: 0-40 ffff00, 40-120 ff00ff, 120-300 ffffff"},
 		}},
+		{"a blend mode that a box isolates", div(sp, el(div, "bg-[#ffff00]", k(), el(div, "isolate", el(div, "relative mix-blend-multiply h-[20px]", short)), k())), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 220-300 0000ff"}, {"45: 0-40 0000ff, 40-120 ff00ff, 120-300 ffffff"},
+		}},
 		{"on pages of its own", div(sp, k(), el(div, "relative opacity-50 h-[20px]", abs("h-[500px]"))), [][]string{
 			{"45: 0-100 cccccc, 100-220 ff00ff, 220-300 7f7fff"}, {"45: 0-300 7f7fff"}, {"45: 0-120 7f7fff, 120-300 ffffff"},
 		}},
@@ -572,6 +575,10 @@ func TestPrintAbsoluteOrder(t *testing.T) {
 		}},
 		{"behind a row", div(sp, in("flex "+gray, div(Class("flex-1"), k(), k()), div(Class("flex-1"), block("40", "bg-[#00ff00]")), blue("inset-y-0 -z-1"))), [][]string{
 			{"230: 0-100 cccccc, 100-140 00ff00, 140-300 808080"}, {"230: 0-120 808080, 120-300 ffffff"},
+		}},
+		{"behind an absolute box around it", div(sp, k(), in("h-[20px]", div(Class("absolute left-[150px] w-[200px] h-[150px]"),
+			div(Class("h-[150px] bg-[#ffff00]")), div(Class("absolute inset-0 left-[50px] -z-1 bg-[#0000ff]")))), k()), [][]string{
+			{"230: 0-100 cccccc, 100-220 ffffff, 220-300 ffff00"}, {"230: 0-70 ffff00, 70-300 ffffff"},
 		}},
 		{"behind an item", div(sp, div(Class("flex"), div(Class("flex-1"), k(), k()), in("flex-1 "+gray, block("40", "bg-[#00ff00]"), div(Class("absolute inset-0 -z-1 bg-[#0000ff]"))))), [][]string{
 			{"230: 0-100 cccccc, 100-140 00ff00, 140-300 808080"}, {"230: 0-120 808080, 120-300 ffffff"},

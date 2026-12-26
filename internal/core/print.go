@@ -3716,8 +3716,12 @@ func (t *Tree) fillList(page int, frags []pageFrag, src *printSource, dy float32
 			if f.dy != 0 {
 				p.b.PushTransform(gfx.Translate(0, f.dy))
 			}
+			j := i + 1
+			for !d.oclip && j < f.next && zIndex(frags[j].abs.bx) < 0 {
+				j = paint(j) // behind it
+			}
 			p.b.Marker(d.id + markBody)
-			if j := i + 1; j < f.next {
+			if j < f.next {
 				if d.oclip {
 					p.b.BracketMarker(d.id + markClip)
 				}
@@ -3852,22 +3856,22 @@ func (d *printDecor) behind() bool {
 
 // pushGroups opens the groups around bx, an absolutely positioned box, up to
 // box in (nil: the root): a layer for each box and each span between that has an
-// opacity, a filter or a blend mode. It returns how many.
+// opacity, a filter or a blend mode, or isolates one. It returns how many.
 func (p *painter) pushGroups(bx, in *Box) int {
 	n := 0
-	push := func(cs *style.ComputedStyle) {
-		if cs.Opacity < 1 || !cs.Filter.IsEmpty() || cs.MixBlendMode != gfx.SrcOver {
+	push := func(cs *style.ComputedStyle, isolates bool) {
+		if isolates || cs.Opacity < 1 || !cs.Filter.IsEmpty() || cs.MixBlendMode != gfx.SrcOver {
 			p.b.PushLayer(cs.Opacity, cs.MixBlendMode, cs.Filter.List()...)
 			n++
 		}
 	}
 	if a := bx.parent; a != nil && a != in && a != p.t.rootBox {
 		n += p.pushGroups(a, in)
-		push(a.pcs)
+		push(a.pcs, a.blendDesc && stacking(a))
 	}
 	for _, l := range bx.spansAround() {
 		if l.group {
-			push(bx.anchor.para.inlineStyle(l.k))
+			push(bx.anchor.para.inlineStyle(l.k), bx.anchor.para.blends)
 		}
 	}
 	return n
