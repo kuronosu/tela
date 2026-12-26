@@ -544,7 +544,8 @@ func axActEvent(self darwin.ID, event func(c axCall) (platform.AccessActionEvent
 	ok := false
 	axQuery(self, func(c axCall) {
 		e, asked := event(c)
-		if !asked || !c.n.Actions.Has(e.Action) || platform.CheckAccessActionEvent(e) != "" {
+		n, _ := c.v.tree.Node(e.Node) // c.n, or the root for its text
+		if !asked || n == nil || !n.Actions.Has(e.Action) || platform.CheckAccessActionEvent(e) != "" {
 			return
 		}
 		atracef("action %v on %d", e.Action, c.n.ID)
@@ -686,13 +687,21 @@ func elementMethods() []darwin.Method {
 			return 0
 		}),
 		obj(axSelRoleDescription, func(c axCall) darwin.ID {
+			var strs platform.Strings
+			if p := c.w.b.accStrings.Load(); p != nil {
+				strs = *p
+			}
+			app, own := axRoleDescription(strs, c.n)
+			if app != "" {
+				return darwin.AutoString(app)
+			}
 			r, s := axRole(c.n)
 			sub := darwin.ID(0)
 			if s != "" {
 				sub = axStr(s)
 			}
 			system := darwin.AccessibilityRoleDescription(axStr(r), sub)
-			if own := axRoleDescription(c.n); own != "" {
+			if own != "" {
 				base := darwin.AccessibilityRoleDescription(axStr(r), 0)
 				return darwin.AutoString(axPickDescription(own, r, s, darwin.GoString(system), darwin.GoString(base)))
 			}
@@ -896,14 +905,12 @@ func elementMethods() []darwin.Method {
 			axActEvent(self, func(c axCall) (platform.AccessActionEvent, bool) { return axSetValue(c.n, v) })
 		}},
 		{Sel: darwin.Sel(axSelSetSelectedRange), Fn: func(self darwin.ID, _ darwin.SEL, r darwin.NSRange) {
-			axAct(self, platform.AccessActionSetSelection, func(c axCall, e *platform.AccessActionEvent) bool {
+			axActEvent(self, func(c axCall) (platform.AccessActionEvent, bool) {
 				loc, n, ok := axRange(r)
 				if !ok {
-					return false
+					return platform.AccessActionEvent{}, false
 				}
-				s := text(c)
-				e.Selection = platform.AccessSelection{Anchor: u16ToCP(s, loc), Focus: u16ToCP(s, loc+n)}
-				return true
+				return c.v.selectText(c.n, loc, n), true
 			})
 		}},
 		{Sel: darwin.Sel(axSelSetExpanded), Fn: func(self darwin.ID, _ darwin.SEL, expanded bool) { axExpand(self, expanded) }},

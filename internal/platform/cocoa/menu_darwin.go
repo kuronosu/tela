@@ -251,7 +251,9 @@ func (d desktop) SetStrings(strs platform.Strings) {
 	if maps.Equal(b.menus.strings, strs) {
 		return
 	}
-	b.menus.strings = maps.Clone(strs)
+	strs = maps.Clone(strs)
+	b.menus.strings = strs
+	b.accStrings.Store(&strs)
 	if b.menus.target == 0 {
 		return // no menus: setupMenus failed, or the backend is over
 	}

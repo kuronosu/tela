@@ -914,6 +914,10 @@
 // NotificationClosed: on Linux the notifications that outlive the process never
 // report it. Remote protocol 34 carries it.
 //
+// Contract v33 (ADR-446) adds [AccessActionEvent].Range: an assistive technology
+// selects the text outside fields, with AccessActionSetSelection on the root.
+// Remote protocol 35 carries it.
+//
 // # Drag and drop and the clipboard
 //
 // One data type, [Data], carries a drag and the clipboard: an ordered set

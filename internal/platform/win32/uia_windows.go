@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 	unicode16 "unicode/utf16"
 	"unsafe"
 
@@ -519,6 +520,7 @@ type uiaBridge struct {
 	actMu   sync.Mutex
 	actions []platform.AccessActionEvent
 	posted  bool
+	scrolls uiaScrolls // with actMu
 }
 
 // uiaNode is the COM object of an exposed node, or the root's (root set:
@@ -533,7 +535,7 @@ type uiaNode struct {
 
 func newUIABridge(hwnd uintptr, scale float64, top int) *uiaBridge {
 	uiaInitVtables()
-	b := &uiaBridge{hwnd: hwnd, nodes: map[platform.AccessID]*uiaNode{}}
+	b := &uiaBridge{hwnd: hwnd, nodes: map[platform.AccessID]*uiaNode{}, scrolls: uiaScrolls{}}
 	b.snap.Store(newUIASnapshot(nil))
 	b.setGeometry(scale, top)
 	b.root = b.newNode(0, true)
@@ -865,6 +867,9 @@ func (b *uiaBridge) runtimeID(u *uiaNode) []int32 {
 // post queues an action for the UI thread (any thread).
 func (b *uiaBridge) post(e platform.AccessActionEvent) {
 	b.actMu.Lock()
+	if n, ok := b.snap.Load().node(e.Node); ok && e.Action == platform.AccessActionScrollBy {
+		b.scrolls.ask(n, e.DX, e.DY, time.Now())
+	}
 	b.actions = append(b.actions, e)
 	need := !b.posted
 	b.posted = true
@@ -882,6 +887,7 @@ func (b *uiaBridge) takeActions() []platform.AccessActionEvent {
 	defer b.actMu.Unlock()
 	a := b.actions
 	b.actions, b.posted = nil, false
+	b.scrolls.take(b.tree, time.Now())
 	return a
 }
 
@@ -1527,7 +1533,9 @@ func uiaSetScrollPercent(this uintptr, x, y float64) (hr uintptr) {
 	if !uiaScrollPercentOK(x) || !uiaScrollPercentOK(y) {
 		return eInvalidArg
 	}
-	dx, dy := n.Scroll.By(x, y)
+	u.b.actMu.Lock()
+	dx, dy := u.b.scrolls.of(n, time.Now()).By(x, y)
+	u.b.actMu.Unlock()
 	return u.scrollBy(n, dx, dy, x != uiaScrollNoScroll, y != uiaScrollNoScroll)
 }
 

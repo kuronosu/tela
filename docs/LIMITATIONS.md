@@ -17,9 +17,9 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Pointer lock (ADR-404):** on macOS and in some browsers the motion has the system's acceleration. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut.
 - **Touch (ADR-410):** on X11 a window that a finger drags by the app's own title bar does not snap, as in GTK. On the desktop a pen is a mouse. On Windows the touch keyboard may cover the field.
 - **Gamepads (ADR-407):** on Linux one that does not follow the kernel's gamepad specification (some generic ones, a left Joy-Con alone) is missing or has its buttons elsewhere. On Windows only XInput's, four at most, DualShock 4, DualSense and Switch Pro (ADR-427). On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
-- **AT-SPI (ADR-387):** no Hypertext: Orca drops U+FFFC with the link's words. Announcements need Orca 45. On Wayland the extents on the screen are those in the window. No screen reader, on any system, can select the app's text outside fields.
-- **NSAccessibility (ADR-376):** role descriptions are in English where AppKit has none; `AXFontName` has the family; no `AXColumn` elements, no scroll bars, no scroll by an amount. CI's client runs inside the app.
-- **UI Automation (ADR-387):** two scrolls that a client asks for before the app answers the first count from the same offset. A client that asks for the window's text after an update has it made again (17 ms for 10,000 texts, off the UI thread).
+- **AT-SPI (ADR-387, ADR-446):** announcements need Orca 45. On Wayland the extents on the screen are those in the window. Selecting in several paragraphs, one by one, keeps the last.
+- **NSAccessibility (ADR-376):** `AXFontName` has the family; no `AXColumn` elements, no scroll bars, no scroll by an amount. CI's client runs inside the app.
+- **UI Automation (ADR-387):** a client that asks for the window's text after an update has it made again (17 ms for 10,000 texts, off the UI thread).
 - **Packaging and updates (ADR-295, ADR-434):** the flatpak bundle was never built: `flatpak-builder` is not here, and a container without privileges refuses its sandbox. A patch is refused, for the whole file, when the Go that built the installed app compresses otherwise than the one that made it. On a volume without hard links (FAT) a Windows zip swap that is killed between the renames of the program leaves none to start; the old one is in `.update\old`.
 
 ### Text and fonts
@@ -171,7 +171,7 @@ On Hyprland, a headless sway, GNOME or KDE.
 
 - [ ] A real touch screen (ADR-410), tried only with made-up fingers (KWin, Xwayland, Windows), on Wayland, X11 and Windows: fling a list; select text and move its handles; a long press with `OnContextMenu`; two fingers on `examples/whiteboard`; a mouse between touches; tap, double tap and drag a title bar that the app draws, resize from an edge; a `Draggable` dropped in another app; a gesture of the system; a screen that is unplugged or turns
 - [ ] `pointer-coarse:` (ADR-414), tried on fake devices only: `kit.NumberInput` on a machine with a touch screen while its mouse comes and goes, and on a Windows convertible that turns into a tablet
-- [ ] Orca on `login`: lines, labels, errors, announcements and the rectangle after a scroll (ADR-376, ADR-417)
+- [ ] Orca on `login`: lines, labels, errors, announcements and the rectangle after a scroll (ADR-376, ADR-417); a paragraph with links read whole, selecting it (ADR-446)
 - [ ] The primary selection (ADR-406): selected text pasted with a middle click, to and from another app, on Wayland and X11
 - [ ] DevTools: `tela dev --devtools ./examples/hello` on Wayland and X11 (its window beside the app, picking and highlighting, the profiler, resizes down to 760x440), and `tela mcp --attach` on the same session
 - [ ] `Notification.Open` of an installed app on GNOME and KDE (ADR-432): a click after it quit starts it, focused

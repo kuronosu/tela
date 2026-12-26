@@ -113,10 +113,22 @@ func (h *Host) accessAction(rw *realWin, it heldAction) {
 	case it.owner != cw && !a.find(&it):
 		return
 	}
-	if id, ok := a.toChild(it.e.Node); ok {
-		it.e.Node = id
-		h.deliver(cw, it.e)
+	none := platform.AccessTextRange{}
+	ids := []*platform.AccessID{&it.e.Node}
+	if r := &it.e.Range; *r != none {
+		if it.owner != cw {
+			return // of the text of an earlier build
+		}
+		ids = append(ids, &r.Anchor.Node, &r.Focus.Node)
 	}
+	for _, id := range ids {
+		child, ok := a.toChild(*id)
+		if !ok {
+			return
+		}
+		*id = child
+	}
+	h.deliver(cw, it.e)
 }
 
 // find looks for the node of it, of an earlier build, in the tree: the one

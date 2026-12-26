@@ -144,6 +144,14 @@ var labelDefaults = map[string]string{
 	"tela.session.unsaved": "There are unsaved changes",
 }
 
+// The names of roles (platform.RoleNames), "tela.role.navigation": "navigation",
+// that VoiceOver says.
+func init() {
+	for role, name := range platform.RoleNames {
+		labelDefaults[platform.RoleString(role)] = name
+	}
+}
+
 // LabelSource answers a label ID with the text in the app's language, or
 // false when it has none (the English default applies). args are name/value
 // pairs for the {name} placeholders of the English text.

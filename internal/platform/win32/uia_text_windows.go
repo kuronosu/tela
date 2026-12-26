@@ -504,25 +504,19 @@ func trMoveEndpointByRange(this, ep, other, otherEP uintptr) (hr uintptr) {
 	return sOK
 }
 
-// ITextRangeProvider::Select: the field's selection becomes the range. The
-// tree has no action that selects static text.
+// ITextRangeProvider::Select: the selection of the field, or that of the text
+// outside fields, becomes the range.
 func trSelect(this uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
-	tr, _, _, t, hr := resolveRange(this)
+	tr, s, _, t, hr := resolveRange(this)
 	if hr != sOK {
 		return hr
 	}
-	r := tr.get(t)
-	i := t.pieceAt(r.start, false)
-	if i < 0 {
+	e, ok := s.selectRange(t, tr.get(t))
+	if !ok {
 		return uiaEInvalidOperation
 	}
-	p := &t.pieces[i]
-	if !p.node.Actions.Has(platform.AccessActionSetSelection) || r.start < p.start || r.end > p.end {
-		return uiaEInvalidOperation
-	}
-	sel := platform.AccessSelection{Anchor: t.cpIn(p, r.start), Focus: t.cpIn(p, r.end)}
-	tr.b.post(platform.AccessActionEvent{Node: p.node.ID, Action: platform.AccessActionSetSelection, Selection: sel})
+	tr.b.post(e)
 	return sOK
 }
 

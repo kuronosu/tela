@@ -161,10 +161,23 @@ func TestAXRoles(t *testing.T) {
 	}
 	for _, c := range cases {
 		r, s := axRole(&c.n)
-		got := want{r, s, axRoleDescription(&c.n)}
+		_, own := axRoleDescription(nil, &c.n)
+		got := want{r, s, own}
 		t.Logf("%-16q pressed=%v popup=%q states=[%v] -> %v", c.n.Role, c.n.Pressed, c.n.HasPopup, c.n.States, got)
 		if got != c.want {
 			t.Errorf("role %q (%+v): got %v, want %v", c.n.Role, c.n, got, c.want)
+		}
+	}
+}
+
+// TestAXRoleDescriptionInTheAppsLanguage: the app's text of a role, for the
+// roles that AppKit does not describe.
+func TestAXRoleDescriptionInTheAppsLanguage(t *testing.T) {
+	strs := platform.Strings{"tela.role.navigation": "navegación", "tela.role.button": "botón"}
+	for _, c := range []struct{ role, app, own string }{{"navigation", "navegación", "navigation"}, {"main", "", "main"}, {"button", "", ""}} {
+		n := el(1, c.role, "")
+		if app, own := axRoleDescription(strs, &n); app != c.app || own != c.own {
+			t.Errorf("%s: %q, %q; want %q, %q", c.role, app, own, c.app, c.own)
 		}
 	}
 }

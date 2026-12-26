@@ -25,12 +25,18 @@ text by the lines on screen, soft wraps included, by words and by characters,
 with their fonts, colors and language; the labels, description and error message
 of a control; live regions, announced without moving the focus; tables and grids
 with their headers and spans, also of rows that are not loaded; selecting an item
-of a list without opening it, and scrolling the list; and setting a slider,
-splitter or color area to a number at once.
+of a list without opening it, and scrolling the list; setting a slider,
+splitter or color area to a number at once; and selecting the
+[text outside fields](Forms-and-Text-Input#selecting-static-text), where a user
+can. On Linux a paragraph with links is one text, with each link in its place.
+
+The names of some roles that VoiceOver says ("navigation", "tab panel") are
+[Tela's own texts](Internationalization#telas-own-texts), in English until a
+catalog translates them.
 
 **What has been tried.** Orca and NVDA have been used to read, navigate and
 operate a sign-in form. What the bridges give about text lines, styles,
-languages, tables and settable values came after that and has only been checked by
+languages, tables, links, selections and settable values came after that and has only been checked by
 tests. VoiceOver and Narrator have not been listened to, and no screen reader
 has been tried with a browser build. Try your app with the screen readers your
 users have.

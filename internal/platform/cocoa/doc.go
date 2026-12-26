@@ -566,8 +566,9 @@
 //     rectangle recorded at each update and window move, and the
 //     activation and actions reach the loop through a locked inbox.
 //   - Attributes: role, subrole and role description (Core-AAM; AppKit's
-//     localized description where it knows the subrole, an English one for
-//     the web subroles it calls "group"), the name as accessibilityLabel
+//     localized description where it knows the subrole, and for the web
+//     subroles it calls "group" the app's text (Desktop.SetStrings), else an
+//     English one), the name as accessibilityLabel
 //     (AXDescription), or as AXTitleUIElement when it is the text of a
 //     control's only label, or as the value of an option, the description as
 //     accessibilityHelp, the placeholder, the value (text, 0/1/2 for
@@ -622,7 +623,7 @@
 //     Attributed strings have the font, the colors, underline,
 //     strikethrough and the language: the font's name is its family, as the
 //     tree has no PostScript name. A text in the selection of the static
-//     text answers its part of it.
+//     text answers its part of it, and setting it selects in that text.
 //   - Actions, queued as AccessActionEvents: press (default action),
 //     increment, decrement, show menu, setting the focus, a text field's
 //     value and selection, the number of a slider, spinbutton or splitter

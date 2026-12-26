@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/internal/idmap"
@@ -618,6 +619,52 @@ func uiaScrollAmount(a int32, view float32) (d float32, ok bool) {
 		return uiaScrollStep, true
 	}
 	return 0, false
+}
+
+// uiaScrolls are the offsets that clients asked for and the tree does not have
+// yet: the next scroll of a container counts from there. A client that sets two
+// percents in a row would add the second distance to where the container was.
+type uiaScrolls map[platform.AccessID]uiaAskedScroll
+
+type uiaAskedScroll struct {
+	x, y float32
+	// taken is when the UI thread took the action, zero before that, and seen
+	// the container's scroll then: another one is the app's answer.
+	taken time.Time
+	seen  platform.AccessScroll
+}
+
+// uiaScrollWait is how long an offset stands without an answer: an app behind
+// a dialog does not scroll and says nothing.
+const uiaScrollWait = time.Second
+
+// of returns the scroll of n once it has what was asked.
+func (m uiaScrolls) of(n *platform.AccessNode, now time.Time) platform.AccessScroll {
+	s := n.Scroll
+	if a, ok := m[n.ID]; ok && (a.taken.IsZero() || a.seen == s && now.Sub(a.taken) < uiaScrollWait) {
+		s.X, s.Y = a.x, a.y
+	}
+	return s
+}
+
+// ask records a scroll of n by dx and dy.
+func (m uiaScrolls) ask(n *platform.AccessNode, dx, dy float32, now time.Time) {
+	s := m.of(n, now)
+	m[n.ID] = uiaAskedScroll{x: min(max(s.X+dx, 0), max(s.ContentW-s.ViewW, 0)), y: min(max(s.Y+dy, 0), max(s.ContentH-s.ViewH, 0))}
+}
+
+// take records that the UI thread takes the actions, in tree t.
+func (m uiaScrolls) take(t *platform.AccessTree, now time.Time) {
+	for id, a := range m {
+		n, ok := t.Node(id)
+		switch {
+		case !ok || !a.taken.IsZero() && (a.seen != n.Scroll || now.Sub(a.taken) >= uiaScrollWait):
+			delete(m, id)
+		case a.taken.IsZero():
+			a.taken, a.seen = now, n.Scroll
+			m[id] = a
+		}
+	}
 }
 
 // uiaScrollPercentOK reports whether SetScrollPercent takes p: from 0 to

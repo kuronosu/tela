@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/platformtest"
@@ -371,6 +372,46 @@ func TestUIATextRebase(t *testing.T) {
 	}
 }
 
+// TestUIASelectRange: a range of a document selects in the field it is in, or
+// the text outside fields with the root's action.
+func TestUIASelectRange(t *testing.T) {
+	u := docTree()
+	at := func(id platform.AccessID, off int) platform.AccessTextPosition {
+		return platform.AccessTextPosition{Node: id, Offset: off}
+	}
+	for _, can := range []bool{true, false} {
+		if can {
+			u.Nodes[0].Actions = platform.AccessActionsOf(platform.AccessActionSetSelection)
+		} else {
+			u.Nodes[0].Actions = 0
+		}
+		s := newUIASnapshot(applyTree(t, nil, u))
+		doc := viewOf(t, s, 2)
+		for _, c := range []struct {
+			r    uiaTextRange
+			want platform.AccessTextRange
+		}{
+			{uiaTextRange{6, 11}, platform.AccessTextRange{Anchor: at(4, 6), Focus: at(6, 2)}},  // "world"
+			{uiaTextRange{0, 9}, platform.AccessTextRange{Anchor: at(4, 0), Focus: at(4, 9)}},   // a whole text
+			{uiaTextRange{9, 25}, platform.AccessTextRange{Anchor: at(6, 0), Focus: at(9, 1)}},  // into the button
+			{uiaTextRange{20, 24}, platform.AccessTextRange{Anchor: at(7, 1), Focus: at(7, 4)}}, // with the break
+			{uiaTextRange{12, 12}, platform.AccessTextRange{Anchor: at(6, 3), Focus: at(6, 3)}}, // a caret
+		} {
+			want := platform.AccessActionEvent{Node: 1, Action: platform.AccessActionSetSelection, Range: c.want}
+			if e, ok := s.selectRange(doc, c.r); ok != can || ok && e != want {
+				t.Errorf("%v: %+v, %v; want %+v, %v", c.r, e, ok, want, can)
+			}
+		}
+		if e, ok := s.selectRange(doc, uiaTextRange{30, 31}); !ok ||
+			e != (platform.AccessActionEvent{Node: 10, Action: platform.AccessActionSetSelection, Selection: platform.AccessSelection{Anchor: 1, Focus: 2}}) {
+			t.Errorf("in the field: %+v, %v", e, ok)
+		}
+		if e, ok := s.selectRange(doc, uiaTextRange{20, 31}); ok {
+			t.Errorf("from a text into the field: %+v", e)
+		}
+	}
+}
+
 // lazyText is a layout that must not be computed.
 type lazyText struct{ t *testing.T }
 
@@ -442,6 +483,49 @@ func TestUIARelations(t *testing.T) {
 	check(21, 22)
 	field.LabelledBy, field.DescribedBy, field.ErrorMessage = []platform.AccessID{7}, 98, 0 // hidden in the checkbox; gone
 	check(0)
+}
+
+// TestUIAScrollAsked: a scroll counts from the one asked for before it, until
+// the app answers or lets it pass.
+func TestUIAScrollAsked(t *testing.T) {
+	list := platform.AccessNode{ID: 2, Kind: platform.AccessElement, Role: "list", States: platform.AccessScrollable,
+		Scroll: platform.AccessScroll{Y: 75, ViewW: 200, ViewH: 100, ContentW: 200, ContentH: 400}}
+	at := func(y float32) *platform.AccessTree {
+		list.Scroll.Y = y
+		return applyTree(t, nil, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+			{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2}}, list}})
+	}
+	m, tree, now := uiaScrolls{}, at(75), time.Unix(1000, 0)
+	node := func() *platform.AccessNode { n, _ := tree.Node(2); return n }
+	set := func(percent float64, want float32) {
+		t.Helper()
+		_, dy := m.of(node(), now).By(-1, percent)
+		if dy != want {
+			t.Errorf("to %v%%: by %v, want %v", percent, dy, want)
+		}
+		if dy != 0 {
+			m.ask(node(), 0, dy, now)
+		}
+	}
+	set(50, 75)
+	set(100, 150) // before the UI thread took the first
+	m.take(tree, now)
+	set(0, -300) // and before the tree has it
+	m.take(tree, now)
+	set(0, 0)
+	tree = at(0)
+	set(50, 150)
+	m.ask(node(), 0, 900, now) // a page past the end stops there
+	set(50, -150)
+	m.take(tree, now)
+	now = now.Add(uiaScrollWait) // the app did not scroll
+	set(50, 150)
+	m.take(tree, now)
+	tree = at(150)
+	m.take(tree, now)
+	if len(m) != 0 {
+		t.Errorf("%d scrolls kept", len(m))
+	}
 }
 
 func TestUIASetNumber(t *testing.T) {
