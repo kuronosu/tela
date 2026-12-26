@@ -262,3 +262,50 @@ func TestUnsupportedRegisterApp(t *testing.T) {
 	}()
 	a.RegisterApp(platform.HandlerApp{ID: "x", Name: "X"}, platform.RegisterOptions{})
 }
+
+// RegisterApp writes the D-Bus service file that starts the app, also beside
+// an entry of an older Tela, and never over another program's (ADR-432).
+func TestLinuxServiceFile(t *testing.T) {
+	e := newLinuxEnv(t)
+	app := notesApp
+	app.Exec, app.Args = "/opt/my notes/100%", []string{"--tray"}
+	path := filepath.Join(e.dirs.DataHome, "dbus-1", "services", app.ID+".service")
+	register := func(want bool) {
+		t.Helper()
+		if changed, err := e.a.RegisterApp(app, platform.RegisterOptions{}); changed != want || err != nil {
+			t.Fatalf("RegisterApp = %v, %v; want %v", changed, err, want)
+		}
+	}
+	if DBusServiceInstalled(e.dirs, app.ID) {
+		t.Error("a service file before RegisterApp")
+	}
+	register(true)
+	want := "[D-BUS Service]\nName=" + app.ID + "\nExec=\"/opt/my notes/100%\" --tray\n"
+	if got := e.read(path); !strings.HasSuffix(got, "\n"+want) || !strings.HasPrefix(got, serviceMark) {
+		t.Errorf("service file:\n%s\nwant a comment and\n%s", got, want)
+	}
+	if !DBusServiceInstalled(e.dirs, app.ID) {
+		t.Error("DBusServiceInstalled = false after RegisterApp")
+	}
+	register(false)
+	if _, err := removeFile(path); err != nil {
+		t.Fatal(err)
+	}
+	register(true)
+	if changed, err := e.a.UnregisterApp(app); !changed || err != nil || exists(path) {
+		t.Errorf("UnregisterApp = %v, %v; the service file is there: %v", changed, err, exists(path))
+	}
+
+	e.write(path, want)
+	register(true) // the entry
+	if _, err := e.a.UnregisterApp(app); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.read(path); got != want {
+		t.Errorf("another program's service file is now:\n%s", got)
+	}
+
+	if DBusService("notes", "/usr/bin/notes") != nil {
+		t.Error("a service file for an ID that is no bus name")
+	}
+}

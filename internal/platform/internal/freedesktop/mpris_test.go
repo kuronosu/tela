@@ -21,6 +21,7 @@ import (
 	"github.com/godbus/dbus/v5"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/assoc"
 )
 
 func pngFile(t *testing.T, side int) []byte {
@@ -333,7 +334,7 @@ func TestMprisName(t *testing.T) {
 		strings.Repeat("a", 300): "org.mpris.MediaPlayer2." + strings.Repeat("a", 207),
 	} {
 		got := mprisName(id)
-		if got != want || !validBusName(got) {
+		if got != want || !assoc.ValidBusName(got) {
 			t.Errorf("mprisName(%q) = %q, want %q", id, got, want)
 		}
 	}

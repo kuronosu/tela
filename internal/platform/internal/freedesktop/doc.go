@@ -29,7 +29,9 @@
 //     the "default" action for a click on the notification, the icon as the
 //     image-data hint). ActionInvoked and NotificationClosed become
 //     NotificationEvents; the token of ActivationToken is kept for the
-//     backend (TakeActivationToken), whose Activate uses it.
+//     backend (TakeActivationToken), whose Activate uses it. One with a link
+//     goes through org.freedesktop.portal.Notification instead when D-Bus can
+//     start the app for a click on it (notifyportal.go, ADR-432).
 //   - NewTray, UpdateTray, RemoveTray: a StatusNotifierItem per tray, on its
 //     own connection under the well-known name
 //     org.kde.StatusNotifierItem-<pid>-<id>, registered with
@@ -45,7 +47,7 @@
 //     org.freedesktop.host.portal.Registry first (shortcuts.go).
 //   - ClaimInstance: a well-known bus name per app ID on its own
 //     connection, with a Launch method and org.freedesktop.Application
-//     (instance.go).
+//     (instance.go). SetAppID takes the name of an app that D-Bus can start.
 //   - SetSecret, Secret, DeleteSecret: the Secret Service
 //     (org.freedesktop.secrets) over an encrypted session, each call on a
 //     connection of its own (secret.go). Unlike the other services they

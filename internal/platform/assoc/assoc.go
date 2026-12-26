@@ -73,7 +73,8 @@
 //     bundle ID).
 //   - RegisterApp (ADR-217): on Linux the same desktop entry with no
 //     MimeType, marked X-Tela-App=true, kept until UnregisterApp even
-//     when its last association goes; on Windows nothing (an app needs no
+//     when its last association goes, and the D-Bus service file that
+//     starts the app (dbusservice.go, ADR-432); on Windows nothing (an app needs no
 //     entry there); on macOS LSRegisterURL of the bundle, which is the
 //     app's registration (UnregisterApp writes nothing).
 //   - Roles (platform.HandlerRole): only macOS writes them
@@ -117,8 +118,8 @@ import (
 // that the Linux implementation reads and writes, and how it runs the
 // database update commands.
 type LinuxDirs struct {
-	// DataHome is $XDG_DATA_HOME (default ~/.local/share): applications/
-	// and mime/packages/ are written there.
+	// DataHome is $XDG_DATA_HOME (default ~/.local/share): applications/,
+	// mime/packages/ and dbus-1/services/ are written there.
 	DataHome string
 	// ConfigHome is $XDG_CONFIG_HOME (default ~/.config): mimeapps.list,
 	// written only by MakeDefault and Unregister.

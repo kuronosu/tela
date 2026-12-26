@@ -136,7 +136,7 @@ func Notify(n Notification) (ShownNotification, error) {
 		}
 		pn.Actions = append(pn.Actions, platform.NotificationAction{ID: strconv.Itoa(i + 1), Label: a.Label, Open: a.Open})
 	}
-	pn.Open = n.Open
+	pn.Open, pn.Closed = n.Open, n.OnClose != nil
 	if err := checkLinks(pn); err != nil {
 		return ShownNotification{}, err
 	}
@@ -148,6 +148,7 @@ func Notify(n Notification) (ShownNotification, error) {
 	if err != nil {
 		return ShownNotification{}, wrap("Notify", err)
 	}
+	n.Icon = nil // shown keeps the callbacks, for ever where the OS never says that it closed
 	notificationsOf(d).shown[id] = n
 	return ShownNotification{d: d, id: id}, nil
 }

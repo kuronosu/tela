@@ -34,6 +34,9 @@ import (
 //     carries X-Tela-App=true, and stays, with no MimeType, until
 //     UnregisterApp. The same file is the app's entry for the
 //     GlobalShortcuts portal, which refuses an app ID without one.
+//   - $XDG_DATA_HOME/dbus-1/services/<ID>.service, by RegisterApp and until
+//     UnregisterApp: the bus starts the app for a click on a notification
+//     (dbusservice.go).
 //   - $XDG_DATA_HOME/mime/packages/<ID>.xml: a shared-mime-info package
 //     mapping an extension to its MIME type ("*.note"), only when no MIME
 //     type claims the extension yet (or with Replace, at weight 80 so it
@@ -876,11 +879,12 @@ func (l *linuxAssoc) RegisterApp(app platform.HandlerApp, opts platform.Register
 	data := desktopFile(app, types, true)
 	if own != nil && own.tela {
 		data = keepActions(data, own) // SetTasks's
-		if bytes.Equal(data, own.raw) {
-			return false, nil
-		}
 	}
-	return l.apply([]change{{l.ownEntryPath(app.ID), data}})
+	changes := l.serviceChange(app.ID, DBusService(app.ID, app.Exec, app.Args...))
+	if own == nil || !own.tela || !bytes.Equal(data, own.raw) {
+		changes = append(changes, change{l.ownEntryPath(app.ID), data})
+	}
+	return l.apply(changes)
 }
 
 func (l *linuxAssoc) UnregisterApp(app platform.HandlerApp) (bool, error) {
@@ -894,13 +898,14 @@ func (l *linuxAssoc) UnregisterApp(app platform.HandlerApp) (bool, error) {
 	if own == nil || !own.tela || !own.app {
 		return false, nil
 	}
+	changes := l.serviceChange(app.ID, nil)
 	if len(own.mime) == 0 {
-		return l.apply([]change{{own.path, nil}})
+		return l.apply(append(changes, change{own.path, nil}))
 	}
 	// Associations still need the entry: only the request goes, and
 	// Unregister of the last association removes the file.
 	own.entry.del(entryGroup, appKey)
-	return l.apply([]change{{own.path, own.entry.bytes()}})
+	return l.apply(append(changes, change{own.path, own.entry.bytes()}))
 }
 
 func (l *linuxAssoc) AppStatus(app platform.HandlerApp) (platform.AppStatus, error) {
