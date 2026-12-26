@@ -62,6 +62,8 @@ type imeWindow struct {
 	placedRect image.Rectangle // physical client pixels
 	placedLang uint16
 
+	tapped bool // see Window.tapped
+
 	syncing, again bool // syncIME is running; it must run once more
 }
 
@@ -140,6 +142,7 @@ func (w *Window) syncIME() {
 		im.again, im.dirty = false, false
 		w.syncIMEOnce()
 		if !im.again {
+			w.syncTouchKeyboard()
 			return
 		}
 	}
@@ -216,6 +219,10 @@ func (w *Window) closeIME() {
 	}
 	im.active = false
 	w.destroyIMECaret()
+	if k := &w.b.touchKeyboard; k.w == w {
+		k.w = nil // Windows takes the keyboard away with the window
+		k.stop()
+	}
 }
 
 // notifyIME sends NI_COMPOSITIONSTR with action (CPS_COMPLETE, CPS_CANCEL)

@@ -378,11 +378,15 @@ func (b *Backend) startToasts() error {
 	return t.err
 }
 
+func winRTAvailable() bool {
+	return available(procRoInitialize) && available(procRoGetActivationFactory) && available(procRoActivateInstance) &&
+		available(procWindowsCreateString) && available(procWindowsDeleteString) && available(procWindowsGetStringRawBuffer)
+}
+
 // joinWinRT makes WinRT usable on the UI thread, in COM's single-threaded
 // apartment; each success is balanced with RoUninitialize.
 func (d *desktopState) joinWinRT() error {
-	if !available(procRoInitialize) || !available(procRoGetActivationFactory) || !available(procRoActivateInstance) ||
-		!available(procWindowsCreateString) || !available(procWindowsDeleteString) || !available(procWindowsGetStringRawBuffer) {
+	if !winRTAvailable() {
 		return errToastsNoWinRT
 	}
 	if err := d.initCOM(); err != nil {

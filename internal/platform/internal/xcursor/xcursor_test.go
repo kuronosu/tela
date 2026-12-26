@@ -152,3 +152,49 @@ func cleaned(paths []string) (out []string) {
 	}
 	return out
 }
+
+func TestLoadFrames(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XCURSOR_PATH", dir)
+	frame := func(delay int) xcursortest.Image {
+		return xcursortest.Image{Nominal: 24, Width: 1, Height: 1, Delay: delay}
+	}
+	xcursortest.Theme(t, dir, "mine", "", map[string][]byte{
+		"wait": xcursortest.File(frame(50), frame(0)),
+		"text": xcursortest.File(frame(0), frame(0)),
+	})
+	for c, want := range map[platform.Cursor][]time.Duration{
+		platform.CursorWait: {50 * time.Millisecond, minDelay},
+		platform.CursorText: {0},
+	} {
+		frames, err := Load("mine", Names(c), 24)
+		var got []time.Duration
+		for _, f := range frames {
+			got = append(got, f.Delay)
+		}
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%v: delays %v, %v, want %v", c, got, err, want)
+		}
+	}
+}
+
+func TestUser(t *testing.T) {
+	for _, tc := range []struct {
+		envTheme, envSize, theme string
+		size                     int
+		wantTheme                string
+		wantSize                 int
+	}{
+		{"", "", "", 0, DefaultTheme, DefaultSize},
+		{"", "", "Yaru", 32, "Yaru", 32},
+		{"Mine", "48", "Yaru", 32, "Mine", 48},
+		{"", "-1", "", -3, DefaultTheme, DefaultSize},
+		{"", "big", "", 5000, DefaultTheme, maxSize},
+	} {
+		t.Setenv("XCURSOR_THEME", tc.envTheme)
+		t.Setenv("XCURSOR_SIZE", tc.envSize)
+		if theme, size := User(tc.theme, tc.size); theme != tc.wantTheme || size != tc.wantSize {
+			t.Errorf("%+v: %q, %d", tc, theme, size)
+		}
+	}
+}

@@ -11,12 +11,11 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Platform and desktop
 
 - **Notifications (ADR-400, ADR-432):** in the browser a click after the page closed is lost, and `Notification.Open` with it. On Linux too for one with an `OnClose`, or with an xdg-desktop-portal before 1.19. On Windows a click while the app starts, before `Run`, only raises the window.
-- **File watcher on Windows:** on FAT, which keeps no change time, the poller and `tela mcp` miss a write that keeps the size and puts back the modification time.
+- **File watcher on Windows:** on FAT, which keeps no change time, the poller misses a write that keeps the size and puts back the modification time, and `tela mcp` one of a file over 256 KB.
 - **Browser services (ADR-370, ADR-375):** Linux has no `Share`. macOS answers a silent share service only at the next `Share`.
-- **Camera (ADR-409, ADR-411, ADR-413):** Windows refuses one that gives only H.264 or RGB. It does not know which side a camera looks at, nor does V4L2. A camera that is unplugged and comes back waits for `Open`.
-- **Cursors:** on X11 they are those of the core cursor font, not of the user's theme.
-- **Pointer lock (ADR-404):** on macOS and in some browsers the motion has the system's acceleration. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. When the system refuses a request later than a second, one made meanwhile is refused with it. `tela mcp` does not record the motion of a locked mouse.
-- **Touch (ADR-410):** on X11 a window that a finger drags by the app's own title bar does not snap, as in GTK. On the desktop a pen is a mouse. On Windows a field opens no touch keyboard.
+- **Camera (ADR-409, ADR-411, ADR-413):** Windows does not know which side a camera looks at, nor does V4L2. A camera that is unplugged and comes back waits for `Open`.
+- **Pointer lock (ADR-404):** on macOS and in some browsers the motion has the system's acceleration. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. `tela mcp` does not record the motion of a locked mouse.
+- **Touch (ADR-410):** on X11 a window that a finger drags by the app's own title bar does not snap, as in GTK. On the desktop a pen is a mouse. On Windows the touch keyboard may cover the field.
 - **Gamepads (ADR-407):** on Linux one that does not follow the kernel's gamepad specification (some generic ones, a left Joy-Con alone) is missing or has its buttons elsewhere. On Windows only XInput's, four at most, DualShock 4, DualSense and Switch Pro (ADR-427). On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
 - **AT-SPI (ADR-387):** no Hypertext: Orca drops U+FFFC with the link's words. Announcements need Orca 45. On Wayland the extents on the screen are those in the window. No screen reader, on any system, can select the app's text outside fields.
 - **NSAccessibility (ADR-376):** role descriptions are in English where AppKit has none; `AXFontName` has the family; no `AXColumn` elements, no scroll bars, no scroll by an amount. CI's client runs inside the app.
@@ -138,7 +137,7 @@ This session gates v1.0's "macOS supported".
 
 The project's VM has no GPU, scale 1 and square corners. Checks marked (VM) need only a person at it. In PowerShell `TELA_LIVE=1 cmd` is `$env:TELA_LIVE=1; cmd`.
 
-- [ ] Camera (ADR-411), tried only through RDP: `TestLiveCamera` of `internal/camera/device/mf` with a local one; the light goes out; unplugged, held by another program, the privacy switches, and in an MSIX
+- [ ] Camera (ADR-411), tried only through RDP: `TestLiveCamera` of `internal/camera/device/mf` with a local one; the light goes out; unplugged, held by another program, the privacy switches, and in an MSIX; one with only H.264 (how late)
 - [ ] Scales above 100%: the rectangles that UI Automation gets, two monitors of different DPI
 - [ ] Narrator on `login`, and NVDA and Narrator on incremental updates, lines, tables and the rectangle after a scroll (ADR-277, ADR-376, ADR-417)
 - [ ] Windows 11: rounded corners and Mica; a frameless window with a client-area backdrop may hide the snap layouts flyout
@@ -158,6 +157,7 @@ The project's VM has no GPU, scale 1 and square corners. Checks marked (VM) need
 - [ ] Direct3D textures (ADR-345), which have never run: `go test -c -tags telagpu ./internal/gfx/gpu`, then `TELA_LIVE=1 gpu.test.exe -test.run TestLiveD3D11 -test.v`. The D3D12 path and the window have no live test
 - [ ] `FrameEvent.Refresh` with two monitors, a change of frequency only and RDP; `examples/texture` without a GPU
 - [ ] IMEs in Japanese, Korean and Chinese: the candidate window's place at 150%, reconversion
+- [ ] The touch keyboard (ADR-437), never seen open: on a tablet a tap in a field opens it and one elsewhere closes it, with a hardware keyboard and without
 - [ ] Pointer lock (ADR-404): `TELA_LIVE=1 go test -run TestLivePointerLock ./internal/platform/win32/` with its window in front; then with a real mouse the unit of the motion, one of 8000 Hz, Alt+Tab, Win+L and a UAC prompt during a lock, and turning past the edge in a remote desktop and a virtual machine
 
 ### Browsers
@@ -183,7 +183,7 @@ On Hyprland, a headless sway, GNOME or KDE.
 - [ ] Video: X11's pacing on a 144 Hz monitor (ADR-343)
 - [ ] `examples/notes`: sign in through a real browser with its demo server and a real one, the Secret Service's unlock prompts, desktop entry actions in the launchers (the entry is `NoDisplay`)
 - [ ] The Trash (portal and home); the Background portal in a Flatpak; "Open with" lists an app registered with `NoDisplay=true`; an open that D-Bus activates (`gapplication launch`) arrives with `AtStart`
-- [ ] X11: scale 2 (`Xft.dpi`), window positions and interactive moves on mutter, KWin and xfwm4 (`_NET_REQUEST_FRAME_EXTENTS` before the map, a title bar below the panel, mutter's `_GTK_WORKAREAS_D<n>`), several monitors and one that is gone (`RRGetMonitors`, Xorg 1.18+), a compositing manager that starts without MANAGER (an old picom), a touchpad fling with xf86-input-libinput
+- [ ] X11: scale 2 (`Xft.dpi`), the cursors' size and a theme changed in the settings, window positions and interactive moves on mutter, KWin and xfwm4 (`_NET_REQUEST_FRAME_EXTENTS` before the map, a title bar below the panel, mutter's `_GTK_WORKAREAS_D<n>`), several monitors and one that is gone (`RRGetMonitors`, Xorg 1.18+), a compositing manager that starts without MANAGER (an old picom), a touchpad fling with xf86-input-libinput
 - [ ] Wayland where the compositor has them (sway does not): maximize, the window menu, icons, `xdg-dialog`, session restore, the suspended state on GNOME or KWin
 - [ ] The fallback title bar on GNOME on Wayland: its look, `button-layout` from GNOME Tweaks, the resize band above it, double and right click; a file dialog modal to its window, a link opened with the focus
 - [ ] Transparent windows on Hyprland: clicks on the margin and the shadow reach the window below, resizing by hand (Wayland and Xwayland) without flicker; the blur behind a card on KDE Plasma 6.5+ (`ext-background-effect-v1`, and `_KDE_NET_WM_BLUR_BEHIND_REGION` on KWin X11)

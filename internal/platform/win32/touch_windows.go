@@ -87,6 +87,7 @@ func (w *Window) onPointer(msg uint32, wparam, lparam uintptr) bool {
 		frame = append(frame, p)
 	}
 	if (msg == wmPointerDown || msg == wmNCPointerDown) && p.flags&pointerPrimary != 0 {
+		b.touchKeyboard.touched = true
 		b.abortFingerDrag(nil) // its finger is up, and nobody said so
 		if !b.fingerCursor.on {
 			b.fingerCursor.set() // where the mouse rests
@@ -100,6 +101,9 @@ func (w *Window) onPointer(msg uint32, wparam, lparam uintptr) bool {
 	if nonClient {
 		ax, ay := w.screenToApp(p.px.X, p.px.Y)
 		system = !w.appButtonAt(uintptr(hiword(wparam)), ax, ay)
+	}
+	if f := w.touch.finger(id); msg == wmPointerUp && f != nil && !f.system && w.isTap(f.start, p.px) {
+		w.tapped()
 	}
 	w.mods = w.modifiers()
 	return w.touch.message(msg, p, system, frame, w.touchEvent)
@@ -160,6 +164,7 @@ func (w *Window) fingerMouse(msg uint32, wparam, lparam uintptr) (uintptr, bool)
 	client := msg >= wmMouseMove
 	extra, _, _ := syscall.SyscallN(procGetMessageExtraInfo.Addr())
 	if !fromTouch(extra) {
+		w.mousePress(msg, extra)
 		if !c.on {
 			return 0, false
 		}

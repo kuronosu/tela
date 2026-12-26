@@ -8,9 +8,9 @@
 // to read GenericEvents whole and to deliver the events and errors it
 // cannot decode (XInput2, XKB, Present) raw instead of dropping them, and
 // the connection to pass file descriptors with requests and replies
-// (DRI3; xgb's fd.go); the XInput2, XKB, XFixes, DRI3 and Present
+// (DRI3; xgb's fd.go); the XInput2, XKB, XFixes, DRI3, Present and RENDER
 // requests this package needs are encoded by hand (ext.go, xi2.go,
-// xkbext.go, xfixes.go, dri3.go).
+// xkbext.go, xfixes.go, dri3.go, render.go).
 //
 // # Input
 //
@@ -20,6 +20,10 @@
 // with 2.4 a touchpad's pinch, as the wheel with Ctrl),
 // the core pointer events otherwise. Both go through the same helpers
 // (events.go), including the implicit-grab rules for leave.
+//
+// Cursors (cursor.go) are those of the user's Xcursor theme, animated ones too,
+// at the size of XCURSOR_SIZE, XSETTINGS or the resources, and change with
+// them; the core cursor font's where there is no theme or no RENDER extension.
 //
 // Fingers (touch.go): the touch events of XInput2 2.2 or later, as the
 // contract's "Touch screens" says. Without them a finger is the mouse that
@@ -124,7 +128,7 @@
 //     way), and a release before that with no other button is a
 //     CaptionClickEvent (ADR-252, ADR-257); a second press within
 //     content's double-click rule (platform.CaptionClicks: 500 ms, as the
-//     backend does not read XSETTINGS yet, and 5 logical pixels) toggles
+//     backend does not read XSETTINGS for it, and 5 logical pixels) toggles
 //     maximize; secondary sends
 //     _GTK_SHOW_WINDOW_MENU (mutter, KWin, Xfwm4, Openbox) when
 //     _NET_SUPPORTED lists it. Before a move or menu request the implicit

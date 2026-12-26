@@ -65,3 +65,26 @@ func TestFingerprint(t *testing.T) {
 		t.Error("a root given twice changed the fingerprint")
 	}
 }
+
+// The files of a file system without change times are read, the small ones.
+func TestContent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.go")
+	if err := os.WriteFile(path, []byte("package a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		s    stamp
+		want string
+	}{
+		{stamp{size: 9}, "package a"},
+		{stamp{size: 9, change: 1}, ""},
+		{stamp{size: maxContent + 1}, ""},
+	} {
+		if got := string(c.s.content(path)); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.s, got, c.want)
+		}
+	}
+	if got := (stamp{size: 9}).content(path + ".gone"); len(got) != 0 {
+		t.Errorf("a file that is gone: %q", got)
+	}
+}

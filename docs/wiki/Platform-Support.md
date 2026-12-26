@@ -44,7 +44,8 @@ Tela by hand on one yet.
   button that the user presses, on pages over `https`.
 - **Touch:** new on Linux and Windows, and not yet tried on a real touch screen.
   X11 needs XInput 2.2 (2012). Outside a browser a pen moves the pointer, as a
-  mouse.
+  mouse. On Windows a field that a finger or a pen focuses opens the touch
+  keyboard, which may cover it.
 - **Clipboard in a browser:** the browser decides which types a page may read,
   and may ask the user.
 - **Dragging out:** in a browser, inside the app a drag carries everything. Other

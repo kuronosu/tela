@@ -201,11 +201,14 @@ func (b *Backend) translate(e xevent) {
 		case ev.State == xproto.PropertyNewValue && ev.Window == b.integ.selWin && b.incrNewValue(ev.Atom):
 		case ev.State == xproto.PropertyDelete && b.incrDeleted(ev.Window, ev.Atom):
 		case ev.Window == b.root && ev.Atom == xproto.AtomResourceManager:
-			b.updateScale()
+			b.updateResources()
 		case ev.Window == b.root && ev.Atom == b.atoms.netSupported:
 			b.readSupported() // another window manager
 		case ev.Window == b.root && ev.Atom == b.atoms.ximServers:
 			b.imeServersChanged() // an input method started or quit
+		case ev.Window == b.theme.owner && ev.Atom == b.theme.settings && b.theme.owner != 0:
+			b.readXSettings()
+			b.updateCursors()
 		case ev.Atom == b.atoms.netFrameExtents:
 			if w := b.windows[ev.Window]; w != nil {
 				w.frameExtentsChanged()

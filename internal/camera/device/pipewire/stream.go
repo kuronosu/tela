@@ -827,7 +827,7 @@ func (s *shot) frame(pool *convert.Pool, p *convert.Picture) (f device.Frame, er
 	if len(s.b.parts) > 1 { // each plane in its own
 		copy(p.Planes[:], parts[:])
 	}
-	if p.Format == convert.RGBx || p.Format == convert.BGRx {
+	if p.Format.RGB() {
 		f.RGBA, f.Release, err = pool.RGBA(p)
 		return f, err
 	}

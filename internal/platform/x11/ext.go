@@ -14,7 +14,8 @@ import (
 // few requests are encoded by hand here and in xi2.go and xkbext.go, and
 // their events arrive as xgb.RawEvent (the patched reader frames
 // GenericEvents). So are XFixes (xfixes.go), RandR (screens.go
-// and refresh.go), and DRI3 and Present (dri3.go). The connection is little-endian (xgb's setup).
+// and refresh.go), DRI3 and Present (dri3.go), and RENDER (render.go). The
+// connection is little-endian (xgb's setup).
 
 var le = binary.LittleEndian
 
@@ -66,6 +67,14 @@ func (b *Backend) sendRequest(req []byte) {
 	b.conn.NewRequest(req, b.conn.NewCookie(false, false))
 }
 
+// check sends a hand-written request without a reply and reports whether the
+// server took it (a round trip).
+func (b *Backend) check(req []byte) bool {
+	cookie := b.conn.NewCookie(true, false)
+	b.conn.NewRequest(req, cookie)
+	return cookie.Check() == nil
+}
+
 // rawEvent dispatches an event the vendored xgb does not decode.
 func (b *Backend) rawEvent(raw xgb.RawEvent) {
 	switch {
@@ -82,8 +91,8 @@ func (b *Backend) rawEvent(raw xgb.RawEvent) {
 	case b.randr.ok && (raw.Code() == b.randr.firstEvent+randrScreenChangeNotify || raw.Code() == b.randr.firstEvent+randrNotify):
 		b.randrEvent()
 	case b.xfixes.ok && raw.Code() == b.xfixes.firstEvent+xfixesSelectionNotify:
-		if ev, ok := decodeSelectionNotify(raw); ok {
-			b.cmEvent(ev)
+		if ev, ok := decodeSelectionNotify(raw); ok && !b.cmEvent(ev) {
+			b.xsettingsOwnerChanged(ev)
 		}
 	}
 }

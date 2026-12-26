@@ -4,13 +4,16 @@ package xcursor
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kuronosu/tela/internal/platform"
 )
@@ -20,12 +23,27 @@ const (
 	DefaultTheme = "default"
 	DefaultSize  = 24
 
+	maxSize   = 256
+	minDelay  = 10 * time.Millisecond
 	maxThemes = 64      // looked at for one cursor
 	maxIndex  = 1 << 20 // bytes read of an index.theme
 )
 
 // ErrNotFound is Load's error when no theme has the cursor.
 var ErrNotFound = errors.New("xcursor: no theme has the cursor")
+
+// User returns the user's theme and size: the environment's, else the given
+// ones, which the desktop told, else the defaults. "" and 0 are unknown.
+func User(theme string, size int) (string, int) {
+	theme = cmp.Or(os.Getenv("XCURSOR_THEME"), theme, DefaultTheme)
+	if n, err := strconv.Atoi(os.Getenv("XCURSOR_SIZE")); err == nil && n > 0 {
+		size = n
+	}
+	if size <= 0 {
+		size = DefaultSize
+	}
+	return theme, min(size, maxSize)
+}
 
 // Names returns the names that c has in a theme, the best first: CSS's, which
 // today's themes have, then those of X and of older versions of GTK and Qt
@@ -75,6 +93,9 @@ var legacyNames = map[platform.Cursor][]string{
 // that has only left_ptr, the arrow is its own and not the "default" of the
 // theme it inherits from. A file that cannot be read is passed over, and is the
 // error when nothing else is found.
+//
+// Images without a delay are not an animation: only the first is returned. The
+// delays of one have a minimum, as a file could ask for no rest.
 func Load(theme string, names []string, size int) ([]Image, error) {
 	l := loader{path: searchPath(), names: names, size: size, err: ErrNotFound}
 	for _, t := range []string{theme, DefaultTheme} {
@@ -133,6 +154,12 @@ func decodeFile(path string, size int) ([]Image, error) {
 	frames, err := Decode(f, size)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if !slices.ContainsFunc(frames, func(img Image) bool { return img.Delay > 0 }) {
+		return frames[:1], nil
+	}
+	for i := range frames {
+		frames[i].Delay = max(frames[i].Delay, minDelay)
 	}
 	return frames, nil
 }

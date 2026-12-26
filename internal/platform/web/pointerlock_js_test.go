@@ -24,7 +24,8 @@ func TestPointerLock(t *testing.T) {
 			switch (how) {
 			case "old": setTimeout(() => lock(this)); return
 			case "old refusal": setTimeout(() => document.dispatchEvent(new Event("pointerlockerror"))); return
-			case "never": return new Promise(() => {})
+			case "late": return new Promise((ok, no) => { window.answer = how => how == "grant" ? ok(lock(this)) : no(new DOMException("no", "NotAllowedError")) })
+			case "old late": window.answer = how => how == "grant" ? lock(this) : document.dispatchEvent(new Event("pointerlockerror")); return
 			}
 			return (async () => {
 				await null
@@ -72,7 +73,6 @@ func TestPointerLock(t *testing.T) {
 		{"old", "raw", "lock true"},
 		{"refuse", "raw", "lock false"},
 		{"old refusal", "raw", "lock false"},
-		{"never", "raw", ""},
 	} {
 		global.Set("how", c.how)
 		global.Call("eval", "asks.length = 0")
@@ -91,6 +91,33 @@ func TestPointerLock(t *testing.T) {
 		w.UnlockPointer()
 		expect("giving up: "+how, "")
 		is("target", "null")
+	}
+	// The answer to a request that the app gave up, with another one waiting.
+	for _, how := range []string{"late", "old late"} {
+		for _, c := range []struct{ answer, asks, want string }{
+			{"grant", "raw", "lock true"},
+			{"refuse", "raw,raw", "lock true"},
+		} {
+			global.Set("how", how)
+			global.Call("eval", "asks.length = 0")
+			w.LockPointer()
+			w.UnlockPointer()
+			w.LockPointer()
+			expect(how+": no answer", "")
+			global.Set("how", "grant")
+			global.Call("answer", c.answer)
+			expect(how+": "+c.answer, c.want)
+			is("asks", c.asks)
+			w.UnlockPointer()
+			expect("giving back: "+how, "")
+
+			global.Set("how", how)
+			w.LockPointer()
+			w.UnlockPointer()
+			global.Call("answer", c.answer)
+			expect(how+": an answer for nobody: "+c.answer, "")
+			is("target", "null")
+		}
 	}
 	global.Set("how", "grant")
 	w.LockPointer()

@@ -228,7 +228,11 @@ func (s *stream) give() error {
 		m := device.Frame{}
 		if err == nil {
 			p.layout.SetPlanes(mem, stride)
-			m.Frame, err = pool.Frame(&p.layout.Picture)
+			if p.layout.Format.RGB() {
+				m.RGBA, m.Release, err = pool.RGBA(&p.layout.Picture)
+			} else if m.Frame, err = pool.Frame(&p.layout.Picture); p.layout.shownWide > 0 && p.layout.shownTall > 0 {
+				m.Width, m.Height = min(m.Width, p.layout.shownWide), min(m.Height, p.layout.shownTall)
+			}
 		}
 		p.picture.free()
 		if err != nil {

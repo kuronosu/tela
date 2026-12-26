@@ -136,6 +136,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - `audio.Live` and `video.Live`: a source for a radio, a broadcast or a camera. `Pause` ends its connection, and `Play` opens another and plays what is on now (ADR-408).
 - Touch screens on Windows and on Linux, on Wayland and on X11 with XInput 2.2: a finger scrolls, pans and clicks as in a browser, and is a pointer of its own in `OnPointerDown` and the others (ADR-410). It was no input at all on Wayland and a mouse on X11 and Windows.
 - A finger selects and edits text, in browsers too: a long press selects a word, two handles move the ends, a tap leaves a handle under the caret, and a menu has Cut, Copy, Paste and Select All (ADR-410).
+- On Windows a finger or a pen that focuses a text field opens the touch keyboard, and it closes when the focus leaves (ADR-437).
 - A long press of a finger or a pen calls `OnContextMenu`, on an element without `OnLongPress`.
 - `audio.WithTags`: `audio.NewEncoder` and `audio.Record` write the title, artist, album, track and cover in the file; a WAV has no place for the cover (ADR-408).
 
@@ -321,6 +322,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - `visible` and `invisible` on a `Span` inside a text follow CSS: a visible one in an invisible paragraph shows and takes the pointer, and an invisible one hides its text and underline too, not only its background.
 - A background or a mask of more than 4096 tiles is painted whole (a page of 8 px dots stopped partway), at a cost that does not grow with their number.
 - Documentation checked against the code: the README, the guides, `docs/llms.txt` and its recipes, the help of the `tela` command and the doc comments. Four samples of the Hooks guide panicked as they were written, and one of the Testing guide did not compile.
+- On X11 the cursors are those of the user's cursor theme, in color, animated and at their size, and change with it. They were the black ones of the X server.
 - On a Wayland compositor without the cursor shape protocol, such as GNOME before 48 (Ubuntu 24.04), the cursor changes and hides, also in a pointer lock: it comes from the user's cursor theme.
 
 ## [0.14.16] - 2026-12-22

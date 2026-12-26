@@ -88,12 +88,18 @@ func (o comObject) property(vt int) comObject {
 // inMTA runs f on a new thread in WinRT's multithreaded apartment, where it may
 // wait, and returns when it did.
 func inMTA(f func() error) error {
+	const roInitMultiThreaded = 1
+	return onRoThread(roInitMultiThreaded, f)
+}
+
+// onRoThread runs f on a new thread in an apartment of WinRT, and returns when
+// it did.
+func onRoThread(apartment uintptr, f func() error) error {
 	done := make(chan error, 1)
 	go func() {
 		// Never unlocked: the thread ends with the goroutine.
 		runtime.LockOSThread()
-		const roInitMultiThreaded = 1
-		r, _, _ := procRoInitialize.Call(roInitMultiThreaded)
+		r, _, _ := procRoInitialize.Call(apartment)
 		if hr := int32(uint32(r)); hr < 0 {
 			done <- hresultError("RoInitialize", hr)
 			return
