@@ -29,8 +29,8 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Fonts (ADR-269):** in text whose language is not Chinese, Japanese or Korean, an installed CJK family that has every character wins over one that lacks some, so Japanese with a Chinese name in it may be all in a Chinese font. An installed family is emboldened by the @font-face rule (from 600, if it has nothing from 600); Chromium on Linux emboldens a named one more than 200 above its weight.
 - **Font memory (ADR-279):** go-text keeps its own copy of the outlines of a variable font without HVAR or GPOS lookups, of a CFF font without GPOS lookups, of any font with kerx, and always of CFF2.
 - **Selection (ADR-271):**
-  - The copy is plain text only, and an app cannot cancel the drag of a selection.
-  - A selection that covers more than 256 rows of a `VirtualList` is cleared when the row of one of its ends unmounts. One with both ends outside the list copies only the rows that are mounted.
+  - A copy's HTML has no sizes or pictures, and bullets for numbers.
+  - A selection that covers more than 256 rows of a `VirtualList` is cleared when the row of one of its ends unmounts. One with both ends outside the list copies only the mounted rows.
 - **i18n (ADR-266, ADR-429):** number skeletons have no measure units, and `unit-width-full-name` names only a currency (a percent keeps its sign): the names of Intl's 45 units are 107 KB more in every program with messages, all of CLDR's 500 KB. A compact amount with the currency's name takes the plural form of the rounded number, ICU of the unrounded one ("1,2 tys. złotych" for 1234 in Polish, ICU "złote").
 
 ### Layout, drawing and input
@@ -53,7 +53,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Layout (ADR-280):** a cell that changes the width of an `auto` or `fr` column places every cell of the columns that moved: about 11 ms in a `kit.Table` of 2000 rows without `RowHeight`. A grid with items aligned by their baselines sizes its tracks from every item at each change (2 ms with 300). `MarkContent` does not check images, paragraphs with atomic inlines or anchored boxes, nor ancestors with over 32 children (2 ms in a list of 3000 rows).
 - **Recording (ADR-274):** every paint appends all the lists to the frame, a box with many leaf children is recorded whole when one changes, and rotations and skews can grow the damage a little.
 - **Memory:** the frame's list is made again for each frame. Images that nothing shows, but the last 4 MB, are decoded again when they come back (25 ms of a theme switch). On Wayland, the doubled delay of the buffer trim never shrinks back.
-- **Static selection:** a frame that changes over 64 paragraphs, or what is inert, walks the whole selected range.
+- **Static selection:** a frame that makes over 64 elements inert (a modal) walks the range: 12 ms for 10,000 paragraphs.
 
 ### GPU
 

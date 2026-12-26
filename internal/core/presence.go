@@ -275,7 +275,7 @@ func (t *Tree) refreshInert(el *Element) {
 		return
 	}
 	el.inert = on
-	t.tsel.stale = true // its text is not selectable, or is again
+	t.noteInert(el) // its text is not selectable, or is again
 	t.semMark(el, semSelf)
 	if el.kind == elemPrimitive && el.node.d.overlay != nil {
 		t.ovl.dirty = true

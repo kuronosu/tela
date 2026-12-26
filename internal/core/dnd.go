@@ -443,14 +443,19 @@ func (t *Tree) dragStart(ps *pointerState, el *Element, e DragEvent, press gfx.P
 	t.startDrag(ps, &dragSource{el: el, dt: &DataTransfer{EffectAllowed: DropAll}}, e, press)
 }
 
-// startDrag runs OnDragStart of src's element with src's DataTransfer and
+// startDrag runs OnDragStart of src's element (OnSelectionDragStart from there
+// up for the static selection) with src's DataTransfer and
 // starts the OS drag of the data it holds then (see dragStart). It
 // reports whether it did, or tried: false when the handlers called
 // PreventDefault, left no data or no effect allowed, or unmounted it.
 func (t *Tree) startDrag(ps *pointerState, src *dragSource, e DragEvent, press gfx.Point) bool {
 	el, dt := src.el, src.dt
 	e.DataTransfer = dt
-	st := fire(t, evDragStart, el, e, false)
+	k := evDragStart
+	if src.sel != nil {
+		k = evSelectionDragStart
+	}
+	st := fire(t, k, el, e, src.sel != nil)
 	if st.defaultPrevented() || len(dt.data) == 0 || dt.EffectAllowed&DropAll == 0 || !el.mounted {
 		return false
 	}

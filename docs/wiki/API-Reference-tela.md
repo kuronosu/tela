@@ -4306,7 +4306,7 @@ Div(Class("rounded-lg border-2 border-dashed p-8", over),
 
 OnDragEnter and OnDragLeave follow HTML: they fire when the element under the drag changes (enter on the new one, then leave on the old one), and they bubble, so a container also gets them as the drag moves between its children; a container that tracks "is the drag over me" counts them (enter adds one, leave removes one) or uses OnDragOver.
 
-Text fields take text by default, as HTML's do: an editable Input or Textarea accepts a drag that offers text, shows a caret where the text would go, and the drop inserts it at the drop point and selects it (an insertFromDrop edit, with OnBeforeInput and OnChange) unless an OnDrop handler calls e.PreventDefault(). A field's selected text can be dragged too: the field's OnDragStart gets it as text, and a drop moves it (a deleteByDrag edit in the source), or copies it while Ctrl (Option on a Mac) is held.
+Text fields take text by default, as HTML's do: an editable Input or Textarea accepts a drag that offers text, shows a caret where the text would go, and the drop inserts it at the drop point and selects it (an insertFromDrop edit, with OnBeforeInput and OnChange) unless an OnDrop handler calls e.PreventDefault(). A field's selected text can be dragged too: the field's OnDragStart gets it as text, and a drop moves it (a deleteByDrag edit in the source), or copies it while Ctrl (Option on a Mac) is held. The selected text outside fields is copied, with its HTML; h.OnSelectionDragStart gets it first.
 
 `DragEvent` is an alias of `core.DragEvent`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 

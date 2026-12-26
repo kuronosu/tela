@@ -440,13 +440,13 @@ func (t *Tree) markOutside() {
 		}
 		if el.outside != was {
 			t.semMark(el, semSelf)
+			t.noteInert(el) // the text outside is not selectable
 		}
 		for _, c := range el.children {
 			walk(c, out)
 		}
 	}
 	walk(t.root, len(alive) > 0)
-	t.tsel.stale = true // the text outside is not selectable
 }
 
 // blockedBox reports whether hit-testing skips box bx and its subtree:

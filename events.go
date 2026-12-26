@@ -161,7 +161,8 @@ type PointerEvent = core.PointerEvent
 // handler calls e.PreventDefault(). A field's selected text can be
 // dragged too: the field's OnDragStart gets it as text, and a drop moves
 // it (a deleteByDrag edit in the source), or copies it while Ctrl
-// (Option on a Mac) is held.
+// (Option on a Mac) is held. The selected text outside fields is copied, with
+// its HTML; h.OnSelectionDragStart gets it first.
 type DragEvent = core.DragEvent
 
 // DataTransfer is the data of a drag and drop (HTML's dataTransfer): the
