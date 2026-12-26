@@ -1794,10 +1794,17 @@ func (g *pageGeom) stitchAbs(i int) {
 		}
 		st = &stitch{h: r.y1 - r.y0, parts: []stitchPart{{page: fcs[k].page, y0: r.y0, y1: r.y1, top: r.y0, f0: r.y0, fh: r.y1 - r.y0}}}
 	}
-	more := st.h - (r.y1 - r.y0)
-	if b.ref == 0 {
-		more = 0 // its insets are from the edges of the first page
+	// Its containing block: in the document, and where the stitched fragments
+	// have its top.
+	c0, c1, top0, h := r.y0, r.y1, float32(0), st.h
+	if in, ok := b.bx.spanPadding(); ok {
+		c0, c1 = in.Y0, in.Y1
+		top0 = st.at(c0, true)
+		h = st.at(c1, false) - top0
+	} else if b.ref == 0 {
+		h = c1 - c0 // its insets are from the edges of the first page
 	}
+	more := h - (c1 - c0)
 	part := func(d layout.Dim) float32 { // of the added height, for a percentage
 		if d.Unit == layout.UnitPercent {
 			return more * d.Value
@@ -1806,7 +1813,7 @@ func (g *pageGeom) stitchAbs(i int) {
 	}
 	ls := &b.bx.ls
 	top, bottom := ls.Inset.Top, ls.Inset.Bottom
-	y, grow := b.y0-r.y0, part(ls.Height)
+	y, grow := top0+b.y0-c0, part(ls.Height)
 	switch {
 	case !top.IsAuto() && !bottom.IsAuto() && ls.Height.IsAuto():
 		y, grow = y+part(top), more-part(top)-part(bottom)
@@ -1815,16 +1822,25 @@ func (g *pageGeom) stitchAbs(i int) {
 	case !bottom.IsAuto():
 		y += more - part(bottom) - grow
 	default:
-		for _, p := range st.parts {
-			if y = max(b.y0, p.y0) - p.top; b.y0 <= p.y1+printEps {
-				break
-			}
-		}
+		y = st.at(b.y0, b.bx.anchor != nil) // with its line
 	}
 	a.st, a.y, a.y0, a.clipped = st, b.y0, y, b.ref > 0 && clipsOverflow(r.bx.pcs) || g.clipped(int(b.ref))
 	a.y1 = y + max(b.y1-b.y0+grow, 0)
 	b.bx.u.Y1 = b.y0 + a.y1 - a.y0
 	g.breakAbs(b, d)
+}
+
+// spanPadding returns the containing block that a span of the paragraph beside
+// bx, an absolutely positioned box, makes for it (Box.anchorCB), in the
+// document; false when none does.
+func (bx *Box) spanPadding() (gfx.Rect, bool) {
+	an := bx.anchor
+	if an == nil || an.parent != bx.parent || bx.anchorCB < 0 || an.para == nil {
+		return gfx.Rect{}, false
+	}
+	r, ok := an.para.padding(int(bx.anchorCB))
+	c := contentRect(an.u, an.ld.Layout())
+	return r.Translate(c.X0, c.Y0), ok
 }
 
 // stitchPages returns the root's fragments: the pages.
@@ -3720,6 +3736,17 @@ type stitchPart struct {
 // number from 1, 0 for the document's list, which holds every fragment)
 // paints the fragment.
 func (part *stitchPart) on(page int) bool { return page == 0 || part.page == page-1 }
+
+// at returns where y, of the document, is in the fragments stitched together:
+// where one ends and the next one starts, in that one when next, else in the
+// first of them.
+func (s *stitch) at(y float32, next bool) float32 {
+	i := 0
+	for i < len(s.parts)-1 && (y > s.parts[i].y1+printEps || next && y >= s.parts[i].y1-printEps) {
+		i++
+	}
+	return max(y, s.parts[i].y0) - s.parts[i].top
+}
 
 // shown returns the part of the document that the page of fragment i shows
 // of the box, all that is above its first fragment and below its last one

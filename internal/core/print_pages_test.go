@@ -475,3 +475,39 @@ func TestPrintOverflowingItem(t *testing.T) {
 			[]string{"75: 0-240 808080, 240-290 000000, 290-300 ffffff", "150: 0-240 ff0000, 240-290 000000, 290-300 ffffff", "250: 0-200 0000ff, 200-239 808080, 240-290 000000, 290-300 ffffff"}),
 	})
 }
+
+// An absolute box in a relative span is placed from the span's lines, wherever
+// the pages put them, and one without insets goes with its line. (In Chromium
+// the span's box starts a pixel lower: another font.)
+func TestPrintAbsoluteInSpan(t *testing.T) {
+	sp, end := block("100", "bg-[#cccccc]"), block("50", "bg-[#000000]")
+	k := func() Node { return block("120", "w-1/2 bg-[#ff00ff]") }
+	atom := func(c string) Node { return span(Class("inline-block align-top size-[20px] bg-[" + c + "]")) }
+	abs := func(classes string) Node {
+		return span(Class("absolute left-[40px] w-[40px] h-[30px] bg-[#0000ff] " + classes))
+	}
+	in := func(classes string) Node { return span(Class("relative"), atom("#ff0000"), abs(classes)) }
+	box := func(kids ...Child) Node {
+		return div(append([]Child{Class("relative bg-[#808080] whitespace-pre text-[16px] leading-[20px]")}, kids...)...)
+	}
+	var ls []Child
+	for range 9 {
+		ls = append(ls, atom("#00ff00"), Text("\n"))
+	}
+	one := "45: 0-100 cccccc, 100-220 ff00ff, 220-300 808080"
+	checkPrintScenes(t, []printScene{
+		{"top", div(sp, box(k(), k(), in("top-0")), end), [][]string{{one}, {"45: 0-120 ff00ff, 120-150 0000ff, 150-190 000000, 190-300 ffffff"}}},
+		{"bottom", div(sp, box(k(), k(), in("bottom-0"), k(), k()), end), [][]string{
+			{one}, {"45: 0-110 ff00ff, 110-140 0000ff, 140-260 ff00ff, 260-300 808080"}, {"45: 0-120 ff00ff, 120-170 000000, 170-300 ffffff"},
+		}},
+		{"on the first page", div(sp, box(in("bottom-0"), k(), k()), end), [][]string{
+			{"45: 0-90 cccccc, 90-120 0000ff, 120-240 ff00ff, 240-300 808080"}, {"45: 0-120 ff00ff, 120-170 000000, 170-300 ffffff"},
+		}},
+		{"in the root", div(Class("text-[16px] leading-[20px]"), sp, k(), k(), in("top-0"), end), [][]string{
+			{"45: 0-100 cccccc, 100-220 ff00ff, 220-300 ffffff"}, {"45: 0-120 ff00ff, 120-150 0000ff"},
+		}},
+		{"without insets", div(block("110", "bg-[#cccccc]"), box(append(ls, atom("#ff0000"), abs(""), Text("\n"), atom("#00ff00"))...)), [][]string{
+			{"45: 0-110 cccccc, 110-300 808080"}, {"10: 0-20 ff0000, 20-40 00ff00", "45: 0-30 0000ff, 30-40 808080, 40-300 ffffff"},
+		}},
+	})
+}
