@@ -295,7 +295,7 @@ func (d FrameDetail) Build() tela.Node {
 				Span(Class("text-[11px] text-muted-foreground"), Textf("%d in this frame", f.Built))),
 			If(d.Loading, Div(Class("px-3 pb-3 text-xs text-muted-foreground"), Text("Loading..."))),
 			If(!d.Loading && len(d.Els) == 0, Div(Class("px-3 pb-3 text-xs text-muted-foreground"),
-				Text("None of them is mounted any more, so their reasons are gone."))),
+				Text(ifs(f.Built == 0, "This frame built nothing.", "None of them is mounted any more, so their reasons are gone.")))),
 			Map(d.Els, func(el core.ElementInfo) tela.Node {
 				return tela.WithKey(BuiltRow{El: el, Frame: f.Frame, Open: d.Open}, el.ID)
 			}),
