@@ -488,7 +488,8 @@ func (p *painter) aggKids(bx *Box, kids []*Box, all, deep, chunked bool) kidAgg 
 		a.listed = a.listed || k.listed != 0 || k.hasListed
 		if !k.hiddenAtom && (pk || k.hasPart) {
 			a.rel = append(a.rel, int32(i))
-		} else if !pk && !k.hiddenAtom {
+		}
+		if !pk && !k.hiddenAtom {
 			a.cink = a.cink.Union(k.ink)
 		}
 		switch {
