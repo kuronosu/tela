@@ -215,8 +215,8 @@ func (c *BackdropCache) evict() int {
 // pixels its output depends on (its read bounds, grown by those of the
 // earlier backdrop filters that touch them and by the reach of the filter
 // layers around a command) are the same commands with the same bounds in
-// both lists (gfx.Equal), so they paint the same pixels there. A nil cache
-// is ignored.
+// both lists (gfx.Equal), so they paint the same pixels there; the filter
+// itself may have another opacity (sameBackdrop). A nil cache is ignored.
 func (c *BackdropCache) Revive(canvas gfx.Color) {
 	if c == nil {
 		return
@@ -254,7 +254,7 @@ func (c *BackdropCache) Revive(canvas gfx.Color) {
 // backdrop filter ib of b reads at scale (see Revive). The filters are the
 // same command with the same bounds (the caller checked).
 func sameInput(a *gfx.DisplayList, ia int, b *gfx.DisplayList, ib int, scale float32) bool {
-	if a == nil || ia >= a.Len() || !gfx.Equal(a.At(ia), b.At(ib)) {
+	if a == nil || ia >= a.Len() || !sameBackdrop(a.At(ia), b.At(ib)) {
 		return false
 	}
 	ka, kb := backdropOf(a, ia), backdropOf(b, ib)
@@ -286,6 +286,16 @@ func sameInput(a *gfx.DisplayList, ia int, b *gfx.DisplayList, ib int, scale flo
 		}
 	}
 	return true
+}
+
+// sameBackdrop reports whether two commands are the same backdrop filter but
+// for its opacity, which its output does not have (drawBackdrop): a pane
+// that fades in or out keeps one output.
+func sameBackdrop(a, b gfx.Command) bool {
+	f, ok := a.(gfx.BackdropFilter)
+	g, same := b.(gfx.BackdropFilter)
+	f.Opacity = g.Opacity
+	return ok && same && gfx.Equal(f, g)
 }
 
 // backdropOf returns the index among dl's backdrop filters of the one at

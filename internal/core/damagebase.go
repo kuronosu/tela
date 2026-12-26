@@ -3,6 +3,7 @@ package core
 import (
 	"image"
 	"math"
+	"slices"
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/raster"
@@ -111,6 +112,18 @@ func (d *damager) startOf(x image.Rectangle) int {
 	for m, r := range d.rects {
 		if r.Overlaps(x) {
 			p = min(p, d.rectStart(m))
+		}
+	}
+	return layerStart(d.b.dl, p)
+}
+
+// widest returns the first list position of the damaged rectangle that covers
+// the most of x, as startOf does for all of them.
+func (d *damager) widest(x image.Rectangle) int {
+	p, most := 0, 0
+	for m, r := range d.rects {
+		if r = r.Intersect(x); r.Dx()*r.Dy() > most {
+			p, most = d.rectStart(m), r.Dx()*r.Dy()
 		}
 	}
 	return layerStart(d.b.dl, p)
@@ -282,6 +295,12 @@ func (d *damager) plan(rects []image.Rectangle, shifts []Shift) ([]image.Rectang
 		if d.split(k, x, p, rects, shifts, none, based) {
 			continue
 		}
+		// A small change below a scrim in the frame that adds it (the ring
+		// or the hover of the button that opens the dialog) moves p before
+		// the page: from the scrim on, the change only spoils its own place.
+		if q := d.widest(x); q > p && d.split(k, x, q, rects, shifts, none, based) {
+			continue
+		}
 		if !d.worthSnap(read, p) {
 			none(x)
 			continue
@@ -329,11 +348,16 @@ func (d *damager) split(k int, x image.Rectangle, p int, rects []image.Rectangle
 	var good []image.Rectangle
 	var reads []image.Rectangle
 	area := 0
-	for _, pc := range pieces {
-		g := s.bdc.RegionFrom(B, d.b.scale, pc, d.bounds, p)
-		if d.alone(k, g, rects) && d.baseOK(g, p, nA, shifts) {
-			good, reads = append(good, pc), append(reads, g)
-			area += pc.Dx() * pc.Dy()
+	// The pieces are drawn in this order over the framebuffer: first those
+	// that read beyond themselves (a glass box that crosses several), as long
+	// as none reads one drawn before it.
+	for _, beyond := range [2]bool{true, false} {
+		for _, pc := range pieces {
+			g := s.bdc.RegionFrom(B, d.b.scale, pc, d.bounds, p)
+			if (g != pc) == beyond && !slices.ContainsFunc(good, g.Overlaps) && d.alone(k, g, rects) && d.baseOK(g, p, nA, shifts) {
+				good, reads = append(good, pc), append(reads, g)
+				area += pc.Dx() * pc.Dy()
+			}
 		}
 	}
 	if 2*area < x.Dx()*x.Dy() {

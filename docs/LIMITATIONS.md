@@ -46,11 +46,11 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### Performance
 
-- **Damage and backdrops (ADR-200, ADR-275):** drawn whole are the first theme switch over a backdrop after a rest, a frame that removes a dialog's scrim, and those whose first difference always moves. Backdrop filters are not cached inside layers (opacity, blend, filter or mask groups), over content that changes in every frame, or while they change size or place. Planning is O(commands × rectangles × snapshots). The snapshot of an element growing over 16 px a frame is retaken every other frame.
+- **Damage and backdrops (ADR-200, ADR-275, ADR-444):** drawn whole are the first theme switch over a backdrop after a rest, the frame that removes a scrim that does not fade (30 ms at 2880x1800), and those whose first difference always moves. Backdrop filters are not cached inside layers (opacity, blend, filter or mask groups), over content that changes in every frame, or while they change size or place (a glass dialog that scales: 12 to 20 ms a frame). The snapshot of an element growing over 16 px a frame is retaken every other frame.
 - **Occlusion (ADR-275):** only opaque colors, linear gradients and opaque images from 64x64 device pixels, not turned, scaled or in layers, hide what is below.
 - **Layout (ADR-280):** a cell that changes the width of an `auto` or `fr` column places every cell of the columns that moved: about 7.5 ms in a `kit.Table` of 2000 rows without `RowHeight`. A row of a list that changes its height, or an image in a column of a flex row, lays out the whole list (2 to 4 ms with 3000 rows).
-- **Recording (ADR-274):** every paint appends all the lists to the frame, a box with many leaf children is recorded whole when one changes, and rotations and skews can grow the damage a little.
-- **Memory:** the frame's list is made again for each frame. Images that nothing shows, but the last 4 MB, are decoded again when they come back (25 ms of a theme switch). On Wayland, the doubled delay of the buffer trim never shrinks back.
+- **Recording (ADR-274):** every paint appends all the lists, a box is recorded whole when a leaf child changes (0.5 ms for 1000), and rotations and skews can grow the damage a little.
+- **Memory:** the frame's list is made again for each frame. Images that nothing shows, but the last 4 MB, are decoded again when they come back (25 ms of a theme switch).
 - **Static selection:** a frame that makes over 64 elements inert (a modal) walks the range: 12 ms for 10,000 paragraphs.
 
 ### GPU

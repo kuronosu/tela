@@ -64,7 +64,7 @@ const (
 // again 2026-12-26: kit.Table is isolated, and paints as one piece.
 const (
 	// A sweep of the pointer up and down four rows of the latest orders.
-	hoverAllocsPerFrame = 1171
+	hoverAllocsPerFrame = 1170
 	// Four wheel steps of 40 px down the overview's main pane and four
 	// back up.
 	scrollAllocsPerFrame = 284
