@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
+	"github.com/kuronosu/tela/internal/orient"
 	"github.com/kuronosu/tela/internal/video/media"
 )
 
@@ -212,6 +213,33 @@ func TestRGBA(t *testing.T) {
 	p.SetPlanes(make([]byte, 16), 0)
 	if _, err := pool.Frame(&p); err == nil {
 		t.Error("RGBx was read as planes")
+	}
+}
+
+func TestTurn(t *testing.T) {
+	var pool Pool
+	quarter := orient.Turn{Swap: true, FlipX: true} // clockwise
+	p := Picture{Format: RGBx, Width: 3, Height: 2, Turn: quarter}
+	p.SetPlanes([]byte{1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0}, 0)
+	img, _, err := pool.RGBA(&p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []byte
+	for i := 0; i < len(img.Pix); i += 4 {
+		got = append(got, img.Pix[i])
+	}
+	if want := []byte{4, 1, 5, 2, 6, 3}; img.Rect != image.Rect(0, 0, 2, 3) || !bytes.Equal(got, want) {
+		t.Errorf("%v %v, want %v", img.Rect, got, want)
+	}
+	p = Picture{Format: NV12, Width: 4, Height: 2, Turn: quarter}
+	p.SetPlanes([]byte{1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 20, 21}, 0)
+	m, err := pool.Frame(&p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Width != 2 || m.Height != 4 || !bytes.Equal(m.Planes[0], []byte{5, 1, 6, 2, 7, 3, 8, 4}) || !bytes.Equal(m.Planes[1], []byte{10, 20}) || !bytes.Equal(m.Planes[2], []byte{11, 21}) {
+		t.Errorf("%dx%d %v", m.Width, m.Height, m.Planes)
 	}
 }
 

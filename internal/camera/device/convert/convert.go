@@ -14,6 +14,7 @@ import (
 	"image"
 	"sync"
 
+	"github.com/kuronosu/tela/internal/orient"
 	"github.com/kuronosu/tela/internal/video/media"
 	"github.com/kuronosu/tela/internal/video/planes"
 )
@@ -66,6 +67,8 @@ type Picture struct {
 	// BT.601 in its full range.
 	Matrix    media.Matrix
 	FullRange bool
+	// Turn makes the picture upright, if the sensor is not in its place.
+	Turn orient.Turn
 }
 
 // SetPlanes finds the planes in mem, where they follow each other without a gap
@@ -104,8 +107,9 @@ const spare = 4
 // Pool is the memory of the frames of a stream. Its zero value is ready, and it is
 // safe from any goroutine.
 type Pool struct {
-	mu   sync.Mutex
-	free []*buffer
+	mu     sync.Mutex
+	free   []*buffer
+	turned planes.Pool
 }
 
 // buffer is the memory of a frame. Its release is made once, so that a frame
@@ -140,6 +144,14 @@ func (p *Pool) get(n int) *buffer {
 // Frame returns p in memory of its own, which its Release gives back to the pool:
 // nothing of p is read after it. A picture that is cut is an error.
 func (pool *Pool) Frame(p *Picture) (media.Frame, error) {
+	m, err := pool.frame(p)
+	if err == nil {
+		planes.Turn(&m, p.Turn, &pool.turned)
+	}
+	return m, err
+}
+
+func (pool *Pool) frame(p *Picture) (media.Frame, error) {
 	if p.Format == MJPEG {
 		return decode(p)
 	}
@@ -214,6 +226,13 @@ func (pool *Pool) RGBA(p *Picture) (img *image.RGBA, release func(), err error) 
 	b := pool.get(4 * w * h)
 	for r := range h {
 		opaque(b.mem[4*w*r:][:4*w], src[top+r*p.Stride[0]:][:4*w], p.Format == BGRx)
+	}
+	if p.Turn != (orient.Turn{}) {
+		upright := pool.get(4 * w * h)
+		tw, th := p.Turn.Size(w, h)
+		p.Turn.Copy(upright.mem, 4*tw, b.mem, 4*w, w, h, 4)
+		b.release()
+		b, w, h = upright, tw, th
 	}
 	return &image.RGBA{Pix: b.mem, Stride: 4 * w, Rect: image.Rect(0, 0, w, h)}, b.release, nil
 }

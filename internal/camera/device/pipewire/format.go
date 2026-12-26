@@ -14,6 +14,7 @@ const (
 	paramEnumFormat = 3
 	paramFormat     = 4
 	paramBuffers    = 5
+	paramMeta       = 6
 	paramIO         = 7
 )
 

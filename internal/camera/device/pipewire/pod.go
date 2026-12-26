@@ -29,6 +29,7 @@ const (
 
 	objectFormat  = 0x40003
 	objectBuffers = 0x40004
+	objectMeta    = 0x40005
 	objectIO      = 0x40006
 )
 

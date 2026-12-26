@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/kuronosu/tela/internal/camera/device"
+	"github.com/kuronosu/tela/internal/orient"
 	"github.com/kuronosu/tela/internal/video/media"
 )
 
@@ -176,9 +177,11 @@ func TestStreamGoesOn(t *testing.T) {
 	a.command(commandStart)
 	a.started()
 	fill(a.parts[1][0], 3, 2, 1, 0)
+	copy(a.parts[1][0], []byte{6, 5, 4, 0})
+	word(a.regions[1], 32).Store(1) // the sensor is a quarter off
 	a.shoot(1, 0, 16)
 	f := got.next(t)
-	if w, h := f.Size(); w != 4 || h != 4 || f.RGBA.RGBAAt(3, 3) != (color.RGBA{1, 2, 3, 255}) {
+	if w, h := f.Size(); w != 4 || h != 4 || f.RGBA.RGBAAt(3, 3) != (color.RGBA{1, 2, 3, 255}) || f.RGBA.RGBAAt(3, 0) != (color.RGBA{4, 5, 6, 255}) {
 		t.Errorf("a picture of %dx%d, %v", w, h, f.RGBA)
 	}
 	f.Done()
@@ -206,6 +209,20 @@ func TestStreamGoesOn(t *testing.T) {
 	case err := <-got.failed:
 		t.Errorf("Close is no failure: %v", err)
 	default:
+	}
+}
+
+// TestUpright undoes what each value says that was done: mirrored, and then turned by
+// quarters that are not clockwise.
+func TestUpright(t *testing.T) {
+	for i, undo := range upright {
+		done := orient.Turn{FlipX: i >= 4}
+		for range i % 4 {
+			done = done.Then(orient.Turn{Swap: true, FlipY: true})
+		}
+		if got := done.Then(undo); got != (orient.Turn{}) {
+			t.Errorf("%d: %v and then %v is %v", i, done, undo, got)
+		}
 	}
 }
 

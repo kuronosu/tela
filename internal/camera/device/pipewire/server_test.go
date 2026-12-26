@@ -297,8 +297,8 @@ func (a *app) buffers(n int, sizes ...int) {
 			w.int(b[0].id, 0, b[0].size, 2)
 			w.id(1)
 			w.int(32)
-			w.id(7)
-			w.int(5)
+			w.id(metaTurn)
+			w.int(4)
 			w.int(uint32(len(b) - 1))
 			for _, p := range b[1:] {
 				w.id(dataMemID)

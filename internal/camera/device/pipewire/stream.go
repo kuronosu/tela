@@ -18,6 +18,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/camera/device"
 	"github.com/kuronosu/tela/internal/camera/device/convert"
+	"github.com/kuronosu/tela/internal/orient"
 )
 
 // silent is how long a camera may give nothing before the stream fails: that of
@@ -85,6 +86,17 @@ const (
 	ioHaveData = 2
 )
 
+// metaTurn is what a buffer has beside its picture: how it is turned.
+const metaTurn = 8
+
+// upright are the turns that undo each value of metaTurn (enum
+// spa_meta_videotransform_value): the picture was turned by so many quarters, not
+// clockwise, and before that, from 4 on, mirrored.
+var upright = [8]orient.Turn{
+	{}, {Swap: true, FlipX: true}, {FlipX: true, FlipY: true}, {Swap: true, FlipY: true},
+	{FlipX: true}, {Swap: true}, {FlipY: true}, {Swap: true, FlipX: true, FlipY: true},
+}
+
 const (
 	chunkSize      = 16
 	chunkCorrupted = 1
@@ -118,6 +130,7 @@ type link struct {
 type buffer struct {
 	chunks *mapping // where each part is, at an offset
 	at     int
+	turn   int // the offset of its metaTurn, or -1
 	parts  []*mapping
 }
 
@@ -136,6 +149,7 @@ type shot struct {
 		stride       int32
 	}
 	corrupted bool
+	turn      uint32
 }
 
 // stream is a camera that is on: a node of this process in the graph of the server's,
@@ -247,13 +261,20 @@ func (s *stream) port(format []byte) {
 	params.choice(choiceFlags, typeInt, []uint32{1 << dataMemFd})
 	params.close(mark)
 
+	mark = params.open(typeObject, objectMeta, paramMeta)
+	params.prop(1)
+	params.id(metaTurn)
+	params.prop(2) // its size
+	params.int(4)
+	params.close(mark)
+
 	mark = params.open(typeObject, objectIO, paramIO)
 	params.prop(1)
 	params.id(ioBuffers)
 	params.prop(2)
 	params.int(ioBuffersSize)
 	params.close(mark)
-	n += 2
+	n += 3
 
 	flags := uint32(writable)
 	if format != nil {
@@ -272,8 +293,8 @@ func (s *stream) port(format []byte) {
 		w.long(0)
 		w.int(0, 1) // no rate
 		w.dict([][2]string{{"port.name", "input_0"}, {"port.group", "stream.0"}})
-		w.int(4)
-		for _, p := range [][2]uint32{{paramEnumFormat, readable}, {paramFormat, flags}, {paramBuffers, readable}, {paramIO, readable}} {
+		w.int(5)
+		for _, p := range [][2]uint32{{paramEnumFormat, readable}, {paramFormat, flags}, {paramBuffers, readable}, {paramMeta, readable}, {paramIO, readable}} {
 			w.id(p[0])
 			w.int(p[1])
 		}
@@ -494,6 +515,9 @@ func (s *stream) take(l *link) {
 	}
 	b := l.buffers[n]
 	s.shot = shot{b: b}
+	if b.turn >= 0 {
+		s.shot.turn = word(b.chunks.b, b.turn).Load()
+	}
 	for i := range b.parts {
 		at := b.at + i*chunkSize
 		p := &s.shot.parts[i]
@@ -629,23 +653,26 @@ func (s *stream) useBuffers(m *message) error {
 	return nil
 }
 
-// buffer maps the next one of an event: a memory with what is said of it (metas), which
-// is not used, and where each part is, and then the parts, in others.
+// buffer maps the next one of an event: a memory with what is said of it (metas) and
+// where each part is, and then the parts, in others.
 func (s *stream) buffer(m *message) (_ *buffer, err error) {
 	id, offset, size, metas := m.int(), m.int(), m.int(), m.int()
 	if metas > maxMetas {
 		return nil, errPOD
 	}
-	at := uint64(0)
+	at, turn := uint64(0), -1
 	for range metas {
-		m.id()
-		at += (uint64(m.int()) + 7) &^ 7
+		kind, size := m.id(), uint64(m.int())
+		if kind == metaTurn && size >= 4 {
+			turn = int(at)
+		}
+		at += (size + 7) &^ 7
 	}
 	n := m.int()
 	if m.err != nil || n == 0 || n > maxParts || offset%8 != 0 || at+uint64(n)*chunkSize > uint64(size) {
 		return nil, errPOD
 	}
-	b := &buffer{at: int(at)}
+	b := &buffer{at: int(at), turn: turn}
 	defer func() {
 		if err != nil {
 			b.free()
@@ -790,6 +817,9 @@ func (s *shot) frame(pool *convert.Pool, p *convert.Picture) (f device.Frame, er
 		parts[i] = b[:min(int64(s.parts[i].size), int64(len(b)))]
 	}
 	stride := int(s.parts[0].stride)
+	if s.turn < uint32(len(upright)) {
+		p.Turn = upright[s.turn]
+	}
 	p.SetPlanes(parts[0], stride)
 	if len(s.b.parts) > 1 { // each plane in its own
 		copy(p.Planes[:], parts[:])
