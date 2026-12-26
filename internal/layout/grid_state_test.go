@@ -44,6 +44,15 @@ func randomText(rng *rand.Rand) func(MeasureInput) Measurement {
 	return ahemMeasure(randomTexts[rng.IntN(len(randomTexts))])
 }
 
+// newContent gives a leaf another text or picture.
+func (n *testNode) newContent(rng *rand.Rand) {
+	n.measure = randomText(rng)
+	if n.style.Replaced {
+		w, h := float32(10+rng.IntN(60)), float32(10+rng.IntN(40))
+		n.style.AspectRatio, n.measure = w/h, naturalMeasure(w, h)
+	}
+}
+
 // randomGridPages makes and changes random pages with a grid.
 type randomGridPages struct {
 	*rand.Rand
@@ -126,10 +135,8 @@ func (rng *randomGridPages) cell() *testNode {
 		}
 	}
 	if rng.IntN(12) == 0 { // an image
-		w, h := float32(10+rng.IntN(60)), float32(10+rng.IntN(40))
-		n = &testNode{style: styleOf(func(s *Style) {
-			s.Replaced, s.MaxWidth, s.AspectRatio = true, Percent(1), w/h
-		}), measure: naturalMeasure(w, h)}
+		n = &testNode{style: styleOf(func(s *Style) { s.Replaced, s.MaxWidth = true, Percent(1) })}
+		n.newContent(rng.Rand)
 	}
 	if rng.IntN(6) == 0 {
 		rng.cellStyle(&n.style)
@@ -225,12 +232,12 @@ func (rng *randomGridPages) change(e *Engine, root, grid *testNode) string {
 	switch k := rng.IntN(20); {
 	case k < 9 && len(texts) > 0:
 		n := texts[rng.IntN(len(texts))]
-		n.measure = randomText(rng.Rand)
-		if k == 0 || n.style.Replaced { // its container measures an image itself
+		n.newContent(rng.Rand)
+		if k == 0 {
 			e.MarkDirty(n)
 			return "text, dirty"
 		}
-		e.MarkContent(n)
+		e.MarkContent(n, false)
 		return "text"
 	case k < 12 && len(grid.children) > 0:
 		n := item()
@@ -349,7 +356,7 @@ func TestGridStateKept(t *testing.T) {
 	set := func(i int, s string) {
 		n := cell(i).children[0]
 		n.measure = ahemMeasure(s)
-		e.MarkContent(n)
+		e.MarkContent(n, false)
 		compute(&e, root, 600, 300)
 		checkIncremental(t, root)
 	}

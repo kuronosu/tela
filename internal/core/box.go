@@ -401,18 +401,11 @@ func (t *Tree) updateImage(el *Element) {
 
 // markContent tells layout that the content of box b changed (its
 // paragraph's text or text styles, its image, its field's text) and not
-// its layout style: layout measures it again and lays out its ancestors
-// only if its results changed (layout.Engine.MarkContent, ADR-280). A
-// paragraph whose parent reads more of it than its size, its atomic
-// inlines (its children) or the out-of-flow boxes anchored in its text,
-// is marked dirty.
+// its layout style nor its children: layout measures it again and lays out
+// its ancestors only if its results changed (layout.Engine.MarkContent,
+// ADR-280).
 func (t *Tree) markContent(b *Box) {
-	// The layout around a replaced box measures it by itself (layout, replaced.go).
-	if len(b.kids) > 0 || b.para != nil && hasAnchors(b.para.boxes) || b.LayoutStyle().Replaced {
-		t.engine.MarkDirty(b)
-		return
-	}
-	t.engine.MarkContent(b)
+	t.engine.MarkContent(b, b.para != nil && hasAnchors(b.para.boxes))
 }
 
 // hasAnchors reports whether a paragraph's inline boxes hold the place of

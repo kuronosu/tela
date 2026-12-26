@@ -111,6 +111,9 @@ func outerSize(s size) output { return output{size: s} }
 type Engine struct {
 	pending []Node // dirty relayout boundaries
 	content []Node // nodes passed to MarkContent since the last Compute
+	// checks holds, by the depth of their parents, nodes whose results
+	// changed and whose parents are to be checked (settleContent).
+	checks [][]Node
 
 	// KeepGrids makes every grid keep what it works out, not only the ones
 	// of gridKeepMin items or more, so that tests of small trees cover it.

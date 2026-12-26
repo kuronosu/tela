@@ -482,8 +482,14 @@ func (t *Tree) remapKid(p, k *Box) {
 	ls := mapLayoutStyle(k, p)
 	keepGrid(&ls, &k.ls)
 	if ls != k.ls {
+		old := k.ls
 		k.ls = ls
-		t.engine.MarkDirty(k)
+		old.AspectRatio, old.NoNaturalSize = ls.AspectRatio, ls.NoNaturalSize
+		if ls.Replaced && old == ls {
+			t.engine.MarkContent(k, false) // another picture
+		} else {
+			t.engine.MarkDirty(k)
+		}
 		t.markPlace(k)
 	}
 }

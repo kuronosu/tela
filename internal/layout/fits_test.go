@@ -121,9 +121,9 @@ func TestRowWidthRead(t *testing.T) {
 			e.MarkDirty(r)
 			compute(&e, root, 300, 300)
 			for _, n := range nodes(r) {
-				if n.measure != nil && !n.style.Replaced {
+				if n.measure != nil {
 					n.measure = ahemMeasure("H")
-					e.MarkContent(n)
+					e.MarkContent(n, false)
 					compute(&e, root, 300, 300)
 					checkIncremental(t, root)
 					if t.Failed() {
@@ -150,7 +150,7 @@ func TestRowWidthThenContent(t *testing.T) {
 		checkIncremental(t, root)
 	}
 	label.measure = ahemMeasure("HHH\u200bHHH")
-	e.MarkContent(label)
+	e.MarkContent(label, false)
 	compute(&e, root, 50, 300)
 	checkIncremental(t, root)
 	if h := layoutOf(grid).Size.H; h != 20 {
@@ -245,8 +245,8 @@ func TestRowWidthRandom(t *testing.T) {
 			if all := nodes(page); rng.IntN(3) == 0 {
 				n := all[rng.IntN(len(all))]
 				if n.measure != nil {
-					n.measure = randomText(rng)
-					e.MarkContent(n)
+					n.newContent(rng)
+					e.MarkContent(n, false)
 					log = append(log, "text "+pathOf(root, n, "root"))
 				} else {
 					some(&n.style, 1)

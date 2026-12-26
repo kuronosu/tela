@@ -76,9 +76,10 @@
 // boundary. The next Compute runs the algorithms of the dirty nodes only;
 // clean subtrees are reused from their caches (a second Compute with
 // nothing dirty does no work). Engine.MarkContent(n) records that only the
-// content of leaf n changed (its text, its image): the next Compute lays n
+// content of leaf n changed (its text, its picture): the next Compute lays n
 // out again for the requests its cache holds and goes up only while the
-// results change, through ancestors cheap to check (ADR-280). A request's
+// results change, the deepest containers first and each of them once, unless
+// one has too many children to check (ADR-280). A request's
 // parent height resolves only the node's own percentage heights, so it is
 // not part of the request of a node without them: a column whose height
 // changes keeps its items' layouts. A flex row with room for its items keeps
