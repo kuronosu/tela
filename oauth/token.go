@@ -88,17 +88,19 @@ const maxResponse = 1 << 20
 // proof, and is sent once more when the server asks for another nonce in it
 // (RFC 9449 §8).
 func (s *Session) post(ctx context.Context, endpoint string, form url.Values, key *dpopKey) ([]byte, error) {
-	body, err := s.postOnce(ctx, endpoint, form, key)
+	body, nonce, err := s.postOnce(ctx, endpoint, form, key, "")
 	if oe, ok := errors.AsType[*Error](err); ok && key != nil && oe.Code == "use_dpop_nonce" {
-		body, err = s.postOnce(ctx, endpoint, form, key)
+		body, _, err = s.postOnce(ctx, endpoint, form, key, nonce)
 	}
 	return body, err
 }
 
-func (s *Session) postOnce(ctx context.Context, endpoint string, form url.Values, key *dpopKey) ([]byte, error) {
+// postOnce is one request of post, with nonce in its proof ("": the last of the
+// server). It returns also the nonce of the answer.
+func (s *Session) postOnce(ctx context.Context, endpoint string, form url.Values, key *dpopKey, nonce string) (body []byte, next string, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
-		return nil, fmt.Errorf("oauth: %w", err)
+		return nil, "", fmt.Errorf("oauth: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
@@ -107,33 +109,34 @@ func (s *Session) postOnce(ctx context.Context, endpoint string, form url.Values
 		req.SetBasicAuth(url.QueryEscape(cfg.ClientID), url.QueryEscape(cfg.ClientSecret))
 	}
 	if key != nil {
-		if _, err := s.prove(req, key, ""); err != nil {
-			return nil, err
+		if _, err := s.prove(req, key, nonce, ""); err != nil {
+			return nil, "", err
 		}
 	}
 	resp, err := cfg.client().Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("oauth: request to %s: %w", req.URL.Redacted(), unwrapURL(err))
+		return nil, "", fmt.Errorf("oauth: request to %s: %w", req.URL.Redacted(), unwrapURL(err))
 	}
 	defer resp.Body.Close()
 	s.noteNonce(req.URL, resp.Header)
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
+	next = resp.Header.Get("DPoP-Nonce")
+	body, err = io.ReadAll(io.LimitReader(resp.Body, maxResponse))
 	if err != nil {
-		return nil, fmt.Errorf("oauth: reading the answer of %s: %w", req.URL.Redacted(), err)
+		return nil, "", fmt.Errorf("oauth: reading the answer of %s: %w", req.URL.Redacted(), err)
 	}
 	var er tokenResponse
 	jsonErr := json.Unmarshal(body, &er)
 	if jsonErr == nil && er.Error != "" { // GitHub answers 200 with an error
-		return nil, &Error{Code: er.Error, Description: er.ErrorDescription, URI: er.ErrorURI, Status: resp.StatusCode}
+		return nil, next, &Error{Code: er.Error, Description: er.ErrorDescription, URI: er.ErrorURI, Status: resp.StatusCode}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		code := "server_error"
 		if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnauthorized {
 			code = "invalid_request"
 		}
-		return nil, &Error{Code: code, Description: "the answer has no error code", Status: resp.StatusCode}
+		return nil, next, &Error{Code: code, Description: "the answer has no error code", Status: resp.StatusCode}
 	}
-	return body, nil
+	return body, next, nil
 }
 
 // unwrapURL drops the *url.Error wrapper, whose message repeats the URL

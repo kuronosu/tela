@@ -3,6 +3,8 @@ package oauth
 import (
 	"encoding/base64"
 	"encoding/json"
+	"io"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -48,6 +50,59 @@ func TestDPoPTargetURI(t *testing.T) {
 		}
 		if got := targetURI(u, tt.host); got != tt.want {
 			t.Errorf("targetURI(%q, %q) = %q, want %q", tt.raw, tt.host, got, tt.want)
+		}
+	}
+}
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// closer is a body whose Close calls f.
+type closer struct {
+	io.Reader
+	f func()
+}
+
+func (c closer) Close() error { c.f(); return nil }
+
+// The second try has the nonce of the refusal, though the answer of another
+// request has brought an older one since.
+func TestDPoPNonceOfTheRefusal(t *testing.T) {
+	const endpoint = "https://login.example.com/token"
+	u, _ := url.Parse(endpoint)
+	key, err := newDPoPKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []int{http.StatusBadRequest, http.StatusUnauthorized} { // of the token endpoint, of an API
+		var s *Session
+		tries := 0
+		old := http.Header{"Dpop-Nonce": {"old"}}
+		s = New(Config{ClientID: "x", DPoP: true, HTTPClient: &http.Client{Transport: roundTripper(func(r *http.Request) (*http.Response, error) {
+			tries++
+			b, _ := base64.RawURLEncoding.DecodeString(strings.Split(r.Header.Get("DPoP"), ".")[1])
+			var c struct{ Nonce string }
+			_ = json.Unmarshal(b, &c)
+			if c.Nonce == "new" {
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("{}")), Request: r}, nil
+			}
+			return &http.Response{StatusCode: status, Request: r,
+				Header: http.Header{"Dpop-Nonce": {"new"}, "Www-Authenticate": {`DPoP error="use_dpop_nonce"`}},
+				Body:   closer{strings.NewReader(`{"error":"use_dpop_nonce"}`), func() { s.noteNonce(u, old) }}}, nil
+		})}})
+		s.noteNonce(u, old)
+		if status == http.StatusBadRequest {
+			_, err = s.post(t.Context(), endpoint, url.Values{}, key)
+		} else {
+			s.loaded, s.tok = true, &Token{AccessToken: "a", TokenType: "DPoP", key: key}
+			var resp *http.Response
+			if resp, err = s.Client(t.Context()).Get(endpoint); err == nil && resp.StatusCode != http.StatusOK {
+				t.Errorf("the API answered %d", resp.StatusCode)
+			}
+		}
+		if err != nil || tries != 2 {
+			t.Errorf("%d: %v after %d tries", status, err, tries)
 		}
 	}
 }

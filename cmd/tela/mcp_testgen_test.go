@@ -2,9 +2,14 @@ package main
 
 import (
 	"bytes"
+	"go/ast"
 	"go/format"
+	"go/importer"
 	"go/parser"
 	"go/token"
+	"go/types"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -44,6 +49,9 @@ func TestTestFileName(t *testing.T) {
 		"TestCheckoutFlow": "checkout_flow_test.go",
 		"TestLogin":        "login_test.go",
 		"TestV2Flow":       "v2_flow_test.go",
+		"TestWindows":      "windows_test.go",
+		"TestTwoWindows":   "two_windows_ui_test.go", // two_windows_test.go is for Windows only
+		"TestOpenArm64":    "open_arm64_ui_test.go",
 	} {
 		if got := testFileName(in); got != want {
 			t.Errorf("testFileName(%q) = %q, want %q", in, got, want)
@@ -367,3 +375,54 @@ func TestRecorderSegments(t *testing.T) {
 		t.Errorf("after reset: %d steps in %d segments", r.count(), len(r.segs))
 	}
 }
+
+// What the app shows ends in the test as strings and comments only: no title,
+// text or error of its can break the source or bring an import or a helper in.
+func TestGeneratedTestCompiles(t *testing.T) {
+	const evil = "a\x00b\ufeff\"`\\\n}\r*/ i18n.SetLocale(direction(\xff\u2028"
+	click := mcpStep{req: mcpReq{Op: "click", Loc: &mcpLoc{Role: "button", Name: evil}}, before: "- list", after: "- text: " + strconv.Quote(evil)}
+	failed := mcpStep{req: mcpReq{Op: "fill", Loc: &mcpLoc{Text: evil}, Text: evil}, failed: evil}
+	other := click
+	other.on, other.pre, other.post = "app.Window("+strconv.Quote(evil)+")", []string{"app.SetDarkMode(true)"}, []string{"app.ExpectNoWindow(" + strconv.Quote(evil) + ")"}
+	for name, steps := range map[string][]mcpStep{
+		"texts":              {click, failed, other},
+		"a locale alone":     {{lines: []string{`i18n.SetLocale("es")`, `t.Cleanup(func() { i18n.SetLocale("") })`}}},
+		"a fraction of a ms": {{req: mcpReq{Op: "wait", Ms: 100.0 / 3}}},
+	} {
+		src, err := generateTestSource(testgenInput{Pkg: "demo", Func: "TestX", Contract: contractPreview,
+			Segments: []*mcpSegment{{mount: mcpMount{W: 480, H: 320, Scale: 1}, steps: steps}}})
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, "x_test.go", src, parser.AllErrors)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		// The packages of Tela are empty here: only what is unused, or wrong
+		// in the file alone, counts.
+		std := importer.Default()
+		conf := types.Config{
+			Importer: importerFunc(func(path string) (*types.Package, error) {
+				if path == "time" || path == "testing" {
+					return std.Import(path)
+				}
+				p := types.NewPackage(path, filepath.Base(path))
+				p.MarkComplete()
+				return p, nil
+			}),
+			Error: func(err error) {
+				if !strings.Contains(err.Error(), "undefined: ") {
+					t.Errorf("%s: %v\n%s", name, err, src)
+				}
+			},
+		}
+		_, _ = conf.Check("demo", fset, []*ast.File{f}, nil)
+	}
+}
+
+type importerFunc func(string) (*types.Package, error)
+
+func (f importerFunc) Import(path string) (*types.Package, error) { return f(path) }

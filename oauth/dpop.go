@@ -121,10 +121,12 @@ func (s *Session) newKey(ctx context.Context) (*dpopKey, error) {
 	return newDPoPKey()
 }
 
-// prove adds to r its proof, with the nonce that the server of r gave, which
-// it returns.
-func (s *Session) prove(r *http.Request, k *dpopKey, accessToken string) (nonce string, err error) {
-	nonce = s.nonce(r.URL)
+// prove adds to r its proof, with the nonce of an answer that asked for one, or
+// "" for the last that the server of r gave. It returns the one it used.
+func (s *Session) prove(r *http.Request, k *dpopKey, nonce, accessToken string) (used string, err error) {
+	if nonce == "" {
+		nonce = s.nonce(r.URL)
+	}
 	p, err := k.proof(r.Method, targetURI(r.URL, r.Host), nonce, accessToken)
 	if err != nil {
 		return "", err
