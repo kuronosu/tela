@@ -77,31 +77,33 @@ func elemTransform(e *element, vp viewport, f fonts, box func() (gfx.Rect, bool)
 	return m, m != gfx.Identity
 }
 
-// paintTransform returns the gradientTransform or patternTransform (name)
-// of a paint server's href chain: the first valid one, about the origin
-// of the element that declares it. ok is false when there is none.
-func (c *conv) paintTransform(chain []*element, name string, vp viewport) (gfx.Affine, bool) {
+// paintTransform returns the transform of a paint server's href chain: the
+// first valid one, about the origin of the element that declares it. ok is
+// false when there is none.
+func (c *conv) paintTransform(chain []*element, vp viewport) (gfx.Affine, bool) {
 	for _, e := range chain {
-		v, ok := e.attr(name)
-		if !ok {
-			continue
+		if t, ok := ownTransform(e, declsOf(e)); ok {
+			return aboutOrigin(e, t, vp, c.styleOf(e).fonts(), gfx.Point{}), true
 		}
-		t, ok := parseTransform(v)
-		if !ok {
-			continue
-		}
-		return aboutOrigin(e, cssTransform{t: t}, vp, c.styleOf(e).fonts(), gfx.Point{}), true
 	}
 	return gfx.Identity, false
 }
 
 // ownTransform returns the transform declared for e: in CSS, else in its
-// transform attribute. An invalid value counts as none.
+// transform attribute, which gradients and patterns name otherwise. An invalid
+// value counts as none.
 func ownTransform(e *element, d *decls) (cssTransform, bool) {
 	if d.hasCSSTransform {
 		return d.cssTransform, true
 	}
-	if v, ok := e.attr("transform"); ok {
+	name := "transform"
+	switch e.tag {
+	case "linearGradient", "radialGradient":
+		name = "gradientTransform"
+	case "pattern":
+		name = "patternTransform"
+	}
+	if v, ok := e.attr(name); ok {
 		if t, ok := parseTransform(v); ok {
 			return cssTransform{t: t}, true
 		}
@@ -252,8 +254,7 @@ func transformFns(fns []cssFn) (m cssTransform, ok bool) {
 
 // The properties translate, rotate and scale (CSS Transforms 2, section 5),
 // which apply in this order before transform, about the same origin. As in
-// Chromium they apply also before the transform attribute, but not to a
-// gradientTransform nor a patternTransform.
+// Chromium they apply also before the transform attribute.
 const (
 	moveTranslate = iota
 	moveRotate

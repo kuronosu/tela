@@ -124,7 +124,7 @@ func (c *conv) gradient(g *element, bbox gfx.Rect, path *gfx.Path, alpha float32
 		}
 		G = gfx.Affine{b.Width(), 0, 0, b.Height(), b.X0, b.Y0}
 	}
-	if t, ok := c.paintTransform(chain, "gradientTransform", vp); ok {
+	if t, ok := c.paintTransform(chain, vp); ok {
 		G = G.Mul(t)
 	}
 	if !G.IsFinite() || G.Det() == 0 {

@@ -270,6 +270,23 @@ func TestMaskModeAndBackground(t *testing.T) {
 	}
 }
 
+// TestPaintTransformCSS: CSS transforms a gradient or a pattern, and beats its
+// attribute (Chromium 159).
+func TestPaintTransformCSS(t *testing.T) {
+	for style, want := range map[string]string{
+		"": "(10,0)->(110,0)", "transform:scale(.5)": "(0,0)->(50,0)", "translate:20px": "(30,0)->(130,0)", "transform:bogus": "(10,0)->(110,0)",
+	} {
+		got := dump(t, svgDoc(`<linearGradient id="g" gradientTransform="translate(10)" gradientUnits="userSpaceOnUse" style="`+style+`"><stop/><stop offset="1" stop-color="red"/></linearGradient><rect width="9" height="9" fill="url(#g)"/>`), Options{})
+		if !strings.Contains(got, want) {
+			t.Errorf("%q: want %s in\n%s", style, want, got)
+		}
+	}
+	got := dump(t, svgDoc(`<pattern id="p" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="scale(3)" style="scale:2"><path d="M0 0H5V5"/></pattern><rect width="9" height="9" fill="url(#p)"/>`), Options{})
+	if !strings.Contains(got, "[6,0,0,6,0,0]") {
+		t.Errorf("pattern:\n%s", got)
+	}
+}
+
 func TestLinearRGBStops(t *testing.T) {
 	stops := linearRGBStops([]gfx.GradientStop{{Offset: 0, Color: gfx.Color{R: 1, A: 1}}, {Offset: 1, Color: gfx.Color{G: 1, A: 1}}})
 	if len(stops) < 10 {
