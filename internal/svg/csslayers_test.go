@@ -275,6 +275,14 @@ func TestLayerBudget(t *testing.T) {
 	if _, err := Parse([]byte(svgDoc(body))); err != ErrTooComplex {
 		t.Errorf("%d masks: %v", 20*maxCSSLayers, err)
 	}
+	many := `<style>rect{mask:` + big + `}</style>` + strings.Repeat(`<rect width="1" height="1"/>`, 2000)
+	if _, err := Parse([]byte(svgDoc(many))); err != ErrTooComplex {
+		t.Errorf("%d masks of a unit: %v", 2000*maxCSSLayers, err)
+	}
+	stops := `<style>rect{mask:repeating-conic-gradient(red, blue 1e-3deg)}</style>` + strings.Repeat(`<rect width="1" height="1"/>`, 2000)
+	if _, err := Parse([]byte(svgDoc(stops))); err != ErrTooComplex {
+		t.Errorf("2000 masks with thousands of stops: %v", err)
+	}
 	// Tiny tiles and huge numbers are drawn at once.
 	for _, l := range []string{
 		"linear-gradient(red, blue) 0 0/1e-6px 1e-6px", "linear-gradient(red, blue) 0 0/1e9px 1e-9px space",
