@@ -952,9 +952,10 @@ func (r CalendarResult) CellProps(i int, d Date) tela.Prop {
 				c.invalidate()
 			}
 		}),
-		h.OnPointerEnter(func() {
+		h.OnPointerMove(func() {
 			// Previewing a range: the pointer over a date of the month
-			// moves the end (the month on display does not change).
+			// moves the end (the month on display does not change). Not on
+			// enter: a date that the keys bring under a resting mouse does not.
 			if c.hasAnchor && !outside && !c.isDisabled(d) && c.focused() != d {
 				c.foc.request(d)
 			}

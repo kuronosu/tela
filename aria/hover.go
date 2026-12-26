@@ -18,6 +18,8 @@ type HoverEvent struct {
 	// Modifier keys held during the event; Meta is the Windows, Command or
 	// Super key.
 	Shift, Ctrl, Alt, Meta bool
+
+	rehovered bool // core.Rehovered
 }
 
 // HoverOptions configures [UseHover].
@@ -102,5 +104,5 @@ func UseHover(o HoverOptions) HoverResult {
 }
 
 func hoverEvent(e tela.PointerEvent) HoverEvent {
-	return HoverEvent{PointerType: pointerTypeOf(e.Kind), Shift: e.Shift, Ctrl: e.Ctrl, Alt: e.Alt, Meta: e.Meta}
+	return HoverEvent{PointerType: pointerTypeOf(e.Kind), Shift: e.Shift, Ctrl: e.Ctrl, Alt: e.Alt, Meta: e.Meta, rehovered: core.Rehovered(e)}
 }

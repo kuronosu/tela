@@ -106,9 +106,9 @@ import (
 //
 // An element is hovered while a mouse or pen pointer is over it or a
 // descendant (touch does not hover, and ends the hover of a mouse that rests:
-// unhover), active while the primary button
-// pressed on it or a descendant is held (a touch until a scroll takes it
-// over), and disabled with Disabled(true).
+// unhover; it follows a scroll or a layout under one that rests: rehover),
+// active while the primary button pressed on it or a descendant is held (a
+// touch until a scroll takes it over), and disabled with Disabled(true).
 // A change restyles only the elements whose classes test it: the element
 // for hover:, active:, disabled: and enabled:, the descendants of a group
 // element (class group) for group-*, the following siblings of a peer
@@ -212,6 +212,12 @@ type pointerState struct {
 	pasteIn *field
 	// hit is what the last hit test at the pointer found (hitPointer).
 	hit pointerHit
+	// owed: a rehover was left for the release of the press.
+	owed bool
+	// fled is what the pointer was over before the last rehover, when that
+	// asked for frame fledAt (Stats.Frames).
+	fled   *Element
+	fledAt int
 }
 
 // pointerHit is what a hit test at a pointer's position found, kept for
@@ -706,19 +712,21 @@ func (t *Tree) endPress(ps *pointerState) {
 		t.requestRepaint() // the handles come back
 	}
 	ps.noMouse, ps.panned, ps.tap = false, false, nil
-	captured := ps.capture != nil
-	ps.capture = nil
+	captured, owed := ps.capture != nil, ps.owed
+	ps.capture, ps.owed = nil, false
 	switch {
 	case ps.key.kind == platform.PointerTouch:
 		t.updateOver(ps, nil)
 		t.fireBoundary(ps)
 		ps.target = nil
 		delete(t.in.ptrs, ps.key)
-	case captured && ps.inside:
+	case (captured || owed) && ps.inside:
 		target, _ := t.hitPointer(ps)
 		ps.target = target
 		t.updateOver(ps, target)
+		t.in.rehover = !captured
 		t.fireBoundary(ps)
+		t.in.rehover = false
 	}
 }
 

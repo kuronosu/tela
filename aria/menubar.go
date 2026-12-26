@@ -498,8 +498,9 @@ func (r MenuBarResult[K]) TriggerProps(k K) tela.Prop {
 		h.OnFocus(func() { b.r.onFocus(k) }),
 		h.OnPointerEnter(func(e tela.PointerEvent) {
 			// Hovering the trigger of another menu while one is open opens
-			// that one. A touch does not hover.
-			if e.Kind == tela.PointerTouch || !b.has || b.cur == k {
+			// that one. A touch does not hover, nor does a trigger that comes
+			// under a resting mouse.
+			if e.Kind == tela.PointerTouch || core.Rehovered(e) || !b.has || b.cur == k {
 				return
 			}
 			b.switchTo(k, "")

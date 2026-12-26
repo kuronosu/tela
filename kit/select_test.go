@@ -237,6 +237,23 @@ func TestSelectKeyboardAndPointer(t *testing.T) {
 	}
 }
 
+// A list that the keys open under a resting mouse keeps their option.
+func TestSelectOpensUnderARestingMouse(t *testing.T) {
+	t.Parallel()
+	app := telatest.Mount(t, kit.Select[string]{Items: fruitItems, AriaLabel: "Fruit", DefaultValue: new("apple")})
+	option := func(name string) telatest.Locator { return telatest.ByRole("option", name) }
+	app.Focus(telatest.ByRole("button", "Apple Fruit"))
+	app.Press("ArrowDown")
+	b := app.Bounds(option("Pineapple"))
+	app.Press("Escape")
+	app.MouseMove(b.X+b.Width/2, b.Y+b.Height/2)
+	app.Press("ArrowDown")
+	app.Expect(option("Apple"), telatest.Focused(true))
+	app.ExpectIdle()
+	app.MouseMove(b.X+b.Width/2+1, b.Y+b.Height/2)
+	app.Expect(option("Pineapple"), telatest.Focused(true))
+}
+
 func TestSelectDisabledItemsAreNotChosen(t *testing.T) {
 	t.Parallel()
 	app := telatest.Mount(t, kit.Select[string]{Items: fruitItems, Placeholder: "Pick", DefaultOpen: true})
