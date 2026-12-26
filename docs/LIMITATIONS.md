@@ -79,6 +79,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Web
 
 - The first frame of 300 rows takes 0.15 s before it is drawn: half is shaping their text and a third layout. `h.VirtualList` builds only those in view.
+- A press that is held while the program draws its first frame is lost.
 - Of two tabs that rewrite one big file, one closed moments after its change may lose it to the other.
 - A drag takes out of the page only what is text, and one file of up to 32 MB in the browsers that take it (`DownloadURL`: Chromium's); another tab of the app gets no files or images. One of a finger or a pen stays in the page.
 - Outputs: Chromium's browsers only, after allowing a microphone. 1080p video needs WebGPU and https.

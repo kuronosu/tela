@@ -349,12 +349,11 @@ func TestDevEndToEnd(t *testing.T) {
 	e.expect(mark, "devapp: focus", "devapp: focus") // the window gained the focus the field kept
 	e.typeText("!")                                  // the focus is kept, so the key goes to the field, whose text is kept
 	e.expect(mark, "devapp: input", `devapp: input "hi!"`)
-	e.until("the state report line", func() bool {
-		return strings.Contains(e.out.String()[mark:], "(state: ") && strings.Contains(e.out.String()[mark:], " kept, 0 reset)")
+	// The details follow the line with the counts, each in a write of its own.
+	e.until("the state report, with the warning that Mixed's func slot resets", func() bool {
+		out := e.out.String()[mark:]
+		return strings.Contains(out, "(state: ") && strings.Contains(out, " kept, 0 reset)") && strings.Contains(out, "holds a func")
 	})
-	if out := e.out.String()[mark:]; !strings.Contains(out, "holds a func") {
-		t.Errorf("no warning that Mixed's func slot resets:\n%s", out)
-	}
 
 	// 2. Add a hook to Sidebar: it resets, the other components keep state.
 	took, mark = e.edit(func(s string) string {
@@ -364,10 +363,10 @@ func TestDevEndToEnd(t *testing.T) {
 	e.expect(mark, "devapp: sidebar", "devapp: sidebar n=0")
 	e.expect(mark, "devapp: counter", "devapp: counter n=2 pkg=2")
 	e.expect(mark, "devapp: mixed", "devapp: mixed n=1 f=7")
-	e.until("the report of the reset", func() bool { return strings.Contains(e.out.String()[mark:], " kept, 1 reset)") })
-	if out := e.out.String()[mark:]; !strings.Contains(out, "state reset:") || !strings.Contains(out, "Sidebar") {
-		t.Errorf("the child did not say which component reset:\n%s", out)
-	}
+	e.until("the report of the reset, and which component it was", func() bool {
+		out := e.out.String()[mark:]
+		return strings.Contains(out, " kept, 1 reset)") && strings.Contains(out, "state reset: Sidebar")
+	})
 
 	// 3. A compile error: the old build stays, the problem is reported.
 	broken := func(s string) string { return s + "\nfunc broken( {\n" }

@@ -16,11 +16,20 @@
 	// element is known by its place among those of its kind, and by its words, or
 	// its name when it is checked or chosen.
 	const typed = new Set();
-	let pressed;
+	let pressed, held;
 	const screen = () => d.getElementById('tela-ahead');
 	const on = (type, f) => d.addEventListener(type, (e) => screen()?.contains(e.target) && f(e), true);
 	on('input', (e) => typed.add(e.target));
 	on('click', (e) => { pressed = e.target.closest('button') || pressed; });
+	// Once the program starts the app lies over the screen, and a press that began
+	// before ends on it, without a click.
+	on('pointerdown', (e) => { held = e.button ? null : e.target.closest('button'); });
+	addEventListener('pointercancel', () => { held = null; }, true);
+	addEventListener('pointerup', (e) => {
+		const r = held?.getBoundingClientRect();
+		if (r && e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom) pressed = held;
+		held = null;
+	}, true);
 	on('submit', (e) => {
 		// It is for the program's OnSubmit.
 		e.preventDefault();

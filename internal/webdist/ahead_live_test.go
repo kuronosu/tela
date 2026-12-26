@@ -61,6 +61,54 @@ func TestLiveAhead(t *testing.T) {
 	}
 }
 
+// TestLiveAheadHeld presses the button of a page before its program starts, and
+// lets go of it after, over the app: on the button it counts, once, and outside
+// it does not.
+func TestLiveAheadHeld(t *testing.T) {
+	fonts := Fonts()
+	files := Files(liveSite(t, "ahead", Site{Title: "Ahead", NoFiles: true, FirstFont: fonts[0].First(), Fonts: fonts, Screens: []Screen{{Path: "/", Title: "Ahead",
+		Head: `<style id="tela-css">h1,input,button{display:block;box-sizing:border-box;width:320px;height:40px;margin:0}</style>`,
+		Body: `<h1>Write 🎈</h1><form method="post" novalidate><input type="hidden" name="_tela" value="add:0:0"><input aria-label="Message" name="text"><button type="submit">Add</button></form>`}}}))
+	for name, to := range map[string]struct {
+		y    float64
+		sent string
+	}{"on the button": {105, "1"}, "outside": {300, "0"}} {
+		t.Run(name, func(t *testing.T) {
+			program, font := make(chan struct{}), make(chan struct{})
+			run, draw := sync.OnceFunc(func() { close(program) }), sync.OnceFunc(func() { close(font) })
+			url := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch f := path.Base(r.URL.Path); {
+				case strings.Contains(f, ".wasm"):
+					<-program
+				case f == fonts[5].Name:
+					<-font
+				}
+				files.ServeHTTP(w, r)
+			}))
+			defer run()
+			defer draw()
+			p := filesPage{chromium.Launch(t, chromium.Options{}), t}
+			p.Call("Page.navigate", map[string]any{"url": url}, nil)
+			p.Wait(`document.querySelector("#tela-ahead button")`, 5*time.Second)
+			p.Move(100, 100)
+			p.Down(100, 100, "left")
+			run()
+			p.Wait(`document.getElementById("tela-ahead").parentNode.id != "tela"`, 20*time.Second)
+			p.Move(100, to.y)
+			p.Up(100, to.y, "left")
+			draw()
+			p.Wait(`!document.getElementById("tela-ahead")`, 5*time.Second)
+			p.row(1)
+			p.Type("a") // after the press
+			p.expect("state.text", "a")
+			p.expect("state.sent", to.sent)
+			if es := p.Errors(); len(es) > 0 {
+				t.Errorf("errors %q", es)
+			}
+		})
+	}
+}
+
 // TestLiveAheadChoices checks and chooses in a page before its program comes, in
 // the fields that internal/webhtml writes: the app has all of it, and sends it.
 func TestLiveAheadChoices(t *testing.T) {
