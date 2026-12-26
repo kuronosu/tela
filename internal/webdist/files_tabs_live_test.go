@@ -85,16 +85,16 @@ func TestLiveFilesKilled(t *testing.T) {
 
 // TestLiveFilesHidden writes in a page that nobody sees. A large file that comes
 // in pieces, as a download does, is not sent whole at each, which kept the
-// database from the app's other tabs; and a page killed there without a word
-// loses nothing of the files that are not large, nor what the program writes as
-// the page goes.
+// database from the app's other tabs; and what the program writes as the page
+// goes, large or not, and a new name are on their way at once: a page killed
+// without a word loses none of it that the browser had time to write.
 func TestLiveFilesHidden(t *testing.T) {
 	url := tabsSite(t)
 	p := chromium.Launch(t, chromium.Options{})
 	const hide = `Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); dispatchEvent(new Event("visibilitychange")); 0`
 	tab := filesPage{p.NewTab(), t}
-	tab.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.sent = 0; const put_ = IDBObjectStore.prototype.put
-		IDBObjectStore.prototype.put = function (...a) { sent += a[0].length || 0; return put_.apply(this, a) }`}, nil)
+	tab.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.sent = 0; window.sizes = {}; const put_ = IDBObjectStore.prototype.put
+		IDBObjectStore.prototype.put = function (...a) { sent += a[0].length || 0; if (a[0].n) sizes[a[1]] = a[0].n; return put_.apply(this, a) }`}, nil)
 	tab = openTab(t, tab.Page, url)
 	tab.Eval(`write("/home/web/settings", "mine"); 0`, nil)
 	tab.saved()
@@ -116,13 +116,20 @@ func TestLiveFilesHidden(t *testing.T) {
 		t.Errorf("10 MB in pieces took %.0f MB", sent/1e6)
 	}
 
-	// Each line is a turn of the page's, and the last is followed by its end.
+	// Each line is a turn of the page's.
 	kill := tab.Killer()
 	tab.Eval(`Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); dispatchEvent(new Event("visibilitychange")); 0`, nil)
 	tab.Eval(`write("/home/web/doc", new Uint8Array(3e6)); 0`, nil)
 	tab.Eval(`addEventListener("visibilitychange", () => write("/home/web/doc", new Uint8Array(3000001)), { once: true }); `+hide, nil)
 	tab.Eval(`(async () => { for (let i = 0; i <= 300; i++) { write("/home/web/small", "x".repeat(90000) + i); await 0 } })()`, nil)
-	tab.Eval(`call("rename", "/home/web/large", "/home/web/moved"); 0`, nil)
+	var got string
+	tab.Eval(`(async () => { call("rename", "/home/web/large", "/home/web/moved"); await 0; return ["doc", "moved"].map(s => sizes["/home/web/" + s]).join() })()`, &got)
+	if want := "3000001,10485760"; got != want {
+		t.Errorf("the page sent %s by the end of its turn, want %s", got, want)
+	}
+	tab.Wait(`sizes["/home/web/small"] == 90003`, 5*time.Second)
+	// The browser drops what it has not written yet of a page that is gone.
+	tab.saved()
 	kill()
 	next := openTab(t, p.NewTab(), url)
 	next.expect(`["doc", "small", "moved", "large"].map(s => size("/home/web/" + s)).join()`, "3000001,90003,10485760,ENOENT")

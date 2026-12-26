@@ -105,9 +105,9 @@ window.telaFiles = (() => {
 	// changes all the time waits for its turn (10 MB a second), and all of
 	// them for a slow database; not when the page may be ending or the program
 	// asked for the disk (strict). A page that nobody sees may end without a
-	// word: what is not large, up to 100 KB, never waits there, and what is
-	// waits only while the file is on its way. A file with a new name goes with
-	// the change that takes out the old one.
+	// word: a file waits there only while a former write of it is on its way, a
+	// small one a tenth of a second at most. A file with a new name goes with the
+	// change that takes out the old one.
 	const flush = () => {
 		const at = Date.now(), hidden = document.hidden;
 		const paths = new Map([...dirty].filter(([p]) => strict || !(peek(p)?.next > at + (hidden && 10) && (!hidden || sending.has(p)))));
