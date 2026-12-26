@@ -163,6 +163,9 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 	grow()
 	content := size{fmax(0, borderBox.w-cbi.hsum()), fmax(0, borderBox.h-cbi.vsum())}
 
+	// The content box, within the limits, is the basis of what follows.
+	inner = content.opts()
+
 	// 7. Percentage tracks of a container sized by its content resolve
 	// against the content box now.
 	if !availGrid.w.isDefinite() {

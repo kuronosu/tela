@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Rows in percent of a grid whose min or max height sets its height</title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 400px;">
+  <div style="display: block;"><div style="display: grid; grid-template-rows: 50%; min-height: 100px;"><canvas width="30" height="20" style="height: 50%;"></canvas></div></div>
+  <div style="display: block;"><div style="display: grid; grid-template-rows: 25% 25%; min-height: 100px;grid-template-columns: auto 1fr;"><canvas width="30" height="20" style="height: 50%;"></canvas></div></div>
+  <div style="display: block;"><div style="display: grid; grid-template-rows: 25% 25%; min-height: 100px;"><canvas width="30" height="20" style="height: 50%;"></canvas></div></div>
+  <div style="display: block;"><div style="display: grid; grid-template-rows: minmax(0, 50%); min-height: 100px; row-gap: 10px;"><canvas width="30" height="20" style="height: 50%;"></canvas></div></div>
+  <div style="display: block;"><div style="display: grid; grid-template-rows: 50%; max-height: 30px;"><div style="display: block; height: 50%; aspect-ratio: 1;"></div><div style="display: block; width: min-content;">HHH&#8203;HH</div></div></div>
+  <div style="display: block;"><div style="display: grid; grid-template-rows: 50%; max-height: 30px;"><canvas width="30" height="20" style="height: 50%;"></canvas><div style="display: block; height: 50%; aspect-ratio: 1;"></div></div></div>
+  <div style="display: block;"><div style="display: grid; grid-template-rows: 50% auto; max-height: 30px;"><div style="display: block; height: 50%; aspect-ratio: 1;"></div><div style="display: block; width: min-content;">HHH&#8203;HH</div></div></div>
+  <div style="display: block;"><div style="display: grid; grid-template-rows: 50% auto; max-height: 30px;grid-template-columns: auto 1fr;"><div style="display: block; width: min-content;">HHH&#8203;HH</div><canvas width="30" height="20" style="height: 50%;"></canvas><canvas width="30" height="20" style="height: 50%;"></canvas></div></div>
+  <div style="display: block;"><div style="display: grid; grid-template-rows: 25% 25%; max-height: 30px;"><canvas width="30" height="20" style="height: 50%;"></canvas><div style="display: block; height: 50%; aspect-ratio: 1;"></div></div></div>
+  <div style="display: block;"><div style="display: grid; grid-template-rows: 25% 25%; min-height: 100px; padding: 10px;"><canvas width="30" height="20" style="height: 50%;"></canvas></div></div>
+</div>
+
+</body>
+</html>
