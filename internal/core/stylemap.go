@@ -23,7 +23,10 @@ const structuralStates = style.StateFirst | style.StateLast | style.StateOnly | 
 // (ARCHITECTURE section 10: no cascade, only inheritance).
 func (t *Tree) stylePhase() {
 	t.inStyle = true
-	defer func() { t.inStyle = false }()
+	defer func() {
+		t.inStyle = false
+		clear(t.styles) // the next phase may have another viewport or scheme
+	}()
 	if t.autoStale {
 		t.checkAutoDirs()
 	}
@@ -76,7 +79,7 @@ func (t *Tree) restyle(el *Element) {
 		Classes: bx.classes, Props: el.node.d.props, Scheme: styleScheme(el.node.d.scheme),
 		Dir: t.styleDir(el), Lang: styleLang(el),
 	}
-	cs := style.Compute(&t.cx, in)
+	cs := t.computeStyle(el, in)
 	if el == t.root {
 		// The root is the viewport (scroll.go).
 		cs.OverflowX, cs.OverflowY = viewportOverflow(cs.OverflowX), viewportOverflow(cs.OverflowY)
@@ -139,6 +142,40 @@ func (t *Tree) restyle(el *Element) {
 	if old.Display == style.DisplayNone && t.rendered(el) {
 		t.showInside(el)
 	}
+}
+
+// styleKey is all that style.Compute reads of an element whose style may be
+// shared (computeStyle).
+type styleKey struct {
+	parent             *style.ComputedStyle
+	classes            [4]*style.Classes
+	state, group, peer style.StateFlags
+	lang               string
+	kind               style.Kind
+	scheme             style.Scheme
+	dir                style.Dir
+	link               bool
+}
+
+// computeStyle returns the style of el for in. The elements of a style phase
+// with equal inputs share one, as the rows of a list and then the children of
+// those: nothing changes a style after its restyle, and those that restyle
+// itself changes are not shared.
+func (t *Tree) computeStyle(el *Element, in style.Input) *style.ComputedStyle {
+	k := styleKey{parent: in.Parent, state: in.State, group: in.Group, peer: in.Peer, lang: in.Lang,
+		kind: in.Kind, scheme: in.Scheme, dir: in.Dir, link: in.Link}
+	if d := el.node.d; el == t.root || el.box.portal || d.chrome || d.snap != nil || len(in.Props) > 0 || copy(k.classes[:], in.Classes) < len(in.Classes) {
+		return style.Compute(&t.cx, in)
+	}
+	cs := t.styles[k]
+	if cs == nil {
+		cs = style.Compute(&t.cx, in)
+		if t.styles == nil {
+			t.styles = map[styleKey]*style.ComputedStyle{}
+		}
+		t.styles[k] = cs
+	}
+	return cs
 }
 
 // animBefore returns the style the animations of box bx start from

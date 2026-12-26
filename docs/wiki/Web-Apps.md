@@ -762,6 +762,10 @@ web.SetServer(server.URL, web.HTTPClient(&http.Client{Jar: jar}))
   your own (`web.Handle`).
 - The color scheme of a page is the app's. With `dark:` classes a page follows
   the visitor's.
+- A browser runs the program several times slower than a desktop, on one
+  processor. Show a list of hundreds of rows with `h.VirtualList`, which builds
+  those in view: the first frame of 300 rows of three texts takes about 0.05 s
+  instead of 0.22.
 - The server builds components one at a time, about 0.4 ms for a page of text and
   27 ms for a full dashboard, so a `Build` must not wait for anything: that is
   what a query is for. Give what is the same for everyone a `MaxAge`.
