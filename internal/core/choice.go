@@ -195,7 +195,14 @@ func (c *Choice) markup(el *Element) (*MarkupChoice, style.StateFlags) {
 		}
 	}
 	if c.Kind == ChoiceSelect {
-		if _, ok := c.chosen(); !ok {
+		own := *c
+		// Their texts are a function of the app's, in the page's language as what is
+		// built (PageLocale).
+		var all []ChoiceOption
+		el.tree.withBuildLock(func() { all = c.Options() })
+		own.Options = func() []ChoiceOption { return all }
+		m.Choice = &own
+		if _, ok := own.chosen(); !ok {
 			return m, style.StatePlaceholderShown
 		}
 	}

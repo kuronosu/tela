@@ -117,6 +117,14 @@ func refuse(w http.ResponseWriter, e *Error) {
 	http.Error(w, e.Error(), e.Code.status())
 }
 
+// maxFields is how many fields a form has at most, as in package multipart: each
+// takes many times the memory of its bytes.
+const maxFields = 1000
+
+func tooMany() *Error {
+	return Errorf(TooLarge, "The form has more than %d fields.", maxFields)
+}
+
 // readForm reads a form and finds the mutation that it is for, nil without one.
 // The error is for the page when there is one, else for refuse.
 func (h *handler) readForm(w *clientWriter, r *http.Request) (d *decl, sent *sentForm, _ *Error) {
@@ -156,9 +164,13 @@ func (h *handler) readForm(w *clientWriter, r *http.Request) (d *decl, sent *sen
 		if err != nil || err2 != nil {
 			return nil, nil, Errorf(Invalid, "The form cannot be read.")
 		}
-		if name != "" {
-			sent.add(name, value)
+		if name == "" {
+			continue
 		}
+		if len(sent.Fields) == maxFields {
+			return d, sent, tooMany()
+		}
+		sent.add(name, value)
 	}
 	return d, sent, nil
 }

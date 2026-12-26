@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -145,6 +146,8 @@ func TestFormFiles(t *testing.T) {
 		{"an error", []part{{"photo", "1", big}, {"icon", "", "square"}}, 400, fmt.Sprintf("|1(01234 %d <nil>)|%s|square", len(big), none), `<option value="square" selected>`},
 		{"too large", []part{{"photo", "1", big}, {"log", "2", big}, {"what", "", "typed"}}, 413, "nothing", `value="typed"`},
 		{"one too large", []part{{"what", "", "typed"}, {"photo", "1", big + big}, {"log", "2", "1"}}, 413, "nothing", `value="typed"`},
+		{"a long name", []part{{"what", "", "typed"}, {"x" + big + big, "", ""}}, 413, "nothing", `value="typed"`},
+		{"a long name of a file", []part{{"what", "", "typed"}, {"x", big + big, ""}}, 413, "nothing", `value="typed"`},
 		{"a text for a file", []part{{"photo", "", "x"}}, 400, "nothing", "photo is not a file"},
 		{"a file for a text", []part{{"what", "x", "x"}}, 400, "nothing", "what takes no file"},
 	} {
@@ -156,6 +159,19 @@ func TestFormFiles(t *testing.T) {
 			t.Fatalf("%s: left %v", c.what, left)
 		}
 	}
+
+	// Many fields take much more memory than their bytes.
+	for many, status := range map[int]int{1000: 303, 1001: 413} {
+		parts := slices.Repeat([]part{{"x", "", ""}}, many)
+		parts[0] = part{"what", "", "typed"}
+		if w := sendFiles(h, key, parts...); w.Code != status {
+			t.Errorf("%d parts: %d, want %d", many, w.Code, status)
+		}
+		if w := sendForm(h, "/", key+"&what=typed"+strings.Repeat("&x", many-1)); w.Code != status {
+			t.Errorf("%d fields: %d, want %d", many, w.Code, status)
+		}
+	}
+	gotReport()
 
 	// Without the token nothing is kept and the function is not called.
 	name, _, _ := strings.Cut(strings.ReplaceAll(strings.TrimPrefix(key, "_tela="), "%3A", ":"), ":0:")

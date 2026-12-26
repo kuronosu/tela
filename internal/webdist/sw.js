@@ -104,8 +104,10 @@
 
 	// see keeps a page of the app's server for when there is no network, the last
 	// 50. A server says "public" only of a page that did not read who asks: one of
-	// a visitor's own would be there for the next who uses the browser.
+	// a visitor's own would be there for the next who uses the browser. An error of
+	// the server's says nothing of the page, and leaves the one there is.
 	const see = async (url, r) => {
+		if (r.status >= 500) return;
 		const cache = await caches.open(seen);
 		const text = r.ok && !r.redirected && isPage(r) && /\bpublic\b/.test(r.headers.get('cache-control')) && await r.clone().text();
 		if (!text || text.includes('.wasm') && !text.includes(cfg.wasm)) return cache.delete(url, { ignoreVary: true });

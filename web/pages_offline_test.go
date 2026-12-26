@@ -3,8 +3,10 @@
 package web_test
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,7 +22,15 @@ func TestSeenPagesInChromium(t *testing.T) {
 		t.Skip("set TELA_CHROMIUM=1 to run it in Chromium")
 	}
 	site := writtenSite(t, webdist.Site{Title: "Tea", Served: true, Offline: true, NoFiles: true, WasmExec: []byte("globalThis.Go = class {};\n")})
-	s := httptest.NewServer(web.Handler(web.Site(site), web.Pages(blog())))
+	h := web.Handler(web.Site(site), web.Pages(blog()))
+	var fails atomic.Bool
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if fails.Load() {
+			http.Error(w, "for a moment", http.StatusServiceUnavailable)
+			return
+		}
+		h.ServeHTTP(w, r)
+	}))
 	defer s.Close()
 	p := chromium.Launch(t, chromium.Options{})
 	p.Open(s.URL + "/")
@@ -47,6 +57,11 @@ func TestSeenPagesInChromium(t *testing.T) {
 	}
 	p.Wait(text, 5*time.Second)
 	time.Sleep(200 * time.Millisecond) // what comes after the answer
+	kept("/")
+	fails.Store(true)
+	p.Call("Page.reload", nil, nil) // to open it shows the stale page of the browser's cache
+	p.Wait(`document.body.innerText.includes("for a moment")`, 5*time.Second)
+	time.Sleep(200 * time.Millisecond)
 	kept("/")
 	s.CloseClientConnections()
 	s.Close()
