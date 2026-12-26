@@ -83,8 +83,8 @@ type HostOptions struct {
 	// creation, a shared buffer that could not be mapped.
 	OnError func(err error)
 	// OnWindows is called when the real windows changed: one opened or
-	// closed, what one shows (a promotion, a title, a show or hide) or its
-	// focus; not when one is resized.
+	// closed, what one shows (a promotion, a title, a show or hide), its
+	// focus, or its size or scale.
 	// It runs on the UI thread, where WindowInfos tells the windows as
 	// they are now; it may be called when nothing a WindowInfo holds
 	// changed. tela dev's tools socket tells its clients (ADR-299).
@@ -601,6 +601,7 @@ func (h *Host) windowEvent(rw *realWin, e platform.Event) {
 	switch ev := e.(type) {
 	case platform.ConfigureEvent:
 		h.syncToken(rw)
+		changed := rw.metrics != ev.Metrics
 		rw.metrics = ev.Metrics
 		rw.full = true
 		for _, cw := range rw.attached() {
@@ -608,6 +609,9 @@ func (h *Host) windowEvent(rw *realWin, e platform.Event) {
 			h.syncState(rw, cw) // what it could not be told before its first ConfigureEvent
 		}
 		h.syncAlpha(rw) // reload.go: DWM's composition may have changed
+		if changed {
+			h.windowsChanged()
+		}
 	case platform.WindowStateEvent:
 		// State, like metrics, goes to every child mapped onto the window
 		// (pending ones too), and is kept for the children that map onto
