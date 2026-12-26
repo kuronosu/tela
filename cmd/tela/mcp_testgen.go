@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/build"
 	"go/format"
+	"io"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -83,14 +86,26 @@ func testFileName(fn string) string {
 		}
 		b.WriteRune(unicode.ToLower(r))
 	}
-	return b.String() + "_test.go"
+	name := b.String() + "_test.go"
+	if !nameMatches(build.Context{}, name) { // "two_windows_test.go" is for Windows alone
+		name = b.String() + "_ui_test.go"
+	}
+	return name
+}
+
+// nameMatches reports whether the Go file name is built in ctx, by the system
+// and the architecture that it may end in.
+func nameMatches(ctx build.Context, name string) bool {
+	ctx.OpenFile = func(string) (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("package p")), nil }
+	ok, err := ctx.MatchFile("", name)
+	return ok || err != nil
 }
 
 // generateTestSource writes the test for the segments in.
 func generateTestSource(in testgenInput) ([]byte, error) {
 	var body []string
 	checks, steps := 0, 0
-	usesTime, usesTela := false, false
+	usesTime, usesTela, usesDir := false, false, false
 	first := true
 	for _, seg := range in.Segments {
 		if len(seg.steps) == 0 {
@@ -101,6 +116,9 @@ func generateTestSource(in testgenInput) ([]byte, error) {
 			return nil, err
 		}
 		usesTela = usesTela || tela
+		// The direction the session mounted a screen in is an h.Dir around it,
+		// as the prefer tool put it (telaMCPDirection in mcp_runner.go).
+		usesDir = usesDir || seg.mount.Prefer.Direction != ""
 		body = append(body, mount...)
 		first = false
 		for _, st := range seg.steps {
@@ -138,11 +156,14 @@ func generateTestSource(in testgenInput) ([]byte, error) {
 	b.WriteString(testgenMarker + ": each action is an action the agent took,\n")
 	b.WriteString("// and each check is what the screen showed after it. Edit it freely; the test tool\n")
 	b.WriteString("// replaces the file only while it still begins with this comment.\n\n")
-	// The direction the session mounted a screen in is an h.Dir around it,
-	// as the prefer tool put it (telaMCPDirection in mcp_runner.go).
-	all := strings.Join(body, "\n")
-	usesDir := strings.Contains(all, "direction(")
-	usesI18n := strings.Contains(all, "i18n.SetLocale(")
+	// By the start of the lines: what the app shows is inside them.
+	starts := func(prefix string) bool {
+		return slices.ContainsFunc(body, func(l string) bool { return strings.HasPrefix(l, prefix) })
+	}
+	usesI18n := starts("i18n.")
+	if !starts("app.") { // only a locale was set
+		body = append(body, "_ = app")
+	}
 	if usesDir {
 		body = append(strings.Split(directionHelper, "\n"), body...)
 		usesTela = true
@@ -178,7 +199,15 @@ func generateTestSource(in testgenInput) ([]byte, error) {
 // failedLines is what a test has in place of an action that failed
 // part-way: why, and the action as a comment.
 func failedLines(why string, lines []string) []string {
-	out := []string{"// Not replayed, as it failed part-way (" + strings.Join(strings.Fields(why), " ") + ").",
+	// In one line, without what a Go file cannot have in a comment (a NUL, a
+	// byte order mark).
+	why = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return ' '
+		}
+		return r
+	}, why)), " ")
+	out := []string{"// Not replayed, as it failed part-way (" + why + ").",
 		"// A step below may need what it changed."}
 	for _, l := range lines {
 		out = append(out, "// "+l)
@@ -347,7 +376,11 @@ func stepLines(st mcpStep, seg *mcpSegment) (lines []string, usesTime, usesTela 
 	case "wait":
 		if r.Ms > 0 {
 			usesTime = true
-			lines = append(lines, fmt.Sprintf("app.Advance(%s * time.Millisecond)", fnum(r.Ms)))
+			if r.Ms == math.Trunc(r.Ms) {
+				lines = append(lines, fmt.Sprintf("app.Advance(%s * time.Millisecond)", fnum(r.Ms)))
+			} else { // a Duration constant has no fraction
+				lines = append(lines, fmt.Sprintf("app.Advance(%d * time.Microsecond)", int64(math.Round(r.Ms*1000))))
+			}
 		}
 		if r.Text != "" {
 			lines = append(lines, fmt.Sprintf("app.ExpectText(%s)", strconv.Quote(r.Text)))
@@ -471,6 +504,9 @@ func writeSessionTest(ctx context.Context, o *mcpOut, st sessionTest, fn, path s
 		return o.result()
 	case filepath.Dir(path) != pkgDir:
 		o.fail(fmt.Sprintf("path %s: the test must be in the package's directory, %s (a relative path is relative to it)", path, pkgDir))
+		return o.result()
+	case !nameMatches(build.Default, filepath.Base(path)):
+		o.fail(fmt.Sprintf("path %s: go test does not run it here, as a name that ends in a system or an architecture is for that one alone; give another", path))
 		return o.result()
 	}
 	// A file of the tool's is replaced, and kept to put back when the new

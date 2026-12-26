@@ -224,6 +224,7 @@ Apps for the browser (ADR-350 to ADR-380), forms, cameras, game input, and video
 - `tela dev` on macOS does not build again because a file was only read, which its own build does.
 - `tela dev`: a notification that the new build shows with other buttons appears with them; the one on screen kept its own.
 - `tela mcp --attach`'s `test` writes actions on other windows (those of one title too), replays a resize and dark mode, and leaves an action that failed part-way as a comment instead of refusing; acting on a text merged from several acts on the one named.
+- `tela mcp`'s `test` writes a test that compiles and runs after a locale alone, a wait with a fraction of a millisecond, an error or a text with any characters, and a name that ends in a system (`two windows` was a file for Windows only, reported as passing).
 - `tela mcp --attach` no longer waits 5 s after each action on an app that draws without end (a spinner, a video) with nothing else pending.
 - `tela mcp` no longer waits out its timeout for a miss in an app that loops on `Texture.NextFrame`: `App.Pending` names such a `UseGo` goroutine once, as `PendingNextFrame`.
 - An app with a text that is not valid UTF-8, such as the name of a file, no longer ends with a panic when a screen reader runs; the same for a placeholder, a link, `AriaValueText` and `AriaKeyShortcuts`. A NUL in one of them no longer leaves the element without a name on Linux. A NUL in the title of a window no longer ends the app on Wayland.

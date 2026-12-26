@@ -199,6 +199,11 @@ func TestMCPTestToolFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A file for another system passes nothing.
+	if r := c.tool("test", map[string]any{"name": "flow", "path": "flow_plan9_test.go"}); !r.isError || !strings.Contains(r.text, "go test does not run it here") {
+		t.Errorf("a test for another system: %v\n%s", r.isError, r.text)
+	}
+
 	// A test that does not vet: the file it would have replaced comes back,
 	// and a new file is removed.
 	t.Setenv("MCPTEST_VETFAIL", "flow_test.go")
