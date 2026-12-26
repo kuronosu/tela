@@ -1,7 +1,7 @@
 # ADR-429: Plural rules and number formats of CLDR 48
 
 - **Date:** 2026-12-25
-- **Status:** Proposed (the owner reviews it). Amends ADR-266.
+- **Status:** Accepted, approved by the owner. Amends ADR-266.
 
 ## Decision
 
@@ -9,7 +9,7 @@
 - **Compact percentages** (and per mille) use the unit's short pattern from `units.json`, as ICU.
 - **Every currency** a country uses or used has its symbol and name.
 - **More skeleton stems:** increments, cash digits, integer width, per mille, exponent options, as ICU writes them; a percent or per mille still rounds to no fraction digits without a precision, as Intl's percent.
-- **No measure units.**
+- **No measure units** in `i18n`. A package of their own, which only its importers pay, may come later.
 
 ## Why
 

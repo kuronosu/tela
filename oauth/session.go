@@ -327,7 +327,7 @@ func (s *Session) refresh(f *flight, old Token, gen int) {
 	}
 
 	var oe *Error
-	grantGone := errors.As(err, &oe) && oe.Code == "invalid_grant"
+	grantGone := errors.As(err, &oe) && oe.Code == "invalid_grant" || errors.Is(err, errUnbound)
 	if err == nil {
 		if nt.RefreshToken == "" {
 			nt.RefreshToken = old.RefreshToken // not rotated
@@ -354,7 +354,7 @@ func (s *Session) refresh(f *flight, old Token, gen int) {
 		s.tok = nil
 		s.storeErr = nil
 		s.gen++
-		f.err = fmt.Errorf("%w: the server refused the refresh token (%v)", ErrSignedOut, err)
+		f.err = fmt.Errorf("%w: refreshing the token: %v", ErrSignedOut, err)
 	default:
 		f.err = fmt.Errorf("oauth: refreshing the token: %w", err)
 	}

@@ -12,15 +12,13 @@
 ## Current status
 
 - **Done:** phases 1–35, and what was open here and in the limitations (ADR-383 to ADR-448). The last version released is `v0.14.16`; the next is `v0.15.0`, by the owner's decision, with phase 35 (Web) and all that followed it. Versions follow ADR-208.
-- **In progress:** closing `v0.15.0`: the reviews of the last batch (ADR-427 to ADR-448), the whole suite and CI.
-- **Next step:** the owner's decisions below, and the tag.
+- **In progress:** nothing. `v0.15.0` is closed.
+- **Next step:** the tag, which the owner makes, and the phase that they open next.
 
 ### Waits for the owner
 
 - [ ] Create the tag `v0.15.0` on the commit that closes the version: `v0.14.16`, the only one tagged, has the two security faults of `oauth` that it fixes
 - [ ] Approve ADR-345 (Direct3D textures), once it has run on Windows
-- [ ] Approve ADR-427 to ADR-448, marked "proposed" in [the index](adr/README.md)
-- [ ] Decide on the tests that are skipped
 - [ ] Listen to the three accessibility bridges with Orca, NVDA and VoiceOver: only tests have read them since ADR-376
 - [ ] Run the Direct3D textures on the Intel Arc laptop with Windows (Smart App Control blocks some test programs): they have never run. The command is in [Live checks](LIMITATIONS.md#live-checks-not-blocking), with the other checks that need a Mac, Windows on real hardware, a phone or another desktop
 

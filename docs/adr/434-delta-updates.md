@@ -1,7 +1,7 @@
 # ADR-434: Delta updates, and a zip folder that always has a program
 
 - **Date:** 2026-12-25
-- **Status:** Proposed (the owner reviews it). Amends ADR-296.
+- **Status:** Accepted, approved by the owner. Amends ADR-296.
 
 ## Decision
 

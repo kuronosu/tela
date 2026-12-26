@@ -1,7 +1,7 @@
 # ADR-427: PlayStation and Switch Pro pads on Windows
 
 - **Date:** 2026-12-25
-- **Status:** Proposed (the owner reviews it). Amends ADR-407.
+- **Status:** Accepted, approved by the owner. Amends ADR-407.
 
 ## Decision
 

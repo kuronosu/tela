@@ -1,7 +1,7 @@
 # ADR-440: Absolute boxes, overflowing items and edges on printed pages
 
 - **Date:** 2026-12-26
-- **Status:** Proposed (the owner reviews it). Amends ADR-330, ADR-334 and ADR-403.
+- **Status:** Accepted, approved by the owner. Amends ADR-330, ADR-334 and ADR-403.
 
 ## Decision
 

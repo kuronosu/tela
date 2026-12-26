@@ -1,7 +1,7 @@
 # ADR-437: The touch keyboard on Windows
 
 - **Date:** 2026-12-25
-- **Status:** Proposed (the owner reviews it). Extends ADR-410.
+- **Status:** Accepted, approved by the owner. Extends ADR-410.
 
 ## Decision
 

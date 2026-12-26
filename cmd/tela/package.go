@@ -550,6 +550,7 @@ func packageApp(o buildOptions, bt *buildTarget, log io.Writer) (pkgfmt.App, err
 		Schemes:     src.Schemes,
 		FileTypes:   src.FileTypes,
 		Services:    src.Services,
+		Recommends:  recommends(bt.deps),
 	}
 	idFrom := "-id"
 	app.ID = o.ID
@@ -585,6 +586,16 @@ func packageApp(o buildOptions, bt *buildTarget, log io.Writer) (pkgfmt.App, err
 		fmt.Fprintf(log, "%s/%s: app ID %q (from %s), name %q (from %s), package name %q\n", bt.goos, bt.goarch, app.ID, idFrom, app.Name, nameFrom, app.Package)
 	}
 	return app, nil
+}
+
+// recommends returns the Debian packages that a program with these
+// dependencies does without, but not so well: ffmpeg, which decodes what
+// packages video and audio play on Linux (ADR-416).
+func recommends(deps map[string]listedPackage) []string {
+	if _, ok := deps[telaImportPath+"/internal/video/ffmpeg"]; ok {
+		return []string{"ffmpeg"}
+	}
+	return nil
 }
 
 // checkDeclaration applies the rules of tela.Run's dev-mode checks to the

@@ -26,7 +26,8 @@ import (
 //
 // and postinst and postrm scripts that refresh the MIME and desktop
 // databases when their tools are installed (Debian's triggers do it too).
-// The control file has no Depends: the program is static. apt or dpkg
+// The control file has no Depends: the program is static. It recommends the
+// programs that the app runs if they are there (App.Recommends). apt or dpkg
 // manage the install, so package update reports ErrManaged for it.
 type debFormat struct{}
 
@@ -133,6 +134,9 @@ func (f debFormat) Write(job Job) ([]Output, error) {
 	fmt.Fprintf(&ctl, "Installed-Size: %d\n", kib)
 	fmt.Fprintf(&ctl, "Section: %s\n", debSections[app.category()])
 	ctl.WriteString("Priority: optional\n")
+	if len(app.Recommends) > 0 {
+		fmt.Fprintf(&ctl, "Recommends: %s\n", strings.Join(app.Recommends, ", "))
+	}
 	fmt.Fprintf(&ctl, "Description: %s\n", oneLine(app.summary()))
 	control, err := tarGz([]file{
 		{path: "control", mode: 0o644, data: []byte(ctl.String())},

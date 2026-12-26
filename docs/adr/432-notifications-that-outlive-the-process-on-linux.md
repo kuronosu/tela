@@ -1,7 +1,7 @@
 # ADR-432: Notifications that outlive the process on Linux
 
 - **Date:** 2026-12-25
-- **Status:** Proposed (the owner reviews it). Amends ADR-400 and ADR-217.
+- **Status:** Accepted, approved by the owner. Amends ADR-400 and ADR-217.
 
 ## Decision
 

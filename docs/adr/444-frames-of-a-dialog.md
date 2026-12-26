@@ -1,7 +1,7 @@
 # ADR-444: the frames of a dialog on the CPU rasterizer
 
 - **Date:** 2026-12-26
-- **Status:** Proposed (the owner reviews it). Amends ADR-200 and ADR-275.
+- **Status:** Accepted, approved by the owner. Amends ADR-200 and ADR-275.
 
 ## Decision
 

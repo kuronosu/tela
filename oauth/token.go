@@ -149,6 +149,9 @@ func unwrapURL(err error) error {
 	return err
 }
 
+// errUnbound refuses a token that the server did not bind to the key it got.
+var errUnbound = errors.New("oauth: the server issued a Bearer token, which Config.DPoP does not accept; leave DPoP off for this server")
+
 // tokenRequest sends a token endpoint request and parses the Token, which key,
 // when there is one, asks the server to bind to it.
 func (s *Session) tokenRequest(ctx context.Context, form url.Values, key *dpopKey) (Token, error) {
@@ -171,9 +174,13 @@ func (s *Session) tokenRequest(ctx context.Context, form url.Values, key *dpopKe
 	if r.AccessToken == "" {
 		return Token{}, errors.New("oauth: the token endpoint's answer has no access_token")
 	}
-	typ := "Bearer" // with a key too: a server without DPoP answers so
+	typ := "Bearer"
 	switch {
 	case r.TokenType == "" || strings.EqualFold(r.TokenType, "bearer"):
+		if key != nil { // a server without DPoP answers so
+			_ = s.revokeTokens(ctx, Token{AccessToken: r.AccessToken, RefreshToken: r.RefreshToken})
+			return Token{}, errUnbound
+		}
 	case !strings.EqualFold(r.TokenType, "DPoP"):
 		return Token{}, fmt.Errorf("oauth: the token type %q is not supported; only Bearer and DPoP tokens are", r.TokenType)
 	case key == nil:

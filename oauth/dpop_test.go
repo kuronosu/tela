@@ -389,18 +389,34 @@ func TestDPoPTurnedOnLater(t *testing.T) {
 	}
 }
 
+// A server that does not bind the tokens fails the sign-in, and a session from
+// before Config.DPoP ends at its first refresh. Neither leaves a token alive.
 func TestDPoPServerWithoutIt(t *testing.T) {
+	const why = "leave DPoP off"
 	w := newWorld(t)
-	w.cfg.DPoP = true
-	s := w.session()
-	if err := bg(func() error { return s.SignIn(ctx(t)) }); err != nil {
+	before := w.session()
+	if err := bg(func() error { return before.SignIn(ctx(t)) }); err != nil {
 		t.Fatal(err)
 	}
-	if tok, _ := w.stored(); tok.TokenType != "Bearer" {
-		t.Fatalf("type %q", tok.TokenType)
+	w.cfg.DPoP, w.cfg.RefreshMargin = true, 2*time.Hour // the token is about to expire
+	s := w.session()
+	got, err := call(func() (oauth.Token, error) { return s.Token(ctx(t)) })
+	if !errors.Is(err, oauth.ErrSignedOut) || !strings.Contains(err.Error(), why) || got.AccessToken != "" {
+		t.Fatalf("Token = %v, %v", got, err)
 	}
-	if got := apiStatus(t, s, "GET", w.srv.ResourceURL(), nil); got != 200 {
-		t.Fatalf("status %d", got)
+	for name, sign := range map[string]func() error{
+		"SignIn":       func() error { return s.SignIn(ctx(t)) },
+		"DeviceSignIn": func() error { return s.DeviceSignIn(ctx(t), nil) },
+	} {
+		if err := bg(sign); err == nil || !strings.Contains(err.Error(), why) {
+			t.Fatalf("%s = %v", name, err)
+		}
+	}
+	if tok, ok := w.stored(); ok {
+		t.Errorf("stored %q", tok.TokenType)
+	}
+	if n := w.srv.RevokeRequests(); n != 2*3 {
+		t.Errorf("%d revocations, want the two tokens of each answer", n)
 	}
 }
 

@@ -20,7 +20,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
-## [0.15.0] - 2026-12-25
+## [0.15.0] - 2026-12-26
 
 Apps for the browser, with their pages and their server (from ADR-350 on); forms that check themselves; cameras, gamepads and touch screens; videos and sound with the decoders of each system; updates by patches; and text, layout, SVG and printing closer to Chromium. It fixes two security faults of `oauth`: update an app that signs in with it.
 
@@ -103,7 +103,7 @@ Apps for the browser, with their pages and their server (from ADR-350 on); forms
 - `Sticky` columns in a `kit.Table` with `RowHeight`, and at the end of any table: the last columns that are `Sticky` stay at the end edge when it scrolls sideways (ADR-445).
 - `kit.UseMarkdown`: the headings of a document, for a table of contents, and `ScrollTo` one of them: `kit.Markdown{Doc: doc}`. `MarkdownStyle` has `FootnoteRef` and `Footnotes` (ADR-412).
 - `oauth.Config.Issuer`: the endpoints that the server publishes (RFC 8414, OpenID Connect Discovery) in place of written ones, and the issuer of every redirect checked. `oauthtest` publishes its own (ADR-412).
-- `oauth.Config.DPoP`: the tokens are bound to a key made at each sign-in and kept with them (DPoP, RFC 9449), and the token requests and those of `Session.Client` carry a proof signed with it, with the server's nonce; a server without DPoP issues Bearer tokens as always (ADR-441).
+- `oauth.Config.DPoP`: the tokens are bound to a key made at each sign-in and kept with them (DPoP, RFC 9449), and the token requests and those of `Session.Client` carry a proof signed with it, with the server's nonce; with a server that does not bind them the sign-in fails (ADR-441).
 - Tailwind's `pointer-coarse:`, `pointer-fine:`, `any-pointer-coarse:` and `any-pointer-fine:`, for larger targets where the user points with a finger, on every system and in the pages of a site, and `tela.UseCoarsePointer` for another layout. They follow the devices while the app runs. In tests, `telatest.CoarsePointer` and `App.SetCoarsePointer`; in `tela mcp`, `prefer {"coarsePointer": true}` (ADR-414).
 - `bg-radial/srgb`, `bg-radial/oklab`, `bg-conic/srgb` and `bg-conic/oklab`, as Tailwind has them.
 - Tailwind's `group-enabled:` and `peer-enabled:`: a group, or a previous peer, that is not disabled.
@@ -132,7 +132,7 @@ Apps for the browser, with their pages and their server (from ADR-350 on); forms
 - Dev mode warns when Tab reaches an element with neither a role nor a name.
 - A click on a notification after its app exited says what to open: `Open: "notes:open?id=3"` in `desktop.Notification` and `NotificationAction` arrives in `desktop.UseLaunch`, with the source `desktop.LaunchNotification`, on Windows, macOS and Linux, and in a browser for a site of `tela build -web -offline`, whose notifications have their buttons too (ADR-442), in the app that the click started or in the one that runs. On Linux the app must be installed, by the deb or the flatpak of `tela package` or by `desktop.RegisterApp`, and the notification have no `OnClose`. Without an `OnClick` it arrives there on every system while the app runs (ADR-400, ADR-432).
 - On Windows and macOS, H.264, HEVC and AAC play with the system's decoders, with no import (ADR-415): `.mp4` files with their sound in `video`, and `.m4a` and `.aac` in `audio`. On Windows HEVC needs "HEVC Video Extensions" from the Microsoft Store, and an N edition of Windows its Media Feature Pack; without them `Err` says so.
-- On Linux, H.264, HEVC and AAC play with the `ffmpeg` program, 4.4 or later, if it is installed, with no import (ADR-416). Without it `Err` says to install it, and an app that opens no such file runs nothing.
+- On Linux, H.264, HEVC and AAC play with the `ffmpeg` program, 4.4 or later, if it is installed, with no import (ADR-416); the deb of an app that uses `video` or `audio` recommends it. Without it `Err` says to install it, and an app that opens no such file runs nothing.
 - Selected text is copied and dragged as HTML too, with its headings, lists, tables, links, code, bold, italics and colors. `h.OnSelectionDragStart` changes what a drag of the selection carries, or cancels it with `e.PreventDefault()` (ADR-433).
 - On Linux, what the user selects goes to the primary selection, and a middle click pastes it in a text field, on X11 and on a Wayland compositor that has it. A password never goes there.
 - A double click on Windows selects the spaces after the word too, and a right click on a Mac selects the word under it, or the text of its link, before `OnContextMenu`.

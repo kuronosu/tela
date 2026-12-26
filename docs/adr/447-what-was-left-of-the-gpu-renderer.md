@@ -1,7 +1,7 @@
 # ADR-447: What was left of the GPU renderer
 
 - **Date:** 2026-12-26
-- **Status:** Proposed (the owner reviews it). Amends ADR-283 and ADR-354.
+- **Status:** Accepted, approved by the owner. Amends ADR-283 and ADR-354.
 
 ## Decision
 

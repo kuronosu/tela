@@ -1,7 +1,7 @@
 # ADR-445: Sticky columns in a virtual table
 
 - **Date:** 2026-12-26
-- **Status:** Proposed (the owner reviews it). Amends ADR-139, ADR-199, ADR-263.
+- **Status:** Accepted, approved by the owner. Amends ADR-139, ADR-199, ADR-263.
 
 ## Decision
 

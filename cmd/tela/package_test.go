@@ -14,12 +14,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/kuronosu/tela/cmd/tela/internal/pkgfmt"
 )
 
 func TestParsePackageArgs(t *testing.T) {
@@ -417,4 +420,31 @@ func readFileBytes(t *testing.T, p string) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// The deb of an app that plays video or sound recommends ffmpeg, and no other
+// deb does.
+func TestDebRecommends(t *testing.T) {
+	skipShort(t)
+	prog := filepath.Join(t.TempDir(), "prog")
+	if err := os.WriteFile(prog, []byte("program"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for pkg, want := range map[string]string{"player": "Recommends: ffmpeg\n", "hello": ""} {
+		bt, err := resolveBuildTarget("go", &buildOptions{Pkg: "../../examples/" + pkg, Env: []string{"GOOS=linux"}}, "package")
+		if err != nil {
+			t.Fatal(err)
+		}
+		deb, _ := pkgfmt.Lookup("deb")
+		out, err := deb.Write(pkgfmt.Job{App: pkgfmt.App{ID: "dev.example." + pkg, Name: pkg, Package: pkg, Version: "1.0.0", Recommends: recommends(bt.deps)},
+			Target: pkgfmt.Target{OS: "linux", Arch: "amd64"}, Program: prog, OutDir: t.TempDir(), Work: t.TempDir(), Log: io.Discard})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, _, contents := readDeb(t, out[0].Path)
+		ctl := string(contents["control:./control"])
+		if got := regexp.MustCompile("(?m)^Recommends:.*\n").FindString(ctl); got != want {
+			t.Errorf("%s: %q, want %q, in\n%s", pkg, got, want, ctl)
+		}
+	}
 }

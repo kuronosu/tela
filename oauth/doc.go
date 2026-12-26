@@ -48,6 +48,8 @@
 //
 //	cfg := oauth.Config{Issuer: "https://login.example.com", ClientID: "notes", DPoP: true}
 //
+// A server that does not bind them fails the sign-in.
+//
 // # Testing
 //
 // Package oauthtest is a fake server that approves, denies or expires,

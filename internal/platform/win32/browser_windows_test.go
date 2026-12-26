@@ -46,8 +46,8 @@ func TestKeepAwake(t *testing.T) {
 	const own, given = "tela test translated reason", "tela test given reason"
 	b.Desktop().SetStrings(platform.Strings{platform.StringAwakeReason: own})
 	err := d.KeepAwake(true, "", fail)
-	if errors.Is(err, platform.ErrUnsupported) && inWine() {
-		t.Skipf("Wine limitation: PowerCreateRequest is not implemented (%v)", err)
+	if errors.Is(err, platform.ErrUnsupported) {
+		t.Skipf("Windows does not take the request here, as in Wine and in some virtual machines (%v)", err)
 	}
 	if err != nil {
 		t.Fatal(err)

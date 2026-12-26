@@ -1,7 +1,7 @@
 # ADR-428: The cameras of PipeWire on Linux
 
 - **Date:** 2026-12-25
-- **Status:** Proposed (the owner reviews it). Amends ADR-409.
+- **Status:** Accepted, approved by the owner. Amends ADR-409.
 
 ## Decision
 

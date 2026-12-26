@@ -1,7 +1,7 @@
 # ADR-448: Hyphens inside ligatures, and the font of kana and Hangul
 
 - **Date:** 2026-12-26
-- **Status:** Proposed (the owner reviews it). Amends ADR-269 and ADR-270.
+- **Status:** Accepted, approved by the owner. Amends ADR-269 and ADR-270.
 
 ## Decision
 

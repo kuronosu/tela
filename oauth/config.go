@@ -88,9 +88,9 @@ type Config struct {
 	// keeps with them (RFC 9449), so that a token that leaks alone, from a log
 	// or a server on the way, is of no use. The requests of Session.Client
 	// then carry a proof signed with that key; without one the access token
-	// does not work, so do not send it yourself. A server without DPoP issues
-	// Bearer tokens as always: Token.TokenType says which, "DPoP" or
-	// "Bearer".
+	// does not work, so do not send it yourself. With a server without DPoP,
+	// which issues Bearer tokens, the sign-in fails. Tokens from before DPoP was
+	// set are bound at their next refresh.
 	DPoP bool
 
 	// RefreshMargin is how long before it expires an access token is

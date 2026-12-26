@@ -1,7 +1,7 @@
 # ADR-442: Notifications of a page that closed, and small gaps of the browser
 
 - **Date:** 2026-12-26
-- **Status:** Proposed (the owner reviews it). Amends ADR-400 and ADR-353.
+- **Status:** Accepted, approved by the owner. Amends ADR-400 and ADR-353.
 
 ## Decision
 

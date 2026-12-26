@@ -1,7 +1,7 @@
 # ADR-443: All of `i18n` is in the visitor's language in a page
 
 - **Date:** 2026-12-26
-- **Status:** Proposed (the owner reviews it). Amends ADR-362.
+- **Status:** Accepted, approved by the owner. Amends ADR-362.
 
 ## Decision
 

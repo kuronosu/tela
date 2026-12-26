@@ -1,7 +1,7 @@
 # ADR-439: Spans: effects, pages and edges in percent
 
 - **Date:** 2026-12-26
-- **Status:** Proposed (the owner reviews it). Amends ADR-066, ADR-268 and ADR-389.
+- **Status:** Accepted, approved by the owner. Amends ADR-066, ADR-268 and ADR-389.
 
 ## Decision
 

@@ -3124,6 +3124,7 @@ type HoverEvent struct {
     // Modifier keys held during the event; Meta is the Windows, Command or
     // Super key.
     Shift, Ctrl, Alt, Meta bool
+    // contains filtered or unexported fields
 }
 ```
 

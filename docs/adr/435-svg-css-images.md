@@ -1,7 +1,7 @@
 # ADR-435: gradients and images in the CSS of an SVG
 
 - **Date:** 2026-12-25
-- **Status:** Proposed (the owner reviews it). Amends ADR-095 and ADR-329.
+- **Status:** Accepted, approved by the owner. Amends ADR-095 and ADR-329.
 
 ## Decision
 

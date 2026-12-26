@@ -1,7 +1,7 @@
 # ADR-438: Files in the forms of pages
 
 - **Date:** 2026-12-25
-- **Status:** Proposed (the owner reviews it). Amends ADR-364, ADR-365, ADR-425.
+- **Status:** Accepted, approved by the owner. Amends ADR-364, ADR-365, ADR-425.
 
 ## Decision
 

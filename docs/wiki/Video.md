@@ -139,7 +139,8 @@ video.UseMediaSession(v, video.MediaSession{Title: p.Title, OnNext: p.Next})
 
 Linux has no decoder of its own for these codecs, so the `ffmpeg` program
 decodes them, 4.4 or later, if it is installed: `apt install ffmpeg`,
-`pacman -S ffmpeg`, and on Fedora the one of RPM Fusion for HEVC. Your program stays
+`pacman -S ffmpeg`, and on Fedora the one of RPM Fusion for HEVC. A deb of
+[`tela package`](CLI#deb) recommends it, so `apt` installs both. Your program stays
 static, and one that opens no such file runs nothing.
 
 - **Without it** `Err` says that it has to be installed. An app in a Flatpak or a Snap

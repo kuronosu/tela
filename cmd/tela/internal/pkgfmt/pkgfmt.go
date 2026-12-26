@@ -47,6 +47,9 @@ type App struct {
 	// when it is an SVG file (the hicolor theme's scalable icon).
 	Icon    *appicon.Source
 	IconSVG []byte
+	// Recommends are Debian's names of the packages whose programs the app
+	// runs when they are installed.
+	Recommends []string
 }
 
 // Target is a platform to package for.
