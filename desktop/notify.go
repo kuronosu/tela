@@ -19,9 +19,10 @@ type Notification struct {
 	// Icon is the notification's image, the same picture at one or more
 	// sizes; empty uses the app's icon. A browser does not show it.
 	Icon []image.Image
-	// Actions are buttons on the notification. A browser and Windows
-	// before 10 1809 show none, and later Windows the first five: keep
-	// every action reachable from the app too.
+	// Actions are buttons on the notification. Windows before 10 1809 shows
+	// none, and later Windows the first five; a browser shows them only for a
+	// site of tela build -web -offline, two in Chromium's. Keep every action
+	// reachable from the app too.
 	Actions []NotificationAction
 	// OnClick runs when the user clicks the notification itself, while the
 	// process that showed it runs.
@@ -131,8 +132,13 @@ func (n ShownNotification) Close() error {
 // tela package (deb, flatpak), or by [RegisterApp], as an AppImage does. It
 // needs an app ID with a period ("com.example.notes"), xdg-desktop-portal 1.19
 // or a sandbox, and no OnClose. Another notification reaches only the process
-// that showed it, as does every one on the web, whose clicks end with the page:
-// Open arrives there while it runs, and a later click does nothing.
+// that showed it.
+//
+// In a browser a click outlives the page in a site built with
+// tela build -web -offline, whose service worker shows the notifications: it
+// opens the app, or goes to another of its pages, with Open. In any other site,
+// and under tela dev -web, clicks end with the page: Open arrives there while it
+// runs, and a later click does nothing.
 func Notify(n Notification) (ShownNotification, error) {
 	if n.Title == "" {
 		panic("desktop.Notify: the Notification has no Title; give it a short summary, such as desktop.Notification{Title: \"Export finished\", Body: \"notes.pdf was saved.\"}")

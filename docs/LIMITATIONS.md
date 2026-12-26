@@ -10,7 +10,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### Platform and desktop
 
-- **Notifications (ADR-400, ADR-432):** in the browser a click after the page closed is lost, and `Notification.Open` with it. On Linux too for one with an `OnClose`, or with an xdg-desktop-portal before 1.19. On Windows a click while the app starts, before `Run`, only raises the window.
+- **Notifications (ADR-400, ADR-432, ADR-442):** in the browser, without `tela build -web -offline`, a click after the page closed is lost, with its `Open`. On Linux too for one with an `OnClose`, or with an xdg-desktop-portal before 1.19. On Windows a click while the app starts, before `Run`, only raises the window.
 - **File watcher on Windows:** on FAT, which keeps no change time, the poller misses a write that keeps the size and puts back the modification time, and `tela mcp` one of a file over 256 KB.
 - **Browser services (ADR-370, ADR-375):** Linux has no `Share`. macOS answers a silent share service only at the next `Share`.
 - **Camera (ADR-409, ADR-411, ADR-413):** Windows does not know which side a camera looks at, nor does V4L2. A camera that is unplugged and comes back waits for `Open`.
@@ -77,9 +77,9 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Web
 
 - The first frame of 300 rows takes 0.15 s before it is drawn: half is shaping their text and a third layout. `h.VirtualList` builds only those in view.
-- Two tabs that rewrite one big file may keep the earlier one; a hidden tab that is killed can lose the last change of a file over 100 KB.
+- Of two tabs that rewrite one big file, one closed moments after its change may lose it to the other.
 - A drag takes out of the page only what is text, and one file of up to 32 MB in the browsers that take it (`DownloadURL`: Chromium's); another tab of the app gets no files or images. One of a finger or a pen stays in the page.
-- Sound uses the default output. 1080p video needs WebGPU and https.
+- Outputs: Chromium's browsers only, after allowing a microphone. 1080p video needs WebGPU and https.
 - A server's page of an app with fewer than two catalogs has its numbers and dates in the server's locale until the program runs. In a form without the program the list of a select has icons only where the browser has `appearance: base-select` (not in Firefox). Offline, a page that reads something of the visitor opens as the program's page.
 
 ### Tools and tests

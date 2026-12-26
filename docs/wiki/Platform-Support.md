@@ -90,7 +90,7 @@ Wayland and X11 are the same here, except where a note says so.
 | [File dialogs](Windows-and-Desktop#dialogs) | Partly | Yes | Yes | Yes |
 | [Message boxes](Windows-and-Desktop#message-boxes) | Yes | Yes | Yes | Yes |
 | [Notifications](Windows-and-Desktop#notifications) | Yes | Yes | Partly | Partly |
-| [A notification clicked after the app exited](Windows-and-Desktop#a-click-after-the-app-ended) | Partly | Yes | Yes | No |
+| [A notification clicked after the app exited](Windows-and-Desktop#a-click-after-the-app-ended) | Partly | Yes | Yes | Partly |
 | [Tray icon](Windows-and-Desktop#the-tray) | Partly | Yes | Yes | No |
 | [Native menus](Desktop-Integration#native-menus) | No | Yes | Yes | No |
 | [Global shortcuts](Desktop-Integration#global-shortcuts) | Partly | Yes | Yes | No |
@@ -124,9 +124,9 @@ Wayland and X11 are the same here, except where a note says so.
 - **Windows**: an MSIX package cannot turn on its own start at login. Sharing, and
   notifications that outlive the app, need Windows 10 1809.
 - **Browser**: files are in the browser's storage. What needs permission asks the
-  user, and location needs `https`. A notification has no buttons. Sharing and the
-  number on the icon depend on the browser, and the number on the page being
-  installed as an app.
+  user, and location needs `https`. A notification has buttons, and outlives the
+  page, only in a site of `tela build -web -offline`. Sharing and the number on the
+  icon depend on the browser, and the number on the page being installed as an app.
 
 ## Sound, video and camera
 

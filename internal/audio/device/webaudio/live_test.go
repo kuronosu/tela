@@ -109,7 +109,7 @@ var microphone = []string{free, "--use-fake-device-for-media-stream", "--use-fak
 
 func TestLiveContract(t *testing.T) {
 	each(t, func(t *testing.T, script string) {
-		passed(t, run(t, script, "TestContract|TestSeams|TestPlace|TestBusy|TestRates|TestGain|TestRest|TestCapture", microphone...))
+		passed(t, run(t, script, "TestContract|TestSeams|TestPlace|TestBusy|TestRates|TestGain|TestRest|TestCapture|TestOutputs", microphone...))
 	})
 }
 

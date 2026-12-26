@@ -650,6 +650,9 @@ hide.
   (`/_tela/...`), and any request that is not for a file of the build. Offline, a
   `web.UseQuery` fails as any call does, and the app says what it wants to then.
   Keep what has to be there with `os` or `tela.UseSetting`.
+- **Notifications** are shown by the worker, so a click after the page closed
+  [opens the app](Windows-and-Desktop#a-click-after-the-app-ended) with their `Open`,
+  and they have buttons where the browser does.
 - **A new build** shows at the next load: the network comes first for the pages,
   and the worker takes the new files beside and deletes the former ones, with the
   pages of the server, so a page and a program are of one build.

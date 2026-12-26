@@ -7,6 +7,8 @@
 // that are the same for everyone, in a cache of their own (ADR-438). It never
 // answers for a function, a stream or a socket of the app's server (_tela/), nor
 // for any file that it does not have.
+// It also shows the notifications of the pages (ADR-442), so that a click
+// reaches the app after its page closed.
 //
 // CONFIG: version, of all the files and of this one; hashed, the files whose name has their
 // hash, as [name, has compressed copies]; z, those copies as [extension,
@@ -122,6 +124,44 @@
 		}
 		return Response.error();
 	};
+
+	// A page asks to show a notification, and is told on the port why not, if so.
+	// Its data says which page it is, for the click.
+	self.addEventListener('message', (e) => {
+		const n = e.data?.telaNotify;
+		if (!n) return;
+		n.options.data.telaFrom = e.source.id;
+		e.waitUntil(self.registration.showNotification(n.title, n.options).then(
+			() => e.ports[0].postMessage(''),
+			(err) => e.ports[0].postMessage(String(err)),
+		));
+	});
+
+	// notified tells the page that showed a notification of its click or its end.
+	// Once that page closed, the link of a click goes to another page of the app,
+	// or to one opened for it.
+	const notified = (e, closed) => {
+		const n = e.notification;
+		const d = n.data;
+		if (!d?.telaFrom) return;
+		if (!closed) n.close();
+		e.waitUntil((async () => {
+			const all = (await clients.matchAll({ type: 'window', includeUncontrolled: true })).filter((c) => c.url.startsWith(root.href));
+			const own = all.find((c) => c.id == d.telaFrom);
+			if (own) {
+				own.postMessage({ tela: { tag: n.tag, action: e.action, closed } });
+				if (!closed) await own.focus();
+				return;
+			}
+			const link = !closed && (e.action ? d.links[e.action] : d.open);
+			if (!link) return;
+			const to = all[0] || await clients.openWindow(root.href);
+			to?.postMessage({ tela: { link, start: !all[0] } });
+			await all[0]?.focus();
+		})());
+	};
+	self.addEventListener('notificationclick', (e) => notified(e, false));
+	self.addEventListener('notificationclose', (e) => notified(e, true));
 
 	self.addEventListener('fetch', (e) => {
 		const r = e.request;

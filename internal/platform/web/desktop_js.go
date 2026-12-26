@@ -26,12 +26,19 @@ type desktop struct {
 	mediaEnd func()
 	// awakeEnd ends what KeepAwake holds, nil when it holds nothing.
 	awakeEnd func()
+	// heard takes the messages of the page's worker.
+	heard js.Func
 }
 
-// note is a notification that shows.
+// note is a notification that shows: the page's own (v), or one of its service
+// worker's, which has a tag.
 type note struct {
-	v  js.Value
-	ls listeners
+	v   js.Value
+	ls  listeners
+	reg js.Value // the worker's registration
+	tag string
+	// shown: the worker answered that it shows it.
+	shown bool
 }
 
 // scripts are the schemes that run code, or show an address made here as if
@@ -83,10 +90,12 @@ func (b *Backend) openLink(method, uri, rel string, mods platform.Modifiers) err
 
 // Notify shows a notification of the page's. The first asks the user for
 // permission, which browsers give only during a gesture; a notification
-// refused is reported closed. Actions need a service worker and are not
-// shown, and the icon is the site's.
+// refused is reported closed. The icon is the site's. Actions need the service
+// worker of a site built with tela build -web -offline, and so does a click
+// after the page closed (notify_js.go).
 func (d *desktop) Notify(n platform.Notification) (platform.NotificationID, error) {
 	platform.CheckNotification(n)
+	d.HearNotifications()
 	api := global.Get("Notification")
 	if !api.Truthy() || api.Get("permission").String() == "denied" {
 		return 0, platform.ErrUnsupported
@@ -110,14 +119,14 @@ func (d *desktop) Notify(n platform.Notification) (platform.NotificationID, erro
 }
 
 func (d *desktop) show(id platform.NotificationID, n platform.Notification) error {
+	if reg := worker(); reg.Truthy() {
+		return try(func() { d.showWorker(reg, id, n) })
+	}
 	// Chromium on Android has the constructor only for service workers,
 	// and throws.
 	return try(func() {
 		x := &note{v: global.Get("Notification").New(n.Title, props("body", n.Body))}
-		if d.notes == nil {
-			d.notes = map[platform.NotificationID]*note{}
-		}
-		d.notes[id] = x
+		d.keep(id, x)
 		x.ls.on(x.v, "click", func(js.Value) {
 			_ = try(func() { global.Call("focus") })
 			d.event(id, platform.NotificationActivated)
@@ -129,6 +138,13 @@ func (d *desktop) show(id platform.NotificationID, n platform.Notification) erro
 			d.b.pump()
 		})
 	})
+}
+
+func (d *desktop) keep(id platform.NotificationID, x *note) {
+	if d.notes == nil {
+		d.notes = map[platform.NotificationID]*note{}
+	}
+	d.notes[id] = x
 }
 
 // forget returns the notification id and stops listening to it.
@@ -148,7 +164,7 @@ func (d *desktop) event(id platform.NotificationID, kind platform.NotificationEv
 // CloseNotification: see platform.Desktop.
 func (d *desktop) CloseNotification(id platform.NotificationID) error {
 	if x := d.forget(id); x != nil {
-		x.v.Call("close")
+		x.close()
 	}
 	return nil
 }
@@ -201,8 +217,16 @@ func (d *desktop) release() {
 	if d.awakeEnd != nil {
 		d.awakeEnd()
 	}
-	for id := range d.notes {
-		_ = d.CloseNotification(id)
+	// The worker's stay, as a desktop's do after their app.
+	for id, x := range d.notes {
+		if x.tag == "" {
+			d.forget(id)
+			x.v.Call("close")
+		}
+	}
+	if d.heard.Truthy() {
+		global.Get("telaNotify").Delete("on")
+		d.heard.Release()
 	}
 	if d.printed != nil {
 		d.printed()

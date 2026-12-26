@@ -388,6 +388,10 @@ func UseLaunch(f func(Launch)) {
 				tela.Post(func() { st.given = true })
 			}
 		}
+		// A browser's worker may hold the click that opened the page (ADR-442).
+		if h, ok := d.Services().(interface{ HearNotifications() }); ok {
+			h.HearNotifications()
+		}
 		return d.Listen(func(e platform.Event) {
 			if le, ok := e.(platform.LaunchEvent); ok {
 				l := launchOf(le.Launch, launchSource(le))
