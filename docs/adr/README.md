@@ -431,3 +431,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [437](437-touch-keyboard-on-windows.md) | 2026-12-25 | A field that a finger or a pen focuses opens the touch keyboard of Windows; the app is not told what it covers | extends 410 |
 | [438](438-files-in-page-forms.md) | 2026-12-25 | Files in the forms of `web.SubmitTo`: `web.File` and `kit.FileInput`; icons in the list of a select where the browser can; offline keeps the public pages of a server | amends 364, 365, 425 |
 | [440](440-what-printing-still-did-differently.md) | 2026-12-26 | Printing: absolute boxes never move a page's end, items paint past their strips, and images of pages round rectangles to whole pixels | amends 330, 334, 403 |
+| [441](441-dpop-in-oauth.md) | 2026-12-26 | `oauth.Config.DPoP` binds the tokens to a key kept with them (RFC 9449); a Bearer answer is accepted | amends 298, 401 |

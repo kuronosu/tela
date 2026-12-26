@@ -105,8 +105,10 @@ func generateTestSource(in testgenInput) ([]byte, error) {
 		first = false
 		for _, st := range seg.steps {
 			lines, t, tl := stepLines(st, seg)
-			usesTime, usesTela = usesTime || t, usesTela || tl
-			steps++
+			if st.failed == "" {
+				usesTime, usesTela = usesTime || t, usesTela || tl
+				steps++
+			}
 			ex := expectations(st.before, st.after)
 			for _, l := range ex {
 				if !strings.HasPrefix(l, "//") {
@@ -120,6 +122,9 @@ func generateTestSource(in testgenInput) ([]byte, error) {
 						lines[i] = st.on + "." + rest
 					}
 				}
+			}
+			if st.failed != "" {
+				lines = failedLines(st.failed, lines)
 			}
 			body = append(body, st.pre...)
 			body = append(body, lines...)
@@ -168,6 +173,17 @@ func generateTestSource(in testgenInput) ([]byte, error) {
 		return nil, fmt.Errorf("the generated test does not parse (a bug of tela mcp): %v\n%s", err, b.String())
 	}
 	return out, nil
+}
+
+// failedLines is what a test has in place of an action that failed
+// part-way: why, and the action as a comment.
+func failedLines(why string, lines []string) []string {
+	out := []string{"// Not replayed, as it failed part-way (" + strings.Join(strings.Fields(why), " ") + ").",
+		"// A step below may need what it changed."}
+	for _, l := range lines {
+		out = append(out, "// "+l)
+	}
+	return out
 }
 
 // mountLines are the lines that mount the screen of seg: app := or app =
@@ -291,7 +307,9 @@ func stepLines(st mcpStep, seg *mcpSegment) (lines []string, usesTime, usesTela 
 			}
 		}
 	case "hover":
-		if r.At != nil {
+		if r.DX != 0 || r.DY != 0 {
+			lines = append(lines, fmt.Sprintf("app.MouseMoveBy(%s, %s)", fnum(r.DX), fnum(r.DY)))
+		} else if r.At != nil {
 			lines = append(lines, fmt.Sprintf("app.MouseMove(%s, %s)", fnum(r.At.X), fnum(r.At.Y)))
 		} else if r.Loc != nil {
 			lines = append(lines, fmt.Sprintf("app.Hover(%s)", loc(r.Loc)))
@@ -362,9 +380,6 @@ type sessionTest struct {
 	rec      *mcpRecorder
 	contract contract
 	hasApp   bool
-	// partial writes the steps up to an action that broke the recording,
-	// for a session that cannot mount its screen afresh.
-	partial bool
 	// touch makes a change to the test file (the headless server keeps the
 	// change from rebuilding its instance); nil runs it as is.
 	touch func(change func() error) error
@@ -483,19 +498,15 @@ func writeSessionTest(ctx context.Context, o *mcpOut, st sessionTest, fn, path s
 		return o.result()
 	}
 	if st.rec.interrupted() {
-		switch {
-		case !st.partial:
-			o.fail("nothing to write: an action was cancelled while it ran, or acted where a test of the screen cannot follow, so the recording after it would not match. Call open to mount the screen afresh (state reset) and act again, then call test")
-			return o.result()
-		case st.rec.count() == 0:
-			o.fail("nothing to write: the first action was cancelled or failed part-way, or acted on a window a test cannot name (two with its title), so there is no recording to replay. Save a source file (tela dev builds the app again and the recording starts over) and act again, then call test")
-			return o.result()
-		}
-		o.notes = append(o.notes, "The test stops before an action that was cancelled or failed part-way, or acted on a window a test cannot name (two with its title): what was done from there on is not in it. Save a source file to record again.")
+		o.fail("nothing to write: an action was cancelled while it ran, so the recording after it would not match. Call open to mount the screen afresh (state reset) and act again, then call test")
+		return o.result()
 	}
 	if st.rec.count() == 0 {
 		o.fail("nothing to write: no acting call (click, fill, press, hover, scroll, drag, wait, resize, prefer) has been made since the screen was mounted or the source was last rebuilt. Act on the screen, then call test")
 		return o.result()
+	}
+	if n := st.rec.failures(); n > 0 {
+		o.notes = append(o.notes, fmt.Sprintf("Not replayed: %s that failed part-way; the test has a comment where each was, and a step after it may fail for what it left undone.", plural(n, "action")))
 	}
 	in := testgenInput{Pkg: st.pkgName, Func: fn, Segments: st.rec.segs, Contract: st.contract, HasApp: st.hasApp}
 	write := func() ([]byte, error) {

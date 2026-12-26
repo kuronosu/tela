@@ -67,6 +67,7 @@ import (
 //	inspect       {window, id, depth}     → InspectNode (id 0: the whole tree; depth: levels of children, absent for all)
 //	semantics     {window}                → {yaml, nodes, elements, srcs}
 //	profiles      {window, since}         → {profiles: [FrameProfile]}
+//	changing      {window}                → {changing}  whether something pending can still change what the window shows
 //	logs          {since}                 → {entries: [{seq, at, level, msg, source, window, build}], last}
 //	pick          {window, on}            → {}         subscribes the caller to picked
 //	highlight     {window, id}            → {}
@@ -74,6 +75,7 @@ import (
 //	reveal        {window, id}            → {visible, moved}    scroll id into view; visible: its visible part, absent for none
 //	screenshot    {window}                → {window, width, height, png}  (base64 PNG at the app's resolution)
 //	pointer       {window, action, x, y, button, mods, count} → {}  count: clicks, 1 to 3
+//	pointer       {window, action: "move", dx, dy, mods} → {}  by that much from the caller's last point: a locked mouse's motion
 //	scroll        {window, x, y, dx, dy, mods} → {}
 //	key           {window, key, action}   → {}
 //	text          {window, text}          → {}
@@ -93,7 +95,8 @@ import (
 
 // toolsProtocol is the version info returns; it grows with the methods.
 // 2: elements with diff, inspect with depth, the dropped notification.
-const toolsProtocol = 2
+// 3: changing, pointer's move by dx and dy.
+const toolsProtocol = 3
 
 // toolsTimeout bounds a relayed request and a wait for the host's UI
 // thread.
@@ -910,6 +913,8 @@ func (c *toolsConn) call(method string, raw json.RawMessage) (any, error) {
 		return tree(devloop.KindToolsSemantics, devloop.ToolsParams{})
 	case "profiles":
 		return tree(devloop.KindToolsProfiles, devloop.ToolsParams{Since: int(p.Since)})
+	case "changing":
+		return tree(devloop.KindToolsChanging, devloop.ToolsParams{})
 	case "pick":
 		on := p.On == nil || *p.On
 		if on {
@@ -1063,13 +1068,23 @@ func (ts *toolsServer) pointer(c *toolsConn, p toolsParams) error {
 	default:
 		return toolsBadParams(`action %q: use "move", "down", "up" or "click"`, p.Action)
 	}
-	pos := platform.Point{X: p.X, Y: p.Y}
+	var motion platform.Point
+	if p.Action == "move" {
+		motion = platform.Point{X: p.DX, Y: p.DY}
+	}
 	c.injects()
 	return ts.inject(p.Window, func(wi remote.WindowInfo, now time.Duration) ([]platform.Event, error) {
+		pos := platform.Point{X: p.X, Y: p.Y}
+		if motion != (platform.Point{}) {
+			// The app takes the motion when the mouse is locked, and the
+			// point when it is not.
+			last := c.pos[wi.Window]
+			pos = platform.Point{X: last.X + motion.X, Y: last.Y + motion.Y}
+		}
 		c.at(wi.Window, pos)
 		held := ts.buttons[wi.Window]
 		ev := func(a platform.PointerAction, b platform.PointerButton) platform.PointerEvent {
-			return platform.PointerEvent{Action: a, Pos: pos, Button: b, Buttons: held, Mods: mods, Time: now}
+			return platform.PointerEvent{Action: a, Pos: pos, Motion: motion, Button: b, Buttons: held, Mods: mods, Time: now}
 		}
 		evs := []platform.Event{ev(platform.PointerMove, platform.ButtonNone)}
 		down := func() {

@@ -76,6 +76,15 @@ func TestAttachEndToEnd(t *testing.T) {
 	if r = c.tool("perf", map[string]any{"action": true}); r.isError || !strings.Contains(r.text, "frame") {
 		t.Errorf("perf of the action:\n%s", r.text)
 	}
+	// The app itself says whether something pending can still change it,
+	// which the wait asks of one that goes on drawing.
+	if tc, err = dialTools(sess.Addr); err != nil {
+		t.Fatal(err)
+	}
+	if changing, err := tc.Changing(context.Background(), 0); err != nil || changing {
+		t.Errorf("changing, at rest: %v %v", changing, err)
+	}
+	tc.Close()
 	// A text with no box of its own, beside the button.
 	if r = c.tool("hover", map[string]any{"text": "Count: 1"}); r.isError || !strings.Contains(r.text, `The pointer is over the text "Count: 1".`) {
 		t.Errorf("hover over a text:\n%s", r.text)
@@ -139,6 +148,11 @@ func TestAttachEndToEnd(t *testing.T) {
 		t.Fatalf("click after the reload:\n%s", r.text)
 	}
 	e.expect(mark, "devapp: counter", "devapp: counter n=2 pkg=2")
+
+	// A motion from where the pointer was left, as a locked mouse's.
+	if r = c.tool("hover", map[string]any{"dx": 5, "dy": 5}); r.isError || !strings.Contains(r.text, "Moved the mouse by (5, 5).") {
+		t.Errorf("hover by a distance:\n%s", r.text)
+	}
 
 	// Not available here.
 	if r = c.tool("resize", map[string]any{"width": 300, "height": 200}); !r.isError || !strings.Contains(r.text, "not available while attached") {

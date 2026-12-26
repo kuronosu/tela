@@ -27,6 +27,8 @@ type Token struct {
 	RefreshToken string    `json:"refresh_token,omitempty"`
 	Scope        string    `json:"scope,omitempty"`
 	Expiry       time.Time `json:"expiry,omitempty"`
+
+	key *dpopKey // the key of Config.DPoP that the tokens are bound to
 }
 
 // String returns "[redacted]".
@@ -82,8 +84,18 @@ type tokenResponse struct {
 const maxResponse = 1 << 20
 
 // post sends form to endpoint and returns the body of a 2xx answer. An
-// error response becomes an *Error.
-func (s *Session) post(ctx context.Context, endpoint string, form url.Values) ([]byte, error) {
+// error response becomes an *Error. With a key the request carries a DPoP
+// proof, and is sent once more when the server asks for another nonce in it
+// (RFC 9449 §8).
+func (s *Session) post(ctx context.Context, endpoint string, form url.Values, key *dpopKey) ([]byte, error) {
+	body, err := s.postOnce(ctx, endpoint, form, key)
+	if oe, ok := errors.AsType[*Error](err); ok && key != nil && oe.Code == "use_dpop_nonce" {
+		body, err = s.postOnce(ctx, endpoint, form, key)
+	}
+	return body, err
+}
+
+func (s *Session) postOnce(ctx context.Context, endpoint string, form url.Values, key *dpopKey) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, fmt.Errorf("oauth: %w", err)
@@ -94,11 +106,17 @@ func (s *Session) post(ctx context.Context, endpoint string, form url.Values) ([
 	if cfg.ClientSecret != "" && !cfg.SecretInBody {
 		req.SetBasicAuth(url.QueryEscape(cfg.ClientID), url.QueryEscape(cfg.ClientSecret))
 	}
+	if key != nil {
+		if _, err := s.prove(req, key, ""); err != nil {
+			return nil, err
+		}
+	}
 	resp, err := cfg.client().Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("oauth: request to %s: %w", req.URL.Redacted(), unwrapURL(err))
 	}
 	defer resp.Body.Close()
+	s.noteNonce(req.URL, resp.Header)
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
 	if err != nil {
 		return nil, fmt.Errorf("oauth: reading the answer of %s: %w", req.URL.Redacted(), err)
@@ -128,8 +146,9 @@ func unwrapURL(err error) error {
 	return err
 }
 
-// tokenRequest sends a token endpoint request and parses the Token.
-func (s *Session) tokenRequest(ctx context.Context, form url.Values) (Token, error) {
+// tokenRequest sends a token endpoint request and parses the Token, which key,
+// when there is one, asks the server to bind to it.
+func (s *Session) tokenRequest(ctx context.Context, form url.Values, key *dpopKey) (Token, error) {
 	endpoint, err := s.endpoint(ctx, "a request for a token", tokenEndpoint)
 	if err != nil {
 		return Token{}, err
@@ -138,7 +157,7 @@ func (s *Session) tokenRequest(ctx context.Context, form url.Values) (Token, err
 	if s.cfg.ClientSecret != "" && s.cfg.SecretInBody {
 		form.Set("client_secret", s.cfg.ClientSecret)
 	}
-	body, err := s.post(ctx, endpoint, form)
+	body, err := s.post(ctx, endpoint, form, key)
 	if err != nil {
 		return Token{}, err
 	}
@@ -149,10 +168,17 @@ func (s *Session) tokenRequest(ctx context.Context, form url.Values) (Token, err
 	if r.AccessToken == "" {
 		return Token{}, errors.New("oauth: the token endpoint's answer has no access_token")
 	}
-	if r.TokenType != "" && !strings.EqualFold(r.TokenType, "bearer") {
-		return Token{}, fmt.Errorf("oauth: the token type %q is not supported; only Bearer tokens are", r.TokenType)
+	typ := "Bearer" // with a key too: a server without DPoP answers so
+	switch {
+	case r.TokenType == "" || strings.EqualFold(r.TokenType, "bearer"):
+	case !strings.EqualFold(r.TokenType, "DPoP"):
+		return Token{}, fmt.Errorf("oauth: the token type %q is not supported; only Bearer and DPoP tokens are", r.TokenType)
+	case key == nil:
+		return Token{}, errors.New("oauth: the server issued a DPoP token; set Config.DPoP")
+	default:
+		typ = "DPoP"
 	}
-	t := Token{AccessToken: r.AccessToken, TokenType: "Bearer", RefreshToken: r.RefreshToken, Scope: r.Scope}
+	t := Token{AccessToken: r.AccessToken, TokenType: typ, RefreshToken: r.RefreshToken, Scope: r.Scope, key: key}
 	if r.ExpiresIn > 0 {
 		t.Expiry = now().Add(time.Duration(float64(r.ExpiresIn) * float64(time.Second)))
 	}

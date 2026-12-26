@@ -54,7 +54,7 @@ type Config struct {
 	// Params are extra parameters of the authorization request, such as
 	// "prompt" or "login_hint". The ones the flow owns (client_id,
 	// redirect_uri, response_type, scope, state, code_challenge,
-	// code_challenge_method) cannot be set here.
+	// code_challenge_method, dpop_jkt) cannot be set here.
 	Params map[string]string
 
 	// SecretName is the name of the secret the tokens are kept under
@@ -84,6 +84,15 @@ type Config struct {
 	// not follow redirects.
 	HTTPClient *http.Client
 
+	// DPoP binds the tokens to a key that the app makes at each sign-in and
+	// keeps with them (RFC 9449), so that a token that leaks alone, from a log
+	// or a server on the way, is of no use. The requests of Session.Client
+	// then carry a proof signed with that key; without one the access token
+	// does not work, so do not send it yourself. A server without DPoP issues
+	// Bearer tokens as always: Token.TokenType says which, "DPoP" or
+	// "Bearer".
+	DPoP bool
+
 	// RefreshMargin is how long before it expires an access token is
 	// refreshed. Default one minute.
 	RefreshMargin time.Duration
@@ -111,7 +120,7 @@ func (c *Config) margin() time.Duration {
 }
 
 // reserved are the authorization parameters the flow sets itself.
-var reserved = []string{"client_id", "redirect_uri", "response_type", "scope", "state", "code_challenge", "code_challenge_method"}
+var reserved = []string{"client_id", "redirect_uri", "response_type", "scope", "state", "code_challenge", "code_challenge_method", "dpop_jkt"}
 
 // validate returns the first problem of the Config that every flow needs.
 func (c *Config) validate() error {

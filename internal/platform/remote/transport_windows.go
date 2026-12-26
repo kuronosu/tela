@@ -29,6 +29,13 @@ import (
 // and a new one finds an end that the old one missed. A caller's own
 // deadline (SetReadDeadline, the handshake's) still ends the Read with
 // os.ErrDeadlineExceeded.
+//
+// A named pipe does not lose the end (measured on 26200: AF_UNIX missed 8
+// of 12000, a pipe none), but it has no half-close, which closeClean
+// needs, and would need its own accept, deadlines and access list: more
+// than a poll of four wakeups a second in a development process. Waiting
+// on the child's process too would not do: an end is also lost between two
+// processes that live on, as at a child's CloseWrite.
 type winTransport struct {
 	*net.UnixConn
 

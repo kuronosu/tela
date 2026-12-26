@@ -14,7 +14,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **File watcher on Windows:** on FAT, which keeps no change time, the poller misses a write that keeps the size and puts back the modification time, and `tela mcp` one of a file over 256 KB.
 - **Browser services (ADR-370, ADR-375):** Linux has no `Share`. macOS answers a silent share service only at the next `Share`.
 - **Camera (ADR-409, ADR-411, ADR-413):** Windows does not know which side a camera looks at, nor does V4L2. A camera that is unplugged and comes back waits for `Open`.
-- **Pointer lock (ADR-404):** on macOS and in some browsers the motion has the system's acceleration. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. `tela mcp` does not record the motion of a locked mouse.
+- **Pointer lock (ADR-404):** on macOS and in some browsers the motion has the system's acceleration. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut.
 - **Touch (ADR-410):** on X11 a window that a finger drags by the app's own title bar does not snap, as in GTK. On the desktop a pen is a mouse. On Windows the touch keyboard may cover the field.
 - **Gamepads (ADR-407):** on Linux one that does not follow the kernel's gamepad specification (some generic ones, a left Joy-Con alone) is missing or has its buttons elsewhere. On Windows only XInput's, four at most, DualShock 4, DualSense and Switch Pro (ADR-427). On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
 - **AT-SPI (ADR-387):** no Hypertext: Orca drops U+FFFC with the link's words. Announcements need Orca 45. On Wayland the extents on the screen are those in the window. No screen reader, on any system, can select the app's text outside fields.
@@ -42,7 +42,7 @@ A phase that works in the area, or an application that needs one, moves it into 
   - What overflows a row's item sideways is torn only from an item with a broken row in it, or when it is positioned.
   - In a PDF, a viewer that anti-aliases can show a line between items that touch, and where the parts of a split box meet if it is translucent or a shadow or long line crosses there.
   - After a break, a box with a height of its own keeps what the break left of it empty; Chromium counts the page's end as used.
-- **Markdown, OAuth (ADR-298):** `kit.Markdown` builds the blocks out of view. `oauth` has no DPoP.
+- **Markdown (ADR-298):** `kit.Markdown` builds the blocks out of view.
 
 ### Performance
 
@@ -84,9 +84,9 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### Tools and tests
 
-- **`tela dev` on Windows:** AF_UNIX sometimes misses that the other side ended, so a receive starts again every 250 ms.
-- **`tela mcp --attach` (ADR-308):** `test` cannot replay the app's state from before the recording: it mounts a fresh screen. The recording ends at an action that fails part-way, or on a window with another's title. `film` uses the wall clock. An action waits 5 s for an app that draws without end.
-- **`telatest`:** while a sound plays, only real time limits a wait.
+- **`tela dev` on Windows:** AF_UNIX loses one end of stream in some 1500, so a receive starts again every 250 ms.
+- **`tela mcp --attach` (ADR-308):** `test` cannot replay the app's state from before the recording: it mounts a fresh screen. `film` uses the wall clock.
+- **`telatest`:** a wait is bounded in real time, so how far it plays a sound depends on the machine; `App.Advance` does not.
 - **Codec tests** skip the test vectors missing from `~/.cache/tela/{vp8,vp9,av1,opus}-vectors`; a CI job fetches them (ADR-386).
 
 ## Live checks (not blocking)

@@ -48,6 +48,9 @@ import (
 //   - [KindToolsProfiles]: the frame profiles recorded after frame
 //     ToolsParams.Since (0 for all, at most the last 600). Reply
 //     {"profiles": [FrameProfile...]}.
+//   - [KindToolsChanging]: whether something pending in the window can
+//     still change what it shows (core.Tree.Changing), for a client that
+//     waits for an app that draws without end. Reply {"changing": bool}.
 //   - [KindToolsLogs]: the log entries of every window that were not
 //     pushed yet (the window is ignored); they count as pushed. Reply a
 //     [ToolsLogBatch] list: {"logs": [{"window", "entries"}...]}.
@@ -95,6 +98,7 @@ const (
 	KindToolsInspect    = "tela.dev.tools.inspect"
 	KindToolsSemantics  = "tela.dev.tools.semantics"
 	KindToolsProfiles   = "tela.dev.tools.profiles"
+	KindToolsChanging   = "tela.dev.tools.changing"
 	KindToolsLogs       = "tela.dev.tools.logs"
 	KindToolsPick       = "tela.dev.tools.pick"
 	KindToolsHighlight  = "tela.dev.tools.highlight"

@@ -145,6 +145,22 @@ func (t *Tree) Pending(now time.Duration) []PendingItem {
 	return why
 }
 
+// Changing reports whether something pending can still change what the
+// window shows, leaving out the work that only draws it again: an endless
+// animation, a caret, a scrollbar, the debug overlays, a producer or a
+// canvas that draws at the window's pace and a texture's fence. tela mcp
+// --attach reads it of an app that goes on drawing.
+func (t *Tree) Changing() bool {
+	for _, p := range t.Pending(0) {
+		switch p.Kind {
+		case PendingEndless, PendingCaret, PendingScrollbar, PendingDebug, PendingNextFrame, PendingCanvas, PendingFence:
+		default:
+			return true
+		}
+	}
+	return false
+}
+
 // scrollMotion reports whether a scroll container moves (an animation or
 // a fling) and whether overlay scrollbars fade (scrollAnimating is either).
 func (t *Tree) scrollMotion() (moving, fading bool) {

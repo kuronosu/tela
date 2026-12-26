@@ -72,7 +72,11 @@ func (s *Session) DeviceSignIn(ctx context.Context, show func(DeviceCode)) error
 	if cfg.ClientSecret != "" && cfg.SecretInBody {
 		form.Set("client_secret", cfg.ClientSecret)
 	}
-	body, err := s.post(ctx, device, form)
+	key, err := s.newKey(ctx)
+	if err != nil {
+		return err
+	}
+	body, err := s.post(ctx, device, form, nil) // only token requests carry proofs
 	if err != nil {
 		return fmt.Errorf("oauth: asking for a device code: %w", err)
 	}
@@ -120,7 +124,7 @@ func (s *Session) DeviceSignIn(ctx context.Context, show func(DeviceCode)) error
 		tok, err := s.tokenRequest(ctx, url.Values{
 			"grant_type":  {"urn:ietf:params:oauth:grant-type:device_code"},
 			"device_code": {r.DeviceCode},
-		})
+		}, key)
 		if err == nil {
 			return s.signedIn(tok)
 		}
