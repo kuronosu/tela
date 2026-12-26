@@ -2,11 +2,13 @@ package svg
 
 import (
 	"fmt"
+	"image"
 	"math"
 	"strings"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/gfx/raster"
 )
 
 // TestLayerDeclarations: which declarations Chromium 159 takes
@@ -242,6 +244,27 @@ func TestMaskLayers(t *testing.T) {
 	got := dump(t, svgDoc(`<g style="mask:linear-gradient(red, blue) luminance"><rect width="9" height="9" style="mask:inherit"/></g>`), Options{})
 	if strings.Count(got, "mask=") != 2 {
 		t.Errorf("inherit:\n%s", got)
+	}
+}
+
+// alphaAt draws src at 100 x 100 px and returns the alpha of the pixel (x, y).
+func alphaAt(t *testing.T, src string, x, y int) uint8 {
+	t.Helper()
+	b := gfx.NewBuilder()
+	mustParse(t, src).Draw(b, gfx.Rect{X1: 100, Y1: 100}, Options{CurrentColor: gfx.Black, Fonts: stdFonts()})
+	img := image.NewRGBA(image.Rect(0, 0, 100, 100))
+	raster.Render(img, b.Finish(), raster.Options{Scale: 1})
+	return img.RGBAAt(x, y).A
+}
+
+// TestRootMaskComposite: the operators of a mask of the root, whose top layer
+// covers the left half and the other one all of it.
+func TestRootMaskComposite(t *testing.T) {
+	for op, want := range map[string][2]uint8{"add": {255, 255}, "subtract": {0, 0}, "intersect": {255, 0}, "exclude": {0, 255}} {
+		src := rootSVG("mask:linear-gradient(to right, #000 50%, transparent 50%) "+op+", linear-gradient(#000)", `<rect width="50" height="50"/>`)
+		if got := [2]uint8{alphaAt(t, src, 25, 50), alphaAt(t, src, 75, 50)}; got != want {
+			t.Errorf("%s: %v, want %v", op, got, want)
+		}
 	}
 }
 

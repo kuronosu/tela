@@ -477,14 +477,14 @@ func (dr *drawer) cssMaskList(m *cssMask, dst gfx.Rect, t gfx.Affine) *gfx.Displ
 	// A group, which the operators need to be drawn whole.
 	b.PushLayer(1, gfx.SrcOver)
 	for i := range m.layers {
-		l := &m.layers[i]
+		l := m.layers[i]
 		if l.op != gfx.SrcOver {
 			b.PushLayer(1, l.op)
 		}
 		switch {
 		case l.img:
 			if m.root {
-				l = &maskLayer{i: l.i, luminance: l.luminance, origin: dst, clip: dst}
+				l.origin, l.clip = dst, dst
 			}
 			if !l.luminance {
 				sub.layer(m.set, l.i, l.origin, l.clip)
