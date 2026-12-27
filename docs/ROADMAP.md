@@ -49,7 +49,7 @@ Android, then iOS ([ADR-393](adr/393-android-and-ios-experimental.md), proposed;
 - [x] Android: the GPU (Vulkan, ADR-394), a keyboard that corrects and composes, the system's clipboard for text, Back; in the emulator
 - [x] iOS: the GPU (Metal, ADR-395); its comparison tests pass on the iPhone (A19)
 - [x] Eleven examples on the iPhone, driven by a test program outside the repository: pictures, typing through `UITextInput`, the keyboard, rotation, scrolling at 106 to 120 frames a second
-- [x] `examples/selftest`, an app that tries Tela by itself on the device, in 154 checks, and in 16 more with a person: in the Android emulator (CPU) and on an iPhone 17 (GPU, 120 frames a second)
+- [x] `examples/selftest`, an app that tries Tela by itself on the device, in 154 checks, and in 16 more with a person: in the Android emulator (CPU and GPU) and on an iPhone 17 (GPU, 120 frames a second)
 - [ ] The same on an Android phone, on each desktop and in browsers, and the 16 with a person
 - [x] `examples/chat`, `settings` and `dashboard` on a narrow window
 - [ ] The rest of `internal/platform/android`: the keyboard for a field focused at start; the screen is black until the first frame, some 8 s the first time that the app runs in the emulator (the compiled shaders are kept after it, ADR-418); `examples/notes` ends at its start in the x86_64 emulator, whose sandbox forbids a system call of modernc.org/libc (arm64 has no such call; untried)

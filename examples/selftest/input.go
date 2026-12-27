@@ -209,8 +209,18 @@ var inputChecks = []check{
 		ref := core.NewElementRef()
 		t.show(field(false, Ref(ref)))
 		t.tap("#field")
-		t.wait("the keyboard covers the window", func() bool { return t.metrics().Keyboard > 100 })
-		over := t.metrics().Keyboard
+		var over float32
+		var since time.Time
+		t.wait("the keyboard covers the window and stops", func() bool {
+			if now := t.metrics().Keyboard; now != over {
+				over, since = now, time.Now()
+			}
+			return over > 0 && time.Since(since) > 300*time.Millisecond
+		})
+		if over < 100 {
+			// Android with a keyboard of keys, as an emulator may have.
+			t.skipf("the system shows only a strip of %.0f, as with a keyboard of keys", over)
+		}
 		if b := t.box("#field"); b.Y+b.H > t.metrics().Size.H-over {
 			t.errorf("the field is under the keyboard")
 		}
