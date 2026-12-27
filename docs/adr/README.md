@@ -452,3 +452,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [448](448-hyphens-in-ligatures-and-the-region-of-kana.md) | 2026-12-26 | A word breaks inside a ligature, whose two parts are shaped again; kana and Hangul say the region of the fallback font in another language; one rule of synthetic bold on every system | amends 269, 270 |
 | [452](452-tela-build-for-phones.md) | 2026-12-25 | `-android` and `-ios` of `tela build`, `run` and `dev`: Tela writes and signs the packages, never handles an Apple account, and `dev` reinstalls | accepted; extends 227, 295, 393 |
 | [453](453-a-finger-that-slides-off-does-not-click.md) | 2026-12-27 | A touch or a pen that slides off what it pressed does not click it | proposed; amends 055 |
+| [454](454-size-budget-25-mb.md) | 2026-12-27 | The size budget of `examples/hello` is 25 MB | amends 290, 373 |

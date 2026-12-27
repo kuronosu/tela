@@ -61,7 +61,6 @@ Android, then iOS ([ADR-393](adr/393-android-and-ios-experimental.md), proposed;
 - [x] `tela dev` on phones: a build error and a panic shown on the phone; in the Android emulator, not yet on an iPhone
 - [ ] `tela dev` on phones: `Preview` and `Previews`, DevTools
 - [ ] `tela run -ios` opens the app itself. Two other projects do it on iOS 17.4 and later without Xcode's disk image, by what they document: a tunnel over the cable (`CoreDeviceProxy`), which needs IPv6 and TCP in the program, and Apple's DTX messages. A project of its own
-- [ ] `examples/hello` on linux/amd64 is 38 kB over the gate's `size` budget (24,000,000 bytes). What only phones use is not in it (`core.UsePhone`); the 66 kB over `main` are what the painter, the classes `*-safe` and input share. Cut it, or the owner raises the budget
 - [ ] Packages for the stores: AAB, with a `versionCode` that grows, App Store
 - [ ] The rest of `internal/platform/uikit`: hardware keys tried on the phone (written, never run), autocorrection, dictation and the space bar's cursor tried by hand, VoiceOver, `UIScene`
 - [ ] Android, drawing with the CPU: in the emulator (Android 16) each frame leaves a descriptor open, some 25 a second while something moves, of the 32768 of an app. It is Android's `Surface::lock`: an app in Java that draws with `lockCanvas` does the same. A phone is untried
