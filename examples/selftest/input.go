@@ -104,11 +104,8 @@ var inputChecks = []check{
 		at := t.at("#list")
 		f := t.finger(1, platform.Point{X: at.X, Y: at.Y + 100})
 		f.move(at, 5)
-		// Not between the last move and the lift: where a frame takes long, a
-		// finger that waits there has stopped, and its list does too.
 		half := offset()
-		f.move(platform.Point{X: at.X, Y: at.Y - 100}, 5)
-		f.up()
+		f.flick(platform.Point{X: at.X, Y: at.Y - 100}, 5)
 		t.frame()
 		if end := offset(); half < 50 || end < 230 {
 			t.errorf("scrolled %.0f halfway and %.0f at rest, want about 80 and more than the 180 of the finger", half, end)

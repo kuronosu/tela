@@ -23,12 +23,15 @@ func (r *runner) ui(f func(h *core.Host)) {
 	h.Between(func() { f(h) })
 }
 
-// send gives the window an event, as its backend does.
+// send gives the window an event, as its backend does. One of a pointer may bring
+// its time.
 func (t *T) send(e platform.Event) {
 	t.ui(func(h *core.Host) {
 		switch p := e.(type) {
 		case platform.PointerEvent:
-			p.Time = h.Now()
+			if p.Time == 0 {
+				p.Time = h.Now()
+			}
 			e = p
 		case platform.KeyEvent:
 			p.Time = h.Now()
@@ -165,6 +168,8 @@ type finger struct {
 	t  *T
 	id platform.PointerID
 	at platform.Point
+	// time is when the glass felt the event; 0 is when the window gets it.
+	time time.Duration
 }
 
 func (t *T) finger(id int, at platform.Point) *finger {
@@ -174,14 +179,29 @@ func (t *T) finger(id int, at platform.Point) *finger {
 }
 
 func (f *finger) send(a platform.PointerAction, b platform.PointerButton, held platform.Buttons) {
-	f.t.send(platform.PointerEvent{Action: a, Kind: platform.PointerTouch, ID: f.id, Pos: f.at, Button: b, Buttons: held})
+	f.t.send(platform.PointerEvent{Action: a, Kind: platform.PointerTouch, ID: f.id, Pos: f.at, Button: b, Buttons: held, Time: f.time})
 }
 
-// move takes the finger to a point in steps of 10 ms.
+// move takes the finger to a point in steps of 10 ms. The events say so, as those
+// of a glass do, also where a slow frame makes the window get them later.
 func (f *finger) move(to platform.Point, steps int) {
+	f.steps(to, steps)
+	f.time = 0
+}
+
+// flick moves the finger and lifts it without a stop.
+func (f *finger) flick(to platform.Point, steps int) {
+	f.steps(to, steps)
+	f.up()
+	f.time = 0
+}
+
+func (f *finger) steps(to platform.Point, steps int) {
 	from := f.at
+	f.t.ui(func(h *core.Host) { f.time = h.Now() })
 	for i := 1; i <= steps; i++ {
 		time.Sleep(10 * time.Millisecond)
+		f.time += 10 * time.Millisecond
 		k := float32(i) / float32(steps)
 		f.at = platform.Point{X: from.X + (to.X-from.X)*k, Y: from.Y + (to.Y-from.Y)*k}
 		f.send(platform.PointerMove, platform.ButtonNone, platform.ButtonPrimary.Mask())
