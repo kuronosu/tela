@@ -41,6 +41,7 @@ Android, then iOS ([ADR-393](adr/393-android-and-ios-experimental.md), proposed;
 - [x] Go on Android's linker and libc, with callbacks and `JNI_OnLoad` in Go; Tela's rasterizer, text and `telatest` there
 - [x] Desktop backends out of android and ios builds
 - [x] An app in the emulator (Android 16), with touch, the on-screen keyboard, dark mode, rotation, pause and resume, on the CPU rasterizer
+- [x] CI (approved by the owner, 2026-12-27): both apps built on Ubuntu, and `examples/selftest` in an Android emulator without a GPU
 - [ ] Decide: "no C" for mobile, the Java shim, purego upstream or vendored, the oldest systems (now API 31)
 - [ ] Go or no-go: the same on an arm64 phone, with frame times and DNS; an Android phone is still missing
 - [x] An app on the owner's iPhone (iOS 27.2), built on Linux: touch, scrolling at about 100 frames a second, the keyboard

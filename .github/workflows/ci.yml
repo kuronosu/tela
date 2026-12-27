@@ -231,6 +231,115 @@ jobs:
         if: success() || failure()
         run: go test -count=1 -tags telagpu -timeout 20m -skip 'TestCompare/.*/conic_x1$' ./internal/vk ./internal/gfx/gpu
 
+  phones:
+    name: phones (build for Android and iPhone)
+    # tela build writes both apps on any system (ADR-452). examples/selftest
+    # imports what has code for phones: the platform layers, the GPU, sound,
+    # video, the camera, the services. No runner has an iPhone: that code is
+    # compiled and linked here, and run by hand (docs/ROADMAP.md).
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install LLVM's linker
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lld
+      - name: tela build -android, -ios
+        run: |
+          go build -o "$RUNNER_TEMP/tela" ./cmd/tela
+          GOARCH=arm64 "$RUNNER_TEMP/tela" build -android -o "$RUNNER_TEMP/arm64.apk" ./examples/selftest
+          "$RUNNER_TEMP/tela" build -ios -o "$RUNNER_TEMP/selftest.ipa" ./examples/selftest
+          ls -l "$RUNNER_TEMP"/*.apk "$RUNNER_TEMP"/*.ipa
+
+  test-android:
+    name: test (Android emulator)
+    # examples/selftest tries Tela by itself in an Android 16 without a GPU,
+    # where Tela draws with the CPU. The branch mobile runs it at each push, and
+    # otherwise it is a slow job as the others (ADR-220).
+    if: github.event_name != 'push' || !startsWith(github.ref, 'refs/heads/') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/mobile'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CGO_ENABLED: "0"
+      ANDROID_AVD_HOME: ${{ github.workspace }}/../avd
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install LLVM's linker and the emulator
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends lld
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | sort | tail -1)"
+          (yes || true) | "$sdkmanager" --install emulator platform-tools "system-images;android-36;default;x86_64" > "$RUNNER_TEMP/sdk.log" || { tail -30 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          # The runner's user may use the processor's virtualization.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build the app
+        run: |
+          go build -o "$RUNNER_TEMP/tela" ./cmd/tela
+          GOARCH=amd64 "$RUNNER_TEMP/tela" build -android -o "$RUNNER_TEMP/selftest.apk" ./examples/selftest
+      - name: Start the emulator
+        run: |
+          mkdir -p "$ANDROID_AVD_HOME/ci.avd"
+          printf 'path=%s\ntarget=android-36\n' "$ANDROID_AVD_HOME/ci.avd" > "$ANDROID_AVD_HOME/ci.ini"
+          cat > "$ANDROID_AVD_HOME/ci.avd/config.ini" <<'EOF'
+          abi.type=x86_64
+          hw.cpu.arch=x86_64
+          hw.cpu.ncore=4
+          hw.ramSize=3072
+          hw.lcd.width=1080
+          hw.lcd.height=2400
+          hw.lcd.density=420
+          hw.keyboard=yes
+          hw.mainKeys=no
+          hw.camera.back=emulated
+          hw.camera.front=emulated
+          disk.dataPartition.size=4G
+          image.sysdir.1=system-images/android-36/default/x86_64/
+          tag.id=default
+          EOF
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -port 5580 -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          export ANDROID_SERIAL=emulator-5580
+          timeout 600 adb wait-for-device
+          timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
+          # A person's phone has no keyboard connected, and the emulator does.
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+      - name: The self-test
+        env:
+          ANDROID_SERIAL: emulator-5580
+        # tela run would go on until the app closes, and the app stays open for
+        # a person to read: the last line that it writes ends the job.
+        run: |
+          id=dev.telaui.selftest log="$RUNNER_TEMP/selftest.log"
+          adb install -r -g "$RUNNER_TEMP/selftest.apk"
+          adb logcat -c
+          adb logcat -v raw > "$log" &
+          adb shell am start -W -n "$(adb shell cmd package resolve-activity --brief "$id" | tail -1 | tr -d '\r')"
+          for _ in $(seq 600); do
+            if grep -aq 'SELFTEST ends' "$log" || { ! adb shell pidof "$id" > /dev/null && sleep 2; }; then break; fi
+            sleep 1
+          done
+          adb exec-out screencap -p > "$RUNNER_TEMP/screen.png"
+          grep -a SELFTEST "$log" || true # -a: a log of Android may have a zero byte
+          grep -aq 'SELFTEST ends: [0-9]* ok, 0 failed' "$log"
+      - name: Upload the logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-emulator
+          path: |
+            ${{ runner.temp }}/*.log
+            ${{ runner.temp }}/screen.png
+          if-no-files-found: ignore
+
   icons-lucide:
     name: icons/lucide (separate module)
     # icons/lucide has its own go.mod (ADR-102): the root jobs do not build
