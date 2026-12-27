@@ -30,6 +30,8 @@ var App = tela.App{
 		Notifications: true,
 		Secrets:       true,
 		Network:       true,
+		// For the check of a shortcut, which a person runs.
+		GlobalShortcuts: true,
 	},
 }
 

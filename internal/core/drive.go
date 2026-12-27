@@ -3,6 +3,9 @@ package core
 import (
 	"sync/atomic"
 	"time"
+
+	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/text"
 )
 
 // running is the Host of the last Run.
@@ -29,3 +32,17 @@ func (h *Host) Between(f func()) {
 
 // Now is the clock of the backend, for the events given to HandleEvent.
 func (h *Host) Now() time.Duration { return h.backend.Now() }
+
+// SettingsOf are the system's settings as h's backend has them now: what a check
+// that gave the window other settings gives it again. Call it in Between. It is
+// a function so that no other app has its code.
+func SettingsOf(h *Host) platform.SystemSettings { return h.backend.Settings() }
+
+// FontOf names the font that h writes a family with, such as "system-ui"; "" when
+// it has none.
+func FontOf(h *Host, family string) string {
+	if tf := h.tree.fonts.Match(family, text.Query{}); tf != nil {
+		return tf.Name()
+	}
+	return ""
+}

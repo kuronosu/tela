@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/kuronosu/tela/desktop"
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/headless"
@@ -26,14 +27,25 @@ func TestChecks(t *testing.T) {
 	}
 }
 
+// notHere are the checks that a window without a screen says nothing about.
+var notHere = map[string]string{
+	"services: a name answers over HTTPS":                   "tests do not use the network",
+	"services: what cannot be opened or shared is an error": "the desktop of the tests writes down what it is asked and looks for no file",
+}
+
 func runGroup(t *testing.T, group string) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	// The files of the checks go to a temporary folder, and the headless
+	// backend plays the system's services.
+	t.Setenv(desktop.DirEnv, t.TempDir())
+	t.Cleanup(func() { _ = desktop.FlushAll() })
 	b := headless.New(headless.Options{Size: platform.Size{W: 412, H: 860}, Scale: 2, RealTime: true})
 	h, err := core.NewHost(b, core.Options{Root: App.Root, RootClass: App.RootClass})
 	if err != nil {
 		t.Fatal(err)
 	}
+	b.SetLocation(platform.Location{Latitude: 51.48, Accuracy: 20})
 	defer h.Tree().ReceivePosts()()
 	setModel.Store(nil) // the last group's
 	r := newRunner(func() *core.Host { return h })
@@ -49,7 +61,7 @@ func runGroup(t *testing.T, group string) {
 		defer b.Quit()
 		r.waitReady()
 		h.Between(func() { h.HandleEvent(h.Window(), platform.FocusEvent{Focused: true}) })
-		r.run(func(c check) bool { return !c.hand && c.group == group })
+		r.run(func(c check) bool { return !c.hand && c.group == group && notHere[c.String()] == "" })
 	}()
 	if err := b.Run(h); err != nil {
 		t.Fatal(err)
