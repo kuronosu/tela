@@ -21,14 +21,11 @@ func TestOpenAtLogin(t *testing.T) {
 	prefs.Expect(loginSwitch, telatest.Checked(false))
 	prefs.Click(loginSwitch)
 	prefs.Expect(loginSwitch, telatest.Checked(true))
-	if !a.StartsAtLogin() {
-		t.Error("the switch did not ask the desktop to start Notes at login")
-	}
+	// The switch moves at once, and the desktop is asked in the background.
+	a.WaitFor("the desktop to start Notes at login", a.StartsAtLogin)
 	prefs.Click(loginSwitch)
 	prefs.Expect(loginSwitch, telatest.Checked(false))
-	if a.StartsAtLogin() {
-		t.Error("the switch did not stop the start at login")
-	}
+	a.WaitFor("the desktop to stop starting Notes at login", func() bool { return !a.StartsAtLogin() })
 }
 
 // The switch shows the truth when Preferences opens: the user may have
