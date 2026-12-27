@@ -403,11 +403,17 @@ func renamedFonts(t testing.TB, families ...string) string {
 	return dir
 }
 
+// genericsOf are the generic lists of each GOOS that is tested.
+var genericsOf = map[string]map[string][]string{
+	"darwin": darwinGenerics, "ios": darwinGenerics, "windows": windowsGenerics, "android": androidGenerics,
+	"linux": fontconfigGenerics, "freebsd": fontconfigGenerics,
+}
+
 // systemOn returns c with the fonts of dir as the system fonts, the
 // generic lists of goos.
 func systemOn(t testing.TB, c *Collection, dir, goos string, opts SystemFontOptions) *Collection {
 	t.Helper()
-	opts.Dirs, opts.SkipSystemDirs, opts.goos = []string{dir}, true, goos
+	opts.Dirs, opts.SkipSystemDirs, opts.generics = []string{dir}, true, genericsOf[goos]
 	if err := c.EnableSystemFonts(opts); err != nil {
 		t.Fatal(err)
 	}
@@ -476,7 +482,7 @@ func TestSystemGenericsPerOS(t *testing.T) {
 		}
 	}
 	// The lists are the running system's by default.
-	if got, want := systemGenerics("", "", ""), systemGenerics(runtime.GOOS, "", ""); !reflect.DeepEqual(got, want) {
+	if got, want := ownGenerics(), genericsOf[runtime.GOOS]; !reflect.DeepEqual(got, want) {
 		t.Error("the default lists are not runtime.GOOS's")
 	}
 }
@@ -696,7 +702,7 @@ func TestNewSystemCollectionUnderTest(t *testing.T) {
 		t.Error("a refused system collection has a face")
 	}
 	dir := renamedFonts(t, "Noto Sans")
-	c, err = NewSystemCollection(SystemFontOptions{Dirs: []string{dir}, SkipSystemDirs: true, goos: "linux"})
+	c, err = NewSystemCollection(SystemFontOptions{Dirs: []string{dir}, SkipSystemDirs: true, generics: fontconfigGenerics})
 	if err != nil || genericFamily(c, "system-ui") != "Noto Sans" {
 		t.Fatalf("explicit directories: %v, %s", err, genericFamily(c, "system-ui"))
 	}

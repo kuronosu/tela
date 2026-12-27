@@ -60,9 +60,9 @@ type SystemFontOptions struct {
 	// could not be read, cache problems). The default discards them.
 	Logger Logger
 
-	// goos selects the generic family lists; "" is runtime.GOOS. Tests set
-	// it to check another operating system's lists.
-	goos string
+	// generics are the generic family lists; nil is ownGenerics. Tests set
+	// those of another system.
+	generics map[string][]string
 }
 
 // hasSystemFonts is false in a browser, which has no fonts to list
@@ -207,7 +207,7 @@ func (c *Collection) SetDesktopFamilies(ui, mono string) bool {
 	if g := s.generics.Load(); g.ui == ui && g.mono == mono {
 		return false
 	}
-	s.generics.Store(newGenericLists(s.opts.goos, ui, mono))
+	s.generics.Store(newGenericLists(s.opts.generics, ui, mono))
 	clear(c.cache)
 	return true
 }
@@ -347,7 +347,7 @@ func newSystemFonts(opts SystemFontOptions) *systemFonts {
 	if s.logger == nil {
 		s.logger = nopLogger{}
 	}
-	s.generics.Store(newGenericLists(opts.goos, opts.UIFamily, opts.MonoFamily))
+	s.generics.Store(newGenericLists(opts.generics, opts.UIFamily, opts.MonoFamily))
 	return s
 }
 
@@ -359,8 +359,11 @@ type genericLists struct {
 	lists    map[string][]string
 }
 
-func newGenericLists(goos, ui, mono string) *genericLists {
-	return &genericLists{ui: ui, mono: mono, lists: systemGenerics(goos, ui, mono)}
+func newGenericLists(lists map[string][]string, ui, mono string) *genericLists {
+	if lists == nil {
+		lists = ownGenerics()
+	}
+	return &genericLists{ui: ui, mono: mono, lists: systemGenerics(lists, ui, mono)}
 }
 
 // ensureIndex loads the index of installed fonts once.

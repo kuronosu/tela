@@ -108,23 +108,25 @@ var (
 	monoGenerics = []string{"ui-monospace", "monospace"}
 )
 
-// systemGenerics returns the generic family lists of goos ("" is
-// runtime.GOOS; operating systems other than Apple's, Windows and Android use
-// fontconfig's), normalized, with ui and mono (the desktop's families,
-// when not empty) first for their generic names. It makes no OS call.
-func systemGenerics(goos, ui, mono string) map[string][]string {
-	if goos == "" {
-		goos = runtime.GOOS
-	}
-	lists := fontconfigGenerics
-	switch goos {
+// ownGenerics returns the lists of the system that the program is built for;
+// systems other than Apple's, Windows and Android use fontconfig's. GOOS is a
+// constant and nothing else names the tables, so a program carries one of them.
+func ownGenerics() map[string][]string {
+	switch runtime.GOOS {
 	case "darwin", "ios":
-		lists = darwinGenerics
+		return darwinGenerics
 	case "windows":
-		lists = windowsGenerics
+		return windowsGenerics
 	case "android":
-		lists = androidGenerics
+		return androidGenerics
 	}
+	return fontconfigGenerics
+}
+
+// systemGenerics returns lists, one of the tables above, normalized, with ui
+// and mono (the desktop's families, when not empty) first for their generic
+// names. It makes no OS call.
+func systemGenerics(lists map[string][]string, ui, mono string) map[string][]string {
 	out := make(map[string][]string, len(lists))
 	for g, names := range lists {
 		var first string
