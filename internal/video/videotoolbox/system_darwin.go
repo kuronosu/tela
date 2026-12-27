@@ -13,10 +13,10 @@ import (
 	"github.com/kuronosu/tela/internal/video/sysdec"
 )
 
-// Video returns the decoders of macOS. It loads nothing.
+// Video returns the decoders of macOS or iOS. It loads nothing.
 func Video() media.Platform { return driver(mac{}).Platform() }
 
-// The functions, checked with the headers of the SDKs of macOS 13.3 and 15.5
+// The functions, checked with the headers of the SDKs of macOS 13.3 and 15.5 and iOS 18.0
 // (VTDecompressionSession.h, CMFormatDescription.h, CMBlockBuffer.h, CMSampleBuffer.h,
 // CFBase.h). The references are uintptrs. An int32 result is an OSStatus, 0 for success.
 // A Boolean is an unsigned char, of which the rest of the register says nothing.
@@ -40,8 +40,8 @@ var (
 	sessionAccepts    func(session, format uintptr) uint8
 	sessionInvalidate func(session uintptr)
 
-	// Those that an older macOS lacks, nil there: since 11.0 and 10.13 (VTUtilities.h,
-	// VTDecompressionSession.h). The second returns a Boolean.
+	// Those that an older system lacks, nil there: since macOS 11.0 and iOS 26.2, and
+	// macOS 10.13 (VTUtilities.h, VTDecompressionSession.h). The second returns a Boolean.
 	registerDecoder   func(codec uint32)
 	hardwareSupported func(codec uint32) uint8
 
@@ -155,7 +155,7 @@ func bind() (err error) {
 	return nil
 }
 
-// mac is this Mac.
+// mac is this Mac, or iPhone.
 type mac struct{}
 
 func (mac) register() (bool, error) {

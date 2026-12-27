@@ -21,7 +21,7 @@ func Sound(p aac.Params) (aac.Codec, error) {
 }
 
 // The functions, checked with AudioConverter.h and AudioFormat.h of the SDKs of macOS
-// 13.3 and 15.5. The references are uintptrs. An int32 result is an OSStatus, 0 for
+// 13.3 and 15.5 and iOS 18.0. The references are uintptrs. An int32 result is an OSStatus, 0 for
 // success. None has more than 6 arguments: all go in registers on arm64 and amd64.
 var (
 	converterNew         func(from, to *streamFormat, converter *uintptr) int32
@@ -88,9 +88,9 @@ func bind() (err error) {
 	return nil
 }
 
-// mac is this Mac. Its converter may be in another process, and a signal of Go's may break
-// it for good, as it did on an iPhone with the codes '!con' and '!tim', which no header
-// has: every call to it is within darwin.WithoutSignals.
+// mac is this Mac, or iPhone. Its converter may be in another process, and a signal of Go's
+// breaks it for good, with the codes '!con' and '!tim', which no header has: every call to
+// it is within darwin.WithoutSignals.
 type mac struct{}
 
 func (m mac) formats(kind uint32, cookie []byte) (list []streamFormat) {
@@ -130,7 +130,8 @@ func (mac) create(from, to streamFormat, cookie []byte, layout uint32) (ref uint
 	}
 	if layout != 0 {
 		l := channelLayout{tag: layout}
-		if code := converterSetProperty(ref, fourCC("ocl "), uint32(unsafe.Sizeof(l)), unsafe.Pointer(&l)); code != 0 {
+		if code := converterSetProperty(ref, fourCC("ocl "), uint32(unsafe.Sizeof(l)), unsafe.Pointer(&l)); code != 0 && runtime.GOOS != "ios" {
+			// On a phone there is a sound still, with its channels in their own order.
 			converterDispose(ref)
 			return 0, &status{"the order of the channels", code}
 		}

@@ -50,7 +50,7 @@
 //     it against the monitors when it creates the real window, and the
 //     WindowStateEvent forwarded reports where it went.
 //   - Events of the sealed set are forwarded by the host: ConfigureEvent,
-//     WindowStateEvent, FrameEvent (the real window's, paced by its
+//     InsetsEvent, WindowStateEvent, FrameEvent (the real window's, paced by its
 //     display), focus, close requests, pointer, scroll, key, IME and IME
 //     session events, DragEvent, DragDoneEvent (to the window that
 //     started the drag) and MenuEvent, SettingsEvent (with the accent

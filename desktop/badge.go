@@ -20,7 +20,9 @@ import (
 // GNOME's own dash and most bars do not. On macOS it is on the icon in the Dock,
 // and on Windows over the task bar button of each window, unless the user turned
 // the badges off. Large numbers are shortened (99+). In a browser it stays when
-// the app ends, elsewhere it goes with it. Tests read it with telatest's App.Badge.
+// the app ends, as on an iPhone, elsewhere it goes with it. An iPhone asks the user
+// as for the first [Notify], and Android has no such number. Tests read it with
+// telatest's App.Badge.
 func SetBadge(n int) error {
 	if n < 0 {
 		panic(fmt.Sprintf("desktop.SetBadge(%d): the number is not negative; 0 takes it away", n))

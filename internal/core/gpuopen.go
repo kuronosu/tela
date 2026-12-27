@@ -1,4 +1,4 @@
-//go:build telagpu && !js
+//go:build telagpu && !js && !ios
 
 package core
 
@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/kuronosu/tela/internal/gfx/gpu"
 )
@@ -33,6 +34,9 @@ type gpuStart struct {
 // thread. The frames until then are the CPU rasterizer's: the first one does
 // not wait for a device, which takes 60 ms to open on NVIDIA once the driver
 // is loaded, and a second and a half when its shaders were never compiled.
+//
+// Android's does wait: a surface that the CPU drew on cannot be the GPU's
+// (platform.AndroidSurfacePresenter).
 func (h *Host) startGPU(cfg gpu.Config, done func(*GPU, error)) {
 	if dir, err := os.UserCacheDir(); err == nil {
 		cfg.CacheDir = filepath.Join(dir, "tela", "gpu")
@@ -53,6 +57,9 @@ func (h *Host) startGPU(cfg gpu.Config, done func(*GPU, error)) {
 		close(s.opened)
 		h.tree.enqueue(update{post: func() { h.startedGPU(s) }})
 	}()
+	if runtime.GOOS == "android" && h.gpu.losses == 0 {
+		h.awaitGPU()
+	}
 }
 
 // openDevice opens the GPU cfg chooses, on a driver that is loaded or
@@ -104,6 +111,11 @@ func (h *Host) dropGPUStart() {
 // backend's loop itself (a live test).
 func (h *Host) OpenGPU() {
 	h.openGPU()
+	h.awaitGPU()
+}
+
+// awaitGPU waits for the GPU that is being opened, if there is one.
+func (h *Host) awaitGPU() {
 	if s := h.gpu.start; s != nil {
 		<-s.opened
 		h.startedGPU(s)

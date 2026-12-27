@@ -29,7 +29,7 @@ func TestPhysicalSizeRounding(t *testing.T) {
 			t.Errorf("PhysicalSize(%v, %v) = %v, want %v", c.size, c.scale, got, c.want)
 		}
 	}
-	if got := (Metrics{Size{101, 51}, 1.5}).Physical(); got != image.Pt(152, 77) {
+	if got := (Metrics{Size: Size{101, 51}, Scale: 1.5}).Physical(); got != image.Pt(152, 77) {
 		t.Errorf("Metrics.Physical = %v", got)
 	}
 }
@@ -152,7 +152,7 @@ func TestWindowOptionsResolve(t *testing.T) {
 }
 
 func TestCheckFramebuffer(t *testing.T) {
-	m := Metrics{Size{10, 5}, 2}
+	m := Metrics{Size: Size{10, 5}, Scale: 2}
 	CheckFramebuffer(image.NewRGBA(image.Rect(0, 0, 20, 10)), m)
 	for _, fb := range []*image.RGBA{
 		nil,

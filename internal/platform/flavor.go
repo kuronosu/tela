@@ -51,17 +51,18 @@ func browserOS(name, agent string) string {
 }
 
 // HostFlavor returns the flavor of the OS the program runs on: FlavorMac
-// on darwin, FlavorWindows on windows, FlavorLinux anywhere else; in a
+// on darwin and ios, FlavorWindows on windows, FlavorLinux anywhere else; in a
 // browser, that of the system the browser runs on. It is the only place the
 // key and editing conventions read the OS.
 func HostFlavor() Flavor { return hostFlavor }
 
 // FlavorOf returns the flavor of the OS named by goos, a runtime.GOOS
-// value: FlavorMac for "darwin", FlavorWindows for "windows", FlavorLinux
-// for anything else.
+// value: FlavorMac for "darwin" and "ios" (a hardware keyboard there has the
+// Mac's shortcuts), FlavorWindows for "windows", FlavorLinux for anything
+// else, "android" included.
 func FlavorOf(goos string) Flavor {
 	switch goos {
-	case "darwin":
+	case "darwin", "ios":
 		return FlavorMac
 	case "windows":
 		return FlavorWindows

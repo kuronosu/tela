@@ -2,87 +2,13 @@ package core
 
 import (
 	"errors"
-	"os"
 	"syscall/js"
-	"time"
 
 	"github.com/kuronosu/tela/internal/gfx/gpu"
 	"github.com/kuronosu/tela/internal/platform"
 )
 
-// The GPU of a browser (ADR-354; gpuhost.go has the design).
-
-// gpuWait is how long the first frame waits for the browser's device, where
-// the page did not ask for it early. One that comes later takes over then.
-const gpuWait = 400 * time.Millisecond
-
-// gpuOpening is the device prefetchGPU asked for, until a Host takes it.
-var gpuOpening *gpu.Opening
-
-// prefetchGPU asks the browser for its device, whose shaders it compiles
-// beside the program's start.
-func prefetchGPU() {
-	if r := os.Getenv(EnvRenderer); r != "cpu" {
-		gpuOpening = gpu.Start(gpu.Config{HardwareOnly: r != "gpu"})
-	}
-}
-
-// startGPU opens the GPU and calls done with it on the UI thread: before it
-// returns, or when the browser took longer, later.
-func (h *Host) startGPU(cfg gpu.Config, done func(*GPU, error)) {
-	o := gpuOpening
-	if gpuOpening = nil; o == nil {
-		o = gpu.Start(cfg)
-	}
-	type opened struct {
-		g   *GPU
-		err error
-	}
-	open := func() opened {
-		g := &GPU{own: true}
-		dev, err := o.Wait(func(err error) {
-			h.tree.enqueue(update{post: func() {
-				if h.gpu.g == g {
-					h.lostGPU(err)
-				}
-			}})
-		})
-		if err != nil {
-			return opened{nil, err}
-		}
-		g.dev = dev
-		return opened{g, nil}
-	}
-	if o.Ready() {
-		r := open()
-		done(r.g, r.err)
-		return
-	}
-	ch := make(chan opened, 1)
-	go func() { ch <- open() }()
-	if h.gpu.losses == 0 {
-		select {
-		case r := <-ch:
-			done(r.g, r.err)
-			return
-		case <-time.After(gpuWait):
-		}
-	}
-	go func() {
-		r := <-ch
-		h.tree.enqueue(update{post: func() {
-			if done(r.g, r.err); h.gpu.g != nil {
-				h.takeOverGPU()
-			}
-		}})
-	}()
-}
-
-// gpuStart is empty: gpu.Opening is the device being opened, and startGPU
-// waits for it.
-type gpuStart struct{}
-
-func (h *Host) dropGPUStart() {}
+// A page's window drawn by its GPU (ADR-354; gpuhost.go has the design).
 
 // surfacePresenter is a window that takes frames from the GPU.
 type surfacePresenter = platform.CanvasPresenter

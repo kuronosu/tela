@@ -4,6 +4,7 @@ package darwin
 
 import (
 	"fmt"
+	"runtime"
 	"sync"
 	"unsafe"
 
@@ -30,7 +31,9 @@ var (
 
 // Load opens the frameworks and binds every function and constant of the
 // package. It runs once; later calls return the first result. An error
-// means the system lacks something Tela needs (not a macOS with AppKit).
+// means the system lacks something Tela needs (not a macOS with AppKit). On iOS
+// it is the Objective-C runtime, CoreFoundation and Foundation only: the audio
+// driver uses them, and package uikit binds the rest that a phone has.
 func Load() error {
 	loadOnce.Do(func() { loadErr = load() })
 	return loadErr
@@ -43,8 +46,12 @@ func load() (err error) {
 			err = fmt.Errorf("darwin: %v", r)
 		}
 	}()
+	paths := []string{libObjC, libSystem, frameworkCF, frameworkFound}
+	if runtime.GOOS != "ios" {
+		paths = append(paths, frameworkCG, frameworkQC, frameworkAppKit)
+	}
 	libs := map[string]uintptr{}
-	for _, path := range []string{libObjC, libSystem, frameworkCF, frameworkCG, frameworkQC, frameworkFound, frameworkAppKit} {
+	for _, path := range paths {
 		h, err := purego.Dlopen(path, purego.RTLD_NOW|purego.RTLD_GLOBAL)
 		if err != nil {
 			return fmt.Errorf("darwin: opening %s: %w", path, err)
@@ -55,6 +62,9 @@ func load() (err error) {
 		return err
 	}
 	loadCF(libs[frameworkCF])
+	if runtime.GOOS == "ios" {
+		return nil
+	}
 	loadCG(libs[frameworkCG])
 	loadConstants(libs[frameworkCF], libs[frameworkCG], libs[frameworkQC])
 	return nil

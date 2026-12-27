@@ -324,6 +324,11 @@ func (s AccessScroll) Percent() (x, y float64) {
 	return p(s.X, s.ViewW, s.ContentW), p(s.Y, s.ViewH, s.ContentH)
 }
 
+// Max returns the farthest offsets, 0 in an axis that does not scroll.
+func (s AccessScroll) Max() (x, y float32) {
+	return max(s.ContentW-s.ViewW, 0), max(s.ContentH-s.ViewH, 0)
+}
+
 // ViewPercent returns how much of the content shows in each axis, up to 100.
 func (s AccessScroll) ViewPercent() (x, y float64) {
 	p := func(view, content float32) float64 {

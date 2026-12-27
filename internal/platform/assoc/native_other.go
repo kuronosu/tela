@@ -1,4 +1,4 @@
-//go:build !linux && !windows && !darwin
+//go:build !windows && (!linux || android) && (!darwin || ios)
 
 package assoc
 

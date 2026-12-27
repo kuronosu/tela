@@ -28,16 +28,31 @@ func (m Messages) Build() tela.Node {
 		count++ // the indicator is a row at the end
 	}
 
+	// Whether the list is on screen: in a narrow window it is not displayed
+	// until its conversation is opened, and a list with no size cannot scroll.
+	size := tela.UseSize(list).Get()
+	shown := size.Width > 0
+
 	// A layout effect runs after layout and before paint, so the first frame
 	// of a message is already scrolled to it: no flash at the top. It runs
-	// again when a row comes or the indicator toggles (the count alone would
-	// miss the indicator turning into the reply). ScrollToIndex keeps the row
+	// again when the list shows, a row comes or the indicator toggles (the
+	// count alone would miss the indicator turning into the reply). ScrollToIndex keeps the row
 	// aligned while the rows around it are measured, which a list that has
 	// not measured them yet needs.
 	tela.UseLayoutEffect(func() func() {
 		list.ScrollToIndex(count-1, tela.AlignEnd)
 		return nil
-	}, len(rows), m.Typing)
+	}, len(rows), m.Typing, shown)
+
+	// A list that gets lower, as when a phone's keyboard opens, keeps its last
+	// message in view, unless the user has scrolled up to read.
+	reading := tela.UseRef(false)
+	tela.UseLayoutEffect(func() func() {
+		if !reading.Current {
+			list.ScrollToIndex(count-1, tela.AlignEnd)
+		}
+		return nil
+	}, size.Height)
 
 	if count == 0 {
 		return Empty{Name: m.Person.Name}
@@ -58,13 +73,16 @@ func (m Messages) Build() tela.Node {
 			}
 			return "typing"
 		}),
-		Ref(list), Class("flex-1 py-5"), Role("log"), AriaLabel("Conversation with "+m.Person.Name),
+		Ref(list), OnScroll(func(e tela.ScrollEvent) {
+			reading.Current = e.ScrollTop+e.ClientHeight < e.ScrollHeight-8
+		}),
+		Class("flex-1 py-5"), Role("log"), AriaLabel("Conversation with "+m.Person.Name),
 	)
 }
 
 // column is the classes of a row of the list: the messages sit in a column of
 // at most 768 px, centered in a wider window.
-const column = "mx-auto w-full max-w-3xl px-6"
+const column = "mx-auto w-full max-w-3xl px-6 max-[640px]:px-4"
 
 // Empty is what a conversation without messages says.
 type Empty struct{ Name string }
@@ -105,10 +123,10 @@ func (b Bubble) Build() tela.Node {
 	}
 	return Div(Class(column, "flex flex-col", side), IfElse(i.First, Class("pt-3"), Class("pt-0.5")),
 		Role("article"), AriaLabel(i.From+", "+m.At.Format("3:04 PM")),
-		Div(Class("max-w-[75%] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap", bubble),
+		Div(Class("max-w-[75%] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap max-[640px]:max-w-[85%]", bubble),
 			If(!i.First, Class(top)), IfElse(i.Last, Class(tail), Class(bottom)),
 			Text(m.Text)),
-		If(i.Last, Div(Class("mt-1 flex items-center gap-1 px-1 text-[0.6875rem] text-muted-foreground"),
+		If(i.Last, Div(Class("mt-1 flex items-center gap-1 px-1 text-[0.6875rem] text-muted-foreground max-[640px]:text-xs"),
 			Text(m.At.Format("3:04 PM")),
 			If(m.Mine, Receipt{Read: m.Read}))),
 	)

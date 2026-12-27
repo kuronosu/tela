@@ -29,3 +29,13 @@ var statusDot = map[Status]string{
 	Away:    "bg-amber-400",
 	Offline: "bg-muted-foreground/40",
 }
+
+// touch makes an icon button 44 px high and wide for a finger.
+const touch = "pointer-coarse:size-11"
+
+// touchMenus is kit's style with menu items that a finger can hit.
+var touchMenus = func() kit.Style {
+	s := kit.DefaultStyle()
+	s.DropdownMenu.Item += " pointer-coarse:min-h-11"
+	return s
+}()

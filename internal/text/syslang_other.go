@@ -1,4 +1,4 @@
-//go:build !windows && !js && !darwin
+//go:build ios || (!windows && !js && !darwin)
 
 package text
 

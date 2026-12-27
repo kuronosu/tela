@@ -32,7 +32,7 @@ import (
 // closes, and the damage of a present (outside it, the image holds what
 // the window showed).
 //
-// The real swapchain (vulkan_swapchain_windows.go) runs only on Windows,
+// The real swapchain (vulkan_swapchain_surface.go) runs only on Windows,
 // in the live test (live_gpu_windows_test.go).
 
 // surfaceBackend is a headless backend whose windows are presented

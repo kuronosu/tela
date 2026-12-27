@@ -14,13 +14,20 @@ type settings struct {
 	Edited *tela.Value[Prefs]
 	saved  *tela.Value[Prefs]
 	toast  kit.ToastHandle
+	// popup is whether a select, a dialog or the color picker is open.
+	popup *tela.Ref[bool]
 }
 
 // useSettings makes the state. It is a hook: the state lives as long as the
 // component that calls it.
 func useSettings(saved, edited Prefs) settings {
-	return settings{Edited: tela.UseValue(edited), saved: tela.UseValue(saved), toast: kit.UseToast()}
+	return settings{Edited: tela.UseValue(edited), saved: tela.UseValue(saved), toast: kit.UseToast(), popup: tela.UseRef(false)}
 }
+
+// PopupOpen is for the OnOpenChange of what opens over a section.
+func (s settings) PopupOpen(open bool) { s.popup.Current = open }
+
+func (s settings) popupOpen() bool { return s.popup.Current }
 
 // Get is the edited preferences, for a build.
 func (s settings) Get() Prefs { return s.Edited.Get() }

@@ -40,10 +40,11 @@ func (x safelightSection) Build() tela.Node {
 		kit.Card{TitleLevel: 2, Title: "Accent", Description: "One color, used sparingly. Safelight red by default.",
 			Children: Div(Class("flex flex-wrap items-center gap-x-6 gap-y-4"),
 				kit.RadioGroup[string]{AriaLabel: "Accent presets", Items: presets, Value: &accent, Orientation: kit.Horizontal,
+					Class:         "max-[640px]:flex max-[640px]:flex-wrap max-[640px]:gap-3",
 					OnValueChange: func(key string) { x.Settings.SetAccent(accentColor(key)) },
 					Render:        accentSwatch},
 				Div(Class("flex items-center gap-2 text-sm text-muted-foreground"), Text("Custom"),
-					kit.ColorInput{AriaLabel: "Custom accent color", Bind: edited.Field(func(p *Prefs) *tela.Color { return &p.Accent })}))},
+					kit.ColorInput{AriaLabel: "Custom accent color", OnOpenChange: x.Settings.PopupOpen, Bind: edited.Field(func(p *Prefs) *tela.Color { return &p.Accent })}))},
 		kit.Card{TitleLevel: 2, Title: "Interface density",
 			Children: kit.ToggleGroup[string]{AriaLabel: "Interface density", Variant: kit.Outline, DisallowEmptySelection: true,
 				Items: densities, Bind: edited.Field(func(p *Prefs) *string { return &p.Density })}},
@@ -82,7 +83,7 @@ func themeMini(bg, side, line, ink string) tela.Node {
 
 func accentSwatch(o kit.RadioItem[string], st kit.RadioState) tela.Node {
 	return Button(Key(o.Value), st.Props, AriaLabel(o.Label), Style(tela.Bg(accentColor(o.Value))),
-		Class("flex size-9 items-center justify-center rounded-full text-white shadow-xs outline-none transition-transform",
+		Class("flex size-9 items-center justify-center rounded-full text-white shadow-xs outline-none transition-transform pointer-coarse:size-11",
 			"hover:scale-110 aria-checked:ring-2 aria-checked:ring-foreground aria-checked:ring-offset-2 aria-checked:ring-offset-card",
 			"focus-visible:ring-[3px] focus-visible:ring-ring/50"),
 		If(st.Checked, Icon(lucide.Check, Class("size-4"))))

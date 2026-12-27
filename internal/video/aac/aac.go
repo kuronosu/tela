@@ -1,11 +1,11 @@
 // Package aac plays AAC with the decoder of a browser (ADR-369) or of the system
-// (ADR-415): the sound of a video's track (New, Open) and that of an audio file
+// (ADR-398, ADR-415): the sound of a video's track (New, Open) and that of an audio file
 // (OpenFile), MP4 or ADTS. Tela has no decoder of AAC, so where nobody called
 // SetSystem Check says that it is not decoded, and nothing else here is reached.
 // It is with the containers, and not with the codecs of internal/audio, because
 // it reads theirs.
 //
-// A desktop decodes packet by packet (SetSystem), and so does a page from https
+// A system decodes packet by packet (SetSystem), and so does a page from https
 // or localhost, with WebCodecs' AudioDecoder. On another page, or in a browser
 // without it, a file is decoded whole by AudioContext.decodeAudioData, up to
 // [MaxWhole].

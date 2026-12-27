@@ -7,8 +7,9 @@ import (
 	"github.com/kuronosu/tela/internal/video/media"
 )
 
-// Raw is a 4:2:0 picture in the memory of a system's decoder: the luma, and the chroma in one plane of pairs (NV12, P010) or in two
-// (I420). A Stride is the distance between rows in bytes.
+// Raw is a 4:2:0 picture in the memory of a system, that of a decoder or a camera: the
+// luma, and the chroma in one plane of pairs (NV12, P010) or in two (I420). A Stride
+// is the distance between rows in bytes.
 type Raw struct {
 	// Depth is 8, or 10 for samples of 16 bits, little-endian, whose value is
 	// in the 10 high bits.

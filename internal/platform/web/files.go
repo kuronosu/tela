@@ -1,47 +1,13 @@
 package web
 
 import (
-	"fmt"
 	"image"
-	"path/filepath"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/platform"
 )
-
-// saveName is the suggested name of a file to save, one element of a path.
-func saveName(opts platform.FileDialogOptions) string {
-	name := opts.Name
-	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
-		name = name[i+1:]
-	}
-	if name != "" && name != "." && name != ".." {
-		return name
-	}
-	for _, f := range opts.Filters {
-		if exts := platform.FilterExtensions(f.Patterns); exts != nil {
-			return "untitled" + exts[0]
-		}
-	}
-	return "untitled"
-}
-
-// distinct gives the files of a drop or a paste, of which several may have one
-// name, names of their own: the second a.txt is a-2.txt.
-func distinct(names []string) []string {
-	out := make([]string, len(names))
-	used := map[string]bool{}
-	for i, name := range names {
-		ext := filepath.Ext(name)
-		for n := 2; used[name]; n++ {
-			name = fmt.Sprintf("%s-%d%s", strings.TrimSuffix(names[i], ext), n, ext)
-		}
-		used[name], out[i] = true, name
-	}
-	return out
-}
 
 // dragTypes are the types of a DataTransfer: "Files" is a list of paths.
 func dragTypes(dom []string) []string {

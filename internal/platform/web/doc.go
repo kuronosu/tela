@@ -38,7 +38,9 @@
 // A window's canvas has exactly the device pixels its element covers
 // (ResizeObserver's device-pixel-content-box; rounded from CSS pixels in
 // Safari), and its scale is devicePixelRatio, which the page's zoom
-// changes. Present copies the damaged pixels once into the program's one
+// changes. When the app is the page, and the page has viewport-fit=cover, the
+// window's insets are env(safe-area-inset-*), read with each size
+// (insets_js.go). Present copies the damaged pixels once into the program's one
 // staging array in JavaScript and puts them on the canvas (canvas_js.go).
 //
 // The GPU renderer draws on the canvas by itself, through a context of

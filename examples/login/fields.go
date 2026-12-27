@@ -172,7 +172,7 @@ type RememberRow struct {
 }
 
 func (p RememberRow) Build() tela.Node {
-	return Div(Class("flex items-center justify-between gap-4"),
+	return Div(Class("flex flex-wrap items-center justify-between gap-x-4 gap-y-2"),
 		kit.Field{
 			Orientation: kit.Horizontal,
 			Label:       "Remember me",

@@ -2,9 +2,10 @@
 // style: dark first, a calm dune wallpaper and three fixed panes of real
 // glass over it (the rail, the main pane and the Pulse pane), with one
 // amber accent. Only the content inside a pane scrolls, so what each blur
-// samples never moves. It is the target of the GPU backend (which draws
-// it at 60 fps at scale 2; the CPU rasterizer does not), and its
-// benchmarks (bench_test.go) measure the CPU path.
+// samples never moves. Below 900 px, a phone or a tablet upright, the panes
+// are one column with the rail as a bar at the bottom. It is the target of
+// the GPU backend (which draws it at 60 fps at scale 2; the CPU rasterizer
+// does not), and its benchmarks (bench_test.go) measure the CPU path.
 //
 //   - Overview: a headline with metric tabs, a number and a spectrum of 48
 //     bars, four figures with sparklines (all of them springs read by

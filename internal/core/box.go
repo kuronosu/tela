@@ -75,6 +75,8 @@ type Box struct {
 	// decided when the box is placed (a style that starts or stops
 	// painting an outline places the boxes again, anim.go).
 	oitem, ioutl, outl bool
+	// hasEdge reports edge boxes below it (edge).
+	hasEdge bool
 	// grp reports that the box's painting is recorded apart, in a group
 	// of its own (record.go, "Groups"); wt is the weight of its painting
 	// (the boxes it paints in its list outside groups, a drawing as two,
@@ -102,7 +104,10 @@ type Box struct {
 	lanim *layoutAnim
 	// flt is the state of a floating element (floating.go): its own scroll
 	// space, its Place function and its size limits; nil for other boxes.
-	flt   *floatState
+	flt *floatState
+	// edge is, for an edge box, how its background reaches the edges of a
+	// window with insets (insets.go); nil for other boxes.
+	edge  *edgeBox
 	space *scroller
 	// ink contains what the box paints in flow (painter.paintFlow: its
 	// decorations, content, scrollbars and outline, and its in-flow

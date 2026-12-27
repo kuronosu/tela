@@ -294,6 +294,21 @@ func (f *Fake) RemoveDevice(id string) {
 	f.tell()
 }
 
+// Yield pauses what the user started, as a phone does when its headphones go
+// away (Config.Yields).
+func (f *Fake) Yield() {
+	f.mu.Lock()
+	defer f.unlock()
+	for _, s := range slices.Clone(f.streams) {
+		if s.cfg.Yields && s.running {
+			s.end(ErrYielded)
+			if s.cfg.Failed != nil {
+				f.callbacks = append(f.callbacks, func() { s.cfg.Failed(ErrYielded) })
+			}
+		}
+	}
+}
+
 // SetDefault makes a device the default one: the streams that name none move
 // to it.
 func (f *Fake) SetDefault(id string) {

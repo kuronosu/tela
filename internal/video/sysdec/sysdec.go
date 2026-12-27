@@ -1,7 +1,7 @@
 // Package sysdec is what the drivers of the systems' decoders of video have in common
-// (ADR-415), so that a driver only decodes: it reads the parameters of a track, gives
-// its packets as the system wants them, puts the frames in the order they are shown with
-// their times, and starts again after a failure.
+// (ADR-398, ADR-415), so that a driver only decodes: it reads the parameters of a track,
+// gives its packets as the system wants them, puts the frames in the order they are shown
+// with their times, and starts again after a failure.
 //
 // VP8, VP9 and AV1 have no parameter sets and their frames are in order: a driver gets
 // the packets of an MP4 of them, whatever the file is, and is made again when a key frame
@@ -46,6 +46,11 @@ type Driver struct {
 	// AnyStart is whether it takes a stream of VP9 that starts at a frame that is no key
 	// frame but refers to no other (head.Starts), and leaves out those that lack one.
 	AnyStart bool
+	// Second is for a system that takes a stream and tells only at its packets that it
+	// does not decode it: whether it has another decoder for a codec, for when the first
+	// one fails for good. Open then gets a Stream with Second set. A stream of which
+	// nothing was decoded is a media.ErrPlatform there. It is nil elsewhere.
+	Second func(media.Codec) bool
 	// Gone reports whether an error is that the system took the decoder back, or has
 	// none for now: it is asked for again until it is there. It may be nil.
 	Gone func(error) bool
@@ -76,7 +81,8 @@ type Stream struct {
 	// Box is the avcC or hvcC box of the track, as the file has it, or the vpcC or av1C
 	// that an MP4 would have, whatever the file is. VP8 has none, and AV1 has none until
 	// a key frame if the file does not say it.
-	Box []byte
+	Box    []byte
+	Second bool // the first decoder failed (Driver.Second)
 }
 
 // Codec is a decoder of the system. It is used by one goroutine at a time, but not
@@ -107,7 +113,8 @@ type Codec interface {
 }
 
 // Picture is what came of the packet of a time: a frame without its PTS, matrix and
-// range, which are known here.
+// range, which are known here. Those that the codec gives are for a stream that does not
+// say them.
 type Picture struct {
 	At int64
 	media.Frame
@@ -146,7 +153,7 @@ func (p platform) New(t media.Track) (media.Decoder, error) {
 		file.Params = head.Parse(t)
 		file.Box = file.box(t.CodecPrivate, file.sequence())
 	default:
-		return nil, media.ErrPlatform{Why: fmt.Sprintf("this computer has no decoder for %v", t.Codec)}
+		return nil, media.ErrPlatform{Why: fmt.Sprintf("%s has no decoder for %v", media.Here(), t.Codec)}
 	}
 	d := &decoder{Driver: p.Driver, units: units, file: file, now: file, params: file.Params, from: start, key: true, waiting: map[int64]waiting{}}
 	if file.Width <= 0 || file.Height <= 0 {
@@ -158,7 +165,7 @@ func (p platform) New(t media.Track) (media.Decoder, error) {
 	if err := d.open(); err != nil && !d.gone(err) {
 		var no media.ErrPlatform
 		if !errors.As(err, &no) {
-			no.Why = fmt.Sprintf("this computer has no decoder for %v of %dx%d in %d bits (%v)", t.Codec, file.Width, file.Height, file.BitDepth, err)
+			no.Why = fmt.Sprintf("%s has no decoder for %v of %dx%d in %d bits (%v)", media.Here(), t.Codec, file.Width, file.Height, file.BitDepth, err)
 		}
 		return nil, no
 	}
@@ -203,6 +210,8 @@ type decoder struct {
 	leading bool
 	first   time.Duration // the Place of that key frame
 	closed  bool
+	second  bool // the first decoder of Driver.Second failed
+	worked  bool // it gave a frame, some time
 	losses  codec.Losses
 	data    []byte
 
@@ -252,8 +261,9 @@ func (d *decoder) gone(err error) bool { return d.Gone != nil && d.Gone(err) }
 
 func (d *decoder) open() error {
 	s := d.now
+	s.Second = d.second
 	if plain := s.Chroma == 1 && (s.BitDepth == 8 || s.BitDepth == 10); !plain && (d.units || !d.AnyPixels) {
-		return media.ErrPlatform{Why: fmt.Sprintf("this computer has no decoder for %v but in 4:2:0 of 8 or 10 bits", s.Codec)}
+		return media.ErrPlatform{Why: fmt.Sprintf("%s has no decoder for %v but in 4:2:0 of 8 or 10 bits", media.Here(), s.Codec)}
 	}
 	c, err := d.Open(s)
 	if err == nil {
@@ -426,7 +436,11 @@ func (d *decoder) show(out []media.Frame, p Picture) []media.Frame {
 		}
 	}
 	d.losses.Frame(w.place)
-	p.PTS, p.Matrix, p.FullRange = w.pts, w.params.Matrix, w.params.FullRange
+	d.worked = true
+	p.PTS, p.FullRange = w.pts, p.FullRange || w.params.FullRange
+	if w.params.Matrix != media.MatrixUnspecified {
+		p.Matrix = w.params.Matrix
+	}
 	if d.units && w.params.Left+w.params.Top > 0 {
 		cut(&p.Frame, w.params)
 	}
@@ -464,10 +478,18 @@ func (d *decoder) failure(out []media.Frame, err error) ([]media.Frame, error) {
 	// key frame. Another try is of no use, and Tela's own decoder may be there (package
 	// media).
 	never := !d.units && errors.As(err, new(media.ErrPlatform))
-	if !never && d.losses.Failed(d.last, d.gone(err)) {
+	switch {
+	case never:
+	case d.losses.Failed(d.last, d.gone(err)):
 		kind = media.ErrLost
+	case d.Second == nil:
+	case !d.second && d.Second(d.file.Codec):
+		d.second, kind = true, media.ErrLost
+	case !d.worked:
+		return out, media.ErrPlatform{Why: fmt.Sprintf("%s decodes nothing of the %v track of %dx%d in %d bits (%v)",
+			media.Here(), d.file.Codec, d.params.Width, d.params.Height, d.params.BitDepth, err)}
 	}
-	return out, fmt.Errorf("%w: the %v decoder of this computer: %w", kind, d.file.Codec, err)
+	return out, fmt.Errorf("%w: the %v decoder of %s: %w", kind, d.file.Codec, media.Here(), err)
 }
 
 // drop forgets the packets whose pictures did not come, and those that wait.

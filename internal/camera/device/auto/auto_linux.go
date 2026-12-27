@@ -1,3 +1,5 @@
+//go:build !android
+
 // Package auto opens the cameras of the platform.
 package auto
 

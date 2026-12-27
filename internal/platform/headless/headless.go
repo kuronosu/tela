@@ -164,6 +164,13 @@ type Options struct {
 	Size platform.Size
 	// Scale is the display scale of new windows. Zero means 1.
 	Scale float64
+	// Safe and Keyboard are the insets of new windows, as a phone's
+	// (platform.Metrics); Window.SetInsets changes a window's.
+	Safe     platform.Insets
+	Keyboard float32
+	// EditMenu makes the system have an edit menu (platform.EditMenuer),
+	// which Window.EditMenu returns.
+	EditMenu bool
 	// Settings are the initial system settings.
 	Settings platform.SystemSettings
 	// FrameInterval is the simulated refresh interval. Zero means
@@ -347,7 +354,7 @@ func (b *Backend) NewWindow(opts platform.WindowOptions) (platform.Window, error
 		w.ctl.osState.TitleBarControls = b.opts.TitleBarControls
 	}
 	w.ctl.osState.Transparent = opts.Transparent && !b.opts.NoCompositing
-	w.os = platform.Metrics{Size: size, Scale: b.opts.Scale}
+	w.os = platform.Metrics{Size: size, Scale: b.opts.Scale, Safe: b.opts.Safe, Keyboard: b.opts.Keyboard}
 	b.mu.Lock()
 	b.loop.Add(w)
 	b.loop.Enqueue(w, platform.ConfigureEvent{Metrics: w.os})

@@ -1,4 +1,4 @@
-//go:build !js && !windows && !darwin && !linux
+//go:build !js && !windows && (!darwin || (ios && !cgobindings)) && (!linux || (android && !cgobindings))
 
 package audio
 

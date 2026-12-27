@@ -1,7 +1,8 @@
 // Package device plays and captures samples on the system's audio devices
 // (ADR-338). One [Driver] per system: the PulseAudio protocol on Linux
 // (PipeWire serves it too), WASAPI on Windows, CoreAudio on macOS, the Web
-// Audio API in a browser, and [Fake], whose clock a test moves.
+// Audio API in a browser, RemoteIO on iOS, AAudio on Android, and [Fake], whose
+// clock a test moves.
 //
 // # Streams
 //
@@ -10,7 +11,9 @@
 // neither a mixer nor a resampler. A stream follows the default device when
 // its configuration names none, also when the user changes it, and one whose
 // device goes away moves to the default one; only when there is no device
-// left does it end, with an error given to Config.Failed.
+// left does it end, with an error given to Config.Failed. While a phone keeps
+// the sound for itself, during a call or with the app in the background, its
+// streams wait, started and with their position still, and then go on.
 //
 // The process function runs on a goroutine of the driver's, or on a thread of
 // the system's, never two at once for a stream. It must not block, and must
@@ -49,6 +52,8 @@ var (
 	// ErrInsecure is the ErrNoDevice of a capture on a web page that browsers
 	// give no microphone.
 	ErrInsecure = fmt.Errorf("%w: browsers give the microphone only to pages over https or on localhost", ErrNoDevice)
+	// ErrYielded ends a stream with Config.Yields that the system's rules pause.
+	ErrYielded = errors.New("the system paused the sound: its headphones went away, or another app took it")
 	// ErrClosed is returned by the methods of a closed stream or driver.
 	ErrClosed = errors.New("the audio stream is closed")
 )
@@ -72,6 +77,12 @@ type Config struct {
 	// asked. Keeping what was given where it can be taken back may cost the driver
 	// more wakeups, so it does not for the others.
 	Cuts bool
+	// Yields says that the user started the sound and can start it again, as a
+	// player's. Where the system's rule is that such a sound pauses, the stream
+	// ends with ErrYielded instead of going on by itself: on a phone, when the
+	// headphones it played on go away, which must not make it sound out loud,
+	// and when another app took the sound over. The others move and go on.
+	Yields bool
 	// Name is the stream's name in the system's mixer, App the app's, and
 	// AppID its ID, for its icon where the system shows one.
 	Name, App, AppID string
@@ -85,7 +96,8 @@ type Config struct {
 
 // Driver opens streams on the system's devices.
 type Driver interface {
-	// Name is "pulse", "wasapi", "coreaudio", "webaudio" or "fake".
+	// Name is "pulse", "wasapi", "coreaudio", "webaudio", "aaudio"
+	// or "fake".
 	Name() string
 	// OpenOutput and OpenInput open a stream, stopped. A nil Process, or a
 	// Format that fails its Check once the zero fields are the device's,

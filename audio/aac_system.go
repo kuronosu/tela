@@ -1,4 +1,4 @@
-//go:build js || windows || darwin || linux
+//go:build js || windows || (darwin && !ios) || (linux && !android) || ((ios || android) && cgobindings)
 
 package audio
 
@@ -15,7 +15,7 @@ import (
 )
 
 // openAAC opens an MP4 or ADTS file with the decoder of the browser (ADR-369) or
-// of the system (ADR-415).
+// of the system (ADR-398, ADR-415).
 var openAAC = func(r io.Reader) (pcm.Decoder, error) {
 	f, err := aac.OpenFile(r)
 	if err != nil {

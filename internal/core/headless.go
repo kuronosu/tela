@@ -44,6 +44,9 @@ type RenderOptions struct {
 	// window shows the app (tela.App.Transparent, ADR-249): the image
 	// keeps the alpha where the root has no opaque background.
 	Transparent bool
+	// Safe and Keyboard are the insets of the window (Tree.SetInsets).
+	Safe     platform.Insets
+	Keyboard float32
 }
 
 // Render mounts root in a new Tree without a window, runs every phase for
@@ -77,6 +80,7 @@ func Render(root Node, opts RenderOptions) (*gfx.DisplayList, *image.RGBA) {
 	t.SetViewport(size)
 	t.SetScale(opts.Scale)
 	t.SetTransparentCanvas(opts.Transparent)
+	t.SetInsets(opts.Safe, opts.Keyboard)
 	t.Mount(root)
 	dl := t.Settle()
 	if last := t.AwaitAsync(opts.AsyncWait()); last != nil {
@@ -120,10 +124,14 @@ func (t *Tree) Rasterize(dl *gfx.DisplayList, scale float32) *image.RGBA {
 
 // newImage returns an empty image of the viewport at the given scale
 // (zero means 1).
-func (t *Tree) newImage(scale float32) *image.RGBA {
+func (t *Tree) newImage(scale float32) *image.RGBA { return image.NewRGBA(t.pixels(scale)) }
+
+// pixels returns the bounds of an image of the viewport at the given scale
+// (zero means 1).
+func (t *Tree) pixels(scale float32) image.Rectangle {
 	if scale == 0 {
 		scale = 1
 	}
 	phys := platform.PhysicalSize(platform.Size{W: t.viewport.W, H: t.viewport.H}, float64(scale))
-	return image.NewRGBA(image.Rect(0, 0, phys.X, phys.Y))
+	return image.Rect(0, 0, phys.X, phys.Y)
 }

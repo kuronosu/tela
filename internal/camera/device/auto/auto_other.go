@@ -1,4 +1,4 @@
-//go:build !darwin && !js && !linux && !windows
+//go:build (!darwin && !js && !linux && !windows) || ((android || ios) && !cgobindings)
 
 // Package auto opens the cameras of the platform.
 package auto

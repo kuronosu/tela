@@ -58,6 +58,7 @@ func descLoad() {
 		descInitGradientDir()
 		descInitVariantWords()
 		descInitRoots()
+		descInitSafe()
 		descInitMore()
 	})
 }

@@ -589,6 +589,30 @@ func TestLiveSize(t *testing.T) {
 	}
 }
 
+// TestLiveInsets: the page of a phone goes under the cutouts and the home
+// indicator (viewport-fit=cover), and the app's content stays between them.
+func TestLiveInsets(t *testing.T) {
+	a := launchApp(t, chromium.Options{Width: 700, Height: 500}, "/")
+	corner := `(r => Math.round(innerWidth - r.right) + " " + Math.round(innerHeight - r.bottom))(document.querySelector("[aria-label=corner]").getBoundingClientRect())`
+	a.wait(corner + ` == "12 12"`)
+	a.Call("Emulation.setSafeAreaInsetsOverride", map[string]any{"insets": map[string]any{"top": 0, "right": 47, "bottom": 21, "left": 47}}, nil)
+	a.Resize(800, 500, 1, false)
+	a.wait(corner + ` == "59 33"`)
+	img, err := png.Decode(bytes.NewReader(a.Screenshot()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, g, b, _ := img.At(800-59-12, 500-33-12).RGBA(); r>>8 < 0xf0 || g>>8 > 0xb0 || b>>8 > 0xc0 {
+		t.Errorf("the pixel at the corner button is %x %x %x", r>>8, g>>8, b>>8)
+	}
+	// A click arrives where it is seen.
+	a.tap("Count 0")
+	a.expect("state.count", "1")
+	a.Call("Emulation.setSafeAreaInsetsOverride", map[string]any{"insets": map[string]any{}}, nil)
+	a.Resize(700, 500, 1, false)
+	a.wait(corner + ` == "12 12"`)
+}
+
 // TestLiveRatio moves the browser's window between monitors of other scales.
 // The protocol's emulation of a ratio does not do: Chromium tells the page of
 // it only with a new size.

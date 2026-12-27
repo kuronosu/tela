@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"math"
 	"net/url"
 	"slices"
@@ -219,6 +220,12 @@ type winView struct {
 	parent *winView
 	modal  bool
 
+	// edit is the menu that the window shows for a touch selection, while
+	// editing (touchsel.go).
+	edit    platform.EditMenu
+	editing bool
+	chose   time.Duration // when a command of it was chosen
+
 	// The pipeline (host.go).
 	fb       *image.RGBA
 	renderer raster.Renderer
@@ -228,6 +235,10 @@ type winView struct {
 	scale      float64
 	configured bool // a ConfigureEvent arrived since the last Present
 	presents   int
+	// bars are the colors the window was told are under the bars of the
+	// system (insets.go).
+	bars     [2]color.NRGBA
+	barsTold bool
 	// The first frame waited for fonts, and too long (awaitsFonts).
 	fontsAwaited, fontsLate bool
 	// Commits without frames (paused.go): sized, a ConfigureEvent arrived
@@ -757,7 +768,8 @@ func (t *Tree) childConfig(rootClass string, n int) Config {
 		Dev: t.dev, Log: t.log, Warn: t.warn, DoubleClickInterval: t.in.clicks.Interval,
 		IDPrefix:          t.idPrefix + "w" + strconv.Itoa(n) + "-",
 		ClassicScrollbars: t.scr.classic, InstantScroll: t.scr.instant, NativeMenus: t.nativeMenus,
-		Flavor: t.flavor, Debug: debug, DebugClock: t.dbg.clock,
+		EdgeToEdge: t.insets.edgeToEdge,
+		Flavor:     t.flavor, Debug: debug, DebugClock: t.dbg.clock,
 	}
 }
 

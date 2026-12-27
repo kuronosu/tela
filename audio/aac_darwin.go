@@ -1,3 +1,5 @@
+//go:build !ios || cgobindings
+
 package audio
 
 import (

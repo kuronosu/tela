@@ -1,6 +1,8 @@
 // Command settings is Darkroom's Preferences window, a larger screen than the
 // one in docs/llms/settings-screen.md: five sections, a form that is one
-// comparable value, validation, confirmations and a theme applied on Save.
+// comparable value, validation, confirmations and a theme applied on Save. On a
+// window narrower than 640 px, a phone, the sidebar is the first screen and
+// each section is a screen of its own, with a back button.
 //
 // Where things are:
 //

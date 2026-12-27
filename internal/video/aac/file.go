@@ -95,7 +95,7 @@ func OpenFile(r io.Reader) (*File, error) {
 	}
 	if err != nil {
 		var no media.ErrPlatform
-		if !errors.As(err, &no) {
+		if !errors.As(err, &no) || !hasWhole {
 			return nil, err
 		}
 		if !seek {

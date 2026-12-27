@@ -15,7 +15,7 @@ type Pulse struct{ Reports reports }
 
 func (p Pulse) Build() tela.Node {
 	reports := p.Reports
-	return Div(Role("complementary"), AriaLabel("Pulse"), Class("flex w-80 shrink-0 flex-col gap-6 overflow-hidden p-5 max-lg:w-full", pane),
+	return Div(Role("complementary"), AriaLabel("Pulse"), Class("flex w-80 shrink-0 flex-col gap-6 overflow-hidden p-5 max-lg:w-full max-sm:p-4", pane, stacked),
 		Goal{},
 		Traffic{},
 		Activity{},
@@ -51,7 +51,7 @@ func (Traffic) Build() tela.Node {
 		Div(Class("mt-3 flex flex-col gap-3"),
 			MapIndex(sources, func(i int, s Source) tela.Node {
 				return Div(Key(s.Name), Class("flex flex-col gap-1.5"),
-					Div(Class("flex justify-between text-[0.8125rem]"), Span(Text(s.Name)), Span(Class("text-muted-foreground tabular-nums"), Textf("%d%%", s.Pct))),
+					Div(Class("flex justify-between text-[0.8125rem] max-[900px]:text-sm"), Span(Text(s.Name)), Span(Class("text-muted-foreground tabular-nums"), Textf("%d%%", s.Pct))),
 					Div(Class("h-1 overflow-hidden rounded-full bg-border"), AriaHidden(true),
 						Div(Class("h-full rounded-full", when(i == 0, "bg-primary"), when(i != 0, "bg-foreground/40"), fmt.Sprintf("w-[%d%%]", s.Pct*2)))))
 			})))
@@ -68,8 +68,8 @@ func (Activity) Build() tela.Node {
 				return Div(Key(e.Who), Class("flex items-center gap-3 border-t border-border py-2.5 first:border-t-0"),
 					kit.Avatar{Fallback: e.Initials, Class: "size-7"},
 					Div(Class("min-w-0 flex-1"),
-						Div(Class("truncate text-[0.8125rem] font-medium"), Text(e.Who)),
-						Div(Class("truncate text-xs text-muted-foreground"), Text(e.What))),
+						Div(Class("truncate text-[0.8125rem] font-medium max-[900px]:text-sm"), Text(e.Who)),
+						Div(Class("truncate text-xs text-muted-foreground max-[900px]:text-sm"), Text(e.What))),
 					Span(Class("text-xs text-muted-foreground tabular-nums"), Text(e.Ago)))
 			})))
 }
@@ -86,8 +86,8 @@ func (p WeeklyReport) Build() tela.Node {
 		Div(Class("flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"), AriaHidden(true),
 			Icon(icons.Calendar, Class("size-4"))),
 		Div(Class("min-w-0 flex-1"),
-			Div(Class("text-[0.8125rem] font-medium"), Text("Weekly report")),
-			Div(Class("text-xs text-muted-foreground"), Text(next))),
+			Div(Class("text-[0.8125rem] font-medium max-[900px]:text-sm"), Text("Weekly report")),
+			Div(Class("text-xs text-muted-foreground max-[900px]:text-sm"), Text(next))),
 		kit.Button{Variant: kit.Outline, Size: kit.Sm, AriaLabel: "Edit the weekly report", OnClick: p.Reports.EditWeekly,
 			Text: "Edit"})
 }

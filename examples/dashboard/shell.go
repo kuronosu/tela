@@ -39,20 +39,23 @@ var views = []View{
 	{"orders", "Orders", icons.Receipt},
 }
 
-// Rail is the pane of icons on the left (on top in a narrow window): one
+// Rail is the pane of icons on the left (on top in a narrow window, and below
+// 900 px a bar at the bottom, over whatever the page scrolls to): one
 // button per view, each with a tooltip (Tip, on aria hooks), and an amber bar
 // by the active one.
 type Rail struct{ Nav navigation }
 
 func (p Rail) Build() tela.Node {
 	active := p.Nav.View()
-	return Div(Role("navigation"), AriaLabel("Views"), Class("flex w-16 shrink-0 flex-col items-center gap-2 py-4 max-lg:w-full max-lg:flex-row max-lg:px-3 max-lg:py-2", pane),
-		Div(Class("mb-3 flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground max-lg:mb-0 max-lg:me-auto"), AriaHidden(true),
+	return Div(Role("navigation"), AriaLabel("Views"), Class("flex w-16 shrink-0 flex-col items-center gap-2 py-4 max-lg:w-full max-lg:flex-row max-lg:px-3 max-lg:py-2", pane,
+		"max-[900px]:fixed max-[900px]:inset-x-0 max-[900px]:bottom-0 max-[900px]:z-30 max-[900px]:w-auto max-[900px]:justify-around max-[900px]:rounded-b-none max-[900px]:px-0",
+		"max-[900px]:bg-menu max-[900px]:backdrop-blur-none"),
+		Div(Class("mb-3 flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground max-lg:mb-0 max-lg:me-auto max-[900px]:hidden"), AriaHidden(true),
 			Icon(icons.Grid3x3, Class("size-5"))),
 		MapKeyed(views, func(v View) string { return v.ID }, func(v View) tela.Component {
 			return RailButton{View: v, Active: v.ID == active, Nav: p.Nav}
 		}),
-		Div(Class("mt-auto max-lg:mt-0 max-lg:ms-auto"), kit.Avatar{Fallback: "OM", Alt: "Olivia Martin", Class: "size-8"}),
+		Div(Class("mt-auto max-lg:mt-0 max-lg:ms-auto max-[900px]:ms-0"), kit.Avatar{Fallback: "OM", Alt: "Olivia Martin", Class: "size-8"}),
 	)
 }
 
@@ -68,10 +71,11 @@ func (p RailButton) Build() tela.Node {
 	return Tip{Text: p.View.Label, Placement: "right", Render: func(tp tela.Prop) tela.Node {
 		return Button(tp, AriaLabel(p.View.Label), AriaCurrent(when(p.Active, "page")), OnClick(func() { p.Nav.Go(p.View.ID) }),
 			Class("relative flex size-10 items-center justify-center rounded-xl text-muted-foreground transition-colors outline-none",
-				"hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:text-foreground"),
+				"hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:text-foreground",
+				"pointer-coarse:size-11"),
 			If(p.Active, Span(Key("bar"), LayoutID("rail-bar"), Class("absolute top-1/2 -left-[13px] h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary",
 				// Under the button in the rail of a narrow window.
-				"max-lg:top-auto max-lg:-bottom-2 max-lg:left-1/2 max-lg:h-[3px] max-lg:w-5 max-lg:-translate-x-1/2 max-lg:translate-y-0 max-lg:rounded-t-full max-lg:rounded-r-none"))),
+				"max-lg:top-auto max-lg:-bottom-2 max-lg:left-1/2 max-lg:h-[3px] max-lg:w-5 max-lg:-translate-x-1/2 max-lg:translate-y-0 max-lg:rounded-t-full max-lg:rounded-r-none", "max-[900px]:rounded-full"))),
 			Icon(p.View.Icon, Class("size-[18px]")))
 	}}
 }
@@ -94,19 +98,22 @@ type TopBar struct {
 }
 
 func (p TopBar) Build() tela.Node {
+	// On a phone the view's own control takes a line of its own, and below
+	// 900 px the search is its icon.
 	return Div(Class("flex h-14 shrink-0 items-center gap-3 border-b border-border px-6",
-		"max-xl:h-auto max-xl:min-h-14 max-xl:flex-wrap max-xl:gap-y-2 max-xl:py-2 max-sm:px-4"),
-		Div(Class("flex items-baseline gap-2.5"),
+		"max-xl:h-auto max-xl:min-h-14 max-xl:flex-wrap max-xl:gap-y-2 max-xl:py-2 max-[900px]:py-1.5 max-sm:gap-2 max-sm:px-3"),
+		Div(Class("flex items-baseline gap-2.5 max-sm:flex-col max-sm:gap-0"),
 			H1(Class("text-[0.9375rem] font-semibold tracking-tight"), Text(p.Title)),
 			Span(Class("text-sm text-muted-foreground"), Text(p.Sub))),
-		Div(Class("ml-auto flex items-center gap-2 max-xl:flex-wrap max-xl:justify-end"),
-			If(p.Right != nil, p.Right),
+		Div(Class("ml-auto flex items-center gap-2 max-xl:flex-wrap max-xl:justify-end max-sm:contents"),
+			If(p.Right != nil, Div(Class("contents max-sm:order-last max-sm:flex max-sm:w-full"), p.Right)),
 			Button(Class("flex h-8 w-60 items-center gap-2 rounded-lg border border-border bg-white/[0.03] px-2.5 text-[0.8125rem] text-muted-foreground transition-colors outline-none",
-				"hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring max-sm:w-auto"),
+				"hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring",
+				"max-[900px]:size-8 max-[900px]:justify-center max-[900px]:px-0 max-[900px]:pointer-coarse:size-11 max-sm:ml-auto"),
 				AriaLabel("Search"), OnClick(p.Nav.Search),
-				Icon(icons.Search, Class("size-3.5")),
-				Span(Class("flex-1 text-left"), Text("Search…")),
-				Span(Class("rounded border border-border px-1 py-px text-[0.625rem] font-medium"), AriaHidden(true), Text("Ctrl K"))),
+				Icon(icons.Search, Class("size-3.5 max-[900px]:size-4")),
+				Span(Class("flex-1 text-left max-[900px]:hidden"), Text("Search…")),
+				Span(Class("rounded border border-border px-1 py-px text-[0.625rem] font-medium max-[900px]:hidden"), AriaHidden(true), Text("Ctrl K"))),
 			ThemeButton(),
 			Bell(),
 		),
@@ -172,8 +179,8 @@ func bell() tela.Node {
 					return Div(Key(n.Title), Class("flex items-start gap-3 rounded-lg px-2.5 py-2"),
 						Span(Class("mt-1.5 size-1.5 shrink-0 rounded-full", when(unread, "bg-primary"), when(!unread, "bg-border"))),
 						Div(Class("min-w-0"),
-							Div(Class("text-[0.8125rem] font-medium"), Text(n.Title)),
-							Div(Class("text-xs text-muted-foreground"), Text(n.Detail))))
+							Div(Class("text-[0.8125rem] font-medium max-[900px]:text-sm"), Text(n.Title)),
+							Div(Class("text-xs text-muted-foreground max-[900px]:text-sm"), Text(n.Detail))))
 				})),
 		),
 	}
@@ -199,7 +206,7 @@ func segmented[K comparable](label, pill string, bind tela.Binding[K], keys []K,
 		items[i] = kit.ToggleGroupItem[K]{Value: k, Icon: ic, Label: text(k)}
 	}
 	return kit.ToggleGroup[K]{Items: items, Bind: bind, DisallowEmptySelection: true, AriaLabel: label,
-		Indicator: segmentPill(pill), Class: "max-sm:flex-wrap max-sm:justify-center"}
+		Indicator: segmentPill(pill), Class: "max-sm:w-full max-sm:flex-wrap max-sm:justify-center", ItemClass: "max-sm:flex-auto max-sm:px-1"}
 }
 
 // Periods is the 7D / 30D / 90D switch of the overview.

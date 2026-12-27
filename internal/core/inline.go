@@ -398,7 +398,7 @@ func (p *painter) paintFragment(para *paragraph, frags []text.InlineFragment, i 
 	}
 	if f.Left && f.Right {
 		g := p.geomOf(cs, r.Translate(origin.X, origin.Y))
-		p.paintDecor(cs, &g, pad, false, mask)
+		p.paintDecor(cs, &g, &g, pad, false, mask)
 		return
 	}
 	s := para.stitched(frags, i, cs, r).Translate(origin.X, origin.Y)
@@ -413,7 +413,7 @@ func (p *painter) paintFragment(para *paragraph, frags []text.InlineFragment, i 
 	}
 	g := p.geomOf(cs, s)
 	p.b.PushClipRect(clip)
-	p.paintDecor(cs, &g, pad, false, mask)
+	p.paintDecor(cs, &g, &g, pad, false, mask)
 	p.b.PopClip()
 }
 

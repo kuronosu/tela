@@ -173,7 +173,7 @@ func main() { tela.Main(App) }
 |---|---|
 | `Width`, `Height` | The size of the window, unless `--size` is given (both must be set; otherwise 960x640) |
 | `RootClass`, `ColorScheme`, `Theme`, `ClassAliases` | Applied, as in the window; the app's `ColorScheme` overrides `--dark`, as it overrides the system in a window, and a preview's `Theme` and `ColorScheme` override the app's |
-| `Fonts`, `Hyphenation`, `ClassicScrollbars`, `InstantScroll`, `NativeMenus`, `IgnoreTextScale`, `ThemeTransitions`, `Transparent`, `Dev` | Applied (`Dev` false silences the dev messages) |
+| `Fonts`, `Hyphenation`, `ClassicScrollbars`, `InstantScroll`, `EdgeToEdge`, `NativeMenus`, `IgnoreTextScale`, `ThemeTransitions`, `Transparent`, `Dev` | Applied (`Dev` false silences the dev messages) |
 | `Root` | The screen when the package has no `Preview` or `Previews`; otherwise ignored |
 | `Title`, `AppID`, `DevState` | Ignored (`DevState` is for `tela dev`) |
 | `Publisher`, `Description`, `Category`, `Schemes`, `FileTypes`, `Services` | Ignored: they are [the packages'](#the-declaration-and-the-version) |

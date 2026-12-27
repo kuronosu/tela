@@ -29,8 +29,8 @@
 // WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play, and AAC
 // (.m4a, .aac) with the decoder of the system: on Windows, where an N edition needs
 // its Media Feature Pack, on Linux, where the ffmpeg program has to be installed, on
-// macOS and in a browser. What does not play, as WMA, is [ErrUnsupported]. The format
-// is recognized by the content of the file.
+// macOS, in a browser and on a phone. What does not play, as WMA, is [ErrUnsupported].
+// The format is recognized by the content of the file.
 //
 // # Media keys
 //
@@ -81,6 +81,17 @@
 // change is heard 30 to 40 ms later on all of them, plus what the device takes,
 // which is a lot over Bluetooth or a remote desktop. A short fade avoids the click
 // of a sound that is cut.
+//
+// # On a phone (experimental)
+//
+// The phone decides who sounds. During a call, or with the app in the
+// background, a sound waits with its position still, and then goes on. When the
+// headphones are taken out, or another app plays, a [Player] pauses, as the
+// user expects, without an error, and Play goes on from there. What plays here
+// stops the music of other apps.
+//
+// AAC plays with the phone's decoder, packet by packet, also from a [Stream]:
+// AAC-LC, and HE-AAC where the phone takes it.
 //
 // # In a browser
 //

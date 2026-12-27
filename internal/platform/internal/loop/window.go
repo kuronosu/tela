@@ -12,7 +12,7 @@ import (
 // LoopState. With Options.Lock set, every method must be called with the
 // lock held.
 type WindowState struct {
-	metrics    platform.Metrics // delivered by the latest ConfigureEvent
+	metrics    platform.Metrics // delivered by the latest ConfigureEvent, with the insets of the latest InsetsEvent
 	configured bool             // a ConfigureEvent was delivered
 	closed     bool
 	hidden     bool // the backend vetoes frames (X11: iconified)
@@ -155,10 +155,11 @@ func (s *WindowState) framed(now, interval time.Duration, keepGrid bool) {
 }
 
 // prepare is called for a queued window item right before delivery. It
-// applies a ConfigureEvent (metrics, full Present, forced frame) or a
+// applies a ConfigureEvent (metrics, full Present, forced frame), an
+// InsetsEvent (the insets of the metrics, a requested frame) or a
 // WindowStateEvent (state) and returns the event to deliver; ok is false
-// if the item must be skipped (closed window, or a coalesced configure or
-// state that did not change).
+// if the item must be skipped (closed window, or a coalesced configure, a
+// state or insets that did not change).
 func (s *WindowState) prepare(ev platform.Event, configure, restate bool) (platform.Event, bool) {
 	if s.closed {
 		return nil, false
@@ -183,6 +184,12 @@ func (s *WindowState) prepare(ev platform.Event, configure, restate bool) (platf
 		s.needsFull = true
 		s.forced = true
 		s.configured = true
+	case platform.InsetsEvent:
+		if s.metrics.Safe == e.Safe && s.metrics.Keyboard == e.Keyboard {
+			return nil, false
+		}
+		s.metrics.Safe, s.metrics.Keyboard = e.Safe, e.Keyboard
+		s.requested = true
 	case platform.WindowStateEvent:
 		s.state = e.State
 	}

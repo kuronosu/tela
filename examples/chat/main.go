@@ -1,8 +1,9 @@
 // Command chat is a messaging app screen built on package kit in its default
 // style: a sidebar with a search box and the list of conversations, and next
 // to it the open conversation with its header, its messages and a composer.
-// Sending a message shows a typing indicator for a moment, then the other
-// side answers.
+// On a window narrower than 640 px, a phone, the two are two screens: the
+// list, then the conversation with a back button. Sending a message shows a
+// typing indicator for a moment, then the other side answers.
 //
 // The whole app is one Store in tela.UseReducer: a draft, a selection and a
 // reply are actions on it. The views get comparable pieces of it and a

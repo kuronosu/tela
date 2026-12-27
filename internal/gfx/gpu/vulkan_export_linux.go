@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"runtime"
 	"slices"
 
 	"github.com/kuronosu/tela/internal/vk"
@@ -14,8 +15,9 @@ import (
 
 // The Vulkan device's images exported as dmabufs (export.go, ADR-281).
 
-// exportSupported: this build exports images.
-const exportSupported = true
+// exportSupported: this build exports images. Android, which satisfies
+// GOOS=linux in a build, shows a window through a swapchain on it.
+const exportSupported = runtime.GOOS != "android"
 
 // exportCache is what a device asked its driver of the exports, once:
 // the pairs of format and modifier it exports (exportable) and the

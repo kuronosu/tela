@@ -96,8 +96,11 @@ var (
 // shows the user the text of the app's Services.Location ([tela.App]) and answers
 // only a program with one, started from its bundle (tela run, tela build): any
 // other gets [ErrUnsupported]. On Windows 10 and later it is the system's
-// location, which the user allows in Settings. Tests
-// answer with telatest's App.SetLocation and App.FailLocation.
+// location, which the user allows in Settings. A phone answers while the app is
+// on the screen, and the user may give it only an approximate one, whatever it
+// asks for; iOS shows the reason that the app was built with, and an app built
+// without one gets [ErrUnsupported]. Tests answer with telatest's App.SetLocation
+// and App.FailLocation.
 func CurrentLocation(ctx context.Context, accuracy LocationAccuracy) (Location, error) {
 	const what = "CurrentLocation"
 	checkAccuracy(what, accuracy)

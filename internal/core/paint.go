@@ -193,21 +193,28 @@ type painter struct {
 	// oitems is a stack of the outline items being painted (each outline
 	// root uses the part it appended). piece is what is painted of the box
 	// whose chunks are being opened: the box, its outline or one of its
-	// positioned inline elements (hoistChain).
+	// positioned inline elements (hoistChain), or its background in a band.
 	oitems []*Box
 	piece  boxPiece
 	// within is the paragraph box with the inline element whose group is being
 	// painted (inlineGroup), nil for none: the overflow clips of the box and of
 	// those around it are around the group.
 	within *Box
+	// edges is a stack of the edge boxes whose backgrounds are painted in
+	// the bands (insets.go).
+	edges []*Box
 }
 
 // boxPiece is a part of a box that is painted on its own: the box itself
-// (0), its outlines (pieceOutline, "Outlines") or, of a paragraph, its
+// (0), its outlines (pieceOutline, "Outlines"), of an edge box its background
+// in band i of the window (pieceBand-i, insets.go) or, of a paragraph, its
 // positioned inline element k (k+1, inline.go).
 type boxPiece int32
 
-const pieceOutline boxPiece = -1
+const (
+	pieceOutline boxPiece = -1
+	pieceBand    boxPiece = -2
+)
 
 // paintItem is a box painted by its stacking context out of tree order, or
 // a positioned inline element of paragraph box bx (piece).
@@ -307,6 +314,7 @@ func (p *painter) place(bx *Box, parent *Box) {
 	if bx.deferPaint {
 		bx.layerSC = bx != t.rootBox && stacking(bx)
 	}
+	edgeCh := p.placeEdge(bx, parent) // insets.go
 	// The hit bounds are in the coordinates of bx's scroll space: the
 	// children in it count as they are, the content of bx's content layer
 	// as bx's scrollport (it clips them), and children in other spaces
@@ -349,7 +357,7 @@ func (p *painter) place(bx *Box, parent *Box) {
 		cb := containsPositioned(bx)
 		deep = bx.placeDeep == g || contentSpace(bx) != oldContent || cb != bx.placedCB ||
 			oldPCS == nil || oldPCS.Position != bx.pcs.Position
-		all = deep || bx.u.Origin() != oldOrigin || bx.pcs != oldPCS || kidsOf(bx.kids) != bx.placedKids
+		all = deep || bx.u.Origin() != oldOrigin || bx.pcs != oldPCS || kidsOf(bx.kids) != bx.placedKids || edgeCh
 		bx.placedCB = cb
 	} else {
 		bx.placedCB = containsPositioned(bx)
@@ -394,7 +402,7 @@ func (p *painter) place(bx *Box, parent *Box) {
 		part = true
 		parts += len(bx.para.posInl)
 	}
-	bx.ink, bx.hasPart, bx.blendDesc = ink, part, blend
+	bx.ink, bx.hasPart, bx.blendDesc, bx.hasEdge = ink, part, blend, agg.edge
 	bx.oitem = hasOutline(bx.pcs)
 	bx.ioutl = bx.mode == modeParagraph && bx.para != nil && !clipsOverflow(bx.pcs) && bx.para.outlinedInline(bx.ilay)
 	bx.outl = agg.outl
@@ -427,6 +435,8 @@ type kidAgg struct {
 	blend, part, content, unb bool
 	// outl: an outline item is among them or below them (Box.outl).
 	outl bool
+	// edge: an edge box is (Box.hasEdge).
+	edge bool
 	// listed: a sticky box or a floating element is among them or below
 	// them (place.go).
 	listed   bool
@@ -442,7 +452,7 @@ type kidAgg struct {
 func (a *kidAgg) add(b *kidAgg) {
 	a.wt, a.parts = a.wt+b.wt, a.parts+b.parts
 	a.blend, a.part, a.content, a.unb = a.blend || b.blend, a.part || b.part, a.content || b.content, a.unb || b.unb
-	a.outl = a.outl || b.outl
+	a.outl, a.edge = a.outl || b.outl, a.edge || b.edge
 	a.listed = a.listed || b.listed
 	a.sub, a.ink = a.sub.Union(b.sub), a.ink.Union(b.ink)
 }
@@ -494,6 +504,7 @@ func (p *painter) aggKids(bx *Box, kids []*Box, all, deep, chunked bool) kidAgg 
 		}
 		a.blend = a.blend || blendsIn(k)
 		a.listed = a.listed || k.listed != 0 || k.hasListed
+		a.edge = a.edge || k.edge != nil || k.hasEdge
 		if !k.hiddenAtom && (pk || k.hasPart) {
 			a.rel = append(a.rel, int32(i))
 		}
@@ -640,9 +651,9 @@ func (p *painter) update(marked []*Box) {
 			// (colorfn.go).
 			t.stampText(bx.el)
 		}
-		if stacking(bx) != bx.layerSC {
-			// It starts or stops being a layer of its own: the boxes are
-			// placed again, and the lists that place it see it (record.go);
+		if stacking(bx) != bx.layerSC || !p.sameEdge(bx) {
+			// It starts or stops being a layer of its own, or an edge box
+			// (insets.go): the boxes are placed again, and the lists that place it see it (record.go);
 			// the inline elements marked go on (stampText).
 			t.lay.needPlace = true
 			continue
@@ -680,7 +691,7 @@ func paddingRect(r gfx.Rect, l *layout.Layout) gfx.Rect {
 func (p *painter) selfInk(bx *Box) gfx.Rect {
 	// The result of the previous place, when nothing it depends on
 	// changed (most boxes, most frames).
-	key := inkKey{u: bx.u, cs: bx.pcs, chunked: bx.scr != nil && bx.scr.chunked}
+	key := inkKey{u: bx.u, cs: bx.pcs, edge: bx.edge, chunked: bx.scr != nil && bx.scr.chunked}
 	if bx.mode == modeParagraph && bx.para != nil {
 		key.lay = bx.para.lay
 		key.content = contentRect(bx.u, bx.ld.Layout())
@@ -702,16 +713,24 @@ type inkKey struct {
 	cs         *style.ComputedStyle
 	lay        *text.Layout
 	ver        uint64
+	edge       *edgeBox
 	chunked    bool
 }
 
 func (p *painter) computeSelfInk(bx *Box) gfx.Rect {
 	cs := bx.pcs
-	r := bx.u.Outset(1)
+	u := bx.u
+	r := u.Outset(1)
+	if bx.edge != nil {
+		r = r.Union(bx.edge.ext.Outset(1))
+		if bx.edge.bar {
+			u = bx.edge.ext // its shadows'
+		}
+	}
 	visible := cs.Visibility == style.VisibilityVisible
 	for i := range cs.BoxShadows {
 		if sh := &cs.BoxShadows[i]; visible && !sh.Inset {
-			r = r.Union(bx.u.Translate(sh.OffsetX, sh.OffsetY).Outset(max(sh.Spread, 0) + 1.5*max(sh.Blur, 0) + 2))
+			r = r.Union(u.Translate(sh.OffsetX, sh.OffsetY).Outset(max(sh.Spread, 0) + 1.5*max(sh.Blur, 0) + 2))
 		}
 	}
 	if o := &cs.Outline; visible && o.Width > 0 {
@@ -890,16 +909,21 @@ func (p *painter) stackBody(bx *Box) {
 	slices.SortStableFunc(items, func(a, b paintItem) int { return cmp.Compare(a.z, b.z) })
 	i := 0
 	for ; i < len(items) && items[i].z < 0; i++ {
-		p.paintHoisted(bx, items[i])
+		p.paintItem(bx, items[i]) // paintHoisted, but for the insets (insets.go)
 	}
+	p.paintBands(bx, nil)
+	safe := p.openSafe(bx)
 	p.paintInner(bx)
 	p.paintOutlines(bx)
 	p.paintOutline(bx)
+	p.closeSafe(safe)
 	for ; i < len(items); i++ {
-		p.paintHoisted(bx, items[i])
+		p.paintItem(bx, items[i])
 	}
 	p.items = p.items[:start]
+	safe = p.openSafe(bx)
 	p.paintScrollbars(bx)
+	p.closeSafe(safe)
 }
 
 // paintHoisted paints participant it of the stacking context root, under
@@ -964,7 +988,7 @@ func (p *painter) clipChain(root, e *Box, note bool) {
 			p.odep(a)
 		}
 		if a == cb {
-			if clipsOverflow(a.pcs) {
+			if clipsOverflow(a.pcs) && (!bareBox(e) || barBox(a)) { // the clips of the others around a bare box cover the safe area (insets.go)
 				p.clips = append(p.clips, a)
 			}
 			cb = containingBlock(a)
@@ -1037,6 +1061,8 @@ func (p *painter) pieceBody(e *Box) {
 		p.hoistBody(e)
 	case piece == pieceOutline:
 		p.outlineBody(e)
+	case piece <= pieceBand:
+		p.paintEdge(e)
 	default:
 		p.inlineBody(e, int(piece-1))
 	}
@@ -1385,7 +1411,7 @@ func (p *painter) pushEffects(bx *Box) int {
 		// The filtered backdrop is part of the box: its opacity fades it
 		// (ADR-084). It is drawn outside the layer, which would be its
 		// backdrop root, so it is faded by itself, as Chromium does.
-		if g := p.geom(bx); !g.border.Rect.Empty() {
+		if g := p.bgGeom(bx); !g.border.Rect.Empty() {
 			g.border.Rect = g.border.Rect.Translate(0, p.dy)
 			p.b.BackdropFilterOpacity(g.border, cs.Opacity, cs.BackdropFilter.List()...)
 		}
@@ -1506,8 +1532,13 @@ func (p *painter) overflowClip(bx *Box) gfx.RRect {
 	}
 	both := scrolls(x) || scrolls(y) || (x == style.OverflowClip && y == style.OverflowClip)
 	g := p.geom(bx)
+	l := bx.ld.Layout()
+	gutters := l.ScrollbarSize.W > 0 || l.ScrollbarSize.H > 0
+	if barBox(bx) && !gutters {
+		g = p.barGeom(bx) // insets.go
+	}
 	pad := g.padding
-	if l := bx.ld.Layout(); l.ScrollbarSize.W > 0 || l.ScrollbarSize.H > 0 {
+	if gutters {
 		// The classic scrollbar gutters are not part of the scrollport:
 		// the content is clipped to the rounded padding box and the
 		// scrollport rectangle, whose corners at a gutter are square.

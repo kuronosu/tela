@@ -32,6 +32,11 @@ const buildUsage = `Usage:
 	tela build -web [-static[=false]] [-offline[=false]] [-codecs]
 	                [-server os/arch|none] [-size] [-o path] [-name NAME]
 	           [-version V] [-icon file] [build flags] [pkg]
+	tela build -android [-o path] [-id ID] [-name NAME] [-version V]
+	           [-icon file] [-key file.pem] [build flags] [pkg]
+	tela build -ios [-o path] [-id ID] [-name NAME] [-version V] [-icon file]
+	           [-key file.pem -profile file | -sign-cmd command]
+	           [build flags] [pkg]
 
 Builds the program of a package main (default ".") with CGO_ENABLED=0 for
 the target GOOS and GOARCH of the environment, so GOOS=darwin
@@ -129,15 +134,50 @@ With Go 1.27 the program draws with WebAssembly's vector instructions
 (GOEXPERIMENT=simd), which Chrome 91, Firefox 89 and Safari 16.4 have. For
 older browsers, set GOEXPERIMENT=nosimd.
 
+With -android (or GOOS=android) the output is <Name>.apk, an Android app,
+experimental (ADR-393), for Android 12 and later: for arm64 phones, or with
+GOARCH=amd64 for an emulator. The ID, the name, the icon and the version are
+those of a bundle, and the permissions are those of App.Services (Camera,
+Microphone, Location, Notifications; every app may use the network). Android's
+IDs have two parts or more and no hyphens. The tag telagpu is on, so that the
+app draws with the phone's GPU; -tags "" builds without it.
+
+Without -key the APK is signed with a debug key that tela makes on this
+computer, <user config>/tela/android-debug.pem, and the app is debuggable.
+With -key, a PEM file with a private key and its certificate, it is signed
+with that key and is not debuggable. A phone updates an app only with the key
+that signed it.
+
+It needs no JDK, Android SDK or C compiler. It needs Go 1.28 (when the go
+command in PATH is older, tela tells it to use one, GOTOOLCHAIN, which it
+downloads once) and LLVM's linker, ld.lld, from PATH or from an NDK. The first
+build keeps a patched copy of github.com/ebitengine/purego in the user's cache
+folder; the app's go.mod is not changed.
+
+With -ios (or GOOS=ios) the output is <Name>.ipa, an app for iPhones and iPads
+with iOS 15 or later, experimental (ADR-393), from any system: no Mac, Xcode or
+C compiler, but Go 1.28 as above and LLVM's ld64.lld. The ID, the name, the
+icon and the version are those of a bundle, and what App.Services declares
+(Camera, Microphone, Location and the rest) is what iOS tells the user when it
+asks. The tag telagpu is on here too.
+
+An iPhone installs only signed apps, and tela asks for no Apple account: it
+signs with files that you have. -key is a PEM file with the private key of a
+development certificate, and -profile the provisioning profile (a
+.mobileprovision file) that names the certificate, the app's ID and the
+phones. -sign-cmd runs a command of yours on the app's folder instead ({} is
+its path). Without either the .ipa is not signed, for a tool that signs as it
+installs.
+
 On any other target the output is the plain executable, like go build, and
 -id and -name are ignored.
 
 Video plays with the decoders of the platform: the browser's, on https and on
 localhost, or the system's. With -codecs the program also has Tela's of VP8,
 VP9 and AV1, though the app imports none, for where the platform has none:
-such as Linux without the ffmpeg program, or a page over plain http. They add
-about 2.3 MB to a desktop program and, compressed, 0.5 MB to a web app, where
-they are too slow for 1080p.
+such as Linux without the ffmpeg program, a page over plain http, or VP8 on an
+iPhone. They add about 2.3 MB to a desktop program and, compressed, 0.5 MB to a
+web app, where they are too slow for 1080p.
 
 The version of the app is the module's, as the go command stamps it from a
 version control tag (v1.2.3, or a pseudo-version after it), or the one -version
@@ -171,7 +211,9 @@ Flags:
 	               a folder to create <Name>.app in, or a path ending in .app
 	               (default: the current folder). Otherwise the executable
 	               file, or a folder to write it in (default: named after the
-	               package, in the current folder)
+	               package, in the current folder). For a phone's app: a path
+	               ending in .apk or .ipa, or a folder to write <Name>.apk or
+	               <Name>.ipa in
 	-static        (with -web) only the pages, without the program; =false:
 	               with it also when no page needs it
 	-offline       (with -web) a service worker, to open the app without a
@@ -184,11 +226,17 @@ Flags:
 	               product name of a Windows executable)
 	-version V     the app's version, such as 1.2.3 or 1.2.3-rc.1, written
 	               into the program (default: the module's version)
-	-icon file     the icon, icon.svg or icon.png, of a bundle or a Windows
-	               program (default: the one in the package's folder)
+	-icon file     the icon, icon.svg or icon.png, of a bundle, a phone's app or a
+	               Windows program (default: the one in the package's folder)
 	-console       a Windows program keeps the console subsystem (default:
 	               the GUI subsystem)
 	-web           build a web app, as GOOS=js GOARCH=wasm does
+	-android       build an Android app, as GOOS=android does
+	-ios           build an iPhone app, as GOOS=ios does
+	-key file      the PEM file of the key that signs a phone's app (default:
+	               with -android this computer's debug key, with -ios none)
+	-profile file  with -ios, the provisioning profile to sign with
+	-sign-cmd cmd  with -ios, a command that signs the app's folder, {}
 	-server os/arch  with -web, the platform of the app's server (default:
 	               linux/amd64); none: write the site's folder without it
 	-size          with -web, list the packages with the most code
@@ -208,6 +256,9 @@ const runUsage = `Usage:
 	tela run [-id ID] [-name NAME] [-version V] [-codecs] [-tags list]
 	         [-ldflags flags] [-gcflags flags] [-trimpath] [-v] [pkg [args...]]
 	tela run -web [-addr host:port] [-no-open] [build flags] [pkg]
+	tela run -android [-device serial] [build flags] [pkg]
+	tela run -ios [-device name] [-key file.pem [-profile file] | -sign-cmd command]
+	         [build flags] [pkg]
 
 Builds the program of a package main (default ".") and runs it, like go
 run, with CGO_ENABLED=0. Everything after pkg goes to the program as its
@@ -239,10 +290,31 @@ it when its output is a terminal. The page is the one of tela build -web
 without the compressed copies, and what the program prints goes to the
 browser's console. An app that has a server (web.Main) is served by it.
 
+With -android (or GOOS=android) the app is built for the architecture of a
+phone connected by cable with USB debugging on, or of an emulator, installed
+there with adb (from PATH, ANDROID_HOME or the SDK's usual folder), opened,
+and its log copied to the terminal: what the program prints, and its panics
+and crashes. tela run ends when the app's process does; Ctrl+C stops the app.
+It is signed with this computer's debug key (see "tela help build"), and it
+takes no arguments. A phone that has the app signed with another key does not
+take it: tela says how to uninstall it, which deletes its data, and never does
+it itself.
+
+With -ios (or GOOS=ios) the app is built, signed and installed on an iPhone
+connected by cable, unlocked and in developer mode, which trusts this computer
+(on Linux the program usbmuxd talks to it, on Windows the Apple Devices app).
+Then you open it, which tela cannot do, and its log comes to the terminal, each
+time that you open it, until Ctrl+C. -key is the key of your development
+certificate; without -profile tela takes from the phone the profile that fits
+the key and the app's ID. An app keeps its data as long as its ID is the same.
+
+An app on a phone gets these variables of tela run's environment: TELA_DEBUG,
+TELA_RENDERER, TELA_GPU_DEVICE, TELA_GPU_TRACE and TELA_PRESENT.
+
 Flags:
 
-	-id ID         the app's ID (macOS), such as com.example.notes
-	-name NAME     the app's name (macOS)
+	-id ID         the app's ID (macOS and phones), such as com.example.notes
+	-name NAME     the app's name (macOS and phones)
 	-version V     the app's version, written into the program (see "tela
 	               help build")
 	-tags list     build tags, comma-separated, as go build -tags
@@ -252,6 +324,13 @@ Flags:
 	-v             say where the ID and the name came from, and where the
 	               bundle is
 	-web           run it in the browser
+	-android       run it on an Android phone or an emulator
+	-ios           run it on an iPhone
+	-device name   which phone, when there are several: with -android the
+	               serial that adb devices lists (default: ANDROID_SERIAL, or
+	               the only one), with -ios the phone's name or UDID
+	-key, -profile, -sign-cmd
+	               with -ios, how to sign, as for tela build
 	-addr h:p      with -web, the address to serve at, such as :8080 for
 	               every network of this machine (default: localhost and the
 	               first free port from 8080)
@@ -291,6 +370,18 @@ type buildOptions struct {
 	// Offline asks a web build for a service worker that keeps the site, or
 	// with -offline=false for the one that removes it.
 	Offline optBool
+	// Android and IOS build for a phone (-android, -ios: GOOS=android, ios).
+	// Key is the file that signs the app (-key), Profile the provisioning
+	// profile of an iPhone's (-profile), SignCmd a command that signs that one
+	// (-sign-cmd), and Device the phone to run on (-device, run only).
+	Android, IOS         bool
+	Key, Profile, Device string
+	SignCmd              []string
+	// dev is the devloop.Phone of a phone's app that tela dev builds.
+	dev string
+	// NoTags says -tags "" was given: a phone's build then has not the tag
+	// that it has by default.
+	NoTags bool
 	// Codecs puts Tela's video decoders in the program, though the app imports
 	// none (-codecs, ADR-422).
 	Codecs bool
@@ -309,11 +400,18 @@ type buildOptions struct {
 	// place of Tags (-codecs).
 	simd           []string
 	tagsWithCodecs string
+	// base is the go command's environment in place of goEnv's, for a
+	// target that another go command builds (bindingsTool).
+	base []string
 }
 
 // env is the go command's environment for o.
 func (o *buildOptions) env() []string {
-	env := append(goEnv(), o.Env...)
+	base := o.base
+	if base == nil {
+		base = goEnv()
+	}
+	env := append(base[:len(base):len(base)], o.Env...)
 	if targetsJS(env) {
 		env = append(env, o.simd...)
 	}
@@ -373,6 +471,20 @@ func (o *buildOptions) register(fs *flag.FlagSet) {
 	fs.BoolVar(&o.Verbose, "verbose", false, "")
 }
 
+// registerPhone adds the flags of the apps for phones.
+func (o *buildOptions) registerPhone(fs *flag.FlagSet) {
+	fs.BoolVar(&o.Android, "android", false, "")
+	fs.BoolVar(&o.IOS, "ios", false, "")
+	fs.StringVar(&o.Key, "key", "", "")
+	fs.StringVar(&o.Profile, "profile", "", "")
+	fs.Func("sign-cmd", "", func(s string) error {
+		if o.SignCmd = splitGoFlags(s); len(o.SignCmd) == 0 {
+			return errors.New("it names no command")
+		}
+		return nil
+	})
+}
+
 // parseBuildArgs parses the arguments of tela build. Flags and the package
 // may come in any order; the package defaults to ".".
 func parseBuildArgs(args []string) (buildOptions, error) {
@@ -384,6 +496,7 @@ func parseBuildArgs(args []string) (buildOptions, error) {
 	fs.StringVar(&o.Icon, "icon", "", "")
 	fs.BoolVar(&o.Console, "console", false, "")
 	fs.BoolVar(&o.Web, "web", false, "")
+	o.registerPhone(fs)
 	fs.BoolVar(&o.Size, "size", false, "")
 	fs.Var(&o.Static, "static", "")
 	fs.Var(&o.Offline, "offline", "")
@@ -401,6 +514,7 @@ func parseBuildArgs(args []string) (buildOptions, error) {
 	default:
 		return o, fmt.Errorf("expected at most one <pkg>, got %d (%s)", len(pkgs), strings.Join(pkgs, ", "))
 	}
+	o.noteTags(fs)
 	err = o.validate("build") // changes o
 	return o, err
 }
@@ -413,6 +527,8 @@ func parseRunArgs(args []string) (buildOptions, error) {
 	fs.SetOutput(io.Discard)
 	o.register(fs)
 	fs.BoolVar(&o.Web, "web", false, "")
+	o.registerPhone(fs)
+	fs.StringVar(&o.Device, "device", "", "")
 	fs.BoolVar(&o.Codecs, "codecs", false, "")
 	registerServe(fs, &o.Addr, &o.NoOpen)
 	if err := fs.Parse(args); err != nil {
@@ -428,8 +544,11 @@ func parseRunArgs(args []string) (buildOptions, error) {
 			o.Args = rest[1:]
 		}
 	}
-	if err := checkServe(o.Web || os.Getenv("GOOS") == "js", o.Addr, o.NoOpen); err != nil {
-		return o, err
+	o.noteTags(fs)
+	if goos := os.Getenv("GOOS"); !o.Android && !o.IOS && goos != "android" && goos != "ios" {
+		if err := checkServe(o.Web || os.Getenv("GOOS") == "js", o.Addr, o.NoOpen); err != nil {
+			return o, err
+		}
 	}
 	err := o.validate("run") // changes o
 	return o, err
@@ -445,10 +564,34 @@ func (o *buildOptions) validate(command string) error {
 	if strings.ContainsAny(o.Version, " \t\r\n\"'\\") {
 		return fmt.Errorf("-version %q has spaces or quotes; give a version such as 1.2.3 or 1.2.3-rc.1", o.Version)
 	}
+	// GOOS=android means -android, as GOOS=js means -web.
+	if !o.Android && !o.IOS {
+		o.Android, o.IOS = os.Getenv("GOOS") == "android", os.Getenv("GOOS") == "ios"
+	}
+	switch {
+	case o.Android && o.IOS:
+		return errors.New("-android and -ios are two builds; give one")
+	case o.IOS:
+		return checkIOSFlags(o, command)
+	case o.Profile != "" || len(o.SignCmd) > 0:
+		return errors.New("-profile and -sign-cmd sign an iPhone app; add -ios")
+	case o.Android:
+		return checkAndroidFlags(o, command)
+	case o.Key != "":
+		return errors.New("-key signs a phone's app; add -android or -ios")
+	case o.Device != "":
+		return errors.New("-device chooses a phone; add -android or -ios")
+	}
 	if o.Web {
 		o.Env = append(o.Env, webEnv...)
 	}
 	return nil
+}
+
+// noteTags records that -tags was given empty, once fs has parsed the
+// arguments.
+func (o *buildOptions) noteTags(fs *flag.FlagSet) {
+	fs.Visit(func(f *flag.Flag) { o.NoTags = o.NoTags || f.Name == "tags" && o.Tags == "" })
 }
 
 // runBuild implements tela build.
@@ -492,7 +635,11 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "tela run: the go command was not found in PATH; install Go (https://go.dev/dl) and try again")
 		return 1
 	}
-	code, err := runProgram(goBin, opts, stdout, stderr)
+	run := runProgram
+	if opts.Android || opts.IOS {
+		run = runPhone
+	}
+	code, err := run(goBin, opts, stdout, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "tela run: %v\n", err)
 		if code == 0 {
@@ -544,7 +691,7 @@ func resolveBuildTarget(goBin string, opts *buildOptions, command string) (*buil
 	}
 
 	args := []string{"list", "-e", "-json=" + buildListFields}
-	if t.goos == "darwin" || t.goos == "js" || t.goos == "windows" && command == "build" || command == "package" {
+	if t.goos == "darwin" || t.goos == "js" || t.goos == "android" || t.goos == "ios" || t.goos == "windows" && command == "build" || command == "package" {
 		args = append(args, "-deps")
 	}
 	if tags := opts.tags(); tags != "" {
@@ -609,6 +756,13 @@ func resolveIdentity(opts buildOptions, t *buildTarget, command string, log io.W
 			return identity{}, err
 		}
 	}
+	needs := "macOS services (notifications, URL schemes and file types, the keychain) need the app's ID"
+	switch t.goos {
+	case "android":
+		needs = "Android installs every app under its ID"
+	case "ios":
+		needs = "an iPhone installs every app under its ID"
+	}
 	var id identity
 	from := "-id"
 	id.ID = opts.ID
@@ -618,9 +772,9 @@ func resolveIdentity(opts buildOptions, t *buildTarget, command string, log io.W
 		case src.IDErr != nil:
 			return identity{}, fmt.Errorf("%v\npass the ID with -id instead: tela %s -id com.example.app %s", src.IDErr, command, opts.Pkg)
 		case src.ID == "" && !src.Found:
-			return identity{}, fmt.Errorf("package %s has no app ID: macOS services (notifications, URL schemes and file types, the keychain) need the app's ID, and tela found no tela.App to read it from (it looks at the argument of tela.Main in func main, and at the package-level var App); set AppID in your tela.App, for example AppID: \"com.example.notes\", or pass -id", t.pkg.ImportPath)
+			return identity{}, fmt.Errorf("package %s has no app ID: %s, and tela found no tela.App to read it from (it looks at the argument of tela.Main in func main, and at the package-level var App); set AppID in your tela.App, for example AppID: \"com.example.notes\", or pass -id", t.pkg.ImportPath, needs)
 		case src.ID == "":
-			return identity{}, fmt.Errorf("package %s has no app ID: macOS services (notifications, URL schemes and file types, the keychain) need the app's ID, so set tela.App.AppID, for example AppID: \"com.example.notes\", or pass -id", t.pkg.ImportPath)
+			return identity{}, fmt.Errorf("package %s has no app ID: %s, so set tela.App.AppID, for example AppID: \"com.example.notes\", or pass -id", t.pkg.ImportPath, needs)
 		}
 		id.ID = src.ID
 	}
@@ -722,7 +876,7 @@ func bundleApp(opts buildOptions, t *buildTarget, id identity, log io.Writer) (p
 		return pkgfmt.App{}, err
 	}
 	if err := src.DeclarationErr(); err != nil {
-		return pkgfmt.App{}, fmt.Errorf("%v\nmake it a constant: the bundle's Info.plist is written from it", err)
+		return pkgfmt.App{}, fmt.Errorf("%v\nmake it a constant: the app's package is written from it", err)
 	}
 	app := pkgfmt.App{
 		ID: id.ID, Name: id.Name, Package: pkgfmt.PackageName(id.ID, id.Name),
@@ -781,6 +935,14 @@ func stageBundle(goBin string, opts buildOptions, t *buildTarget, id identity, b
 
 // buildProgram implements tela build and returns the path it wrote.
 func buildProgram(goBin string, opts buildOptions, stderr io.Writer) (string, error) {
+	// Another go command may build it: this one is not asked for the target
+	// of a phone.
+	switch {
+	case opts.Android:
+		return buildAndroid(goBin, opts, stderr)
+	case opts.IOS:
+		return buildIOS(goBin, opts, stderr)
+	}
 	t, err := resolveBuildTarget(goBin, &opts, "build")
 	if err != nil {
 		return "", err
@@ -802,6 +964,12 @@ func buildProgram(goBin string, opts buildOptions, stderr io.Writer) (string, er
 	}
 	if opts.Server != "" {
 		return "", errors.New("-server is about the server of a web build; add -web")
+	}
+	switch t.goos { // go env -w GOOS=android
+	case "android":
+		return buildAndroid(goBin, opts, stderr)
+	case "ios":
+		return buildIOS(goBin, opts, stderr)
 	}
 	if t.goos != "darwin" {
 		return buildPlain(goBin, opts, t, stderr)

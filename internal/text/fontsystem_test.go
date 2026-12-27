@@ -481,6 +481,23 @@ func TestSystemGenericsPerOS(t *testing.T) {
 	}
 }
 
+// TestSystemGenericsAndroid is apart from TestSystemGenericsPerOS because
+// Noto Serif and Droid Sans Mono are in fontconfig's lists too.
+func TestSystemGenericsAndroid(t *testing.T) {
+	dir := renamedFonts(t, "Noto Sans", "Roboto", "Noto Serif", "Droid Sans Mono", "Noto Color Emoji", "Dancing Script")
+	c := systemOn(t, NewCollection(), dir, "android", SystemFontOptions{})
+	for g, want := range map[string]string{
+		"system-ui": "Roboto", "ui-sans-serif": "Roboto", "sans-serif": "Roboto",
+		"ui-serif": "Noto Serif", "serif": "Noto Serif",
+		"ui-monospace": "Droid Sans Mono", "monospace": "Droid Sans Mono",
+		"emoji": "Noto Color Emoji", "cursive": "Dancing Script",
+	} {
+		if got := genericFamily(c, g); got != want {
+			t.Errorf("%s resolves to %s, want %s", g, got, want)
+		}
+	}
+}
+
 // TestSystemGenericsDesktopFamilies checks that the desktop's interface
 // and monospace families lead their generic names when installed.
 func TestSystemGenericsDesktopFamilies(t *testing.T) {

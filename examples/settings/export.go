@@ -43,9 +43,9 @@ func (x exportSection) Build() tela.Node {
 					Bind:   edited.Field(func(p *Prefs) *string { return &p.Format }),
 					Render: func(o kit.RadioItem[string], st kit.RadioState) tela.Node { return optionCard(o, st, nil) }},
 				qualityControl{edited},
-				kit.Field{Orientation: kit.Horizontal, ControlAfter: true, Class: "items-center gap-6",
+				kit.Field{Orientation: kit.Horizontal, ControlAfter: true, Class: besideOrUnder,
 					Label: "Color space", Description: "sRGB is safest for the web.",
-					Children: kit.Select[string]{Items: colorSpaces, Class: "w-44",
+					Children: kit.Select[string]{Items: colorSpaces, Class: selectClass, OnOpenChange: x.Settings.PopupOpen,
 						Bind: edited.Field(func(p *Prefs) *string { return &p.ColorSpace })}})},
 		kit.Card{TitleLevel: 2, Title: "Size", Description: "Scale the long edge on export.",
 			Children: Div(Class("flex flex-col gap-5"),
@@ -93,7 +93,7 @@ func (x watermarkOptions) Build() tela.Node {
 		kit.Field{Label: "Watermark text", Children: kit.Input{
 			Bind: x.Edited.Field(func(p *Prefs) *string { return &p.WmText })}},
 		kit.FieldSet{Legend: "Watermark color", LegendVariant: kit.LegendVariantLabel,
-			Children: kit.RadioGroup[string]{Items: watermarkColors, Orientation: kit.Horizontal,
+			Children: kit.RadioGroup[string]{Items: watermarkColors, Orientation: kit.Horizontal, LabelClass: "pointer-coarse:py-3",
 				Bind: x.Edited.Field(func(p *Prefs) *string { return &p.WmColor })}},
 		Div(Class("flex h-24 items-end justify-end rounded-lg bg-linear-to-br from-[#2d3a4a] via-[#5b4a45] to-[#14110f] p-3"),
 			Span(Class("text-sm font-medium tracking-wide text-["+watermarkHex[p.WmColor]+"]"), Text(p.WmText))))

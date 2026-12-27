@@ -38,9 +38,9 @@ func (x generalSection) Build() tela.Node {
 				switchRow("Skip duplicates", "Frames already in the library are left out of the import.",
 					edited.Field(func(p *Prefs) *bool { return &p.SkipDuplicates })))},
 		kit.Card{TitleLevel: 2, Title: "Language", Description: "Menus, dates and messages.",
-			Children: kit.Field{Orientation: kit.Horizontal, ControlAfter: true, Class: "items-center gap-6",
+			Children: kit.Field{Orientation: kit.Horizontal, ControlAfter: true, Class: besideOrUnder,
 				Label: "Interface language", Description: "Takes effect the next time Darkroom starts.",
-				Children: kit.Select[string]{Items: languages, Class: "w-44",
+				Children: kit.Select[string]{Items: languages, Class: selectClass, OnOpenChange: x.Settings.PopupOpen,
 					Bind: edited.Field(func(p *Prefs) *string { return &p.Language })}}},
 	)
 }

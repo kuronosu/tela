@@ -471,3 +471,71 @@ func TestLate(t *testing.T) {
 	late(3)
 	f.isFree(t)
 }
+
+// phone makes the test one of an iPhone.
+func phone(t *testing.T) {
+	onPhone = true
+	t.Cleanup(func() { onPhone = false })
+}
+
+// The chip of an iPhone decodes VP9 and AV1, with nothing registered before iOS 26.2, and
+// one without a decoder for them says so.
+func TestPhone(t *testing.T) {
+	phone(t)
+	both := map[media.Codec]bool{media.VP9: true, media.AV1: true}
+	for _, file := range []string{"vp9.webm", "vp9-10bit.mp4", "av1.mp4"} {
+		track, ps := shared(t, file)
+		f := &fake{old: true, parts: both}
+		d := newDecoder(t, f, track)
+		if got := times(decodeAll(t, d, ps)); !slices.Equal(got, shown(ps)) {
+			t.Errorf("%s: the times %v, want %v", file, got, shown(ps))
+		}
+		d.Close()
+		f.isFree(t)
+	}
+	for file, want := range map[string]string{
+		"vp8.webm": "video: iOS has no decoder of VP8",
+		"vp9.webm": "video: this iPhone has no decoder of VP9",
+		"av1.mp4":  "video: this iPhone has no decoder of AV1",
+	} {
+		track, _ := shared(t, file)
+		f := &fake{}
+		if err := driver(f).Platform().Supports(track); fmt.Sprint(err) != want || !errors.Is(err, media.ErrUnsupported) {
+			t.Errorf("%s: %v\nwant %s", file, err, want)
+		}
+		f.isFree(t)
+	}
+}
+
+// An iPhone takes the session of an app in the background for as long as it wants, and may
+// say only that it failed. On a Mac that is a failure like others.
+func TestBackground(t *testing.T) {
+	track, ps := clip(t)
+	for _, on := range []bool{false, true} {
+		t.Run(fmt.Sprintf("phone %v", on), func(t *testing.T) {
+			if on {
+				phone(t)
+			}
+			f := &fake{}
+			d := newDecoder(t, f, track)
+			times(decodeAll(t, d, ps))
+			d.Reset()
+			f.fail = map[int]int32{f.packets + 1: sessionFailed}
+			_, err := d.Decode(ps[0])
+			if err == nil {
+				_, err = d.Flush()
+			}
+			f.noOpen = sessionFailed
+			lost := 0
+			for ; lost < 1000 && errors.Is(err, media.ErrLost); lost++ {
+				d.Reset()
+				_, err = d.Decode(ps[0])
+			}
+			if (lost == 1000) != on {
+				t.Errorf("it is asked for %d times: %v", lost, err)
+			}
+			d.Close()
+			f.isFree(t)
+		})
+	}
+}

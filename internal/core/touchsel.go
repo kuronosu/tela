@@ -51,9 +51,10 @@ import (
 // # The menu
 //
 // Cut, Copy, Paste and Select All, those that apply, above the selection or
-// below it: a toolbar with buttons. It hides while a finger drags. The handles
-// and the menu hide while something scrolls, and come back where the selection
-// is.
+// below it. The system's where the window has one (platform.EditMenuer), else
+// core's, which is also what tests see: a toolbar with buttons. It hides while
+// a finger drags. The handles and the menu hide while something scrolls, and
+// come back where the selection is.
 //
 // A tap on the selection hides or shows the menu; one elsewhere clears the
 // selection, but on a button, which acts on it. Typing, a press of a mouse or a
@@ -78,6 +79,9 @@ const (
 	// touchBelt is how near the edge of a scroll container a finger scrolls
 	// it, and touchSpeed the pixels a second for each one into the belt.
 	touchBelt, touchSpeed = 40, 15
+	// menuCloses is how long the system takes to close its menu after a
+	// command of it.
+	menuCloses = 500 * time.Millisecond
 	// touchWordSlack is how far from a word a long press still selects it.
 	touchWordSlack = 12
 	// handleSlop is how far a finger moves on a handle before it drags it.
@@ -117,6 +121,8 @@ type touchSel struct {
 	ui    touchUI
 	check bool
 	again bool
+	// closed is when the system closed its menu by itself.
+	closed time.Duration
 }
 
 // handleDrag is a press on a handle.
@@ -247,7 +253,9 @@ func (t *Tree) touchWant() touchUI {
 		u.color.A = 1
 		u.left = [2]bool{!a.rtl, b.rtl}
 	}
-	u.items = t.touchItems()
+	if !t.touchSystemMenu() {
+		u.items = t.touchItems()
+	}
 	return u
 }
 
@@ -532,7 +540,7 @@ func touchPortal(u touchUI) Node {
 			if u.items&it.item != 0 {
 				kids = append(kids, Primitive(style.KindButton, Key(it.label), FieldType("button"), TabIndex(-1),
 					Class("h-11 px-3.5 text-sm font-medium whitespace-nowrap hover:bg-accent hover:text-accent-foreground active:bg-accent active:text-accent-foreground"),
-					On("click", func(MouseEvent) { t.touchDo(it.item) }), Text(lbl(it.label))))
+					On("click", func(MouseEvent) { t.touchDo(it.item, "", false) }), Text(lbl(it.label))))
 			}
 		}
 		d.addChild(Primitive(style.KindDiv, kids...))
@@ -540,10 +548,11 @@ func touchPortal(u touchUI) Node {
 	return node{d}
 }
 
-// touchDo runs a command of the menu.
-func (t *Tree) touchDo(item platform.EditItems) {
+// touchDo runs a command of the menu; text is what a paste inserts when the
+// system gave it (given).
+func (t *Tree) touchDo(item platform.EditItems, text string, given bool) {
 	s := &t.touch
-	if !t.touchValid() || s.mode == touchNone || s.ui.items&item == 0 {
+	if !t.touchValid() || s.mode == touchNone || s.ui.items&item == 0 && !given && !t.touchSystemMenu() {
 		return
 	}
 	s.menu = item == platform.EditSelectAll
@@ -566,7 +575,12 @@ func (t *Tree) touchDo(item platform.EditItems) {
 	case platform.EditSelectAll:
 		t.fieldDo(f, edit.Command{Kind: edit.SelectAll})
 	case platform.EditPaste:
-		t.fieldPaste(f)
+		switch {
+		case !given:
+			t.fieldPaste(f)
+		case text != "" && !f.readOnly():
+			t.fieldDo(f, edit.Command{Kind: edit.Paste, Text: text})
+		}
 	}
 }
 
@@ -688,7 +702,7 @@ func (t *Tree) touchTap(ps *pointerState, target *Element) {
 	if f := textField(target); f != nil && f.alive() && outermostDisabled(target) == nil {
 		focused, was := t.foc.el == target, f.ed.Selection()
 		if from, to, _ := f.ed.SelectionRange(); focused && ps.clickCount == 1 && s.mode == touchField && t.inSelection(f, ps.pos, from, to) {
-			t.toggleTouchMenu()
+			t.toggleTouchMenu(ps)
 			return
 		}
 		t.mouseFocus(target)
@@ -699,7 +713,7 @@ func (t *Tree) touchTap(ps *pointerState, target *Element) {
 		now := f.ed.Selection()
 		if focused && ps.clickCount == 1 && s.mode == touchField && was.IsCollapsed() && was.Focus.Offset == now.Focus.Offset {
 			s.caret, s.caretUntil = true, t.scr.now+caretHandleTime
-			t.toggleTouchMenu()
+			t.toggleTouchMenu(ps)
 			return
 		}
 		t.touchShow(touchField, f, !now.IsCollapsed())
@@ -711,7 +725,7 @@ func (t *Tree) touchTap(ps *pointerState, target *Element) {
 		return
 	}
 	if s.mode == touchStatic && t.onSel(ps.pos) {
-		t.toggleTouchMenu()
+		t.toggleTouchMenu(ps)
 		return
 	}
 	if ps.noSelect {
@@ -725,9 +739,11 @@ func (t *Tree) touchTap(ps *pointerState, target *Element) {
 	t.clearSel()
 }
 
-// toggleTouchMenu shows the menu, or hides it.
-func (t *Tree) toggleTouchMenu() {
-	t.touch.menu = !t.touch.menu
+// toggleTouchMenu shows the menu, or hides it. The system's went away with the
+// press of ps, which must not show it again.
+func (t *Tree) toggleTouchMenu(ps *pointerState) {
+	s := &t.touch
+	s.menu = !s.menu && !(s.closed != 0 && s.closed >= ps.pressed)
 	t.requestRepaint()
 }
 
@@ -763,7 +779,7 @@ func (t *Tree) touchGrab(ps *pointerState, e platform.PointerEvent) bool {
 	}
 	t.stopFlings()
 	ps.clickCount = t.in.clicks.Press(gesture.Kind(e.Kind), uint8(e.Button), gesture.Point(ps.pos), e.Time)
-	ps.pressing = true
+	ps.pressing, ps.pressed = true, e.Time
 	s.drag = &handleDrag{ps: ps, press: ps.pos, end: hit, caret: s.ui.handles == 1}
 	at := ends[hit].at
 	off := gfx.Point{X: at.X0 - ps.pos.X, Y: (at.Y0+at.Y1)/2 - ps.pos.Y}
@@ -838,7 +854,7 @@ func (t *Tree) touchDragged(ps *pointerState, a platform.PointerAction) {
 	if d.moved {
 		s.menu = !d.caret
 	} else if tap {
-		t.toggleTouchMenu()
+		t.toggleTouchMenu(ps)
 	}
 }
 
@@ -861,4 +877,79 @@ func (t *Tree) touchStep() float32 {
 
 func times(p gfx.Point, k float32) gfx.Point {
 	return gfx.Point{X: float32(p.X * k), Y: float32(p.Y * k)}
+}
+
+// ---------------------------------------------------------------------
+// The menu of the system.
+
+// touchSystemMenu reports whether the window has the menu of its system.
+func (t *Tree) touchSystemMenu() bool {
+	if t.wv == nil {
+		return false
+	}
+	w, ok := t.wv.win.(platform.EditMenuer)
+	return ok && w.HasEditMenu()
+}
+
+// syncEditMenu gives v's window the menu to show, after a frame.
+func (v *winView) syncEditMenu() {
+	t := v.tree
+	if t.touch.mode == touchNone && !v.editing || !t.touchSystemMenu() {
+		return
+	}
+	w := v.win.(platform.EditMenuer)
+	m := platform.EditMenu{Items: t.touchItems(), Shown: platRect(t.contentArea())}
+	r, ok := t.touchMenuArea()
+	if t.touch.mode == touchNone || !ok || m.Items == 0 {
+		if v.editing {
+			v.editing = false
+			w.SetEditMenu(nil)
+		}
+		return
+	}
+	r.Y1 = min(r.Y1+touchHandle, max(t.contentArea().Y1, r.Y1))
+	if m.Area = platRect(r); v.editing && m == v.edit {
+		return
+	}
+	v.editing, v.edit = true, m
+	w.SetEditMenu(&m)
+}
+
+func platRect(r gfx.Rect) platform.Rect {
+	return platform.Rect{X: r.X0, Y: r.Y0, W: max(r.Width(), 0), H: max(r.Height(), 0)}
+}
+
+var _ platform.EditMenuHandler = (*Host)(nil)
+
+// EditMenuChosen implements platform.EditMenuHandler.
+func (h *Host) EditMenuChosen(w platform.Window, item platform.EditItems, text string) {
+	v := h.viewOf(w)
+	if v == nil || h.cut(v, false, h.backend.Now()) || v.tree.pickSwallows() {
+		return
+	}
+	v.chose = h.backend.Now()
+	v.tree.touchDo(item, text, true)
+	h.syncTextInput(v)
+	h.armTimer()
+	h.commitPaused()
+	h.syncAccess()
+}
+
+// EditMenuClosed implements platform.EditMenuHandler.
+func (h *Host) EditMenuClosed(w platform.Window) {
+	v := h.viewOf(w)
+	if v == nil {
+		return
+	}
+	v.editing = false
+	t := v.tree
+	s := &t.touch
+	// It closes for a command too, before or after it runs: Select All shows
+	// it again.
+	if s.menu && (v.chose == 0 || h.backend.Now()-v.chose > menuCloses) {
+		s.menu, s.closed = false, h.backend.Now()
+	}
+	s.caretUntil = t.scr.now + caretHandleTime
+	t.requestRepaint()
+	h.armTimer()
 }

@@ -79,7 +79,8 @@ type Backend interface {
 // Window values are comparable and can be used as map keys.
 type Window interface {
 	// Metrics returns the logical size and scale delivered by the latest
-	// ConfigureEvent; it is the zero Metrics before the first one. Size the
+	// ConfigureEvent, with the insets of the latest of it and InsetsEvent;
+	// it is the zero Metrics before the first one. Size the
 	// framebuffer with Metrics().Physical().
 	Metrics() Metrics
 

@@ -99,3 +99,18 @@ func luminance(c tela.Color) float64 {
 	}
 	return 0.2126*linear(c.R) + 0.7152*linear(c.G) + 0.0722*linear(c.B)
 }
+
+// touchStyle is kit's style with controls that a finger can hit.
+var touchStyle = func() kit.Style {
+	s := kit.DefaultStyle()
+	s.Button.Sizes[""] += " pointer-coarse:h-11"
+	s.Button.Sizes[kit.Icon] += " pointer-coarse:size-11"
+	s.Input.Root += " pointer-coarse:h-11"
+	s.Select.Sizes[""] += " pointer-coarse:h-11"
+	s.Select.Item += " pointer-coarse:min-h-11"
+	s.Toggle.Sizes[""] += " pointer-coarse:h-11"
+	s.Slider.Root += " pointer-coarse:h-11"
+	s.Switch.Sizes[""] += " pointer-coarse:h-7 pointer-coarse:w-12"
+	s.Switch.ThumbSizes[""] += " pointer-coarse:size-6"
+	return s
+}()

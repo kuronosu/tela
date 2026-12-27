@@ -1,4 +1,4 @@
-package cocoa
+package corelocation
 
 import (
 	"errors"
@@ -8,7 +8,7 @@ import (
 	"github.com/kuronosu/tela/internal/platform"
 )
 
-func TestLocationError(t *testing.T) {
+func TestFailure(t *testing.T) {
 	for code, want := range map[int]error{
 		0: platform.ErrLocationUnavailable, // kCLErrorLocationUnknown
 		1: platform.ErrLocationDenied,
@@ -16,14 +16,14 @@ func TestLocationError(t *testing.T) {
 		// kCLErrorPromptDeclined
 		18: platform.ErrLocationDenied,
 	} {
-		err, last := locationError(code)
+		err, last := Texts{Name: "cocoa"}.failure(code)
 		if !errors.Is(err, want) || last != (want == platform.ErrLocationDenied) {
-			t.Errorf("locationError(%d) = %v, %t, want %v", code, err, last, want)
+			t.Errorf("failure(%d) = %v, %t, want %v", code, err, last, want)
 		}
 	}
 }
 
-func TestLocationAnswer(t *testing.T) {
+func TestAnswer(t *testing.T) {
 	at := time.Date(2026, 12, 24, 4, 5, 6, 250e6, time.UTC)
 	seconds := float64(at.UnixMicro()) / 1e6
 	got, err := clLocation{latitude: 38.7, longitude: -9.1, horizontalAccuracy: 35, altitude: 12, verticalAccuracy: 5, course: 90, speed: 1.5, timestamp: seconds}.answer()

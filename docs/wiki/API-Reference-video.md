@@ -25,7 +25,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 ## Overview
 
-Package video plays video files: VP8, VP9 and AV1 in WebM, Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. On Windows, on macOS, on Linux with the ffmpeg program and in a browser also what the system decodes: H.264, HEVC and AAC.
+Package video plays video files: VP8, VP9 and AV1 in WebM, Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. On Windows, on macOS, on Linux with the ffmpeg program, in a browser and on a phone also what the system decodes: H.264, HEVC and AAC.
 
 ### Playing
 
@@ -45,7 +45,7 @@ func Trailer() tela.Node {
 }
 ```
 
-VP8, VP9, AV1, H.264, HEVC and AAC play with the decoders of the platform, with nothing to import: in a browser its own (see below); on Windows those of the system, with the free "VP9 Video Extensions" and "AV1 Video Extension" of the Microsoft Store, which many PCs already have, "HEVC Video Extensions" for HEVC and, on an N edition, the Media Feature Pack; on Linux the ffmpeg program, 4.4 or later, if it is installed (each video is a process of it, and an app that opens no such file runs none); on macOS VP9, on Apple silicon and many Macs with Intel, AV1 only on a Mac with hardware for it (M3 or later), and not VP8.
+VP8, VP9, AV1, H.264, HEVC and AAC play with the decoders of the platform, with nothing to import: in a browser its own (see below); on Windows those of the system, with the free "VP9 Video Extensions" and "AV1 Video Extension" of the Microsoft Store, which many PCs already have, "HEVC Video Extensions" for HEVC and, on an N edition, the Media Feature Pack; on Linux the ffmpeg program, 4.4 or later, if it is installed (each video is a process of it, and an app that opens no such file runs none); on macOS VP9, on Apple silicon and many Macs with Intel, AV1 only on a Mac with hardware for it (M3 or later), and not VP8; on a phone, below.
 
 Tela has decoders of VP8, VP9 and AV1 of its own, as a fallback for where the platform has none, which a program does not have unless it asks:
 
@@ -53,13 +53,13 @@ Tela has decoders of VP8, VP9 and AV1 of its own, as a fallback for where the pl
 tela build -codecs
 ```
 
-also in tela run, dev and package, which sets the build tag telacodecs; or, on a desktop, the import of video/codecs, or of video/vp8, video/vp9 or video/av1 for one alone:
+also in tela run, dev and package, which sets the build tag telacodecs; or, on a desktop and on a phone, the import of video/codecs, or of video/vp8, video/vp9 or video/av1 for one alone:
 
 ```go
 import _ "github.com/kuronosu/tela/video/codecs"
 ```
 
-Ask for them when an app must play VP8, VP9 or AV1 on a Linux without ffmpeg or a Windows without the extensions. H.264, HEVC and AAC have none.
+Ask for them when an app must play VP8, VP9 or AV1 on a Linux without ffmpeg or a Windows without the extensions, or VP8 on an iPhone. H.264, HEVC and AAC have none.
 
 A file of a codec that the program has no decoder for sets Err with an error that says what is missing and wraps [`ErrUnsupported`](#variables). A sound that is not decoded is left out, with a dev warning, and the picture plays alone. Of several tracks of a kind, the default one plays, else the first.
 
@@ -76,6 +76,12 @@ tela build -web -codecs
 though the app imports them. They then play VP8, VP9 and AV1 where the browser does not, and take over when its decoder fails; they do not reach 1080p in WebAssembly.
 
 The browser's decoders take about 8 to 16 ms of the page's main thread for each 1080p frame when WebGPU draws the app. Without WebGPU the picture is converted and scaled by the CPU rasterizer, which takes about 90 ms for a 1080p frame: show smaller videos there.
+
+### On a phone (experimental)
+
+Videos and AAC play with the decoders of the phone, VideoToolbox and AudioToolbox or MediaCodec, in 4:2:0, of 8 bits, and of 10 where the phone has them. Android has those of every codec, of the chip or of software. An iPhone has H.264 and HEVC, VP9 and AV1 where its chip has them, and not VP8. A video that the phone has no decoder for sets Err with the reason, unless the program has Tela's. An Android phone may tell only when it decodes that it does not take a profile, such as 10 bits: then the sound plays alone, with a dev warning.
+
+The system takes the decoder of an app that goes to the background. The player asks for another one when it is back, and goes on at its place.
 
 ### Sources
 

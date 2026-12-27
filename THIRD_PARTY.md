@@ -349,7 +349,7 @@ Module dependencies (ARCHITECTURE §2), not vendored. The modules with a section
 |---|---|---|---|
 | `golang.org/x/sys` | v0.46.0 (v0.49.0 in `examples/notes` and `examples/texture`) | BSD-3-Clause, Copyright 2009 The Go Authors | system calls |
 | `golang.org/x/image` | v0.23.0 | BSD-3-Clause, Copyright 2009 The Go Authors | image decoders, font utilities |
-| `github.com/ebitengine/purego` | v0.11.2 | Apache-2.0, Copyright The Ebitengine Authors | `internal/darwin`, `internal/platform/cocoa`, `internal/audio/device/coreaudio`, `internal/camera/device/avf`, `internal/gamepad/gamecontroller`, `internal/video/videotoolbox`, `internal/video/audiotoolbox`, `internal/vk` (build tag `telagpu`), `examples/texture` |
+| `github.com/ebitengine/purego` | v0.11.2 | Apache-2.0, Copyright The Ebitengine Authors | `internal/darwin`, `internal/platform/cocoa`, `internal/audio/device/coreaudio`, `internal/camera/device/avf`, `internal/camera/device/avcapture`, `internal/platform/uikit`, `internal/metal`, `internal/gamepad/gamecontroller`, `internal/video/videotoolbox`, `internal/video/audiotoolbox`, `internal/vk` (build tag `telagpu`), `examples/texture`; a later version for Android and iOS, with `cmd/tela/purego.patch` |
 | `github.com/godbus/dbus/v5` | v5.2.4 | BSD-2-Clause, Copyright (c) 2013 Georg Reinke, Google | Linux desktop services and accessibility |
 
 ## golang.org/x/text (dependency)
@@ -634,3 +634,10 @@ Module dependencies (ARCHITECTURE §2), not vendored. The modules with a section
   FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
   DEALINGS IN THE SOFTWARE.
   ```
+
+## Apple's public certificates (data)
+
+- **Source:** https://www.apple.com/certificateauthority/ (`AppleWWDRCAG3.cer` and `AppleIncRootCertificate.cer`)
+- **License:** public certificates that Apple Inc. gives for use with its certification authority, under https://www.apple.com/certificateauthority/
+- **Used in:** `cmd/tela/internal/ipa/certs/` (unchanged)
+- **Notes:** The chain that goes in the signature of an iPhone app (ADR-452): the Worldwide Developer Relations intermediate G3 (SHA-256 `dcf21878c77f4198e4b4614f03d696d89c66c66008d4244e1b99161aac91601f`, to 2030-02-20), which issues the certificates of iOS development and distribution, and the Apple Root CA that signed it (SHA-256 `b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024`, to 2035-02-09).

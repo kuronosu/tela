@@ -1,4 +1,4 @@
-//go:build !js && !(telagpu && (linux || windows))
+//go:build !js && !(telagpu && (linux || windows || ios))
 
 package gpu
 

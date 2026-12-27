@@ -8,8 +8,8 @@ import (
 	"github.com/kuronosu/tela/internal/devloop"
 )
 
-// What the child runtimes of tela dev share: the desktop's (devrun.go) and
-// the browser's (devrun_js.go).
+// What the child runtimes of tela dev share: the desktop's (devrun.go), a
+// phone's (devrun_phone.go) and the browser's (devrun_js.go).
 
 // devReportFrames bounds how many frames the report waits for the seed to
 // end (core drops it after devSeedFrames frames).

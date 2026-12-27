@@ -20,8 +20,9 @@ type Event interface {
 // size, the scale, or both change (a DPI change usually changes both at
 // once, which is why there is no separate scale event).
 //
-// [Window.Metrics] changes only when a ConfigureEvent is delivered, so the
-// handler always sees a consistent pair. After a ConfigureEvent the backend
+// [Window.Metrics] changes only when a ConfigureEvent is delivered (its
+// insets also with an [InsetsEvent]), so the handler always sees a consistent
+// pair. After a ConfigureEvent the backend
 // behaves as if [Window.RequestFrame] had been called: a [FrameEvent]
 // follows (once the physical size is non-empty), and the next Present must
 // be a full frame of size Metrics.Physical().

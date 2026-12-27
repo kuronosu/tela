@@ -125,6 +125,10 @@ func (c dialogConfig) platformOptions(parent platform.Window) platform.FileDialo
 // no running app, or a desktop without file dialogs (errors.Is(err,
 // [ErrUnsupported]): on Linux, no XDG Desktop Portal). Tests answer the
 // dialog with telatest's App.AnswerFileDialog.
+//
+// On a phone the path is of a copy with the document's name, which is gone the
+// next time that the app starts: keep what it needs. The dialog shows the types
+// of all the filters together, and for images alone, an iPhone shows the photos.
 func OpenFile(done func(path string, err error), opts ...DialogOption) error {
 	if done == nil {
 		panic("desktop.OpenFile(nil): pass the function that receives the chosen path, such as desktop.OpenFile(func(path string, err error) { ... })")
@@ -171,6 +175,10 @@ func openFiles(what string, multiple bool, done func([]string, error), opts []Di
 //	        save(path)
 //	    }
 //	}, desktop.DefaultName("Untitled.md"), desktop.Filter("Markdown", "*.md"))
+//
+// On a phone the document is where the user chose, empty, when done runs, and
+// has what the app writes at the path each time it does, until the app ends.
+// Write the path given, with no other extension: nothing else goes there.
 func SaveFile(done func(path string, err error), opts ...DialogOption) error {
 	if done == nil {
 		panic("desktop.SaveFile(nil): pass the function that receives the chosen path, such as desktop.SaveFile(func(path string, err error) { ... })")
@@ -188,7 +196,8 @@ func SaveFile(done func(path string, err error), opts ...DialogOption) error {
 
 // PickFolder shows the OS's folder chooser and calls done with the chosen
 // folder ("" with a nil error: canceled). Same rules as [OpenFile];
-// filters do not apply.
+// filters do not apply. Phones have none ([ErrUnsupported]): there an app gets
+// files, with [OpenFiles], or gives them, with [SaveFile] and [Share].
 func PickFolder(done func(path string, err error), opts ...DialogOption) error {
 	if done == nil {
 		panic("desktop.PickFolder(nil): pass the function that receives the chosen folder, such as desktop.PickFolder(func(path string, err error) { ... })")

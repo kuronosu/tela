@@ -101,6 +101,11 @@ func (n ShownNotification) Close() error {
 // bundle (tela build, tela run): outside one the error wraps
 // [ErrUnsupported].
 //
+// A phone asks the user the first time that the app calls it, and Notify returns
+// meanwhile. When the answer is no, OnClose runs, and later calls wrap
+// [ErrUnsupported]. A click and an action open the app. It has to run: a phone
+// stops an app soon after the user leaves it.
+//
 // The callbacks live as long as the process, but a notification may stay
 // longer. Its Open is what a click then says, to the app started for it or
 // to the one that runs:
@@ -139,6 +144,9 @@ func (n ShownNotification) Close() error {
 // opens the app, or goes to another of its pages, with Open. In any other site,
 // and under tela dev -web, clicks end with the page: Open arrives there while it
 // runs, and a later click does nothing.
+//
+// On phones a click reaches only the process that showed the notification: Open
+// arrives there while it runs, and a later click only opens the app.
 func Notify(n Notification) (ShownNotification, error) {
 	if n.Title == "" {
 		panic("desktop.Notify: the Notification has no Title; give it a short summary, such as desktop.Notification{Title: \"Export finished\", Body: \"notes.pdf was saved.\"}")

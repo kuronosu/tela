@@ -7,6 +7,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/headless"
 )
 
 func (x *inputHarness) touch(a platform.PointerAction, px, py float32) {
@@ -55,6 +56,79 @@ func TestTouchHandleDragWork(t *testing.T) {
 		t.Errorf("selected %q", got)
 	}
 	x.touch(platform.PointerUp, px+100, py)
+}
+
+// TestSystemEditMenu: a window with a menu of its own gets it instead of
+// core's.
+func TestSystemEditMenu(t *testing.T) {
+	b := headless.New(headless.Options{Size: platform.Size{W: 300, H: 300}, EditMenu: true})
+	h, err := NewHost(b, Options{Config: Config{Fonts: testFonts, Flavor: testFlavor}, Root: div(Class("pt-20"),
+		input(Key("f"), Class("block h-10 w-full p-0"), DefaultValue("one two")))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(h.stopTimer)
+	b.Drain(h)
+	w := h.Window().(*headless.Window)
+	x := &inputHarness{t: t, b: b, h: h, w: w}
+	tap := func(px float32) {
+		x.touch(platform.PointerDown, px, 100)
+		x.touch(platform.PointerUp, px, 100)
+		x.frame()
+	}
+	closed := func() {
+		w.SetEditMenu(nil)
+		h.EditMenuClosed(w)
+	}
+	x.touch(platform.PointerDown, 10, 100)
+	x.hold(600 * time.Millisecond)
+	x.frame()
+	if w.EditMenu() != nil {
+		t.Error("the menu shows while the finger is down")
+	}
+	x.touch(platform.PointerUp, 10, 100)
+	x.frame()
+	all := platform.EditCut | platform.EditCopy | platform.EditPaste | platform.EditSelectAll
+	m := w.EditMenu()
+	if m == nil || m.Items != all || m.Area.Y < 80 || m.Area.Y > 110 || m.Area.H < 20 || m.Area.W < 10 {
+		t.Fatalf("menu %+v", m)
+	}
+	if x.tree().touch.ui.items != 0 {
+		t.Error("core draws its own too")
+	}
+
+	// The system closes it for a tap on the selection, which does not show it
+	// again; the next one does.
+	x.hold(time.Second)
+	closed()
+	x.frame()
+	tap(10)
+	if w.EditMenu() == nil {
+		t.Error("closed before the tap: the tap shows it")
+	}
+	x.hold(time.Second)
+	x.touch(platform.PointerDown, 10, 100)
+	closed()
+	x.touch(platform.PointerUp, 10, 100)
+	x.frame()
+	if x.tree().touch.menu {
+		t.Error("the tap that closed the menu showed it again")
+	}
+	x.hold(time.Second)
+	tap(10)
+
+	h.EditMenuChosen(w, platform.EditSelectAll, "")
+	closed()
+	x.frame()
+	if m := w.EditMenu(); m == nil || m.Items != platform.EditCut|platform.EditCopy|platform.EditPaste {
+		t.Errorf("after Select All: %+v", m)
+	}
+	h.EditMenuChosen(w, platform.EditPaste, "pasted")
+	closed()
+	x.frame()
+	if value := keyed(x.tree(), "f").box.fld.ed.Value(); value != "pasted" || w.EditMenu() != nil {
+		t.Errorf("after Paste: %q, %+v", value, w.EditMenu())
+	}
 }
 
 // TestTouchSelectionGone: what the selection is of goes away, or can no longer
@@ -192,7 +266,7 @@ func TestTouchMenuWork(t *testing.T) {
 		}
 	}
 	want("a word", platform.EditCopy|platform.EditSelectAll)
-	x.tree().touchDo(platform.EditSelectAll)
+	x.tree().touchDo(platform.EditSelectAll, "", false)
 	want("all", platform.EditCopy)
 	add.Set(3)
 	want("another paragraph", platform.EditCopy|platform.EditSelectAll)

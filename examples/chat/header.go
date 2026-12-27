@@ -9,11 +9,14 @@ import (
 
 // Header is the top of the conversation: who it is with, whether they are
 // around (or typing), and the call buttons, each with a tooltip, and a menu.
+// In a narrow window it starts with the button back to the list.
 type Header struct {
-	Person Person
-	Muted  bool
-	Typing bool
-	Do     tela.Callback[func(Action)]
+	Person  Person
+	Muted   bool
+	Typing  bool
+	Do      tela.Callback[func(Action)]
+	Back    tela.Callback[func()]
+	BackRef tela.ElementRef // of the back button
 }
 
 func (hd Header) Build() tela.Node {
@@ -34,21 +37,30 @@ func (hd Header) Build() tela.Node {
 		status = Div(Class("text-xs font-medium", accent), Text("typing…"))
 	}
 
-	return Div(Class("flex h-16 shrink-0 items-center gap-3 border-b border-border px-5"),
+	return Div(Class("flex h-16 shrink-0 items-center gap-3 border-b border-border px-5 max-[640px]:gap-2 max-[640px]:px-2"),
+		kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.ChevronLeft, AriaLabel: "Back to conversations",
+			Class: "min-[640px]:hidden " + touch, Props: Ref(hd.BackRef), OnClick: func() { hd.Back.Fn()() }},
 		Face{Person: p, Size: kit.Lg},
 		Div(Class("flex min-w-0 flex-1 flex-col gap-0.5"),
 			H2(Class("truncate text-sm leading-none font-semibold"), Text(p.Name)),
 			status,
 		),
-		Div(Class("flex items-center gap-1 text-muted-foreground"),
-			tip("Voice call", kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Phone, AriaLabel: "Voice call"}),
-			tip("Video call", kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Video, AriaLabel: "Video call"}),
+		Div(Class("flex items-center gap-1 text-muted-foreground max-[640px]:gap-0"),
+			tip("Voice call", kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Phone, AriaLabel: "Voice call", Class: touch}),
+			tip("Video call", kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Video, AriaLabel: "Video call", Class: touch}),
 			// A tooltip and a menu on one button: a button takes one overlay's
 			// props, so the tooltip goes on a span around the menu's button.
 			tip("More", kit.TriggerFunc(func(p tela.Prop) tela.Node {
 				return Span(p, Class("flex"), kit.DropdownMenu[string]{
 					Align: "end", AriaLabel: "More actions", Items: menu,
-					Trigger: kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Ellipsis, AriaLabel: "More actions"},
+					// Escape closes the menu and no more: it does not also leave
+					// the conversation.
+					Props: OnKeyDown(func(e tela.KeyboardEvent) {
+						if e.Key == tela.KeyEscape {
+							e.StopPropagation()
+						}
+					}),
+					Trigger: kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Ellipsis, AriaLabel: "More actions", Class: touch},
 				})
 			})),
 		),

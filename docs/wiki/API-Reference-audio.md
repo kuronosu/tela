@@ -53,7 +53,7 @@ func Song() tela.Node {
 
 Its state is in [`tela.Value`](API-Reference-tela#type-value) fields, so that what shows the time changes without building the component: read CurrentTime in an h.TextFn or a style function, and Paused or Err in the build. A sound without a picture, such as the click of a button, is a player too: Seek(0) and Play.
 
-WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play, and AAC (.m4a, .aac) with the decoder of the system: on Windows, where an N edition needs its Media Feature Pack, on Linux, where the ffmpeg program has to be installed, on macOS and in a browser. What does not play, as WMA, is [`ErrUnsupported`](#variables). The format is recognized by the content of the file.
+WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play, and AAC (.m4a, .aac) with the decoder of the system: on Windows, where an N edition needs its Media Feature Pack, on Linux, where the ffmpeg program has to be installed, on macOS, in a browser and on a phone. What does not play, as WMA, is [`ErrUnsupported`](#variables). The format is recognized by the content of the file.
 
 ### Media keys
 
@@ -84,6 +84,12 @@ An [`Output`](#type-output) that asks for the lowest latency gets about 16 ms on
 In a browser the samples come from the app's own thread, so they are given ahead: 80 ms to an Output that asks for the lowest latency, and half a second to a player, which a long frame does not cut. They play in an AudioWorklet where the browser and the page have it, and in the other nodes of Web Audio elsewhere, where a change of volume is heard 60 ms later and not 10.
 
 Pausing and seeking do not wait for what was buffered: it is replaced, and the change is heard 30 to 40 ms later on all of them, plus what the device takes, which is a lot over Bluetooth or a remote desktop. A short fade avoids the click of a sound that is cut.
+
+### On a phone (experimental)
+
+The phone decides who sounds. During a call, or with the app in the background, a sound waits with its position still, and then goes on. When the headphones are taken out, or another app plays, a [`Player`](#type-player) pauses, as the user expects, without an error, and Play goes on from there. What plays here stops the music of other apps.
+
+AAC plays with the phone's decoder, packet by packet, also from a [`Stream`](#func-stream): AAC-LC, and HE-AAC where the phone takes it.
 
 ### In a browser
 

@@ -1,4 +1,6 @@
-package cocoa
+// Package corelocation is the position of the device from Core Location, for the
+// backends of macOS and iOS (ADR-371, ADR-375, ADR-391).
+package corelocation
 
 import (
 	"fmt"
@@ -15,18 +17,28 @@ const (
 	clErrorPromptDeclined  = 18 // the question was not shown to the user
 )
 
-func errLocationDenied() error {
-	return fmt.Errorf("cocoa: %w (System Settings, Privacy & Security, Location Services)", platform.ErrLocationDenied)
+// Texts are what a backend says in its errors.
+type Texts struct {
+	// Name is the backend's.
+	Name string
+	// Settings is where the user allows the location.
+	Settings string
+	// NoKey is what to do about a program without a text for the question.
+	NoKey string
 }
 
-// locationError returns what the error of a CLLocationManager means, and whether
+func (t Texts) denied() error {
+	return fmt.Errorf("%s: %w (%s)", t.Name, platform.ErrLocationDenied, t.Settings)
+}
+
+// failure returns what the error of a CLLocationManager means, and whether
 // no position follows it: it goes on looking after any that is not a refusal.
-func locationError(code int) (err error, last bool) {
+func (t Texts) failure(code int) (err error, last bool) {
 	switch code {
 	case clErrorDenied, clErrorPromptDeclined:
-		return errLocationDenied(), true
+		return t.denied(), true
 	}
-	return fmt.Errorf("cocoa: %w (CoreLocation error %d)", platform.ErrLocationUnavailable, code), false
+	return fmt.Errorf("%s: %w (CoreLocation error %d)", t.Name, platform.ErrLocationUnavailable, code), false
 }
 
 // clLocation is what a CLLocation says. The accuracies, course and speed are

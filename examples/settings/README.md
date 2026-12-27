@@ -4,6 +4,8 @@ The Preferences window of **Darkroom**, a made-up photo editor: a sidebar of fiv
 sections (General, Develop, Export, Safelight, Account) and a footer that says
 whether there is anything to save. It is built on package `kit` and shows one
 large form done well. It was written from [`docs/llms.txt`](../../docs/llms.txt).
+On a window narrower than 640 px, a phone, the sidebar is the first screen and
+each section is a screen of its own, with a back button.
 
 ![Darkroom, unsaved, dark](../../docs/images/settings.png)
 
@@ -46,6 +48,7 @@ its fields to `Prefs` and `changed`).
 | Tokens only | No `dark:` class: the neutrals are light and dark pairs of tokens. The few fixed colors are content (swatches, miniatures) | `theme.go` |
 | Picture cards as radios | `kit.RadioGroup` with `Render`: a button that takes `RadioState.Props` and `Indicator`, styled with `aria-checked:`, with arrows, roles and names | `controls.go`, `develop.go`, `safelight.go` |
 | Fields that depend on others | Quality only for JPEG and HEIC, the custom size only for "Custom", the watermark preview only when it is on | `export.go` |
+| One screen or two | `max-[640px]:` classes and one state for the screen a phone shows; a `kit.StyleProvider` whose recipe makes the controls 44 px for a finger | `window.go`, `sidebar.go`, `theme.go` |
 | Confirmations and toasts | `kit.AlertDialog` for Discard and sign out; Ctrl+S (Cmd+S) saves from any control | `savebar.go`, `account.go`, `window.go` |
 | A folder chooser with a fallback | `desktop.PickFolder`, and a toast where there is none | `state.go` |
 

@@ -29,7 +29,7 @@ func (x accountSection) Build() tela.Node {
 					Span(Class("font-medium"), Text("Storage used")),
 					Span(Class("text-muted-foreground tabular-nums"), Text("41.2 GB of 100 GB"))),
 				kit.Progress{Value: 41.2, Max: 100, AriaLabel: "Storage used"},
-				P(Class("text-xs text-muted-foreground"), Text("58.8 GB free. Originals count; previews do not.")))},
+				P(Class("text-xs text-muted-foreground max-[640px]:text-sm"), Text("58.8 GB free. Originals count; previews do not.")))},
 		kit.Card{TitleLevel: 2, Title: "Devices",
 			Children: Div(Class("flex flex-wrap items-center justify-between gap-x-6 gap-y-4"),
 				Div(Class("flex min-w-48 flex-1 flex-col gap-1.5"),
@@ -40,7 +40,7 @@ func (x accountSection) Build() tela.Node {
 					Title:       "Sign out of all devices?",
 					Description: "You will stay signed in here. Other devices lose access until you sign in again.",
 					Action:      "Sign out", Destructive: true,
-					OnAction: x.Settings.SignOutEverywhere,
+					OnAction: x.Settings.SignOutEverywhere, OnOpenChange: x.Settings.PopupOpen,
 				})},
 	)
 }

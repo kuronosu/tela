@@ -1,3 +1,5 @@
+//go:build !ios
+
 package videotoolbox
 
 import (
@@ -43,7 +45,7 @@ func TestLiveDecoders(t *testing.T) {
 		sysdectest.Run(t, Video(), "../sysdec/testdata", func(c sysdectest.Clip, err error) string {
 			switch c.Codec {
 			case media.VP8:
-				if errors.Is(err, noVP8) {
+				if errors.Is(err, noVP8()) {
 					return err.Error()
 				}
 			case media.VP9, media.AV1:

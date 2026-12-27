@@ -36,7 +36,8 @@ func (p Page) Build() tela.Node {
 
 // body makes the states that several parts of the page use, and lays out the
 // panes and what opens over them. A window narrower than lg: has them one
-// over the other, the rail on top, and the overview scrolls as a whole.
+// over the other, the rail on top, and the overview scrolls as a whole. Below
+// 900 px the rail is a bar over the bottom of the window.
 type body struct{ Page }
 
 func (p body) Build() tela.Node {
@@ -44,7 +45,8 @@ func (p body) Build() tela.Node {
 	nav := useNavigation(p.View, p.Palette)
 	compose := useComposer()
 	report := useReports(p.Report)
-	return Div(Class("relative isolate flex h-screen gap-3 overflow-hidden p-3 max-lg:flex-col max-lg:overflow-y-auto"), OnKeyDown(nav.Shortcut),
+	return Div(Class("relative isolate flex h-screen gap-3 overflow-hidden p-3 max-lg:flex-col max-lg:overflow-y-auto",
+		"max-[900px]:gap-2 max-[900px]:p-2 max-[900px]:pb-[70px]"), OnKeyDown(nav.Shortcut),
 		Wallpaper(),
 		Rail{Nav: nav},
 		mainPane{Page: p.Page, Nav: nav, Sprint: sprint, Compose: compose},
@@ -71,6 +73,11 @@ func (p mainPane) Build() tela.Node {
 	layout := tela.UseValue(p.Page.Mode)
 	status := tela.UseValue(p.Page.Status)
 	view := p.Nav.View()
+	// Below 900 px the tables have two columns. A table's columns are its
+	// component's, not classes', so an element that only has a size there
+	// tells: in a wider window the size stays zero and nothing builds.
+	narrow := tela.UseElementRef()
+	compact := tela.UseSize(narrow).Get().Width > 0
 
 	var title, sub string
 	var control tela.Component
@@ -84,21 +91,22 @@ func (p mainPane) Build() tela.Node {
 	case "tasks":
 		title, sub = "Tasks", fmt.Sprintf("%d tasks", p.Sprint.Get().Board.Count())
 		control = Modes{Bind: layout}
-		content = TasksView{Mode: layout.Get(), Sprint: p.Sprint, Compose: p.Compose}
+		content = TasksView{Mode: layout.Get(), Sprint: p.Sprint, Compose: p.Compose, Compact: compact}
 	case "orders":
 		title, sub = "Orders", fmt.Sprintf("%d orders", len(ordersWith(status.Get())))
 		control = Statuses{Bind: status}
-		content = OrdersTable{Status: status.Get(), Fill: true}
+		content = OrdersTable{Status: status.Get(), Fill: true, Compact: compact}
 		scroll = "overflow-hidden"
 	default:
 		title, sub = "Overview", "Acme workspace"
 		control = Periods{Bind: period}
-		content = Overview{Range: period.Get(), TipOpen: p.Page.TipOpen, Nav: p.Nav}
-		tall, flow = "max-lg:flex-none", "max-lg:flex-none max-lg:overflow-visible"
+		content = Overview{Range: period.Get(), TipOpen: p.Page.TipOpen, Nav: p.Nav, Compact: compact}
+		tall, flow = "max-lg:flex-none "+stacked, "max-lg:flex-none max-lg:overflow-visible"
 	}
 	return Div(Role("main"), Class("flex min-w-0 flex-1 flex-col overflow-hidden", pane, tall),
+		Div(Ref(narrow), Class("absolute hidden size-px max-[900px]:block"), AriaHidden(true)),
 		TopBar{Title: title, Sub: sub, Right: control, Nav: p.Nav},
-		Div(Key(view), TestID("content"), Class("flex min-h-0 flex-1 flex-col gap-6 px-6 py-6 max-sm:px-4", scroll, flow), content))
+		Div(Key(view), TestID("content"), Class("flex min-h-0 flex-1 flex-col gap-6 px-6 py-6 max-sm:gap-5 max-sm:px-4 max-sm:py-4", scroll, flow), content))
 }
 
 // ShowToast shows a toast when it mounts: the Toast preview starts the

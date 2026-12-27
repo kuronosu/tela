@@ -5,7 +5,7 @@ package gpu
 import "github.com/kuronosu/tela/internal/vk"
 
 // The choices of a swapchain on a window (swapchain.go), apart from the
-// Windows code that makes it so that they are tested everywhere.
+// code that makes it so that they are tested everywhere.
 
 // chooseSurfaceFormat picks the format of a swapchain's images among the
 // surface's: 8-bit BGRA or RGBA without an sRGB format, read as sRGB, since

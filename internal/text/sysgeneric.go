@@ -16,14 +16,15 @@ import (
 // darwinGenerics: San Francisco is the system face; its files
 // (/System/Library/Fonts/SFNS.ttf, SFNSMono.ttf, SFNSRounded.ttf,
 // NewYork.ttf) name their families with a leading dot (".SF NS", which
-// fontscan reports as ".sfns") and some releases call it "System Font";
+// fontscan reports as ".sfns") and some releases call it "System Font"; on
+// iOS the file is Core/SFUI.ttf (".SF UI");
 // the public names come after for systems that have the downloadable
 // fonts (SF Pro, SF Mono, New York). Safari maps sans-serif to Helvetica,
 // serif to Times and monospace to Courier; Menlo is the terminal's
 // monospace.
 var darwinGenerics = map[string][]string{
-	"system-ui":     {".SF NS", ".SF NS Text", "System Font", "SF Pro", "SF Pro Text", "Helvetica Neue", "Helvetica"},
-	"ui-sans-serif": {".SF NS", ".SF NS Text", "System Font", "SF Pro", "SF Pro Text", "Helvetica Neue", "Helvetica"},
+	"system-ui":     {".SF NS", ".SF NS Text", "System Font", ".SF UI", "SF Pro", "SF Pro Text", "Helvetica Neue", "Helvetica"},
+	"ui-sans-serif": {".SF NS", ".SF NS Text", "System Font", ".SF UI", "SF Pro", "SF Pro Text", "Helvetica Neue", "Helvetica"},
 	"sans-serif":    {"Helvetica", "Helvetica Neue", "Arial"},
 	"ui-serif":      {".New York", "New York", "Times", "Times New Roman"},
 	"serif":         {"Times", "Times New Roman", "New York", ".New York"},
@@ -52,6 +53,20 @@ var windowsGenerics = map[string][]string{
 	"cursive":       {"Comic Sans MS", "Segoe Script", "Segoe Print"},
 	"fantasy":       {"Impact", "Gabriola"},
 	"math":          {"Cambria Math"},
+}
+
+// androidGenerics: the families of the system's fonts.xml. Roboto is the
+// interface face; a device's maker may replace it, which UIFamily will tell.
+var androidGenerics = map[string][]string{
+	"system-ui":     {"Roboto", "Roboto Flex", "Noto Sans"},
+	"ui-sans-serif": {"Roboto", "Roboto Flex", "Noto Sans"},
+	"sans-serif":    {"Roboto", "Roboto Flex", "Noto Sans"},
+	"ui-serif":      {"Noto Serif"},
+	"serif":         {"Noto Serif"},
+	"ui-monospace":  {"Droid Sans Mono", "Cutive Mono"},
+	"monospace":     {"Droid Sans Mono", "Cutive Mono"},
+	"emoji":         {"Noto Color Emoji"},
+	"cursive":       {"Dancing Script"},
 }
 
 // fontconfigGenerics follows fontconfig's default configuration
@@ -94,7 +109,7 @@ var (
 )
 
 // systemGenerics returns the generic family lists of goos ("" is
-// runtime.GOOS; operating systems other than macOS and Windows use
+// runtime.GOOS; operating systems other than Apple's, Windows and Android use
 // fontconfig's), normalized, with ui and mono (the desktop's families,
 // when not empty) first for their generic names. It makes no OS call.
 func systemGenerics(goos, ui, mono string) map[string][]string {
@@ -107,6 +122,8 @@ func systemGenerics(goos, ui, mono string) map[string][]string {
 		lists = darwinGenerics
 	case "windows":
 		lists = windowsGenerics
+	case "android":
+		lists = androidGenerics
 	}
 	out := make(map[string][]string, len(lists))
 	for g, names := range lists {

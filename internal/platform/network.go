@@ -7,7 +7,8 @@ package platform
 // The web backend has navigator.onLine, and Linux the portal's NetworkMonitor
 // (GetAvailable, changed), else NetworkManager's State, and macOS
 // SCNetworkReachability of 0.0.0.0 (ADR-375). Windows has the routes of
-// the IP Helper API (GetBestInterfaceEx, NotifyRouteChange2).
+// the IP Helper API (GetBestInterfaceEx, NotifyRouteChange2), iOS
+// nw_path_monitor, and Android the default network of ConnectivityManager.
 type NetworkDesktop interface {
 	// Online reports whether there is a network, which may not reach the
 	// internet, nor the app's server. It does not wait for a system that is

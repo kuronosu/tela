@@ -456,6 +456,8 @@ desktop.OpenFile(func(path string, err error) {
 
 Call it on the UI thread: an event handler or an effect (from a goroutine, wrap it in tela.Post). It returns at once; done runs later on the UI thread, exactly once, so it may set state. The returned error says the dialog could not be shown, and done is then never called: no running app, or a desktop without file dialogs (errors.Is(err, [`ErrUnsupported`](#variables)): on Linux, no XDG Desktop Portal). Tests answer the dialog with telatest's App.AnswerFileDialog.
 
+On a phone the path is of a copy with the document's name, which is gone the next time that the app starts: keep what it needs. The dialog shows the types of all the filters together, and for images alone, an iPhone shows the photos.
+
 **Example**
 
 An open button: the dialog answers on the UI thread, and a desktop without file dialogs falls back to a path field.
@@ -550,7 +552,7 @@ _ = app // tela.Main(app)
 func PickFolder(done func(path string, err error), opts ...DialogOption) error
 ```
 
-PickFolder shows the OS's folder chooser and calls done with the chosen folder ("" with a nil error: canceled). Same rules as [`OpenFile`](#func-openfile); filters do not apply.
+PickFolder shows the OS's folder chooser and calls done with the chosen folder ("" with a nil error: canceled). Same rules as [`OpenFile`](#func-openfile); filters do not apply. Phones have none ([`ErrUnsupported`](#variables)): there an app gets files, with [`OpenFiles`](#func-openfiles), or gives them, with [`SaveFile`](#func-savefile) and [`Share`](#func-share).
 
 ### func PopupMenu
 
@@ -761,6 +763,8 @@ desktop.SaveFile(func(path string, err error) {
 }, desktop.DefaultName("Untitled.md"), desktop.Filter("Markdown", "*.md"))
 ```
 
+On a phone the document is where the user chose, empty, when done runs, and has what the app writes at the path each time it does, until the app ends. Write the path given, with no other extension: nothing else goes there.
+
 ### func SavePlacement
 
 ```go
@@ -833,7 +837,7 @@ SetBadge shows the number n on the app's icon, such as how many messages are not
 tela.UseEffectDo(func() { _ = desktop.SetBadge(unread) }, unread)
 ```
 
-Call it on the UI thread. The error wraps [`ErrUnsupported`](#variables) where icons have no numbers, as in Firefox. A nil error does not say that the user sees it, so show the number in the window or its title too: the other browsers show it once the user installed the page as an app, and do not say whether they did, and on Linux nobody answers. KDE's task bar and docks such as Ubuntu's show it there, for an app with a desktop entry named after [`AppID`](#func-appid); GNOME's own dash and most bars do not. On macOS it is on the icon in the Dock, and on Windows over the task bar button of each window, unless the user turned the badges off. Large numbers are shortened (99+). In a browser it stays when the app ends, elsewhere it goes with it. Tests read it with telatest's App.Badge.
+Call it on the UI thread. The error wraps [`ErrUnsupported`](#variables) where icons have no numbers, as in Firefox. A nil error does not say that the user sees it, so show the number in the window or its title too: the other browsers show it once the user installed the page as an app, and do not say whether they did, and on Linux nobody answers. KDE's task bar and docks such as Ubuntu's show it there, for an app with a desktop entry named after [`AppID`](#func-appid); GNOME's own dash and most bars do not. On macOS it is on the icon in the Dock, and on Windows over the task bar button of each window, unless the user turned the badges off. Large numbers are shortened (99+). In a browser it stays when the app ends, as on an iPhone, elsewhere it goes with it. An iPhone asks the user as for the first [`Notify`](#func-notify), and Android has no such number. Tests read it with telatest's App.Badge.
 
 ### func SetLogLevel
 
@@ -849,7 +853,7 @@ SetLogLevel sets the least severe level [`Logger`](#func-logger) writes (slog.Le
 func SetSecret(name string, secret []byte) error
 ```
 
-SetSecret stores secret under name in the OS's secure storage, for this app ([`AppID`](#func-appid)), replacing an earlier value: the Credential Manager on Windows, the Keychain on macOS, the Secret Service (GNOME Keyring, KWallet) on Linux. Use it for passwords, tokens and encryption keys, never in a plain file.
+SetSecret stores secret under name in the OS's secure storage, for this app ([`AppID`](#func-appid)), replacing an earlier value: the Credential Manager on Windows, the Keychain on macOS, the Secret Service (GNOME Keyring, KWallet) on Linux, the Keychain on an iPhone, and on Android a file of the app enciphered with a key of the system's keystore. Use it for passwords, tokens and encryption keys, never in a plain file.
 
 ```go
 tela.UseGo(func(ctx context.Context) {
@@ -1930,7 +1934,7 @@ near := tela.UseCallback(func() {
 
 It ends when ctx does, with an error that wraps ctx's (context.DeadlineExceeded after a timeout). The time the user takes to answer counts. The other errors are [`ErrLocationDenied`](#variables), [`ErrLocationInsecure`](#variables), [`ErrLocationUnavailable`](#variables) and [`ErrUnsupported`](#variables); none of them has a position in its text.
 
-It blocks: call it from a goroutine, not from a handler or an effect, which would freeze the app (dev mode warns). It is safe from any goroutine, and needs a running app (tela.Run or telatest). In a browser it is the Geolocation API, on Linux the desktop portal's Location with GeoClue, which asks the user only for a sandboxed app (Flatpak, Snap): elsewhere the reason beside the button is all that tells them. On macOS it is Core Location, which shows the user the text of the app's Services.Location ([`tela.App`](API-Reference-tela#type-app)) and answers only a program with one, started from its bundle (tela run, tela build): any other gets [`ErrUnsupported`](#variables). On Windows 10 and later it is the system's location, which the user allows in Settings. Tests answer with telatest's App.SetLocation and App.FailLocation.
+It blocks: call it from a goroutine, not from a handler or an effect, which would freeze the app (dev mode warns). It is safe from any goroutine, and needs a running app (tela.Run or telatest). In a browser it is the Geolocation API, on Linux the desktop portal's Location with GeoClue, which asks the user only for a sandboxed app (Flatpak, Snap): elsewhere the reason beside the button is all that tells them. On macOS it is Core Location, which shows the user the text of the app's Services.Location ([`tela.App`](API-Reference-tela#type-app)) and answers only a program with one, started from its bundle (tela run, tela build): any other gets [`ErrUnsupported`](#variables). On Windows 10 and later it is the system's location, which the user allows in Settings. A phone answers while the app is on the screen, and the user may give it only an approximate one, whatever it asks for; iOS shows the reason that the app was built with, and an app built without one gets [`ErrUnsupported`](#variables). Tests answer with telatest's App.SetLocation and App.FailLocation.
 
 **Example**
 
@@ -2554,6 +2558,8 @@ desktop.Notify(desktop.Notification{
 
 Call it on the UI thread (a handler, an effect; from a goroutine, wrap it in tela.Post). The error says the notification could not be shown: no running app, or no notification service (errors.Is(err, [`ErrUnsupported`](#variables))), where the app should show the news itself. Tests read the notifications with telatest's App.Notifications and click them with App.ClickNotification. macOS shows notifications only for an app bundle (tela build, tela run): outside one the error wraps [`ErrUnsupported`](#variables).
 
+A phone asks the user the first time that the app calls it, and Notify returns meanwhile. When the answer is no, OnClose runs, and later calls wrap [`ErrUnsupported`](#variables). A click and an action open the app. It has to run: a phone stops an app soon after the user leaves it.
+
 The callbacks live as long as the process, but a notification may stay longer. Its Open is what a click then says, to the app started for it or to the one that runs:
 
 ```go
@@ -2574,6 +2580,8 @@ On Windows (10 1809 and later) the toasts stay in the Action Center, and on macO
 On Linux the desktop keeps a notification with a link after the process ended, and a click starts the app, when the app is installed: by a package of tela package (deb, flatpak), or by [`RegisterApp`](#func-registerapp), as an AppImage does. It needs an app ID with a period ("com.example.notes"), xdg-desktop-portal 1.19 or a sandbox, and no OnClose. Another notification reaches only the process that showed it.
 
 In a browser a click outlives the page in a site built with tela build -web -offline, whose service worker shows the notifications: it opens the app, or goes to another of its pages, with Open. In any other site, and under tela dev -web, clicks end with the page: Open arrives there while it runs, and a later click does nothing.
+
+On phones a click reaches only the process that showed the notification: Open arrives there while it runs, and a later click only opens the app.
 
 **Example**
 

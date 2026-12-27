@@ -93,6 +93,9 @@ type Store struct {
 	Convs []Conv
 	// Active is the ID of the open conversation.
 	Active string
+	// Left says you went back to the list, on a window that shows one of the
+	// two: a reply in the Active conversation is unread too.
+	Left bool
 	// Today is the day the app started, for "Today" and "Yesterday".
 	Today time.Time
 }
@@ -146,6 +149,7 @@ const (
 	Reply
 	ToggleMute
 	Clear
+	Leave // back to the list, from a conversation shown alone
 )
 
 // Action is one change of the Store. At is when a message was sent or
@@ -168,7 +172,7 @@ func reduce(s Store, a Action) Store {
 	c := &s.Convs[i]
 	switch a.Kind {
 	case Select:
-		s.Active, c.Unread = c.ID, 0
+		s.Active, c.Unread, s.Left = c.ID, 0, false
 	case SetDraft:
 		c.Draft = a.Text
 	case Send:
@@ -181,13 +185,15 @@ func reduce(s Store, a Action) Store {
 		lines := scripts[c.ID]
 		c.Thread = c.Thread.ReadAll().Append(Message{Text: lines[c.Replies%len(lines)], At: a.At})
 		c.Typing, c.Replies = false, c.Replies+1
-		if c.ID != s.Active {
+		if c.ID != s.Active || s.Left {
 			c.Unread++
 		}
 	case ToggleMute:
 		c.Muted = !c.Muted
 	case Clear:
 		c.Thread, c.Typing = &Thread{}, false
+	case Leave:
+		s.Left = true
 	}
 	return s
 }

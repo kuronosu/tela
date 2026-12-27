@@ -34,7 +34,7 @@ func openCodec(t media.Track) (Codec, config, error) {
 	if err != nil {
 		var no media.ErrPlatform
 		if !errors.As(err, &no) {
-			no.Why = fmt.Sprintf("this computer has no decoder for %s of %d channels at %d Hz (%v)", name(c.object), p.Channels, p.Rate, err)
+			no.Why = fmt.Sprintf("%s has no decoder for %s of %d channels at %d Hz (%v)", media.Here(), name(c.object), p.Channels, p.Rate, err)
 		}
 		return nil, c, no
 	}
@@ -162,7 +162,7 @@ func (d *decoder) failed(err error) ([]Block, error) {
 	}
 	d.forget()
 	if d.lost++; d.lost > failures {
-		return nil, fmt.Errorf("%w: the AAC decoder of this computer: %w", media.ErrFormat, err)
+		return nil, fmt.Errorf("%w: the AAC decoder of %s: %w", media.ErrFormat, media.Here(), err)
 	}
 	return nil, nil
 }

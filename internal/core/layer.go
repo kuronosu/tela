@@ -5,6 +5,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/raster"
+	"github.com/kuronosu/tela/internal/platform"
 )
 
 // Layers, composition and damage (ARCHITECTURE section 13, "Layers and
@@ -223,6 +224,7 @@ type layerState struct {
 	recull   bool
 	recScale float32
 	recView  gfx.Size
+	recIn    platform.Insets
 	recTrans bool
 
 	// The composition in progress: the builder, the frame and the
@@ -417,8 +419,8 @@ func (t *Tree) paintPhase(full bool) *gfx.DisplayList {
 	}
 	L.needFull, L.needPlace = false, false
 	// What the inputs of the boxes do not cover: the scale (snapping), the
-	// viewport and the canvas.
-	all = all || t.scale != L.recScale || t.viewport != L.recView || t.transCanvas != L.recTrans
+	// viewport, the insets and the canvas.
+	all = all || t.scale != L.recScale || t.viewport != L.recView || t.insets.in != L.recIn || t.transCanvas != L.recTrans
 	if t.cnv != nil {
 		t.cnv.draw() // canvas.go
 	}
@@ -429,7 +431,7 @@ func (t *Tree) paintPhase(full bool) *gfx.DisplayList {
 	if t.cnv != nil {
 		t.cnv.drawLate()
 	}
-	L.recScale, L.recView, L.recTrans = t.scale, t.viewport, t.transCanvas
+	L.recScale, L.recView, L.recIn, L.recTrans = t.scale, t.viewport, t.insets.in, t.transCanvas
 	dl := t.composite()
 	if partial && checkLayers {
 		t.checkPartial(L.cur)

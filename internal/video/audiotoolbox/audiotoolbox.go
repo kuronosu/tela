@@ -1,6 +1,6 @@
-// Package audiotoolbox decodes AAC with the AudioConverter of macOS, for package aac
-// (ADR-415). Nothing of it is loaded until a track is opened. On other systems the
-// package is all but the calls of macOS (system), for its tests.
+// Package audiotoolbox decodes AAC with the AudioConverter of macOS (ADR-415) and iOS
+// (ADR-398), for package aac. Nothing of it is loaded until a track is opened. On other
+// systems the package is all but the calls of the system, for its tests.
 package audiotoolbox
 
 import (

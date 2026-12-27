@@ -49,7 +49,8 @@
 //
 // Inside a Router the mouse's back and forward buttons go back and forward,
 // and so do Alt+Left and Alt+Right (Command+[ and Command+] with the Mac
-// flavor of key bindings), as in Chromium. A handler that stops or prevents
+// flavor of key bindings), as in Chromium, and the keys made for it
+// (BrowserBack, BrowserForward, Android's Back). A handler that stops or prevents
 // the event keeps it from the router, and so does a text field that uses
 // the key; the keys that move a text field's caret, such as Control+Left
 // (Option+Left on a Mac), are not the router's.

@@ -41,7 +41,7 @@
 // stable: keyboard, text input and IME events (phases 4 and 5) are new event
 // types, not new methods.
 //
-// The event set: ConfigureEvent, FrameEvent, CloseRequestedEvent,
+// The event set: ConfigureEvent, InsetsEvent, FrameEvent, CloseRequestedEvent,
 // FocusEvent, WakeEvent, SettingsEvent, PointerEvent, ScrollEvent,
 // KeyEvent, IMEEvent, IMESessionEvent, WindowStateEvent, DragEvent,
 // DragDoneEvent, MenuEvent, AccessibilityEvent, AccessActionEvent,
@@ -739,7 +739,9 @@
 // without actions (a click is NotificationActivated, a timeout or
 // dismissal NotificationClosed). A toast clicked after the app exited
 // starts it through a COM activator (contract v15, ADR-297), with its link as
-// a LaunchEvent when it has one (contract v25, ADR-400).
+// a LaunchEvent when it has one (contract v25, ADR-400). Browsers and phones
+// have documents and not paths: the dialogs give paths of their own (ADR-353,
+// ADR-390).
 //
 // Phase 13 (ADR-209, ADR-210) adds drag and drop, clipboard data, native
 // menus, global shortcuts, system settings v2, secrets, single instance,
@@ -1372,6 +1374,28 @@
 // Pointer positions are logical pixels relative to the top-left of the
 // content area: the area Tela draws, excluding decorations drawn by the OS.
 //
+// # Insets
+//
+// Contract v34 (ADR-396). A phone's window is the whole screen, with the
+// bars of the system, the cutouts and the on-screen keyboard over it.
+// [Metrics] has the parts they cover: Safe, and Keyboard apart, since an app
+// that draws under the bars does not draw under the keyboard. Everything
+// else stays in the coordinates of the window: pointers, the caret of
+// [TextInputState], damage. A backend sends insets that change with the size
+// or the scale in that ConfigureEvent, and those that change alone, on each
+// frame of the keyboard's movement, in an [InsetsEvent]. Its window may
+// implement [BarColorer]. Remote protocol 36 carries the insets and not the
+// colors.
+//
+// # The edit menu
+//
+// Contract v35 (ADR-393). A window whose system has a menu for the selected
+// text implements [EditMenuer], and calls the [EditMenuHandler]. It shows
+// the menu that it is given, never one of its own.
+//
+// Contract v36 (ADR-399) adds to [Strings] the words that the screen readers
+// of phones lack (StringAccessMixed and the others).
+//
 // # Present
 //
 // Present(fb, damage) shows a frame. fb is premultiplied RGBA8 in sRGB
@@ -1490,7 +1514,7 @@
 // replaced it, so a caller there needs three buffers where two do on
 // Wayland. Frames are paced by the backend's timer as before.
 // Win32 presents GPU frames through a swapchain on the window instead
-// (next section), and Cocoa will through a CAMetalLayer. Headless and
+// (next section), iOS on a layer (the one after it), as Cocoa will. Headless and
 // remote windows do not implement the interface: their frames are read
 // by tests and sent over a socket.
 //
@@ -1547,6 +1571,30 @@
 //     the window calls it once, on the UI thread, right before its HWND is
 //     destroyed, and the caller destroys its swapchain and surface there.
 //
+// # Presenting on a layer
+//
+// On iOS a GPU renderer presents on a CAMetalLayer of the window (ADR-395).
+// The window implements LayerPresenter, which exists in builds for iOS only:
+// TakeLayer makes the layer, over what Present drew and in its place, and
+// hands it out as an address; this package never sees Metal. The capability
+// is optional, and Present always works.
+//
+//   - Presenting. The caller presents a whole frame of the window's size,
+//     since a drawable keeps nothing of the one before, then calls
+//     LayerPresented, all inside the call that delivered the frame: the
+//     layer is added, moved and resized in the transaction of Core Animation
+//     that is open then, and a frame that shows with that transaction is
+//     never beside its place. Frames are paced by the backend as before (the
+//     display link), and the caller waits for no drawable.
+//   - The background. iOS lets no program use the GPU there. Suspend(true)
+//     runs before the window's frames pause, and what the caller gave the GPU
+//     must be done when it returns; Suspend(false) runs when the app comes
+//     back, and the window then asks for a frame (LayerLacks), changed or not.
+//   - Alternating. A Present takes the layer away in the transaction that
+//     shows its pixels, and calls Gone; it must be given the whole frame.
+//     Presenting on a layer after it takes a new one.
+//   - Closing. The window calls Gone when it closes.
+//
 // # History
 //
 // Contract v21 (ADR-350). A backend inside a browser has an address and a
@@ -1563,7 +1611,8 @@
 //
 // ADR-371. A [Desktop] whose system can tell where the device is implements
 // [Locator]: the web backend (navigator.geolocation, on secure pages), those of
-// Linux (the Location portal) and macOS (Core Location), headless and remote. One
+// Linux (the Location portal), macOS and iOS (Core Location, package
+// corelocation) and Android (LocationManager), headless and remote. One
 // method follows the position; a caller that wants it once stops after the first
 // answer. Nothing is asked before it is called, and no backend writes a position
 // anywhere, errors included.
@@ -1845,6 +1894,12 @@
 // nodes' ARIA attributes, in the nodes' places. A page cannot know that a
 // reader runs: Active is true once, in the first idle moment after the first
 // frame, and the elements follow the updates ten times a second at most.
+//
+// On phones (ADR-399) the reader stops at one thing after another, which
+// package reader (internal/platform/internal/reader) finds in the tree. Package
+// uikit gives VoiceOver a UIAccessibilityElement for each, and package android
+// gives TalkBack a virtual view. Both report Active false when the reader
+// stops.
 //
 // # Desktop integration on each OS
 //

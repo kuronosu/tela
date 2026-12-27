@@ -1,4 +1,4 @@
-//go:build teladev && !js
+//go:build teladev && !js && !android && !ios
 
 package core
 

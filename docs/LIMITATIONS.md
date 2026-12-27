@@ -58,7 +58,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### GPU
 
-- **Backends:** there is no Metal device (macOS uses the CPU rasterizer under `telagpu`) and no D3D11, by the owner's choice.
+- **Backends:** Metal is for iOS only (macOS uses the CPU rasterizer) and there is no D3D11, by the owner's choice.
 - **Speed (ADR-281 to ADR-289):** on the UHD 630 at x2, 14 to 18 of the 704 frames of the dashboard's session take over 16.7 ms: those that draw the whole window or blur a large backdrop for the first time. A theme switch that decodes the other wallpaper takes 39 ms on the RTX 3060 Ti.
 - **Robustness:** a window with an image pattern larger than the device's textures (16384 pixels on the UHD 630, 8192 in a browser) is drawn by the CPU rasterizer.
 - **Presenting:** no explicit sync on X11, no version 6 feedback, no implicit modifiers (readback). An interactive resize makes a target and a buffer per frame (1.3 to 1.8 ms).

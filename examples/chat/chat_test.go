@@ -62,12 +62,15 @@ func TestNoDevMessages(t *testing.T) {
 	}
 }
 
-// TestFits is the screen on a narrow window, where the conversations are over
-// the open one, and with the text at twice its size: no text is cut or lies
+// TestFits is the screen on a narrow window, the list and then a conversation,
+// and with the text at twice its size: no text is cut or lies
 // over another, as `tela verify` asks.
 func TestFits(t *testing.T) {
 	layout := telatest.WithRules("text-clipped", "text-overlap", "target-overlap")
-	mount(t, 360, windowH).ExpectAccessible(layout)
+	narrow := mount(t, 360, windowH)
+	narrow.ExpectAccessible(layout)
+	narrow.Click(maya)
+	narrow.ExpectAccessible(layout)
 	mount(t, windowW, windowH, telatest.TextScale(2)).ExpectAccessible(layout)
 }
 
@@ -362,4 +365,74 @@ func TestRebuildsAreNarrow(t *testing.T) {
 	if skips := after.Skips - before.Skips; skips < 8 {
 		t.Errorf("only %d builds skipped: the six other rows, the header and the message list should skip", skips)
 	}
+}
+
+// mountPhone opens the screen as on a phone: narrow, and pointed at with a
+// finger.
+func mountPhone(t *testing.T) *telatest.App {
+	t.Helper()
+	return mount(t, 412, 842, telatest.CoarsePointer())
+}
+
+// TestPhoneGolden is the first screen of a phone: the list alone.
+func TestPhoneGolden(t *testing.T) {
+	a := mountPhone(t)
+	a.ExpectAccessible()
+	a.Golden("chat_phone_x1.png")
+}
+
+// TestPhoneKeyboard: the keyboard of a phone takes a third of the window. The
+// last message stays in view, unless the user is reading further up.
+func TestPhoneKeyboard(t *testing.T) {
+	a := mountPhone(t)
+	a.Click(maya)
+	last := message("Maya Chen", "1:58 PM")
+	a.Resize(412, 500)
+	if !atEnd(a, last) {
+		t.Error("the keyboard covers the last message")
+	}
+	a.Resize(412, 842)
+	a.Scroll(log, 0, -300)
+	a.Resize(412, 500)
+	a.ExpectCount(last, 0) // further down than the list builds
+}
+
+// TestPhoneNavigation: on a phone a conversation is a screen of its own,
+// which its back button and Escape leave.
+func TestPhoneNavigation(t *testing.T) {
+	a := mountPhone(t)
+	back := telatest.ByRole("button", "Back to conversations")
+	a.ExpectCount(composer, 0)
+	a.ExpectCount(back, 0)
+
+	// The conversation opens at its end, with the whole width.
+	a.Click(maya)
+	a.ExpectCount(search, 0)
+	a.ExpectRole("heading", "Maya Chen")
+	if l := a.Bounds(log); l.Width != 412 || !atEnd(a, message("Maya Chen", "1:58 PM")) {
+		t.Errorf("the conversation is %v wide, want 412 and scrolled to its end", l.Width)
+	}
+	a.Click(back)
+	a.ExpectCount(composer, 0)
+	a.ExpectCount(search, 1)
+
+	// Escape leaves too, but first it closes a menu.
+	a.Click(maya)
+	a.Click(telatest.ByRole("button", "More actions"))
+	a.Press("Escape")
+	a.ExpectRole("heading", "Maya Chen")
+	a.Fill(composer, "Ping")
+	a.Press("Enter")
+	a.Press("Escape")
+	a.ExpectCount(search, 1)
+
+	// A reply that comes while the list shows is unread.
+	a.Advance(replyDelay)
+	a.ExpectCount(telatest.ByRole("button", "Maya Chen, 1 unread"), 1)
+
+	// A wider window shows both, whichever screen the phone was on.
+	a.Resize(windowW, windowH)
+	a.ExpectCount(search, 1)
+	a.ExpectCount(composer, 1)
+	a.ExpectCount(back, 0)
 }

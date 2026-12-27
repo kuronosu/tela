@@ -20,6 +20,28 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+### Added
+
+- On Android and iOS, experimental: `tela.OpenURL` and `OpenPath`, `desktop.Share`, `UseKeepAwake` and `UseOnline`; and `net/http` finds hosts on Android.
+- With several fingers on the screen, each one clicks what it taps, on every platform: before, `OnClick` was only for the first, and two thumbs that type overlap (ADR-392). Two fingers on one element are one click. Fingers that move together no longer lose moves to each other.
+- `tela dev -android` and `tela dev -ios`: each save installs the app again on the phone, or the Android emulator, with the state of its components, experimental (ADR-452). On an iPhone the app closes by itself and you open it again.
+- `tela build -ios` writes an app as an `.ipa` on any system, without a Mac or Xcode, and `tela run -ios` installs it on an iPhone by cable and shows its log once you open it, experimental (ADR-452). It is signed with a key and a provisioning profile that you have as files (`-key`, `-profile`) or by a command of yours (`-sign-cmd`): Tela asks for no Apple account. The questions of iOS about the camera and the like have the texts of `Services`. It needs Go 1.28, which it downloads, and LLVM's `ld64.lld`.
+- `tela build -android` writes an app as an `.apk`, and `tela run -android` installs it on a phone or the emulator, opens it and shows its log and how it ended, experimental (ADR-452). The ID, the name, the icon and the permissions come from `tela.App`. Without a JDK, the Android SDK or a C compiler: only Go 1.28, which it downloads, LLVM's `ld.lld`, and `adb` to install. `-key` signs with a key of yours instead of this computer's debug key.
+- On Android and iOS, experimental: package `camera`, and `desktop.CurrentLocation` and `UseLocation` (ADR-391, proposed). They need `Services.Camera` and `Services.Location` in `tela.App`; without them the calls return an error.
+- On Android and iOS, experimental: `desktop.OpenFile`, `OpenFiles`, `SaveFile`, `Notify`, `Secret`, `SetSecret` and `DeleteSecret`, and on iOS `SetBadge` (ADR-390, proposed). An opened file is a copy, gone at the next start; `PickFolder` and `MoveToTrash` are `ErrUnsupported`.
+- On Android and iOS, experimental: VoiceOver and TalkBack read and operate an app (ADR-399, proposed). Seven new labels, `tela.access.*`, can be translated with `tela.Labels`.
+- On Android and iOS, experimental: the menu of a touch selection is the system's edit menu, and the text follows the size chosen in the phone's settings (`App.IgnoreTextScale` opts out).
+- On Android and iOS, experimental: packages `video` and `audio` play with the system's decoders, with nothing to import (ADR-398, proposed): H.264, HEVC and AAC (MP4, .m4a, .aac), and VP8, VP9 and AV1 on Android; an iPhone plays VP9 and AV1 where its chip does, and no VP8. `-codecs` adds Tela's own of the last three.
+- Sound on Android and iOS, experimental (ADR-397, proposed): package `audio` plays and records. A player pauses when the headphones go away or another app takes the sound, and waits through a call. Recording needs `Services.Microphone` in `tela.App`; there is no sound in the background yet.
+- Safe area of phones, on Android, iOS and in browsers (ADR-396, proposed): the content stays out of the system's bars, the cutouts and the keyboard, and the background of the page goes under them, with nothing to do in an app. `App.EdgeToEdge` gives the content the whole screen, with the classes `pt-safe`, `pb-safe`, `px-safe`, `mt-safe`, `top-safe` and the rest, and `pb-safe-or-4` and `pb-safe-offset-4`. In tests, `telatest.WithInsets`, `App.SetInsets` and `telatest.EdgeToEdge`. A header or a bar along an edge of the safe area goes on to the edge of the screen too.
+- Android, experimental (ADR-393, proposed): an app runs unchanged, with touch and the on-screen keyboard, drawn by the phone's GPU through Vulkan, or by the CPU where that fails (ADR-394, proposed). It is built for Android 12 and later, and tried only in the emulator with Android 16. The keyboard composes, corrects and suggests, the clipboard is the system's (text), and Back closes what is open, goes back in a `Router` and else leaves the app. The app's background goes under the system's bars. It is built with `tela build -android`.
+- iOS, experimental (ADR-393, proposed): an app runs unchanged on an iPhone, drawn by its GPU through Metal (ADR-395, proposed) or by the CPU, and is built with `tela build -ios`. The content moves with the keyboard, and the app's background goes under the status bar. Tried on one iPhone 17 with eleven of the examples.
+- A `Router` also goes back and forward with the keys made for it (`BrowserBack`, `BrowserForward`).
+
+### Changed
+
+- `examples/chat`, `examples/settings` and `examples/dashboard` fit a phone's window: one screen at a time or one column, with targets a finger can hit; desktop sizes look as before, and `tela new`'s settings and dashboard templates follow.
+
 ### Fixed
 
 - A box with `overflow-auto` whose content fits no longer shows a scrollbar, nor keeps room for a classic one, for the millionths of a pixel that a fractional scale or size leaves in the layout.

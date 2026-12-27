@@ -19,6 +19,10 @@ type Context struct {
 	// Viewport is the window size in logical pixels: vw and vh units and
 	// the sm: to 2xl: variants.
 	Viewport gfx.Size
+	// Safe is what the bars of the system and the cutouts of the screen
+	// cover of the content along its edges: pt-safe and the other -safe
+	// classes (ADR-396).
+	Safe Sides[float32]
 	// Dark selects the dark: variants.
 	Dark bool
 	// ReducedMotion selects motion-reduce: (and deselects motion-safe:).
@@ -96,6 +100,7 @@ type env struct {
 	sc       *scratch
 	theme    *Theme
 	viewport gfx.Size
+	safe     Sides[float32]
 	// fontSize is the element's own font size; it is final once the
 	// first pass has run, and the parent's before that.
 	fontSize       float32
@@ -266,7 +271,7 @@ func Compute(cx *Context, in Input) *ComputedStyle {
 	dark := s.IsDark(cx)
 	sc := getScratch()
 	defer putScratch(sc)
-	e := env{s: s, sc: sc, theme: th, viewport: cx.Viewport, dark: dark, sym: cx.sym}
+	e := env{s: s, sc: sc, theme: th, viewport: cx.Viewport, safe: cx.Safe, dark: dark, sym: cx.sym}
 	e.parentFontSize = s.Text.FontSize
 	e.fontSize = s.Text.FontSize
 
@@ -393,7 +398,7 @@ func computePseudo(cx *Context, th *Theme, s *ComputedStyle, classes []*Classes,
 	initStyle(ps, s, th)
 	sc := getScratch()
 	defer putScratch(sc)
-	e := env{s: ps, sc: sc, theme: th, viewport: cx.Viewport, dark: vc.Dark, sym: cx.sym}
+	e := env{s: ps, sc: sc, theme: th, viewport: cx.Viewport, safe: cx.Safe, dark: vc.Dark, sym: cx.sym}
 	e.parentFontSize = ps.Text.FontSize
 	e.fontSize = ps.Text.FontSize
 	matched := false

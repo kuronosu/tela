@@ -423,6 +423,35 @@ func rtlText() tela.Node {
 		P(TestID("ltr"), Text("A line with كلمة عربية inside.")))
 }
 
+// TestTouchSelectInsets: on a phone the menu stays out of the system's bars and
+// of the keyboard, and what a field near the bottom leaves goes with it.
+func TestTouchSelectInsets(t *testing.T) {
+	const w, h = 402, 700
+	in := telatest.Insets{Top: 59, Bottom: 34}
+	a := mountTouch(t, func() tela.Node {
+		return Div(Class("bg-background text-foreground flex h-full flex-col justify-between text-base"),
+			P(words("uno dos tres")...), kit.Input{DefaultValue: "cuatro", Props: TestID("f")})
+	}, telatest.Size(w, h), telatest.WithInsets(in))
+	inside := func(when string, bottom float32) {
+		t.Helper()
+		if r := a.Bounds(telatest.ByRole("toolbar", "")); r.Y < in.Top || r.Y+r.Height > h-bottom || r.X < 0 || r.X+r.Width > w {
+			t.Errorf("%s: the menu is at %v", when, r)
+		}
+	}
+	a.LongPress(telatest.ByTestID("dos"))
+	wantSelected(t, a, "dos")
+	inside("the first line", in.Bottom)
+
+	r := a.Bounds(telatest.ByTestID("f"))
+	hold(a, r.X+20, r.Y+r.Height/2).Up()
+	inside("the last line", in.Bottom)
+	in.Keyboard = 336
+	a.SetInsets(in)
+	a.Advance(time.Second)
+	inside("over the keyboard", in.Keyboard)
+	wantField(t, a, "cuatro")
+}
+
 func TestTouchSelectGoldens(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		name, opts := "light", []telatest.Option(nil)

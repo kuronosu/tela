@@ -54,11 +54,12 @@ type Alternatives struct {
 
 func (p Alternatives) Build() tela.Node {
 	option := func(icon tela.Icon, label string) tela.Node {
-		return kit.Button{Type: "button", Variant: kit.Outline, Icon: icon, Disabled: p.Disabled, Text: label}
+		return kit.Button{Type: "button", Variant: kit.Outline, Class: "flex-1", Icon: icon, Disabled: p.Disabled, Text: label}
 	}
 	return Div(Class("flex flex-col gap-5"),
 		kit.Separator{Caption: "Or continue with"},
-		Div(Class("grid grid-cols-3 gap-3"),
+		// Three in a row; in a narrow window those that do not fit go under.
+		Div(Class("flex flex-wrap gap-3 md:grid md:grid-cols-3"),
 			option(icons.KeyRound, "Passkey"),
 			option(icons.Mail, "Magic link"),
 			option(icons.Building, "SSO"),

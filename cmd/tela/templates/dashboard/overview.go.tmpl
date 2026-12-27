@@ -13,6 +13,7 @@ type Overview struct {
 	Range   int // index into periods
 	TipOpen bool
 	Nav     navigation
+	Compact bool // a phone's table
 }
 
 func (p Overview) Build() tela.Node {
@@ -20,7 +21,7 @@ func (p Overview) Build() tela.Node {
 		Hero{Range: p.Range, TipOpen: p.TipOpen},
 		Div(Class("grid grid-cols-4 max-md:grid-cols-2 max-md:gap-y-5"),
 			MapKeyed(upto(len(stats)), func(i int) int { return i }, func(i int) tela.Component { return StatCell{Index: i, Range: p.Range} })),
-		LatestOrders{Nav: p.Nav},
+		LatestOrders{Nav: p.Nav, Compact: p.Compact},
 	)
 }
 
@@ -51,7 +52,7 @@ func (p Hero) Build() tela.Node {
 					kit.Tabs[string]{Tabs: tabs, Variant: kit.TabsLine, Value: &tab, OnValueChange: setTab.Set, AriaLabel: "Metric",
 						Indicator: Div(Key("line"), LayoutID("metric-line"), Class("absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary"))},
 					Span(Class("pb-1.5 opacity-70", eyebrow), Textf("· last %s", per.Caption))),
-				Div(Class("mt-3 flex items-baseline gap-4 max-xl:flex-wrap"),
+				Div(Class("mt-3 flex items-baseline gap-4 max-xl:flex-wrap max-sm:gap-x-3 max-sm:gap-y-2"),
 					// The long amounts do not fit a phone's width at this size.
 					Div(Class("text-7xl leading-none font-extralight tracking-tight tabular-nums max-sm:text-5xl"),
 						TextFn(func() string { return m.Format(v.Get()) })),
@@ -85,7 +86,7 @@ func (p Spectrum) Build() tela.Node {
 		Div(Class("relative mt-6 h-44"),
 			Div(Class("absolute inset-0 flex flex-col justify-between"), AriaHidden(true),
 				Map([]int{0, 1, 2, 3}, func(i int) tela.Node { return Div(Key(i), Class("h-px border-t border-dashed border-border")) })),
-			Div(Class("absolute inset-0 flex items-end gap-[5px]"),
+			Div(Class("absolute inset-0 flex items-end gap-[5px] max-sm:gap-[2px]"),
 				MapKeyed(upto(len(data)), func(i int) int { return i }, func(i int) tela.Component {
 					label := tickLabel(m, data[i])
 					if i == peak {
@@ -163,16 +164,23 @@ func (p Spark) Build() tela.Node {
 // scroller, and a link to the orders view, which has all of them. (A
 // kit.Table builds and lays out every row: 240 rows here would cost every
 // frame that lays out the overview, such as those of the springs.)
-type LatestOrders struct{ Nav navigation }
+type LatestOrders struct {
+	Nav     navigation
+	Compact bool // a phone: the newest 5, in the page's own scroll
+}
 
 func (p LatestOrders) Build() tela.Node {
+	table := OrdersTable{Status: "All", Limit: 30, Class: "max-h-[17rem]"}
+	if p.Compact {
+		table = OrdersTable{Status: "All", Limit: 5, Compact: true}
+	}
 	return Div(Class("flex flex-col"),
 		Div(Class("mb-3 flex items-center justify-between"),
 			H2(Class(eyebrow), Text("Latest orders")),
 			Div(Class("flex items-center gap-3 text-xs text-muted-foreground tabular-nums"),
 				Textf("%d total", len(orders)),
-				kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto px-0 text-xs", OnClick: func() { p.Nav.Go("orders") },
+				kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto px-0 text-xs max-[900px]:text-sm pointer-coarse:h-11", OnClick: func() { p.Nav.Go("orders") },
 					Text: "View all"})),
-		OrdersTable{Status: "All", Limit: 30, Class: "max-h-[17rem]"},
+		table,
 	)
 }

@@ -147,11 +147,13 @@ func TestFocusShows(t *testing.T) {
 	}
 }
 
-// TestFits is every preview on a narrow window and with the text at twice its
-// size, where the sidebar is a header, and its colors in both schemes: no text
-// is cut or lies over another, and it all reads, as `tela verify` asks.
+// TestFits is every preview, a section, on a narrow window and with the text at
+// twice its size, the list of sections on a narrow window, and their colors in
+// both schemes: no text is cut or lies over another, and it all reads, as `tela
+// verify` asks.
 func TestFits(t *testing.T) {
 	layout := telatest.WithRules("text-clipped", "text-overlap", "target-overlap")
+	mount(t, kit.Toaster{Children: Preferences{}}, 360, windowH).ExpectAccessible(layout)
 	for _, n := range Previews.Names() {
 		t.Run(n, func(t *testing.T) {
 			mount(t, Previews[n], 360, windowH).ExpectAccessible(layout)
@@ -691,4 +693,69 @@ func TestDamage(t *testing.T) {
 	a.Fill(custom, "12")
 	a.Click(stamp)
 	a.Press("ControlOrMeta+s")
+}
+
+// mountPhone opens the window as on a phone: narrow, and pointed at with a
+// finger.
+func mountPhone(t *testing.T) *telatest.App {
+	t.Helper()
+	return mount(t, kit.Toaster{Children: Preferences{}}, 412, 842, telatest.CoarsePointer())
+}
+
+// TestPhoneGolden is the first screen of a phone: the list of sections.
+func TestPhoneGolden(t *testing.T) {
+	a := mountPhone(t)
+	a.ExpectAccessible()
+	a.Golden("settings_phone_x1.png")
+}
+
+// TestPhoneNavigation: on a phone a section is a screen of its own, which
+// its back button and Escape leave, and the save bar is within reach on both.
+func TestPhoneNavigation(t *testing.T) {
+	a := mountPhone(t)
+	back := telatest.ByRole("button", "Back to sections")
+	a.ExpectCount(back, 0)
+	a.ExpectCount(save, 0) // nothing to save
+	a.ExpectCount(skipDups, 0)
+
+	a.Click(section("Develop"))
+	a.ExpectCount(section("General"), 0)
+	a.ExpectRole("heading", "Develop")
+	a.Expect(save, telatest.Disabled(true))
+	a.Focus(lens)
+	a.Press("Space")
+	a.Click(back)
+	a.ExpectCount(lens, 0)
+	a.ExpectCount(unsavedDot, 1)
+	a.ExpectText(dirty)
+	a.Click(save)
+	a.ExpectText(fixed)
+	a.ExpectCount(save, 0)
+
+	// Each section starts at its top; Escape leaves it, but first it closes
+	// what is open over it.
+	a.Click(section("Export"))
+	space := telatest.ByRole("button", "sRGB Color space")
+	a.Focus(space)
+	a.Press("Enter")
+	a.Press("Escape")
+	a.ExpectCount(space, 1)
+	a.Press("Escape")
+	a.ExpectCount(space, 0)
+	a.Click(section("Account"))
+	if h := a.Bounds(telatest.ByRole("heading", "Account")); h.Y < 0 {
+		t.Errorf("the section opened scrolled: its heading is at %v", h)
+	}
+	a.Focus(telatest.ByRole("button", "Sign out everywhere"))
+	a.Press("Enter")
+	a.Press("Escape")
+	a.ExpectRole("heading", "Account")
+	a.Press("Escape")
+	a.ExpectCount(section("Account"), 1)
+
+	// A wider window shows both, whichever screen the phone was on.
+	a.Resize(windowW, windowH)
+	a.ExpectCount(section("Account"), 1)
+	a.ExpectRole("heading", "Account")
+	a.ExpectCount(back, 0)
 }

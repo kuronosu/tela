@@ -35,15 +35,6 @@ const (
 	UNNotificationCategoryOptionCustomDismissAction = 1 << 0
 )
 
-// The action identifiers of a UNNotificationResponse that are not the
-// app's: the user clicked the notification itself, or dismissed it. Set by
-// LoadUserNotifications (the framework's NSString constants, or strings of
-// their documented values).
-var (
-	UNNotificationDefaultActionIdentifier string
-	UNNotificationDismissActionIdentifier string
-)
-
 // NSApplicationLaunchUserNotificationKey (NSApplication.h) is the key, in the
 // userInfo of NSApplicationDidFinishLaunchingNotification, of the notification
 // whose click started the app. Set by LoadUserNotifications, 0 if missing.
@@ -59,16 +50,7 @@ var (
 // the main thread, after Load.
 func LoadUserNotifications() bool {
 	unOnce.Do(func() {
-		UNNotificationDefaultActionIdentifier = "com.apple.UNNotificationDefaultActionIdentifier"
-		UNNotificationDismissActionIdentifier = "com.apple.UNNotificationDismissActionIdentifier"
-		err := loadOptional(frameworkUN, func(lib uintptr) {
-			if v := ID(symbolValue(lib, "UNNotificationDefaultActionIdentifier")); v != 0 {
-				UNNotificationDefaultActionIdentifier = GoString(v)
-			}
-			if v := ID(symbolValue(lib, "UNNotificationDismissActionIdentifier")); v != 0 {
-				UNNotificationDismissActionIdentifier = GoString(v)
-			}
-		})
+		err := loadOptional(frameworkUN, func(uintptr) {})
 		_ = loadOptional(frameworkAppKit, func(lib uintptr) {
 			NSApplicationLaunchUserNotificationKey = ID(symbolValue(lib, "NSApplicationLaunchUserNotificationKey"))
 		})

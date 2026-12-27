@@ -8,8 +8,8 @@ import (
 
 // Platform is the decoders of the platform that the program runs on, such as
 // those of a browser (internal/video/webcodecs, ADR-367) or those of a desktop
-// (sysdec, ADR-415). They come before the registered ones, which take over when
-// one of them fails (ADR-422). Its methods may block their goroutine: they are
+// or a phone (sysdec, ADR-415, ADR-398). They come before the registered ones,
+// which take over when one of them fails (ADR-422). Its methods may block their goroutine: they are
 // not for the UI thread.
 type Platform interface {
 	// Supports returns nil when the platform decodes the track, and else an
@@ -30,6 +30,14 @@ func SetPlatform(p Platform) {
 	mu.Lock()
 	defer mu.Unlock()
 	platform = p
+}
+
+// Here is what messages call what the program runs on.
+func Here() string {
+	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
+		return "this device"
+	}
+	return "this computer"
 }
 
 var ownFirst bool

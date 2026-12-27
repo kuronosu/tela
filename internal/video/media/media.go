@@ -27,8 +27,8 @@ const (
 	Opus
 	Vorbis
 	// H264 and HEVC have no decoder of Tela's: they play where the platform
-	// decodes them (Platform): a browser (ADR-367), Windows and macOS (ADR-415), and
-	// Linux with ffmpeg (ADR-416).
+	// decodes them (Platform): a browser (ADR-367), a phone (ADR-398), Windows and
+	// macOS (ADR-415), and Linux with ffmpeg (ADR-416).
 	H264
 	HEVC
 	// AAC has none either: the same decode it (internal/video/aac).
@@ -121,7 +121,7 @@ type Packet struct {
 	// Place is where it goes among the other frames of its track, shown or not, in the
 	// order of the pictures: the PTS that it would have without the edits since the
 	// last jump in the file, and after a jump, which is to a key frame, it may go back.
-	// Only the containers of codecs that reorder frames set it (MP4, Matroska).
+	// Every container sets it: the decoders of a system go by it (sysdec).
 	Place time.Duration
 	// Duration is how long it lasts, 0 when unknown.
 	Duration time.Duration

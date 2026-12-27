@@ -1,3 +1,5 @@
+//go:build !ios
+
 // Package auto opens the cameras of the platform.
 package auto
 

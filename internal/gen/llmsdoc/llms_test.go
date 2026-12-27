@@ -51,6 +51,7 @@ var recipeMaxBytes = map[string]int{
 	"dev":                 5_500,
 	"i18n":                7_500,
 	"kit":                 24_000,
+	"phones":              3_500,
 	"settings-screen":     9_500,
 	"styling":             11_000,
 	"testing":             7_500,

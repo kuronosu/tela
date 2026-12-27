@@ -62,6 +62,16 @@ const (
 	// system shows it (KeepAwake, SetUnsaved).
 	StringAwakeReason   = "tela.session.awake"
 	StringUnsavedReason = "tela.session.unsaved"
+
+	// What the screen reader of a phone has no words of its own for (contract
+	// v36, ADR-399): states, and the action that opens a context menu.
+	StringAccessMixed     = "tela.access.mixed"
+	StringAccessExpanded  = "tela.access.expanded"
+	StringAccessCollapsed = "tela.access.collapsed"
+	StringAccessBusy      = "tela.access.busy"
+	StringAccessRequired  = "tela.access.required"
+	StringAccessInvalid   = "tela.access.invalid"
+	StringAccessMenu      = "tela.access.menu"
 )
 
 // RoleNames are the roles that a backend says by name where the system has no
@@ -112,4 +122,6 @@ var StringIDs = []string{
 	StringMenuCut, StringMenuCopy, StringMenuPaste, StringMenuSelectAll, StringMenuMinimize,
 	StringMenuZoom, StringMenuClose, StringMenuBringAllToFront, StringPanelFormat,
 	StringAwakeReason, StringUnsavedReason,
+	StringAccessMixed, StringAccessExpanded, StringAccessCollapsed, StringAccessBusy,
+	StringAccessRequired, StringAccessInvalid, StringAccessMenu,
 }

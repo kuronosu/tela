@@ -1,15 +1,18 @@
-// Package videotoolbox decodes H.264, H.265, VP9 and AV1 with macOS' VideoToolbox, as a
-// driver of package sysdec (ADR-415, ADR-422). macOS has a decoder of VP9 since version
-// 11, that of AV1 is in the hardware of some Macs, and there is none of VP8.
+// Package videotoolbox decodes H.264, H.265, VP9 and AV1 with the VideoToolbox of macOS
+// (ADR-415, ADR-422) and iOS (ADR-398), as a driver of package sysdec. macOS has a decoder
+// of VP9 since version 11, that of AV1 is in the hardware of some Macs, and there is none
+// of VP8. An iPhone has those of VP9 and AV1 that its chip has.
 //
 // Nothing of it is loaded until a track is opened. On other systems the package is all but
-// the calls of macOS (system), for its tests.
+// the calls of the system, for its tests. What it says of macOS is so on iOS too, but for
+// onPhone.
 package videotoolbox
 
 import (
 	"bytes"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -27,9 +30,9 @@ type ref uintptr
 // system is the calls of macOS. The tests have one that counts what is held.
 type system interface {
 	// register asks for the decoders of VP9 and AV1, which a program has only then. It
-	// reports false for a macOS that is older than that.
+	// reports false for a system that is older than that: before macOS 11 and iOS 26.2.
 	register() (bool, error)
-	// hardware reports whether this Mac has hardware that decodes a codec.
+	// hardware reports whether this Mac, or iPhone, has hardware that decodes a codec.
 	hardware(media.Codec) bool
 	// describe returns the description of a stream, held: of its Box, or of its Sets
 	// if there is none.
@@ -126,10 +129,14 @@ var names = map[int32]string{
 	-8969:            "the data is damaged",
 }
 
+// onPhone is whether this is iOS. It is a variable for the tests.
+var onPhone = runtime.GOOS == "ios"
+
 // gone reports whether macOS took the decoder, as after sleep or with an external GPU
 // that goes: another is to be made, and the packet is not to blame. Apple's header has
 // only the names of the codes. A malfunction of the session is not one: it may be the
-// packet's doing, and is tried again as other failures are.
+// packet's doing, and is tried again as other failures are. On iOS it is one, for so it
+// may tell an app in the background, which is there for as long as the user wants.
 func gone(err error) bool {
 	var s *status
 	if !errors.As(err, &s) {
@@ -138,6 +145,8 @@ func gone(err error) bool {
 	switch s.code {
 	case invalidSession, notAvailable, decoderRemoved, otherEnds:
 		return true
+	case sessionFailed:
+		return onPhone
 	}
 	return false
 }
@@ -149,9 +158,12 @@ func driver(sys system) sysdec.Driver {
 		case media.H264, media.HEVC:
 			return open(sys, s)
 		case media.VP9, media.AV1:
-			if ok, err := register(); err != nil {
+			switch ok, err := register(); {
+			case err != nil:
 				return nil, err
-			} else if !ok {
+			case onPhone && !sys.hardware(s.Codec):
+				return nil, none(s.Codec)
+			case !ok && !onPhone: // the chip of an iPhone needs none registered
 				return nil, media.ErrPlatform{Why: fmt.Sprintf("this version of macOS has no decoder of %v", s.Codec)}
 			}
 			c, err := open(sys, s)
@@ -163,16 +175,26 @@ func driver(sys system) sysdec.Driver {
 			}
 			return c, err
 		}
-		return nil, noVP8
+		return nil, noVP8()
 	}}
 }
 
-// noVP8 is the error of every Mac.
-var noVP8 = media.ErrPlatform{Why: "macOS has no decoder of VP8"}
+// noVP8 is the error of every Mac, and iPhone.
+func noVP8() error {
+	name := "macOS"
+	if onPhone {
+		name = "iOS"
+	}
+	return media.ErrPlatform{Why: name + " has no decoder of VP8"}
+}
 
-// none is the error of a Mac without a decoder that others have.
+// none is the error of a Mac, or an iPhone, without a decoder that others have.
 func none(c media.Codec) error {
-	return media.ErrPlatform{Why: fmt.Sprintf("this Mac has no decoder of %v", c)}
+	name := "Mac"
+	if onPhone {
+		name = "iPhone"
+	}
+	return media.ErrPlatform{Why: fmt.Sprintf("this %s has no decoder of %v", name, c)}
 }
 
 // inFlight is how many packets macOS may work on when Decode returns: more than one,
