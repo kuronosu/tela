@@ -164,6 +164,7 @@ Each app in [`examples/`](examples) has a README and tests, and most
 | [texture](examples/texture) | A scene the app draws on the GPU, inside a rounded card |
 | [kit](examples/kit) | The gallery of components, in light and dark, two styles and three languages |
 | [hello](examples/hello) | The smallest screen that looks like something |
+| [selftest](examples/selftest) | Tries every part of Tela by itself, on the phone or computer where it runs |
 
 <p align="center">
   <img src="docs/images/kit.png" alt="kit gallery, light, the Introduction" width="49%">

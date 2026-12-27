@@ -9,10 +9,11 @@ import (
 	"github.com/kuronosu/tela/internal/core"
 )
 
-// layoutChecks are of boxes, text and what is painted.
+// layoutChecks are of boxes, text and what is painted. Their lengths are in
+// pixels: those of the scale (h-10) follow the size of the text chosen in a phone.
 var layoutChecks = []check{
 	{name: "flex shares the width", run: func(t *T) {
-		t.show(Div(Class("flex w-[300px] h-10 gap-3"),
+		t.show(Div(Class("flex w-[300px] h-10 gap-[12px]"),
 			Div(TestID("a"), Class("w-[60px]")), Div(TestID("b"), Class("flex-1")), Div(TestID("c"), Class("flex-2"))))
 		a, b, c := t.box("#a"), t.box("#b"), t.box("#c")
 		about(t, "the fixed one", a.W, 60)
@@ -21,8 +22,8 @@ var layoutChecks = []check{
 		about(t, "the gap", c.X-(b.X+b.W), 12)
 	}},
 	{name: "grid with a span", run: func(t *T) {
-		t.show(Div(Class("grid grid-cols-3 gap-2 w-[308px]"),
-			Div(TestID("a"), Class("h-10 col-span-2")), Div(TestID("b"), Class("h-10")), Div(TestID("c"), Class("h-10"))))
+		t.show(Div(Class("grid grid-cols-3 gap-[8px] w-[308px]"),
+			Div(TestID("a"), Class("h-[40px] col-span-2")), Div(TestID("b"), Class("h-[40px]")), Div(TestID("c"), Class("h-[40px]"))))
 		a, b, c := t.box("#a"), t.box("#b"), t.box("#c")
 		about(t, "two columns", a.W, 202.67)
 		about(t, "one column", b.W, 97.33)
@@ -98,7 +99,7 @@ var layoutChecks = []check{
 		}
 	}},
 	{name: "right to left", run: func(t *T) {
-		t.show(Div(Dir("rtl"), TestID("row"), Class("flex w-[300px] ps-5"), Div(TestID("a"), Class("w-[50px] h-5")), Div(TestID("b"), Class("w-[50px] h-5"))))
+		t.show(Div(Dir("rtl"), TestID("row"), Class("flex w-[300px] ps-[20px]"), Div(TestID("a"), Class("w-[50px] h-5")), Div(TestID("b"), Class("w-[50px] h-5"))))
 		row, a, b := t.box("#row"), t.box("#a"), t.box("#b")
 		about(t, "the first is at the right", a.X+a.W, row.X+row.W-20)
 		about(t, "the second at its left", b.X+b.W, a.X)

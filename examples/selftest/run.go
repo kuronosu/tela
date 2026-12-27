@@ -101,6 +101,8 @@ func (r *runner) run(want func(check) bool) (bad int) {
 		})
 	}
 	r.set(func(m *model) { m.running = false })
+	// Said again: an iPhone's GPU may take over from the CPU after the first frames.
+	fmt.Printf("SELFTEST ran on %s\n", r.device())
 	fmt.Printf("SELFTEST ends: %d ok, %d failed, %d skipped in %v\n", counts[passed], counts[failed], counts[skipped], time.Since(start).Round(time.Millisecond))
 	return counts[failed]
 }
