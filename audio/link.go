@@ -49,6 +49,11 @@ func linkPlayer() {
 			return t.play && !t.closed
 		}
 		link.Observe = func(p any, f func()) func() { return p.(*Player).observe(f) }
+		link.Fail = func(p, src any, err error) {
+			if t := p.(*Player).t.Load(); t.src == src.(Source) {
+				t.fail(err, true)
+			}
+		}
 		link.System = func(p any) *system.System { return p.(*Player).t.Load().sys }
 	})
 }

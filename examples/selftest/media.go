@@ -13,7 +13,6 @@ import (
 	"image/png"
 	"io"
 	"io/fs"
-	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -294,7 +293,7 @@ func (t *T) noDecoder(err error) {
 
 // plays opens a clip in a player, and plays, pauses, seeks and ends it, looking
 // at what is on screen.
-func plays(file string, tenBits bool) func(*T) {
+func plays(file string) func(*T) {
 	return func(t *T) {
 		var p *video.Player
 		t.show(tela.C(func() tela.Node {
@@ -309,11 +308,6 @@ func plays(file string, tenBits bool) func(*T) {
 		})
 		t.noDecoder(p.Err.Latest())
 		if stats().Submitted == 0 {
-			// Android may tell only when it decodes that it does not take 10
-			// bits, and then Tela only warns in development.
-			if runtime.GOOS == "android" && tenBits {
-				t.skipf("no frame and no error: the phone has no decoder of 10 bits")
-			}
 			t.fatalf("no frame was decoded, and Err is nil")
 		}
 		t.frame()
@@ -353,12 +347,12 @@ func plays(file string, tenBits bool) func(*T) {
 }
 
 var videoChecks = []check{
-	{name: "H.264 plays", run: plays("h264.mp4", false)},
-	{name: "HEVC plays", run: plays("hevc.mp4", false)},
-	{name: "HEVC 10 bit plays", run: plays("hevc10.mp4", true)},
-	{name: "VP8 plays", run: plays("vp8.webm", false)},
-	{name: "VP9 plays", run: plays("vp9.webm", false)},
-	{name: "AV1 plays", run: plays("av1.mp4", false)},
+	{name: "H.264 plays", run: plays("h264.mp4")},
+	{name: "HEVC plays", run: plays("hevc.mp4")},
+	{name: "HEVC 10 bit plays", run: plays("hevc10.mp4")},
+	{name: "VP8 plays", run: plays("vp8.webm")},
+	{name: "VP9 plays", run: plays("vp9.webm")},
+	{name: "AV1 plays", run: plays("av1.mp4")},
 }
 
 // mediaChecks are of images, textures and video.

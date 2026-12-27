@@ -85,16 +85,7 @@ func choose(tracks []media.Track) (contents, error) {
 	}
 	if v := c.video; v != nil {
 		if err := media.Check(*v); err != nil {
-			var missing media.ErrNotRegistered
-			if errors.As(err, &missing) {
-				return c, err
-			}
-			why := "Tela plays VP8, VP9 and AV1"
-			var platform media.ErrPlatform
-			if errors.As(err, &platform) {
-				why = platform.Why
-			}
-			return c, fmt.Errorf("%w: %s is not supported: %s (convert it, as with ffmpeg -c:v libvpx-vp9 -c:a libopus out.webm)", ErrUnsupported, codecName(*v), why)
+			return c, undecodable(*v, err)
 		}
 	}
 	if c.sound == nil && unplayed != nil {
@@ -111,6 +102,20 @@ func choose(tracks []media.Track) (contents, error) {
 		return c, fmt.Errorf("%w: the file has no video and no sound", ErrFormat)
 	}
 	return c, nil
+}
+
+// undecodable is the error of a video track that nothing decodes, for err.
+func undecodable(t media.Track, err error) error {
+	var missing media.ErrNotRegistered
+	if errors.As(err, &missing) {
+		return err
+	}
+	why := "Tela plays VP8, VP9 and AV1"
+	var platform media.ErrPlatform
+	if errors.As(err, &platform) {
+		why = platform.Why
+	}
+	return fmt.Errorf("%w: %s is not supported: %s (convert it, as with ffmpeg -c:v libvpx-vp9 -c:a libopus out.webm)", ErrUnsupported, codecName(t), why)
 }
 
 // codecName names the codec of a track for a message.

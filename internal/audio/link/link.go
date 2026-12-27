@@ -53,6 +53,9 @@ var (
 	// Observe calls f when something of an *audio.Player changes but the time
 	// going on, as Player.observe.
 	Observe func(p any, f func()) (stop func())
+	// Fail stops an *audio.Player that plays src with an error, as if the load of
+	// src had failed: Play loads it again.
+	Fail func(p, src any, err error)
 	// System is where an *audio.Player plays.
 	System func(p any) *system.System
 	// Muted is an audio.PlayerOption that starts a player muted.

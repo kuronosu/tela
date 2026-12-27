@@ -46,6 +46,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 ### Fixed
 
 - A finger or a pen that slides off a button before it is lifted no longer clicks it, on every platform, as in browsers and phones (ADR-453).
+- A video that the system's decoder takes, and only at its frames turns out not to decode, is an error of `Player.Err`, as one without a decoder is. Before, it played without a picture and Tela only warned in development.
 - A box with `overflow-auto` whose content fits no longer shows a scrollbar, nor keeps room for a classic one, for the millionths of a pixel that a fractional scale or size leaves in the layout.
 
 ## [0.15.0] - 2026-12-26

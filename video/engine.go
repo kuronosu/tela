@@ -118,7 +118,7 @@ type reel struct {
 	session *session // the one when it opened, nil if none was
 	// renew is whether another load of the sound opens it again: that of a
 	// stream, whose packets come from it, and that of a file that could not
-	// be opened (Play after an error).
+	// be opened or decoded (Play after an error).
 	renew  bool
 	seeks  int // the engine's when it last looked
 	ctx    context.Context
@@ -139,6 +139,11 @@ type reel struct {
 	lost         bool
 	losses       int
 	lostAt, last time.Duration
+	// worked is whether the decoder gave a frame, and refused why the system does
+	// not decode the track, which some tell only at its packets (media.ErrPlatform).
+	// Both are the worker's alone.
+	worked  bool
+	refused error
 
 	turned planes.Pool // the frames of a track with a Turn
 
@@ -312,6 +317,10 @@ func (e *engine) step() (stay bool) {
 	}
 	e.place(r, clock, target, playing, loop, r.seeks != seeks)
 	r.seeks = seeks
+	if r.refused != nil {
+		e.refuse(r, src)
+		return false
+	}
 	if f, ok := r.pick(target); ok {
 		e.present(r, f)
 	}
@@ -339,8 +348,32 @@ func (e *engine) step() (stay bool) {
 			break // a stream waits for its packets
 		}
 	}
+	if r.refused != nil {
+		e.refuse(r, src)
+		return false
+	}
 	e.scheduleNext(r)
 	return true
+}
+
+// refuse ends the reel of src, whose track the system turned out not to decode: the
+// player fails, as when there is no decoder to open. Before the load of the sound it
+// only waits for it, which opens the video again.
+func (e *engine) refuse(r *reel, src audio.Source) {
+	r.free()
+	r.none, r.renew = true, true
+	e.gate.setOpen(true)
+	e.blank()
+	e.mu.Lock()
+	if r.session == nil && r.gen == e.gen {
+		r.session = e.session // it came while the decoder was tried
+	}
+	e.mu.Unlock()
+	if r.session == nil {
+		return
+	}
+	e.loaded(r.gen)
+	link.Fail(e.sound, src, &sourceError{src.String(), undecodable(r.track, r.refused)})
 }
 
 // scheduleNext sets the timer to the time of the next frame, or of the end.
@@ -487,7 +520,8 @@ func (e *engine) decode(r *reel, dst *[]media.Frame, eof *bool) bool {
 
 // decodeNext decodes the next packet; end says that it was the last, and lost
 // that the decoder needs a seek to go on (media.ErrLost). A stream, which has
-// none, goes on at its next key frame.
+// none, goes on at its next key frame. It is the end too when the system does not
+// decode the track (reel.refused).
 func (e *engine) decodeNext(r *reel) (frames []media.Frame, end, lost, ok bool) {
 	p, err := r.next()
 	if err == errWait {
@@ -503,6 +537,7 @@ func (e *engine) decodeNext(r *reel) (frames []media.Frame, end, lost, ok bool) 
 		r.last = max(r.last, p.PTS)
 		frames, err = r.dec.Decode(p)
 	}
+	r.worked = r.worked || len(frames) > 0
 	frames = slices.DeleteFunc(frames, func(f media.Frame) bool {
 		if f.PTS > media.Hidden {
 			return false
@@ -516,7 +551,11 @@ func (e *engine) decodeNext(r *reel) (frames []media.Frame, end, lost, ok bool) 
 	if errors.Is(err, media.ErrLost) && r.dmx != nil {
 		return frames, end, true, true
 	}
-	if err != nil {
+	switch {
+	case err == nil:
+	case !r.worked && errors.As(err, new(media.ErrPlatform)):
+		r.refused, end = err, true
+	default:
 		e.warn(r, "decoding", err)
 	}
 	return frames, end, false, true
