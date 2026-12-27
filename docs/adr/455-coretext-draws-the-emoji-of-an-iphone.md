@@ -11,7 +11,7 @@
 
 ## Why
 
-The images of the emoji font of an iPhone are Apple's `emjc`, which is not documented: compressed with LZFSE, with filters and a color transform of its own. Reading it takes a decoder of some hundred lines, from the work of others who took it apart, that a version of iOS may break. The system always reads its own font.
+The images of the emoji font of an iPhone (all of them, in its four strikes, on iOS 27.2.1) are Apple's `emjc`, which is not documented: compressed with LZFSE, with filters and a color transform of its own. Reading it takes a decoder of some hundred lines, from the work of others who took it apart, that a version of iOS may break. The system always reads its own font.
 
 If the font of a Mac has them too, the same code serves there.
 
