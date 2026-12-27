@@ -111,11 +111,11 @@ With -android or -ios (experimental) a package main runs on the phone that is
 connected by cable, or the Android emulator: each build is signed and installed
 over the one before, as tela run does, and takes the state of its components.
 Android opens it; on an iPhone the user does, each time. What the app prints
-comes to this terminal, and so does a build error: the phone shows nothing of
-it. The app keeps its state when a build is ready and each time that it leaves
-the screen; one that the user closes and opens again starts afresh. See tela
-help run for what a phone needs. The flags about the window, --preview,
---devtools and --debug do not apply.
+comes to this terminal. A build error is shown over the app too, and a panic
+when the app opens again, which Android does by itself. The app keeps its state
+when a build is ready and each time that it leaves the screen; one that the user
+closes and opens again starts afresh. See tela help run for what a phone needs.
+The flags about the window, --preview, --devtools and --debug do not apply.
 
 Flags:
 

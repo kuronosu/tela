@@ -97,6 +97,14 @@ func TestPhoneApp(t *testing.T) {
 			t.Errorf("saved with %v: %+v", failure, m)
 		}
 	}
+	shown := make(chan Problem, 1)
+	a.Problem = func(p Problem) { shown <- p }
+	if err := to.Encode(PhoneMessage{Kind: PhoneProblem, Problem: &Problem{Title: "Build failed"}}); err != nil {
+		t.Fatal(err)
+	}
+	if p := <-shown; p.Title != "Build failed" {
+		t.Errorf("problem: %+v", p)
+	}
 	quit := make(chan bool, 1)
 	a.Quit = func() { quit <- true }
 	if err := to.Encode(PhoneMessage{Kind: PhoneQuit}); err != nil {

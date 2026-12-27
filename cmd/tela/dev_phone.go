@@ -58,6 +58,11 @@ type phoneDev struct {
 	gone   chan struct{} // closed when the call of caller ends
 	saved  chan error    // the answer to the last PhoneSave
 	shown  phoneShown
+	// problem is why the last save is not on the phone, for the app to show.
+	problem *devloop.Problem
+	// reopens is whether an app that crashes is opened again, to show why: not
+	// one that had nothing to show the last time.
+	reopens bool
 }
 
 // phoneShown is the build that was installed last, for the line that says that
@@ -122,6 +127,7 @@ func (d *phoneDev) build(ctx context.Context, gen int, since time.Time, keep boo
 	}
 	d.mu.Lock()
 	d.shown = phoneShown{gen, since, !keep || d.opts.NoState}
+	d.problem, d.reopens = nil, true
 	d.mu.Unlock()
 	if res.err = installPhone(d.ctx, d.phone, p, d.log.printf); res.err != nil {
 		d.unfollow = nil
@@ -158,6 +164,7 @@ func (d *phoneDev) built(res phoneResult, deps []listedPackage, _ time.Time, _ b
 	res.remove()
 	if res.err != nil {
 		d.log.printf("%s:\n%s", res.what, res.output)
+		d.tell(devloop.Problem{Title: strings.ToUpper(res.what[:1]) + res.what[1:], Note: "The previous build stays on the phone.", Text: res.output})
 		return false
 	}
 	if deps != nil {
@@ -173,18 +180,37 @@ func (d *phoneDev) follow(p phonePackage) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		end, err := d.phone.follow(ctx, p, d.stdout)
-		switch {
-		case ctx.Err() != nil:
-		case err != nil:
-			d.log.printf("%v", err)
-		case end.how != "":
-			d.log.printf("%s %s; save a change or press r to open it again", p.name, end.how)
+		for again := true; again; {
+			end, err := d.phone.follow(ctx, p, d.stdout)
+			if ctx.Err() != nil {
+				return
+			}
+			d.mu.Lock()
+			again = end.status == phoneCrash && d.reopens && d.phone.opens()
+			d.reopens = d.reopens && !again
+			d.mu.Unlock()
+			switch {
+			case err != nil:
+				d.log.printf("%v", err)
+			case again:
+				d.log.printf("%s %s; it opens again to show why", p.name, end.how)
+			case end.how != "":
+				d.log.printf("%s %s; save a change or press r to open it again", p.name, end.how)
+			}
 		}
 	}()
 	d.unfollow = func() {
 		cancel()
 		<-done
+	}
+}
+
+// tell has the app show the problem, now or when it opens.
+func (d *phoneDev) tell(p devloop.Problem) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.problem = &p; d.caller != nil {
+		_ = d.caller.Encode(devloop.PhoneMessage{Kind: devloop.PhoneProblem, Problem: &p}) // or when it calls again
 	}
 }
 
@@ -260,7 +286,14 @@ func (d *phoneDev) converse(to *json.Encoder, from *json.Decoder, greeted func()
 	gone := make(chan struct{})
 	d.mu.Lock()
 	d.caller, d.gone = to, gone
+	problem := d.problem
+	if m.Crash && build == d.shown.build {
+		d.reopens, d.shown.since = true, time.Time{}
+	}
 	d.mu.Unlock()
+	if problem != nil {
+		go d.tell(*problem) // the app may be saying something too
+	}
 	defer func() {
 		d.mu.Lock()
 		d.caller = nil

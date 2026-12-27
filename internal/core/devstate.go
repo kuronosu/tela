@@ -421,6 +421,8 @@ var devPending struct {
 	sync.Mutex
 	data []byte
 	ok   bool
+	// crash is shown in place of the app (devPanels).
+	crash string
 }
 
 // SetDevSeed gives the next window's tree (NewHost, and so Run) the
@@ -437,10 +439,14 @@ func SetDevSeed(data []byte) {
 func (t *Tree) devAdoptSeed() {
 	devPending.Lock()
 	data, ok := devPending.data, devPending.ok
-	devPending.data, devPending.ok = nil, false
+	crash := devPending.crash
+	devPending.data, devPending.ok, devPending.crash = nil, false, ""
 	devPending.Unlock()
 	if ok {
 		t.SeedDevState(data)
+	}
+	if crash != "" {
+		t.setDevPanels(func(p *devPanels) { p.crash = crash })
 	}
 }
 
@@ -611,6 +617,7 @@ type devTreeState struct {
 	// seedRep what it restored.
 	seed    *devRestore
 	seedRep DevSeedReport
+	panels  devPanels // devpanel.go
 }
 
 type devKey struct{}

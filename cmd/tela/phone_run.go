@@ -44,6 +44,9 @@ type phoneEnd struct {
 	how    string
 }
 
+// phoneCrash is the status of an app that crashed, a Go program's after a panic.
+const phoneCrash = 2
+
 // connectPhone finds the phone of opts, and reads the keys.
 func connectPhone(ctx context.Context, opts buildOptions) (phoneDevice, error) {
 	if opts.IOS {

@@ -9,6 +9,7 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/internal/core"
+	"github.com/kuronosu/tela/internal/devloop"
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
 	// The tela command draws its overlay with the standard fonts, as its
@@ -211,7 +212,7 @@ func panicLines(text string) []ovLine {
 		case l == "":
 			out = append(out, ovLine{})
 		default:
-			frameworkFrame = isFrameworkFrame(l)
+			frameworkFrame = devloop.FrameworkFrame(l)
 			if frameworkFrame {
 				out = append(out, ovLine{[]ovSeg{{l, clsFaint}}})
 			} else {
@@ -220,19 +221,6 @@ func panicLines(text string) []ovLine {
 		}
 	}
 	return out
-}
-
-// isFrameworkFrame reports whether a frame's function line belongs to the
-// runtime, the standard library plumbing or Tela itself (the examples and
-// the app are the user's).
-func isFrameworkFrame(fn string) bool {
-	fn = strings.TrimPrefix(fn, "created by ")
-	for _, p := range []string{"runtime.", "runtime/", "panic(", "reflect.", "sync.", "testing.", "github.com/kuronosu/tela/", "github.com/kuronosu/tela."} {
-		if strings.HasPrefix(fn, p) {
-			return !strings.HasPrefix(fn, "github.com/kuronosu/tela/examples/")
-		}
-	}
-	return false
 }
 
 // splitLines splits text into lines, dropping the trailing newline and the

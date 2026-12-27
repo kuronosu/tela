@@ -27,6 +27,8 @@ type fakePhone struct {
 	did    []string
 	packed devloop.Phone
 	app    *devloop.PhoneApp
+	ended  bool // until it is opened or installed again
+	crash  bool // and then shows why
 	conns  []net.Conn
 	end    chan phoneEnd
 }
@@ -58,31 +60,68 @@ func (f *fakePhone) install(context.Context, phonePackage) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	seeded := f.packed.Build > 1 && !f.packed.Fresh
-	f.app = devloop.NewPhoneApp(f.packed, seeded, func(done func(error)) {
-		f.note("save")
-		done(nil)
-	})
-	f.app.Quit = func() {
-		f.note("quit")
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		for _, c := range f.conns {
-			c.Close()
-		}
-	}
+	f.app = f.newApp(seeded)
 	if seeded {
 		f.app.SetReport(devloop.StateReport{Kept: 3, Reset: 1})
 	}
-	for _, c := range f.conns {
-		c.Close()
-	}
-	f.conns, f.end = nil, make(chan phoneEnd, 1)
+	f.hangUp()
+	f.ended, f.end = false, make(chan phoneEnd, 1)
 	return nil
 }
 
+func (f *fakePhone) newApp(seeded bool) *devloop.PhoneApp {
+	a := devloop.NewPhoneApp(f.packed, seeded, func(done func(error)) {
+		f.note("save")
+		done(nil)
+	})
+	a.Problem = func(p devloop.Problem) { f.note("%s: %s", p.Title, p.Text) }
+	a.Quit = func() {
+		f.note("quit")
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.hangUp()
+	}
+	return a
+}
+
+// hangUp ends the calls to the app, with mu held.
+func (f *fakePhone) hangUp() {
+	for _, c := range f.conns {
+		c.Close()
+	}
+	f.conns = nil
+}
+
+// waitFor waits for the last thing that the phone did.
+func (f *fakePhone) waitFor(what string) {
+	f.t.Helper()
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		f.mu.Lock()
+		did := len(f.did) > 0 && f.did[len(f.did)-1] == what
+		f.mu.Unlock()
+		if did {
+			return
+		}
+		if time.Now().After(end) {
+			f.t.Fatalf("no %q in %q", what, f.did)
+		}
+	}
+}
+
 func (f *fakePhone) follow(ctx context.Context, _ phonePackage, _ io.Writer) (phoneEnd, error) {
+	f.mu.Lock()
+	if f.ended {
+		f.did = append(f.did, "open")
+		f.app, f.ended = f.newApp(false), false
+		f.app.Crash = f.crash
+	}
+	f.mu.Unlock()
 	select {
 	case end := <-f.end:
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.ended = true
+		f.hangUp()
 		return end, nil
 	case <-ctx.Done():
 		f.note("stop")
@@ -94,6 +133,9 @@ func (f *fakePhone) dial(context.Context, devloop.Phone) (net.Conn, error) {
 	c, app := net.Pipe()
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.ended {
+		return nil, errors.New("no app")
+	}
 	f.conns = append(f.conns, app)
 	go f.app.Serve(&oneConn{conn: app})
 	return c, nil
@@ -171,16 +213,27 @@ func TestPhoneDev(t *testing.T) {
 		build(3, false)
 		out.wait(t, says("restarted in|"), "(fresh state)")
 
-		// The app stays while a build fails.
+		// The app stays while a build fails, and shows why.
 		f.fails = fmt.Errorf("%w: exit status 1", errGoBuild)
 		build(4, true)
 		out.wait(t, "build failed:\nmain.go:3: oops\n")
+		f.waitFor("Build failed: main.go:3: oops")
 		f.fails = errors.New("no key")
 		build(5, true)
 		out.wait(t, "build failed:\nmain.go:3: oops\nno key\n")
+		f.waitFor("Build failed: main.go:3: oops\nno key")
 
-		// It ends by itself, and the next build opens it again.
-		f.end <- phoneEnd{2, "crashed"}
+		// It ends by itself. It is opened again, to show why, but not twice
+		// when it has nothing to show.
+		for _, f.crash = range []bool{true, false} {
+			if hands {
+				break
+			}
+			f.end <- phoneEnd{phoneCrash, "crashed"}
+			out.wait(t, "A crashed; it opens again to show why")
+			f.waitFor("Build failed: main.go:3: oops\nno key")
+		}
+		f.end <- phoneEnd{phoneCrash, "crashed"}
 		out.wait(t, "A crashed; save a change or press r to open it again")
 		f.fails = nil
 		build(6, true)
@@ -188,9 +241,12 @@ func TestPhoneDev(t *testing.T) {
 		quit()
 		d.end()
 
-		want := []string{"install 1", "save", "stop", "install 2", "stop", "install 3", "save", "install 6", "stop"}
+		fails := []string{"Build failed: main.go:3: oops", "Build failed: main.go:3: oops\nno key"}
+		want := slices.Concat([]string{"install 1", "save", "stop", "install 2", "stop", "install 3"}, fails,
+			[]string{"open", fails[1], "open", fails[1], "install 6", "stop"})
 		if hands { // an iPhone waits for the app that is open
-			want = []string{"install 1", "save", "stop", "quit", "install 2", "stop", "quit", "install 3", "save", "quit", "install 6", "stop"}
+			want = slices.Concat([]string{"install 1", "save", "stop", "quit", "install 2", "stop", "quit", "install 3"}, fails,
+				[]string{"install 6", "stop"})
 		}
 		if !slices.Equal(f.did, want) {
 			t.Errorf("the phone was asked for %q, want %q", f.did, want)

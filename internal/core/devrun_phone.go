@@ -19,8 +19,9 @@ import (
 // installed one, in its own window, which tela dev replaces by installing the
 // next build. The state of ADR-113 goes from one to the other in a file of the
 // app's, written when tela dev asks for it through the cable (devloop.Phone) and
-// each time that the app leaves the screen. A panic needs no hook: the log has
-// it. A build of tela dev's that lacks devPhone behaves like a normal one.
+// each time that the app leaves the screen. The app shows the build that failed,
+// and the panic that ended it when it opens again (devpanel.go). A build of tela
+// dev's that lacks devPhone behaves like a normal one.
 
 // devPhone is the devloop.Phone of this build, which tela dev has the linker
 // write here.
@@ -48,11 +49,11 @@ func init() {
 	}
 }
 
-// devStateFile is where the state waits for the next build: a folder that
-// stays when an app is installed over itself.
-func devStateFile() (string, error) {
+// devFile is where the state waits for the next build, and a crash for the next
+// start: a folder that stays when an app is installed over itself.
+func devFile(kind string) (string, error) {
 	dir, err := os.UserConfigDir()
-	return filepath.Join(dir, "tela-dev.state"), err
+	return filepath.Join(dir, "tela-dev."+kind), err
 }
 
 // devBackend takes the state of the previous build and starts to listen. The
@@ -69,29 +70,44 @@ func devBackend(opts *Options) (platform.Backend, error) {
 	if !p.NoState && (opts.DevSave != nil || opts.DevRestore != nil) {
 		RegisterDevState("tela.App.DevState", appDevSave(opts.DevSave), appDevRestore(opts.DevRestore))
 	}
-	if file, err := devStateFile(); err != nil {
+	crash := ""
+	if file, err := devFile("crash"); err != nil {
 		fmt.Fprintf(os.Stderr, "tela dev: the app has no folder to keep its state in: %v\n", err)
-	} else if data := p.TakeState(file); len(data) > 0 {
-		SetDevSeed(data)
-		devRT.expect = true
+	} else if crash, err = p.CatchCrash(file); err != nil {
+		fmt.Fprintf(os.Stderr, "tela dev: the app cannot keep what ends it: %v\n", err)
+	}
+	if crash != "" {
+		// The state stays for the next build: this one shows no app yet.
+		devPending.crash = crash
+	} else if file, err := devFile("state"); err == nil {
+		if data := p.TakeState(file); len(data) > 0 {
+			SetDevSeed(data)
+			devRT.expect = true
+		}
 	}
 	devRT.app = devloop.NewPhoneApp(p, devRT.expect, func(done func(error)) {
-		if p.NoState {
-			done(nil)
-			return
-		}
-		CaptureAppDevState(func(data []byte, _ DevStateReport, err error) { done(devKeepState(data, err)) })
+		postUpdate(update{postTree: func(t *Tree) { done(devPhoneKeep(t)) }})
 	})
+	devRT.app.Crash = crash != ""
+	devRT.app.Problem = func(problem devloop.Problem) {
+		postUpdate(update{postTree: func(t *Tree) {
+			t.setDevPanels(func(p *devPanels) { p.problem = problem })
+		}})
+	}
 	go devListen()
 	return nil, nil
 }
 
-// devKeepState writes the state for the next build.
-func devKeepState(data []byte, err error) error {
+// devPhoneKeep writes the state of t for the next build.
+func devPhoneKeep(t *Tree) error {
+	if devRT.phone.NoState || t.devCrashed() {
+		return nil
+	}
+	data, _, err := t.CaptureDevState()
 	if err != nil {
 		return err
 	}
-	file, err := devStateFile()
+	file, err := devFile("state")
 	if err != nil {
 		return err
 	}
@@ -140,12 +156,8 @@ func (d devHandler) HandleEvent(w platform.Window, e platform.Event) {
 		devRT.mu.Unlock()
 		return
 	}
-	if devRT.phone.NoState {
-		return
-	}
 	d.tree.ApplyUpdates()
-	data, _, err := d.tree.CaptureDevState()
-	if err = devKeepState(data, err); err != nil {
+	if err := devPhoneKeep(d.tree); err != nil {
 		fmt.Fprintf(os.Stderr, "tela dev: cannot keep the state: %v\n", err)
 	}
 }

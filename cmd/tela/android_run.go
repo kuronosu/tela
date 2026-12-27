@@ -217,9 +217,9 @@ func (p androidPhone) ending(id string, pid int) phoneEnd {
 				return phoneEnd{status, "ended with status " + m[3]}
 			}
 		case "4", "5", "7": // CRASH, CRASH_NATIVE, INITIALIZATION_FAILURE
-			return phoneEnd{2, "crashed"}
+			return phoneEnd{phoneCrash, "crashed"}
 		case "6": // ANR
-			return phoneEnd{2, "did not respond, and Android closed it"}
+			return phoneEnd{1, "did not respond, and Android closed it"}
 		case "2": // SIGNALED
 			return phoneEnd{1, "was killed by signal " + m[3]}
 		case "3": // LOW_MEMORY
@@ -261,7 +261,7 @@ func (p androidPhone) open(ctx context.Context, id string, stdout io.Writer) (ph
 				_, _ = io.WriteString(text, out)
 				text.flush()
 			}
-			return phoneEnd{}, fmt.Errorf("%s ended as it started, or did not start; adb -s %s logcat shows the whole log", id, shellQuote(p.serial))
+			return phoneEnd{status: phoneCrash}, fmt.Errorf("%s ended as it started, or did not start; adb -s %s logcat shows the whole log", id, shellQuote(p.serial))
 		}
 		select {
 		case <-ctx.Done():

@@ -108,6 +108,9 @@ func (t *Tree) rootNode() node {
 		// The handles and the menu of a touch selection (touchsel.go).
 		kids = append(kids, nodeOf(ComponentProps(touchPortal, t.touch.ui, Key(touchKey{})), "the touch selection is"))
 	}
+	if devStateEnabled {
+		kids = t.devRootKids(kids) // tela dev on a phone (devpanel.go)
+	}
 	return node{&desc{kind: nodeElement, elem: style.KindRoot, classes: t.rootClasses, children: kids}}
 }
 

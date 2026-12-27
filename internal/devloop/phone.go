@@ -109,8 +109,8 @@ func (p Phone) TakeState(file string) []byte {
 // PhoneMessage is what tela dev and the app say to each other, a JSON value
 // each: PhoneHello from tela dev, with the session, then from the app, with its
 // build and whether it took a state; PhoneSave from tela dev, which the app answers with
-// PhoneSaved; PhoneQuit from tela dev, which ends the app; and PhoneReport from the app,
-// once it has drawn with the state it took.
+// PhoneSaved; PhoneProblem from tela dev, which the app shows; PhoneQuit from tela dev,
+// which ends the app; and PhoneReport from the app, once it has drawn with the state it took.
 type PhoneMessage struct {
 	Kind    string
 	Session string       `json:",omitempty"`
@@ -118,15 +118,20 @@ type PhoneMessage struct {
 	Seeded  bool         `json:",omitempty"`
 	Error   string       `json:",omitempty"` // of PhoneSaved, "" when it went well
 	Report  *StateReport `json:",omitempty"`
+	Problem *Problem     `json:",omitempty"`
+	// Crash, of the app's PhoneHello, says that it shows why it ended the last
+	// time.
+	Crash bool `json:",omitempty"`
 }
 
 // The kinds of PhoneMessage.
 const (
-	PhoneHello  = "hello"
-	PhoneSave   = "save"
-	PhoneSaved  = "saved"
-	PhoneQuit   = "quit"
-	PhoneReport = "report"
+	PhoneHello   = "hello"
+	PhoneSave    = "save"
+	PhoneSaved   = "saved"
+	PhoneProblem = "problem"
+	PhoneQuit    = "quit"
+	PhoneReport  = "report"
 )
 
 // phoneHello bounds the wait for a caller to say who it is.
@@ -140,6 +145,10 @@ type PhoneApp struct {
 	// Quit ends the app: an iPhone waits for one that is open before it puts another over
 	// it. Tests change it.
 	Quit func()
+	// Problem shows why there is no newer build, from any goroutine. Crash says
+	// that the app shows a crash. They are set before Serve.
+	Problem func(Problem)
+	Crash   bool
 
 	mu      sync.Mutex
 	report  *StateReport
@@ -150,7 +159,7 @@ type PhoneApp struct {
 // so a report comes; save keeps its state and then calls done, from any
 // goroutine.
 func NewPhoneApp(p Phone, seeded bool, save func(done func(error))) *PhoneApp {
-	return &PhoneApp{phone: p, seeded: seeded, save: save, Quit: func() { os.Exit(0) }, callers: map[*json.Encoder]bool{}}
+	return &PhoneApp{phone: p, seeded: seeded, save: save, Quit: func() { os.Exit(0) }, Problem: func(Problem) {}, callers: map[*json.Encoder]bool{}}
 }
 
 // Serve answers the calls to l until it is closed.
@@ -191,7 +200,7 @@ func (a *PhoneApp) answer(c net.Conn) {
 		defer a.mu.Unlock()
 		_ = out.Encode(m) // a caller that is gone ends the loop below
 	}
-	send(PhoneMessage{Kind: PhoneHello, Build: a.phone.Build, Seeded: a.seeded})
+	send(PhoneMessage{Kind: PhoneHello, Build: a.phone.Build, Seeded: a.seeded, Crash: a.Crash})
 	a.mu.Lock()
 	a.callers[out] = true
 	if a.report != nil {
@@ -217,6 +226,10 @@ func (a *PhoneApp) answer(c net.Conn) {
 				}
 				send(saved)
 			})
+		case PhoneProblem:
+			if m.Problem != nil {
+				a.Problem(*m.Problem)
+			}
 		case PhoneQuit:
 			a.Quit()
 		}
