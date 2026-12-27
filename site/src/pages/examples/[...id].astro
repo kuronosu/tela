@@ -14,8 +14,10 @@ export function getStaticPaths() {
 }
 const { example } = Astro.props as { example?: Example };
 
+// selftest tries Tela itself, on a phone above all: it shows nothing to copy.
+const tools = ['selftest'];
 for (const dir of fs.readdirSync('../examples', { withFileTypes: true })) {
-	if (dir.isDirectory() && !examples.some((e) => e.id === dir.name)) {
+	if (dir.isDirectory() && !tools.includes(dir.name) && !examples.some((e) => e.id === dir.name)) {
 		throw new Error(`examples/${dir.name} is not in site/src/data/examples.ts`);
 	}
 }
