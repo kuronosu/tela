@@ -33,6 +33,15 @@
     "answer": "Elegiste «{answer}»."
   },
   "tela": {
+    "access": {
+      "mixed": "Parcialmente marcado",
+      "expanded": "Expandido",
+      "collapsed": "Contraído",
+      "busy": "Ocupado",
+      "required": "Obligatorio",
+      "invalid": "No válido",
+      "menu": "Mostrar menú"
+    },
     "role": {
       "alert": "alerta",
       "alertdialog": "diálogo de alerta",

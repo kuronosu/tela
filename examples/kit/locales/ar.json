@@ -33,6 +33,15 @@
     "answer": "اخترت «{answer}»."
   },
   "tela": {
+    "access": {
+      "mixed": "محدد جزئيًا",
+      "expanded": "موسَّع",
+      "collapsed": "مطوي",
+      "busy": "مشغول",
+      "required": "مطلوب",
+      "invalid": "غير صالح",
+      "menu": "إظهار القائمة"
+    },
     "role": {
       "alert": "تنبيه",
       "alertdialog": "مربع حوار تنبيه",
