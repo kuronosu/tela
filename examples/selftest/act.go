@@ -309,6 +309,19 @@ func (t *T) metrics() (m platform.Metrics) {
 	return m
 }
 
+// stillInsets waits until the keyboard on the screen stops, on its way in or
+// out, and returns the metrics of the window.
+func (t *T) stillInsets() platform.Metrics {
+	m, since := t.metrics(), time.Now()
+	t.wait("the keyboard stops", func() bool {
+		if now := t.metrics(); now != m {
+			m, since = now, time.Now()
+		}
+		return time.Since(since) > 300*time.Millisecond
+	})
+	return m
+}
+
 // coarse is whether the system's pointer is a finger; screen writes it.
 var coarse atomic.Bool
 

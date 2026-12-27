@@ -20,6 +20,14 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
+// A check gives the window a phone's insets, on a desktop too, whose apps do not
+// carry what paints them. Phones and browsers have it without a call.
+func init() {
+	if !phone() && runtime.GOOS != "js" {
+		core.UsePhone()
+	}
+}
+
 // systemChecks are of the window and what the system says of itself.
 var systemChecks = []check{
 	{name: "the size and the scale make sense", run: func(t *T) {
@@ -81,7 +89,7 @@ var systemChecks = []check{
 		}
 	}},
 	{name: "the content is inside the insets, a background under them", run: func(t *T) {
-		m := t.metrics()
+		m := t.stillInsets() // the system tells them too while its keyboard goes away
 		inside := func(spec string, in platform.Insets, keyboard float32) {
 			b := t.box(spec)
 			bottom := m.Size.H - max(in.Bottom, keyboard)

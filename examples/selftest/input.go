@@ -209,16 +209,11 @@ var inputChecks = []check{
 		ref := core.NewElementRef()
 		t.show(field(false, Ref(ref)))
 		t.tap("#field")
-		var over float32
-		var since time.Time
-		t.wait("the keyboard covers the window and stops", func() bool {
-			if now := t.metrics().Keyboard; now != over {
-				over, since = now, time.Now()
-			}
-			return over > 0 && time.Since(since) > 300*time.Millisecond
-		})
+		// With a keyboard of keys, as an emulator may have, Android shows a strip
+		// or nothing, unless its setting show_ime_with_hard_keyboard is on.
+		t.wait("the keyboard comes (with a keyboard of keys, turn the one on the screen on)", func() bool { return t.metrics().Keyboard > 0 })
+		over := t.stillInsets().Keyboard
 		if over < 100 {
-			// Android with a keyboard of keys, as an emulator may have.
 			t.skipf("the system shows only a strip of %.0f, as with a keyboard of keys", over)
 		}
 		if b := t.box("#field"); b.Y+b.H > t.metrics().Size.H-over {
