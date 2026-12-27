@@ -356,8 +356,8 @@ var stateChecks = []check{
 	}},
 	{name: "a portal escapes a clip", run: func(t *T) {
 		t.show(said(func(say func(string)) tela.Node {
-			return Div(TestID("clip"), Class("w-10 h-10 overflow-hidden"),
-				Portal(Button(TestID("out"), AriaLabel("Out"), Class("fixed left-4 top-60 w-40 h-12 bg-[#ff0000]"), OnClick(func() { say("tapped") }))))
+			return Div(TestID("clip"), Class("w-[40px] h-[40px] overflow-hidden"),
+				Portal(Button(TestID("out"), AriaLabel("Out"), Class("fixed left-4 top-[240px] w-[160px] h-12 bg-[#ff0000]"), OnClick(func() { say("tapped") }))))
 		}))
 		clip, out := t.box("#clip"), t.box("#out")
 		if out.Y < clip.Y+clip.H || out.W != 160 {

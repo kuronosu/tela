@@ -49,6 +49,8 @@ Android, then iOS ([ADR-393](adr/393-android-and-ios-experimental.md), proposed;
 - [x] Android: the GPU (Vulkan, ADR-394), a keyboard that corrects and composes, the system's clipboard for text, Back; in the emulator
 - [x] iOS: the GPU (Metal, ADR-395); its comparison tests pass on the iPhone (A19)
 - [x] Eleven examples on the iPhone, driven by a test program outside the repository: pictures, typing through `UITextInput`, the keyboard, rotation, scrolling at 106 to 120 frames a second
+- [x] `examples/selftest`, an app that tries Tela by itself on the device, in 154 checks, and in 16 more with a person: in the Android emulator (CPU) and on an iPhone 17 (GPU, 120 frames a second)
+- [ ] The same on an Android phone, on each desktop and in browsers, and the 16 with a person
 - [x] `examples/chat`, `settings` and `dashboard` on a narrow window
 - [ ] The rest of `internal/platform/android`: the keyboard for a field focused at start; the screen is black until the first frame, some 8 s the first time that the app runs in the emulator (the compiled shaders are kept after it, ADR-418); `examples/notes` ends at its start in the x86_64 emulator, whose sandbox forbids a system call of modernc.org/libc (arm64 has no such call; untried)
 - [x] `tela build` and `run -android` ([ADR-452](adr/452-tela-build-for-phones.md)) instead of `build.sh`; in the Android emulator: opening, the log, quitting, a crash and its exit status, the icon, another key
@@ -61,7 +63,7 @@ Android, then iOS ([ADR-393](adr/393-android-and-ios-experimental.md), proposed;
 - [ ] `tela run -ios` opens the app itself. Two other projects do it on iOS 17.4 and later without Xcode's disk image, by what they document: a tunnel over the cable (`CoreDeviceProxy`), which needs IPv6 and TCP in the program, and Apple's DTX messages. A project of its own
 - [ ] `examples/hello` on linux/amd64 is 71 kB over the gate's `size` budget (24,000,000 bytes): what phones need adds 99 kB to every app, most of it in `core` and `style`. Cut it, or the owner raises the budget
 - [ ] Packages for the stores: AAB, with a `versionCode` that grows, App Store
-- [ ] The rest of `internal/platform/uikit`: hardware keys tried on the phone (written, never run), autocorrection, dictation and the space bar's cursor tried by hand, VoiceOver, `UIScene`; the family name of iOS's interface font (`.SF UI`, from memory) checked on a device
+- [ ] The rest of `internal/platform/uikit`: hardware keys tried on the phone (written, never run), autocorrection, dictation and the space bar's cursor tried by hand, VoiceOver, `UIScene`
 - [ ] Android, drawing with the CPU: in the emulator (Android 16) each frame leaves a descriptor open, some 25 a second while something moves, of the 32768 of an app. It is Android's `Surface::lock`: an app in Java that draws with `lockCanvas` does the same. A phone is untried
 - [ ] On iOS, pipelines of their own for images and wide shadows (`PipelineImage`, `PipelineShadow`), as Vulkan has: the quad's draws them, which may cost frames on large ones; unmeasured
 - [ ] On phones: `pointer-coarse:` stays on with a mouse connected (`SystemSettings.Pointers` is always a finger); a notification's link (`Notification.Open`) works only while the app runs

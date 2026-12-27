@@ -66,7 +66,8 @@ var systemChecks = []check{
 	}},
 	{name: "the system's fonts are found", run: func(t *T) {
 		// Of a phone, the start of the name of the font that its own apps use.
-		own := map[string]string{"ios": ".SF", "android": "Roboto"}[runtime.GOOS]
+		// San Francisco calls itself "System Font" on iOS 27.
+		own := map[string]string{"ios": "System Font", "android": "Roboto"}[runtime.GOOS]
 		for _, family := range []string{"system-ui", "serif", "monospace", "emoji"} {
 			var font string
 			t.ui(func(h *core.Host) { font = core.FontOf(h, family) })

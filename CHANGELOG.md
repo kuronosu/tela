@@ -22,6 +22,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Added
 
+- `examples/selftest`, an app that tries the features of Tela by itself on the phone or computer where it runs, and lists what fails.
 - On Android and iOS, experimental: `tela.OpenURL` and `OpenPath`, `desktop.Share`, `UseKeepAwake` and `UseOnline`; and `net/http` finds hosts on Android.
 - With several fingers on the screen, each one clicks what it taps, on every platform: before, `OnClick` was only for the first, and two thumbs that type overlap (ADR-392). Two fingers on one element are one click. Fingers that move together no longer lose moves to each other.
 - `tela dev -android` and `tela dev -ios`: each save installs the app again on the phone, or the Android emulator, with the state of its components, experimental (ADR-452). The app shows a build that fails, and the panic that ended it when it opens again. On an iPhone the app closes by itself and you open it again.

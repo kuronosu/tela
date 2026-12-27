@@ -16,8 +16,8 @@ import (
 // darwinGenerics: San Francisco is the system face; its files
 // (/System/Library/Fonts/SFNS.ttf, SFNSMono.ttf, SFNSRounded.ttf,
 // NewYork.ttf) name their families with a leading dot (".SF NS", which
-// fontscan reports as ".sfns") and some releases call it "System Font"; on
-// iOS the file is Core/SFUI.ttf (".SF UI");
+// fontscan reports as ".sfns") and some releases call it "System Font", as
+// iOS does (Core/SFUI.ttf, seen on iOS 27);
 // the public names come after for systems that have the downloadable
 // fonts (SF Pro, SF Mono, New York). Safari maps sans-serif to Helvetica,
 // serif to Times and monospace to Courier; Menlo is the terminal's

@@ -40,7 +40,10 @@ func runGroup(t *testing.T, group string) {
 	// backend plays the system's services.
 	t.Setenv(desktop.DirEnv, t.TempDir())
 	t.Cleanup(func() { _ = desktop.FlushAll() })
-	b := headless.New(headless.Options{Size: platform.Size{W: 412, H: 860}, Scale: 2, RealTime: true})
+	b := headless.New(headless.Options{Size: platform.Size{W: 412, H: 860}, Scale: 2, RealTime: true,
+		// Large text, as chosen in an iPhone: a check that counts on the lengths
+		// of the scale (w-10) being of 4 pixels a step fails here first.
+		Settings: platform.SystemSettings{TextScale: 23.0 / 17}})
 	h, err := core.NewHost(b, core.Options{Root: App.Root, RootClass: App.RootClass})
 	if err != nil {
 		t.Fatal(err)
