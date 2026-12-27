@@ -13,6 +13,7 @@ CGO_ENABLED=0 go run ./cmd/tela run -android ./examples/selftest  # the phone co
 CGO_ENABLED=0 go run ./cmd/tela run -ios -key dev.pem ./examples/selftest
 CGO_ENABLED=0 go run ./cmd/tela run -web ./examples/selftest      # the browser
 CGO_ENABLED=0 go test ./examples/selftest                         # without a screen
+CGO_ENABLED=0 go test -run TestChecks/kit ./examples/selftest     # one group
 ```
 
 Each result is a line of the log, and the last one adds them up:
