@@ -200,11 +200,28 @@ func extldFlag(path string) (string, error) {
 }
 
 // findLLD finds LLVM's linker by the name it has for a system (ld.lld for
-// ELF, ld64.lld for Apple's): in PATH, else in the newest NDK of the Android
-// SDKs.
+// ELF, ld64.lld for Apple's): in PATH, also with the version at its end, as
+// Debian and Ubuntu call Apple's (ld64.lld-18), else in the newest NDK of the
+// Android SDKs.
 func findLLD(name string, sdks []string) (string, error) {
 	if path, err := exec.LookPath(name); err == nil {
 		return filepath.Abs(path)
+	}
+	newest, versioned := 0, ""
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		found, _ := filepath.Glob(filepath.Join(dir, name+"-*"))
+		for _, path := range found {
+			version, err := strconv.Atoi(strings.TrimPrefix(filepath.Base(path), name+"-"))
+			if err != nil || version <= newest {
+				continue
+			}
+			if path, err = exec.LookPath(path); err == nil {
+				newest, versioned = version, path
+			}
+		}
+	}
+	if versioned != "" {
+		return filepath.Abs(versioned)
 	}
 	if runtime.GOOS == "windows" {
 		name += ".exe"
