@@ -103,12 +103,15 @@ var inputChecks = []check{
 		}
 		at := t.at("#list")
 		f := t.finger(1, platform.Point{X: at.X, Y: at.Y + 100})
-		f.move(platform.Point{X: at.X, Y: at.Y - 100}, 10)
-		let := offset()
+		f.move(at, 5)
+		// Not between the last move and the lift: where a frame takes long, a
+		// finger that waits there has stopped, and its list does too.
+		half := offset()
+		f.move(platform.Point{X: at.X, Y: at.Y - 100}, 5)
 		f.up()
 		t.frame()
-		if end := offset(); let < 150 || end < let+50 {
-			t.errorf("scrolled %.0f with the finger and %.0f at rest, want about 180 and more after it", let, end)
+		if end := offset(); half < 50 || end < 230 {
+			t.errorf("scrolled %.0f halfway and %.0f at rest, want about 80 and more than the 180 of the finger", half, end)
 		}
 	}},
 	{name: "the mouse: hover, buttons and wheel", run: func(t *T) {

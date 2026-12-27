@@ -324,9 +324,9 @@ jobs:
           hw.cpu.arch=x86_64
           hw.cpu.ncore=4
           hw.ramSize=3072
-          hw.lcd.width=1080
-          hw.lcd.height=2400
-          hw.lcd.density=420
+          hw.lcd.width=720
+          hw.lcd.height=1600
+          hw.lcd.density=280
           hw.keyboard=yes
           hw.mainKeys=no
           hw.camera.back=emulated
@@ -341,6 +341,16 @@ jobs:
           timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
           # A person's phone has no keyboard connected, and the emulator does.
           adb shell settings put secure show_ime_with_hard_keyboard 1
+          # The first start goes on with work of its own, too much for this
+          # machine: "System UI isn't responding" then takes the app's focus,
+          # and with it the keyboard and the clipboard. So no such dialog, and
+          # the app starts when the processors are free (vmstat's column id).
+          adb shell settings put global hide_error_dialogs 1
+          for _ in $(seq 30); do
+            idle="$(adb shell vmstat 5 2 | tail -1 | awk '{print $15}')"
+            echo "idle: $idle%"
+            if [ "$idle" -ge 85 ]; then break; fi
+          done
       - name: The self-test
         env:
           ANDROID_SERIAL: emulator-5580
