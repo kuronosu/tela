@@ -167,7 +167,8 @@ type pointerState struct {
 	// The primary-button press.
 	pressing   bool
 	gid        gesture.PointerID
-	down       *Element   // its target
+	down       *Element // its target
+	downAt     gfx.Point
 	active     []*Element // the elements it made active
 	clickCount int
 	// noMouse: pointerdown was cancelled, so the mouse events wait for
@@ -603,7 +604,7 @@ func (t *Tree) pointerDown(ps *pointerState, e platform.PointerEvent, prev platf
 		return
 	}
 	ps.pressing, ps.osDrag, ps.mayDrag = true, false, false
-	ps.down = target
+	ps.down, ps.downAt = target, ps.pos
 	t.setActive(ps, target)
 	t.in.nextGID++
 	ps.gid = t.in.nextGID
@@ -867,9 +868,15 @@ func (t *Tree) fingerOn(el *Element, ps *pointerState) bool {
 
 // click fires the click (and the double click) of a press of ps that the
 // tap recognizer won: on the nearest common ancestor of the press and
-// release targets.
+// release targets. A touch or a pen is captured by what it pressed, so past the
+// slop its release target is what is under it: sliding off a button lets go of
+// it, as in the systems of phones and in browsers.
 func (t *Tree) click(ps *pointerState) {
-	ct := commonAncestor(ps.down, ps.target)
+	release := ps.target
+	if d := ps.pos.Sub(ps.downAt); ps.capture != nil && max(d.X, -d.X, d.Y, -d.Y) > gesture.TouchSlop {
+		release = t.pointerHitAt(ps).el
+	}
+	ct := commonAncestor(ps.down, release)
 	if ct == nil || ps.noClick || ps.ctxClick {
 		// Or the top overlay's OnInteractOutside cancelled it
 		// (overlay.go), or it is a Mac context click (pointerUp).

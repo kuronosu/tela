@@ -610,9 +610,10 @@ func TestTouch(t *testing.T) {
 	if a.istate&style.StateHover != 0 {
 		t.Error("touch hovers")
 	}
-	// Implicit capture: the move over b still targets a.
+	// Implicit capture: the move over b still targets a, which gets no click
+	// from a finger lifted there (ADR-453).
 	x.send(tp(platform.PointerMove, 150, 0, held), tp(platform.PointerUp, 150, platform.ButtonPrimary, 0))
-	if got := r.String(); got != "pointerenter:a pointerdown:a pointermove:a pointerup:a click:a pointerleave:a" {
+	if got := r.String(); got != "pointerenter:a pointerdown:a pointermove:a pointerup:a pointerleave:a" {
 		t.Errorf("touch: %s", got)
 	}
 	if len(x.tree().in.ptrs) != 0 {
