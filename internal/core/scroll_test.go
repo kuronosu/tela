@@ -1276,3 +1276,41 @@ func TestScrollbarGoldens(t *testing.T) {
 		}
 	}
 }
+
+// TestFractionsDoNotScroll: the sums of a layout of fractions leave some
+// millionths of a pixel past a box whose content fits, which is no content to
+// scroll to: no scrollbar, and no room for a classic one. An overflow that
+// shows is one.
+func TestFractionsDoNotScroll(t *testing.T) {
+	root := div(Class("flex flex-col items-center"),
+		div(Key("fits"), Class("w-full max-w-[90%] border p-1.5 overflow-y-auto"), div(Class("h-8"))),
+		div(Key("tall"), Class("w-full max-w-[90%] border p-1.5 overflow-y-auto max-h-[33.3%]"), div(Class("h-[33.3%]"))),
+		textarea(Key("field"), Class("w-full max-w-[90%] border p-1.5 field-sizing-content leading-[1.37]")),
+		div(Key("over"), Class("h-[20px] w-[90%] overflow-y-auto"), div(Class("h-[20.1px]"))))
+	for _, classic := range []bool{false, true} {
+		bad := map[string]int{}
+		for _, scale := range []float64{1, 1.25, 4.0 / 3, 1.5, 1.6, 1.75} {
+			for w := float32(300); w < 420; w += 5 {
+				b := headless.New(headless.Options{Size: platform.Size{W: w, H: 401}, Scale: scale})
+				host, err := NewHost(b, Options{Config: Config{Fonts: testFonts, Flavor: testFlavor, ClassicScrollbars: classic}, Root: root})
+				if err != nil {
+					t.Fatal(err)
+				}
+				b.Drain(host)
+				for _, k := range []string{"fits", "tall", "field"} {
+					if s := scr(t, host.tree, k); s.max != (gfx.Point{}) || s.gutterV || s.gutterH {
+						bad[k]++
+						if bad[k] == 1 {
+							t.Errorf("classic %v, scale %v, width %v: %s scrolls to %v, gutters %v %v", classic, scale, w, k, s.max, s.gutterV, s.gutterH)
+						}
+					}
+				}
+				if s := scr(t, host.tree, "over"); s.max.Y <= 0 || s.gutterV != classic {
+					t.Errorf("classic %v, scale %v, width %v: 0.1 px out of view scrolls to %v, gutter %v", classic, scale, w, s.max, s.gutterV)
+				}
+				host.stopTimer()
+			}
+		}
+		t.Logf("classic %v: of 144, %v", classic, bad)
+	}
+}

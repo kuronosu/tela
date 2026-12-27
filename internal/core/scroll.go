@@ -867,6 +867,14 @@ func (t *Tree) extents(s *scroller) {
 			// changes without a layout (field.go).
 			s.max.X, s.max.Y = f.fieldExtents()
 		}
+		// What the sums of fractions leave is not content out of view: less
+		// than Chromium's unit of layout.
+		if s.max.X < 1.0/64 {
+			s.max.X = 0
+		}
+		if s.max.Y < 1.0/64 {
+			s.max.Y = 0
+		}
 		s.client = gfx.Size{
 			W: max(l.Size.W-l.Border.Left-l.Border.Right-l.ScrollbarSize.W, 0),
 			H: max(l.Size.H-l.Border.Top-l.Border.Bottom-l.ScrollbarSize.H, 0),

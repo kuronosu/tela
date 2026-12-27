@@ -20,6 +20,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+### Fixed
+
+- A box with `overflow-auto` whose content fits no longer shows a scrollbar, nor keeps room for a classic one, for the millionths of a pixel that a fractional scale or size leaves in the layout.
+
 ## [0.15.0] - 2026-12-26
 
 Apps for the browser, with their pages and their server (from ADR-350 on); forms that check themselves; cameras, gamepads and touch screens; videos and sound with the decoders of each system; updates by patches; and text, layout, SVG and printing closer to Chromium. It fixes two security faults of `oauth`: update an app that signs in with it.
