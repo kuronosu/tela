@@ -32,7 +32,7 @@ func TestWorkspaceEnv(t *testing.T) {
 func TestWorkspaceWith(t *testing.T) {
 	goBin, err := exec.LookPath("go")
 	if err != nil {
-		t.Fatal(err)
+		t.Skip(err) // under Wine there is no Go
 	}
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

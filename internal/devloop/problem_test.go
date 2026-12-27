@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +24,9 @@ func TestCatchCrash(t *testing.T) {
 		<-done
 	}
 	file := filepath.Join(t.TempDir(), "app", "crash")
+	// CatchCrash leaves the file open for a crash of this process, and Windows
+	// does not remove an open file.
+	t.Cleanup(func() { _ = debug.SetCrashOutput(nil, debug.CrashOptions{}) })
 	crash := func() {
 		t.Helper()
 		cmd := exec.Command(os.Args[0], "-test.run=^TestCatchCrash$")
