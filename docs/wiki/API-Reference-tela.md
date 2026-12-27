@@ -130,7 +130,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 ## Overview
 
-Package tela is the public API of Tela, a UI framework for desktop and web apps written in pure Go: no cgo, no webview, a React-like component model and Tailwind CSS styling.
+Package tela is the public API of Tela, a UI framework for desktop and web apps written in pure Go: no cgo, no webview, a React-like component model and Tailwind CSS styling. The same apps run on Android and on an iPhone as an experiment, built by the tela command with Go 1.28.
 
 A UI is a tree of [`Node`](#type-node) values built by components: struct values with a Build method ([`Component`](#type-component)) and functions. Elements (Div, Button, Text...) live in the companion package h, designed to be dot-imported; this package holds the application ([`App`](#type-app), [`Main`](#func-main), [`Run`](#func-run)), hooks and component boundaries ([`Component`](#type-component), [`UseState`](#func-usestate), [`C`](#func-c), [`CP`](#func-cp)...), events ([`MouseEvent`](#type-mouseevent), [`PointerEvent`](#type-pointerevent), [`DragEvent`](#type-dragevent), [`KeyboardEvent`](#type-keyboardevent) with the [`KeyName`](#type-keyname) and [`KeyCode`](#type-keycode) constants, [`FocusEvent`](#type-focusevent), and the [`ChangeEvent`](#type-changeevent), [`InputEvent`](#type-inputevent), [`CompositionEvent`](#type-compositionevent), [`SelectEvent`](#type-selectevent) and [`SubmitEvent`](#type-submitevent) of text fields and forms), [`ElementRef`](#type-elementref), the typed style props for h.Style, colors, and the [`Previews`](#type-previews) that `tela snapshot` and `tela inspect` render.
 

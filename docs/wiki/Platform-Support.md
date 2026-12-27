@@ -11,6 +11,9 @@ window ignores the request, and the app goes on.
 macOS means 13 or later. It is tested on real Macs in CI, but nobody has used
 Tela by hand on one yet.
 
+Android and iPhone are experimental and have a page of their own, with what works
+there: [Phones](Phones).
+
 ## Drawing and input
 
 | | Linux, Wayland | Linux, X11 | Windows | macOS | Browser |

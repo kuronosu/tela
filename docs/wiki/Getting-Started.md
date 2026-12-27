@@ -5,7 +5,8 @@ counter, then shows how to render the same screen without a window.
 
 ## Requirements
 
-- Go 1.27 or newer.
+- Go 1.27 or newer. Only the build of an app for a phone needs Go 1.28, and `tela`
+  downloads it for that ([Phones](Phones), experimental).
 - To open a window: a Wayland or X11 session on Linux, Windows, or macOS 13
   or later. The same app can also be built for the browser
   ([Web Apps](Web-Apps)).

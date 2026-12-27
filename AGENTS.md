@@ -26,7 +26,7 @@ Fixes and work between phases are released the same way, with the same rule for 
 
 ## Rules
 
-- **Never use cgo.** Run everything with `CGO_ENABLED=0`; a dependency that needs cgo is not acceptable. The one exception is the race detector, for verification only.
+- **Never use cgo.** Run everything with `CGO_ENABLED=0`; no dependency may need cgo. The exceptions: the race detector, for verification, and phones' `CGO_ENABLED=bindings`, without C (ADR-393).
 - **Approved dependencies only.** See ARCHITECTURE §2; a new one needs an ADR.
 - **Ported code** keeps its original copyright notice and is listed in `THIRD_PARTY.md`.
 - **Do not rewrite `ARCHITECTURE.md`.** To change a decision, add an ADR file `docs/adr/NNN-title.md` with the next number, add its row to `docs/adr/README.md`, and minimally adjust the affected section. ADRs are short (decision, why, what it changes; about 1 KB): details go to doc comments and tests. Small fixes (typos, clarifications) are fine.

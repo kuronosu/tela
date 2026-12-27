@@ -22,6 +22,7 @@
 - [Aria](Aria)
 - [Kit](Kit)
 - [Platform Support](Platform-Support)
+- [Phones (experimental)](Phones)
 - [Windows and Desktop](Windows-and-Desktop)
 - [Desktop Integration](Desktop-Integration)
 - [Updates](Updates)

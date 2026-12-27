@@ -12,7 +12,7 @@ A UI framework written **only in Go**:
 - **Layout and styling as expressive as modern CSS**: the subset covered by Tailwind CSS.
 - **JSX/React-like API**: function components, hooks, Tailwind-style classes.
 - **Built so an agent (LLM) can create beautiful UIs** without blind trial and error.
-- **Platforms**: Linux (Wayland, X11), Windows, macOS, browsers (ADR-350).
+- **Platforms**: Linux (Wayland, X11), Windows, macOS, browsers (ADR-350); phones, experimental (ADR-393).
 
 ```go
 import (
@@ -46,16 +46,16 @@ func main() {
 
 - Not a browser: no HTML, DOM, JavaScript, or full CSS cascade.
 - No native look per OS; Tela has its own design system.
-- No mobile apps in early versions.
 
 ## 2. Hard constraints
 
-1. **`CGO_ENABLED=0` always**, for every build, test and CI job.
+1. **`CGO_ENABLED=0` always**, for every build, test and CI job; phones: `bindings`, still no C (ADR-393).
 2. **OS access only through:**
    - **Linux:** Wayland and X11 protocols directly over Unix sockets, plus syscalls (and D-Bus, below); the helpers `xdg-open` and `update-mime-database` if installed (ADR-212).
-   - **Windows:** system DLLs (`user32`, `gdi32`, `imm32`, `dwmapi`, `shcore`, `kernel32`; `shell32`, `ole32`, `comdlg32` for desktop services, ADR-178; `advapi32` for Credential Manager, registry, ADR-209; `combase` for WinRT toasts, ADR-230; `uxtheme` for dark popup menus, ADR-239; `uiautomationcore`, `oleaut32` and `oleacc` for accessibility, ADR-246; `avrt`, audio; `iphlpapi`, routes; `xinput1_4`, `hid`, gamepads; `mf`, `mfplat`, `mfreadwrite`, `cfgmgr32`, cameras) via `golang.org/x/sys/windows`, `syscall`.
+   - **Windows:** system DLLs (`user32`, `gdi32`, `imm32`, `dwmapi`, `shcore`, `kernel32`; `shell32`, `ole32`, `comdlg32` for desktop services, ADR-178; `advapi32` for Credential Manager, registry, ADR-209; `combase` for WinRT toasts, ADR-230; `uxtheme` for dark popup menus, ADR-239; `uiautomationcore`, `oleaut32`, `oleacc` for accessibility, ADR-246; `avrt`, audio; `iphlpapi`, routes; `xinput1_4`, `hid`, gamepads; `mf`, `mfplat`, `mfreadwrite`, `cfgmgr32`, cameras) via `golang.org/x/sys/windows`, `syscall`.
    - **macOS:** Objective-C runtime and system frameworks (AppKit, QuartzCore, CoreGraphics, IOSurface, ADR-278; CoreAudio, AVFoundation, VideoToolbox, AudioToolbox, MediaPlayer, GameController, ADR-375's) via `github.com/ebitengine/purego`.
    - **Browser:** its JavaScript APIs through `syscall/js` (ADR-350).
+   - **Phones:** NDK, Java shim; UIKit (purego).
 3. **Dependencies:** pure Go only, permissive licenses (MIT, BSD, Apache-2.0, OFL for fonts). Approved list below; new ones need an ADR.
 4. **No webview, no Chromium, no external layout engines.**
 
@@ -158,12 +158,12 @@ platform → gfx → text → svg → canvas → style → layout → {anim, ges
 ```
 
 - `platform` does not know `gfx`; it receives an `*image.RGBA` framebuffer and damage rects.
-- Leaf packages that import nothing from Tela (`internal/fmath`, `internal/utf16x`, `internal/editdist`, `internal/delta`, `internal/plist` (ADR-227), `internal/appver` (ADR-294), `internal/darwin`, macOS over purego (ADR-222), `internal/vk`, Vulkan (ADR-281), `internal/mfapi`, Media Foundation (ADR-411), `internal/watch`, the file watcher (ADR-253, ADR-259), `internal/wire` (ADR-351), `internal/gfm`, `form` and `internal/ws`, WebSockets (ADR-357)) may be imported by every layer, `platform` included (ADR-189).
+- Leaf packages that import nothing from Tela (`internal/fmath`, `internal/utf16x`, `internal/editdist`, `internal/delta`, `internal/plist` (ADR-227), `internal/appver` (ADR-294), `internal/darwin`, macOS over purego (ADR-222), `internal/vk`, Vulkan (ADR-281), `internal/mfapi`, Media Foundation (ADR-411), `internal/watch`, files (ADR-253, ADR-259), `internal/wire` (ADR-351), `internal/gfm`, `form` and `internal/ws`, WebSockets (ADR-357)) may be imported by every layer, `platform` included (ADR-189).
 - `layout` does not know `core`; it works on a layout-node interface that `core` implements.
 - **Public API:** `tela`, `h`, `desktop`, `audio` (ADR-338), `video` (ADR-341), `camera` (ADR-372), `update`, `router`, `oauth` (ADR-298), `web` (ADR-351), `form`, `i18n`, `aria`, `kit`, `telatest`, `cmd/tela`.
 - `internal/{audio,video,camera,gamepad}/…` (ADR-338, ADR-341, ADR-407) import only leaf packages; `core` reads `gamepad`.
 - Web (ADR-350 to ADR-355): `internal/webhtml` (pages), `webdist` (site), `webshell`, `webfont`.
-- `internal/icongen` (`tela icons gen`) imports only `internal/svg` and `internal/gfx`; only `cmd/tela` uses it. `internal/lint` (`tela lint`, ADR-173) imports `internal/style` and `internal/core`, and is used only by `cmd/tela` and `internal/gen/llmsdoc` (ADR-177). `internal/gate` (ADR-290) is a `main` package that imports nothing from Tela and runs the go tool and `cmd/tela`. The `fonts/…` packages (ADR-244) import only `tela` and their font files in `internal/assets/fonts`; `telatest` imports them, nothing below it does; `internal/stdfonts` (the deterministic set over `internal/assets/fonts/…`) is imported only by test files, `telatest` and `cmd/tela`. The `hyphen/…` packages (ADR-270) likewise, over `internal/assets/hyphen`; only tests import them. `icons/lucide` is a separate module (ADR-102) over the public packages; the core does not import it.
+- `internal/icongen` (`tela icons gen`) imports only `internal/{svg,gfx}`; only `cmd/tela` uses it. `internal/lint` (`tela lint`, ADR-173) imports `internal/{style,core}`; only `cmd/tela` and `internal/gen/llmsdoc` use it (ADR-177). `internal/gate` (ADR-290) is a `main` package that imports nothing from Tela and runs the go tool and `cmd/tela`. The `fonts/…` packages (ADR-244) import only `tela` and their font files in `internal/assets/fonts`; `telatest` imports them, nothing below it does; `internal/stdfonts` (the deterministic set over `internal/assets/fonts/…`) is imported only by test files, `telatest` and `cmd/tela`. The `hyphen/…` packages (ADR-270) likewise, over `internal/assets/hyphen`; only tests import them. `icons/lucide` is a separate module (ADR-102) over the public packages; the core does not import it.
 - **Everything else lives in `internal/`** until its API stabilizes. Making a package public needs an ADR.
 
 ### Repository layout
@@ -184,7 +184,7 @@ tela/
 ├── kit/                  # styled components (the source of the deferred `tela add`, ADR-129)
 ├── telatest/
 ├── internal/
-│   ├── platform/{wayland,x11,win32,cocoa,web,headless,remote,assoc}/
+│   ├── platform/{wayland,x11,win32,cocoa,web,android,uikit,headless,remote,assoc}/
 │   │   └── wayland/protocols/   # generated from protocol XML (§15)
 │   ├── darwin/           # macOS bindings over purego (Objective-C runtime, CoreFoundation, CoreGraphics; ADR-222)
 │   ├── gfx/  gfx/raster/  gfx/pdf/  svg/
@@ -523,7 +523,7 @@ type Handler interface{ HandleEvent(w Window, e Event) } // never called re-entr
 - **Sizing rule:** `PhysicalSize(logical, scale)` rounds logical × scale half away from zero (the `wp_fractional_scale_v1` rule). Every backend sizes framebuffers with it.
 - `Run` does not return when the last window closes; quitting is app policy (`core`/`tela`).
 - Backends share the OS-independent half of the loop (`internal/platform/internal/loop`: queue, wake/quit, frame pacing; ADR-050) and keep only their OS I/O.
-- **Desktop (ADR-178):** windows also take state (minimize, maximize, fullscreen, visibility, always-on-top, min/max size, position where the OS allows it), a parent and modality, hit regions for custom title bars, and on Windows 11 title bar colors and a system backdrop (Mica, Acrylic; ADR-187); backends expose OS services (open URI, file dialogs, message boxes, notifications, tray icons, drag and drop, clipboard formats, native menus, global shortcuts, single instance, scheme and file-type registration and secrets, ADR-209; contract v3, ADR-210: registration lives in `internal/platform/assoc` and works without a running app, and secrets and registration block and are safe from any goroutine; `MoveToTrash` too, which never deletes, ADR-216; `Desktop.SetAppID` gives the services the app's ID, and `RegisterApp` writes the app's own desktop entry, which the Linux GlobalShortcuts portal needs, ADR-217). The Linux services are shared by Wayland and X11 over D-Bus. `Backend.Desktop()` returns them; window control methods are requests whose outcome arrives as `WindowStateEvent`/`ConfigureEvent` (ADR-179). The exact contract is in `doc.go`.
+- **Desktop (ADR-178):** windows also take state (minimize, maximize, fullscreen, visibility, always-on-top, min/max size, position where the OS allows it), a parent and modality, hit regions for custom title bars, and on Windows 11 title bar colors and a system backdrop (Mica, Acrylic; ADR-187); backends expose OS services (open URI, file dialogs, message boxes, notifications, tray icons, drag and drop, clipboard formats, native menus, global shortcuts, single instance, scheme and file-type registration and secrets, ADR-209; contract v3, ADR-210: registration lives in `internal/platform/assoc` and works without a running app, and secrets and registration block and are safe from any goroutine; `MoveToTrash` too, which never deletes, ADR-216; `Desktop.SetAppID` gives the services the app's ID, and `RegisterApp` writes the app's own desktop entry, which the Linux GlobalShortcuts portal needs, ADR-217). The Linux services are shared by Wayland and X11 over D-Bus. `Backend.Desktop()` returns them; window control methods are requests whose outcome arrives as `WindowStateEvent`/`ConfigureEvent` (ADR-179).
 - **Later contracts:** v6 transparent windows (ADR-249); v7 caption clicks (ADR-252); v8 built-in strings (ADR-251); v9 launch sources (ADR-253); v10 resize handles (ADR-257); v11 `LaunchEvent.AtStart`, menu access keys, roles (ADR-259); v12 resize floors, blur behind windows (ADR-261); v13–v14 GPU presenters (ADR-283, ADR-289); v15 `NotificationEvent.Earlier` (ADR-297); v16 start at login, tasks, recent documents (ADR-298); v17 `SystemSettings.LightMode` (ADR-304); v18 `FrameEvent.Refresh` (ADR-317); v19 `Desktop.Print` (ADR-327); v20 `Desktop.SetMediaSession` (ADR-340); v21 touchpad pinch (ADR-358); v22 optional browser services (ADR-370); v23–v24 fuller accessibility (ADR-376, ADR-387); v25 notification links (ADR-400); v26 access key cues (ADR-403); v27 pointer lock (ADR-404); v28 shuffle and repeat (ADR-408); v29 `AutomationID` (ADR-412); v30 coarse pointers (ADR-414); v31 scrolled bounds (ADR-417); v32 `Notification.WantClosed` (ADR-432); v33 selections (ADR-446); v34–v36 phones (ADR-393, ADR-396, ADR-399).
 - The IME is driven by `Window.SetTextInput` (cursor area, purpose, surrounding text; nil = no text field) and `ResetTextInput` (ADR-068).
 
@@ -531,17 +531,19 @@ type Handler interface{ HandleEvent(w Window, e Event) } // never called re-entr
 
 | Backend | Transport | Notes |
 |---|---|---|
-| `wayland` (primary on Linux) | Protocol over `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY` | `xdg_shell`, `wl_shm` (memfd buffers), `wp_viewporter` + `wp_fractional_scale_v1`, `xdg-decoration` (if absent, the window reports `ClientSideDecorations` and core draws a fallback title bar unless the app has a `WindowDrag` area of its own, ADR-238), `wp_cursor_shape_v1` (else the Xcursor theme), `wl_data_device` (clipboard), `zwp_text_input_v3` (IME), `zwp_linux_dmabuf_v1` (GPU frames without a copy, ADR-283). **Protocol bindings are generated from the official XML** (see `rajveermalviya/go-wayland`). The keyboard's XKB keymap is read by a **minimal pure-Go XKB subset** (`internal/platform/internal/xkb`, ADR-052; reference: `kbvm`, a pure-Rust XKB implementation) |
+| `wayland` (primary on Linux) | Protocol over `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY` | `xdg_shell`, `wl_shm` (memfd buffers), `wp_viewporter` + `wp_fractional_scale_v1`, `xdg-decoration` (if absent, the window reports `ClientSideDecorations` and core draws a fallback title bar unless the app has a `WindowDrag` area of its own, ADR-238), `wp_cursor_shape_v1` (else the Xcursor theme), `wl_data_device` (clipboard), `zwp_text_input_v3` (IME), `zwp_linux_dmabuf_v1` (GPU frames without a copy, ADR-283). **Protocol bindings are generated from the official XML**. The keyboard's XKB keymap is read by a **minimal pure-Go XKB subset** (`internal/platform/internal/xkb`, ADR-052; reference: `kbvm`) |
 | `x11` (Linux fallback) | X11 protocol over socket, via a patched copy of `jezek/xgb` vendored under `internal/` (ADR-025) | `PutImage` (MIT-SHM later), DRI3 1.2 with Present for GPU frames without a copy (file descriptors passed by a patch to the vendored xgb; ADR-283), XInput2 for smooth scrolling, XKB or core keyboard mapping, `_NET_WM_*`, selections for clipboard, XIM for the IME (ADR-231) |
 | `win32` | `x/sys/windows` + `syscall.NewCallback` | `CreateWindowExW`, `GetMessageW` loop, `SetDIBitsToDevice`/`StretchDIBits` (GPU frames through a Vulkan swapchain on the HWND, ADR-289), per-monitor DPI v2, IMM32, Win32 clipboard, `DwmFlush` for pacing. |
 | `cocoa` | `purego` + ObjC runtime | `NSApplication`, `NSWindow`, layer-hosting `NSView`, present via `CALayer.contents` (an IOSurface swap chain written only where damaged, ADR-278; a `CGImage` as fallback), `NSTextInputClient` (IME), a display link (`NSView.displayLink`, `CVDisplayLink` on macOS 13). Main thread only. |
 | `web` (`js/wasm`) | `syscall/js` | A `<canvas>` (2D or WebGPU, ADR-354), a hidden text field for the IME, an ARIA tree (ADR-350) |
+| `android` | NDK, Java shim | Vulkan or `ANativeWindow` (ADR-393, ADR-394) |
+| `uikit` (iOS) | `purego` | Metal or a layer's image (ADR-393, ADR-395) |
 | `headless` | Memory | Tests, snapshots, CLI. Configurable size and scale, controllable clock |
-| `remote` (dev loop only) | AF_UNIX socket to a host process; pixels in shared memory (memfd, named file mapping) | The child backend of `tela dev`: windows, events, clock, clipboard, IME and settings are forwarded to a `remote.Host` that owns the real windows on another backend and swaps children under them (ADR-111, ADR-112); each platform contract raises its protocol (24 is contract v23), and the versions are listed in `protocol.go` |
+| `remote` (dev loop only) | AF_UNIX socket to a host process; pixels in shared memory (memfd, named file mapping) | The child backend of `tela dev`: windows, events, clock, clipboard, IME and settings are forwarded to a `remote.Host` that owns the real windows on another backend and swaps children under them (ADR-111, ADR-112); each platform contract raises its protocol (versions in `protocol.go`) |
 
 - **Linux backend selection:** `WAYLAND_DISPLAY` set → Wayland; else `DISPLAY` → X11. Override with `TELA_BACKEND=wayland|x11|headless`.
 - **HiDPI:** everything works in logical pixels. The framebuffer is allocated in physical pixels (`PhysicalSize(logical, scale)`); fractional scales (Wayland `wp_fractional_scale_v1` + `wp_viewporter`, Windows per-monitor DPI) render on the device pixel grid like integer ones (ADR-075).
-- **Platform quirks:** before implementing a backend feature (DPI, IME, keyboard, decorations), check how winit handles it; its code and issues document most OS quirks.
+- **Platform quirks:** before implementing a backend feature (DPI, IME, keyboard, decorations), check how winit handles it.
 
 ## 16. Semantics, accessibility and agents
 

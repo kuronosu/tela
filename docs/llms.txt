@@ -1,6 +1,6 @@
 # Tela
 
-> Tela is a desktop UI framework in pure Go (no cgo, no webview): React-style components and hooks, styled with Tailwind CSS v4 classes, drawn by its own renderer on Linux, Windows and macOS (the same app also builds for a browser: recipe web), and rendered headlessly to PNGs and aria snapshots so an agent can see what it built. This file is the core every agent reads; a question about one area (windows, kit, animation, canvas, i18n, testing...) is answered by a recipe in `llms/`, listed under Recipes. Every Go block in this file and in the recipes compiles against the current API.
+> Tela is a desktop UI framework in pure Go (no cgo, no webview): React-style components and hooks, styled with Tailwind CSS v4 classes, drawn by its own renderer on Linux, Windows and macOS (also in a browser: recipe web; experimental: phones), and rendered headlessly to PNGs and aria snapshots so an agent can see what it built. This file is the core every agent reads; a question about one area (windows, kit, animation, canvas, i18n, testing...) is answered by a recipe in `llms/`, listed under Recipes. Every Go block in this file and in the recipes compiles against the current API.
 
 ## Start
 

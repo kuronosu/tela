@@ -1,7 +1,7 @@
 # ADR-393: Android and iOS, experimental
 
 - **Date:** 2026-12-24
-- **Status:** Proposed. The owner asked to start on a branch; the constraint below is the owner's to change. Would amend §1's non-goals, §2, §5, §15 and "Never use cgo" of `AGENTS.md`.
+- **Status:** Accepted by the owner on 2026-12-27, as an experiment in every release, instead of a branch and versions of its own. Amends ADR-001 and §1, §2, §5, §15 and "Never use cgo" of `AGENTS.md`.
 
 ## Decision
 
@@ -32,7 +32,7 @@ purego, up to its main branch of 2026-12-18, does not compile in this mode for e
 
 ## Risks
 
-- `cgobindings` is an experiment and its proposal (golang/go#81450) is on hold. Nothing is released on it before Go 1.28 is.
+- `cgobindings` is an experiment that Go 1.28 ships and may change, and its proposal (golang/go#81450) is on hold. Phones are released on it all the same, on `go1.28rc1` until Go 1.28 is out (planned for February 2027): only `tela build`, `run` and `dev` with `-android` or `-ios` use it, and everything else stays on the `go` line of `go.mod`, Go 1.27.
 - The App Store needs Apple's SDK, so a Mac or a macOS runner, whatever links on Linux.
 
 ## Why not
@@ -43,4 +43,4 @@ purego, up to its main branch of 2026-12-18, does not compile in this mode for e
 
 ## Changes
 
-Now: `internal/platform/android`, behind Go 1.28's build tag `cgobindings`; build tags of `internal/platform/auto`, `assoc`, `internal/audio/device/auto` and `internal/core`'s IOSurfaces, with a test that walks the imports; Android's font families; the Mac's keys on iOS. Once accepted: the documents above.
+Now: `internal/platform/android`, behind Go 1.28's build tag `cgobindings`; build tags of `internal/platform/auto`, `assoc`, `internal/audio/device/auto` and `internal/core`'s IOSurfaces, with a test that walks the imports; Android's font families; the Mac's keys on iOS. And the documents above, with the page Phones of the wiki.

@@ -12,7 +12,7 @@
 ## Current status
 
 - **Done:** phases 1–35, and what was open here and in the limitations (ADR-383 to ADR-448). The last version released is `v0.15.0`, with phase 35 (Web) and all that followed it. Versions follow ADR-208.
-- **In progress:** on the local branch `mobile`, the groundwork of Mobile (below), over `v0.15.0`; most of its ADRs are proposed.
+- **In progress:** Android and iPhone (below) are in every release as an experiment, from the next one on (ADR-393, accepted 2026-12-27); most of their other ADRs are proposed.
 - **Next step:** the phase that the owner opens next.
 
 ### Waits for the owner
@@ -36,13 +36,15 @@ Only Mobile, which the owner has not opened: what else was open is written, and 
 
 ### Mobile (experimental)
 
-Android, then iOS ([ADR-393](adr/393-android-and-ios-experimental.md), proposed; the owner opens the phase). Needs Go 1.28 with `GOEXPERIMENT=cgobindings`.
+Android, then iOS ([ADR-393](adr/393-android-and-ios-experimental.md), accepted; the owner opens the phase). Needs Go 1.28 with `GOEXPERIMENT=cgobindings`.
 
 - [x] Go on Android's linker and libc, with callbacks and `JNI_OnLoad` in Go; Tela's rasterizer, text and `telatest` there
 - [x] Desktop backends out of android and ios builds
 - [x] An app in the emulator (Android 16), with touch, the on-screen keyboard, dark mode, rotation, pause and resume, on the CPU rasterizer
 - [x] CI (approved by the owner, 2026-12-27): both apps built on Ubuntu, and `examples/selftest` in an Android emulator without a GPU
-- [ ] Decide: "no C" for mobile, the Java shim, purego upstream or vendored, the oldest systems (now API 31)
+- [x] Decide: "no C" for phones, and one branch and one version for all of Tela
+- [ ] When Go 1.28 is out (planned for February 2027): `bindingsGo` in `cmd/tela`, the toolchain of the CI job `test-go-next`, the pages that name `go1.28rc1`, and a release
+- [ ] Decide: the Java shim, purego upstream or vendored, the oldest systems (now API 31)
 - [ ] Go or no-go: the same on an arm64 phone, with frame times and DNS; an Android phone is still missing
 - [x] An app on the owner's iPhone (iOS 27.2), built on Linux: touch, scrolling at about 100 frames a second, the keyboard
 - [x] Contract: insets ([ADR-396](adr/396-safe-area.md)): the window is the whole screen, backgrounds go under the system's bars, `App.EdgeToEdge` and the `safe` classes

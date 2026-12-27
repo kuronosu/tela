@@ -1,6 +1,7 @@
 // Package tela is the public API of Tela, a UI framework for desktop and
 // web apps written in pure Go: no cgo, no webview, a React-like component
-// model and Tailwind CSS styling.
+// model and Tailwind CSS styling. The same apps run on Android and on an
+// iPhone as an experiment, built by the tela command with Go 1.28.
 //
 // A UI is a tree of [Node] values built by components: struct values with
 // a Build method ([Component]) and functions. Elements (Div, Button,

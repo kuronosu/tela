@@ -10,7 +10,8 @@
 </p>
 
 <p align="center">
-  A UI framework in <strong>pure Go</strong>, for the desktop and the browser.<br>
+  A UI framework in <strong>pure Go</strong>, for the desktop and the browser,
+  and as an experiment for phones.<br>
   No cgo, no webview, no native toolkits. Tailwind classes, React-style hooks.
 </p>
 
@@ -99,7 +100,9 @@ This is [`examples/counter`](examples/counter).
 
 ## Quick start
 
-You need Go 1.27 or newer and, on Linux, a Wayland or X11 session.
+You need Go 1.27 or newer and, on Linux, a Wayland or X11 session. Apps for
+[phones](docs/wiki/Phones.md), an experiment, are built with Go 1.28, which `tela`
+downloads for them.
 
 ```bash
 export CGO_ENABLED=0
@@ -123,7 +126,8 @@ To try the examples, clone the repository and run
 `CGO_ENABLED=0 go run ./examples/dashboard`.
 [Getting Started](docs/wiki/Getting-Started.md) goes on from here, and
 [`tela build`, `run` and `package`](docs/wiki/CLI.md) make what you ship: an
-AppImage, a deb or a flatpak, a zip or an MSIX, a macOS application or a web app.
+AppImage, a deb or a flatpak, a zip or an MSIX, a macOS application, a web app or,
+as an experiment, an APK or an IPA.
 
 ## What is in it
 
@@ -227,6 +231,9 @@ features and what each system has of them. In short:
 - **A browser** has no tray, global shortcuts, native menus or place for
   secrets.
 - **The camera** was never tried on a Mac.
+- **Android and iPhone are experimental.** The same app runs there, but Tela has
+  only been tried on one iPhone and in the Android emulator, and the Go 1.28 that
+  it needs is not released yet. See [Phones](docs/wiki/Phones.md).
 
 The rest is in [known limitations](docs/LIMITATIONS.md), and what comes next in
 the [roadmap](docs/ROADMAP.md).

@@ -4,7 +4,7 @@ Tela is a UI framework written in **pure Go**, for the desktop and the browser:
 no cgo, no webview, no native toolkits. You write components (structs with a
 `Build` method, or functions) with React-style hooks and style them with
 Tailwind v4 classes, and Tela draws every pixel itself on Linux, Windows, macOS
-and the web. The same tree also renders without a window, to a PNG and to a text
+and the web, and as an experiment on [phones](Phones). The same tree also renders without a window, to a PNG and to a text
 tree, so both people and coding agents can build and check interfaces.
 
 ![Hello, Tela: the headline example rendered by Tela](https://raw.githubusercontent.com/kuronosu/tela/main/docs/images/hello.png)
@@ -72,6 +72,7 @@ func Counter() tela.Node {
 | [App Structure](App-Structure) | Where the state goes, and how to split an app that grows |
 | [Routing](Routing) | Screens with addresses, back and forward |
 | [Platform Support](Platform-Support) | What works on Linux, Windows, macOS and in a browser |
+| [Phones (experimental)](Phones) | The same app on Android and on an iPhone: what it needs, how to run it, what works |
 | [Windows and Desktop](Windows-and-Desktop) | Several windows, title bars, dialogs, notifications, the tray, settings, app folders |
 | [Desktop Integration](Desktop-Integration) | Drag and drop, the clipboard, shortcuts, one running instance, links and file types, secrets, native menus |
 | [Web Apps](Web-Apps) | The same app in a browser, with its server and pages made on it |
