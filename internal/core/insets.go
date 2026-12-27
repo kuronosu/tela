@@ -65,7 +65,8 @@ import (
 //     the bands before that (paintBands). So the lists of the content are
 //     those of a window without insets, and scroll as they do.
 //
-// A window without insets, every desktop's, has no edge boxes.
+// A window without insets, every desktop's, has no edge boxes, and a desktop's
+// app does not carry what finds them (phone.go).
 
 // insetState is what the system puts over the window, and what the layout
 // makes of it.
@@ -99,7 +100,7 @@ func (t *Tree) SetInsets(safe platform.Insets, keyboard float32) {
 }
 
 // banded reports whether something of the window is outside the safe area.
-func (t *Tree) banded() bool { return t.insets.in != (platform.Insets{}) }
+func (t *Tree) banded() bool { return phoneOnly != nil && t.insets.in != (platform.Insets{}) }
 
 // SafeArea returns the part of the window that shows content, in window
 // coordinates: the window less the insets.
@@ -182,12 +183,13 @@ const (
 
 // placeEdge decides, when bx is placed, whether it is an edge box, and
 // reports whether that changed.
-func (p *painter) placeEdge(bx, parent *Box) bool {
-	if bx.edge == nil && !p.t.banded() {
-		return false
-	}
+func (t *Tree) placeEdge(bx, parent *Box) bool {
+	return (bx.edge != nil || t.banded()) && phoneOnly.place(t, bx, parent)
+}
+
+func (t *Tree) placeEdgeBox(bx, parent *Box) bool {
 	old := bx.edge
-	e, ok := p.edgeOf(bx, parent)
+	e, ok := t.edgeOf(bx, parent)
 	switch {
 	case !ok && old == nil || ok && old != nil && *old == e:
 		return false
@@ -198,14 +200,13 @@ func (p *painter) placeEdge(bx, parent *Box) bool {
 		bx.edge = &n
 	}
 	if old == nil || !ok || old.bare != e.bare {
-		p.t.lay.needFull = true // lists that no input of theirs tells
+		t.lay.needFull = true // lists that no input of theirs tells
 	}
 	return true
 }
 
 // edgeOf returns the edge box of bx, a child of parent, both placed.
-func (p *painter) edgeOf(bx, parent *Box) (e edgeBox, ok bool) {
-	t := p.t
+func (t *Tree) edgeOf(bx, parent *Box) (e edgeBox, ok bool) {
 	if !t.banded() {
 		return e, false
 	}
@@ -392,10 +393,13 @@ func grouped(bx *Box) bool {
 // markEdges marks, for a partial place, the boxes that are edge boxes or
 // may become one: it depends on the offsets of the scroll containers around
 // them, which their place does not read otherwise.
-func (t *Tree) markEdges(p *painter) {
-	if !t.banded() {
-		return
+func (t *Tree) markEdges() {
+	if t.banded() {
+		phoneOnly.mark(t)
 	}
+}
+
+func (t *Tree) markEdgeBoxes() {
 	var walk func(b *Box)
 	walk = func(b *Box) {
 		for _, k := range b.kids {
@@ -404,7 +408,7 @@ func (t *Tree) markEdges(p *painter) {
 			}
 			if k.edge != nil {
 				t.markPlace(k)
-			} else if _, ok := p.edgeOf(k, b); ok {
+			} else if _, ok := t.edgeOf(k, b); ok {
 				t.markPlace(k)
 			}
 			if k.edge != nil || k.hasPart {
@@ -419,11 +423,12 @@ func (t *Tree) markEdges(p *painter) {
 
 // sameEdge reports whether placed box bx is an edge box as when it was
 // placed, by its paint style now.
-func (p *painter) sameEdge(bx *Box) bool {
-	if !p.t.banded() || bx.parent == nil {
-		return true
-	}
-	e, ok := p.edgeOf(bx, bx.parent)
+func (t *Tree) sameEdge(bx *Box) bool {
+	return !t.banded() || bx.parent == nil || phoneOnly.same(t, bx)
+}
+
+func (t *Tree) sameEdgeBox(bx *Box) bool {
+	e, ok := t.edgeOf(bx, bx.parent)
 	return ok == (bx.edge != nil) && (!ok || e == *bx.edge)
 }
 
@@ -642,6 +647,12 @@ var noDamage = []image.Rectangle{}
 // tellBarColors gives v's window the colors that the frame it shows has under
 // the bars of the system, when they changed. damage is that of its present.
 func (v *winView) tellBarColors(damage []image.Rectangle) {
+	if phoneOnly != nil {
+		phoneOnly.colors(v, damage)
+	}
+}
+
+func (v *winView) sendBarColors(damage []image.Rectangle) {
 	w, ok := v.win.(platform.BarColorer)
 	t := v.tree
 	safe := t.insets.safe

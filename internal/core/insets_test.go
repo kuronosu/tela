@@ -23,6 +23,23 @@ var (
 
 const phoneKeys = 120
 
+func init() { UsePhone() }
+
+// TestDesktopWithoutPhone: without UsePhone, as in an app for a desktop, insets
+// move the content and nothing calls what the linker left out.
+func TestDesktopWithoutPhone(t *testing.T) {
+	was := phoneOnly
+	phoneOnly = nil
+	defer func() { phoneOnly = was }()
+	tr, _ := insetTree(t, div(Key("page"), Class("h-full bg-white")), 200, 300, 1, phone, phoneKeys, Config{})
+	if a, want := tr.SafeArea(), (gfx.Rect{Y0: phone.Top, X1: 200, Y1: 300 - phoneKeys}); a != want {
+		t.Errorf("the safe area is %v, want %v", a, want)
+	}
+	if el := tr.HitTest(10, phone.Top+1); keyName(el) != "page" {
+		t.Errorf("the content does not start at the safe area: %q is there", keyName(el))
+	}
+}
+
 // insetTree returns a tree of root laid out in a w x h window with insets,
 // after a frame, and what it paints.
 func insetTree(t *testing.T, root Node, w, h, scale float32, in platform.Insets, keys float32, cfg Config) (*Tree, *image.RGBA) {

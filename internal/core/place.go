@@ -134,7 +134,7 @@ func (t *Tree) beginPlace(p *painter, marked []*Box, allow bool) bool {
 	for _, b := range marked {
 		t.markPlace(b)
 	}
-	t.markEdges(p)
+	t.markEdges()
 	p.part = true
 	return true
 }

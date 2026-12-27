@@ -314,7 +314,7 @@ func (p *painter) place(bx *Box, parent *Box) {
 	if bx.deferPaint {
 		bx.layerSC = bx != t.rootBox && stacking(bx)
 	}
-	edgeCh := p.placeEdge(bx, parent) // insets.go
+	edgeCh := p.t.placeEdge(bx, parent) // insets.go
 	// The hit bounds are in the coordinates of bx's scroll space: the
 	// children in it count as they are, the content of bx's content layer
 	// as bx's scrollport (it clips them), and children in other spaces
@@ -651,7 +651,7 @@ func (p *painter) update(marked []*Box) {
 			// (colorfn.go).
 			t.stampText(bx.el)
 		}
-		if stacking(bx) != bx.layerSC || !p.sameEdge(bx) {
+		if stacking(bx) != bx.layerSC || !p.t.sameEdge(bx) {
 			// It starts or stops being a layer of its own, or an edge box
 			// (insets.go): the boxes are placed again, and the lists that place it see it (record.go);
 			// the inline elements marked go on (stampText).

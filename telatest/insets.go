@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/platform"
 )
+
+func init() { core.UsePhone() }
 
 // Insets is what a phone's system has over the window, in logical pixels:
 // its bars and the cutouts of the screen along the edges, and the on-screen

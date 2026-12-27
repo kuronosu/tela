@@ -884,7 +884,7 @@ func times(p gfx.Point, k float32) gfx.Point {
 
 // touchSystemMenu reports whether the window has the menu of its system.
 func (t *Tree) touchSystemMenu() bool {
-	if t.wv == nil {
+	if t.wv == nil || phoneOnly == nil {
 		return false
 	}
 	w, ok := t.wv.win.(platform.EditMenuer)
@@ -894,9 +894,13 @@ func (t *Tree) touchSystemMenu() bool {
 // syncEditMenu gives v's window the menu to show, after a frame.
 func (v *winView) syncEditMenu() {
 	t := v.tree
-	if t.touch.mode == touchNone && !v.editing || !t.touchSystemMenu() {
-		return
+	if (t.touch.mode != touchNone || v.editing) && t.touchSystemMenu() {
+		phoneOnly.menu(v)
 	}
+}
+
+func (v *winView) sendEditMenu() {
+	t := v.tree
 	w := v.win.(platform.EditMenuer)
 	m := platform.EditMenu{Items: t.touchItems(), Shown: platRect(t.contentArea())}
 	r, ok := t.touchMenuArea()

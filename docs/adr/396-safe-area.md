@@ -17,4 +17,4 @@ A flat color outside a smaller window (before) shows a line against a gradient o
 
 ## What it changes
 
-`telatest.WithInsets` and `App.SetInsets`; contract v34 and protocol v36 of remote windows; ARCHITECTURE §9 (viewport), §10 (classes), §13 (backgrounds) and §15 (contract).
+`telatest.WithInsets` and `App.SetInsets`; contract v34 and protocol v36 of remote windows; ARCHITECTURE §9 (viewport), §10 (classes), §13 (backgrounds) and §15 (contract). An app for a desktop does not carry what finds the edge boxes, tells the colors of the bars or shows the system's menu: only phones, browsers and `telatest` name it (`core.UsePhone`), and the linker leaves out the rest.
