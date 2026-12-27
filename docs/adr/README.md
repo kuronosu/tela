@@ -453,3 +453,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [452](452-tela-build-for-phones.md) | 2026-12-25 | `-android` and `-ios` of `tela build`, `run` and `dev`: Tela writes and signs the packages, never handles an Apple account, and `dev` reinstalls | accepted; extends 227, 295, 393 |
 | [453](453-a-finger-that-slides-off-does-not-click.md) | 2026-12-27 | A touch or a pen that slides off what it pressed does not click it | proposed; amends 055 |
 | [454](454-size-budget-25-mb.md) | 2026-12-27 | The size budget of `examples/hello` is 25 MB | amends 290, 373 |
+| [455](455-coretext-draws-the-emoji-of-an-iphone.md) | 2026-12-27 | CoreText draws the emoji of an iPhone, whose images only Apple reads | extends 393 |

@@ -104,6 +104,11 @@ type Typeface struct {
 	bitmapTabs                *bitmapTables
 	bitmapGlyphs              glyphSlots[bitmapGlyph]
 
+	// The path and the index of a font of the system, for the images that
+	// Tela does not read (sysglyphs.go).
+	systemFile  string
+	systemIndex int
+
 	// The SVG table (svgglyph.go): its bytes, the document list parsed
 	// once, and the glyphs found in it.
 	svgRaw     []byte

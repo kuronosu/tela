@@ -87,7 +87,7 @@ func buildCBDTSubset(data []byte, runes []rune) ([]byte, error) {
 		if !ok || format != 17 {
 			return nil, fmt.Errorf("%U: no format 17 image", r)
 		}
-		sg, _ := bt.glyph(st, tables.GlyphID(gid))
+		sg, _ := bt.glyph(tf, st, tables.GlyphID(gid))
 		widthMax = max(widthMax, sg.w)
 		records = append(records, rec)
 		advs = append(advs, tf.hmtx.Advance(tables.GlyphID(gid)))

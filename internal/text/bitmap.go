@@ -25,6 +25,7 @@ import (
 // bitmapCache). Black-and-white and grayscale bitmaps (EBDT, CBDT formats
 // other than PNG) and the JPEG and TIFF images of sbix are not drawn: a
 // glyph that has only those has no bitmap (it draws its outline, if any).
+// On iOS the system draws what is not PNG in its fonts (sysglyphs.go).
 
 var (
 	tagCBLC   = ot.MustNewTag("CBLC")
@@ -68,11 +69,12 @@ type bitmapGlyph struct {
 // left and top are its edges relative to the pen position (y down), w and
 // h its size, all in the strike's pixels; rect is the same in em.
 type strikeGlyph struct {
-	png       []byte
+	data      []byte // the PNG image, or the data of an image that draw draws
 	left, top int
 	w, h      int
 	rect      gfx.Rect
-	ppem      uint16 // the strike's max(ppemX, ppemY)
+	ppem      uint16            // the strike's max(ppemX, ppemY)
+	draw      func() *gfx.Image // set by systemGlyph: not a PNG image
 }
 
 // hasBitmapTables reports whether the font has color bitmap tables, without
@@ -144,7 +146,7 @@ func (tf *Typeface) bitmapGlyph(g gfx.GlyphID) *bitmapGlyph {
 	}
 	b := slot.Load()
 	if b == nil {
-		b = bt.load(tables.GlyphID(g))
+		b = bt.load(tf, tables.GlyphID(g))
 		if !slot.CompareAndSwap(nil, b) {
 			b = slot.Load()
 		}
@@ -155,12 +157,12 @@ func (tf *Typeface) bitmapGlyph(g gfx.GlyphID) *bitmapGlyph {
 	return b
 }
 
-// load finds the PNG image of gid in every strike.
-func (bt *bitmapTables) load(gid tables.GlyphID) *bitmapGlyph {
+// load finds the image of gid in every strike.
+func (bt *bitmapTables) load(tf *Typeface, gid tables.GlyphID) *bitmapGlyph {
 	var b bitmapGlyph
 	for si := range bt.strikes {
 		st := &bt.strikes[si]
-		sg, ok := bt.glyph(st, gid)
+		sg, ok := bt.glyph(tf, st, gid)
 		if !ok {
 			continue
 		}
@@ -181,13 +183,17 @@ func (bt *bitmapTables) load(gid tables.GlyphID) *bitmapGlyph {
 	return &b
 }
 
-// glyph returns the PNG image of gid in strike st and its placement.
-func (bt *bitmapTables) glyph(st *bitmapStrike, gid tables.GlyphID) (strikeGlyph, bool) {
+// glyph returns the image of gid in strike st and its placement.
+func (bt *bitmapTables) glyph(tf *Typeface, st *bitmapStrike, gid tables.GlyphID) (strikeGlyph, bool) {
 	var sg strikeGlyph
 	if st.sbix != nil {
 		d := st.sbix.resolve(gid)
 		if d.GraphicType != tagPNG {
-			return sg, false // 'jpg ', 'tiff', 'mask' or none
+			// 'emjc', 'jpg ', 'tiff', 'mask' or none.
+			if systemGlyph != nil {
+				return systemGlyph(tf.systemFile, tf.systemIndex, uint16(gid), st.ppem, d.Data)
+			}
+			return sg, false
 		}
 		cfg, err := png.DecodeConfig(bytes.NewReader(d.Data))
 		if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
@@ -196,7 +202,7 @@ func (bt *bitmapTables) glyph(st *bitmapStrike, gid tables.GlyphID) (strikeGlyph
 		// The offsets place the bottom-left corner of the image, in the
 		// strike's pixels with y up (HarfBuzz's and go-text's reading of
 		// the sbix specification).
-		sg.png, sg.w, sg.h = d.Data, cfg.Width, cfg.Height
+		sg.data, sg.w, sg.h = d.Data, cfg.Width, cfg.Height
 		sg.left, sg.top = int(d.OriginOffsetX), -(int(d.OriginOffsetY) + cfg.Height)
 		return sg, true
 	}
@@ -210,23 +216,23 @@ func (bt *bitmapTables) glyph(st *bitmapStrike, gid tables.GlyphID) (strikeGlyph
 		if err != nil {
 			return sg, false
 		}
-		sg.png, m = d.Image, d.SmallGlyphMetrics
+		sg.data, m = d.Image, d.SmallGlyphMetrics
 	case 18:
 		d, _, err := tables.ParseBitmapData18(data)
 		if err != nil {
 			return sg, false
 		}
-		sg.png, m = d.Image, d.SmallGlyphMetrics
+		sg.data, m = d.Image, d.SmallGlyphMetrics
 	case 19:
 		d, _, err := tables.ParseBitmapData19(data)
 		if err != nil {
 			return sg, false
 		}
-		sg.png = d.Image
+		sg.data = d.Image
 	default:
 		return sg, false // black-and-white or uncompressed color bitmaps
 	}
-	if m.Width == 0 || m.Height == 0 || !bytes.HasPrefix(sg.png, pngMagic) {
+	if m.Width == 0 || m.Height == 0 || !bytes.HasPrefix(sg.data, pngMagic) {
 		return sg, false
 	}
 	sg.w, sg.h = int(m.Width), int(m.Height)
@@ -470,8 +476,8 @@ type bitmapCache struct {
 // the typeface lives, and the entries of a dead typeface are dropped with
 // it, so a number never names other data than the image's.
 type bitmapKey struct {
-	tf  uint64
-	png uintptr
+	tf   uint64
+	data uintptr
 }
 
 // nextBitmapID numbers the typefaces that draw bitmap glyphs.
@@ -489,7 +495,7 @@ func newBitmapCache(limit int64) *bitmapCache {
 
 // image returns the decoded image of sg, decoding it on a miss.
 func (c *bitmapCache) image(tf *Typeface, sg *strikeGlyph) *gfx.Image {
-	k := bitmapKey{tf.bitmapID, uintptr(unsafe.Pointer(unsafe.SliceData(sg.png)))}
+	k := bitmapKey{tf.bitmapID, uintptr(unsafe.Pointer(unsafe.SliceData(sg.data)))}
 	c.mu.Lock()
 	if e := c.m[k]; e != nil {
 		c.lru.MoveToFront(e)
@@ -500,7 +506,9 @@ func (c *bitmapCache) image(tf *Typeface, sg *strikeGlyph) *gfx.Image {
 	c.mu.Unlock()
 
 	var img *gfx.Image
-	if src, err := png.Decode(bytes.NewReader(sg.png)); err == nil && src.Bounds().Dx() > 0 && src.Bounds().Dy() > 0 {
+	if sg.draw != nil {
+		img = sg.draw()
+	} else if src, err := png.Decode(bytes.NewReader(sg.data)); err == nil && src.Bounds().Dx() > 0 && src.Bounds().Dy() > 0 {
 		img = gfx.NewImage(src)
 	}
 	it := &bitmapItem{key: k, img: img, size: 256}

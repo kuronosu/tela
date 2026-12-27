@@ -569,6 +569,7 @@ func (s *systemFonts) loadTypeface(e *sysEntry) (*Typeface, error) {
 		}
 		return nil, err
 	}
+	tf.systemFile, tf.systemIndex = e.file, e.index
 	return tf, nil
 }
 
