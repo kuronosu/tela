@@ -1,3 +1,5 @@
+//go:build ios && cgobindings
+
 package text
 
 import "github.com/kuronosu/tela/internal/darwin"
