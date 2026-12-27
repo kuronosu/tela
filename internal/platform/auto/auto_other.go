@@ -22,8 +22,14 @@ func named(name string) (platform.Backend, error) {
 	return nil, errUnknown(name, validNames)
 }
 
-// native reports that the native backend of this OS does not exist yet.
+// native reports that the native backend of this OS does not exist yet, or on
+// a phone that the program was not built by tela, whose build has the tag
+// cgobindings (ADR-393).
 func native() (platform.Backend, error) {
+	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
+		return nil, fmt.Errorf("auto: go build does not make an app for %[1]s; use tela build -%[1]s, which gets the Go 1.28 that it needs (this program has %[2]s), or "+
+			"set %[3]s=headless to run without a window: %[4]w", runtime.GOOS, runtime.Version(), EnvBackend, platform.ErrUnavailable)
+	}
 	return nil, fmt.Errorf("auto: the native backend for GOOS=%s is not implemented yet; "+
 		"set %s=headless to run without a window: %w", runtime.GOOS, EnvBackend, platform.ErrUnavailable)
 }
