@@ -144,6 +144,7 @@ func Run(opts Options) error {
 	if err != nil {
 		return err
 	}
+	running.Store(h) // drive.go
 	// The renderer of the windows' frames: the CPU rasterizer, or the GPU
 	// in a build that has it (gpuhost.go, ADR-281).
 	h.openGPU()
