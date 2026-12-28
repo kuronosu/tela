@@ -399,8 +399,9 @@ func TestGain(t *testing.T) {
 		step := h[i-2] - h[i]
 		// Chromium holds the volume of a node for whole blocks of 128 frames
 		// while the page's thread changes it, and then goes on where the ramp
-		// is by then: 0.2 in 10 ms at most while the slider is dragged.
-		if step > 0.01 && (d.main.hasWorklet() || held < 128 || step > 0.01+0.2/480*float32(min(held, 256))) {
+		// is by then: 0.2 in 10 ms at most while the slider is dragged. A block
+		// has 127 steps of nothing, and one more if it begins where the last ended.
+		if step > 0.01 && (d.main.hasWorklet() || held < 127 || step > 0.01+0.2/480*float32(min(held, 256))) {
 			t.Fatalf("after %d frames the volume steps from %v to %v", held, h[i-2], h[i])
 		}
 		if held++; step != 0 {
