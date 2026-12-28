@@ -286,6 +286,7 @@ func TestFingerDrag(t *testing.T) {
 			b := liveBackend(t)
 			var src, dst *Window
 			var log []string
+			var lift func()
 			frames, mouse := map[platform.Window]bool{}, 0
 			runLive(t, b, func() {
 				for i, p := range []**Window{&src, &dst} {
@@ -309,9 +310,9 @@ func TestFingerDrag(t *testing.T) {
 						go func() {
 							time.Sleep(200 * time.Millisecond)
 							wp, lp := touch.set(ptTouch, 3, from, pointerInContact, pointerInContact)
+							lift = func() { postMessage(src.hwnd, wmPointerUp, wp, lp) }
 							postMessage(src.hwnd, wmPointerDown, wp, lp)
 							if tc.end == nil {
-								postMessage(src.hwnd, wmPointerUp, wp, lp)
 								return
 							}
 							for i := 1; i <= 8; i++ {
@@ -333,6 +334,9 @@ func TestFingerDrag(t *testing.T) {
 					}
 					log = append(log, name+strings.Fields(describePointer(e))[0])
 					if e.Action == platform.PointerDown {
+						if tc.end == nil {
+							lift() // in the queue before what runs DoDragDrop
+						}
 						if err := src.StartDrag(platform.DragOptions{Data: platform.TextData("x"), Allowed: platform.DropCopy}); err != nil {
 							t.Errorf("StartDrag: %v", err)
 							b.Quit()
