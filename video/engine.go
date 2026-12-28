@@ -449,7 +449,10 @@ func (e *engine) place(r *reel, clock, target time.Duration, playing, loop, soug
 		e.seek(r, target)
 	}
 	r.clock = clock
-	for !r.eof && len(r.queue) < maxQueue && !r.after(target) {
+	// Without the frames that target leaves behind, which may fill the queue: those
+	// decoded ahead before a pause and a seek to after them.
+	r.trim(target)
+	for !r.eof && !r.after(target) {
 		if !e.decode(r, &r.queue, &r.eof) {
 			break // a stream waits for its packets
 		}

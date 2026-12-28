@@ -153,6 +153,38 @@ func TestPauseKeepsTheFrame(t *testing.T) {
 	app.ExpectIdle()
 }
 
+// A pause leaves the frames decoded ahead in the queue, which is full where they are
+// many a second, or late. A seek to after them, near enough to decode on, shows the
+// frame of its place and not the last of the queue. What a seek changes wakes the
+// engine more than once, but a busy computer may give it one look for them all.
+func TestSeekPastAFullQueue(t *testing.T) {
+	p, app := mountPlayer(t, File(ramp))
+	p.Play()
+	app.Advance(100 * time.Millisecond)
+	p.Pause()
+	app.Advance(50 * time.Millisecond)
+	app.Pending()
+	const to = 1500 * time.Millisecond
+	got := reelOf(p, func(r *reel) time.Duration {
+		for len(r.queue) < maxQueue && !r.eof {
+			p.e.decode(r, &r.queue, &r.eof)
+		}
+		if last := r.decoded(); last >= to || last < to-seekAhead {
+			t.Fatalf("the queue ends at %v: a seek to %v does not decode on from it", last, to)
+		}
+		p.e.place(r, to, to, false, false, true)
+		f, ok := r.pick(to)
+		if !ok {
+			t.Fatal("no frame to show")
+		}
+		f.Done()
+		return f.PTS
+	})
+	if got != to {
+		t.Errorf("a seek to %v while paused shows the frame of %v", to, got)
+	}
+}
+
 // Play after the end, and a Seek(0) near the end once the sound was decoded
 // to it, hold the sound until the first frame is shown, as any seek: only the
 // start of a loop does not, whose frames are decoded before the end.
