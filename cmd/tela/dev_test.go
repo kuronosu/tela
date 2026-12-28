@@ -777,6 +777,41 @@ func TestDevChildOutputForwarded(t *testing.T) {
 	}
 }
 
+// stuckWriter is a terminal, or a file, that takes its time for what ends in
+// last.
+type stuckWriter struct {
+	last string
+	mu   sync.Mutex
+	got  []byte
+}
+
+func (w *stuckWriter) Write(p []byte) (int, error) {
+	if strings.HasSuffix(string(p), w.last) {
+		time.Sleep(2 * childOutputSettle)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.got = append(w.got, p...)
+	return len(p), nil
+}
+
+// What a child wrote last is not lost when tela dev quits while it is still
+// copied.
+func TestDevQuitWaitsForChildOutput(t *testing.T) {
+	last := fmt.Sprintf("out %d\n", fakeLines-1)
+	w := &stuckWriter{last: last}
+	h := newDevHarness(t, devOptions{}, func(c *supervisorConfig) { c.stdout = w })
+	h.fb.set(1, "stdio")
+	h.expect("first start", 1, 0, 0)
+	h.s.push(evKey{'q'})
+	h.wait()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !strings.HasSuffix(string(w.got), last) {
+		t.Errorf("the output of the child ends in %q, want %q", w.got[max(0, len(w.got)-20):], last)
+	}
+}
+
 // Without a writer for the children's standard output (nil), a child gets
 // the null device, not a pipe and a goroutine that discard what it writes.
 func TestDevChildOutputDiscarded(t *testing.T) {

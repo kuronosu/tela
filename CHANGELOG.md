@@ -29,6 +29,7 @@ The scrollbar of a list is over its rows, also when they are positioned, and a p
 - The overlay scrollbar of a list whose rows are positioned (`relative`, `sticky`, a `z-*` or an effect) is over them and takes its press, as in browsers. Before, the rows covered it, and a press on it reached the row; `isolate` on the list is no longer needed for this (ADR-456).
 - Scrolling redraws only what appears, also in a list whose rows are positioned, and around a list or a card with `overflow-hidden` that holds positioned boxes. Before, those boxes were drawn again on every step, up to the whole window.
 - A paused video shows the frame of a seek, also on a busy computer. Before, a seek up to a second ahead could leave the picture on an earlier frame, though `Time` said the new place.
+- `tela dev` shows all that the app wrote before it ended, also when you quit. Before, the last lines could be lost if the terminal, or the file, was slow to take them.
 
 ## [0.15.1] - 2026-12-27
 

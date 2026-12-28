@@ -163,6 +163,11 @@ type supervisor struct {
 	host     *remote.Host
 	quitHost func()
 
+	// outputs are those of the children, each until it is copied or
+	// detached; forced is a quit that does not wait for them (forceQuit).
+	outputs sync.WaitGroup
+	forced  bool
+
 	q queue
 
 	// The supervisor goroutine's state.
@@ -477,6 +482,11 @@ func (s *supervisor) run() int {
 	s.startBuild(trigger{at: time.Now(), keep: true, first: true})
 	for s.phase != sessionFinished || !s.hostDone {
 		s.handle(s.q.pop())
+	}
+	if !s.forced {
+		// The process ends now, and what the children wrote last may not be
+		// copied yet: childOutputDetach at most, after their exit.
+		s.outputs.Wait()
 	}
 	return s.exitCode
 }
@@ -840,6 +850,7 @@ func (s *supervisor) startChild(sw *swapState, state []byte) {
 	p := &proc{gen: res.gen, cmd: cmd, exe: res.exe, owned: res.owned, tail: tail, exited: make(chan struct{})}
 	s.procs[p.gen] = p
 	sw.proc, sw.phase = p, swapStarting
+	s.outputs.Add(1)
 	s.goSafe(func() {
 		err := cmd.Wait() // at the exit: the copies are not exec's
 		// The exit is classified with the child's output read to its end,
@@ -848,8 +859,10 @@ func (s *supervisor) startChild(sw *swapState, state []byte) {
 		// output is detached a moment later.
 		select {
 		case <-out.done:
+			s.outputs.Done()
 		case <-time.After(childOutputSettle):
 			s.goSafe(func() {
+				defer s.outputs.Done()
 				select {
 				case <-out.done:
 				case <-time.After(childOutputDetach - childOutputSettle):
@@ -1278,6 +1291,7 @@ func (s *supervisor) quit(code int, msg string) {
 // forceQuit kills the children and finishes at once (a second Ctrl+C, or
 // children that do not die).
 func (s *supervisor) forceQuit() {
+	s.forced = true
 	if s.phase == sessionRunning {
 		s.quit(0, "")
 	}
