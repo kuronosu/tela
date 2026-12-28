@@ -75,9 +75,7 @@ func (t *Tree) markPlace(b *Box) {
 	for c, a := b, b.parent; a != nil; c, a = a, a.parent {
 		if r := a.runs; r != nil {
 			// The run of c in a's sums (paint.go: aggChunks).
-			if i := int(c.kidIdx); i < len(a.kids) && a.kids[i] == c && i/aggChunk/64 < len(r.dirty) {
-				r.dirty[i/aggChunk/64] |= 1 << (i / aggChunk % 64)
-			} else {
+			if i := int(c.kidIdx); i >= len(a.kids) || a.kids[i] != c || !r.mark(i) {
 				r.all = true
 			}
 		}
@@ -256,6 +254,8 @@ type placeSnap struct {
 	ilay                 bool
 	layerSC, hidden      bool
 	oitem, ioutl, outl   bool
+	barsOut              bool
+	above                uint8
 	wt, parts            uint16
 	edge                 edgeBox
 	hasEdge              bool
@@ -269,7 +269,7 @@ func snapOf(b *Box) placeSnap {
 	return placeSnap{edge: e, hasEdge: b.hasEdge,
 		pcs: b.pcs, u: b.u, ink: b.ink, hitSub: b.hitSub, hitB: b.hitBounds, space: b.space,
 		hasPart: b.hasPart, blend: b.blendDesc, grp: b.grp, layerSC: b.layerSC, hidden: b.hiddenAtom, wt: b.wt, parts: b.parts,
-		ilay: b.ilay, oitem: b.oitem, ioutl: b.ioutl, outl: b.outl}
+		ilay: b.ilay, oitem: b.oitem, ioutl: b.ioutl, outl: b.outl, barsOut: b.barsOut(), above: b.above}
 }
 
 // checkPlace panics if a full place gives a box other than what the

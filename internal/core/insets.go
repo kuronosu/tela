@@ -1,7 +1,6 @@
 package core
 
 import (
-	"cmp"
 	"image"
 	"image/color"
 	"slices"
@@ -485,7 +484,7 @@ func (p *painter) closeSafe(open bool) {
 
 // paintItem paints participant it of stacking context sc: inside the safe
 // area, and its background in the bands, unless it paints both itself. An
-// inline element has no background there.
+// inline element and scrollbars have no background there.
 func (p *painter) paintItem(sc *Box, it paintItem) {
 	e := it.bx
 	if !bareBox(sc) || it.piece == 0 && bareBox(e) {
@@ -610,9 +609,8 @@ func (p *painter) edgeStack(e *Box) {
 		return
 	}
 	start := len(p.items)
-	p.collect(e)
+	p.collectStack(e)
 	items := p.items[start:]
-	slices.SortStableFunc(items, func(a, b paintItem) int { return cmp.Compare(a.z, b.z) })
 	flow := false
 	for _, it := range items {
 		if it.z >= 0 && !flow {

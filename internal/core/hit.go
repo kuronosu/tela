@@ -1,9 +1,6 @@
 package core
 
 import (
-	"cmp"
-	"slices"
-
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/layout"
 	"github.com/kuronosu/tela/internal/style"
@@ -45,10 +42,9 @@ import (
 // scroll space of each box it is compared with (toSpace: the offsets of
 // the scroll containers whose content layers hold it), so a scroll moves
 // what is hit without placing the boxes again. A visible scrollbar takes
-// the hit before what is painted under it, the scroll container's
-// positioned descendants with a z-index of 0 or more included when the
-// container is a stacking context (scrollbar.go); the press then targets
-// the container, and hitTest returns the bar with it.
+// the hit before what is painted under it, and after what is painted over
+// it (barorder.go); the press then targets the container, and hitTest
+// returns the bar with it.
 
 // hitter is the state of a hit test. It reuses the painter for the
 // snapped geometry and the collection of stacking participants.
@@ -70,6 +66,10 @@ type hitter struct {
 	// and its descendants; the others are not hit, as if not painted.
 	only    map[*Box]bool
 	onlyBox *Box
+	// all: the participants are collected whether or not they may be under
+	// the point, inside a container with a bar there that is painted among
+	// them: its place is after the highest one (barorder.go).
+	all bool
 }
 
 // HitTest returns the element under the point (x, y) of the window, in
@@ -198,10 +198,10 @@ func (h *hitter) stacked(bx *Box, p gfx.Point) *Element {
 	if bx != h.t.rootBox && !bx.pcs.ClipPath.IsNone() && !inClipPath(bx, p) {
 		return nil // clipped away with everything it paints (cssfx.go)
 	}
-	start := len(h.items)
+	start, first := len(h.items), len(h.bars)
 	h.collectAt(bx, p)
+	h.sortItems(start, first)
 	items := h.items[start:]
-	slices.SortStableFunc(items, func(a, b paintItem) int { return cmp.Compare(a.z, b.z) })
 	el := h.stackedOrder(bx, items, p)
 	clear(h.items[start:])
 	h.items = h.items[:start]
@@ -210,7 +210,8 @@ func (h *hitter) stacked(bx *Box, p gfx.Point) *Element {
 
 // collectAt appends to h.items the participants of the stacking context
 // whose descendants are under bx that may be hit at p (in bx's scroll
-// space): painter.collect, without the subtrees whose bounds miss p.
+// space): painter.collect, without the subtrees whose bounds miss p, unless
+// h.all.
 func (h *hitter) collectAt(bx *Box, p gfx.Point) {
 	if bx.ilay {
 		h.collectInlines(bx, -1, false, func(k *Box) {
@@ -235,21 +236,35 @@ func (h *hitter) collectBoxAt(k *Box, p gfx.Point, s *scroller) {
 	pk := toSpace(p, s, k.space)
 	// (The out-of-flow boxes collected with a paragraph can be outside its
 	// bounds.)
-	if !k.ilay && !k.hitBounds.Contains(pk) || k.ls.Display == layout.DisplayNone || k.pcs == nil || k.hiddenAtom {
+	if !h.all && !k.ilay && !k.hitBounds.Contains(pk) || k.ls.Display == layout.DisplayNone || k.pcs == nil || k.hiddenAtom {
 		return
 	}
 	if participant(k) {
-		h.items = append(h.items, paintItem{k, zIndex(k), 0})
+		h.items = append(h.items, paintItem{bx: k, z: zIndex(k), space: k.space})
 		if stacking(k) {
 			return
 		}
 	}
-	h.collectAt(k, pk)
+	all := h.all
+	if k.barsOut() {
+		if !all {
+			_, part := k.scr.barAt(pk)
+			h.all = part != barNone
+		}
+		if h.all {
+			h.bars = append(h.bars, k.scr)
+		}
+	}
+	if !h.all || k.hasPart {
+		h.collectAt(k, pk)
+	}
+	h.all = all
 }
 
 // stackedOrder walks the layers of stacking context bx from the top:
-// participants with z >= 0, the content and in-flow children, the
-// participants with a negative z, the box itself.
+// its scrollbars, participants with z >= 0 and the bars among them, the
+// content and in-flow children, the participants with a negative z, the box
+// itself.
 func (h *hitter) stackedOrder(bx *Box, items []paintItem, p gfx.Point) *Element {
 	if bx.scr != nil {
 		if el := h.scrollbar(bx, p); el != nil {
@@ -302,6 +317,8 @@ func (h *hitter) hoisted(root *Box, it paintItem, p gfx.Point) *Element {
 		}
 	}
 	switch {
+	case it.piece == pieceBars:
+		return h.scrollbar(e, pe)
 	case it.piece > 0:
 		return h.content(e, pe, int(it.piece-1))
 	case stacking(e):
@@ -326,7 +343,7 @@ func (h *hitter) flowBox(bx *Box, p gfx.Point) *Element {
 // inner hit-tests the in-flow children (topmost first) and the content of
 // bx, inside its overflow clip; p is in bx's scroll space.
 func (h *hitter) inner(bx *Box, p gfx.Point) *Element {
-	if bx.scr != nil {
+	if s := bx.scr; s != nil && !s.barsOut {
 		if el := h.scrollbar(bx, p); el != nil {
 			return el
 		}

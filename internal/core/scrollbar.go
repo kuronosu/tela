@@ -12,7 +12,9 @@ import (
 )
 
 // Scrollbars are drawn by Tela, over the scroll container's padding box
-// (ARCHITECTURE section 13: no native controls).
+// (ARCHITECTURE section 13: no native controls). Overlay bars are over
+// everything that the container scrolls, its positioned descendants
+// included (barorder.go).
 //
 // # Overlay bars (the default)
 //
@@ -42,7 +44,8 @@ import (
 // # Hit-testing and colors
 //
 // A press on a visible bar hits the scroll container, before anything
-// painted under the bar (hit.go): pointer and mouse events fire on the
+// painted under the bar, and what is painted over the bar takes the press
+// (hit.go, in the order of barorder.go): pointer and mouse events fire on the
 // container, but the press does not move the focus and does not click.
 // Colors follow the dark: environment (system dark mode).
 
@@ -141,7 +144,7 @@ func (s *scroller) barVisible(i int) bool {
 // hold restarts.
 func (t *Tree) barActivity(s *scroller) {
 	b := &s.bars
-	if !(s.userX && s.max.X > 0 || s.userY && s.max.Y > 0) {
+	if !s.scrolls() {
 		return
 	}
 	b.active, b.activeAt = true, t.scr.now
@@ -438,22 +441,28 @@ func overlayColor(dark bool, a float32) gfx.Color {
 }
 
 // paintScrollbars paints the bars of scroll container bx above its
-// content: in a layer of their own (layer.go) when they can change
-// without a full recording (the content scrolls, or classic bars react to
-// the pointer).
+// content, unless its stacking context does (barorder.go): in a layer of
+// their own (layer.go) when they can change without a full recording (the
+// content scrolls, or classic bars react to the pointer).
 func (p *painter) paintScrollbars(bx *Box) {
 	s := bx.scr
-	if s == nil || bx.pcs.Visibility != style.VisibilityVisible || p.t.pr != nil {
+	if s == nil || s.barsOut || bx.pcs.Visibility != style.VisibilityVisible || p.t.pr != nil {
 		return // no scrollbars on paper (print.go)
 	}
 	if s.chunked || p.t.classicBars(bx.pcs) {
-		p.openLayer(layerBars, bx, p.space, nil, nil) // never kept: recorded on every paint
-		p.dep(bx)
-		p.drawBars(bx)
-		p.closeLayer()
+		p.barsLayer(bx)
 		return
 	}
 	p.drawBars(bx)
+}
+
+// barsLayer paints the bars of scroll container bx in a layer of their own.
+// The list around it reads nothing of bx.
+func (p *painter) barsLayer(bx *Box) {
+	p.openLayer(layerBars, bx, p.space, nil, nil) // never kept: recorded on every paint
+	p.dep(bx)
+	p.drawBars(bx)
+	p.closeLayer()
 }
 
 // drawBars paints the bars of scroll container bx, and records their

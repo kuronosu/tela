@@ -132,7 +132,7 @@ func (d *damager) widest(x image.Rectangle) int {
 // layerStart returns at, or the index of the outermost layer open before
 // command at.
 func layerStart(dl *gfx.DisplayList, at int) int {
-	enc, _ := enclosingAll(dl, at)
+	enc := enclosingAll(dl, at)
 	for _, i := range enc {
 		if _, ok := dl.At(i).(gfx.PushLayer); ok {
 			return i
@@ -339,7 +339,7 @@ func (d *damager) split(k int, x image.Rectangle, p int, rects []image.Rectangle
 	for _, b := range bad {
 		var next []image.Rectangle
 		for _, pc := range pieces {
-			next = append(next, subtract(pc, b)...)
+			next = subtract(next, pc, b)
 		}
 		if pieces = next; len(pieces) > maxSplitBad {
 			return false
@@ -367,7 +367,7 @@ func (d *damager) split(k int, x image.Rectangle, p int, rects []image.Rectangle
 	for _, gd := range good {
 		var next []image.Rectangle
 		for _, r := range rest {
-			next = append(next, subtract(r, gd)...)
+			next = subtract(next, r, gd)
 		}
 		rest = next
 	}

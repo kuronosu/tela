@@ -454,3 +454,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [453](453-a-finger-that-slides-off-does-not-click.md) | 2026-12-27 | A touch or a pen that slides off what it pressed does not click it | proposed; amends 055 |
 | [454](454-size-budget-25-mb.md) | 2026-12-27 | The size budget of `examples/hello` is 25 MB | amends 290, 373 |
 | [455](455-coretext-draws-the-emoji-of-an-iphone.md) | 2026-12-27 | CoreText draws the emoji of an iPhone, whose images only Apple reads | extends 393 |
+| [456](456-overlay-scrollbars-over-positioned-descendants.md) | 2026-12-27 | Overlay scrollbars are painted, and pressed, over the positioned boxes that their container scrolls | amends 045 |

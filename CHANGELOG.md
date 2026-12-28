@@ -20,6 +20,11 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+### Fixed
+
+- The overlay scrollbar of a list whose rows are positioned (`relative`, `sticky`, a `z-*` or an effect) is over them and takes its press, as in browsers. Before, the rows covered it, and a press on it reached the row; `isolate` on the list is no longer needed for this (ADR-456).
+- Scrolling redraws only what appears, also in a list whose rows are positioned, and around a list or a card with `overflow-hidden` that holds positioned boxes. Before, those boxes were drawn again on every step, up to the whole window.
+
 ## [0.15.1] - 2026-12-27
 
 The same app now runs on Android and on an iPhone, as an experiment: [Phones](docs/wiki/Phones.md) says what it needs and what works. On every system each finger on the screen clicks what it taps, and some faults of touch, video and the sound of browsers are fixed. Nothing in the API breaks.

@@ -1,7 +1,6 @@
 package core
 
 import (
-	"cmp"
 	"math"
 	"slices"
 
@@ -742,11 +741,32 @@ func (p *paragraph) lastIn(k int) int {
 	return last
 }
 
+// holds reports whether inline element k is that of l or in it.
+func (p *paragraph) holds(l inlineLayer, k int) bool { return l.k <= k && k <= p.lastIn(l.k) }
+
+// anchorLayer returns the part of the paragraph of bx.anchor with the place of
+// bx in the text, as atomLayer.
+func (bx *Box) anchorLayer() int { return bx.anchor.para.lay.BoxLayer(int(bx.anchorBox)) }
+
+// anchoredKids returns the out-of-flow boxes of the content of paragraph box
+// bx, its siblings after it.
+func (bx *Box) anchoredKids() []*Box {
+	if bx.parent == nil {
+		return nil
+	}
+	oof := bx.parent.kids[bx.kidIdx+1:]
+	n := 0
+	for n < len(oof) && oof[n].anchor == bx {
+		n++
+	}
+	return oof[:n]
+}
+
 // withAnchor reports whether bx is an out-of-flow box that is collected with
 // the paragraph whose content holds it (collectInlines).
 func (bx *Box) withAnchor() bool {
 	a := bx.anchor
-	return a != nil && a.parent == bx.parent && a.kidIdx < bx.kidIdx && (a.ilay || a.groupHolds(a.para.lay.BoxLayer(int(bx.anchorBox))))
+	return a != nil && a.parent == bx.parent && a.kidIdx < bx.kidIdx && (a.ilay || a.groupHolds(bx.anchorLayer()))
 }
 
 // inGroup is withAnchor for an atomic inline of a paragraph that paints its
@@ -761,7 +781,7 @@ func (bx *Box) inGroup() bool {
 func (bx *Box) groupHolds(k int) bool {
 	pa := bx.para
 	return k >= 0 && !bx.ilay && len(pa.posInl) > 0 &&
-		slices.ContainsFunc(pa.layers, func(l inlineLayer) bool { return l.group && l.k <= k && k <= pa.lastIn(l.k) })
+		slices.ContainsFunc(pa.layers, func(l inlineLayer) bool { return l.group && pa.holds(l, k) })
 }
 
 // inlineLayersOnPages reports whether the stacking context of paragraph box bx
@@ -786,20 +806,12 @@ func inlineLayersOnPages(bx *Box) bool {
 // collects it). in is the group whose content is collected, or -1 for the
 // whole paragraph.
 func (p *painter) collectInlines(bx *Box, in int, nest bool, add func(k *Box)) {
-	pa := bx.para
-	var oof []*Box
-	if bx.parent != nil {
-		oof = bx.parent.kids[bx.kidIdx+1:]
-		n := 0
-		for n < len(oof) && oof[n].anchor == bx {
-			n++
-		}
-		oof = oof[:n]
-	}
+	pa, oof := bx.para, bx.anchoredKids()
 	// open are the stacking contexts around what comes next: the last
-	// inline inside each, the end of its boxes and its item.
+	// inline inside each, the end of its boxes, its item and the first of
+	// its containers in p.bars.
 	type context struct {
-		last, boxEnd, item int
+		last, boxEnd, item, bars int
 	}
 	var buf [4]context
 	open := buf[:0]
@@ -812,8 +824,8 @@ func (p *painter) collectInlines(bx *Box, in int, nest bool, add func(k *Box)) {
 				return
 			}
 			open = open[:n]
+			p.sortItems(c.item+1, c.bars)
 			own, in := p.items[c.item], p.items[c.item+1:]
-			slices.SortStableFunc(in, func(a, b paintItem) int { return cmp.Compare(a.z, b.z) })
 			neg := 0
 			for neg < len(in) && in[neg].z < 0 {
 				neg++
@@ -821,7 +833,7 @@ func (p *painter) collectInlines(bx *Box, in int, nest bool, add func(k *Box)) {
 			copy(p.items[c.item:], in[:neg])
 			p.items[c.item+neg] = own
 			for i := c.item; i < len(p.items); i++ {
-				p.items[i].z = own.z
+				p.items[i].z, p.items[i].space = own.z, own.space
 			}
 		}
 	}
@@ -873,13 +885,13 @@ func (p *painter) collectInlines(bx *Box, in int, nest bool, add func(k *Box)) {
 		ln := &pa.inlines[l.k]
 		boxes(ln.BoxStart)
 		leave(l.k, 0)
-		p.items = append(p.items, paintItem{bx, l.z, boxPiece(l.k + 1)})
+		p.items = append(p.items, paintItem{bx: bx, z: l.z, piece: boxPiece(l.k + 1), space: contentSpace(bx)})
 		switch {
 		case nest && l.group:
 			skip(ln.BoxEnd)
 			first = pa.lastIn(l.k) + 1
 		case l.stacks:
-			open = append(open, context{pa.lastIn(l.k), ln.BoxEnd, len(p.items) - 1})
+			open = append(open, context{pa.lastIn(l.k), ln.BoxEnd, len(p.items) - 1, len(p.bars)})
 		}
 	}
 	boxes(end)
@@ -914,10 +926,10 @@ func (p *painter) inlineGroup(bx *Box, k int, origin gfx.Point) {
 		p.cull = false // filters pull in what is around
 	}
 	p.within = bx
-	start := len(p.items)
+	start, first := len(p.items), len(p.bars)
 	p.collectInlines(bx, k, true, p.collectBox)
+	p.sortItems(start, first)
 	items := p.items[start:]
-	slices.SortStableFunc(items, func(a, b paintItem) int { return cmp.Compare(a.z, b.z) })
 	i := 0
 	for ; i < len(items) && items[i].z < 0; i++ {
 		p.paintHoisted(bx, items[i])

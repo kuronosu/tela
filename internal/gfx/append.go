@@ -69,9 +69,9 @@ func (b *Builder) AppendList(dl *DisplayList, marker func(Marker)) {
 	// by the transform current now, not by the transforms of dl that are
 	// replayed on the way.
 	base := b.ctm
-	for i, c := range dl.cmds {
+	for i, cmd := range dl.cmds {
 		b.src = int32(i)
-		switch c := c.(type) {
+		switch c := cmd.(type) { // a struct made a Command again (c) is allocated again
 		case FillRect, FillRRect, FillPath, StrokePath, DrawImage, DrawShadow, DrawGlyphRun:
 			b.begin()
 			if b.suppressed() {
@@ -86,16 +86,16 @@ func (b *Builder) AppendList(dl *DisplayList, marker func(Marker)) {
 				continue
 			}
 			if bb, ok := b.appendBounds(base, dl.bounds[i]); ok {
-				b.recordBackdrop(c, bb, base.TransformRect(dl.backdropRead(i)))
+				b.recordBackdrop(cmd, c.Filters, bb, base.TransformRect(dl.backdropRead(i)))
 			}
 		case PushClipRect:
-			b.pushClip("PushClipRect", c, c.Rect, true)
+			b.pushClip("PushClipRect", cmd, c.Rect, true)
 		case PushClipRRect:
-			b.pushClip("PushClipRRect", c, c.RRect.Rect, true)
+			b.pushClip("PushClipRRect", cmd, c.RRect.Rect, true)
 		case PushClipPath:
-			b.pushClip("PushClipPath", c, c.Path.ControlBounds(), true)
+			b.pushClip("PushClipPath", cmd, c.Path.ControlBounds(), true)
 		case PushTransform:
-			b.PushTransform(c.Affine)
+			b.pushTransform(cmd, c.Affine)
 		case PushLayer:
 			b.appendLayer(c)
 		case PopClip:

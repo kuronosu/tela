@@ -355,15 +355,15 @@ func (b *Builder) BackdropFilterOpacity(shape RRect, opacity float32, filters ..
 	}
 	if bb, ok := b.drawBounds(shape.Rect); ok {
 		c := BackdropFilter{Shape: shape, Filters: fs, Opacity: min(opacity, 1)}
-		b.recordBackdrop(c, bb, b.ctm.TransformRect(shape.Rect))
+		b.recordBackdrop(c, c.Filters, bb, b.ctm.TransformRect(shape.Rect))
 	}
 }
 
 // recordBackdrop records a BackdropFilter whose clipped root bounds are bb
 // and whose shape covers read in root space.
-func (b *Builder) recordBackdrop(c BackdropFilter, bb, read Rect) {
+func (b *Builder) recordBackdrop(c Command, filters []Filter, bb, read Rect) {
 	idx := b.record(c, bb)
-	reach := FiltersOutset(c.Filters) * b.ctm.MaxScale()
+	reach := FiltersOutset(filters) * b.ctm.MaxScale()
 	b.backdrop = max(b.backdrop, reach)
 	var layers float32
 	for i := range b.stack {
@@ -452,7 +452,10 @@ func (b *Builder) PopClip() { b.pop(kindClip, "PopClip", PopClip{}) }
 
 // PushTransform applies t to the coordinates of everything up to the matching
 // PopTransform; see the PushTransform command.
-func (b *Builder) PushTransform(t Affine) {
+func (b *Builder) PushTransform(t Affine) { b.pushTransform(PushTransform{t}, t) }
+
+// pushTransform is PushTransform with its command c.
+func (b *Builder) pushTransform(c Command, t Affine) {
 	b.begin()
 	// A transform that is not finite, is singular (collapses everything to a
 	// line or point), or overflows the accumulated transform shows nothing.
@@ -466,7 +469,7 @@ func (b *Builder) PushTransform(t Affine) {
 	if skip {
 		return
 	}
-	f.idx = b.recordPush(PushTransform{t})
+	f.idx = b.recordPush(c)
 	b.ctm = next
 }
 

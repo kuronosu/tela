@@ -3807,10 +3807,10 @@ func stackPath(bx *Box) []paintItem {
 	}
 	for _, l := range bx.spansAround() {
 		if l.stacks {
-			out = append(out, paintItem{bx.anchor, l.z, boxPiece(l.k + 1)})
+			out = append(out, paintItem{bx: bx.anchor, z: l.z, piece: boxPiece(l.k + 1)})
 		}
 	}
-	return append(out, paintItem{bx, zIndex(bx), 0})
+	return append(out, paintItem{bx: bx, z: zIndex(bx)})
 }
 
 // spansAround returns the positioned spans and those with an effect that hold
@@ -3820,10 +3820,10 @@ func (bx *Box) spansAround() []inlineLayer {
 	if an == nil || an.parent != bx.parent || an.para == nil || len(an.para.posInl) == 0 {
 		return nil
 	}
-	k := an.para.lay.BoxLayer(int(bx.anchorBox))
+	k := bx.anchorLayer()
 	var out []inlineLayer
 	for _, l := range an.para.layers {
-		if l.k <= k && k <= an.para.lastIn(l.k) {
+		if an.para.holds(l, k) {
 			out = append(out, l)
 		}
 	}

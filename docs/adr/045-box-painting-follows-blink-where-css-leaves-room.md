@@ -1,7 +1,7 @@
 # ADR-045: Box painting follows Blink where CSS leaves room
 
 - **Date:** 2026-10-12
-- **Status:** Accepted. Amended by ADR-273 (border widths snapped in layout too) and ADR-335 (outlines painted after their outline root's in-flow content).
+- **Status:** Accepted. Amended by ADR-273 (border widths snapped in layout too), ADR-335 (outlines painted after their outline root's in-flow content) and ADR-456 (overlay scrollbars over the positioned boxes they scroll).
 
 ## Decision
 

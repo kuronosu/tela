@@ -222,6 +222,9 @@ type scroller struct {
 	chunked, chunkedRec bool
 	interest            gfx.Rect
 	recGen              uint64
+	// barsOut reports overlay bars that the stacking context of the
+	// container paints, over its positioned descendants (barorder.go).
+	barsOut bool
 	// eventPending: OnScroll fires at the next frame. syncPending: the
 	// UseScroll values follow after the frame.
 	eventPending, syncPending bool

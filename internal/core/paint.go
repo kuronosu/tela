@@ -63,6 +63,8 @@ import (
 // scroll container does not scroll with it (CSS), and fixed boxes never
 // move with the root. A sticky box is painted in a scroll space of its
 // own, moved by its sticky offset (sticky.go).
+// The overlay scrollbars of a container whose positioned descendants would
+// cover them are painted after those, by its stacking context (barorder.go).
 //
 // # Stacking (ARCHITECTURE section 13, simplified CSS 2 appendix E)
 //
@@ -87,6 +89,9 @@ import (
 // block, as in CSS). The positioned inline elements of a paragraph, and
 // those with an effect, are participants too, without a box of their own
 // (inline.go).
+// Among the participants are also the overlay scrollbars of containers that
+// are no stacking contexts, each right after the highest one that its
+// container contains (barorder.go).
 //
 // Simplifications: an in-flow box paints atomically (its background, its
 // text and its children together, in tree order), while CSS paints the
@@ -163,6 +168,9 @@ type painter struct {
 	// items is a stack of the stacking-context participants being
 	// painted; each stacking context uses the part it appended.
 	items []paintItem
+	// bars is a stack of the containers whose bars are to be placed among
+	// the items being collected (barorder.go).
+	bars  []*scroller
 	clips []*Box // scratch for hoisted boxes' ancestor clips
 	// full: place places every box (layer.go), or, with part, the boxes
 	// whose place can have changed (place.go). ref: a reference recording
@@ -192,8 +200,9 @@ type painter struct {
 	dy    float32
 	// oitems is a stack of the outline items being painted (each outline
 	// root uses the part it appended). piece is what is painted of the box
-	// whose chunks are being opened: the box, its outline or one of its
-	// positioned inline elements (hoistChain), or its background in a band.
+	// whose chunks are being opened: the box, its outline, its scrollbars or
+	// one of its positioned inline elements (hoistChain), or its background
+	// in a band.
 	oitems []*Box
 	piece  boxPiece
 	// within is the paragraph box with the inline element whose group is being
@@ -206,22 +215,28 @@ type painter struct {
 }
 
 // boxPiece is a part of a box that is painted on its own: the box itself
-// (0), its outlines (pieceOutline, "Outlines"), of an edge box its background
-// in band i of the window (pieceBand-i, insets.go) or, of a paragraph, its
-// positioned inline element k (k+1, inline.go).
+// (0), its outlines (pieceOutline, "Outlines"), its scrollbars out of place
+// (pieceBars, barorder.go), of an edge box its background in band i of the
+// window (pieceBand-i, insets.go) or, of a paragraph, its positioned inline
+// element k (k+1, inline.go).
 type boxPiece int32
 
 const (
 	pieceOutline boxPiece = -1
-	pieceBand    boxPiece = -2
+	pieceBars    boxPiece = -2
+	pieceBand    boxPiece = -3 // and less
 )
 
 // paintItem is a box painted by its stacking context out of tree order, or
-// a positioned inline element of paragraph box bx (piece).
+// a positioned inline element of paragraph box bx or the scrollbars of
+// container bx (piece).
 type paintItem struct {
 	bx    *Box
 	z     int32
 	piece boxPiece
+	// space is the scroll space it is in, or that of the inline element
+	// that is its stacking context (placeBars).
+	space *scroller
 }
 
 // place records, for bx and its subtree, the paint-phase style, the
@@ -395,7 +410,10 @@ func (p *painter) place(bx *Box, parent *Box) {
 	}
 	bx.ilay = bx.mode == modeParagraph && bx.para != nil && bx.para.lay != nil && len(bx.para.posInl) > 0
 	if bx.ilay {
-		blend = bx.para.noteLayers(blend)
+		was := bx.para.zver
+		if blend = bx.para.noteLayers(blend); bx.para.zver != was {
+			bx.markAnchored()
+		}
 		bx.ilay = t.pr == nil || inlineLayersOnPages(bx)
 	}
 	if bx.ilay {
@@ -406,6 +424,7 @@ func (p *painter) place(bx *Box, parent *Box) {
 	bx.oitem = hasOutline(bx.pcs)
 	bx.ioutl = bx.mode == modeParagraph && bx.para != nil && !clipsOverflow(bx.pcs) && bx.para.outlinedInline(bx.ilay)
 	bx.outl = agg.outl
+	p.noteBars(bx, agg.above)
 	if stacking(bx) {
 		wt, parts = wt+parts, 0
 	}
@@ -439,7 +458,9 @@ type kidAgg struct {
 	edge bool
 	// listed: a sticky box or a floating element is among them or below
 	// them (place.go).
-	listed   bool
+	listed bool
+	// above is that of all of them (Box.above, barorder.go).
+	above    uint8
 	sub, ink gfx.Rect
 	// For a run of the children of a box with many (aggChunks): cink is
 	// the union of the inks of those painted in flow, which a list that
@@ -454,6 +475,7 @@ func (a *kidAgg) add(b *kidAgg) {
 	a.blend, a.part, a.content, a.unb = a.blend || b.blend, a.part || b.part, a.content || b.content, a.unb || b.unb
 	a.outl, a.edge = a.outl || b.outl, a.edge || b.edge
 	a.listed = a.listed || b.listed
+	a.above |= b.above
 	a.sub, a.ink = a.sub.Union(b.sub), a.ink.Union(b.ink)
 }
 
@@ -473,6 +495,17 @@ type kidRuns struct {
 // thousands of children (a table's cells) sums only the runs that hold a
 // placed child (place.go).
 const aggChunk = 64
+
+// mark marks the run of child i as holding one that is marked, and reports
+// whether there is one.
+func (r *kidRuns) mark(i int) bool {
+	c := i / aggChunk
+	if c/64 >= len(r.dirty) {
+		return false
+	}
+	r.dirty[c/64] |= 1 << (c % 64)
+	return true
+}
 
 // aggKids places the children kids of bx that the place places (all of
 // them in a full place; with deep, their whole subtrees) and sums them.
@@ -507,6 +540,7 @@ func (p *painter) aggKids(bx *Box, kids []*Box, all, deep, chunked bool) kidAgg 
 		a.edge = a.edge || k.edge != nil || k.hasEdge
 		if !k.hiddenAtom && (pk || k.hasPart) {
 			a.rel = append(a.rel, int32(i))
+			a.above |= aboveOf(k)
 		}
 		if !pk && !k.hiddenAtom {
 			a.cink = a.cink.Union(k.ink)
@@ -848,15 +882,35 @@ func (p *painter) collectBox(k *Box) {
 		return
 	}
 	if participant(k) {
-		p.items = append(p.items, paintItem{k, zIndex(k), 0})
+		p.items = append(p.items, paintItem{bx: k, z: zIndex(k), space: k.space})
 		if stacking(k) {
 			return
 		}
 	}
 	p.kdep(k) // its participants, through its children
 	if k.hasPart {
+		if k.barsOut() {
+			p.bars = append(p.bars, k.scr)
+		}
 		p.collect(k)
 	}
+}
+
+// collectStack appends to p.items the participants of stacking context bx
+// in painting order, with the scrollbars that are painted among them
+// (barorder.go).
+func (p *painter) collectStack(bx *Box) {
+	start, first := len(p.items), len(p.bars)
+	p.collect(bx)
+	p.sortItems(start, first)
+}
+
+// sortItems puts the participants of one stacking context, collected in
+// tree order into p.items from start on, in painting order, with the bars of
+// its containers, in p.bars from first on.
+func (p *painter) sortItems(start, first int) {
+	slices.SortStableFunc(p.items[start:], func(a, b paintItem) int { return cmp.Compare(a.z, b.z) })
+	p.placeBars(start, first)
 }
 
 // paintStacked paints the stacking context bx (or the root) and every box
@@ -904,9 +958,8 @@ func (p *painter) paintStacked(bx *Box) {
 func (p *painter) stackBody(bx *Box) {
 	p.paintSelf(bx)
 	start := len(p.items)
-	p.collect(bx)
+	p.collectStack(bx)
 	items := p.items[start:]
-	slices.SortStableFunc(items, func(a, b paintItem) int { return cmp.Compare(a.z, b.z) })
 	i := 0
 	for ; i < len(items) && items[i].z < 0; i++ {
 		p.paintItem(bx, items[i]) // paintHoisted, but for the insets (insets.go)
@@ -1061,6 +1114,8 @@ func (p *painter) pieceBody(e *Box) {
 		p.hoistBody(e)
 	case piece == pieceOutline:
 		p.outlineBody(e)
+	case piece == pieceBars:
+		p.barsLayer(e)
 	case piece <= pieceBand:
 		p.paintEdge(e)
 	default:

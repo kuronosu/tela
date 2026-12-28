@@ -64,7 +64,10 @@ import (
 //     group, filter or other transform), the same in both frames, and R,
 //     the device pixels that these clips cover fully, is not empty;
 //   - everything painted before the unit that touches R is a solid fill
-//     covering R, the same in both frames (the backdrop is uniform);
+//     covering R, the same in both frames (the backdrop is uniform), or is
+//     painted from an earlier run of the space on that is in one frame only
+//     (a box that left the view, or came into it), which is damaged like
+//     what is painted between two runs (below);
 //
 // then the pixels of R are shifted by Δ instead of rasterized, and the
 // commands of the unit are matched by their values, their bounds in their
@@ -82,10 +85,12 @@ import (
 // a float inverse). Shifts of different scroll containers never overlap.
 //
 // The later runs of the same space under the same pushes (the hoisted
-// boxes of the container: positioned day cells, painted after its content
-// and scrollbars) form a group with the unit and shift with it; what is
-// painted between two runs of a group that touches R is damaged like what
-// is painted after the group, at both positions (ADR-161).
+// boxes of the container: positioned day cells, painted after its content)
+// form a group with the unit and shift with it; what is painted between two
+// runs of a group that touches R (a box from elsewhere between them by its
+// z-index, classic scrollbars) is damaged like what is painted after the
+// group (the overlay scrollbars of the container, barorder.go), at both
+// positions (ADR-161).
 //
 // # Fallbacks
 //
@@ -108,9 +113,12 @@ const maxDamageRects = 48
 
 // unit is a run of commands of chunks of one scroll space in a frame.
 type unit struct {
-	space      *scroller
-	lead       *Box // the lead box of its first chunk
+	chunkID    // of its first chunk: what identifies the run in the other frame
 	start, end int
+	// from is, for the first unit of a group, the start of the first run
+	// of its space under the same pushes: the runs from there to start
+	// have no pair (boxes that came into view or left it).
+	from int
 	// ok reports a valid shift; id numbers it among the valid ones, and
 	// group is the id of the first unit of its group (findUnits).
 	ok    bool
@@ -174,6 +182,12 @@ type damageScratch struct {
 	spacesA, spacesB map[*scroller]gfx.Point
 	cand             map[*scroller]bool
 	order            []*scroller
+	// findUnits' runs of each frame, by command the instance of the chunk
+	// they are in, and the indices that unit.enc has; and the valid units.
+	// The units are cleared after each use too.
+	runsA, runsB, ua, ub []unit
+	top                  []int32
+	enc                  []int
 	// pairB is the old partner of each new command, pairA the new partner
 	// of each old one (run).
 	pairB, pairA []int
@@ -228,10 +242,14 @@ func frameDamage(a, b *frame, bounds image.Rectangle, s *damageScratch) Damage {
 	if s == nil {
 		s = new(damageScratch)
 	}
-	d := damager{a: a, b: b, scale: float64(b.scale), bounds: bounds, scratch: s}
+	d := damager{a: a, b: b, scale: float64(b.scale), bounds: bounds, ua: s.ua[:0], ub: s.ub[:0], scratch: s}
 	s.carry, s.patch, s.anchored = nil, nil, false
 	s.devA, s.devB = s.devA[:0], s.devB[:0]
-	return d.run()
+	dm := d.run()
+	clear(d.ua)
+	clear(d.ub)
+	s.ua, s.ub = d.ua, d.ub
+	return dm
 }
 
 func (d *damager) run() Damage {
@@ -356,10 +374,11 @@ func (d *damager) recut(i, j int) {
 	pos, kind := d.pos, d.kind
 	d.pos, d.kind = 2*j, rectOther
 	a, b := d.devRect(d.a.dl.BoundsAt(i)), d.devRect(d.b.dl.BoundsAt(j))
-	for _, r := range subtract(a, b) {
+	var buf [4]image.Rectangle
+	for _, r := range subtract(buf[:0], a, b) {
 		d.add(grow(r, d.reachA[i]))
 	}
-	for _, r := range subtract(b, a) {
+	for _, r := range subtract(buf[:0], b, a) {
 		d.add(grow(r, d.reachB[j]))
 	}
 	d.pos, d.kind = pos, kind
@@ -491,6 +510,9 @@ func (d *damager) findUnits() {
 		clear(cand)
 		clear(order)
 		sc.order = order[:0]
+		clear(sc.runsA)
+		clear(sc.runsB)
+		sc.runsA, sc.runsB = sc.runsA[:0], sc.runsB[:0]
 	}()
 	for k := range d.b.inst {
 		l := d.b.inst[k].layer
@@ -509,37 +531,38 @@ func (d *damager) findUnits() {
 	if len(cand) == 0 {
 		return
 	}
-	runsA, runsB := d.runs(d.a, cand), d.runs(d.b, cand)
+	sc.enc = sc.enc[:0]
+	sc.runsA, sc.runsB = d.runs(d.a, cand, sc.runsA), d.runs(d.b, cand, sc.runsB)
+	runsA, runsB := sc.runsA, sc.runsB
 	// Pair the runs of each space in order. A run that follows a shifted
 	// run of its space under the same pushes shifts with it (a group: the
-	// hoisted boxes painted after a container's content and scrollbars,
-	// under its clip pushed again); what is painted between them is
-	// damaged where it meets the shift (continues, unitDamage).
+	// hoisted boxes painted after a container's content, under its clip
+	// pushed again); what is painted between them is damaged where it meets
+	// the shift (continues, unitDamage).
 	var used []image.Rectangle
 	for _, s := range order {
-		// Runs pair by the box that leads them (the chunks of hoisted
-		// boxes come and go with the interest rects).
-		var ra, rb []unit
-		for _, u := range runsB {
-			if u.space != s {
+		// Runs pair by what their first chunk paints (the chunks of
+		// hoisted boxes come and go with the interest rects). They are
+		// mostly in the same order: the search goes on after the last pair.
+		next := 0
+		prev := -1 // the previous valid unit of s
+		for kb := range runsB {
+			if runsB[kb].space != s {
 				continue
 			}
-			for _, v := range runsA {
-				if v.space == s && v.lead == u.lead {
-					ra, rb = append(ra, v), append(rb, u)
-					break
-				}
+			ka := indexRun(runsA, runsB[kb].chunkID, next)
+			if ka < 0 {
+				continue
 			}
-		}
-		prev := -1 // the previous valid unit of s
-		for k := range ra {
-			ua, ub := ra[k], rb[k]
+			next = ka + 1
+			ua, ub := runsA[ka], runsB[kb]
 			id := len(d.ub)
-			if prev >= 0 && prev == id-1 && d.continues(&d.ua[prev], &ua, d.a.dl) && d.continues(&d.ub[prev], &ub, d.b.dl) {
+			if prev >= 0 && prev == id-1 && continues(&d.ua[prev], &ua, d.a.dl) && continues(&d.ub[prev], &ub, d.b.dl) {
 				pa, pb := &d.ua[prev], &d.ub[prev]
 				ua.dx, ua.dy, ua.r, ua.group, ua.ok = pa.dx, pa.dy, pa.r, pa.group, true
 				ub.dx, ub.dy, ub.r, ub.group, ub.ok = pb.dx, pb.dy, pb.r, pb.group, true
 			} else {
+				ua.from, ub.from = firstRun(runsA, &ua, d.a.dl), firstRun(runsB, &ub, d.b.dl)
 				if !d.validate(&ua, &ub) {
 					prev = -1
 					continue
@@ -570,21 +593,44 @@ func (d *damager) findUnits() {
 	}
 }
 
-// continues reports whether run u follows run p in dl under equal pushes.
-// What is painted between them (the scrollbars of the container, drawn
-// after its content and before its hoisted boxes) does not end the group:
-// unitDamage damages it where it paints in the shifted rectangle, at its
-// old position moved by the shift and at its new one, as it does for what
-// is painted after the group (ADR-161).
-func (d *damager) continues(p, u *unit, dl *gfx.DisplayList) bool {
-	return p.end <= u.start && sameEnclosing(dl, p.start, u.start)
+// indexRun returns the index of the run of runs that paints id, looking from
+// index from on and then before it, or -1.
+func indexRun(runs []unit, id chunkID, from int) int {
+	for n := range runs {
+		k := from + n
+		if k >= len(runs) {
+			k -= len(runs)
+		}
+		if runs[k].chunkID == id {
+			return k
+		}
+	}
+	return -1
 }
 
-// runs returns the runs of commands of f in the chunks of candidate
+// firstRun returns the start of the first of runs, those of dl, that is of the
+// space of u and that u continues, or that of u.
+func firstRun(runs []unit, u *unit, dl *gfx.DisplayList) int {
+	for k := range runs {
+		if p := &runs[k]; p.space == u.space && continues(p, u, dl) {
+			return p.start
+		}
+	}
+	return u.start
+}
+
+// continues reports whether run u follows run p in dl under equal pushes,
+// whatever is painted between them (ADR-161, unitDamage).
+func continues(p, u *unit, dl *gfx.DisplayList) bool {
+	return p.end <= u.start && sameCommands(dl, p.enc, dl, u.enc)
+}
+
+// runs appends to out the runs of commands of f in the chunks of candidate
 // spaces (but for the backgrounds in the bands, insets.go): for each command, its outermost enclosing chunk instance of a
 // candidate space; consecutive commands of the same space form a run.
-func (d *damager) runs(f *frame, cand map[*scroller]bool) []unit {
-	top := make([]int32, len(f.inst))
+func (d *damager) runs(f *frame, cand map[*scroller]bool, out []unit) []unit {
+	d.scratch.top = resized(d.scratch.top, len(f.inst))
+	top := d.scratch.top
 	for k := range f.inst {
 		in := &f.inst[k]
 		top[k] = -1
@@ -595,7 +641,6 @@ func (d *damager) runs(f *frame, cand map[*scroller]bool) []unit {
 			top[k] = int32(k)
 		}
 	}
-	var out []unit
 	dl := f.dl
 	for i := 0; i < dl.Len(); {
 		t := top[dl.Tag(i)]
@@ -611,25 +656,41 @@ func (d *damager) runs(f *frame, cand map[*scroller]bool) []unit {
 			}
 			j++
 		}
-		out = append(out, unit{space: s, lead: f.inst[t].layer.lead, start: i, end: j})
+		out = append(out, unit{chunkID: f.inst[t].layer.chunkID(), start: i, end: j})
 		i = j
 	}
+	d.enclose(out, dl)
 	return out
 }
 
-// sameEnclosing reports whether the pushes open at i and at j are equal.
-func sameEnclosing(dl *gfx.DisplayList, i, j int) bool {
-	ei, _ := enclosingAll(dl, i)
-	ej, _ := enclosingAll(dl, j)
-	if len(ei) != len(ej) {
-		return false
-	}
-	for k := range ei {
-		if !gfx.Equal(dl.At(ei[k]), dl.At(ej[k])) {
-			return false
+// enclose sets the pushes around each of runs, those of dl in order
+// (enclosingAll, for all of them in one pass).
+func (d *damager) enclose(runs []unit, dl *gfx.DisplayList) {
+	open, enc := d.scratch.open[:0], d.scratch.enc
+	i := 0
+	for k := range runs {
+		at := runs[k].start
+		for n := len(open); n > 0 && dl.Match(open[n-1]) < at; n-- {
+			open = open[:n-1]
 		}
+		for ; i < at; i++ {
+			if m := dl.Match(i); m >= at {
+				open = append(open, i)
+			} else if m > i {
+				i = m // closed before at
+			}
+		}
+		n := len(enc)
+		enc = append(enc, open...)
+		runs[k].enc = enc[n:len(enc):len(enc)]
 	}
-	return true
+	d.scratch.open, d.scratch.enc = open, enc
+}
+
+// sameCommands reports whether the commands ia of a equal the commands ib
+// of b.
+func sameCommands(a *gfx.DisplayList, ia []int, b *gfx.DisplayList, ib []int) bool {
+	return slices.EqualFunc(ia, ib, func(i, j int) bool { return gfx.Equal(a.At(i), b.At(j)) })
 }
 
 // validate checks that the pair of runs ua (old) and ub (new) can be
@@ -640,13 +701,11 @@ func sameEnclosing(dl *gfx.DisplayList, i, j int) bool {
 // fractional scale a whole-pixel offset is not exact in float32 logical
 // pixels, and the rasterizer places it on the grid (raster.GridMul).
 func (d *damager) validate(ua, ub *unit) bool {
-	encA, okA := enclosing(d.a.dl, ua.start)
-	encB, okB := enclosing(d.b.dl, ub.start)
-	if !okA || !okB || len(encA) != len(encB) {
+	if len(ua.enc) != len(ub.enc) || !shiftablePushes(d.a.dl, ua.enc) || !shiftablePushes(d.b.dl, ub.enc) {
 		return false
 	}
-	pa, okA := d.origin(d.a, ua, encA)
-	pb, okB := d.origin(d.b, ub, encB)
+	pa, okA := d.origin(d.a, ua, ua.enc)
+	pb, okB := d.origin(d.b, ub, ub.enc)
 	if !okA || !okB {
 		return false
 	}
@@ -656,12 +715,10 @@ func (d *damager) validate(ua, ub *unit) bool {
 	}
 	ua.dx, ua.dy = int(dx), int(dy)
 	ub.dx, ub.dy = ua.dx, ua.dy
-	for k := range encA {
-		if !gfx.Equal(d.a.dl.At(encA[k]), d.b.dl.At(encB[k])) {
-			return false
-		}
+	if !sameCommands(d.a.dl, ua.enc, d.b.dl, ub.enc) {
+		return false
 	}
-	r, ok := d.clipRect(d.b.dl, encB)
+	r, ok := d.clipRect(d.b.dl, ub.enc)
 	// One pixel less on each side: command bounds are rounded out with a
 	// pixel of margin (devRect), so a box that ends at an edge of R would
 	// seem to touch it.
@@ -670,16 +727,12 @@ func (d *damager) validate(ua, ub *unit) bool {
 		return false
 	}
 	ua.r, ub.r = r, r
-	ua.enc, ub.enc = encA, encB
-	fa, okA := d.backdrop(d.a.dl, ua.start, encA, r)
-	fb, okB := d.backdrop(d.b.dl, ub.start, encB, r)
-	if !okA || !okB || len(fa) != len(fb) {
+	// (The runs without a pair that come first are damaged like what is
+	// between two units, unitDamage.)
+	fa, okA := d.backdrop(d.a.dl, ua.from, r)
+	fb, okB := d.backdrop(d.b.dl, ub.from, r)
+	if !okA || !okB || !sameCommands(d.a.dl, fa, d.b.dl, fb) {
 		return false
-	}
-	for k := range fa {
-		if !gfx.Equal(d.a.dl.At(fa[k]), d.b.dl.At(fb[k])) {
-			return false
-		}
 	}
 	ua.ok, ub.ok = true, true
 	return true
@@ -738,7 +791,7 @@ func (d *damager) origin(f *frame, u *unit, enc []int) (o gfx.Point, ok bool) {
 
 // enclosingAll returns the pushes open at command at of dl, outermost
 // first.
-func enclosingAll(dl *gfx.DisplayList, at int) (enc []int, ok bool) {
+func enclosingAll(dl *gfx.DisplayList, at int) (enc []int) {
 	for i := 0; i < at; i++ {
 		if m := dl.Match(i); m > i {
 			if m < at {
@@ -748,27 +801,25 @@ func enclosingAll(dl *gfx.DisplayList, at int) (enc []int, ok bool) {
 			enc = append(enc, i)
 		}
 	}
-	return enc, true
+	return enc
 }
 
-// enclosing returns the pushes open at command at of dl, outermost
-// first. ok is false when one of them is not a rectangular clip or a
-// translation (a unit inside a group, a filter or a transform is not
-// shifted).
-func enclosing(dl *gfx.DisplayList, at int) (enc []int, ok bool) {
-	enc, _ = enclosingAll(dl, at)
+// shiftablePushes reports whether the pushes enc of dl are all rectangular
+// clips and translations (a unit inside a group, a filter or a transform is
+// not shifted).
+func shiftablePushes(dl *gfx.DisplayList, enc []int) bool {
 	for _, i := range enc {
 		switch c := dl.At(i).(type) {
 		case gfx.PushClipRect, gfx.PushClipRRect:
 		case gfx.PushTransform:
 			if !isTranslation(c.Affine) {
-				return nil, false
+				return false
 			}
 		default:
-			return nil, false
+			return false
 		}
 	}
-	return enc, true
+	return true
 }
 
 func isTranslation(m gfx.Affine) bool { return m[0] == 1 && m[1] == 0 && m[2] == 0 && m[3] == 1 }
@@ -826,11 +877,11 @@ func (d *damager) inner(rr gfx.RRect, t gfx.Point) image.Rectangle {
 	return r
 }
 
-// backdrop returns the commands before index at (outside enc, the pushes
-// open there) that touch device rectangle r, and whether they make r
+// backdrop returns the commands before index at (but for the pushes open
+// there) that touch device rectangle r, and whether they make r
 // uniform: solid fills covering r, inside clips covering r and integer
 // translations.
-func (d *damager) backdrop(dl *gfx.DisplayList, at int, enc []int, r image.Rectangle) ([]int, bool) {
+func (d *damager) backdrop(dl *gfx.DisplayList, at int, r image.Rectangle) ([]int, bool) {
 	var fills []int
 	type open struct {
 		end int
@@ -838,15 +889,13 @@ func (d *damager) backdrop(dl *gfx.DisplayList, at int, enc []int, r image.Recta
 	}
 	var stack []open
 	var t gfx.Point
-	e := 0
 	for i := 0; i < at; i++ {
 		for len(stack) > 0 && stack[len(stack)-1].end == i {
 			t = stack[len(stack)-1].t
 			stack = stack[:len(stack)-1]
 		}
 		c := dl.At(i)
-		if e < len(enc) && enc[e] == i {
-			e++
+		if dl.Match(i) >= at { // open there
 			if tr, ok := c.(gfx.PushTransform); ok {
 				t = t.Add(gfx.Point{X: tr.Affine[4], Y: tr.Affine[5]})
 			}
@@ -1173,18 +1222,21 @@ func (d *damager) unitDamage(k int) []Shift {
 	r := d.ub[k].r
 	delta := image.Pt(d.ub[k].dx, d.ub[k].dy)
 	// The units' pixels outside R, in both frames, and what is painted
-	// between two units of the group and touches R.
+	// between two units of the group, or in the runs without a pair before
+	// the first, and touches R.
+	ea, eb := d.ua[k].from, d.ub[k].from
 	for u := k; u <= last; u++ {
-		d.outside(d.a.dl, &d.ua[u], d.devA, r)
-		d.outside(d.b.dl, &d.ub[u], d.devB, r)
-		if u > k {
-			d.between(d.b.dl, d.ub[u-1].end, d.ub[u].start, r, d.devB, image.Point{})
-			d.between(d.a.dl, d.ua[u-1].end, d.ua[u].start, r, d.devA, delta)
-		}
+		ua, ub := &d.ua[u], &d.ub[u]
+		d.outside(d.a.dl, ua, d.devA, r)
+		d.outside(d.b.dl, ub, d.devB, r)
+		d.between(d.b.dl, eb, ub.start, r, d.devB, image.Point{})
+		d.between(d.a.dl, ea, ua.start, r, d.devA, delta)
+		ea, eb = ua.end, ub.end
 	}
 	// The exposed strips.
 	moved := r.Add(delta).Intersect(r)
-	for _, p := range subtract(r, moved) {
+	var buf [4]image.Rectangle
+	for _, p := range subtract(buf[:0], r, moved) {
 		d.add(p)
 	}
 	// What is painted after the group and touches R.
@@ -1205,7 +1257,8 @@ func (d *damager) outside(dl *gfx.DisplayList, u *unit, dev func(int) image.Rect
 			i = m
 		}
 	}
-	for _, p := range subtract(b, r) {
+	var buf [4]image.Rectangle
+	for _, p := range subtract(buf[:0], b, r) {
 		d.add(p)
 	}
 }
@@ -1392,16 +1445,15 @@ func insideConvex(poly, pts []gfx.Point) bool {
 	return sign != 0
 }
 
-// subtract returns the parts of a outside b (at most four rectangles).
-func subtract(a, b image.Rectangle) []image.Rectangle {
+// subtract appends to out the parts of a outside b (at most four rectangles).
+func subtract(out []image.Rectangle, a, b image.Rectangle) []image.Rectangle {
 	if a.Empty() {
-		return nil
+		return out
 	}
 	b = b.Intersect(a)
 	if b.Empty() {
-		return []image.Rectangle{a}
+		return append(out, a)
 	}
-	var out []image.Rectangle
 	if b.Min.Y > a.Min.Y {
 		out = append(out, image.Rect(a.Min.X, a.Min.Y, a.Max.X, b.Min.Y))
 	}
@@ -1506,7 +1558,7 @@ func (d *damager) groupRead(dl *gfx.DisplayList, k int) (r image.Rectangle) {
 	if dl.BoundsAt(i) == read {
 		return r
 	}
-	enc, _ := enclosingAll(dl, i)
+	enc := enclosingAll(dl, i)
 	for _, j := range enc {
 		if _, ok := dl.At(j).(gfx.PushLayer); ok {
 			read = read.Intersect(dl.BoundsAt(j))

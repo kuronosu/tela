@@ -44,18 +44,20 @@ import (
 //     transform changes (picture.go);
 //   - the scrollbars of a scroll container that has a chunk or classic
 //     bars, recorded on every frame that paints (they follow the offsets,
-//     the fades and the hover states);
+//     the fades and the hover states). Their marker is in the list that
+//     paints the container, or in that of its stacking context, or a chunk
+//     there, when they are painted among its participants (barorder.go);
 //   - the content of a text field (fieldpaint.go), recorded again on a
 //     frame that only repaints when the field asked for it (its caret
 //     blinked or moved, its selection or its value changed). Its lines
 //     are culled by the interest rect of the list that holds its marker,
 //     kept for those recordings;
 //   - a group: the painting of one box (its decorations, content, in-flow
-//     descendants, scrollbars and outline, or a whole stacking context
-//     painted in the list of its parent) recorded apart, so that a change
-//     inside it records the group, not the list around it (record.go,
-//     "Groups"). The compositor appends it where its marker is, with
-//     nothing around it.
+//     descendants, the scrollbars it paints and its outline, or a whole
+//     stacking context painted in the list of its parent) recorded apart,
+//     so that a change inside it records the group, not the list around it
+//     (record.go, "Groups"). The compositor appends it where its marker is,
+//     with nothing around it.
 //
 // The set is small on purpose: every layer costs a list and a marker.
 //
@@ -126,8 +128,7 @@ type layer struct {
 	space, parent *scroller
 	dl            *gfx.DisplayList
 	// lead is the box whose painting opened a chunk (the scroll container
-	// for its content, a hoisted box, a clipping ancestor of one): the
-	// damage pairs the chunks of two frames by it.
+	// for its content, a hoisted box, a clipping ancestor of one).
 	lead *Box
 	// paint numbers the paint that recorded it (layerState.paints).
 	paint uint64
@@ -143,7 +144,8 @@ type layer struct {
 	// other layers.
 	hoist, sc, within *Box
 	// piece is, for a chunk, the piece of its hoisted box that it paints:
-	// for an outline item, sc is its outline root (paint.go, "Outlines").
+	// for an outline item, sc is its outline root (paint.go, "Outlines"),
+	// and hoist is the container for scrollbars out of place (barorder.go).
 	piece boxPiece
 	// upright reports a group of a printed tree that no transform applies
 	// to: the pages it is not on skip it (print.go: appendPrinted).
@@ -180,6 +182,18 @@ type layer struct {
 	// until it is looked up.
 	uses, ouses []*imageAsset
 }
+
+// chunkID is what a chunk paints, and the space it is in. A list that is
+// recorded again finds its old chunks by it (take), and the damage pairs by it
+// those of two frames (damage.go: findUnits): the boxes hoisted from a clipping
+// box are all led by it.
+type chunkID struct {
+	space       *scroller
+	lead, hoist *Box
+	piece       boxPiece
+}
+
+func (l *layer) chunkID() chunkID { return chunkID{l.space, l.lead, l.hoist, l.piece} }
 
 // target is a list being recorded: its builder, its scroll space and
 // interest rect, whether it skips boxes outside it, and its layer.

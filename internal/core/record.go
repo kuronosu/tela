@@ -58,7 +58,7 @@ import (
 //
 // # Groups
 //
-// A box whose painting (its decorations, content, in-flow descendants,
+// A box whose painting (its decorations, content, in-flow descendants, the
 // scrollbars and the outlines it paints, paint.go "Outlines"; a stacking
 // context's participants too) weighs groupMin or more, counting the boxes
 // it paints in its list and the participants its stacking context paints,
@@ -155,8 +155,8 @@ type paintIn struct {
 	ink    gfx.Rect
 	edge   *edgeBox
 	lscale gfx.Point
+	flags  uint16
 	mode   boxMode
-	flags  uint8
 	// sel is 1 for an image that the static selection covers, 2 in a window
 	// without the focus (its color is another).
 	sel uint8
@@ -172,6 +172,7 @@ const (
 	inOItem                // its outline is painted by its outline root (Box.oitem)
 	inIOutl                // and its inline elements' (Box.ioutl)
 	inOutl                 // has outline items below (Box.outl)
+	inBarsOut              // its stacking context paints its scrollbars (barsOut)
 )
 
 // paintOut is what the lists that place a box read. It is comparable.
@@ -199,6 +200,7 @@ const (
 	outOutl                 // has outline items below (Box.outl)
 	outOutline              // paints an outline now (hasOutline)
 	outInSpan               // a span contains it, or the absolute boxes in it (Box.anchorCB)
+	outBarsOut              // its stacking context paints its scrollbars (barsOut)
 )
 
 // cullDep is a box that a culling list tested against the interest rect
@@ -340,6 +342,9 @@ func (p *painter) inputsIn(bx *Box) paintIn {
 	if bx.outl {
 		in.flags |= inOutl
 	}
+	if bx.barsOut() {
+		in.flags |= inBarsOut
+	}
 	return in
 }
 
@@ -397,6 +402,9 @@ func (p *painter) inputsOut(bx *Box) paintOut {
 	}
 	if bx.anchorCB >= 0 {
 		f |= outInSpan
+	}
+	if bx.barsOut() {
+		f |= outBarsOut
 	}
 	out.flags = f
 	return out
@@ -738,6 +746,8 @@ func (p *painter) canRecord(l *layer) (at int, ok bool) {
 			ok = e.ilay && slices.Contains(e.para.posInl, int(l.piece-1))
 		case l.piece == pieceOutline:
 			ok = !participant(e) // painted in flow (paint.go, "Outlines")
+		case l.piece == pieceBars:
+			ok = e.barsOut()
 		default:
 			ok = participant(e)
 		}
@@ -867,14 +877,14 @@ func (L *layerState) bury() {
 // take returns the old child of l with the given identity, removing it
 // from the pool, or nil.
 func (l *layer) take(kind layerKind, box *Box, space *scroller, lead, hoist *Box, piece boxPiece) *layer {
-	n := len(l.pool)
+	n, id := len(l.pool), chunkID{space, lead, hoist, piece}
 	for i := range n {
 		j := l.pi + i
 		if j >= n {
 			j -= n
 		}
 		k := l.pool[j]
-		if k != nil && k.kind == kind && k.box == box && k.space == space && k.lead == lead && k.hoist == hoist && k.piece == piece {
+		if k != nil && k.kind == kind && k.box == box && k.chunkID() == id {
 			l.pool[j] = nil
 			l.pi = j + 1
 			k.pooled = false

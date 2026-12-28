@@ -75,6 +75,9 @@ type Box struct {
 	// decided when the box is placed (a style that starts or stops
 	// painting an outline places the boxes again, anim.go).
 	oitem, ioutl, outl bool
+	// above is what contains the participants in it that are over the
+	// scrollbars of the containers around them (barorder.go).
+	above uint8
 	// hasEdge reports edge boxes below it (edge).
 	hasEdge bool
 	// grp reports that the box's painting is recorded apart, in a group
