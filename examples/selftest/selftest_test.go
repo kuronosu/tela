@@ -29,6 +29,7 @@ func TestChecks(t *testing.T) {
 
 // notHere are the checks that a window without a screen says nothing about.
 var notHere = map[string]string{
+	"motion: an animation keeps the frame pace":             "it is the computer's, busy with other tests; Tela's is in TestAnimationShowsAtEachRefresh of internal/core",
 	"services: a name answers over HTTPS":                   "tests do not use the network",
 	"services: what cannot be opened or shared is an error": "the desktop of the tests writes down what it is asked and looks for no file",
 }
