@@ -53,6 +53,9 @@ func runGroup(t *testing.T, group string) {
 	defer h.Tree().ReceivePosts()()
 	setModel.Store(nil) // the last group's
 	r := newRunner(func() *core.Host { return h })
+	// The first video, which loads the decoders of the system, took over 8 s on
+	// GitHub's Windows with other packages beside it.
+	r.patience = 4
 	r.report = func(res result) {
 		switch res.how {
 		case failed:

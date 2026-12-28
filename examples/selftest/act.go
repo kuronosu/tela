@@ -48,7 +48,8 @@ func (t *T) send(e platform.Event) {
 // box to lay out or paint, animation that ends or scroll is left.
 func (t *T) frame() {
 	var left string
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(4 * time.Millisecond) {
+	limit := t.atMost(5 * time.Second)
+	for end := time.Now().Add(limit); time.Now().Before(end); time.Sleep(4 * time.Millisecond) {
 		left = ""
 		t.ui(func(h *core.Host) {
 			if h.NeedsFrame() {
@@ -65,7 +66,13 @@ func (t *T) frame() {
 			return
 		}
 	}
-	t.fatalf("the window is not at rest after 5 s: %s", left)
+	t.fatalf("the window is not at rest after %v: %s", limit, left)
+}
+
+// presents is how many frames the window has shown.
+func (t *T) presents() (n int) {
+	t.ui(func(h *core.Host) { n = h.Presents() })
+	return n
 }
 
 // wait waits until ok, for at most 5 s.
@@ -74,6 +81,7 @@ func (t *T) wait(what string, ok func() bool) {
 }
 
 func (t *T) waitFor(what string, limit time.Duration, ok func() bool) {
+	limit = t.atMost(limit)
 	for end := time.Now().Add(limit); !ok(); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.fatalf("%s: not in %v", what, limit)
@@ -142,7 +150,7 @@ func (t *T) text(spec string) string {
 // expect waits until an element has this text.
 func (t *T) expect(spec, want string) {
 	var got string
-	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+	for end := time.Now().Add(t.atMost(3 * time.Second)); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 		if got = t.text(spec); got == want {
 			return
 		}

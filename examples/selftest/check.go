@@ -149,6 +149,7 @@ func (r *runner) do(c check) result {
 	if limit == 0 {
 		limit = 10 * time.Second
 	}
+	limit = r.atMost(limit)
 	if c.hand {
 		limit = time.Hour
 	}

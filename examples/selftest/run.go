@@ -20,7 +20,13 @@ type runner struct {
 	// report hears how each check ended, for the test of the app.
 	report func(result)
 	busy   atomic.Bool
+	// patience multiplies the time that a check waits before it fails, for the
+	// test of the app, whose computer has other work; 0 is 1.
+	patience int
 }
+
+// atMost is how long a check waits for what a device at rest does within d.
+func (r *runner) atMost(d time.Duration) time.Duration { return d * time.Duration(max(r.patience, 1)) }
 
 // model is what the window shows. Its state lives in screen, which gives its
 // setter to setModel; set changes it from any goroutine.

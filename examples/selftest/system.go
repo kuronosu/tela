@@ -378,13 +378,9 @@ var systemChecks = []check{
 	}},
 	{name: "a window at rest draws no frames", run: func(t *T) {
 		t.show(Div(Class("p-4"), Text("Nothing to do")))
-		presents := func() (n int) {
-			t.ui(func(h *core.Host) { n = h.Presents() })
-			return n
-		}
-		before := presents()
+		before := t.presents()
 		time.Sleep(time.Second)
-		equal(t, "frames in a second", presents()-before, 0)
+		equal(t, "frames in a second", t.presents()-before, 0)
 	}},
 }
 

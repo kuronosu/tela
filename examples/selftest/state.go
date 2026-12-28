@@ -289,6 +289,7 @@ var stateChecks = []check{
 		t.wait("its context ends", func() bool { return ended.Load() == 1 })
 	}},
 	{name: "UseInterval and UseTimeout", run: func(t *T) {
+		var runs atomic.Int32
 		t.show(tela.C(func() tela.Node {
 			n, setN := tela.UseState(0)
 			late, setLate := tela.UseState("no")
@@ -296,11 +297,11 @@ var stateChecks = []check{
 			if n >= 3 {
 				d = 0
 			}
-			tela.UseInterval(d, func() { setN.Update(plusOne) })
+			tela.UseInterval(d, func() { runs.Add(1); setN.Update(plusOne) })
 			tela.UseTimeout(50*time.Millisecond, func() { setLate.Update(func(s string) string { return s + ", once" }) })
 			return stack(Div(TestID("n"), Textf("%d", n)), Div(TestID("late"), Text(late)))
 		}))
-		t.expect("#n", "3")
+		t.wait("three runs", func() bool { return runs.Load() >= 3 })
 		t.expect("#late", "no, once")
 		t.wait("no timer is left", func() (none bool) {
 			t.ui(func(h *core.Host) {
@@ -308,7 +309,12 @@ var stateChecks = []check{
 			})
 			return none
 		})
-		t.expect("#n", "3")
+		// Where a frame takes longer than the interval, it runs again before the
+		// build that stops it. Each run counts, and none comes after.
+		ran := runs.Load()
+		t.expect("#n", fmt.Sprint(ran))
+		time.Sleep(60 * time.Millisecond)
+		equal(t, "runs once it stopped", runs.Load(), ran)
 	}},
 	{name: "UseDebounced waits for quiet", run: func(t *T) {
 		var log trail

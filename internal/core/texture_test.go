@@ -1472,7 +1472,8 @@ func TestTextureNextFrame(t *testing.T) {
 	const n = 6
 	l := startTexLoop(tex, n, func() { _ = tex.SubmitImage(solid(4, 4, texRed), nil) })
 	var times []FrameTime
-	for len(times) < n {
+	refreshes := 0
+	for ; len(times) < n; refreshes++ {
 		x.b.Drain(x.h) // the wake asks for a frame
 		x.b.Advance(x.b.FrameInterval())
 		x.b.Drain(x.h)
@@ -1487,6 +1488,9 @@ func TestTextureNextFrame(t *testing.T) {
 	}
 	if err := <-l.errs; err != nil {
 		t.Fatal(err)
+	}
+	if refreshes > n+1 {
+		t.Errorf("%d frames took %d refreshes of the display", n, refreshes)
 	}
 	for i := 1; i < n; i++ {
 		if d := times[i].Time.Sub(times[i-1].Time); d < x.b.FrameInterval() {

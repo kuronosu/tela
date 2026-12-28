@@ -55,7 +55,7 @@ var (
 func (t *T) quarters(spec string, want [4]color.RGBA) {
 	b := t.box(spec)
 	var got [4]color.RGBA
-	for end := time.Now().Add(3 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(t.atMost(3 * time.Second)); ; time.Sleep(10 * time.Millisecond) {
 		ok := true
 		for i := range got {
 			got[i] = t.pixel(b.X+b.W*(0.25+0.5*float32(i%2)), b.Y+b.H*(0.25+0.5*float32(i/2)))
@@ -213,6 +213,8 @@ var textureChecks = []check{
 		t.wait("the first frame is given back", released.Load)
 	}},
 	{name: "a texture keeps the window's pace", run: func(t *T) {
+		// What spins makes the window draw at its own pace, which is that of the
+		// display only where the computer has the time.
 		const frames = 60
 		var tex *tela.Texture
 		start := make(chan struct{})
@@ -241,15 +243,21 @@ var textureChecks = []check{
 				}
 				done <- times
 			}, tela.Once)
-			return Div(Class("p-4"), Texture(own, TestID("tex"), Class("w-[128px] h-[128px]")))
+			return Div(Class("p-4"), Texture(own, TestID("tex"), Class("w-[128px] h-[128px]")),
+				Div(Class("w-4 h-4 bg-[#ff0000] animate-spin")))
 		}))
+		before := t.presents()
 		close(start)
 		var times []tela.FrameTime
-		select {
-		case times = <-done:
-		case <-time.After(8 * time.Second):
-			t.fatalf("%d frames did not come in 8 s: %d were given", frames, tex.Stats().Submitted)
-		}
+		t.waitFor("the frames of NextFrame", 8*time.Second, func() bool {
+			select {
+			case times = <-done:
+				return true
+			default:
+				return false
+			}
+		})
+		drawn := t.presents() - before
 		fps := frames / times[frames].Time.Sub(times[0].Time).Seconds()
 		display := ""
 		if refresh := times[frames].Refresh; refresh > 0 {
@@ -259,9 +267,9 @@ var textureChecks = []check{
 				t.errorf("NextFrame runs faster than the display")
 			}
 		}
-		t.notef("%.0f frames a second%s", fps, display)
-		if fps < 20 {
-			t.errorf("NextFrame is slower than 20 frames a second")
+		t.notef("%.0f frames a second%s, in %d frames of the window", fps, display, drawn)
+		if drawn > 3*frames {
+			t.errorf("NextFrame gives less than one in three frames of the window")
 		}
 		t.quarters("#tex", colorsB)
 		t.wait("every frame is shown", func() bool { return tex.Stats().Shown == frames+1 })
@@ -301,6 +309,12 @@ func plays(file string) func(*T) {
 			return Div(Class("p-4"), p.View(TestID("video"), Class("w-[320px] bg-black")))
 		}))
 		stats := func() tela.TextureStats { return p.Texture().Stats() }
+		defer func() {
+			if t.out == failed {
+				st := stats()
+				t.notef("%d frames submitted, %d shown, %.2f s long, loading: %t", st.Submitted, st.Shown, p.Duration.Latest(), t.loading())
+			}
+		}()
 		t.waitFor("a first frame or an error", 8*time.Second, func() bool {
 			// The load of a video with no frame to show ends too: the duration
 			// says that it began.
@@ -321,9 +335,13 @@ func plays(file string) func(*T) {
 
 		shown := stats().Shown
 		p.Play()
-		t.wait("the time advances", func() bool { return p.Time() >= 500*time.Millisecond })
+		// Half a second has 15 frames, and five of them are enough.
+		half := min(t.atMost(500*time.Millisecond), 1400*time.Millisecond)
+		t.wait("the time advances", func() bool {
+			return p.Time() >= half || p.Time() >= 500*time.Millisecond && stats().Shown-shown >= 5
+		})
 		if n := stats().Shown - shown; n < 5 {
-			t.errorf("%d frames are shown in half a second of 30 a second", n)
+			t.errorf("%d frames are shown in %v of 30 a second", n, p.Time())
 		}
 		p.Pause()
 		t.holds(p.Time)

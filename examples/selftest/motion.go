@@ -209,7 +209,7 @@ var motionChecks = []check{
 			if end {
 				side = "justify-end"
 			}
-			return stack(Div(Class("flex w-[300px]", side), Div(Class("w-[40px] h-[40px] bg-[#ff0000] duration-500 ease-linear"), AnimateLayout())),
+			return stack(Div(Class("flex w-[300px]", side), Div(Class("w-[40px] h-[40px] bg-[#ff0000] duration-1000 ease-linear"), AnimateLayout())),
 				plain("go", tela.Toggle(set)))
 		}))
 		from, _ := t.redAt()
@@ -221,7 +221,7 @@ var motionChecks = []check{
 		t.show(tela.C(func() tela.Node {
 			down, set := tela.UseState(false)
 			pill := func(on bool) tela.Node {
-				return Div(Class("h-[80px]"), If(on, Div(Class("w-[40px] h-[40px] bg-[#ff0000] duration-500 ease-linear"), LayoutID("pill"))))
+				return Div(Class("h-[80px]"), If(on, Div(Class("w-[40px] h-[40px] bg-[#ff0000] duration-1000 ease-linear"), LayoutID("pill"))))
 			}
 			return Div(Class("p-4 flex flex-col"), pill(!down), Div(Class("ms-[160px]"), pill(down)), plain("go", tela.Toggle(set)))
 		}))
