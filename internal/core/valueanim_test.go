@@ -553,3 +553,32 @@ func TestAnimationOptions(t *testing.T) {
 		}
 	}
 }
+
+// TestAnimationShowsAtEachRefresh: what moves is on the screen at every refresh
+// of the display, neither late nor at each second one. The clock is the test's,
+// so the pace is Tela's own and not the computer's.
+func TestAnimationShowsAtEachRefresh(t *testing.T) {
+	each := func(t *testing.T, x *inputHarness, refreshes int) {
+		t.Helper()
+		for i := range refreshes {
+			before := x.h.Presents()
+			x.frame()
+			if n := x.h.Presents() - before; n != 1 {
+				t.Fatalf("refresh %d of %d shows %d frames, want 1", i+1, refreshes, n)
+			}
+		}
+	}
+	t.Run("value", func(t *testing.T) {
+		var m motionProbe
+		x := newHarness(t, m.comp(true, Duration(time.Second), Ease("linear")), false)
+		m.set.Set(240)
+		x.frame() // builds with the new target
+		each(t, x, 59)
+	})
+	t.Run("transition", func(t *testing.T) {
+		x := newHarness(t, div(div(Key("b"), Class(hoverBox))), false)
+		x.send(move(50, 50))
+		x.frame()
+		each(t, x, 11) // of the 12 of its 200 ms
+	})
+}
