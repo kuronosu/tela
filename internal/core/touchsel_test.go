@@ -250,9 +250,13 @@ func TestTouchMenuWork(t *testing.T) {
 	}
 	allocs := func(n int) float64 {
 		tr := open(n).tree()
+		// Without the checks of TestMain, which go through the page, and
+		// under the race detector allocate more or less by chance.
+		defer func(l, s, y bool) { checkLayers, checkSemantics, checkLayout = l, s, y }(checkLayers, checkSemantics, checkLayout)
+		checkLayers, checkSemantics, checkLayout = false, false, false
 		return testing.AllocsPerRun(5, func() { tr.requestRepaint(); tr.Frame() })
 	}
-	if short, long := allocs(20), allocs(400); long > short+20 {
+	if short, long := allocs(20), allocs(400); long > short {
 		t.Errorf("a frame allocates %v times with 20 paragraphs and %v with 400", short, long)
 	}
 	x := open(2)
