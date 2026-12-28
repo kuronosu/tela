@@ -3,6 +3,7 @@
 package freedesktop
 
 import (
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,11 +17,9 @@ type fakeNetwork struct {
 	state atomic.Uint32 // the portal's: 1 with a network
 	slow  atomic.Int64  // before an answer
 	fail  atomic.Bool
-	asked atomic.Int32
 }
 
 func (n *fakeNetwork) read() (uint32, *dbus.Error) {
-	n.asked.Add(1)
 	time.Sleep(time.Duration(n.slow.Load()))
 	if n.fail.Load() {
 		return 0, dbus.NewError("org.freedesktop.portal.Error.NotAllowed", []any{"no network for this app"})
@@ -65,6 +64,21 @@ func startNetworkManager(t *testing.T, addr string, state uint32) *fakeNetwork {
 	}
 	own(t, n.conn, networkManagerName)
 	return n
+}
+
+// connections counts those on the bus, with its own.
+func (n *fakeNetwork) connections(t *testing.T) (count int) {
+	t.Helper()
+	var names []string
+	if err := n.conn.BusObject().Call(busIface+".ListNames", 0).Store(&names); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if strings.HasPrefix(name, ":") {
+			count++
+		}
+	}
+	return count
 }
 
 func (n *fakeNetwork) portal(online uint32) {
@@ -121,13 +135,13 @@ func TestNetworkPortal(t *testing.T) {
 	stop()
 	n.portal(1)
 	h.pump("the last news", h.d.Online)
-	h.d.Close()
-	asked := n.asked.Load()
-	n.portal(0)
-	time.Sleep(30 * time.Millisecond)
-	if n.asked.Load() != asked {
-		t.Error("it asks after Close")
+	// Without a connection it asks nothing more. The questions are not counted: one
+	// from just before Close may still be on its way.
+	if n.connections(t) < 2 {
+		t.Error("it follows the network without a connection")
 	}
+	h.d.Close()
+	eventually(t, "its connections to leave the bus", func() bool { return n.connections(t) == 1 })
 }
 
 func TestNetworkManager(t *testing.T) {
