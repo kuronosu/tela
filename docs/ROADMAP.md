@@ -11,7 +11,7 @@
 
 ## Current status
 
-- **Done:** phases 1–35, and what was open here and in the limitations (ADR-383 to ADR-448). The last version is `v0.15.1`, with Android and iPhone as an experiment; `v0.15.0` had phase 35 (Web) and all that followed it. Versions follow ADR-208.
+- **Done:** phases 1–35, and what was open here and in the limitations (ADR-383 to ADR-448). The last version is `v0.15.2`, with the overlay scrollbars over positioned rows (ADR-456); `v0.15.1` had Android and iPhone as an experiment, and `v0.15.0` phase 35 (Web) and all that followed it. Versions follow ADR-208.
 - **In progress:** Android and iPhone (below), which are in every release as an experiment since `v0.15.1` (ADR-393).
 - **Next step:** the phase that the owner opens next.
 
