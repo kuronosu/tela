@@ -284,7 +284,9 @@ func TestMediaSessionOfALive(t *testing.T) {
 		return bytes.NewReader(titled(t, fmt.Sprint("Song ", n))), nil
 	})
 	r := session(t, radio.Source, audio.MediaSession{})
+	plays := func() bool { return !r.Waiting.Get() }
 	r.Play()
+	r.app.WaitFor("it plays", plays)
 	r.app.Advance(500 * time.Millisecond)
 	r.app.SendMediaAction("pause")
 	r.app.Advance(time.Second)
@@ -293,6 +295,7 @@ func TestMediaSessionOfALive(t *testing.T) {
 	}
 	radio.expect(t, r.app, "off", 1, 1)
 	r.app.SendMediaAction("play")
+	r.app.WaitFor("it plays again", plays)
 	r.app.Advance(500 * time.Millisecond)
 	if m := r.app.MediaSession(); m == nil || m.State != "playing" || m.Title != "Song 2" || m.Position != 500*time.Millisecond {
 		t.Errorf("on: %+v", m)

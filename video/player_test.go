@@ -369,6 +369,8 @@ func TestStream(t *testing.T) {
 		t.Error("a stream shows a frame before it plays")
 	}
 	c.Play()
+	// The clock does not wait for a stream that takes its time, as this file may.
+	c.app.WaitFor("it plays", func() bool { return !c.Waiting.Get() })
 	c.app.Advance(600 * ms)
 	c.expectFrame(t, "a stream", c.Time())
 	c.Seek(0.1)
@@ -380,6 +382,7 @@ func TestStream(t *testing.T) {
 
 	m := mount(t, video.Stream("mp4", open(mp4)), nil)
 	m.Play()
+	m.app.WaitFor("it plays", func() bool { return !m.Waiting.Get() })
 	m.app.Advance(600 * ms)
 	m.expectFrame(t, "an MP4 whose index is at its end, from a stream", m.Time())
 }
