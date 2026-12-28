@@ -377,35 +377,58 @@ func TestGain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.(device.Gainer).SetGain(1) // as a player does
+	var asked []ramp
+	set := func(v float32) {
+		s.(device.Gainer).SetGain(v)
+		o := s.(*output)
+		o.mu.Lock()
+		asked = append(asked, o.ramp)
+		o.mu.Unlock()
+	}
+	set(1) // as a player does
 	s.Start()
 	sleep(300 * time.Millisecond)
-	s.(device.Gainer).SetGain(0.25)
+	set(0.25)
 	sleep(100 * time.Millisecond) // far less than what is given ahead
-	s.(device.Gainer).SetGain(1)
+	set(1)
 	sleep(100 * time.Millisecond)
 	for v := float32(1); v >= 0.25; v -= 0.05 { // a slider that is dragged
-		s.(device.Gainer).SetGain(v)
+		set(v)
 		sleep(4 * time.Millisecond)
 	}
-	s.(device.Gainer).SetGain(0.25)
+	set(0.25)
 	sleep(100 * time.Millisecond)
-	h := rec(d, 48000).get()
+	r := rec(d, 48000)
+	h := r.get()
 	if v := h[len(h)-1]; v != 0.25 {
 		t.Errorf("it plays at %v", v)
 	}
-	held := 0 // frames
-	for i := 2; i < len(h); i += 2 {
-		step := h[i-2] - h[i]
-		// Chromium holds the volume of a node for whole blocks of 128 frames
-		// while the page's thread changes it, and then goes on where the ramp
-		// is by then: 0.2 in 10 ms at most while the slider is dragged. A block
-		// has 127 steps of nothing, and one more if it begins where the last ended.
-		if step > 0.01 && (d.main.hasWorklet() || held < 127 || step > 0.01+0.2/480*float32(min(held, 256))) {
-			t.Fatalf("after %d frames the volume steps from %v to %v", held, h[i-2], h[i])
+	// want is the volume that was asked for a frame: each change begins a while
+	// after it is asked, and until then the one before goes on.
+	want := func(i int) float32 {
+		at, k := float64(r.from+int64(i))/48000, 0
+		for k+1 < len(asked) && asked[k+1].start <= at {
+			k++
 		}
-		if held++; step != 0 {
+		return float32(asked[k].at(at))
+	}
+	near := func(a, b float32) bool { return a-b <= 0.002 && b-a <= 0.002 }
+	held, late := 0, 0 // frames that it did not change, and that it was not as asked
+	for i := 1; i < len(h)/2; i++ {
+		was, is := h[2*i-2], h[2*i]
+		// Chromium holds the volume of a node for whole blocks of 128 frames
+		// (127 steps of nothing) while the page's thread changes it, longer on a
+		// busy computer, and then goes on where the ramp is by then: at most what
+		// the slider moves meanwhile, 0.2 in 10 ms.
+		if step := was - is; step > 0.01 &&
+			(d.main.hasWorklet() || held < 127 || !near(is, want(i)) || step > 0.01+0.2/480*float32(min(late, 480))) {
+			t.Fatalf("after %d frames, %d of them late, the volume steps from %v to %v, want %v", held, late, was, is, want(i))
+		}
+		if held++; was != is {
 			held = 0
+		}
+		if late++; near(is, want(i)) {
+			late = 0
 		}
 	}
 }
