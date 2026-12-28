@@ -79,6 +79,7 @@ type output struct {
 	given   int64 // the frames of Process, the dropped ones included
 	gen     int   // changes when what a Process under way gives is dropped
 	next    int64 // the frame of the context after the last block
+	chosen  bool  // next is a place that free gave, for a block to come
 	// blocks are those not heard to their end. Those of a stopped stream from
 	// split on wait for the next Start, and split is their place in the
 	// context.
@@ -258,8 +259,13 @@ func (s *output) play(samples []float32, gen int) {
 // over: the page was late. mu is held.
 func (s *output) schedule(b block) {
 	now := time.Now()
-	if _, drawn := s.g.at(now); s.next < drawn+s.g.frames(late) {
-		if s.primed {
+	_, drawn := s.g.at(now)
+	over := s.next < drawn+s.g.frames(late)
+	// The place of the first one was chosen before its samples were made, which
+	// may have taken the time that the sound thread needs. A node that begins
+	// after its place is heard whole, its end over the next one.
+	if over || s.chosen && s.next < drawn+s.g.burst+s.g.frames(safety)/2 {
+		if s.primed && over {
 			s.stats.Underruns++
 			if s.cfg.Latency <= 0 {
 				s.ahead = min(s.ahead*3/2, max(s.ahead, s.format.Frames(lowAheadMax)))
@@ -267,7 +273,7 @@ func (s *output) schedule(b block) {
 		}
 		s.next = s.g.free(now)
 	}
-	s.primed = true
+	s.primed, s.chosen = true, false
 	b.at = s.next
 	s.next += b.n
 	b.placed = true
@@ -360,7 +366,7 @@ func (s *output) breakAt(at int64) (rest []block) {
 		rest = append(rest, block{frame: b.frame + n, n: b.n - n, samples: append([]float32(nil), b.samples[cut:]...)})
 		b.n = n
 	}
-	s.next = at
+	s.next, s.chosen = at, true
 	if n := len(s.blocks); n > 0 {
 		s.next = min(at, s.blocks[n-1].end())
 	}
@@ -437,7 +443,7 @@ func (s *output) Start() error {
 	// position goes on from where it stood.
 	free := s.g.free(time.Now())
 	kept := s.blocks
-	s.blocks, s.next = nil, free
+	s.blocks, s.next, s.chosen = nil, free, true
 	for _, b := range kept {
 		if b.placed {
 			b.at += free - s.split

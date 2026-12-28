@@ -451,6 +451,48 @@ func TestRestUnused(t *testing.T) {
 	}
 }
 
+// Where the first samples take long to make, on a busy computer, they begin later:
+// a block that the browser starts after its place would sound over the next one.
+func TestSlowStart(t *testing.T) {
+	d, rec := open(t)
+	other, err := d.OpenOutput(device.Config{Process: func([]float32) {}}) // the context runs all the time
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Start()
+	sleep(200 * time.Millisecond)
+	for slow := 10 * time.Millisecond; slow <= 20*time.Millisecond; slow += time.Millisecond / 4 {
+		first := true
+		s, err := d.OpenOutput(device.Config{Cuts: true, Process: func(b []float32) {
+			for from := time.Now(); first && time.Since(from) < slow; {
+			}
+			first = false
+			for i := range b {
+				b[i] = 0.5
+			}
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := len(rec(d, 48000).get())
+		s.Start()
+		sleep(100 * time.Millisecond)
+		s.Close()
+		both, heard := 0, 0
+		for _, v := range rec(d, 48000).get()[before:] {
+			if v > 0.5 {
+				both++
+			}
+			if v > 0 {
+				heard++
+			}
+		}
+		if both > 0 || heard == 0 {
+			t.Errorf("its first samples take %v: of the %d heard, %d are of two blocks at once", slow, heard/2, both/2)
+		}
+	}
+}
+
 func TestHidden(t *testing.T) {
 	d, rec := open(t)
 	s := sine(t, d, device.Config{Cuts: true})
