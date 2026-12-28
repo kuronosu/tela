@@ -384,6 +384,7 @@ func TestUseStreamOverHTTP(t *testing.T) {
 			return Textf("connected %v, failed %v", s.IsConnected, s.Err != nil)
 		})
 		app.ExpectText("connected true, failed false")
+		synctest.Wait() // the server says that it let the listener in before the function runs
 		calls := quietCalls.Load()
 		time.Sleep(time.Minute) // more than the Timeout of the http.Client
 		if quietCalls.Load() != calls || last != nil {
