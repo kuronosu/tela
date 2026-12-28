@@ -171,9 +171,11 @@ var kitChecks = []check{
 	}},
 	{name: "progress follows its value", run: func(t *T) {
 		t.show(themed(func(say func(string)) tela.Node {
-			v, set := tela.UseState(20.0)
-			return Fragment(kit.Progress{Value: v, AriaLabel: "Upload", Class: "w-[300px]"},
-				kit.Button{Text: "More", OnClick: func() { set.Set(75) }})
+			return tela.C(func() tela.Node {
+				v, set := tela.UseState(20.0)
+				return Fragment(kit.Progress{Value: v, AriaLabel: "Upload", Class: "w-[300px]"},
+					kit.Button{Text: "More", OnClick: func() { set.Set(75) }})
+			})
 		}))
 		equal(t, "at first", t.el("progressbar Upload").Range.Now, 20)
 		t.tap("button More")
@@ -194,14 +196,16 @@ var kitChecks = []check{
 	}},
 	{name: "a combobox filters as you type", run: func(t *T) {
 		t.show(themed(func(say func(string)) tela.Node {
-			cb := aria.UseCombobox(aria.ComboboxOptions[string]{Items: []string{"Apple", "Banana", "Blueberry"}, AriaLabel: "Fruit",
-				OnSelectionChange: func(s aria.Selection[string]) { say(fmt.Sprint(s)) }})
-			return Fragment(Input(cb.InputProps, Class("w-48 border rounded-md px-3 py-2")),
-				Portal(If(cb.Open, Div(cb.PopoverProps, Class("rounded-md border bg-popover p-1"),
-					Div(cb.ListBox.Props, Range(len(cb.Keys), func(i int) tela.Node {
-						k := cb.Keys[i]
-						return Div(cb.ListBox.ItemProps(k), Key(k), Class("w-44 px-2 py-2"), Text(k))
-					}))))))
+			return tela.C(func() tela.Node {
+				cb := aria.UseCombobox(aria.ComboboxOptions[string]{Items: []string{"Apple", "Banana", "Blueberry"}, AriaLabel: "Fruit",
+					OnSelectionChange: func(s aria.Selection[string]) { say(fmt.Sprint(s)) }})
+				return Fragment(Input(cb.InputProps, Class("w-48 border rounded-md px-3 py-2")),
+					Portal(If(cb.Open, Div(cb.PopoverProps, Class("rounded-md border bg-popover p-1"),
+						Div(cb.ListBox.Props, Range(len(cb.Keys), func(i int) tela.Node {
+							k := cb.Keys[i]
+							return Div(cb.ListBox.ItemProps(k), Key(k), Class("w-44 px-2 py-2"), Text(k))
+						}))))))
+			})
 		}))
 		t.tap("combobox Fruit")
 		t.typeText("blu")
@@ -335,12 +339,14 @@ var kitChecks = []check{
 	}},
 	{name: "toasts: action, error and time", run: func(t *T) {
 		t.show(kit.Toaster{Position: kit.ToastTopCenter, Children: themed(func(say func(string)) tela.Node {
-			toast := kit.UseToast()
-			return Div(Class("pt-40 flex gap-2"),
-				kit.Button{Text: "Save", OnClick: func() {
-					toast.Success("Saved", kit.ToastAction("Undo", func() { say("undone") }))
-				}},
-				kit.Button{Text: "Fail", OnClick: func() { toast.Error("No network", kit.ToastDuration(800*time.Millisecond)) }})
+			return tela.C(func() tela.Node {
+				toast := kit.UseToast()
+				return Div(Class("pt-40 flex gap-2"),
+					kit.Button{Text: "Save", OnClick: func() {
+						toast.Success("Saved", kit.ToastAction("Undo", func() { say("undone") }))
+					}},
+					kit.Button{Text: "Fail", OnClick: func() { toast.Error("No network", kit.ToastDuration(800*time.Millisecond)) }})
+			})
 		})})
 		t.tap("button Save")
 		t.appears("status")
@@ -435,12 +441,14 @@ var kitChecks = []check{
 	}},
 	{name: "a field with an error, and a number", run: func(t *T) {
 		t.show(themed(func(say func(string)) tela.Node {
-			n, set := tela.UseState(2)
-			return Fragment(
-				kit.Field{Label: "Name", Error: "Write your name.", Children: kit.Input{}},
-				kit.Field{Label: "Quantity", Children: kit.NumberInput[int]{Value: &n, OnValueChange: set.Set, Min: new(0), Max: new(3)}},
-				kit.Field{Label: "Notes", Children: kit.Textarea{}},
-				Div(TestID("n"), Textf("%d", n)))
+			return tela.C(func() tela.Node {
+				n, set := tela.UseState(2)
+				return Fragment(
+					kit.Field{Label: "Name", Error: "Write your name.", Children: kit.Input{}},
+					kit.Field{Label: "Quantity", Children: kit.NumberInput[int]{Value: &n, OnValueChange: set.Set, Min: new(0), Max: new(3)}},
+					kit.Field{Label: "Notes", Children: kit.Textarea{}},
+					Div(TestID("n"), Textf("%d", n)))
+			})
 		}))
 		if !t.el("textbox Name").Has(semantics.StateInvalid) {
 			t.errorf("the field with an error is not invalid")

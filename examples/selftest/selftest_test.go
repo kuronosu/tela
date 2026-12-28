@@ -45,7 +45,7 @@ func runGroup(t *testing.T, group string) {
 		// Large text, as chosen in an iPhone: a check that counts on the lengths
 		// of the scale (w-10) being of 4 pixels a step fails here first.
 		Settings: platform.SystemSettings{TextScale: 23.0 / 17}})
-	h, err := core.NewHost(b, core.Options{Root: App.Root, RootClass: App.RootClass})
+	h, err := core.NewHost(b, core.Options{Config: core.Config{Dev: true, RootClass: App.RootClass}, Root: App.Root})
 	if err != nil {
 		t.Fatal(err)
 	}

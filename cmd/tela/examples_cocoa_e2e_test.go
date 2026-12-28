@@ -172,6 +172,10 @@ const (
 	unstableLimit = 0.10
 )
 
+// exampleArgs are the arguments of an example whose screen does not stay as it
+// is without them: selftest starts its checks by itself.
+var exampleArgs = map[string][]string{"selftest": {"-wait"}}
+
 // captureReport is capture.go's telaCaptureReport.
 type captureReport struct {
 	Error          string   `json:"error"`
@@ -415,7 +419,7 @@ func (r *exampleRun) runWindow(capDir, home string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, r.app)
+	cmd := exec.CommandContext(ctx, r.app, exampleArgs[r.name]...)
 	cmd.Dir = home
 	cmd.Env = childEnv(home, examplesCaptureEnv+"="+capDir)
 	var out bytes.Buffer

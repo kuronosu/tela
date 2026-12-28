@@ -112,6 +112,18 @@ func noteScreen() tela.Node {
 	return stack(Div(TestID("at"), Textf("note %s", router.UseParams()["id"])), plain("back", nav.Back))
 }
 
+// counted shows a number, and counts its builds.
+func counted(p countedProps) tela.Node {
+	p.builds.Add(1)
+	return Div(TestID(p.id), Textf("%d", p.n))
+}
+
+type countedProps struct {
+	id     string
+	n      int
+	builds *atomic.Int32
+}
+
 // stateChecks are of hooks and components.
 var stateChecks = []check{
 	{name: "UseState: Set, Update, a goroutine", run: func(t *T) {
@@ -341,12 +353,9 @@ var stateChecks = []check{
 	}},
 	{name: "CP skips what did not change", run: func(t *T) {
 		var same, other atomic.Int32
-		type label struct{ n int }
-		fixed := func(label) tela.Node { same.Add(1); return Text("fixed") }
-		moving := func(p label) tela.Node { other.Add(1); return Div(TestID("moving"), Textf("%d", p.n)) }
 		t.show(tela.C(func() tela.Node {
 			n, set := tela.UseState(0)
-			return stack(tela.CP(fixed, label{1}), tela.CP(moving, label{n}), plain("add", func() { set.Update(plusOne) }))
+			return stack(tela.CP(counted, countedProps{"fixed", 1, &same}), tela.CP(counted, countedProps{"moving", n, &other}), plain("add", func() { set.Update(plusOne) }))
 		}))
 		t.tap("#add")
 		t.tap("#add")

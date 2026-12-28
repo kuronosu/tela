@@ -80,12 +80,12 @@ var inputChecks = []check{
 		t.expect("#said", "60 90")
 	}},
 	{name: "two fingers at once", run: func(t *T) {
+		down := map[int]bool{}
 		t.show(said(func(say func(string)) tela.Node {
-			down := tela.UseRef(map[int]bool{})
 			return Div(TestID("b"), Class("w-[300px] h-[200px] bg-stone-200 touch-none"),
 				OnPointerDown(func(e tela.PointerEvent) {
-					down.Current[int(e.PointerID)] = true
-					say(fmt.Sprintf("%d fingers", len(down.Current)))
+					down[int(e.PointerID)] = true
+					say(fmt.Sprintf("%d fingers", len(down)))
 				}))
 		}))
 		at := t.at("#b")
@@ -225,9 +225,11 @@ var inputChecks = []check{
 	}},
 	{name: "a form checks and sends", run: func(t *T) {
 		t.show(said(func(say func(string)) tela.Node {
-			v, set := tela.UseStateSet("")
-			return Form(Class("flex flex-col gap-2"), OnSubmit(func() { say("sent " + v) }),
-				Input(TestID("field"), AriaLabel("Name"), Class("border p-2"), Value(v), MaxLength(5), OnChange(func(e tela.ChangeEvent) { set(strings.ToUpper(e.Value)) })))
+			return tela.C(func() tela.Node {
+				v, set := tela.UseStateSet("")
+				return Form(Class("flex flex-col gap-2"), OnSubmit(func() { say("sent " + v) }),
+					Input(TestID("field"), AriaLabel("Name"), Class("border p-2"), Value(v), MaxLength(5), OnChange(func(e tela.ChangeEvent) { set(strings.ToUpper(e.Value)) })))
+			})
 		}))
 		t.tap("#field")
 		t.typeText("abcdefg")
