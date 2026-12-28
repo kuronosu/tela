@@ -29,8 +29,9 @@ import (
 // (it has the level and the window): a line of standard error waits
 // toolsLogGrace before it is added, and is dropped when an "app" entry of
 // the same build has that line by then; an "app" line not seen on
-// standard error yet is remembered as long, so that a later twin there is
-// dropped too. A line that waited may come after entries that arrived
+// standard error yet is remembered for toolsLogTwin, so that a later twin
+// there is dropped too, and so is a line of standard error that was added
+// alone: an "app" entry that comes that late takes its place. A line that waited may come after entries that arrived
 // after it (its sequence number is given when it is added); a logs call
 // adds what waits at once, after the child's entries not pushed yet.
 
@@ -43,9 +44,12 @@ const toolsLineMax = 4 << 10
 // toolsLogGrace is how long a line of standard error waits for its twin
 // among the "app" entries, and an "app" line for its twin on standard
 // error. The child pushes its entries at most every devloop.ToolsBatch
-// after they were logged, so three batches leave room for a busy machine;
-// past it both are kept.
+// after they were logged, so three batches leave room for a busy machine.
 const toolsLogGrace = 3 * devloop.ToolsBatch
+
+// toolsLogTwin is how long two equal lines, one of each, may be apart and still
+// be twins; past it both are kept.
+const toolsLogTwin = 5 * time.Second
 
 // toolsLogEntry is an entry of the log.
 type toolsLogEntry struct {
@@ -71,9 +75,10 @@ type toolsLog struct {
 	added func([]toolsLogEntry)
 
 	// held are the lines of standard error waiting for their twin, in
-	// order; apps the lines of "app" entries whose twin has not come.
-	// timer adds the held lines whose wait ended.
+	// order; alone those added without it; apps the lines of "app" entries
+	// whose twin has not come. timer adds the held lines whose wait ended.
 	held  []twinLine
+	alone []twinLine
 	apps  []twinLine
 	timer *time.Timer
 }
@@ -154,7 +159,12 @@ func (l *toolsLog) addApp(es []toolsLogEntry) {
 				l.held = slices.Delete(l.held, i, i+1)
 				continue
 			}
-			l.apps = append(l.apps, twinLine{toolsLogEntry{Build: e.Build, Msg: line}, now.Add(toolsLogGrace)})
+			if i := slices.IndexFunc(l.alone, func(h twinLine) bool { return h.e.Build == e.Build && h.e.Msg == line }); i >= 0 {
+				l.removeLocked(l.alone[i].e.Seq)
+				l.alone = slices.Delete(l.alone, i, i+1)
+				continue
+			}
+			l.apps = append(l.apps, twinLine{toolsLogEntry{Build: e.Build, Msg: line}, now.Add(toolsLogTwin)})
 		}
 	}
 	l.commitLocked(es)
@@ -169,7 +179,7 @@ func (l *toolsLog) addApp(es []toolsLogEntry) {
 func (l *toolsLog) flush() { l.release(time.Time{}) }
 
 // release adds the held lines due by now (all of them for the zero time)
-// and forgets the "app" lines whose wait ended.
+// and forgets the lines that are too old for a twin.
 func (l *toolsLog) release(now time.Time) {
 	l.mu.Lock()
 	var out []toolsLogEntry
@@ -188,6 +198,9 @@ func (l *toolsLog) release(now time.Time) {
 	}
 	l.pruneLocked(now)
 	l.commitLocked(out)
+	for _, e := range out {
+		l.alone = append(l.alone, twinLine{e, now.Add(toolsLogTwin)})
+	}
 	l.armLocked(now)
 	fn := l.added
 	l.mu.Unlock()
@@ -196,9 +209,19 @@ func (l *toolsLog) release(now time.Time) {
 	}
 }
 
-// pruneLocked forgets the "app" lines whose wait ended. l.mu is held.
+// pruneLocked forgets the lines that are too old for a twin. l.mu is held.
 func (l *toolsLog) pruneLocked(now time.Time) {
-	l.apps = slices.DeleteFunc(l.apps, func(h twinLine) bool { return !h.due.After(now) })
+	old := func(h twinLine) bool { return !h.due.After(now) }
+	l.apps = slices.DeleteFunc(l.apps, old)
+	l.alone = slices.DeleteFunc(l.alone, old)
+}
+
+// removeLocked takes an entry out of the log: since gives none without a
+// number. l.mu is held.
+func (l *toolsLog) removeLocked(seq uint64) {
+	if i := slices.IndexFunc(l.buf, func(e toolsLogEntry) bool { return e.Seq == seq }); i >= 0 {
+		l.buf[i] = toolsLogEntry{}
+	}
 }
 
 // armLocked starts the timer of the first held line when none runs. l.mu

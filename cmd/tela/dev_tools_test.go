@@ -223,6 +223,10 @@ func TestToolsLogTwins(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	time.Sleep(600 * time.Millisecond) // twice the wait (toolsLogGrace)
+	// A busy machine: the tree's entry comes after the wait of its twin.
+	w.Write([]byte("tela: a late one\n"))
+	ts.log.flush()
+	app("tela: a late one")
 	es, _ := ts.log.since(0)
 	var got []string
 	for _, e := range es {
@@ -231,6 +235,7 @@ func TestToolsLogTwins(t *testing.T) {
 	slices.Sort(got)
 	want := []string{
 		`app 2 tela: Item has no key`,
+		`app 2 tela: a late one`,
 		`app 2 tela: unknown class "p-13"|  did you mean "p-12"?`,
 		`stderr 1 tela: Item has no key`,
 		`stderr 2 listening on :8080`,

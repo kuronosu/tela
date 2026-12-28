@@ -46,6 +46,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Fixed
 
+- `tela dev`: on a busy computer the log of the DevTools no longer keeps a warning of Tela twice.
 - In a browser without the audio worklet (a page over http, an old browser), a sound that began on a busy computer could have its first 50 ms run into the next ones, heard as a click.
 - A finger or a pen that slides off a button before it is lifted no longer clicks it, on every platform, as in browsers and phones (ADR-453).
 - A video that the system's decoder takes, and only at its frames turns out not to decode, is an error of `Player.Err`, as one without a decoder is. Before, it played without a picture and Tela only warned in development.
