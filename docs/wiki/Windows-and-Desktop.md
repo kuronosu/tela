@@ -17,7 +17,8 @@ manager, the clipboard, global shortcuts, one running instance, `notes:` links a
 file types, secrets in the keyring, native menus and the system's high contrast and
 text size) is in [Desktop Integration](Desktop-Integration). What each system
 (Linux, Windows, macOS, the browser) supports is in one table:
-[Platform Support](Platform-Support).
+[Platform Support](Platform-Support). Phones, an experiment, have some of these
+services: [Phones](Phones#what-works).
 
 - [Several windows](#several-windows)
 - [The window handle and its state](#the-window-handle-and-its-state)

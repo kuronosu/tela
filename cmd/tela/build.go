@@ -40,7 +40,8 @@ const buildUsage = `Usage:
 
 Builds the program of a package main (default ".") with CGO_ENABLED=0 for
 the target GOOS and GOARCH of the environment, so GOOS=darwin
-GOARCH=arm64 tela build works from Linux or Windows.
+GOARCH=arm64 tela build works from Linux or Windows. -web builds it for the
+browser, and -android and -ios, experimental, for a phone.
 
 When the target is darwin, the program is wrapped in a macOS application
 bundle, <Name>.app:

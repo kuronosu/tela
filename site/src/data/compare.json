@@ -61,7 +61,7 @@
       "cells": [
         {
           "v": "yes",
-          "note": "Pure Go, CGO_ENABLED=0 on every platform",
+          "note": "Pure Go, CGO_ENABLED=0; no C for phones either",
           "src": []
         },
         {
@@ -494,8 +494,8 @@
       "label": "Mobile (iOS, Android)",
       "cells": [
         {
-          "v": "no",
-          "note": "Not scheduled",
+          "v": "partial",
+          "note": "Experimental; tried on one iPhone and in the Android emulator",
           "src": []
         },
         {

@@ -406,7 +406,8 @@ type DevState struct {
 // normally from main. The window is drawn by Tela's own renderer on the
 // native backend: Wayland or X11 on Linux, Win32 on Windows and Cocoa on
 // macOS 13 or later; [Window] components open more windows. In a browser
-// (GOOS=js) the app runs in the page.
+// (GOOS=js) the app runs in the page. On Android and iOS, which are
+// experimental, it fills the screen of an app that "tela build" makes.
 //
 // Run returns an error when the platform cannot open a window (for
 // example, no display is available). It panics when app.Root is nil, and

@@ -20,24 +20,28 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+## [0.15.1] - 2026-12-27
+
+The same app now runs on Android and on an iPhone, as an experiment: [Phones](docs/wiki/Phones.md) says what it needs and what works. On every system each finger on the screen clicks what it taps, and some faults of touch, video and the sound of browsers are fixed. Nothing in the API breaks.
+
 ### Added
 
 - **Android and iPhone, experimental** (ADR-393): the same app, built with `tela build -android` or `-ios`, in every release from this one. Read [Phones](docs/wiki/Phones.md) first: it has run on one iPhone and in the Android emulator, and anything of it may change. Only those builds need Go 1.28, which `tela` downloads (its release candidate, until it is out); the rest of Tela stays on Go 1.27, and an app for a computer carries none of it.
-- `examples/selftest`, an app that tries the features of Tela by itself on the phone or computer where it runs, and lists what fails.
-- On Android and iOS, experimental: `tela.OpenURL` and `OpenPath`, `desktop.Share`, `UseKeepAwake` and `UseOnline`; and `net/http` finds hosts on Android.
-- With several fingers on the screen, each one clicks what it taps, on every platform: before, `OnClick` was only for the first, and two thumbs that type overlap (ADR-392). Two fingers on one element are one click. Fingers that move together no longer lose moves to each other.
-- `tela dev -android` and `tela dev -ios`: each save installs the app again on the phone, or the Android emulator, with the state of its components, experimental (ADR-452). The app shows a build that fails, and the panic that ended it when it opens again. On an iPhone the app closes by itself and you open it again.
-- `tela build -ios` writes an app as an `.ipa` on any system, without a Mac or Xcode, and `tela run -ios` installs it on an iPhone by cable and shows its log once you open it, experimental (ADR-452). It is signed with a key and a provisioning profile that you have as files (`-key`, `-profile`) or by a command of yours (`-sign-cmd`): Tela asks for no Apple account. The questions of iOS about the camera and the like have the texts of `Services`. It needs Go 1.28, which it downloads, and LLVM's `ld64.lld`.
-- `tela build -android` writes an app as an `.apk`, and `tela run -android` installs it on a phone or the emulator, opens it and shows its log and how it ended, experimental (ADR-452). The ID, the name, the icon and the permissions come from `tela.App`. Without a JDK, the Android SDK or a C compiler: only Go 1.28, which it downloads, LLVM's `ld.lld`, and `adb` to install. `-key` signs with a key of yours instead of this computer's debug key.
-- On Android and iOS, experimental: package `camera`, and `desktop.CurrentLocation` and `UseLocation` (ADR-391, proposed). They need `Services.Camera` and `Services.Location` in `tela.App`; without them the calls return an error.
-- On Android and iOS, experimental: `desktop.OpenFile`, `OpenFiles`, `SaveFile`, `Notify`, `Secret`, `SetSecret` and `DeleteSecret`, and on iOS `SetBadge` (ADR-390, proposed). An opened file is a copy, gone at the next start; `PickFolder` and `MoveToTrash` are `ErrUnsupported`.
-- On Android and iOS, experimental: VoiceOver and TalkBack read and operate an app (ADR-399, proposed). Seven new labels, `tela.access.*`, can be translated with `tela.Labels`.
-- On Android and iOS, experimental: the menu of a touch selection is the system's edit menu, and the text follows the size chosen in the phone's settings (`App.IgnoreTextScale` opts out).
-- On Android and iOS, experimental: packages `video` and `audio` play with the system's decoders, with nothing to import (ADR-398, proposed): H.264, HEVC and AAC (MP4, .m4a, .aac), and VP8, VP9 and AV1 on Android; an iPhone plays VP9 and AV1 where its chip does, and no VP8. `-codecs` adds Tela's own of the last three.
-- Sound on Android and iOS, experimental (ADR-397, proposed): package `audio` plays and records. A player pauses when the headphones go away or another app takes the sound, and waits through a call. Recording needs `Services.Microphone` in `tela.App`; there is no sound in the background yet.
-- Safe area of phones, on Android, iOS and in browsers (ADR-396, proposed): the content stays out of the system's bars, the cutouts and the keyboard, and the background of the page goes under them, with nothing to do in an app. `App.EdgeToEdge` gives the content the whole screen, with the classes `pt-safe`, `pb-safe`, `px-safe`, `mt-safe`, `top-safe` and the rest, and `pb-safe-or-4` and `pb-safe-offset-4`. In tests, `telatest.WithInsets`, `App.SetInsets` and `telatest.EdgeToEdge`. A header or a bar along an edge of the safe area goes on to the edge of the screen too.
 - Android, experimental (ADR-393): an app runs unchanged, with touch and the on-screen keyboard, drawn by the phone's GPU through Vulkan, or by the CPU where that fails (ADR-394, proposed). It is built for Android 12 and later, and tried only in the emulator with Android 16. The keyboard composes, corrects and suggests, the clipboard is the system's (text), and Back closes what is open, goes back in a `Router` and else leaves the app. The app's background goes under the system's bars. It is built with `tela build -android`.
 - iOS, experimental (ADR-393): an app runs unchanged on an iPhone, drawn by its GPU through Metal (ADR-395, proposed) or by the CPU, and is built with `tela build -ios`. The content moves with the keyboard, and the app's background goes under the status bar. Tried on one iPhone 17 with eleven of the examples.
+- `tela build -android` writes an app as an `.apk`, and `tela run -android` installs it on a phone or the emulator, opens it and shows its log and how it ended, experimental (ADR-452). The ID, the name, the icon and the permissions come from `tela.App`. Without a JDK, the Android SDK or a C compiler: only Go 1.28, which it downloads, LLVM's `ld.lld`, and `adb` to install. `-key` signs with a key of yours instead of this computer's debug key.
+- `tela build -ios` writes an app as an `.ipa` on any system, without a Mac or Xcode, and `tela run -ios` installs it on an iPhone by cable and shows its log once you open it, experimental (ADR-452). It is signed with a key and a provisioning profile that you have as files (`-key`, `-profile`) or by a command of yours (`-sign-cmd`): Tela asks for no Apple account. The questions of iOS about the camera and the like have the texts of `Services`. It needs Go 1.28, which it downloads, and LLVM's `ld64.lld`.
+- `tela dev -android` and `tela dev -ios`: each save installs the app again on the phone, or the Android emulator, with the state of its components, experimental (ADR-452). The app shows a build that fails, and the panic that ended it when it opens again. On an iPhone the app closes by itself and you open it again.
+- Safe area of phones, on Android, iOS and in browsers (ADR-396, proposed): the content stays out of the system's bars, the cutouts and the keyboard, and the background of the page goes under them, with nothing to do in an app. `App.EdgeToEdge` gives the content the whole screen, with the classes `pt-safe`, `pb-safe`, `px-safe`, `mt-safe`, `top-safe` and the rest, and `pb-safe-or-4` and `pb-safe-offset-4`. In tests, `telatest.WithInsets`, `App.SetInsets` and `telatest.EdgeToEdge`. A header or a bar along an edge of the safe area goes on to the edge of the screen too.
+- On Android and iOS, experimental: the menu of a touch selection is the system's edit menu, and the text follows the size chosen in the phone's settings (`App.IgnoreTextScale` opts out).
+- On Android and iOS, experimental: VoiceOver and TalkBack read and operate an app (ADR-399, proposed). Seven new labels, `tela.access.*`, can be translated with `tela.Labels`.
+- On Android and iOS, experimental: `desktop.OpenFile`, `OpenFiles`, `SaveFile`, `Notify`, `Secret`, `SetSecret` and `DeleteSecret`, and on iOS `SetBadge` (ADR-390, proposed). An opened file is a copy, gone at the next start; `PickFolder` and `MoveToTrash` are `ErrUnsupported`.
+- On Android and iOS, experimental: `tela.OpenURL` and `OpenPath`, `desktop.Share`, `UseKeepAwake` and `UseOnline`; and `net/http` finds hosts on Android.
+- On Android and iOS, experimental: packages `video` and `audio` play with the system's decoders, with nothing to import (ADR-398, proposed): H.264, HEVC and AAC (MP4, .m4a, .aac), and VP8, VP9 and AV1 on Android; an iPhone plays VP9 and AV1 where its chip does, and no VP8. `-codecs` adds Tela's own of the last three.
+- Sound on Android and iOS, experimental (ADR-397, proposed): package `audio` plays and records. A player pauses when the headphones go away or another app takes the sound, and waits through a call. Recording needs `Services.Microphone` in `tela.App`; there is no sound in the background yet.
+- On Android and iOS, experimental: package `camera`, and `desktop.CurrentLocation` and `UseLocation` (ADR-391, proposed). They need `Services.Camera` and `Services.Location` in `tela.App`; without them the calls return an error.
+- `examples/selftest`, an app that tries the features of Tela by itself on the phone or computer where it runs, and lists what fails.
+- With several fingers on the screen, each one clicks what it taps, on every platform: before, `OnClick` was only for the first, and two thumbs that type overlap (ADR-392). Two fingers on one element are one click. Fingers that move together no longer lose moves to each other.
 - A `Router` also goes back and forward with the keys made for it (`BrowserBack`, `BrowserForward`).
 
 ### Changed
@@ -1766,7 +1770,8 @@ Phase 1: pixels on screen.
   backends.
 - `examples/shapes` and `tela snapshot`.
 
-[Unreleased]: https://github.com/kuronosu/tela/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/kuronosu/tela/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/kuronosu/tela/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/kuronosu/tela/compare/v0.14.16...v0.15.0
 [0.14.16]: https://github.com/kuronosu/tela/commits/v0.14.16
 [0.14.15]: https://github.com/kuronosu/tela/compare/9badcf5311a5...415af14a5c54

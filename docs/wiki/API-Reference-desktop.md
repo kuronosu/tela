@@ -53,7 +53,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 ## Overview
 
-Package desktop gives a Tela app the services of the desktop it runs on: file and folder dialogs, message boxes, notifications, a tray icon, the app's own folders, a settings store and windows that open where the user left them. It has one API on Linux (Wayland and X11, through the XDG Desktop Portal and the freedesktop D-Bus services), Windows and macOS, and in the headless backend of telatest and tela snapshot. A browser has no tray, native menus, global shortcuts, single instance, links and file types, secrets, trash, tasks, recent documents or start at login: they report [`ErrUnsupported`](#variables) there.
+Package desktop gives a Tela app the services of the desktop it runs on: file and folder dialogs, message boxes, notifications, a tray icon, the app's own folders, a settings store and windows that open where the user left them. It has one API on Linux (Wayland and X11, through the XDG Desktop Portal and the freedesktop D-Bus services), Windows and macOS, and in the headless backend of telatest and tela snapshot. A browser has no tray, native menus, global shortcuts, single instance, links and file types, secrets, trash, tasks, recent documents or start at login: they report [`ErrUnsupported`](#variables) there. Android and iOS, which are experimental, have the dialogs for files, notifications, secrets, sharing, the location, the network's state and [`UseKeepAwake`](#func-usekeepawake); what belongs to a computer, such as the tray, reports [`ErrUnsupported`](#variables).
 
 ### Dialogs
 

@@ -32,7 +32,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 ## Overview
 
-Package audio plays and records sound: music and effects from files, samples made as they are heard, and the microphone. It plays on PipeWire or PulseAudio on Linux, on WASAPI on Windows, on CoreAudio on macOS and on the Web Audio API in a browser, without cgo.
+Package audio plays and records sound: music and effects from files, samples made as they are heard, and the microphone. It plays on PipeWire or PulseAudio on Linux, on WASAPI on Windows, on CoreAudio on macOS, on the Web Audio API in a browser and, as an experiment, on Android and iOS, without cgo.
 
 ### Playing
 

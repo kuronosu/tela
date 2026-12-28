@@ -11,12 +11,13 @@
 
 ## Current status
 
-- **Done:** phases 1–35, and what was open here and in the limitations (ADR-383 to ADR-448). The last version released is `v0.15.0`, with phase 35 (Web) and all that followed it. Versions follow ADR-208.
-- **In progress:** Android and iPhone (below) are in every release as an experiment, from the next one on (ADR-393, accepted 2026-12-27); most of their other ADRs are proposed.
+- **Done:** phases 1–35, and what was open here and in the limitations (ADR-383 to ADR-448). The last version is `v0.15.1`, with Android and iPhone as an experiment; `v0.15.0` had phase 35 (Web) and all that followed it. Versions follow ADR-208.
+- **In progress:** Android and iPhone (below), which are in every release as an experiment since `v0.15.1` (ADR-393).
 - **Next step:** the phase that the owner opens next.
 
 ### Waits for the owner
 
+- [ ] Approve the ADRs of phones that are marked "proposed" in [the index](adr/README.md): 390, 391, 394 to 399, 453 and 455
 - [ ] Approve ADR-345 (Direct3D textures), once it has run on Windows
 - [ ] Listen to the accessibility bridges with NVDA and VoiceOver, which only tests have read since ADR-376 (Orca reads `examples/login` well)
 - [ ] Run the Direct3D textures on the Intel Arc laptop with Windows (Smart App Control blocks some test programs): they have never run. The command is in [Live checks](LIMITATIONS.md#live-checks-not-blocking), with the other checks that need a Mac, Windows on real hardware, a phone or another desktop
@@ -32,7 +33,7 @@
 
 In order. Each phase ends with verifiable criteria and is not done unless they pass with `CGO_ENABLED=0`. Before starting a task, read the matching row in ARCHITECTURE §20 (references). What needs hardware or a desktop the project does not have goes to [Live checks](LIMITATIONS.md#live-checks-not-blocking) and does not block the phase.
 
-Only Mobile, which the owner has not opened: what else was open is written, and what needs a machine that the project lacks is in the live checks. The owner opens the next one.
+Only Mobile, which is in the releases as an experiment and which the owner has not opened as a phase: what else was open is written, and what needs a machine that the project lacks is in the live checks. The owner opens the next one.
 
 ### Mobile (experimental)
 

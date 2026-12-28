@@ -205,7 +205,7 @@ const slides = [
 <StarlightPage
 	frontmatter={{
 		title: 'Desktop UIs in pure Go',
-		description: 'A UI framework in pure Go, for the desktop and the browser. Write components, render to pixels, inspect, lint and iterate from the terminal.',
+		description: 'A UI framework in pure Go, for the desktop and the browser, and as an experiment for phones. Write components, render to pixels, inspect, lint and iterate from the terminal.',
 		template: 'splash',
 		// A hero makes Starlight render the Hero component (src/components/Hero.astro,
 		// empty here) instead of a page title; the page draws its own first viewport.
@@ -224,7 +224,7 @@ const slides = [
 						<p class="lp-lede">
 							A desktop UI framework in pure Go: React-style hooks, Tailwind v4 classes, no cgo and no webview. It
 							draws every pixel itself, so the same program renders to a window, to a PNG and to text, and builds
-							for the browser too.
+							for the browser too and, as an experiment, for <a href="/docs/phones/">Android and iPhone</a>.
 						</p>
 						<div class="lp-actions">
 							<a class="lp-btn primary" href="/docs/getting-started/">Get started</a>
@@ -443,7 +443,7 @@ const slides = [
 				<header class="lp-shead">
 					<p class="lp-label">04 · Compared</p>
 					<h2>Where Tela stands, honestly.</h2>
-					<p class="lp-sub">Against Fyne, Gio, Wails, Flutter and Electron. Tela is pre-1.0 and has no mobile targets, so some of its cells say no.</p>
+					<p class="lp-sub">Against Fyne, Gio, Wails, Flutter and Electron. Tela is pre-1.0 and its support for phones is an experiment, so not every cell says yes.</p>
 				</header>
 				<Compare />
 			</div>
@@ -970,6 +970,7 @@ const slides = [
 	.lp-facts {
 		margin-top: 1.25rem;
 	}
+	.lp .lp-lede a,
 	.lp .lp-facts a,
 	.lp .lp-status a {
 		color: inherit;

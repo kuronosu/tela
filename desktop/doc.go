@@ -6,7 +6,10 @@
 // and in the headless backend of telatest and tela snapshot. A browser has
 // no tray, native menus, global shortcuts, single instance, links and file
 // types, secrets, trash, tasks, recent documents or start at login: they
-// report [ErrUnsupported] there.
+// report [ErrUnsupported] there. Android and iOS, which are experimental, have
+// the dialogs for files, notifications, secrets, sharing, the location, the
+// network's state and [UseKeepAwake]; what belongs to a computer, such as the
+// tray, reports [ErrUnsupported].
 //
 // # Dialogs
 //

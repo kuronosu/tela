@@ -23,9 +23,9 @@ Tela draws every pixel itself, like Flutter or a browser, with its own
 rasterizer, text layout and CSS layout engine. You write components (structs
 with a `Build` method, or functions) with hooks, and style them with the
 Tailwind v4 vocabulary. The same tree renders to a window on Linux, Windows or
-macOS, to a web page, and, with no window at all, to a PNG you can look at and
-a text tree you can read, so both people and coding agents can build an
-interface and check it.
+macOS, to a web page, to the screen of a phone (an experiment), and, with no
+window at all, to a PNG you can look at and a text tree you can read, so both
+people and coding agents can build an interface and check it.
 
 > **Status: pre-1.0.** Tela is young and its public API may still break between
 > minor versions; the [changelog](CHANGELOG.md) lists each break, and
@@ -219,7 +219,8 @@ See [Testing](docs/wiki/Testing.md).
 ## Project status
 
 Tela runs on Linux (Wayland and X11), Windows, macOS 13 or later and in
-browsers. [Platform Support](docs/wiki/Platform-Support.md) is the table of
+browsers, and as an experiment on Android and iPhone.
+[Platform Support](docs/wiki/Platform-Support.md) is the table of
 features and what each system has of them. In short:
 
 - **macOS** is tested on real Macs in CI, but nobody has used it by hand on one

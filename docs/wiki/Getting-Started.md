@@ -9,7 +9,7 @@ counter, then shows how to render the same screen without a window.
   downloads it for that ([Phones](Phones), experimental).
 - To open a window: a Wayland or X11 session on Linux, Windows, or macOS 13
   or later. The same app can also be built for the browser
-  ([Web Apps](Web-Apps)).
+  ([Web Apps](Web-Apps)) and, as an experiment, for Android and iPhone.
 - Nothing else. There is no C toolchain, no GTK, no webview: build with
   `CGO_ENABLED=0` and ship one static binary.
 
