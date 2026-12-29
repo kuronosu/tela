@@ -20,6 +20,14 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+## [0.15.3] - 2026-12-28
+
+On Wayland, a window in view no longer freezes while its parent is out of sight. Nothing in the API breaks.
+
+### Fixed
+
+- Wayland: a window that is in view keeps showing the new frames of its textures, its canvases keep moving and its `web` queries keep refreshing while its parent is out of sight, as with the main window on a hidden workspace. Before, its textures stayed on their last frame, or empty when they were new (ADR-457).
+
 ## [0.15.2] - 2026-12-28
 
 The scrollbar of a list is over its rows, also when they are positioned, and a press on it scrolls instead of reaching the row under it. Scrolling such lists draws much less. Nothing in the API breaks.
@@ -1781,7 +1789,8 @@ Phase 1: pixels on screen.
   backends.
 - `examples/shapes` and `tela snapshot`.
 
-[Unreleased]: https://github.com/kuronosu/tela/compare/v0.15.2...HEAD
+[Unreleased]: https://github.com/kuronosu/tela/compare/v0.15.3...HEAD
+[0.15.3]: https://github.com/kuronosu/tela/compare/v0.15.2...v0.15.3
 [0.15.2]: https://github.com/kuronosu/tela/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/kuronosu/tela/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/kuronosu/tela/compare/v0.14.16...v0.15.0
