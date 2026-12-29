@@ -1,6 +1,7 @@
 package core
 
 import (
+	"image/color"
 	"slices"
 	"strings"
 	"testing"
@@ -219,6 +220,46 @@ func TestChildOfMinimizedWindowIsPaused(t *testing.T) {
 	x.drain()
 	if cv.paused() {
 		t.Error("a child of a restored window is still paused")
+	}
+}
+
+// A window whose parent is suspended still shows: Wayland suspends each window
+// by itself, and the main window may be on a hidden workspace while its child
+// is on the one that is shown. Only its own state pauses it.
+func TestChildOfSuspendedWindowShows(t *testing.T) {
+	var tex *Texture
+	root := Component(func() Node {
+		tex = UseTexture()
+		return div(win(ChildWindowSpec{WindowSpec: WindowSpec{Title: "C", Width: 200, Height: 100}, OnClose: func() {},
+			Root: div(texture(tex, Class("w-full h-full")))}))
+	})
+	x := newWinHarness(t, Options{Root: root})
+	main, c := x.windows()[0], x.child(0)
+	show := func(col color.RGBA) color.RGBA {
+		t.Helper()
+		if err := tex.SubmitImage(solid(8, 4, col), nil); err != nil {
+			t.Fatal(err)
+		}
+		x.drain()
+		return c.Frame().RGBAAt(20, 20)
+	}
+	if got := show(texRed); got != texRed {
+		t.Fatalf("the child shows %v, want red", got)
+	}
+	main.Suspend(true)
+	x.drain()
+	if got := show(texGreen); got != texGreen {
+		t.Errorf("with its parent suspended the child shows %v, want green", got)
+	}
+	c.Suspend(true)
+	x.drain()
+	if got := show(texBlue); got != texGreen {
+		t.Errorf("a suspended child shows %v, want green, its last frame", got)
+	}
+	c.Suspend(false)
+	x.drain()
+	if got := c.Frame().RGBAAt(20, 20); got != texBlue {
+		t.Errorf("once shown again the child shows %v, want blue", got)
 	}
 }
 

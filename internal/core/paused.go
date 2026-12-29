@@ -44,8 +44,9 @@ import "time"
 // the window's size and scale. Wayland cannot report a minimized window:
 // it reports the xdg-shell 6 suspended state (minimized, a hidden
 // workspace, a locked screen; platform.WindowState.Suspended), which
-// pauses the window the same way; without it the compositor's frame
-// callbacks decide when its work runs.
+// pauses the window the same way, but not its children, which have a state
+// of their own (ADR-457); without it the compositor's frame callbacks
+// decide when its work runs.
 
 // pausedInterval is the pace of the commits of a window without frames:
 // the backends' default refresh interval.
@@ -56,14 +57,17 @@ const pausedInterval = time.Second / 60
 // commits themselves, without end, reach it.
 const maxPausedCommits = 64
 
-// paused reports whether window v gets no frames: the app hid it, or it
-// or a window it belongs to is minimized or suspended (Wayland).
+// paused reports whether window v gets no frames: the app hid it, the
+// system shows nothing of it (suspended), or it or a window it belongs to is
+// minimized. A suspended parent says nothing of its child: a Wayland
+// compositor suspends each window by itself, and the main window may be on a
+// hidden workspace while its child is on the one that is shown.
 func (v *winView) paused() bool {
-	if v.hidden {
+	if v.hidden || v.os.Suspended {
 		return true
 	}
 	for w := v; w != nil; w = w.parent {
-		if w.os.Minimized || w.os.Suspended {
+		if w.os.Minimized {
 			return true
 		}
 	}
