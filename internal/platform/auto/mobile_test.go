@@ -14,8 +14,10 @@ const module = "github.com/kuronosu/tela"
 // packages as an android and an ios build see them. GOOS=android satisfies
 // the linux build tag and GOOS=ios the darwin one, so a file chosen by a
 // bare "linux" or "darwin" puts the desktop's windows, buses and drivers
-// into a phone's program (ADR-393). go/build reads the files itself: the go
-// command refuses to list an ios program without a linker.
+// into a phone's program (ADR-393). The GPU's bindings call through purego
+// there too (ADR-394, ADR-395), and nothing else does; a build without the GPU
+// (telacpu) has none of it. go/build reads the files itself: the go command
+// refuses to list an ios program without a linker.
 func TestMobileLinksNoDesktopBackend(t *testing.T) {
 	root, err := filepath.Abs("../../..")
 	if err != nil {
@@ -29,12 +31,19 @@ func TestMobileLinksNoDesktopBackend(t *testing.T) {
 		module + "/internal/platform/cocoa", module + "/internal/platform/internal/freedesktop",
 		module + "/internal/audio/device/pulse", module + "/internal/audio/device/coreaudio",
 		module + "/internal/darwin", module + "/internal/gamepad/evdev", module + "/internal/camera/device/v4l2", module + "/internal/video/ffmpeg",
-		"github.com/godbus/dbus", "github.com/ebitengine/purego",
+		"github.com/godbus/dbus",
 	}
-	for _, goos := range []string{"android", "ios"} {
-		t.Run(goos, func(t *testing.T) {
+	const purego = "github.com/ebitengine/purego"
+	bindings := map[string]string{"android": module + "/internal/vk", "ios": module + "/internal/metal"}
+	for _, c := range []struct{ goos, tag string }{{"android", ""}, {"ios", ""}, {"android", "telacpu"}, {"ios", "telacpu"}} {
+		goos := c.goos
+		t.Run(strings.TrimSuffix(goos+" "+c.tag, " "), func(t *testing.T) {
 			ctx := build.Default
 			ctx.GOOS, ctx.GOARCH, ctx.CgoEnabled, ctx.BuildTags = goos, "arm64", false, nil
+			gpu := false // the GPU's bindings were reached
+			if c.tag != "" {
+				ctx.BuildTags = []string{c.tag}
+			}
 			from := map[string]string{} // package -> who imports it
 			var visit func(path string)
 			visit = func(path string) {
@@ -44,6 +53,12 @@ func TestMobileLinksNoDesktopBackend(t *testing.T) {
 					return
 				}
 				for _, imp := range p.Imports {
+					if imp == purego || strings.HasPrefix(imp, purego+"/") {
+						if c.tag != "" || path != bindings[goos] {
+							t.Errorf("%s reaches %s, imported by %s", goos, imp, path)
+						}
+						gpu = true
+					}
 					if _, seen := from[imp]; seen {
 						continue
 					}
@@ -63,6 +78,9 @@ func TestMobileLinksNoDesktopBackend(t *testing.T) {
 			}
 			if len(from) < 50 {
 				t.Errorf("only %d packages visited: the walk is broken", len(from))
+			}
+			if gpu != (c.tag == "") {
+				t.Errorf("the GPU's bindings are in the program: %v", gpu)
 			}
 		})
 	}
