@@ -20,6 +20,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+## [0.15.4] - 2027-01-01
+
+Tela draws with the GPU by default on Linux and Windows, without a build tag. Nothing in the API breaks, but a Linux program now needs glibc: `-tags telacpu` keeps it static.
+
 ### Changed
 
 - Tela draws with the GPU by default on Linux and Windows (amd64 and arm64), through Vulkan; it took the build tag `telagpu`, which means nothing any more and can go (ADR-459). Without a GPU, or with `TELA_RENDERER=cpu`, the CPU draws as before. macOS still draws with the CPU.
@@ -1800,7 +1804,8 @@ Phase 1: pixels on screen.
   backends.
 - `examples/shapes` and `tela snapshot`.
 
-[Unreleased]: https://github.com/kuronosu/tela/compare/v0.15.3...HEAD
+[Unreleased]: https://github.com/kuronosu/tela/compare/v0.15.4...HEAD
+[0.15.4]: https://github.com/kuronosu/tela/compare/v0.15.3...v0.15.4
 [0.15.3]: https://github.com/kuronosu/tela/compare/v0.15.2...v0.15.3
 [0.15.2]: https://github.com/kuronosu/tela/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/kuronosu/tela/compare/v0.15.0...v0.15.1
