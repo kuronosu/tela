@@ -1,4 +1,4 @@
-//go:build telagpu && !js && !ios
+//go:build !telacpu && (linux || windows) && (amd64 || arm64)
 
 package core
 

@@ -147,5 +147,5 @@ func noD3D(d D3DTexture, goos string) error {
 	if goos != "windows" {
 		return fmt.Errorf("tela: Texture.Import: %s: Direct3D textures exist on Windows, and this is %s; submit pixels with SubmitImage: %w", d.describe(), goos, ErrTextureUnsupported)
 	}
-	return fmt.Errorf("tela: Texture.Import: %s: only Tela's GPU reads it, and the windows are drawn by the CPU rasterizer (a build without -tags telagpu, TELA_RENDERER=cpu, no Vulkan device, a GPU that failed or was lost, or no window open yet); submit pixels with SubmitImage: %w", d.describe(), ErrTextureUnsupported)
+	return fmt.Errorf("tela: Texture.Import: %s: only Tela's GPU reads it, and the windows are drawn by the CPU rasterizer (a build with -tags telacpu, TELA_RENDERER=cpu, no Vulkan device, a GPU that failed or was lost, or no window open yet); submit pixels with SubmitImage: %w", d.describe(), ErrTextureUnsupported)
 }

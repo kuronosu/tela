@@ -11,7 +11,7 @@
 //   - rewrites the example's own import path to the placeholder that
 //     "tela new" replaces with the new module path;
 //   - drops what a new app cannot use or should not carry: go.mod, go.sum,
-//     the README, files that need a build tag of this repository (telagpu,
+//     the README, files that need a build tag of this repository (telacpu,
 //     teladev), "go:build ignore" programs, and every pixel golden
 //     (testdata/*.png: about 11 MB for the three, and bound to the rendering
 //     of the Tela release that made them);
@@ -229,7 +229,7 @@ func skipGoFile(rel string, src []byte) bool {
 		return false
 	}
 	c := string(m[1])
-	return c == "ignore" || strings.Contains(c, "telagpu") || strings.Contains(c, "teladev")
+	return c == "ignore" || strings.Contains(c, "telacpu") || strings.Contains(c, "teladev")
 }
 
 var comment = regexp.MustCompile(`(?m)^(\s*//.*)$`)

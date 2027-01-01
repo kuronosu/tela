@@ -11,7 +11,8 @@ counter, then shows how to render the same screen without a window.
   or later. The same app can also be built for the browser
   ([Web Apps](Web-Apps)) and, as an experiment, for Android and iPhone.
 - Nothing else. There is no C toolchain, no GTK, no webview: build with
-  `CGO_ENABLED=0` and ship one static binary.
+  `CGO_ENABLED=0` and ship one file. On Linux it needs glibc, for the GPU's
+  driver; a [static one](CLI#without-the-gpu) draws with the CPU.
 
 ## Create the module
 

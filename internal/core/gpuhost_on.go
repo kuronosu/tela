@@ -1,4 +1,4 @@
-//go:build telagpu || js
+//go:build js || (!telacpu && (amd64 || arm64) && (linux || windows || ios))
 
 package core
 
@@ -18,13 +18,13 @@ import (
 	"github.com/kuronosu/tela/internal/platform"
 )
 
-// The Host's GPU hooks in a build with the tag telagpu (gpuhost.go has the
+// The Host's GPU hooks in a build with a GPU renderer (gpuhost.go has the
 // design).
 
 // EnvGPUTrace is the environment variable that makes a Host with a GPU
 // write, to its error log, the device it opened and one line per frame
 // drawn by the GPU: what the frame did and the time of each part
-// (GPUFrameStats). A development aid of builds with the tag telagpu.
+// (GPUFrameStats). A development aid.
 const EnvGPUTrace = "TELA_GPU_TRACE"
 
 // EnvPresent is the environment variable that forces how the frames the

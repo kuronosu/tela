@@ -67,7 +67,7 @@ func main() {
 | `golang.org/x/image` | Image decoders, font utilities |
 | `github.com/go-text/typesetting` | Shaping (HarfBuzz port), bidi, segmentation, font discovery |
 | `golang.org/x/text` | `i18n`: language tags and matching (ADR-087; numbers and plurals are of `i18n` itself, from CLDR data, ADR-429); the test that checks XIM's character sets (ADR-231) |
-| `github.com/ebitengine/purego` | macOS backend; the GPU backend, only with the build tag `telagpu`, since it makes a Linux binary dynamically linked (on Windows it only wraps `syscall`; ADR-281) |
+| `github.com/ebitengine/purego` | macOS backend; the GPU backend, which makes a Linux binary dynamically linked unless the build tag `telacpu` leaves it out (on Windows it only wraps `syscall`; ADR-281, ADR-459) |
 | `github.com/godbus/dbus/v5` | Linux D-Bus: desktop services (portals, notifications, tray; ADR-178) and accessibility (AT-SPI) |
 | `github.com/yuin/goldmark` | `kit.Markdown` (ADR-298) |
 | `github.com/pion/opus` | Opus in `audio` (ADR-338) |
@@ -188,7 +188,7 @@ tela/
 │   │   └── wayland/protocols/   # generated from protocol XML (§15)
 │   ├── darwin/           # macOS bindings over purego (Objective-C runtime, CoreFoundation, CoreGraphics; ADR-222)
 │   ├── gfx/  gfx/raster/  gfx/pdf/  svg/
-│   ├── gfx/gpu/  vk/     # GPU renderer and its Vulkan bindings, with the build tag telagpu (ADR-281), or on js (ADR-354)
+│   ├── gfx/gpu/  vk/     # GPU renderer and its Vulkan bindings (ADR-281); WebGPU on js (ADR-354)
 │   ├── audio/  gamepad/  # codecs, device drivers
 │   ├── video/            # containers (ADR-341)
 │   ├── icongen/          # SVG directory -> Go file of tela.Icon variables, behind `tela icons gen` (ADR-102)
@@ -448,7 +448,7 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
 - **Fixed set of precompiled shaders** (rounded rect with border and analytic shadow as one primitive, like GPUI's quads; gradient; blur; glyph atlas; image; composite).
 - **Design** (ADR-282): an encoder without build tags turns a list into passes and instance batches, and a device (Vulkan first) executes them. One instanced quad pipeline (with a plain one for the insides of shapes, ADR-287) draws rectangles, rounded rectangles, analytic shadows, images and coverage masks, with solid paints or gradient ramps baked by the rasterizer's code; glyphs, path clips and the paths and strokes the shader cannot cover are coverage rasterized on the CPU into an atlas, the others covered by the shader from their edges, or from the boundary of their union where contours cross or nest (ADR-326, ADR-333). Layers and backdrop filters use blur, color matrix, blend and composite passes on pooled targets.
 - Vulkan (Linux, Windows) via purego/syscall; WebGPU in the browser (ADR-354). Metal only on iOS, no D3D11: macOS uses the CPU rasterizer.
-- **Opt-in** (ADR-281): compiled only with the tag `telagpu`, chosen at run time with `TELA_RENDERER=cpu|gpu` (the GPU by default under the tag, the CPU rasterizer when no device initializes). Without the tag a Linux binary stays static.
+- **In every build** for Linux, Windows (amd64, arm64) and phones (ADR-459), chosen at run time with `TELA_RENDERER=cpu|gpu` (the GPU by default, the CPU rasterizer when no device initializes). The tag `telacpu` leaves it out, and a Linux binary stays static.
 - **Presenting** (ADR-281): the renderer (`internal/gfx/gpu`, over the Vulkan bindings of the leaf `internal/vk`) draws into images it owns. It reads the damage back into the framebuffer for `Window.Present`, or, on Linux, exports the images as dmabufs for an optional window capability (`zwp_linux_dmabuf_v1`, DRI3 with Present), since Vulkan's own Wayland and XCB surfaces need libwayland and libxcb. Windows presents through a `VK_KHR_win32_surface` swapchain on the HWND (ADR-289).
 - **In core** (ADR-284): the Host owns one device and renderer, with a target per window; a frame renders its damage on the GPU and reads it back into the framebuffer. Imported dmabufs and Windows Direct3D textures are drawn by that device (ADR-316, ADR-345). Any GPU error draws the frame with the CPU rasterizer and leaves the window on it. The GPU is the default on every hardware device, integrated ones included; a software device only with `TELA_RENDERER=gpu` (ADR-288). A window that presents dmabufs gets its frames without a copy, from a swapchain of exported images that receive the damage from the target (ADR-285); a Win32 window is presented through a swapchain on it, whose images receive the damage the same way (ADR-289); the others, transparent windows included, are read back. The GPU keeps filtered backdrops between frames and skips hidden and repeated work (ADR-286).
 - The CPU rasterizer stays the reference for goldens and headless; GPU output is compared with it within the comparison test's tolerance (ADR-282).
@@ -641,10 +641,10 @@ func TestCounter(t *testing.T) {
 | Budget | Measured | Rerun |
 |---|---|---|
 | Release start to window shown: hello ≤ 40 ms, kit ≤ 55 | Wayland 35, 49; X11 32, 49 | `TELA_LIVE=1 go test -run TestLiveColdStart -v ./examples/hello` |
-| `gpu.Open` ≤ 110 ms | RTX 95, UHD 76 | its `telagpu` rows minus `cpu` |
+| `gpu.Open` ≤ 110 ms | RTX 95, UHD 76 | its GPU rows minus `cpu` |
 | `tela dev` swap ≤ 0.7 s | 0.65 s | `-run TestDevEndToEnd -v ./cmd/tela` |
 | `VirtualList` 100k p95 ≤ 2.5 ms | 2.15 | `-bench 'ScrollP95Virtual100k$' -benchtime 1200x ./internal/core` |
-| Dashboard 2880x1800 x2, frames > 16.7 ms of 704: CPU ≤ 110, RTX ≤ 4, UHD ≤ 32 | 104, 2, 27; p50/p95 4.4/26.4, 1.2/4.5, 5.1/15.7 ms | `TELA_PERF=1 go test -tags telagpu -run TestSessionPerfGPU -v ./examples/dashboard` |
+| Dashboard 2880x1800 x2, frames > 16.7 ms of 704: CPU ≤ 110, RTX ≤ 4, UHD ≤ 32 | 104, 2, 27; p50/p95 4.4/26.4, 1.2/4.5, 5.1/15.7 ms | `TELA_PERF=1 go test -run TestSessionPerfGPU -v ./examples/dashboard` |
 
 ## 19. Conventions
 

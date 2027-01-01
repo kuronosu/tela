@@ -5,9 +5,11 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/md5"
+	"debug/elf"
 	"fmt"
 	"io/fs"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,8 +28,11 @@ import (
 //
 // and postinst and postrm scripts that refresh the MIME and desktop
 // databases when their tools are installed (Debian's triggers do it too).
-// The control file has no Depends: the program is static. It recommends the
-// programs that the app runs if they are there (App.Recommends). apt or dpkg
+// The control file has Depends: libc6 when the built program asks for a dynamic
+// linker, as one with the GPU renderer does (ADR-281), and no Depends when it is
+// static, as with -tags telacpu and on the architectures without that renderer.
+// It recommends the programs that the app runs if they are there
+// (App.Recommends). apt or dpkg
 // manage the install, so package update reports ErrManaged for it.
 type debFormat struct{}
 
@@ -103,6 +108,10 @@ func (f debFormat) Write(job Job) ([]Output, error) {
 	if err != nil {
 		return nil, err
 	}
+	libc, err := needsLibc(prog)
+	if err != nil {
+		return nil, err
+	}
 	files, err := usrFiles(app, prog, job.Time)
 	if err != nil {
 		return nil, err
@@ -134,6 +143,9 @@ func (f debFormat) Write(job Job) ([]Output, error) {
 	fmt.Fprintf(&ctl, "Installed-Size: %d\n", kib)
 	fmt.Fprintf(&ctl, "Section: %s\n", debSections[app.category()])
 	ctl.WriteString("Priority: optional\n")
+	if libc {
+		ctl.WriteString("Depends: libc6\n")
+	}
 	if len(app.Recommends) > 0 {
 		fmt.Fprintf(&ctl, "Recommends: %s\n", strings.Join(app.Recommends, ", "))
 	}
@@ -158,6 +170,17 @@ func (f debFormat) Write(job Job) ([]Output, error) {
 	}
 	out, err := sign(job, p)
 	return []Output{out}, err
+}
+
+// needsLibc reports whether the Linux executable prog names a dynamic linker
+// (a PT_INTERP segment), and so needs the C library. It reads the program
+// itself: build tags do not say what else the app links.
+func needsLibc(prog []byte) (bool, error) {
+	f, err := elf.NewFile(bytes.NewReader(prog))
+	if err != nil {
+		return false, fmt.Errorf("reading the built program: %v", err)
+	}
+	return slices.ContainsFunc(f.Progs, func(p *elf.Prog) bool { return p.Type == elf.PT_INTERP }), nil
 }
 
 // oneLine keeps a control field on one line.

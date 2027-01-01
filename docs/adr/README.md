@@ -456,3 +456,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [455](455-coretext-draws-the-emoji-of-an-iphone.md) | 2026-12-27 | CoreText draws the emoji of an iPhone, whose images only Apple reads | extends 393 |
 | [456](456-overlay-scrollbars-over-positioned-descendants.md) | 2026-12-27 | Overlay scrollbars are painted, and pressed, over the positioned boxes that their container scrolls | amends 045 |
 | [457](457-a-suspended-window-does-not-pause-its-children.md) | 2026-12-28 | A suspended window does not pause its children, which have a state of their own | amends 233 |
+| [459](459-gpu-by-default.md) | 2027-01-01 | The GPU renderer is in every build; the tag `telacpu` leaves it out, which keeps a Linux program static | amends 281, 290, 394, 395, 454 |

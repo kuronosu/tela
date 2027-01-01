@@ -100,13 +100,16 @@ func TestAndroidTagsAndLdflags(t *testing.T) {
 		goflags string
 		want    string
 	}{
-		{buildOptions{}, "", "telagpu"},
-		{buildOptions{Tags: "a,b"}, "-tags=c", "telagpu,a,b"},
-		{buildOptions{}, "-mod=mod -tags=c", "telagpu,c"},
-		{buildOptions{Tags: "telagpu"}, "", "telagpu"},
+		{buildOptions{}, "", ""}, // with the GPU, which needs no tag
+		{buildOptions{Tags: "a,b"}, "-tags=c", "a,b"},
+		{buildOptions{}, "-mod=mod -tags=c", "c"},
+		{buildOptions{Tags: "telacpu"}, "", "telacpu"},
+		{buildOptions{}, "-tags=telacpu", "telacpu"},
 		{buildOptions{NoTags: true}, "-tags=c", ""},
-		{buildOptions{Codecs: true, Tags: "a"}, "", "telagpu,a,telacodecs"},
+		{buildOptions{Codecs: true, Tags: "a"}, "", "a,telacodecs"},
 		{buildOptions{Codecs: true, NoTags: true}, "-tags=c", "telacodecs"},
+		{buildOptions{dev: "x"}, "", "teladev"},
+		{buildOptions{dev: "x"}, "-tags=c", "teladev,c"},
 	} {
 		if got := phoneTags(tc.opts, tc.goflags); got != tc.want {
 			t.Errorf("%+v %q: %q, want %q", tc.opts, tc.goflags, got, tc.want)

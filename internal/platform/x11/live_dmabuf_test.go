@@ -1,4 +1,4 @@
-//go:build linux && telagpu
+//go:build linux && !telacpu && (amd64 || arm64)
 
 package x11
 
@@ -22,9 +22,9 @@ import (
 // (ADR-281, ADR-283; the device that renders is the package dmabuftest,
 // shared with the Wayland backend): what the unit tests cannot tell is
 // whether a real X server imports what a real driver exports, and what it
-// does with PresentPixmap. It needs TELA_LIVE=1 and the tag telagpu:
+// does with PresentPixmap. It needs TELA_LIVE=1:
 //
-//	go test -c -tags telagpu -o bin/x11.test ./internal/platform/x11
+//	go test -c -o bin/x11.test ./internal/platform/x11
 //	TELA_LIVE=1 DISPLAY=:0 bin/x11.test -test.run TestLiveDmabuf -test.v
 //
 // (a test binary in a sandboxed temporary directory is not visible to

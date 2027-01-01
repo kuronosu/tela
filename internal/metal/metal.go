@@ -3,7 +3,8 @@
 // CAMetalLayer to show them, called without cgo through
 // github.com/ebitengine/purego.
 //
-// The bindings compile only with the build tag telagpu, on iOS (metal_ios.go).
+// The bindings compile only on iOS, without the build tag telacpu
+// (metal_ios.go).
 // Everywhere else the package has the values below and nothing of purego. It
 // is a leaf package (ADR-189): it imports only purego and the standard
 // library. Nothing of it is iOS's own: macOS has the same framework, and

@@ -71,7 +71,7 @@ CGO_ENABLED=0 go test ./...                         # the full suite: phase or v
 TELA_UPDATE=1 CGO_ENABLED=0 go test ./kit           # regenerate goldens (review the diff)
 TELA_LIVE=1 CGO_ENABLED=0 go test ./internal/platform/...  # tests that open real windows
 CGO_ENABLED=1 go test -race -timeout 30m ./internal/core/... . ./internal/platform/...  # race detector (internal/core takes ~15 min)
-CGO_ENABLED=0 GOARCH=arm64 go test -short -timeout 40m -exec qemu-aarch64-static ./internal/gfx/...  # pixel determinism (ADR-027)
+CGO_ENABLED=0 GOARCH=arm64 go test -short -timeout 40m -tags telacpu -exec qemu-aarch64-static ./internal/gfx/...  # determinism (ADR-027)
 
 # Windows via Wine (if installed)
 CGO_ENABLED=0 GOOS=windows go test -exec wine ./internal/platform/win32

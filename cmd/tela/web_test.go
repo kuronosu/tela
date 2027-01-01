@@ -32,6 +32,9 @@ var simdBuild = []byte("build\tGOEXPERIMENT=simd\n")
 // codecsBuild is what it says of -codecs.
 var codecsBuild = []byte("build\t-tags=" + codecsTag + "\n")
 
+// cpuBuild is what it says of the tag of a web app's server.
+var cpuBuild = []byte("build\t-tags=" + cpuTag + "\n")
+
 // The vector instructions are on for Go 1.27 alone, unless the user says no.
 func TestSimdEnv(t *testing.T) {
 	for _, tc := range []struct{ version, experiments, want string }{
@@ -54,15 +57,20 @@ func TestSimdEnv(t *testing.T) {
 }
 
 // The page of an app has them, and the tags of -codecs, and its server, built with
-// the same options for another target, does not.
+// the same options for another target, does not: it has telacpu beside the
+// user's tags, from -tags or GOFLAGS.
 func TestSimdEnvOfServer(t *testing.T) {
 	o := buildOptions{Env: webEnv, simd: []string{"GOEXPERIMENT=simd"}, Tags: "a", tagsWithCodecs: "a,telacodecs"}
 	if env := o.env(); !slices.Contains(env, "GOEXPERIMENT=simd") || o.tags() != "a,telacodecs" {
 		t.Errorf("the page is built without, or with the tags %q", o.tags())
 	}
-	o = o.forServer(hostPlatform()...)
-	if env := o.env(); slices.Contains(env, "GOEXPERIMENT=simd") || o.tags() != "a" {
+	o = o.forServer("-tags=b", hostPlatform()...)
+	if env := o.env(); slices.Contains(env, "GOEXPERIMENT=simd") || o.tags() != "a,telacpu" {
 		t.Errorf("the server is built with them, or with the tags %q", o.tags())
+	}
+	o = buildOptions{}.forServer("-mod=mod -tags=b")
+	if o.tags() != "b,telacpu" {
+		t.Errorf("the server of a build with GOFLAGS' tags has %q", o.tags())
 	}
 }
 
@@ -76,14 +84,14 @@ func TestCodecTags(t *testing.T) {
 		{"", "-mod=mod -tags=c", "c,telacodecs"},
 		{"a", "-tags=c", "a,telacodecs"}, // as in the go command
 	} {
-		if got := codecTags(tc.tags, tc.goflags); got != tc.want {
+		if got := addTag(tc.tags, tc.goflags, codecsTag); got != tc.want {
 			t.Errorf("-tags %q, GOFLAGS=%q: %q, want %q", tc.tags, tc.goflags, got, tc.want)
 		}
 	}
 }
 
 // The program of tela dev -codecs has the tag, and so does the page of tela dev
-// -web -codecs, but not the app's server.
+// -web -codecs, but not the app's server, which has telacpu.
 func TestDevCodecs(t *testing.T) {
 	skipShort(t)
 	goBin, err := exec.LookPath("go")
@@ -96,7 +104,7 @@ func TestDevCodecs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if app, server := devTags(target.goflags), devTags(target.hostFlags); app != "teladev,a,telacodecs" || server != "teladev,a" {
+		if app, server := devTags(target.goflags), devTags(target.hostFlags); app != "teladev,a,telacodecs" || server != "teladev,a,telacpu" {
 			t.Errorf("-web %v: the tags of the app are %q, those of its server %q", web, app, server)
 		}
 	}

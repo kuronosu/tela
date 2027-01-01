@@ -3,10 +3,10 @@
 // images it owns needs, called without cgo through
 // github.com/ebitengine/purego.
 //
-// The bindings compile only with the build tag telagpu, on Linux and
-// Windows (amd64 and arm64). Without the tag, and on every other system,
-// the package is empty: purego makes a Linux binary dynamically linked, and
-// Tela's default is one static binary. It is a leaf package (ADR-189): it
+// The bindings compile on Linux and Windows (amd64 and arm64), unless the
+// build tag telacpu is given (ADR-459): purego makes a Linux binary
+// dynamically linked, and the tag keeps it static. Otherwise the package is
+// empty. It is a leaf package (ADR-189): it
 // imports only purego, golang.org/x/sys and the standard library, so every
 // layer may use it.
 //
@@ -135,7 +135,7 @@
 // pointer into a stack, run them with a stack move forced at every
 // function call:
 //
-//	go test -tags telagpu -gcflags=all=-d=maymorestack=runtime.mayMoreStackMove ./internal/vk/
+//	go test -gcflags=all=-d=maymorestack=runtime.mayMoreStackMove ./internal/vk/
 package vk
 
 //go:generate go run ./internal/layoutgen

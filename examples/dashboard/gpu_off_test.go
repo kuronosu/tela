@@ -1,4 +1,4 @@
-//go:build !(telagpu && (linux || windows))
+//go:build telacpu || !(amd64 || arm64) || !(linux || windows)
 
 package main
 

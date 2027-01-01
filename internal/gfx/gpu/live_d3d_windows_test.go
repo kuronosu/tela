@@ -1,4 +1,4 @@
-//go:build telagpu && windows
+//go:build !telacpu && windows && (amd64 || arm64)
 
 package gpu
 
@@ -36,9 +36,9 @@ import (
 //
 // Every step is logged, so a failure says how far it went: run it with
 // -test.v and keep the log. It needs Windows 10 or 11 (d3d11.dll and
-// dxgi.dll), a Vulkan driver, TELA_LIVE=1 and the build tag telagpu:
+// dxgi.dll), a Vulkan driver and TELA_LIVE=1:
 //
-//	go test -c -tags telagpu -o gpu.test.exe ./internal/gfx/gpu
+//	go test -c -o gpu.test.exe ./internal/gfx/gpu
 //	set TELA_LIVE=1
 //	gpu.test.exe -test.run TestLiveD3D11 -test.v
 //

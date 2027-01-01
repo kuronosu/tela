@@ -17,10 +17,10 @@
 
 ### Waits for the owner
 
+- [ ] Decide whether `Texture.Import`, which reads wrong pixels on an Intel Arc with Linux, keeps the GPU by default ([ADR-459](adr/459-gpu-by-default.md)) from a release: it was behind a build tag until now
 - [ ] Approve the ADRs of phones that are marked "proposed" in [the index](adr/README.md): 390, 391, 394 to 399, 453 and 455
-- [ ] Approve ADR-345 (Direct3D textures), once it has run on Windows
+- [ ] Approve ADR-345 (Direct3D textures): it ran on Windows on 2027-01-01, on an Intel Arc, and every format was read right
 - [ ] Listen to the accessibility bridges with NVDA and VoiceOver, which only tests have read since ADR-376 (Orca reads `examples/login` well)
-- [ ] Run the Direct3D textures on the Intel Arc laptop with Windows (Smart App Control blocks some test programs): they have never run. The command is in [Live checks](LIMITATIONS.md#live-checks-not-blocking), with the other checks that need a Mac, Windows on real hardware, a phone or another desktop
 
 ### How checks run on the owner's machine
 

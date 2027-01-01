@@ -21,8 +21,8 @@ called without cgo, which links a Linux binary to the C library. Run everything
 from this folder (`cd examples/texture`).
 
 ```sh
-CGO_ENABLED=0 go run -tags telagpu .   # no copy of a frame leaves the GPU (Linux)
-CGO_ENABLED=0 go run .                 # the same scenes drawn in Go (also TELA_RENDERER=cpu)
+CGO_ENABLED=0 go run .                    # on Linux no copy of a frame leaves the GPU
+TELA_RENDERER=cpu CGO_ENABLED=0 go run .  # the same scenes drawn in Go
 CGO_ENABLED=0 go run github.com/kuronosu/tela/cmd/tela snapshot --preview Planet --size 1180x660 --scale 2 -o texture.png .
 ```
 
@@ -61,8 +61,7 @@ The shader and the Go code draw the same pixels within one level (`scene.go`,
 ## Test it
 
 ```sh
-CGO_ENABLED=0 go test ./...                # goldens and aria need no GPU
-CGO_ENABLED=0 go test -tags telagpu ./...  # also the frames imported by Tela's renderer
+CGO_ENABLED=0 go test ./...                # goldens, aria, and on each GPU the frames imported by Tela's renderer
 CGO_ENABLED=0 go test -run xxx -bench .    # time per frame of both renderers
 ```
 

@@ -1,4 +1,4 @@
-//go:build linux && telagpu
+//go:build linux && !telacpu && (amd64 || arm64)
 
 // Package dmabuftest is the Vulkan side of the live tests of
 // platform.DmabufPresenter (ADR-281, ADR-283), shared by the Wayland and
@@ -6,8 +6,8 @@
 // exports as dmabufs, as the GPU renderer will. What only a live test can
 // tell is whether a real display server imports what a real driver
 // exports, so both backends render the same way and check the result
-// their own way (a screenshot, GetImage). It needs the build tag telagpu,
-// like the Vulkan bindings.
+// their own way (a screenshot, GetImage). A build with the
+// tag telacpu has none of it, like the Vulkan bindings.
 package dmabuftest
 
 import (

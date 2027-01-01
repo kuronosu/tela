@@ -3805,7 +3805,7 @@ buf, err := tex.Import(tela.D3DTexture{
 
 The texture is a 2D one of one mip level, one array slice and one sample, bound as D3D11_BIND_SHADER_RESOURCE. Width, Height and Format must be its own: Tela cannot check them against it. The handle stays the application's: Import keeps nothing of it, and it may be closed once Import returned; the memory stays imported until the buffer is closed.
 
-Only the GPU that draws the windows reads it (a build with -tags telagpu, and a Vulkan device with VK_KHR_external_memory_win32), sampling it where it lies; an \_SRGB texture is copied once per frame on the GPU. Without that GPU, of another adapter, and on other systems, Import returns an error that wraps [`ErrTextureUnsupported`](#variables): submit pixels with Texture.SubmitImage instead. Device and Import wait for the GPU to open: call them in a goroutine ([`UseGo`](#func-usego)).
+Only the GPU that draws the windows reads it (a Vulkan device with VK_KHR_external_memory_win32), sampling it where it lies; an \_SRGB texture is copied once per frame on the GPU. Without that GPU, of another adapter, and on other systems, Import returns an error that wraps [`ErrTextureUnsupported`](#variables): submit pixels with Texture.SubmitImage instead. Device and Import wait for the GPU to open: call them in a goroutine ([`UseGo`](#func-usego)).
 
 With KeyedMutex, Tela acquires the texture's keyed mutex with Key before each of its reads and releases it with Key after them (VK_KHR_win32_keyed_mutex). The application releases it with Key (IDXGIKeyedMutex::ReleaseSync) once it drew the frame, before Submit, and acquires it again only after the frame's Release. Tela's GPU then waits for the application's, and so would the window's frame: the frame's [`Fence`](#type-fence) keeps it from waiting. A texture without a keyed mutex, and a Direct3D 12 resource, needs that Fence: Tela never reads its pixels before it signals. An ID3D11Fence or ID3D12Fence waited with an event does:
 
@@ -8538,7 +8538,7 @@ tela.UseGo(func(ctx context.Context) {
 }, tela.Once)
 ```
 
-A build with -tags telagpu loads Vulkan's driver beside the start of the app, and NVIDIA's for Linux ends the process with a segmentation fault if another thread asks for the extensions of Vulkan (vkEnumerateInstanceExtensionProperties) meanwhile. It is loaded once: a device that Tela opens later, after a loss, needs no wait.
+On Linux and Windows Tela loads Vulkan's driver beside the start of the app, and NVIDIA's for Linux ends the process with a segmentation fault if another thread asks for the extensions of Vulkan (vkEnumerateInstanceExtensionProperties) meanwhile. It is loaded once: a device that Tela opens later, after a loss, needs no wait.
 
 A texture whose component unmounted is closed: its methods return [`ErrTextureClosed`](#variables).
 

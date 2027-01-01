@@ -18,10 +18,10 @@
 // (ADR-041), then written as float32 relative to each instance's origin.
 //
 // A Device executes frames. The one of the desktop and of Android is Vulkan
-// (vulkan.go, over internal/vk), compiled with the build tag telagpu on
-// Linux, Windows and Android (ADR-281); a browser has WebGPU and an iPhone Metal,
-// described at the end. Without the tag, and on macOS, Open returns
-// ErrUnavailable and nothing of Vulkan or purego is linked.
+// (vulkan.go, over internal/vk), on Linux, Windows and Android (ADR-281); a
+// browser has WebGPU and an iPhone Metal, described at the end. With the build
+// tag telacpu (ADR-459), and on macOS, Open returns ErrUnavailable and nothing
+// of Vulkan or purego is linked.
 //
 // # What is drawn
 //
@@ -420,7 +420,7 @@
 // # On a phone
 //
 // The device of a program for iOS is Metal's (metal_ios.go, over
-// internal/metal, ADR-395), with the build tag telagpu. Its shaders are the
+// internal/metal, ADR-395). Its shaders are the
 // SPIR-V ones translated (shaders/metal.sh writes shaders/*.metal, which are
 // checked in, embedded, and compiled by the system when the device opens);
 // TestMetalShaders fails when they are not those of the SPIR-V. Like the

@@ -1072,6 +1072,30 @@ installers are `tela package`'s. On Linux `tela build` writes the plain executab
 builds and runs it in a temporary folder; `-id` and `-name` are ignored. `tela
 run` always runs on the machine's own platform.
 
+### Without the GPU
+
+A program for Linux or Windows draws with the GPU, and with the CPU where there is
+none. On Linux that links it to the C library, glibc, even with `CGO_ENABLED=0`,
+so it does not start on Alpine or in an empty container (`no such file or
+directory`, although the file is there). The build tag `telacpu` leaves the GPU
+out and makes one static file:
+
+```bash
+CGO_ENABLED=0 go build -tags telacpu ./cmd/app
+```
+
+On Alpine set it for everything, since the `tela` command, `tela snapshot` and the
+tests of an app are programs of Tela too:
+
+```bash
+export CGO_ENABLED=0 GOFLAGS=-tags=telacpu
+go install github.com/kuronosu/tela/cmd/tela@latest
+go test ./...
+```
+
+`tela build`, `run` and `package` take `-tags telacpu` too, also for phones. To
+draw with the CPU just once, set `TELA_RENDERER=cpu`.
+
 ### Windows
 
 For `GOOS=windows` the program is a GUI program: `tela build` links it with
@@ -1352,8 +1376,8 @@ at offset 8 keeps it from matching a `binfmt_misc` entry, as with any AppImage.
 
 `Maintainer` is `App.Publisher`: write it as `Name <email>` (without one it is
 `unknown`, and tela says so). The version is made valid for Debian
-(`1.2.0-rc.1` is `1.2.0~rc.1`, so it sorts before `1.2.0`). There are no
-`Depends`, since the program is static. The deb of an app that uses package
+(`1.2.0-rc.1` is `1.2.0~rc.1`, so it sorts before `1.2.0`). It has
+`Depends: libc6`, or none when the program is static (`-tags telacpu`). The deb of an app that uses package
 `video` or `audio` has `Recommends: ffmpeg`, which apt installs with it: it
 [decodes what they play](Video#on-linux). In the other formats, say in your
 download page that those files need it. The install and removal scripts run
@@ -1646,8 +1670,8 @@ fading ones. The CLI does not draw overlays.
 | `TELA_UPDATE=1` | `go test` writes goldens instead of comparing them; review the diff |
 | `TELA_BACKEND=...` | Chooses the window backend: `wayland`, `x11` (Linux), `win32` (Windows) or `cocoa` (macOS), or `headless`. On Linux, Wayland is tried first by default, then X11 |
 | `TELA_CHECK_DAMAGE=1` | In `telatest`, compares every frame with a full rendering (slow) |
-| `TELA_RENDERER=cpu`, `gpu` | In a build with `-tags telagpu`, chooses who draws the windows (default: the GPU when a device initializes) |
-| `TELA_GPU_DEVICE=...` | In such a build, chooses the GPU: its index, or a part of its name |
+| `TELA_RENDERER=cpu`, `gpu` | Chooses who draws the windows (default: the GPU when a device initializes). Builds [without the GPU](#without-the-gpu) have only `cpu` |
+| `TELA_GPU_DEVICE=...` | Chooses the GPU: its index, or a part of its name |
 
 ## For agents
 

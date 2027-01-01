@@ -1,4 +1,4 @@
-//go:build !telagpu && !js
+//go:build !js && (telacpu || !(amd64 || arm64) || !(linux || windows || ios))
 
 package core
 
@@ -9,8 +9,9 @@ import (
 	"time"
 )
 
-// The Host's GPU hooks in a build without the tag telagpu (gpuhost.go):
-// there is no GPU renderer, and nothing of it is linked.
+// The Host's GPU hooks in a build without a GPU renderer (gpuhost.go): one
+// with the tag telacpu, or for a system that has none. Nothing of it is
+// linked.
 
 // hostGPU and viewGPU are what a Host and a window keep of the GPU
 // renderer: nothing here.
@@ -23,7 +24,7 @@ type (
 // not have.
 func (h *Host) openGPU() {
 	if os.Getenv(EnvRenderer) == "gpu" {
-		fmt.Fprintf(h.log, "tela: %s=gpu: this build has no GPU renderer (it needs the build tag telagpu); using the CPU rasterizer\n", EnvRenderer)
+		fmt.Fprintf(h.log, "tela: %s=gpu: this build has no GPU renderer (it has the build tag telacpu, or is for a system without one); using the CPU rasterizer\n", EnvRenderer)
 	}
 }
 

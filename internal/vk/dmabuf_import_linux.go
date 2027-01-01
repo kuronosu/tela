@@ -1,4 +1,4 @@
-//go:build telagpu && linux
+//go:build !telacpu && linux && (amd64 || arm64)
 
 package vk
 

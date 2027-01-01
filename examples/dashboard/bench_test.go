@@ -68,12 +68,12 @@ type frameStat struct {
 	tick   int // the tick of the session
 	// gpuStat holds what a frame drawn by the GPU measured (gpu_test.go);
 	// it is empty in builds without the GPU backend.
-	//lint:ignore U1000 read only by gpu_test.go, under the build tag telagpu
+	//lint:ignore U1000 read only by gpu_test.go, which a build without a GPU leaves out
 	gpuStat
 }
 
 // rigRenderer draws the rig's frames in the place of the CPU rasterizer:
-// the GPU path (gpu_test.go, with the build tag telagpu).
+// the GPU path (gpu_test.go).
 type rigRenderer interface {
 	// rasterize brings r.fb to the tree's frame, like Tree.RasterizeFrame,
 	// and notes in fs the parts of its time and what it drew.

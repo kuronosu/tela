@@ -1,13 +1,13 @@
-//go:build telagpu && linux
+//go:build !telacpu && linux && (amd64 || arm64)
 
 // Package gpulive is the rig of the live tests of windows the GPU draws
 // (ADR-281, ADR-284): an app in a real window of the X11 or the Wayland
 // backend, drawn by the GPU core opens for it, as Run does, and presented
 // without a copy where the display server takes its buffers. It needs
-// TELA_LIVE=1 and the build tag telagpu, and a test binary built where the
+// TELA_LIVE=1, and a test binary built where the
 // compositor sees it:
 //
-//	go test -c -tags telagpu -o bin/core.test ./internal/core
+//	go test -c -o bin/core.test ./internal/core
 //	TELA_LIVE=1 TELA_BACKEND=x11 DISPLAY=:0 bin/core.test -test.run TestLiveGPU -test.v
 //
 // The windows open silently on a workspace nobody looks at (Hyprland: a

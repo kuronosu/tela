@@ -1,4 +1,4 @@
-//go:build telagpu && windows
+//go:build !telacpu && windows && (amd64 || arm64)
 
 package gpu
 

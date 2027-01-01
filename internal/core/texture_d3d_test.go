@@ -74,7 +74,7 @@ func TestTextureD3DWithoutGPU(t *testing.T) {
 	if runtime.GOOS != "windows" && !strings.Contains(err.Error(), "exist on Windows, and this is "+runtime.GOOS) {
 		t.Errorf("Import on %s: %v", runtime.GOOS, err)
 	}
-	for goos, want := range map[string]string{"windows": "-tags telagpu", "linux": "exist on Windows, and this is linux", "darwin": "this is darwin"} {
+	for goos, want := range map[string]string{"windows": "-tags telacpu", "linux": "exist on Windows, and this is linux", "darwin": "this is darwin"} {
 		if err := noD3D(d3dTex(1), goos); !errors.Is(err, ErrTextureUnsupported) || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "SubmitImage") {
 			t.Errorf("%s: %v", goos, err)
 		}

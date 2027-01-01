@@ -60,7 +60,7 @@ func noGPU() string {
 	if runtime.GOOS == "js" {
 		return "Tela draws with the CPU: the browser gives this page no WebGPU (it needs https or localhost)"
 	}
-	return "Tela draws with the CPU (build with -tags telagpu)"
+	return "Tela draws with the CPU"
 }
 
 func softwareNote(err error) string { return "Drawn in software: " + err.Error() }

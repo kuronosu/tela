@@ -369,10 +369,9 @@ func vetSpecs() []cmdSpec {
 		goCmd("go vet ./... (linux)", goos("linux"), "vet", "./..."),
 		goCmd("go vet ./... (windows)", goos("windows"), "vet", "./..."),
 		goCmd("go vet ./... (darwin)", goos("darwin"), "vet", "./..."),
-		goCmd("go vet -tags telagpu ./... (linux)", goos("linux"), "vet", "-tags", "telagpu", "./..."),
-		goCmd("go vet -tags telagpu ./... (windows)", goos("windows"), "vet", "-tags", "telagpu", "./..."),
-		goCmd("go vet -tags telagpu ./... (darwin)", goos("darwin"), "vet", "-tags", "telagpu", "./..."),
-		goCmd("go vet -tags telagpu ./... (linux/arm64)", []string{"GOOS=linux", "GOARCH=arm64"}, "vet", "-tags", "telagpu", "./..."),
+		goCmd("go vet -tags telacpu ./... (linux)", goos("linux"), "vet", "-tags", "telacpu", "./..."),
+		goCmd("go vet -tags telacpu ./... (windows)", goos("windows"), "vet", "-tags", "telacpu", "./..."),
+		goCmd("go vet ./... (linux/arm64)", []string{"GOOS=linux", "GOARCH=arm64"}, "vet", "./..."),
 	}
 	for _, os := range []string{"linux", "windows", "darwin"} {
 		specs = append(specs, inModules(goCmd("go vet ./... ("+os+")", goos(os), "vet", "./..."))...)
@@ -390,10 +389,10 @@ func (g *gate) buildStep() stepResult {
 	})
 }
 
-// gpuDepsStep checks that a program built without the telagpu tag does not
-// link the GPU path.
+// gpuDepsStep checks that a program built with the telacpu tag does not link
+// the GPU path: on Linux it is what makes it dynamic.
 func (g *gate) gpuDepsStep() stepResult {
-	o := g.run(goCmd("go list -deps ./examples/hello", goos("linux"), "list", "-deps", "./examples/hello"))
+	o := g.run(goCmd("go list -deps -tags telacpu ./examples/hello", goos("linux"), "list", "-deps", "-tags", "telacpu", "./examples/hello"))
 	r := stepResult{Commands: cmdInfos([]cmdOut{o})}
 	if !o.ok() {
 		r.Failures = []failure{{Title: o.spec.label, Detail: failureDetail(o)}}
@@ -410,7 +409,7 @@ func (g *gate) gpuDepsStep() stepResult {
 	}
 	if len(leaked) > 0 {
 		r.Failures = []failure{{
-			Title:  "a build without telagpu links the GPU path (ADR-281)",
+			Title:  "a build with telacpu links the GPU path (ADR-459)",
 			Detail: "./examples/hello depends on:\n" + strings.Join(leaked, "\n"),
 		}}
 	}
@@ -420,9 +419,10 @@ func (g *gate) gpuDepsStep() stepResult {
 // sizeBudget is the largest size of the examples/hello binary on
 // linux/amd64, in bytes (ADR-290: 21,548,342 on 2026-11-16; ADR-320:
 // 22,004,784 on 2026-11-24; ADR-336: 23,054,239 on 2026-12-15; ADR-373:
-// 23,250,213 on 2026-12-23; ADR-454: 24,037,518 on 2026-12-27). Raising it is a trade: name in an ADR what the
-// bytes bought.
-const sizeBudget = 25_000_000
+// 23,250,213 on 2026-12-23; ADR-454: 24,037,518 on 2026-12-27; ADR-459:
+// 25,852,261 on 2027-01-01, with the GPU). Raising it is a trade: name in an
+// ADR what the bytes bought.
+const sizeBudget = 27_000_000
 
 // sizeStep builds examples/hello for linux/amd64 and checks its size
 // against sizeBudget: what every app pays before its own code.
@@ -474,7 +474,7 @@ func staticcheckDir() (dir string, done func(), err error) {
 	return dir, func() { os.RemoveAll(dir) }, nil
 }
 
-// staticcheckStep runs staticcheck for Linux (with and without telagpu),
+// staticcheckStep runs staticcheck for Linux (with and without telacpu),
 // Windows and macOS: code that only one system uses (a helper a backend
 // calls) is unused on the others. go run would build staticcheck for the
 // GOOS it checks, so the step installs it for the host first.
@@ -495,7 +495,7 @@ func (g *gate) staticcheckStep() stepResult {
 	}
 	return g.commandStep(append([]cmdSpec{
 		{label: "staticcheck ./...", args: []string{sc, "./..."}},
-		{label: "staticcheck -tags telagpu ./internal/... .", args: []string{sc, "-tags", "telagpu", "./internal/...", "."}},
+		{label: "staticcheck -tags telacpu ./internal/... .", args: []string{sc, "-tags", "telacpu", "./internal/...", "."}},
 		{label: "staticcheck ./... (windows)", args: []string{sc, "./..."}, env: goos("windows")},
 		{label: "staticcheck ./... (darwin)", args: []string{sc, "./..."}, env: goos("darwin")},
 	}, inModules(cmdSpec{label: "staticcheck ./...", args: []string{sc, "./..."}})...))
@@ -525,8 +525,8 @@ func (g *gate) docsStep() stepResult {
 
 // testStep runs the short tests with Go's test cache and parses the JSON.
 // go test's own vet is off: it runs a subset of the analyzers that the vet
-// step runs over the same packages and test files (linux, with and
-// without telagpu, and the notes module), and it ran again for every
+// step runs over the same packages and test files (linux, and the
+// notes module), and it ran again for every
 // package whose tests ran, before them.
 func (g *gate) testStep() stepResult {
 	outs := g.runAll(testSpecs())
@@ -557,14 +557,13 @@ func (g *gate) testStep() stepResult {
 
 // testSpecs are the test step's commands. The first, the longest, starts
 // at once (noSlot): when it lost the race for a slot it waited 4 s behind
-// vet and staticcheck, on a gate whose time it sets. The two others keep
-// waiting for theirs: with all three started at once the gate took 201 s
-// instead of 188 after an edit of internal/core, likely from more go
-// commands compiling the same packages at the same time.
+// vet and staticcheck, on a gate whose time it sets. Those of the
+// other modules keep waiting for theirs: with all of them started at once the
+// gate took 201 s instead of 188 after an edit of internal/core, likely from
+// more go commands compiling the same packages at the same time.
 func testSpecs() []cmdSpec {
 	return append([]cmdSpec{
 		{label: "go test -short ./...", args: []string{"go", "test", "-short", "-vet=off", "-json", "./..."}, stripTela: true, noSlot: true},
-		{label: "go test -short -tags telagpu ./internal/vk/... ./internal/gfx/gpu/...", args: []string{"go", "test", "-short", "-vet=off", "-json", "-tags", "telagpu", "./internal/vk/...", "./internal/gfx/gpu/..."}, stripTela: true},
 	}, inModules(cmdSpec{label: "go test -short ./...", args: []string{"go", "test", "-short", "-vet=off", "-json", "./..."}, stripTela: true})...)
 }
 

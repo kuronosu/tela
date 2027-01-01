@@ -19,11 +19,11 @@
 //     camera.go sees them; shaders/ draws them with a GPU, and shade.go,
 //     planet.go, mountains.go and satin.go draw the same with the CPU.
 //
-// Built with -tags telagpu the frames never leave the GPU:
+// On Linux the frames never leave the GPU:
 //
-//	CGO_ENABLED=0 go run -tags telagpu .
+//	CGO_ENABLED=0 go run .
 //
-// Without the tag, or with TELA_RENDERER=cpu, the same program draws the same
+// Without a GPU, or with TELA_RENDERER=cpu, the same program draws the same
 // scenes in software. `tela snapshot --preview Planet .` renders a still of one
 // without a window.
 package main

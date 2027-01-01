@@ -1,4 +1,4 @@
-//go:build linux && telagpu
+//go:build linux && !telacpu && (amd64 || arm64)
 
 package wayland
 
@@ -22,10 +22,9 @@ import (
 // The live check of dmabuf.go, with the Vulkan bindings on the other side
 // (ADR-281, ADR-283; the device that renders is the package dmabuftest,
 // shared with the X11 backend): what the unit tests cannot tell is whether
-// a real compositor imports what a real driver exports. It needs TELA_LIVE=1 and
-// the tag telagpu:
+// a real compositor imports what a real driver exports. It needs TELA_LIVE=1:
 //
-//	go test -c -tags telagpu -o bin/wayland.test ./internal/platform/wayland
+//	go test -c -o bin/wayland.test ./internal/platform/wayland
 //	TELA_LIVE=1 bin/wayland.test -test.run TestLiveDmabuf -test.v
 //
 // (a test binary in a sandboxed temporary directory is not visible to

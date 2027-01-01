@@ -43,26 +43,13 @@ func checkPhoneFlags(o *buildOptions, system string) error {
 	return nil
 }
 
-// phoneTags are the build tags: telagpu, so the app draws with the phone's
-// GPU (ADR-394, ADR-395), and the user's, from -tags or else from GOFLAGS. -tags ""
-// builds without any but that of -codecs. tela dev adds that of its runtime.
+// phoneTags are the build tags: the user's, from -tags or else from GOFLAGS,
+// that of -codecs, and that of the runtime of tela dev. -tags "" has not those
+// of GOFLAGS either.
 func phoneTags(opts buildOptions, goflags string) string {
-	if opts.NoTags {
-		if opts.Codecs {
-			return codecsTag
-		}
-		return ""
-	}
 	user := tagsValue(opts.Tags)
-	if opts.Tags == "" {
-		for _, f := range splitGoFlags(goflags) {
-			if name, value, ok := goFlag(f); ok && name == "tags" {
-				user = tagsValue(value)
-			}
-		}
-	}
-	if !slices.Contains(user, "telagpu") {
-		user = append([]string{"telagpu"}, user...)
+	if opts.Tags == "" && !opts.NoTags {
+		user = goflagsTags(goflags)
 	}
 	if opts.Codecs && !slices.Contains(user, codecsTag) {
 		user = append(user, codecsTag)

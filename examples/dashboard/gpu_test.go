@@ -1,4 +1,4 @@
-//go:build telagpu && (linux || windows)
+//go:build !telacpu && (linux || windows) && (amd64 || arm64)
 
 package main
 
@@ -52,8 +52,8 @@ const (
 // (Tree.RasterizeFrameGPU: the damage drawn on the device and read back
 // into the framebuffer), on every physical device.
 //
-//	go test -tags telagpu -run TestSessionGPU ./examples/dashboard                           # the frames against the CPU rasterizer's
-//	TELA_PERF=1 go test -tags telagpu -run TestSessionPerfGPU -v ./examples/dashboard         # the tables of the measurement
+//	go test -run TestSessionGPU ./examples/dashboard                           # the frames against the CPU rasterizer's
+//	TELA_PERF=1 go test -run TestSessionPerfGPU -v ./examples/dashboard         # the tables of the measurement
 
 // gpuRenderer is the rig's renderer on a device.
 type gpuRenderer struct {

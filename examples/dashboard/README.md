@@ -20,7 +20,7 @@ sideways drags them, and each card's menu moves it too).
 
 ```sh
 CGO_ENABLED=0 go run ./examples/dashboard                      # a window, 1440x900
-CGO_ENABLED=0 go run -tags telagpu ./examples/dashboard        # drawn on the GPU (Linux, Windows)
+TELA_RENDERER=cpu CGO_ENABLED=0 go run ./examples/dashboard    # drawn on the CPU, where the GPU draws it (Linux, Windows)
 CGO_ENABLED=0 go run ./cmd/tela run -web ./examples/dashboard  # the browser
 CGO_ENABLED=0 go run ./cmd/tela snapshot --size 1440x900 --scale 2 --dark --preview "4 Command palette" -o dashboard.png ./examples/dashboard
 ```

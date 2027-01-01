@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"debug/elf"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -374,6 +375,10 @@ func TestPackageLinux(t *testing.T) {
 	if f.Machine != elf.EM_AARCH64 || f.Section(".upd_info") == nil || f.Section(".tela_payload") == nil {
 		t.Errorf("the arm64 AppImage: %v", f.Machine)
 	}
+	// The runtime stays static, whatever the program it starts needs.
+	if slices.ContainsFunc(f.Progs, func(p *elf.Prog) bool { return p.Type == elf.PT_INTERP }) {
+		t.Error("the AppImage runtime asks for a dynamic linker")
+	}
 	f.Close()
 
 	// The AppImage runs here.
@@ -422,12 +427,45 @@ func readFileBytes(t *testing.T, p string) []byte {
 	return b
 }
 
+// The deb of a program that needs the C library, as one with the GPU renderer
+// does, depends on it, and that of a static one, as with -tags telacpu, does not.
+func TestDebDepends(t *testing.T) {
+	skipShort(t)
+	for tags, want := range map[string]string{"": "Depends: libc6\n", "telacpu": ""} {
+		prog := filepath.Join(t.TempDir(), "hello")
+		var stderr bytes.Buffer
+		opts := buildOptions{Pkg: "../../examples/hello", Tags: tags, Env: []string{"GOOS=linux", "GOARCH=amd64", "GOFLAGS="}}
+		if err := goBuild("go", opts, prog, &stderr); err != nil {
+			t.Fatalf("%v\n%s", err, stderr.String())
+		}
+		deb, _ := pkgfmt.Lookup("deb")
+		out, err := deb.Write(pkgfmt.Job{App: pkgfmt.App{ID: "dev.example.hello", Name: "hello", Package: "hello", Version: "1.0.0"},
+			Target: pkgfmt.Target{OS: "linux", Arch: "amd64"}, Program: prog, OutDir: t.TempDir(), Work: t.TempDir(), Log: io.Discard})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, _, contents := readDeb(t, out[0].Path)
+		ctl := string(contents["control:./control"])
+		if got := regexp.MustCompile("(?m)^Depends:.*\n").FindString(ctl); got != want {
+			t.Errorf("-tags %q: %q, want %q, in\n%s", tags, got, want, ctl)
+		}
+	}
+}
+
 // The deb of an app that plays video or sound recommends ffmpeg, and no other
 // deb does.
 func TestDebRecommends(t *testing.T) {
 	skipShort(t)
+	// An ELF file with no segments: the deb reads the program.
+	var header bytes.Buffer
+	if err := binary.Write(&header, binary.LittleEndian, elf.Header64{
+		Ident: [elf.EI_NIDENT]byte{0x7f, 'E', 'L', 'F', byte(elf.ELFCLASS64), byte(elf.ELFDATA2LSB), byte(elf.EV_CURRENT)},
+		Type:  uint16(elf.ET_EXEC), Machine: uint16(elf.EM_X86_64), Version: uint32(elf.EV_CURRENT), Ehsize: 64,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	prog := filepath.Join(t.TempDir(), "prog")
-	if err := os.WriteFile(prog, []byte("program"), 0o755); err != nil {
+	if err := os.WriteFile(prog, header.Bytes(), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for pkg, want := range map[string]string{"player": "Recommends: ffmpeg\n", "hello": ""} {

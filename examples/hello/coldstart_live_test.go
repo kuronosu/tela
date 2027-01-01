@@ -19,9 +19,9 @@ import (
 // the start of a fresh process to its main window on screen, for release
 // builds (-trimpath, so dev mode is off) of examples/hello and
 // examples/kit on Wayland and on X11 (Xwayland, DISPLAY=:0), and of
-// examples/hello built with the tag telagpu on each GPU (the difference
-// from the same binary with TELA_RENDERER=cpu is what opening the device
-// costs the UI thread before the first frame).
+// examples/hello on each GPU, and without one (the difference from
+// TELA_RENDERER=cpu is what opening the device costs the UI thread before
+// the first frame), also built with the tag telacpu.
 //
 //	TELA_LIVE=1 go test -run TestLiveColdStart -v ./examples/hello
 //
@@ -63,7 +63,7 @@ func TestLiveColdStart(t *testing.T) {
 	}
 	hello := build("hello", "./examples/hello")
 	kit := build("kit", "./examples/kit")
-	helloGPU := build("hello-gpu", "./examples/hello", "telagpu")
+	helloCPU := build("hello-cpu", "./examples/hello", "telacpu")
 
 	ev := hyprEvents(t, filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "hypr", sig, ".socket2.sock"))
 	cases := []struct {
@@ -74,9 +74,10 @@ func TestLiveColdStart(t *testing.T) {
 		{"hello/x11", hello, "Tela", []string{"TELA_BACKEND=x11", "DISPLAY=:0"}},
 		{"kit/wayland", kit, "Tela - kit", []string{"TELA_BACKEND=wayland"}},
 		{"kit/x11", kit, "Tela - kit", []string{"TELA_BACKEND=x11", "DISPLAY=:0"}},
-		{"hello-telagpu/wayland/cpu", helloGPU, "Tela", []string{"TELA_BACKEND=wayland", "TELA_RENDERER=cpu"}},
-		{"hello-telagpu/wayland/NVIDIA", helloGPU, "Tela", []string{"TELA_BACKEND=wayland", "TELA_GPU_DEVICE=NVIDIA"}},
-		{"hello-telagpu/wayland/Intel", helloGPU, "Tela", []string{"TELA_BACKEND=wayland", "TELA_GPU_DEVICE=Intel"}},
+		{"hello/wayland/cpu", hello, "Tela", []string{"TELA_BACKEND=wayland", "TELA_RENDERER=cpu"}},
+		{"hello/wayland/NVIDIA", hello, "Tela", []string{"TELA_BACKEND=wayland", "TELA_GPU_DEVICE=NVIDIA"}},
+		{"hello/wayland/Intel", hello, "Tela", []string{"TELA_BACKEND=wayland", "TELA_GPU_DEVICE=Intel"}},
+		{"hello-telacpu/wayland", helloCPU, "Tela", []string{"TELA_BACKEND=wayland"}},
 	}
 	const runs = 7
 	for _, c := range cases {

@@ -18,7 +18,7 @@ import (
 // Present's capabilities, the device DRI3 Open returns and the modifiers
 // it lists for the depths of an opaque and of a transparent window. It
 // opens no window and needs no GPU on the client's side, so it tells of
-// any server whether TestLiveDmabuf (tag telagpu) can run there. It asks
+// any server whether TestLiveDmabuf can run there. It asks
 // on a connection of its own with a client version no server reaches,
 // which the backend never does: it declares the versions it speaks.
 func TestLiveDmabufServer(t *testing.T) {

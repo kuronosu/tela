@@ -109,7 +109,7 @@ func buildWeb(goBin string, opts buildOptions, t *buildTarget, stderr io.Writer)
 	}
 	opts.Trimpath = true
 	opts.Ldflags = webLdflags(opts, t.goflags)
-	if err := goBuild(goBin, opts.forServer("GOOS="+goos, "GOARCH="+goarch), out, stderr); err != nil {
+	if err := goBuild(goBin, opts.forServer(t.goflags, "GOOS="+goos, "GOARCH="+goarch), out, stderr); err != nil {
 		return "", err
 	}
 	st, err := os.Stat(out)
@@ -502,7 +502,7 @@ func runWebServer(goBin string, opts buildOptions, t *buildTarget, site webdist.
 			return 1, err
 		}
 	}
-	host := opts.forServer(hostPlatform()...)
+	host := opts.forServer(t.goflags, hostPlatform()...)
 	host.Ldflags = linkerFlags(opts, t.goflags, false)
 	exe := filepath.Join(tmp, "server")
 	if runtime.GOOS == "windows" {

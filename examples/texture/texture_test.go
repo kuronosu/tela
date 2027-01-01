@@ -144,7 +144,7 @@ func resolve(a *telatest.App, percent int) {
 func TestPlayAndPause(t *testing.T) {
 	a := mount(t, Demo{})
 	a.ExpectCount(pause, 1)
-	a.ExpectText("the CPU, as pixels. Tela draws with the CPU (build with -tags telagpu)")
+	a.ExpectText("the CPU, as pixels. Tela draws with the CPU")
 	first := a.PixelAt(480, 250)
 	a.WaitFor("the planet to turn", func() bool { return a.PixelAt(480, 250) != first })
 
@@ -329,9 +329,9 @@ func TestStillFollows(t *testing.T) {
 // more and says what does.
 func TestModes(t *testing.T) {
 	a := mount(t, Demo{Paused: true, At: 4 * time.Second})
-	a.ExpectText("build with -tags telagpu")
+	a.ExpectText("Tela draws with the CPU")
 	a.Click(telatest.ByRole("radio", "Software"))
-	a.ExpectNoText("build with -tags telagpu")
+	a.ExpectNoText("Tela draws with the CPU")
 }
 
 // TestUnknownGPU: where the GPU that draws Tela's windows cannot be drawn
@@ -344,7 +344,7 @@ func TestUnknownGPU(t *testing.T) {
 	a.ExpectText("the CPU, as pixels. Drawn in software: ")
 	fake.SetDevice(tela.TextureDevice{})
 	a.ExpectText("Tela draws on the CPU")
-	a.ExpectText("the CPU, as pixels. Tela draws with the CPU (build with -tags telagpu)")
+	a.ExpectText("the CPU, as pixels. Tela draws with the CPU")
 }
 
 // TestSpeed moves the slider.

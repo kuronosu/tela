@@ -1,4 +1,4 @@
-//go:build telagpu
+//go:build !telacpu
 
 package metal
 

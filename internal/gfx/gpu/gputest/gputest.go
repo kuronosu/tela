@@ -1,4 +1,4 @@
-//go:build telagpu && (linux || windows)
+//go:build !telacpu && (linux || windows) && (amd64 || arm64)
 
 package gputest
 

@@ -225,8 +225,8 @@ features and what each system has of them. In short:
 
 - **macOS** is tested on real Macs in CI, but nobody has used it by hand on one
   yet. Reports are welcome.
-- **Tela draws on the CPU** unless you build with the tag `telagpu`, which uses
-  Vulkan on Linux and Windows, or run in a browser with WebGPU. It is fast
+- **Tela draws with the GPU** on Linux and Windows (Vulkan) and in browsers with
+  WebGPU, and with the CPU on macOS and where there is no GPU. The CPU is fast
   enough for most screens; large glass effects at 2x are not at 60 frames a
   second.
 - **A browser** has no tray, global shortcuts, native menus or place for

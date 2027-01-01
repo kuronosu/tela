@@ -1,4 +1,4 @@
-//go:build telagpu && linux && !android
+//go:build !telacpu && linux && !android && (amd64 || arm64)
 
 package gpu
 

@@ -1,4 +1,4 @@
-//go:build telagpu && (amd64 || arm64)
+//go:build !telacpu && (amd64 || arm64)
 
 package main
 

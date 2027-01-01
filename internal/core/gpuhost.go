@@ -1,12 +1,14 @@
 package core
 
-// The GPU renderer of a Host's windows (ADR-281, ADR-282).
+// The GPU renderer of a Host's windows (ADR-281, ADR-282, ADR-459).
 //
-// A build with the tag telagpu, and every one for a browser, can draw the
-// frames of its windows on the GPU (internal/gfx/gpu) instead of with the
-// CPU rasterizer (internal/gfx/raster). Nothing of it is linked otherwise:
-// this file holds what both builds share, gpuhost_off.go the Host's hooks
-// of a build without it (they do nothing, and rasterize is
+// A program for Linux or Windows (amd64, arm64), for a phone or for a
+// browser draws the frames of its windows on the GPU (internal/gfx/gpu)
+// instead of with the CPU rasterizer (internal/gfx/raster). Nothing of it is
+// linked elsewhere (macOS, other processors), nor with the build tag telacpu,
+// which keeps a Linux program static: purego links it to the C library.
+// This file holds what both builds share, gpuhost_off.go the Host's hooks
+// of a build without a GPU (they do nothing, and rasterize is
 // Tree.RasterizeFrame), and gpuhost_on.go, gpuframe.go and gpuchain.go the
 // GPU path.
 //
@@ -208,6 +210,6 @@ package core
 // and, once, what the CPU rasterizer drew the frames before the GPU's with.
 
 // EnvRenderer is the environment variable that chooses the renderer of
-// the windows' frames in a build with the tag telagpu: "cpu" or "gpu"
+// the windows' frames in a build with a GPU renderer: "cpu" or "gpu"
 // (ADR-281). Unset, the GPU is used when a device initializes.
 const EnvRenderer = "TELA_RENDERER"

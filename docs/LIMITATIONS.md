@@ -61,11 +61,11 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Backends:** Metal is for iOS only (macOS uses the CPU rasterizer) and there is no D3D11, by the owner's choice.
 - **Speed (ADR-281 to ADR-289):** on the UHD 630 at x2, 14 to 18 of the 704 frames of the dashboard's session take over 16.7 ms: those that draw the whole window or blur a large backdrop for the first time. A theme switch that decodes the other wallpaper takes 39 ms on the RTX 3060 Ti.
 - **Robustness:** a window with an image pattern larger than the device's textures (16384 pixels on the UHD 630, 8192 in a browser) is drawn by the CPU rasterizer.
-- **Presenting:** no explicit sync on X11, no version 6 feedback, no implicit modifiers (readback). An interactive resize makes a target and a buffer per frame (1.3 to 1.8 ms).
+- **Presenting:** no explicit sync on X11, no version 6 feedback, no implicit modifiers (readback). An interactive resize makes a target and a buffer per frame (1.3 to 1.8 ms). On Windows each size is a new swapchain: 90 sizes of the dashboard at 2880x1759 in a row took 9.6 s on an Intel Arc, 6.3 on the CPU. A hidden window shown again has its frame after some 175 ms (50 on the CPU), and once in 15 times the old one flashed before it.
 - **Turned corners:** the tip of a rotated elliptical corner under 2 pixels thin is up to 90 levels off in a pixel.
 - **CI** draws with Mesa's lavapipe: real GPUs' drivers are tried by hand.
 - **Textures (ADR-315):** memory that the GPU does not take is copied through its mapping, which is slow from NVIDIA video memory. Dmabufs are RGB, all their planes in one: no NV12 of cameras or VA-API.
-- **Intel Arc (Meteor Lake, Linux, Mesa 26.2.5; cause unknown):** dmabuf imports read wrong pixels, so the gate fails there (`TestImportStrides`, `TestVulkanDrawsTheScene`, `TestPainterOnTheWindow`), and so do core's `TestTextureGPU*`. Reading a frame back, which a window without dmabufs does in every frame, is slow (8.4 ms for `examples/canvas`).
+- **Intel Arc (Meteor Lake, Linux, Mesa 26.2.5; cause unknown):** dmabuf imports read wrong pixels, so the gate fails there (`TestImportStrides`, `TestVulkanDrawsTheScene`, `TestPainterOnTheWindow`), and so do core's `TestTextureGPU*`. Reading a frame back, which a window without dmabufs does in every frame, is slow (8.4 ms for `examples/canvas`). On Windows `TestCompare/conic_x1` differs in one seam pixel.
 
 ### Audio and video
 
@@ -156,8 +156,8 @@ The project's VM has no GPU, scale 1 and square corners. Checks marked (VM) need
 - [ ] An arm64 MSIX on arm64 Windows
 - [ ] Printing (ADR-327): copies and page ranges, and no printer installed
 - [ ] `tela dev`: Mica and Acrylic reach the client area; a file dropped from the Explorer gets the effect that `OnDrop` set; a real press of a global shortcut
-- [ ] GPU: `TELA_LIVE=1 go test -tags telagpu -run TestLiveGPU ./internal/core/` (the first frame after `ShowWindow`, images that keep their contents, `PrintWindow`, minimize and restore, a live resize, no flash of the old copy, back on the GPU after a sleep and a driver reset: ADR-418), a driver without an RGBA or BGRA unorm format, and the dashboard's frame times. On an Intel Arc only the tests without a window have run (`TestCompare/conic_x1` differs in one seam pixel)
-- [ ] Direct3D textures (ADR-345), which have never run: `go test -c -tags telagpu ./internal/gfx/gpu`, then `TELA_LIVE=1 gpu.test.exe -test.run TestLiveD3D11 -test.v`. The D3D12 path and the window have no live test
+- [ ] GPU on Windows, which an Intel Arc draws right (2027-01-01: `TestLiveGPUWindows`, `examples/selftest`, a resize with the mouse, `tela dev`, a driver restart, a sleep): on NVIDIA and AMD (`TELA_LIVE=1 go test -run TestLiveGPU ./internal/core/`), two monitors, a driver without an RGBA or BGRA unorm format
+- [ ] Direct3D textures (ADR-345), which an Intel Arc imports right from Direct3D 11 (`TestLiveD3D11`): the D3D12 path and the window have no live test
 - [ ] `FrameEvent.Refresh` with two monitors, a change of frequency only and RDP; `examples/texture` without a GPU
 - [ ] IMEs in Japanese, Korean and Chinese: the candidate window's place at 150%, reconversion
 - [ ] The touch keyboard (ADR-437), never seen open: on a tablet a tap in a field opens it and one elsewhere closes it, with a hardware keyboard and without
@@ -187,5 +187,5 @@ On Hyprland, a headless sway, GNOME or KDE.
 - [ ] The blur behind a card on KDE Plasma 6.5+ (`ext-background-effect-v1`, and `_KDE_NET_WM_BLUR_BEHIND_REGION` on KWin X11)
 - [ ] Hyprland without a rule that ignores requests to maximize, as Omarchy's does: maximizing from the app's title bar and restoring, and opening maximized; and a drag inside the app that moves (`OnDragEnd` gets `DropMove`)
 - [ ] A lone Alt after the compositor's Alt+drag does not open the menu bar
-- [ ] GPU: dmabuf presents on native Xorg with a Mesa driver (`TestLiveDmabufServer` tells what a server offers), the dashboard with `telagpu` on Wayland at scale 2, back on the GPU after a sleep and a driver reset
+- [ ] GPU: dmabuf presents on native Xorg with a Mesa driver (`TestLiveDmabufServer` tells what a server offers), the dashboard on Wayland at scale 2, back on the GPU after a sleep and a driver reset
 - [ ] Textures: `examples/texture` at scale 2, imports on AMD and on Intel `xe`, a real device loss

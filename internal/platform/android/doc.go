@@ -11,8 +11,7 @@
 // UI thread of the platform contract; Android's main thread only leaves work
 // in a queue. The surface is the one thing both touch: Android destroys it
 // when its callback returns, so the main thread waits there for whoever draws
-// on it (surface_android.go): the CPU, or the GPU's swapchain with the build
-// tag telagpu, which tela build -android sets (ADR-394).
+// on it (surface_android.go): the GPU's swapchain, or the CPU (ADR-394).
 //
 // The surface is as large as the screen, under the system's bars. The Activity
 // tells what they cover of it, and the keyboard, on each frame of its movement

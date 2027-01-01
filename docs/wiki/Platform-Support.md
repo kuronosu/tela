@@ -33,11 +33,11 @@ there: [Phones](Phones).
 | Following dark mode, reduced motion and contrast | Yes | Yes | Yes | Yes | Yes |
 | Following the system's text size | Yes | Yes | Yes | No | Yes |
 
-- **Drawing on the GPU:** on Linux and Windows it is Vulkan, with the build tag
-  `telagpu`. A browser needs WebGPU, which it gives to pages over `https` or
+- **Drawing on the GPU:** on Linux and Windows it is Vulkan, on amd64 and arm64;
+  the build tag `telacpu` [leaves it out](CLI#without-the-gpu). A browser needs WebGPU, which it gives to pages over `https` or
   `localhost`. Without a GPU the CPU draws the same picture. On Wayland, windows use
   explicit synchronization where the compositor has it.
-- **Frames from another renderer:** the same build tag. Without a GPU, and on
+- **Frames from another renderer:** the same. Without a GPU, and on
   macOS, the frame is copied. A browser takes images and video frames only.
 - **Lock of the mouse:** on Wayland the compositor decides whether it gives it. The
   motion has no acceleration on Linux and Windows; on macOS and in some browsers

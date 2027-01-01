@@ -20,6 +20,13 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+### Changed
+
+- Tela draws with the GPU by default on Linux and Windows (amd64 and arm64), through Vulkan; it took the build tag `telagpu`, which means nothing any more and can go (ADR-459). Without a GPU, or with `TELA_RENDERER=cpu`, the CPU draws as before. macOS still draws with the CPU.
+- **On Linux a program now needs glibc**, which the GPU's driver does. To keep one static file, for Alpine, an empty container or a server built with `go build`, build with `-tags telacpu`, which leaves the GPU out; in the tests of an app on Alpine, `GOFLAGS=-tags=telacpu`. The servers that `tela build -web` makes are static as before.
+- `tela package`: the `.deb` has `Depends: libc6` when its program needs it.
+- `tela build -android` and `-ios`: `-tags ""` no longer leaves the GPU out; `-tags telacpu` does.
+
 ## [0.15.3] - 2026-12-28
 
 On Wayland, a window in view no longer freezes while its parent is out of sight. Nothing in the API breaks.

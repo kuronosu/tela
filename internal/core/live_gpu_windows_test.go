@@ -1,4 +1,4 @@
-//go:build telagpu && windows
+//go:build !telacpu && windows && (amd64 || arm64)
 
 package core_test
 
@@ -34,10 +34,9 @@ import (
 // where the window is) and compared with the CPU rasterizer's rendering
 // of the frame, within ADR-282's tolerance.
 //
-// It needs a Windows machine with a Vulkan driver, TELA_LIVE=1 and the
-// build tag telagpu:
+// It needs a Windows machine with a Vulkan driver and TELA_LIVE=1:
 //
-//	go test -c -tags telagpu -o core.test.exe ./internal/core
+//	go test -c -o core.test.exe ./internal/core
 //	set TELA_LIVE=1
 //	core.test.exe -test.run TestLiveGPUWindows -test.v
 //

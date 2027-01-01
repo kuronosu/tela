@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"debug/elf"
 	"errors"
 	"io"
 	"net/http"
@@ -232,8 +233,19 @@ func TestBuildServer(t *testing.T) {
 		t.Errorf("the package's folder has %v", entries)
 	}
 
-	if b, err := os.ReadFile(serverName); err != nil || bytes.Contains(b, simdBuild) || bytes.Contains(b, codecsBuild) {
-		t.Errorf("the server is built with the page's experiments or tags (%v)", err)
+	if b, err := os.ReadFile(serverName); err != nil || bytes.Contains(b, simdBuild) || !bytes.Contains(b, cpuBuild) {
+		t.Errorf("the server is built with the page's experiments, or not with the tag telacpu alone (%v)", err)
+	}
+	// So it is static, and runs in a container FROM scratch.
+	if runtime.GOOS == "linux" {
+		f, err := elf.Open(serverName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.ContainsFunc(f.Progs, func(p *elf.Prog) bool { return p.Type == elf.PT_INTERP }) {
+			t.Error("the server asks for a dynamic linker")
+		}
+		f.Close()
 	}
 
 	s, err := startServer(filepath.Join(dir, serverName), dir, io.Discard) // which has no site of its own

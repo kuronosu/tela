@@ -1,4 +1,4 @@
-//go:build telagpu && (linux || windows)
+//go:build !telacpu && (linux || windows) && (amd64 || arm64)
 
 // The declarations are transcribed from the Vulkan headers
 // (vulkan/vulkan_core.h), Copyright 2015-2026 The Khronos Group Inc.,

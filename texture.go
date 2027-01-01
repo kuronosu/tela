@@ -39,7 +39,7 @@ import "github.com/kuronosu/tela/internal/core"
 //	    ...
 //	}, tela.Once)
 //
-// A build with -tags telagpu loads Vulkan's driver beside the start of the
+// On Linux and Windows Tela loads Vulkan's driver beside the start of the
 // app, and NVIDIA's for Linux ends the process with a segmentation fault if
 // another thread asks for the extensions of Vulkan
 // (vkEnumerateInstanceExtensionProperties) meanwhile. It is loaded once: a
@@ -199,8 +199,8 @@ type IOSurface = core.IOSurface
 // application's: Import keeps nothing of it, and it may be closed once Import
 // returned; the memory stays imported until the buffer is closed.
 //
-// Only the GPU that draws the windows reads it (a build with -tags telagpu,
-// and a Vulkan device with VK_KHR_external_memory_win32), sampling it where
+// Only the GPU that draws the windows reads it (a Vulkan device with
+// VK_KHR_external_memory_win32), sampling it where
 // it lies; an _SRGB texture is copied once per frame on the GPU. Without that
 // GPU, of another adapter, and on other systems, Import returns an error
 // that wraps [ErrTextureUnsupported]: submit pixels with

@@ -551,6 +551,9 @@ COPY blog-server /
 ENTRYPOINT ["/blog-server"]
 ```
 
+A server that you build with `go build` instead needs
+[`-tags telacpu`](CLI#without-the-gpu) for that.
+
 It speaks HTTP: put it behind what has the certificate (Caddy, nginx, the
 platform's proxy), which has to pass the `Host` header, and have it listen only
 there (`-addr 127.0.0.1:8080`). Caddy passes the header by itself; nginx does

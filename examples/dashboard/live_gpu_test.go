@@ -1,4 +1,4 @@
-//go:build telagpu && linux
+//go:build !telacpu && linux && (amd64 || arm64)
 
 package main
 
@@ -16,7 +16,7 @@ import (
 // presented without a copy where the display server takes its buffers
 // (internal/core/gpulive has the rig and how to run it):
 //
-//	go test -c -tags telagpu -o bin/dashboard.test ./examples/dashboard
+//	go test -c -o bin/dashboard.test ./examples/dashboard
 //	TELA_LIVE=1 TELA_BACKEND=x11 DISPLAY=:0 bin/dashboard.test -test.run TestLiveGPU -test.v
 //
 // its first frames, the dark theme and back. On X11 the pixels of each

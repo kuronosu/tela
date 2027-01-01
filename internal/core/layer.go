@@ -253,8 +253,8 @@ type layerState struct {
 	cur, ras *frame
 	rasRect  image.Rectangle
 	damage   Damage
-	// rasGPU: ras was drawn by the GPU path (gpuframe.go, only with the
-	// build tag telagpu), which keeps neither bdc nor snaps: the frame a
+	// rasGPU: ras was drawn by the GPU path (gpuframe.go, in builds with a
+	// GPU renderer), which keeps neither bdc nor snaps: the frame a
 	// rasterizer draws after the other one is a full frame.
 	rasGPU bool
 	// dmg holds the buffers frameDamage reuses.

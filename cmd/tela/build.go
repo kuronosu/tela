@@ -109,8 +109,10 @@ without a var App gets an empty page.
 An app that has a server, one whose main calls web.Main, becomes a single
 program instead: the server, <package>-server or the file of -o, with the
 site in it, for linux/amd64 or the platform of -server. It makes the pages
-for each request, and the command says how to run it. With -server none it
-is the folder, for a server that you build yourself with go build:
+for each request, and the command says how to run it. The server opens no
+window, so it is built with the tag telacpu beside yours: a static program.
+With -server none it is the folder, for a server that you build yourself with
+go build (with -tags telacpu for a static one):
 <package> serve -site <folder>.
 
 With -offline the site also has a service worker, tela-sw.js, which keeps the
@@ -140,8 +142,8 @@ experimental (ADR-393), for Android 12 and later: for arm64 phones, or with
 GOARCH=amd64 for an emulator. The ID, the name, the icon and the version are
 those of a bundle, and the permissions are those of App.Services (Camera,
 Microphone, Location, Notifications; every app may use the network). Android's
-IDs have two parts or more and no hyphens. The tag telagpu is on, so that the
-app draws with the phone's GPU; -tags "" builds without it.
+IDs have two parts or more and no hyphens. The app draws with the phone's
+GPU; -tags telacpu builds without it.
 
 Without -key the APK is signed with a debug key that tela makes on this
 computer, <user config>/tela/android-debug.pem, and the app is debuggable.
@@ -160,7 +162,7 @@ with iOS 15 or later, experimental (ADR-393), from any system: no Mac, Xcode or
 C compiler, but Go 1.28 as above and LLVM's ld64.lld. The ID, the name, the
 icon and the version are those of a bundle, and what App.Services declares
 (Camera, Microphone, Location and the rest) is what iOS tells the user when it
-asks. The tag telagpu is on here too.
+asks. The app draws with the GPU here too, and -tags telacpu is the same.
 
 An iPhone installs only signed apps, and tela asks for no Apple account: it
 signs with files that you have. -key is a PEM file with the private key of a
@@ -172,6 +174,11 @@ installs.
 
 On any other target the output is the plain executable, like go build, and
 -id and -name are ignored.
+
+For linux and windows (amd64 and arm64) the program draws with the GPU, and
+with the CPU where there is none (TELA_RENDERER=cpu|gpu chooses). On Linux
+that program needs the C library, glibc; with -tags telacpu it has no GPU
+renderer and is a static program, which also runs where there is no glibc.
 
 Video plays with the decoders of the platform: the browser's, on https and on
 localhost, or the system's. With -codecs the program also has Tela's of VP8,
@@ -380,8 +387,8 @@ type buildOptions struct {
 	SignCmd              []string
 	// dev is the devloop.Phone of a phone's app that tela dev builds.
 	dev string
-	// NoTags says -tags "" was given: a phone's build then has not the tag
-	// that it has by default.
+	// NoTags says -tags "" was given: a phone's build then has not the tags of
+	// GOFLAGS either.
 	NoTags bool
 	// Codecs puts Tela's video decoders in the program, though the app imports
 	// none (-codecs, ADR-422).
@@ -423,11 +430,11 @@ func (o *buildOptions) env() []string {
 func (o *buildOptions) tags() string { return cmp.Or(o.tagsWithCodecs, o.Tags) }
 
 // forServer are the options of the server of a web app whose page is built with
-// o: for another platform, and without Tela's video decoders, which are the
-// page's.
-func (o buildOptions) forServer(platform ...string) buildOptions {
+// o: for another platform, without Tela's video decoders, which are the page's,
+// and with cpuTag. goflags is the go command's GOFLAGS.
+func (o buildOptions) forServer(goflags string, platform ...string) buildOptions {
 	o.Env = slices.Concat(o.Env, platform)
-	o.tagsWithCodecs = ""
+	o.Tags, o.tagsWithCodecs = addTag(o.Tags, goflags, cpuTag), ""
 	return o
 }
 
@@ -435,15 +442,20 @@ func (o buildOptions) forServer(platform ...string) buildOptions {
 // uses package video (ADR-422).
 const codecsTag = "telacodecs"
 
-// codecTags are the build tags of a program with them: tags, or without any
-// those of goflags, which a -tags on the command line replaces, and codecsTag.
-func codecTags(tags, goflags string) string {
+// cpuTag is the build tag that leaves the GPU renderer out of a program, which
+// on Linux is then static (ADR-459). The server of a web app has it: it opens no
+// window, and may run in an empty container.
+const cpuTag = "telacpu"
+
+// addTag are the build tags of a program with tag: tags, or without any those of
+// goflags, which a -tags on the command line replaces, and tag.
+func addTag(tags, goflags, tag string) string {
 	user := tagsValue(tags)
 	if tags == "" {
 		user = goflagsTags(goflags)
 	}
-	if !slices.Contains(user, codecsTag) {
-		user = append(user, codecsTag)
+	if !slices.Contains(user, tag) {
+		user = append(user, tag)
 	}
 	return strings.Join(user, ",")
 }
@@ -688,7 +700,7 @@ func resolveBuildTarget(goBin string, opts *buildOptions, command string) (*buil
 		opts.simd = simdEnv(env.GOVERSION, env.GOEXPERIMENT)
 	}
 	if opts.Codecs {
-		opts.tagsWithCodecs = codecTags(opts.Tags, t.goflags)
+		opts.tagsWithCodecs = addTag(opts.Tags, t.goflags, codecsTag)
 	}
 
 	args := []string{"list", "-e", "-json=" + buildListFields}

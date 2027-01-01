@@ -33,9 +33,10 @@ type flatpakFormat struct{}
 
 // FlatpakRuntimeVersion is the branch of org.freedesktop.Platform and
 // .Sdk the manifest names: 25.08, the Freedesktop SDK release of August
-// 2025, supported until August 2027. The program is static and needs
-// nothing of the runtime but the sandbox; change runtime-version in the
-// manifest for a newer branch.
+// 2025, supported until August 2027. Of the runtime the program needs, besides
+// the sandbox, only the C library and the Vulkan loader, for the GPU renderer
+// (ADR-281; --device=dri, FinishArgs); with -tags telacpu it is static and
+// needs neither. Change runtime-version in the manifest for a newer branch.
 const FlatpakRuntimeVersion = "25.08"
 
 func (flatpakFormat) Name() string { return "flatpak" }
