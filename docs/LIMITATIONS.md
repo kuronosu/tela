@@ -91,6 +91,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **`tela dev` on Windows:** AF_UNIX loses one end of stream in some 1500, so a receive starts again every 250 ms.
 - **`tela mcp --attach` (ADR-308):** `test` cannot replay the app's state from before the recording: it mounts a fresh screen. `film` uses the wall clock.
 - **`telatest`:** a wait is bounded in real time, so how far it plays a sound depends on the machine; `App.Advance` does not.
+- **`examples/dashboard`:** in a window about 640 px high, the "Weekly report" card covers rows of the Activity list (`tela snapshot --size 1200x640`).
 - **Codec tests** skip the test vectors missing from `~/.cache/tela/{vp8,vp9,av1,opus}-vectors`; a CI job fetches them (ADR-386).
 
 ## Live checks (not blocking)
