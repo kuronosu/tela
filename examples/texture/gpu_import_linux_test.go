@@ -19,10 +19,15 @@ import (
 // formats that renderer says it takes, and compares the pixels it reads with
 // those of the software renderer: nothing of them went through the CPU.
 func TestTelasRendererReadsTheFrames(t *testing.T) {
+	validate := os.Getenv("TELA_VK_VALIDATE") == "1"
 	eachDevice(t, func(t *testing.T, inst *vulkan.Instance, d vulkan.Device) {
+		log := t.Errorf
+		if !validate {
+			log = t.Logf // the loader's own, such as of a driver without its GPU
+		}
 		for i := range 4 {
-			dev, err := telagpu.Open(telagpu.Config{Device: fmt.Sprint(i), HardwareOnly: true, Validate: os.Getenv("TELA_VK_VALIDATE") == "1",
-				Log: func(m string) { t.Errorf("Tela's renderer: %s", m) }})
+			dev, err := telagpu.Open(telagpu.Config{Device: fmt.Sprint(i), HardwareOnly: true, Validate: validate,
+				Log: func(m string) { log("Tela's renderer: %s", m) }})
 			if err != nil {
 				break // the devices end
 			}

@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/kuronosu/tela/internal/dmacache"
 	"github.com/kuronosu/tela/internal/platform"
 )
 
@@ -35,6 +36,8 @@ type mappedDmabuf struct {
 	// its fourcc's (textureFourcc).
 	off, stride, w, h int
 	swap, opaque      bool
+	// flush: the kernel leaves the CPU's cache as it is (dmacache.Incoherent).
+	flush bool
 }
 
 // mapDmabuf maps d. The picture is inside the memory of its descriptor
@@ -81,7 +84,7 @@ func mapDmabuf(d Dmabuf) (mappedTexture, error) {
 		return fail("mapping it", err)
 	}
 	swap, opaque, _ := textureFourcc(d.Fourcc)
-	return &mappedDmabuf{fd: fd, data: data, off: int(p.Offset), stride: int(p.Stride), w: d.Width, h: d.Height, swap: swap, opaque: opaque}, nil
+	return &mappedDmabuf{fd: fd, data: data, off: int(p.Offset), stride: int(p.Stride), w: d.Width, h: d.Height, swap: swap, opaque: opaque, flush: dmacache.Incoherent(fd)}, nil
 }
 
 // checkMapped reports why d, checked, cannot be mapped and copied.
@@ -122,6 +125,9 @@ func (m *mappedDmabuf) read(dst []byte) error {
 		return fmt.Errorf("asking to read a dmabuf: %w", err)
 	}
 	defer dmabufSync(m.fd, dmaBufSyncEnd|dmaBufSyncRead)
+	if m.flush {
+		dmacache.Flush(m.data[m.off:])
+	}
 	return copyMapped(dst, "a dmabuf", m.data[m.off:], m.w, m.h, m.stride, m.swap, m.opaque)
 }
 

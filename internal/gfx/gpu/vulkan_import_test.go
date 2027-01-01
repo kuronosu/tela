@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/kuronosu/tela/internal/dmacache"
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/gfxtest"
 	"github.com/kuronosu/tela/internal/vk"
@@ -406,11 +407,15 @@ func cpuBuffer(t *testing.T, app *vkDevice, size int) (fd int, pix []byte, sync 
 		t.Skipf("the dmabuf cannot be mapped: %v", err)
 	}
 	t.Cleanup(func() { unix.Munmap(pix) })
+	flush := dmacache.Incoherent(fd)
 	return fd, pix, func(end bool) {
 		const dmaBufIoctlSync = 0x40086200 // DMA_BUF_IOCTL_SYNC
 		arg := uint64(2)                   // DMA_BUF_SYNC_WRITE
 		if end {
 			arg |= 4 // DMA_BUF_SYNC_END
+			if flush {
+				dmacache.Flush(pix)
+			}
 		}
 		if err := ioctl(fd, dmaBufIoctlSync, unsafe.Pointer(&arg)); err != nil {
 			t.Fatal(err)

@@ -65,7 +65,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Turned corners:** the tip of a rotated elliptical corner under 2 pixels thin is up to 90 levels off in a pixel.
 - **CI** draws with Mesa's lavapipe: real GPUs' drivers are tried by hand.
 - **Textures (ADR-315):** memory that the GPU does not take is copied through its mapping, which is slow from NVIDIA video memory. Dmabufs are RGB, all their planes in one: no NV12 of cameras or VA-API.
-- **Intel Arc (Meteor Lake, Linux, Mesa 26.2.5; cause unknown):** dmabuf imports read wrong pixels, so the gate fails there (`TestImportStrides`, `TestVulkanDrawsTheScene`, `TestPainterOnTheWindow`), and so do core's `TestTextureGPU*`. Reading a frame back, which a window without dmabufs does in every frame, is slow (8.4 ms for `examples/canvas`). On Windows `TestCompare/conic_x1` differs in one seam pixel.
+- **Intel Arc (Meteor Lake):** on Linux i915 does not flush the CPU's cache around `DMA_BUF_IOCTL_SYNC` (`internal/dmacache`): Tela does when it copies a dmabuf, but the GPU reads wrong pixels of one that the application draws with the CPU, unless the application flushes too. `TestPlain` fails now and then while other tests use the GPU, in a blur. Reading a frame back, which a window without dmabufs does in every frame, is slow (8.4 ms for `examples/canvas`). On Windows `TestCompare/conic_x1` differs in one seam pixel.
 
 ### Audio and video
 

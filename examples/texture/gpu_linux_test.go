@@ -19,6 +19,7 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/examples/texture/vulkan"
 	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/dmacache"
 	"github.com/kuronosu/tela/telatest"
 )
 
@@ -198,6 +199,9 @@ func readDmabuf(target *vulkan.Target, fourcc uint32) (*image.RGBA, error) {
 	}
 	if err := sync(1 | 0<<2); err != nil { // read, start
 		return nil, err
+	}
+	if dmacache.Incoherent(target.FD) {
+		dmacache.Flush(data)
 	}
 	img := image.NewRGBA(image.Rect(0, 0, target.Width, target.Height))
 	for y := range target.Height {

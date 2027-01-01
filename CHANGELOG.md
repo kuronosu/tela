@@ -27,6 +27,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `tela package`: the `.deb` has `Depends: libc6` when its program needs it.
 - `tela build -android` and `-ios`: `-tags ""` no longer leaves the GPU out; `-tags telacpu` does.
 
+### Fixed
+
+- Linux, on the GPUs of Intel's Meteor Lake and Arrow Lake: a `tela.Dmabuf` that Tela copies with the CPU (`TELA_RENDERER=cpu`, `-tags telacpu`, or memory that its GPU does not take) shows the frame that the application drew. It mixed in pixels of earlier frames, since the kernel leaves the CPU's cache as it was.
+
 ## [0.15.3] - 2026-12-28
 
 On Wayland, a window in view no longer freezes while its parent is out of sight. Nothing in the API breaks.

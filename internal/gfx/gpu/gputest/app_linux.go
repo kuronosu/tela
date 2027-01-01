@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/kuronosu/tela/internal/dmacache"
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/gfxtest"
 	"github.com/kuronosu/tela/internal/gfx/gpu"
@@ -218,6 +219,7 @@ func (a *App) NewSystemBuffer(t testing.TB, w, h int, fourcc uint32, offset, str
 		}
 	}
 	swap := fourcc == gpu.FourccARGB8888 || fourcc == gpu.FourccXRGB8888
+	flush := dmacache.Incoherent(img.FD)
 	return &Buffer{
 		Width: w, Height: h,
 		Format: gpu.DmabufFormat{Fourcc: fourcc},
@@ -232,6 +234,9 @@ func (a *App) NewSystemBuffer(t testing.TB, w, h int, fourcc uint32, offset, str
 						row[i], row[i+2] = row[i+2], row[i]
 					}
 				}
+			}
+			if flush {
+				dmacache.Flush(pix)
 			}
 			sync(2 | 4) // DMA_BUF_SYNC_END
 		},
