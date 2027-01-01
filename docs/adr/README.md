@@ -350,7 +350,7 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [342](342-yuv-textures.md) | 2026-12-19 | YUV textures: `Texture.SubmitYUV` | amends 315, 341 |
 | [343](343-x11-paces-at-the-refresh.md) | 2026-12-19 | X11 paces at the monitor's refresh rate | amends 317 |
 | [344](344-video-player-clock.md) | 2026-12-19 | The video player's clock: the sound is the master |  |
-| [345](345-windows-shared-textures.md) | 2026-12-19 | Textures import Direct3D shared textures on Windows: `tela.D3DTexture` | proposed; amends 315, 316 |
+| [345](345-windows-shared-textures.md) | 2026-12-19 | Textures import Direct3D shared textures on Windows: `tela.D3DTexture` | accepted; amends 315, 316 |
 | [346](346-goldens-flushed-per-row.md) | 2026-12-22 | Goldens are PNGs flushed after every row | amends 022 |
 | [347](347-x2-goldens-where-scale-matters.md) | 2026-12-22 | `_x2` goldens only where the scale matters | amends 022 |
 | [348](348-testdata-out-of-module-zip.md) | 2026-12-22 | Test data stays out of the module zip |  |

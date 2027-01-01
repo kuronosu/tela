@@ -1,7 +1,7 @@
 # ADR-345: Textures import Direct3D shared textures on Windows
 
 - **Date:** 2026-12-19
-- **Status:** Proposed (the owner reviews it). Implements ADR-315's import on Windows; amends ADR-315 ("Windows imports wait"), ADR-316.
+- **Status:** Accepted by the owner (2027-01-01). Implements ADR-315's import on Windows; amends ADR-315 ("Windows imports wait"), ADR-316.
 
 ## Decision
 
